@@ -383,7 +383,9 @@ For `java`, `kotlin`, and `scala`, name the fully qualified import or its packag
 
 For `csharp`, name the full namespace, such as `Newtonsoft.Json`.
 
-For `javascript` and `typescript`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`.
+For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`. An alias to an existing file that is not a module, such as `@/logo.svg` or `@/main.css`, needs no library. An alias to a file that does not exist fails.
+
+A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
 ## Third-party imports
 
@@ -413,7 +415,7 @@ To choose a library, map the import to it with `# gazelle:resolve`.
 | `java`, `kotlin`, `scala` | `maven_install.json`, as `@maven//:<group>_<artifact>`. A package in several artifacts needs a `resolve` mapping. |
 | `rust` | `Cargo.toml`. A target that uses every crate in its scope, or a crate from a `[target.*]` table, gets `all_crate_deps`; otherwise it lists the crates it uses as `@<hub>//<package>`. A package without a `Cargo.toml` gets the crates that the members of the Cargo workspace above it depend on. A folder that the workspace lists in `exclude`, and every folder below it, gets none of them. Gazelle reads them from the `cargo_lock` of the `from_cargo` tag. When the members use several versions of a crate, add the one you want to `deps` yourself. A crate that you list in `deps` from another hub stays. A unit test uses the label that its library lists, unless the label in the test has `# keep`. When the hub of a `Cargo.toml` package changes, Gazelle moves the labels from the hub that the `BUILD` file loaded. A label from an old hub stays when the `BUILD` file has no `data.bzl` load from that hub; change it yourself. In a `select`, change them yourself. The run fails when an import needs a crate that you list and the `Cargo.lock` of its hub no longer has. A `rust_prost_library` provides the crate named after its `protobuf_library`, with `-` and `/` as `_`, or the `crate_name` of a `rust_prost_transform` that the `protobuf_library` lists in `data` and that is in the same `BUILD` file. An undeclared `runfiles` resolves to `@rules_rust//rust/runfiles`. When the root `MODULE.bazel` imports `rules_rust_prost` with `use_repo`, an undeclared `prost`, `prost_types` or `tonic` resolves to `@rules_dx//rust:<crate>`. |
 | `python` | `uv.lock`, as `@pypi//<name>`. Lowercase the name and replace `-`, `_`, `.` with `_`. A different import name needs a `resolve` mapping. |
-| `javascript`, `typescript` | `package.json`, as `//<its directory>:node_modules/<package>`. |
+| `javascript`, `typescript`, `vue`, `svelte`, `astro`, `mdx` | `package.json`, as `//<its directory>:node_modules/<package>`. A module that a framework provides needs the package of the framework: `astro` for `astro:content`, `@astrojs/db` for `astro:db`, and `@sveltejs/kit` for `$app/state`, `$env/static/public` and `$service-worker`. |
 | `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
 | `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |

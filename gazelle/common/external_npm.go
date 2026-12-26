@@ -48,7 +48,20 @@ func parseNpmManifest(content []byte, _ string) (externalManifest, error) {
 	return m, nil
 }
 
+var virtualModules = []struct{ prefix, pkg string }{
+	{"astro:db", "@astrojs/db"},
+	{"astro:", "astro"},
+	{"$app/", "@sveltejs/kit"},
+	{"$env/", "@sveltejs/kit"},
+	{"$service-worker", "@sveltejs/kit"},
+}
+
 func NpmPackageName(spec string) string {
+	for _, module := range virtualModules {
+		if strings.HasPrefix(spec, module.prefix) {
+			return module.pkg
+		}
+	}
 	parts := strings.Split(spec, "/")
 	if strings.HasPrefix(spec, "@") && len(parts) >= 2 {
 		return parts[0] + "/" + parts[1]

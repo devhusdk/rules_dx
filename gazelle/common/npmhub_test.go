@@ -155,6 +155,14 @@ func TestNpmPackageName(t *testing.T) {
 		"chalk/ansi-styles":    "chalk",
 		"@scope/name":          "@scope/name",
 		"@scope/name/sub/path": "@scope/name",
+		"astro:content":        "astro",
+		"astro:env/client":     "astro",
+		"astro:db":             "@astrojs/db",
+		"astro/config":         "astro",
+		"$app/state":           "@sveltejs/kit",
+		"$env/static/public":   "@sveltejs/kit",
+		"$service-worker":      "@sveltejs/kit",
+		"$lib/util":            "$lib",
 	} {
 		if got := NpmPackageName(spec); got != want {
 			t.Errorf("NpmPackageName(%q) = %q, want %q", spec, got, want)

@@ -1202,7 +1202,6 @@ type ResolveSpec struct {
 	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
-	Fallback            []string
 	Peers               []string
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -1347,7 +1346,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		var matches []resolve.FindResult
 		var peers [][]resolve.FindResult
-		found := ""
+		found, asset := "", ref.Relative && ref.Ext != ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1362,7 +1361,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches, found = lk.Matches, lk.Hint
+			matches, found, asset = lk.Matches, lk.Hint, asset || lk.Asset
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
@@ -1370,18 +1369,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			}
 			matches, peers = own.first, own.peers
 		}
-		if len(matches) == 0 && ref.Relative && len(spec.Fallback) > 0 {
-			fb, mapped := findFallback(c, ix, spec.Fallback, name, from)
-			if mapped {
-				add(fb.Override)
-				continue
-			}
-			matches = fb.Matches
-			if len(matches) == 0 && fb.SelfMatch {
-				continue
-			}
-		}
-		if len(matches) == 0 && ref.Relative && ref.Ext != "" {
+		if len(matches) == 0 && asset {
 			placed = false
 			spec.MarkUsed(name)
 			continue
@@ -1597,13 +1585,9 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		add(override)
 		return ownMatches{}, true
 	}
-	ownIndex := !ref.Relative || !slices.Contains(JSModuleExts, ref.ModuleExt)
 	keys := []string{name}
 	if spec.Lookups != nil {
 		keys = spec.Lookups(from.Pkg, name)
-	}
-	if !ownIndex {
-		return ownMatches{}, false
 	}
 	indexed := func(lang, imp string) []resolve.FindResult {
 		return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: imp}, lang)
@@ -1676,37 +1660,6 @@ func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {
 		refs = append(refs, ImportRef{Spec: name, Root: name})
 	}
 	return refs, true
-}
-
-type fallbackLookup struct {
-	Override  label.Label
-	Matches   []resolve.FindResult
-	SelfMatch bool
-}
-
-func findFallback(c *config.Config, ix *resolve.RuleIndex, langs []string, name string, from label.Label) (fallbackLookup, bool) {
-	var out fallbackLookup
-	seen := make(map[label.Label]bool)
-	for _, lang := range langs {
-		found := FindJSImport(c, ix, lang, name, true)
-		if found.HasOverride {
-			return fallbackLookup{Override: found.Override}, true
-		}
-		for _, m := range found.Matches {
-			if m.Label == from {
-				out.SelfMatch = true
-				continue
-			}
-			if !seen[m.Label] {
-				seen[m.Label] = true
-				out.Matches = append(out.Matches, m)
-			}
-		}
-	}
-	if len(out.Matches) > 0 {
-		out.SelfMatch = false
-	}
-	return out, false
 }
 
 func formatLabels(labels []label.Label) string {

@@ -10,6 +10,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 var webComponentCases = []struct {
@@ -84,6 +85,103 @@ func TestWebComponentNaming(t *testing.T) {
 		l.AfterResolvingDeps(context.Background())
 		if got := Errors.Take(); len(got) != 1 || got[0].Language != tc.name || !strings.Contains(got[0].Message, `"---" normalizes to an empty target name`) {
 			t.Errorf("%s: sink = %#v", tc.name, got)
+		}
+	}
+}
+
+type fakePrograms struct{ fakeIndexLang }
+
+func (fakePrograms) Name() string { return "typescript" }
+
+func TestWebComponentFind(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"tsconfig.json":  `{"compilerOptions": {"paths": {"@/*": ["./src/*", "./other/*"]}}}`,
+		"src/logo.svg":   "<svg/>",
+		"src/Loose.vue":  "",
+		"src/Loose.mdx":  "",
+		"src/loose.ts":   "",
+		"other/main.css": "",
+	})
+	cfg := resolveConfig(t, root, "# gazelle:resolve mdx @/mapped //mapped:own\n# gazelle:resolve typescript src/script //mapped:script\n")
+	if err := ConfigureTSPaths(cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		if r.Kind() == "typescript_binary" {
+			return fakePrograms{fakeIndexLang{name: r.Kind(), kind: r.Kind()}}
+		}
+		return fakeIndexLang{name: strings.TrimSuffix(r.Kind(), "_library"), kind: r.Kind()}
+	})
+	for _, entry := range []indexEntry{
+		{"mdx_library", "src", "page", "src/Page"},
+		{"typescript_library", "src", "page_ts", "src/Page"},
+		{"typescript_library", "src", "missing", "src/Missing"},
+		{"astro_library", "src", "table", "src/Table"},
+		{"svelte_library", "src", "card", "src/Card"},
+		{"vue_library", "src", "card_vue", "src/Card"},
+		{"typescript_library", "other", "store", "other/store"},
+		{"javascript_library", "src/lib", "lib", "src/lib/index"},
+		{"typescript_library", "src", "twin_ts", "src/twin"},
+		{"javascript_library", "src", "twin_js", "src/twin"},
+		{"typescript_binary", "src", "tool_bin", "src/tool"},
+	} {
+		r := rule.NewRule(entry.kind, entry.name)
+		r.SetAttr("imp", []string{entry.imp})
+		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(entry.pkg, "BUILD.bazel"), entry.pkg))
+	}
+	index.Finish()
+	for spec, want := range map[string]string{
+		"./Page.mdx":       "//src:page",
+		"@/Page.mdx":       "//src:page",
+		"@/Page":           "//src:page",
+		"@/Page.ts":        "//src:page_ts",
+		"./Table.astro":    "//src:table",
+		"@/Table.astro":    "//src:table",
+		"@/Card.svelte":    "//src:card",
+		"@/Card.vue":       "//src:card_vue",
+		"@/store":          "//other:store",
+		"@/store.ts":       "//other:store",
+		"@/lib":            "//src/lib",
+		"@/mapped":         "override //mapped:own",
+		"@/script":         "override //mapped:script",
+		"@/twin":           "//src:twin_ts //src:twin_js",
+		"./twin.js":        "//src:twin_ts //src:twin_js",
+		"@/logo.svg":       "asset",
+		"@/main.css":       "asset",
+		"@/gone.svg":       "none",
+		"@/Loose.vue":      "none",
+		"@/Loose.mdx":      "none",
+		"@/loose.ts":       "none",
+		"./Missing.mdx":    "none",
+		"@/Missing.mdx":    "none",
+		"./Missing.vue":    "none",
+		"@/Card.astro":     "none",
+		"@/tool":           "hint typescript_binary",
+		"./tool.ts":        "hint typescript_binary",
+		"./tool.mdx":       "none",
+		"left-pad/lib.css": "none",
+	} {
+		set := RefSet{Dir: "src"}
+		set.Add(spec)
+		found := componentFind("mdx")(cfg, index, set.Refs()[0])
+		got := "none"
+		switch {
+		case found.HasOverride:
+			got = "override " + found.Override.String()
+		case len(found.Matches) > 0:
+			var labels []string
+			for _, m := range found.Matches {
+				labels = append(labels, m.Label.String())
+			}
+			got = strings.Join(labels, " ")
+		case found.Asset:
+			got = "asset"
+		case strings.Contains(found.Hint, "srcs of typescript_binary"):
+			got = "hint typescript_binary"
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", spec, got, want)
 		}
 	}
 }

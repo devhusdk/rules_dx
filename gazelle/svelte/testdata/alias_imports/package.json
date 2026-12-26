@@ -1,0 +1,6 @@
+{
+	"dependencies": {
+		"dayjs": "1.0.0",
+		"@sveltejs/kit": "1.0.0"
+	}
+}

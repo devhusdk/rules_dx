@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use nodejs_semver::{Range, Version};
 use serde_json::Value as Json;
 use yaml_serde::Mapping;
@@ -26,6 +27,7 @@ pub enum Absence {
 pub enum Doubt {
     Hook,
     PatternOrder,
+    WorkspaceLink,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -116,7 +118,13 @@ impl Omissions {
 
     #[inline]
     #[must_use]
-    pub fn absence(&self, manifest: &Json, name: &str) -> Absence {
+    pub fn absence(
+        &self,
+        manifest: &Json,
+        name: &str,
+        projects: &BTreeSet<String>,
+        is_project_dir: &dyn Fn(&str) -> bool,
+    ) -> Absence {
         let spec = |field| manifest.get(field)?.get(name)?.as_str();
         let optional = spec("optionalDependencies");
         let dev = spec("devDependencies");
@@ -126,7 +134,12 @@ impl Omissions {
         let effective = self
             .override_of(manifest, name, declared)
             .unwrap_or(declared);
-        if effective == OMITTED || (self.excludes_links && effective.starts_with("link:")) {
+        let linked = if self.excludes_links {
+            linked(name, effective, projects, is_project_dir)
+        } else {
+            Absence::Unexplained
+        };
+        if effective == OMITTED || linked == Absence::LeftOut {
             return Absence::LeftOut;
         }
         let ignored = if optional.is_some() && dev.is_none() {
@@ -134,10 +147,15 @@ impl Omissions {
         } else {
             Absence::Unexplained
         };
-        if ignored == Absence::Unexplained && self.has_hook {
+        let recorded = if ignored == Absence::Unexplained {
+            linked
+        } else {
+            ignored
+        };
+        if recorded == Absence::Unexplained && self.has_hook {
             return Absence::Unsure(Doubt::Hook);
         }
-        ignored
+        recorded
     }
 
     fn override_of(&self, manifest: &Json, name: &str, spec: &str) -> Option<&str> {
@@ -191,6 +209,49 @@ impl Omissions {
     }
 }
 
+fn linked(
+    name: &str,
+    spec: &str,
+    projects: &BTreeSet<String>,
+    is_project_dir: &dyn Fn(&str) -> bool,
+) -> Absence {
+    if spec.starts_with("link:") {
+        return Absence::LeftOut;
+    }
+    if let Some(path) = spec.strip_prefix("file:") {
+        return if is_project_dir(path) {
+            Absence::LeftOut
+        } else {
+            Absence::Unexplained
+        };
+    }
+    if ["./", "../", "/", "~/"]
+        .iter()
+        .any(|start| spec.starts_with(start))
+    {
+        let is_archive = [".tgz", ".tar.gz", ".tar"]
+            .iter()
+            .any(|end| spec.ends_with(end));
+        return if is_archive {
+            Absence::Unexplained
+        } else {
+            Absence::LeftOut
+        };
+    }
+    let alias = spec.strip_prefix("npm:").map(Selector::parse);
+    let is_plain = spec.starts_with("catalog:") || !spec.contains([':', '/']);
+    let target = match alias {
+        Some(ref found) => found.name.as_str(),
+        None if is_plain => name,
+        None => return Absence::Unexplained,
+    };
+    if projects.contains(target) {
+        Absence::Unsure(Doubt::WorkspaceLink)
+    } else {
+        Absence::Unexplained
+    }
+}
+
 fn split_parent(selector: &str) -> Option<(&str, &str)> {
     selector.match_indices('>').find_map(|(at, _)| {
         let (parent, rest) = selector.split_at_checked(at)?;
@@ -231,10 +292,12 @@ fn matches(pattern: &str, name: &str) -> bool {
 mod tests {
     use super::super::lock;
     use super::{Absence, Doubt};
+    use alloc::collections::BTreeSet;
     use serde_json::json;
 
     #[test]
     fn only_what_the_lock_records_explains_a_missing_package() {
+        const LINKS: &str = "settings: {excludeLinksFromLockfile: true}";
         let plain = json!({"name": "web", "version": "1.2.0", "dependencies": {"a": "^2.0.0"}});
         let nameless = json!({"dependencies": {"a": "^2.0.0"}});
         let linked = json!({"dependencies": {"a": "workspace:*"}});
@@ -246,6 +309,21 @@ mod tests {
         let both = json!({"dependencies": {"a": "1.0.0"}, "optionalDependencies": {"a": "1.0.0"}});
         let kept_as_dev =
             json!({"devDependencies": {"a": "1.0.0"}, "optionalDependencies": {"a": "1.0.0"}});
+        let pinned = json!({"dependencies": {"lib": "1.0.0"}});
+        let catalog = json!({"dependencies": {"lib": "catalog:"}});
+        let listed = json!({"dependencies": {"lib": "workspace:*"}});
+        let hosted = json!({"dependencies": {"lib": "user/lib"}});
+        let optional_lib = json!({"optionalDependencies": {"lib": "1.0.0"}});
+        let renamed = json!({"dependencies": {
+            "a": "npm:lib@1.0.0",
+            "b": "npm:other@1.0.0",
+            "c": "file:../lib",
+            "d": "file:../out",
+            "e": "../out",
+            "f": "../out.tgz",
+        }});
+        let projects = BTreeSet::from(["lib".to_owned(), "web".to_owned()]);
+        let is_project_dir = |path: &str| path == "../lib";
         for (recorded, manifest, name, absence) in [
             ("", &plain, "a", Absence::Unexplained),
             ("overrides: {a: '-'}", &plain, "a", Absence::LeftOut),
@@ -504,12 +582,44 @@ mod tests {
                 "a",
                 Absence::Unsure(Doubt::PatternOrder),
             ),
+            (LINKS, &pinned, "lib", Absence::Unsure(Doubt::WorkspaceLink)),
+            (
+                LINKS,
+                &catalog,
+                "lib",
+                Absence::Unsure(Doubt::WorkspaceLink),
+            ),
+            (LINKS, &renamed, "a", Absence::Unsure(Doubt::WorkspaceLink)),
+            (LINKS, &renamed, "b", Absence::Unexplained),
+            (LINKS, &renamed, "c", Absence::LeftOut),
+            (LINKS, &renamed, "d", Absence::Unexplained),
+            (LINKS, &renamed, "e", Absence::LeftOut),
+            (LINKS, &renamed, "f", Absence::Unexplained),
+            (LINKS, &listed, "lib", Absence::Unexplained),
+            (LINKS, &hosted, "lib", Absence::Unexplained),
+            ("", &pinned, "lib", Absence::Unexplained),
+            ("", &renamed, "c", Absence::Unexplained),
+            ("", &renamed, "e", Absence::Unexplained),
+            (
+                "settings: {excludeLinksFromLockfile: true}\nignoredOptionalDependencies: [lib]",
+                &optional_lib,
+                "lib",
+                Absence::LeftOut,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}\npnpmfileChecksum: sha256-a",
+                &pinned,
+                "lib",
+                Absence::Unsure(Doubt::WorkspaceLink),
+            ),
         ] {
             let found = lock(&format!("lockfileVersion: '9.0'\n{recorded}\n"))
                 .expect(recorded)
                 .expect(recorded);
             assert_eq!(
-                found.omissions.absence(manifest, name),
+                found
+                    .omissions
+                    .absence(manifest, name, &projects, &is_project_dir),
                 absence,
                 "{recorded}: {name} in {manifest}"
             );

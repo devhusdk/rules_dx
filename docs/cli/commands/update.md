@@ -240,13 +240,20 @@ Unused dependencies:
 - A package that pnpm leaves out because you told it to does not fail the run. dx reads this from `pnpm-lock.yaml`:
   - the package has the value `"-"` in `overrides`;
   - it is optional and `ignoredOptionalDependencies` names it;
-  - it is a `link:` dependency and `excludeLinksFromLockfile` is `true`.
+  - `excludeLinksFromLockfile` is `true` and it is a `link:` dependency, a path to a folder, or a `file:` path to a workspace package.
 - Sometimes the lock cannot tell dx whether pnpm left a package out on purpose. The run does not fail, `--prune` keeps the package, and dx prints it as `not checked:`. This happens when:
   - you have a pnpmfile with hooks, because a hook can remove packages;
-  - an optional package matches both a pattern and a `!` pattern in `ignoredOptionalDependencies`, because the lock does not keep their order.
+  - an optional package matches both a pattern and a `!` pattern in `ignoredOptionalDependencies`, because the lock does not keep their order;
+  - `excludeLinksFromLockfile` is `true` and the package has the name of a workspace package, because pnpm may have linked it.
 
   ```text
   not checked: npm: left-pad (declared in web/package.json:12): the lock has no entry for it, maybe because a pnpmfile hook removes it
+  ```
+
+- When a target may use such a package, dx cannot see which peers it needs. dx then prints the idle packages it could need as `not checked:` too, and `--prune` keeps them:
+
+  ```text
+  not checked: npm: react (declared in web/package.json:11): react-dom (declared in web/package.json) may need it, but the lock has no entry for react-dom, maybe because a pnpmfile hook removes it
   ```
 
 - When Bazel cannot read your BUILD files, the run fails with `cannot read the build graph` and Bazel's error. It still lists the outdated packages and failed lookups it found, and JSON emits an `update_failed` error.

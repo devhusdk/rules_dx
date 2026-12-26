@@ -10,24 +10,42 @@ use std::path::Path;
 use crate::update_graph::{Links, package_link};
 use crate::update_unused::{depcheck_failed, manifest_dir};
 
+type Doubts = BTreeMap<String, Doubt>;
+
 pub(super) struct Peers<'set> {
+    doubts: OnceCell<Result<BTreeMap<&'set str, Doubts>, DxError>>,
     eco: Language,
     lock: OnceCell<Result<Lock, DxError>>,
+    names: OnceCell<Result<BTreeSet<String>, DxError>>,
     set: &'set ResolvedSet,
     workspace: &'set Path,
+}
+
+pub(super) struct Needs<'peers> {
+    pub peers: BTreeSet<&'peers str>,
+    pub suspect: Option<Suspect<'peers>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Suspect<'peers> {
+    pub doubt: Doubt,
+    pub manifest: &'peers str,
+    pub name: &'peers str,
 }
 
 impl<'set> Peers<'set> {
     pub(super) const fn new(workspace: &'set Path, set: &'set ResolvedSet, eco: Language) -> Self {
         Self {
+            doubts: OnceCell::new(),
             eco,
             lock: OnceCell::new(),
+            names: OnceCell::new(),
             set,
             workspace,
         }
     }
 
-    pub(super) fn needed(&self, dir: &str, links: &Links<'_>) -> Result<BTreeSet<&str>, DxError> {
+    pub(super) fn needed(&self, dir: &str, links: &Links<'_>) -> Result<Needs<'_>, DxError> {
         let path = self.set.locks.first().ok_or_else(|| {
             DxError::failure(format!(
                 "dependency set {} names no lock, so the peers its packages need are unknown",
@@ -62,12 +80,83 @@ impl<'set> Peers<'set> {
                 );
             }
         }
-        let mut needed = needed_in(dir, entries, &passed)?;
-        needed.append(&mut passed);
-        Ok(needed)
+        let mut peers = needed_in(dir, entries, &passed)?;
+        peers.append(&mut passed);
+        let mut suspect = None;
+        for (&manifest, doubts) in self.all_doubts()? {
+            if doubts.is_empty() {
+                continue;
+            }
+            let place = manifest_dir(manifest);
+            let elsewhere = if place == dir {
+                None
+            } else {
+                let theirs = importers.get(place).copied().unwrap_or_default();
+                Some(needed_in(place, theirs, &BTreeSet::new())?)
+            };
+            let wanted = elsewhere.as_ref().unwrap_or(&peers);
+            for (name, &doubt) in doubts {
+                let reaches_dir = place == dir
+                    || dir == root
+                    || doubt == Doubt::WorkspaceLink
+                    || self.names()?.contains(name);
+                if reaches_dir && (links.may_use(place, name) || wanted.contains(name.as_str())) {
+                    suspect = Some(Suspect {
+                        doubt,
+                        manifest,
+                        name,
+                    });
+                    break;
+                }
+            }
+            if suspect.is_some() {
+                break;
+            }
+        }
+        Ok(Needs { peers, suspect })
     }
 
-    pub(super) fn doubts(&self, manifest: &str) -> Result<BTreeMap<String, Doubt>, DxError> {
+    pub(super) fn doubts(&self, manifest: &str) -> Result<Option<&Doubts>, DxError> {
+        Ok(self.all_doubts()?.get(manifest))
+    }
+
+    fn all_doubts(&self) -> Result<&BTreeMap<&'set str, Doubts>, DxError> {
+        self.doubts
+            .get_or_init(|| {
+                self.set
+                    .manifests
+                    .iter()
+                    .map(|manifest| Ok((manifest.as_str(), self.doubts_of(manifest)?)))
+                    .collect()
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    fn names(&self) -> Result<&BTreeSet<String>, DxError> {
+        self.names
+            .get_or_init(|| {
+                let mut names = BTreeSet::new();
+                for manifest in &self.set.manifests {
+                    let project = self.project(manifest)?;
+                    if let Some(name) = project.get("name").and_then(serde_json::Value::as_str) {
+                        let _new = names.insert(name.to_owned());
+                    }
+                }
+                Ok(names)
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    fn project(&self, manifest: &str) -> Result<serde_json::Value, DxError> {
+        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
+        let text = dx_conflict::read_to_string(self.workspace.join(manifest))
+            .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
+        serde_json::from_str(&text).map_err(|error| unreadable(DepcheckError::ManifestJson(error)))
+    }
+
+    fn doubts_of(&self, manifest: &str) -> Result<Doubts, DxError> {
         let Some(path) = self
             .set
             .locks
@@ -82,7 +171,7 @@ impl<'set> Peers<'set> {
             return Ok(BTreeMap::new());
         };
         Ok(self
-            .absent(lock, manifest, locked)?
+            .absent(path, lock, manifest, locked)?
             .into_iter()
             .filter_map(|(name, absence)| match absence {
                 Absence::Unsure(doubt) => Some((name, doubt)),
@@ -114,7 +203,7 @@ impl<'set> Peers<'set> {
         };
         let locked = entries.ok_or_else(|| stale(&format!("no importer for {manifest}")))?;
         let missing: Vec<String> = self
-            .absent(lock, manifest, locked)?
+            .absent(path, lock, manifest, locked)?
             .into_iter()
             .filter(|&(_, absence)| absence == Absence::Unexplained)
             .map(|(name, _)| name)
@@ -130,6 +219,7 @@ impl<'set> Peers<'set> {
 
     fn absent(
         &self,
+        path: &str,
         lock: &Lock,
         manifest: &str,
         locked: &[Dependency],
@@ -145,14 +235,23 @@ impl<'set> Peers<'set> {
         if missing.is_empty() {
             return Ok(Vec::new());
         }
-        let text = dx_conflict::read_to_string(&file)
-            .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
-        let project = serde_json::from_str(&text)
-            .map_err(|error| unreadable(DepcheckError::ManifestJson(error)))?;
+        let project = self.project(manifest)?;
+        let is_dir = |target: &str| {
+            [manifest_dir(manifest), manifest_dir(path)]
+                .iter()
+                .map(|base| below(base, target))
+                .any(|dir| {
+                    self.set
+                        .manifests
+                        .iter()
+                        .any(|other| manifest_dir(other) == dir)
+                })
+        };
+        let projects = self.names()?;
         Ok(missing
             .into_iter()
             .map(|name| {
-                let absence = lock.omissions.absence(&project, &name);
+                let absence = lock.omissions.absence(&project, &name, projects, &is_dir);
                 (name, absence)
             })
             .collect())

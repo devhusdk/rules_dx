@@ -23,7 +23,7 @@ use std::path::Path;
 
 use crate::update_graph::{Graph, package_link};
 use crate::update_outdated::module_files;
-use crate::update_peers::Peers;
+use crate::update_peers::{Peers, Suspect};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Unused {
@@ -78,7 +78,26 @@ pub(super) enum Lacking {
         line: usize,
         name: String,
     },
+    Peer {
+        doubt: Doubt,
+        line: usize,
+        name: String,
+        user: String,
+        user_manifest: String,
+    },
     Targets,
+}
+
+const fn cause(doubt: Doubt) -> &'static str {
+    match doubt {
+        Doubt::Hook => "maybe because a pnpmfile hook removes it",
+        Doubt::PatternOrder => {
+            "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies"
+        }
+        Doubt::WorkspaceLink => {
+            "maybe because pnpm links it to a workspace package and excludeLinksFromLockfile is on"
+        }
+    }
 }
 
 impl Display for Unchecked {
@@ -101,11 +120,18 @@ impl Display for Unchecked {
             } => write!(
                 f,
                 "{set}: {name} (declared in {manifest}:{line}): the lock has no entry for it, {}",
-                match *doubt {
-                    Doubt::Hook => "maybe because a pnpmfile hook removes it",
-                    Doubt::PatternOrder =>
-                        "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies",
-                }
+                cause(*doubt)
+            ),
+            Lacking::Peer {
+                ref doubt,
+                ref line,
+                ref name,
+                ref user,
+                ref user_manifest,
+            } => write!(
+                f,
+                "{set}: {name} (declared in {manifest}:{line}): {user} (declared in {user_manifest}) may need it, but the lock has no entry for {user}, {}",
+                cause(*doubt)
             ),
             Lacking::Targets => match manifest_dir(manifest) {
                 "" => write!(f, "{set}: {manifest}: no targets in the workspace"),
@@ -553,7 +579,7 @@ fn find_in_graph(
     let mut idle = Vec::new();
     for (dep, label) in waiting {
         let DeclaredDep { line, .. } = dep;
-        if let Some(&doubt) = doubts.get(&dep.hub) {
+        if let Some(&doubt) = doubts.and_then(|found| found.get(&dep.hub)) {
             let name = dep.name;
             out.unchecked
                 .push(unchecked(Lacking::LockEntry { doubt, line, name }));
@@ -567,9 +593,25 @@ fn find_in_graph(
     if idle.is_empty() {
         return Ok(());
     }
-    let needed = peers.needed(dir, &links)?;
+    let needs = peers.needed(dir, &links)?;
     for (dep, label) in idle {
-        if !needed.contains(dep.hub.as_str()) {
+        if needs.peers.contains(dep.hub.as_str()) {
+            continue;
+        }
+        if let Some(Suspect {
+            doubt,
+            manifest: user_manifest,
+            name: user,
+        }) = needs.suspect
+        {
+            out.unchecked.push(unchecked(Lacking::Peer {
+                doubt,
+                line: dep.line,
+                name: dep.name,
+                user: user.to_owned(),
+                user_manifest: user_manifest.to_owned(),
+            }));
+        } else {
             out.unused.push(unused(dep, Some(label)));
         }
     }
@@ -936,7 +978,9 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![match item.reason {
-                    Lacking::Label { ref name, .. } | Lacking::LockEntry { ref name, .. } => {
+                    Lacking::Label { ref name, .. }
+                    | Lacking::LockEntry { ref name, .. }
+                    | Lacking::Peer { ref name, .. } => {
                         format!("{}:{name}", item.set)
                     }
                     Lacking::Hub | Lacking::Targets => item.set.clone(),

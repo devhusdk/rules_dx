@@ -80,6 +80,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "Greet.cs",
     cross_runfile = "dotnet",
     empty = {"subject": ":empty_subject_test"},

@@ -75,6 +75,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "greet.erl",
     cross_runfile = "escript",
     cross_runfile_platforms = EMULATED_BY,

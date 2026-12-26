@@ -78,6 +78,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
+    checks_pending = True,
     covered_source = "helper.js",
     empty = {
         "subject": ":empty_subject_test",

@@ -3,13 +3,13 @@ use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use crate::toml_util::parse_toml_file;
+use crate::toml_util::parse_toml;
 
 use super::{normalize_lower, put};
 
 #[inline]
-pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+pub fn parse_fortran_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = parse_toml(text)?;
     let mut deps = BTreeMap::new();
     for (table, category) in [("dependencies", "prod"), ("dev-dependencies", "dev")] {
         let Some(entries) = data.get(table).and_then(|found| found.as_table()) else {
@@ -19,7 +19,7 @@ pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
             let spec = value
                 .as_str()
                 .or_else(|| value.get("version")?.as_str())
-                .filter(|text| !text.trim().is_empty())
+                .filter(|line| !line.trim().is_empty())
                 .unwrap_or("*");
             put(
                 &mut deps,

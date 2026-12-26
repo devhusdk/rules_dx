@@ -10,6 +10,7 @@ mod step;
 mod test_env;
 mod update;
 mod update_add_missing;
+mod update_graph;
 mod update_outdated;
 mod update_pr;
 mod update_prune;

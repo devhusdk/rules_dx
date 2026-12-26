@@ -128,6 +128,8 @@ pub(super) fn set_files(set: &ResolvedSet) -> impl Iterator<Item = &str> {
 pub(super) struct ApplyGuard {
     root: FileGuard,
     sets: BTreeMap<String, FileGuard>,
+    shared: FileGuard,
+    sharing: BTreeSet<String>,
 }
 
 impl ApplyGuard {
@@ -135,6 +137,7 @@ impl ApplyGuard {
         self.sets
             .get(set)
             .into_iter()
+            .chain(self.shares(set).then_some(&self.shared))
             .chain([&self.root])
             .flat_map(|guard| guard.changed(workspace))
             .collect()
@@ -145,6 +148,7 @@ impl ApplyGuard {
         for guard in self.sets.values() {
             rollback.merge(guard.restore(workspace));
         }
+        rollback.merge(self.restore_shared(workspace));
         rollback.merge(self.restore_root(workspace));
         rollback
     }
@@ -159,7 +163,29 @@ impl ApplyGuard {
             .map_or_else(Rollback::default, |guard| guard.restore(workspace))
     }
 
+    pub(super) fn restore_shared(&self, workspace: &Path) -> Rollback {
+        self.shared.restore(workspace)
+    }
+
+    pub(super) fn shared_changed(&self, workspace: &Path) -> Vec<String> {
+        self.shared.changed(workspace)
+    }
+
+    pub(super) fn shares(&self, set: &str) -> bool {
+        self.sharing.contains(set)
+    }
+
+    pub(super) fn sharing(&self) -> impl Iterator<Item = &str> {
+        self.sharing.iter().map(String::as_str)
+    }
+
     pub(super) fn take(workspace: &Path, targets: &[ResolvedTarget]) -> Self {
+        let sharing = || {
+            targets
+                .iter()
+                .map(|target| &target.set)
+                .filter(|set| set.ecosystem.shared_manifest())
+        };
         let sets = targets
             .iter()
             .map(|target| {
@@ -176,6 +202,11 @@ impl ApplyGuard {
         Self {
             root: FileGuard::take(workspace, [root_lock::ROOT_LOCK]),
             sets,
+            shared: FileGuard::take(
+                workspace,
+                sharing().flat_map(|set| set.manifests.iter().map(String::as_str)),
+            ),
+            sharing: sharing().map(|set| set.name.clone()).collect(),
         }
     }
 }

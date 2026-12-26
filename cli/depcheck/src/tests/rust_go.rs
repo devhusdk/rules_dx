@@ -1,4 +1,6 @@
-use crate::{parse_go_lock, parse_go_manifest, parse_rust_lock, parse_rust_manifest};
+use crate::consistency::load_manifest;
+use crate::{parse_go_lock, parse_rust_lock};
+use dx_ecosystems::Language;
 
 #[test]
 fn go_lock_skips_degenerate_lines() {
@@ -40,7 +42,7 @@ fn go_manifest_comments_and_markers() {
         &man,
         "module example.com/x\n\n// plain comment\n\ngo 1.21\n\nrequire (\n\texample.com/plat v1.0.0 // platform\n\texample.com/tst v1.0.0 // test\n\texample.com/greet v1.0.0\n)\n",
     );
-    let deps = parse_go_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Go, &man).expect("parse");
     assert!(deps["example.com/plat"].platform);
     assert_eq!(deps["example.com/tst"].category, "dev");
     assert_eq!(deps["example.com/greet"].category, "prod");
@@ -54,7 +56,7 @@ fn go_manifest_covers_markers() {
         &man,
         "module example.com/hello\n\ngo 1.21\n\nrequire (\n\texample.com/greet v1.0.0\n\texample.com/dev v0.1.0 // depcheck:test\n\texample.com/opt v0.2.0 // optional\n)\n",
     );
-    let deps = parse_go_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Go, &man).expect("parse");
     assert_eq!(deps["example.com/greet"].category, "prod");
     assert_eq!(deps["example.com/dev"].category, "dev");
     assert!(deps["example.com/opt"].optional);
@@ -65,7 +67,7 @@ fn go_manifest_parse_failure_is_typed() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let man = dir.path().join("go.mod");
     dx_testing::write(&man, "module example.com/x\n\nrequire (\n\tlone-entry\n)\n");
-    let err = parse_go_manifest(&man).expect_err("malformed require block");
+    let err = load_manifest(Language::Go, &man).expect_err("malformed require block");
     assert!(err.to_string().contains("invalid go.mod"), "{err}");
 }
 
@@ -135,7 +137,7 @@ codegen = "3"
 win-only = "1"
 "#,
     );
-    let deps = parse_rust_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Rust, &man).expect("parse");
     assert_eq!(deps["anyhow"].category, "prod");
     assert!(deps["opt-feat"].optional);
     assert_eq!(deps["helper"].category, "dev");
@@ -151,7 +153,7 @@ fn rust_manifest_keeps_alias_for_renamed_crate() {
         &man,
         "[dependencies]\njson = { package = \"serde_json\", version = \"1\" }\n\n[target.'cfg(unix)'.dependencies]\npm2 = { package = \"Proc-Macro2\", version = \"1\" }\n",
     );
-    let deps = parse_rust_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Rust, &man).expect("parse");
     assert_eq!(deps["json"].raw, "json");
     assert_eq!(deps["json"].package, "serde_json");
     assert_eq!(deps["pm2"].raw, "pm2");
@@ -183,7 +185,7 @@ build-tab = { version = "2" }
 weird = ["3"]
 "#,
     );
-    let deps = parse_rust_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Rust, &man).expect("parse");
     assert_eq!(deps["int-ver"].spec, "1");
     assert_eq!(deps["float-ver"].spec, "1.5");
     assert_eq!(deps["bool-ver"].spec, "true");
@@ -283,7 +285,7 @@ fn rust_manifest_same_crate_in_two_tables() {
     for (i, &(toml, cat, spec, platform)) in cases.iter().enumerate() {
         let man = dir.path().join(format!("Cargo{i}.toml"));
         dx_testing::write(&man, toml);
-        let deps = parse_rust_manifest(&man).expect("parse");
+        let deps = load_manifest(Language::Rust, &man).expect("parse");
         assert_eq!(deps.len(), 1, "{toml}");
         let foo = &deps["foo"];
         assert_eq!(foo.category, cat, "{toml}");

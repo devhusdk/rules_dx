@@ -304,6 +304,16 @@ def dx_generated_policy(name, **_kwargs):
             ]),
             "a package that was added later"
         );
+        links("web/", "eslint");
+        case.write("web/eslint.config.mjs", "import \"eslint/config\";\n");
+        assert_eq!(
+            packages(),
+            set(&[
+                "//:node_modules/eslint-plugin-acme",
+                "//web:node_modules/eslint",
+            ]),
+            "a package that rules_dx ships and the user links"
+        );
 
         let clippy = |listed: &str| {
             let listing = format!("--repo_env=DX_CONFIGS={listed}");

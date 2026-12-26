@@ -43,6 +43,7 @@ markdown_library(
         "//docs:markdown_linked_files",
         "//examples/shared-rust:markdown_linked_files",
         "//platforms:markdown_linked_files",
+        "//qt/tests/fixtures/qt_rust/app:BUILD.bazel",
         "//qt:markdown_linked_files",
     ],
 )

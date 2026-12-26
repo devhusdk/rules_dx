@@ -64,7 +64,10 @@ json_library(
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
-    links = ["//platforms:markdown_linked_files"],
+    links = [
+        "//android/tests/fixtures/adopt_android:README.md",
+        "//platforms:markdown_linked_files",
+    ],
 )
 
 starlark_library(

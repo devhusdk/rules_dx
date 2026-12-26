@@ -49,6 +49,7 @@ json_library(
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
+    links = ["//ocaml/tests/fixtures/ocaml_app:README.md"],
 )
 
 starlark_library(

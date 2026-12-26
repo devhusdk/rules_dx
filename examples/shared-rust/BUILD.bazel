@@ -391,6 +391,7 @@ xml_library(
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
+    links = ["//rust/tests/fixtures/shared_rust_checks:README.md"],
 )
 
 starlark_library(

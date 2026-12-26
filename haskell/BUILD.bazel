@@ -56,7 +56,10 @@ json_library(
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
-    links = ["//docs:markdown_linked_files"],
+    links = [
+        "//docs:markdown_linked_files",
+        "//haskell/tests/fixtures/haskell_app:README.md",
+    ],
 )
 
 starlark_library(

@@ -47,6 +47,7 @@ CONSUMER_FIXTURES = [
     "perl",
     "php",
     "powershell",
+    "protobuf",
     "python",
     "qt",
     "rego",
@@ -75,6 +76,7 @@ GO_GUARD_LANGS = [
     "flatbuffers",
     "thrift",
     "api_spec",
+    "protobuf",
     "avro",
 ]
 

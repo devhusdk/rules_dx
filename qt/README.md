@@ -18,6 +18,21 @@ The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
 replaces the profile.
 
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Qt target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Packaging
 
 Ship a Qt app as an archive. `qt_bundle` collects what a `qt_cc_binary`

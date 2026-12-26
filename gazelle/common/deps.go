@@ -25,6 +25,11 @@ func SiblingName(c *config.Config, pkg, value string) (string, bool) {
 	return target.Name, target == label.New("", pkg, target.Name)
 }
 
+func IsSiblingLabel(c *config.Config, pkg, value, name string) bool {
+	sibling, ok := SiblingName(c, pkg, value)
+	return ok && sibling == name
+}
+
 func UnionLabels(from label.Label, lists ...[]string) []string {
 	seen := make(map[label.Label]bool)
 	var out []string

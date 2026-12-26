@@ -26,6 +26,11 @@
       "ts_project": "typescript_library"
     }
   },
+  "@protobuf//bazel:proto_library.bzl": {
+    "//protobuf:defs.bzl": {
+      "proto_library": "protobuf_library"
+    }
+  },
   "@rules_android//rules:rules.bzl": {
     "//android:defs.bzl": {
       "android_library": "android_resources"
@@ -232,7 +237,8 @@
       "rust_proc_macro": "rust_proc_macro",
       "rust_shared_library": "rust_shared_library",
       "rust_static_library": "rust_static_library",
-      "rust_test": "rust_test"
+      "rust_test": "rust_test",
+      "rust_test_suite": "rust_test"
     }
   },
   "@rules_scala//scala:scala.bzl": {

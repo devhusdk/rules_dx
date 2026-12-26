@@ -50,6 +50,7 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
 
 const embedAttr = "embed"
+const crateAttr = "crate"
 
 type ownerClass int
 
@@ -80,6 +81,10 @@ type Owner struct {
 
 func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
 
+func (o Owner) Covers(kind, name string) bool {
+	return !o.Ours() && (o.Name == name || o.target == name || o.rule == kind && o.class != externalRule)
+}
+
 func (o Owner) label() string {
 	if o.Name == "" {
 		return "a " + o.Kind
@@ -90,6 +95,7 @@ func (o Owner) label() string {
 type Owners struct {
 	files  map[string][]Owner
 	embeds map[string][]Owner
+	crates map[string][]Owner
 	unread []Owner
 }
 
@@ -107,6 +113,8 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 }
 
 func (o *Owners) Of(file string) []Owner { return o.files[file] }
+
+func (o *Owners) OfCrate(target string) []Owner { return o.crates[target] }
 
 func (o *Owners) Where(match func(Owner) bool) map[string]bool {
 	files := make(map[string]bool)
@@ -209,7 +217,7 @@ func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, src
 }
 
 func (o *Owners) WithoutKept(file *rule.File) *Owners {
-	left := &Owners{files: make(map[string][]Owner, len(o.files)), embeds: o.embeds, unread: o.unread}
+	left := &Owners{files: make(map[string][]Owner, len(o.files)), embeds: o.embeds, crates: o.crates, unread: o.unread}
 	for name, owners := range o.files {
 		left.files[name] = slices.DeleteFunc(slices.Clone(owners), func(owner Owner) bool {
 			r := ExistingRule(file, owner.Kind, owner.Name)
@@ -292,7 +300,7 @@ type ownerFinder struct {
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
-	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), embeds: make(map[string][]Owner)}}
+	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), embeds: make(map[string][]Owner), crates: make(map[string][]Owner)}}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
 	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
 	return f
@@ -617,6 +625,8 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 		}
 	}
 	f.claimEmbeds(attrs, owner)
+	owner.Attr = crateAttr
+	f.claimCrate(attrs.keys[crateAttr], owner)
 }
 
 func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
@@ -645,6 +655,15 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 	}
 }
 
+func (f *ownerFinder) claimCrate(value starlarkValue, owner Owner) {
+	for _, item := range value.items {
+		name, sibling := SiblingName(f.args.Config, f.args.Rel, item)
+		if sibling && !slices.Contains(f.owners.crates[name], owner) {
+			f.owners.crates[name] = append(f.owners.crates[name], owner)
+		}
+	}
+}
+
 func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 	owner := f.target
 	owner.class = unreadableCall
@@ -654,6 +673,7 @@ func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 			f.claim(value, owner)
 		}
 	}
+	f.claimCrate(args.keys[crateAttr], owner)
 	for _, arg := range call.List {
 		if key, value := keyword(arg); key == "" {
 			f.claim(f.eval(value, in), owner)

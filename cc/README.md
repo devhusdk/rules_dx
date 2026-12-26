@@ -49,6 +49,24 @@ the host needs only `bash`.
 
 ## Quality
 
+### Run one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each C and C++ target also declares its checks as targets: `<name>.format`, `<name>.lint`
+and `<name>.typecheck`. For `cc_fuzz_test` and `cc_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Warnings
 
 Warnings fail the build by default. On one target, set

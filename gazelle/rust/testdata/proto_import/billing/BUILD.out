@@ -1,4 +1,4 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library", "rust_prost_transform")
 
 rust_prost_transform(
@@ -6,7 +6,7 @@ rust_prost_transform(
     crate_name = "invoices",
 )
 
-proto_library(
+protobuf_library(
     name = "billing_proto",
     srcs = ["bill.proto"],
     data = [":naming"],

@@ -5,6 +5,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
+load("//cc/private/quality:checks.bzl", "CC_CHECKS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:cc_driver.bzl", "on_cl")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
@@ -15,11 +16,11 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 
-visibility(["//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
+visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -285,27 +286,35 @@ def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, **kwargs)
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, **kwargs)
+
+def declare_cc_objc_library(name, checks = None, **kwargs):
+    """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""
+    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    dx_declare_checked(_objc_library, name = name, checks = checks, **dx_append_flags(rest, "features", flag))
 
 def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
-    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    _objc_library(name = name, visibility = visibility, **dx_append_flags(rest, "features", flag))
+    declare_cc_objc_library(name, checks = CC_CHECKS, visibility = visibility, **kwargs)
 
-def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_binary."""
+def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwargs):
+    """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, checks = checks, **kwargs)
 
-def cc_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_test."""
+def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
+    """Minimal wrapper over cc_binary."""
+    declare_cc_binary(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
+
+def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwargs):
+    """Declares a cc_test, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
-        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)
+        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
         return
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},
@@ -314,7 +323,11 @@ def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
+
+def cc_test(name, *, srcs = None, visibility = None, **kwargs):
+    """Minimal wrapper over cc_test."""
+    declare_cc_test(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(
     Label("//cc/private:fuzz_driver"),

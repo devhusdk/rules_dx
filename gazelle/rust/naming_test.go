@@ -61,8 +61,8 @@ func TestSiblingLabelRejectsOtherTargets(t *testing.T) {
 		"@elsewhere//crates/demo",
 		"//crates/demo:",
 	} {
-		if isSiblingLabel(c, "crates/demo", value, "demo") {
-			t.Errorf("isSiblingLabel(%q) = true, want false", value)
+		if common.IsSiblingLabel(c, "crates/demo", value, "demo") {
+			t.Errorf("IsSiblingLabel(%q) = true, want false", value)
 		}
 	}
 }
@@ -394,6 +394,9 @@ func (p testPackage) tests(t *testing.T, build string) []*rule.Rule {
 
 func (p testPackage) generate(t *testing.T, build string) string {
 	t.Helper()
+	p.config = p.config.Clone()
+	p.config.Exts = map[string]any{}
+	common.CacheDirs(p.config)
 	file := p.load(t, build)
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
@@ -421,7 +424,7 @@ func (p testPackage) subject(t *testing.T, build string, r *rule.Rule) string {
 	if crate == nil {
 		return strings.TrimPrefix(effectiveCrateRoot(r), ":")
 	}
-	name, sibling := siblingName(p.config, "crates/demo", r.AttrString("crate"))
+	name, sibling := common.SiblingName(p.config, "crates/demo", r.AttrString("crate"))
 	if !sibling {
 		return bzl.FormatString(crate)
 	}

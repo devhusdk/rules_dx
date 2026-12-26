@@ -12,28 +12,32 @@ $PSModuleAutoLoadingPreference = 'None'
 $Schema = 'dx.powershell.api/1'
 $Tolerated = @('ModuleNotFoundDuringParse')
 
-function Stop-Extract([string]$Rel, [int]$Line, [string]$Message) {
+function Exit-Extract {
+    param([string]$Rel, [int]$Line, [string]$Message)
     [Console]::Error.WriteLine("docs_powershell: ${Rel}:${Line}: $Message")
     exit 1
 }
 
-function Read-Ast([string]$Path, [string]$Rel) {
+function Read-Ast {
+    param([string]$Path, [string]$Rel)
     $tokens = $null
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
     foreach ($parseError in $errors) {
         if ($Tolerated -notcontains $parseError.ErrorId) {
-            Stop-Extract $Rel $parseError.Extent.StartLineNumber $parseError.Message
+            Exit-Extract -Rel $Rel -Line $parseError.Extent.StartLineNumber -Message $parseError.Message
         }
     }
     , @($ast, @($errors | Where-Object { $Tolerated -contains $_.ErrorId }))
 }
 
-function Get-AttributeName($Attribute) {
+function Get-AttributeName {
+    param($Attribute)
     $Attribute.TypeName.Name
 }
 
-function Test-Attribute($Attribute, [string[]]$Names) {
+function Test-Attribute {
+    param($Attribute, [string[]]$Names)
     $name = Get-AttributeName $Attribute
     foreach ($candidate in $Names) {
         if ($name -ieq $candidate) { return $true }
@@ -41,7 +45,8 @@ function Test-Attribute($Attribute, [string[]]$Names) {
     $false
 }
 
-function Get-ConstantValues($Expression) {
+function Get-ConstantValue {
+    param($Expression)
     if ($null -eq $Expression) { return , @() }
     if ($Expression -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
         return , @($Expression.Value)
@@ -52,7 +57,7 @@ function Get-ConstantValues($Expression) {
     if ($Expression -is [System.Management.Automation.Language.ArrayLiteralAst]) {
         $values = @()
         foreach ($element in $Expression.Elements) {
-            $inner = Get-ConstantValues $element
+            $inner = Get-ConstantValue $element
             if ($null -eq $inner) { return $null }
             $values += $inner
         }
@@ -62,7 +67,8 @@ function Get-ConstantValues($Expression) {
         $Expression -is [System.Management.Automation.Language.ParenExpressionAst]) {
         $pipelines = if ($Expression -is [System.Management.Automation.Language.ArrayExpressionAst]) {
             @($Expression.SubExpression.Statements)
-        } else {
+        }
+        else {
             @($Expression.Pipeline)
         }
         $values = @()
@@ -70,7 +76,7 @@ function Get-ConstantValues($Expression) {
             if ($statement -isnot [System.Management.Automation.Language.PipelineAst] -or $statement.PipelineElements.Count -ne 1) { return $null }
             $element = $statement.PipelineElements[0]
             if ($element -isnot [System.Management.Automation.Language.CommandExpressionAst]) { return $null }
-            $inner = Get-ConstantValues $element.Expression
+            $inner = Get-ConstantValue $element.Expression
             if ($null -eq $inner) { return $null }
             $values += $inner
         }
@@ -79,27 +85,30 @@ function Get-ConstantValues($Expression) {
     $null
 }
 
-function Get-AttributeStrings($Attribute) {
+function Get-AttributeString {
+    param($Attribute)
     $values = @()
     foreach ($argument in $Attribute.PositionalArguments) {
         if ($argument -is [System.Management.Automation.Language.TypeExpressionAst]) {
             $values += $argument.TypeName.FullName
             continue
         }
-        $inner = Get-ConstantValues $argument
+        $inner = Get-ConstantValue $argument
         if ($null -ne $inner) { $values += $inner }
     }
     , $values
 }
 
-function Get-NamedArgument($Attribute, [string]$Name) {
+function Get-NamedArgument {
+    param($Attribute, [string]$Name)
     foreach ($named in $Attribute.NamedArguments) {
         if ($named.ArgumentName -ieq $Name) { return $named }
     }
     $null
 }
 
-function Test-NamedTrue($Attribute, [string]$Name) {
+function Test-NamedTrue {
+    param($Attribute, [string]$Name)
     $named = Get-NamedArgument $Attribute $Name
     if ($null -eq $named) { return $false }
     if ($named.ExpressionOmitted) { return $true }
@@ -113,15 +122,17 @@ function Test-NamedTrue($Attribute, [string]$Name) {
     $false
 }
 
-function Get-NamedString($Attribute, [string]$Name) {
+function Get-NamedString {
+    param($Attribute, [string]$Name)
     $named = Get-NamedArgument $Attribute $Name
     if ($null -eq $named) { return $null }
-    $values = Get-ConstantValues $named.Argument
+    $values = Get-ConstantValue $named.Argument
     if ($null -eq $values -or $values.Count -ne 1) { return $null }
     [string]$values[0]
 }
 
-function Get-HelpFact($Function) {
+function Get-HelpFact {
+    param($Function)
     $help = $Function.GetHelpContent()
     if ($null -eq $help) { return $null }
     $parameters = [ordered]@{}
@@ -140,7 +151,8 @@ function Get-HelpFact($Function) {
     }
 }
 
-function Get-ParamFact($Parameter) {
+function Get-ParamFact {
+    param($Parameter)
     $type = $null
     $sets = @()
     $aliases = @()
@@ -165,7 +177,7 @@ function Get-ParamFact($Parameter) {
             continue
         }
         if (Test-Attribute $attribute @('Alias', 'AliasAttribute')) {
-            $aliases += Get-AttributeStrings $attribute
+            $aliases += Get-AttributeString $attribute
         }
     }
     [ordered]@{
@@ -176,7 +188,8 @@ function Get-ParamFact($Parameter) {
     }
 }
 
-function Get-FunctionFact($Function) {
+function Get-FunctionFact {
+    param($Function)
     $binding = $null
     $outputTypes = @()
     $aliases = @()
@@ -190,16 +203,19 @@ function Get-FunctionFact($Function) {
                     default_set        = Get-NamedString $attribute 'DefaultParameterSetName'
                     positional_binding = ($null -eq $positional) -or (Test-NamedTrue $attribute 'PositionalBinding')
                 }
-            } elseif (Test-Attribute $attribute @('OutputType', 'OutputTypeAttribute')) {
-                $outputTypes += Get-AttributeStrings $attribute
-            } elseif (Test-Attribute $attribute @('Alias', 'AliasAttribute')) {
-                $aliases += Get-AttributeStrings $attribute
+            }
+            elseif (Test-Attribute $attribute @('OutputType', 'OutputTypeAttribute')) {
+                $outputTypes += Get-AttributeString $attribute
+            }
+            elseif (Test-Attribute $attribute @('Alias', 'AliasAttribute')) {
+                $aliases += Get-AttributeString $attribute
             }
         }
         foreach ($parameter in $body.ParamBlock.Parameters) {
             $params += , (Get-ParamFact $parameter)
         }
-    } elseif ($null -ne $Function.Parameters) {
+    }
+    elseif ($null -ne $Function.Parameters) {
         foreach ($parameter in $Function.Parameters) {
             $params += , (Get-ParamFact $parameter)
         }
@@ -222,7 +238,8 @@ function Get-FunctionFact($Function) {
     }
 }
 
-function Get-ExportFact($Ast) {
+function Get-ExportFact {
+    param($Ast)
     $commands = $Ast.FindAll({
             param($node)
             $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ieq 'Export-ModuleMember'
@@ -248,10 +265,11 @@ function Get-ExportFact($Ast) {
                     $index++
                 }
                 if ('Function'.StartsWith($name, [StringComparison]::OrdinalIgnoreCase)) {
-                    $values = Get-ConstantValues $value
+                    $values = Get-ConstantValue $value
                     if ($null -eq $values) { return [ordered]@{ kind = 'dynamic'; functions = @() } }
                     $functions += $values
-                } elseif ($null -ne $value -and $null -eq (Get-ConstantValues $value)) {
+                }
+                elseif ($null -ne $value -and $null -eq (Get-ConstantValue $value)) {
                     return [ordered]@{ kind = 'dynamic'; functions = @() }
                 }
                 $positional = $false
@@ -260,7 +278,7 @@ function Get-ExportFact($Ast) {
             if (-not $positional) {
                 return [ordered]@{ kind = 'dynamic'; functions = @() }
             }
-            $values = Get-ConstantValues $element
+            $values = Get-ConstantValue $element
             if ($null -eq $values) { return [ordered]@{ kind = 'dynamic'; functions = @() } }
             $functions += $values
             $positional = $false
@@ -269,7 +287,8 @@ function Get-ExportFact($Ast) {
     [ordered]@{ kind = 'literal'; functions = @($functions) }
 }
 
-function ConvertTo-Fact($Value) {
+function ConvertTo-Fact {
+    param($Value)
     if ($null -eq $Value) { return 'null' }
     if ($Value -is [bool]) { return $(if ($Value) { 'true' } else { 'false' }) }
     if ($Value -is [int] -or $Value -is [long]) { return [string]$Value }
@@ -287,12 +306,13 @@ function ConvertTo-Fact($Value) {
     throw "cannot write a $($Value.GetType().FullName) as JSON"
 }
 
-function Get-ManifestFact([string]$Path, [string]$Rel) {
+function Get-ManifestFact {
+    param([string]$Path, [string]$Rel)
     $parsed = Read-Ast $Path $Rel
     $ast = $parsed[0]
     $table = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.HashtableAst] }, $false)
     if ($null -eq $table) {
-        Stop-Extract $Rel 1 'module manifest is not a hashtable'
+        Exit-Extract -Rel $Rel -Line 1 -Message 'module manifest is not a hashtable'
     }
     $facts = [ordered]@{
         rel                 = $Rel
@@ -315,17 +335,20 @@ function Get-ManifestFact([string]$Path, [string]$Rel) {
         if ($null -eq $field) { continue }
         try {
             $value = $pair.Item2.SafeGetValue()
-        } catch {
-            Stop-Extract $Rel $pair.Item2.Extent.StartLineNumber "$($key.Value) is not a constant value"
+        }
+        catch {
+            Exit-Extract -Rel $Rel -Line $pair.Item2.Extent.StartLineNumber -Message "$($key.Value) is not a constant value"
         }
         if ($field -eq 'functions_to_export' -or $field -eq 'aliases_to_export') {
             $names = @($value | ForEach-Object { [string]$_ })
             if ($names.Count -eq 1 -and $names[0] -eq '*') {
                 $facts[$field] = '*'
-            } else {
+            }
+            else {
                 $facts[$field] = $names
             }
-        } else {
+        }
+        else {
             $facts[$field] = [string]$value
         }
     }
@@ -337,7 +360,7 @@ foreach ($row in [System.IO.File]::ReadAllLines($Sources)) {
     if ($row -eq '') { continue }
     $columns = $row.Split("`t")
     if ($columns.Count -ne 2) {
-        Stop-Extract $Sources 1 "malformed sources line '$row'"
+        Exit-Extract -Rel $Sources -Line 1 -Message "malformed sources line '$row'"
     }
     $path = $columns[0]
     $rel = $columns[1]

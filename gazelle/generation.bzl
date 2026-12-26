@@ -20,6 +20,8 @@ load(
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:wrapper.bzl", "dx_symlink_default_info")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//elixir:defs.bzl", "elixir_library")
+load("//powershell:defs.bzl", "powershell_source_library")
 
 visibility(["//gazelle/..."])
 
@@ -37,12 +39,14 @@ gazelle_without_coverage = rule(
 
 _LIBRARIES = {
     "css": css_library,
+    "elixir": elixir_library,
     "go_module": go_module_library,
     "graphql": graphql_library,
     "html": html_library,
     "html_template": html_template_library,
     "json": json_library,
     "markdown": markdown_library,
+    "powershell": powershell_source_library,
     "shell": shell_library,
     "starlark": starlark_library,
     "toml": toml_library,

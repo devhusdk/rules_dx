@@ -146,6 +146,9 @@ def write_shims(directory: str, script: str) -> str:
 def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str:
     """Export import roots, shim PATH, cache dirs and the collections path into environ.
 
+    Windows also gets a home directory, which a quality action does not pass and
+    without which `~` in a path is an error.
+
     Parameters
     ----------
     environ : MutableMapping[str, str]
@@ -170,7 +173,10 @@ def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str
         environ["PYTHONPATH"] = os.pathsep.join(sites)
     shims = write_shims(str(tmp / "ansible-bin"), SCRIPT)
     environ["PATH"] = shims
-    environ.setdefault("ANSIBLE_HOME", str(tmp / "ansible-home"))
+    home = str(tmp / "ansible-home")
+    environ.setdefault("ANSIBLE_HOME", home)
+    if IS_WINDOWS:
+        environ["USERPROFILE"] = home
     environ.setdefault("ANSIBLE_LOCAL_TEMP", str(tmp / "ansible-local"))
     environ.setdefault("XDG_CACHE_HOME", str(tmp / "ansible-cache"))
     environ["ANSIBLE_COLLECTIONS_SCAN_SYS_PATH"] = "False"

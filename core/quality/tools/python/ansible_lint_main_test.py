@@ -7,7 +7,7 @@ import multiprocessing
 import os
 import pathlib
 import py_compile
-import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -146,10 +146,9 @@ class TestAnsibleLintMain:
             shims = ansible_lint_main.prepare_env(env)
             assert env["PATH"] == shims
             for name in ansible_lint_main.SHIM_MODULES:
-                path = pathlib.Path(shims, name)
-                assert path.is_file(), name
-                if os.name != "nt":
-                    assert path.stat().st_mode & stat.S_IXUSR, name
+                program = shutil.which(name, path=env["PATH"])
+                assert program is not None, name
+                assert pathlib.Path(program).parent == pathlib.Path(shims), name
             assert env["ANSIBLE_LINT_SKIP_SCHEMA_UPDATE"] == "1"
             assert env["ANSIBLE_HOME"].startswith(tmp)
 
@@ -224,8 +223,13 @@ class TestAnsibleLintMain:
             mock.patch.object(ansible_lint_main, "IS_WINDOWS", new=True),
             mock.patch.object(ansible_windows, "install") as install,
         ):
-            argv, env = self.run_main(["--dx-collections-path", "/a", "site.yml"], {})
+            argv, env = self.run_main(
+                ["--dx-collections-path", "/a", "site.yml"],
+                {"USERPROFILE": "/users/someone"},
+            )
         assert install.call_count == 1
         assert install.call_args.args[1] == ansible_lint_main.SHIM_MODULES
         assert argv[1:] == ["site.yml"]
+        assert env["USERPROFILE"] == env["ANSIBLE_HOME"]
+        assert env["USERPROFILE"].startswith(env["TMPDIR"])
         assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a"

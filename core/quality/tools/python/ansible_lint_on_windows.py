@@ -401,15 +401,24 @@ def change_library() -> None:
 
 
 def change_arguments() -> None:
-    """Turn the paths that the test passes into Windows paths."""
+    """Turn the paths that the test passes into Windows paths.
+
+    The first process gets only the variables that a quality action on Windows sets.
+    """
     sys.argv[1:] = map(windows_paths, sys.argv[1:])
     sys.executable = windows_path(sys.executable)
     environ = os.environ
-    if "HOME" in environ:
-        environ["USERPROFILE"] = windows_path(environ.pop("HOME"))
-    for name in PATHS:
-        if name in environ:
-            environ[name] = windows_paths(environ[name])
+    if "SYSTEMROOT" in environ:
+        return
+    given = {name: environ[name] for name in PATHS if name in environ}
+    environ.clear()
+    environ.update({name: windows_paths(paths) for name, paths in given.items()})
+    environ.update(
+        LANG="C.UTF-8",
+        SYSTEMROOT="C:\\Windows",
+        TEMP=environ["TMPDIR"],
+        TMP=environ["TMPDIR"],
+    )
 
 
 def main() -> Never:

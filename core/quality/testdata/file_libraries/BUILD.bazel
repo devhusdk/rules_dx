@@ -1,6 +1,6 @@
 """One clean and one dirty target for each rule that only lists files."""
 
-load("//core:defs.bzl", "go_module_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
@@ -27,6 +27,40 @@ failure_test(
     name = "go_module_misnamed_test",
     expected_failure_substring = "'generated.md' is not a go_module file name; accepted names: go.mod",
     target = ":go_module_misnamed",
+)
+
+css_library(
+    name = "css_clean",
+    srcs = [
+        "clean.css",
+        "clean.less",
+        "clean.scss",
+    ],
+)
+
+graphql_library(
+    name = "graphql_clean",
+    srcs = [
+        "clean.gql",
+        "clean.graphql",
+    ],
+)
+
+html_library(
+    name = "html_clean",
+    srcs = [
+        "clean.htm",
+        "clean.html",
+    ],
+)
+
+json_library(
+    name = "json_clean",
+    srcs = [
+        "clean.json",
+        "clean.json5",
+        "clean.jsonc",
+    ],
 )
 
 markdown_library(

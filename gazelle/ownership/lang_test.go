@@ -66,7 +66,17 @@ func TestLeftoverNames(t *testing.T) {
 	}{
 		{"json", "tsconfig.json", true},
 		{"json", "settings.jsonc", true},
+		{"json", "app.json5", true},
 		{"json", ".json", false},
+		{"css", "site.css", true},
+		{"css", "theme.scss", true},
+		{"css", "old.less", true},
+		{"css", "indented.sass", false},
+		{"graphql", "schema.graphql", true},
+		{"graphql", "query.gql", true},
+		{"html", "index.html", true},
+		{"html", "index.htm", true},
+		{"html", "page.html.j2", false},
 		{"go_module", "go.mod", true},
 		{"go_module", "go.sum", false},
 		{"starlark", "BUILD", true},
@@ -294,6 +304,49 @@ func TestLeftoversComeFromSourceFoldersOnly(t *testing.T) {
 			}
 		})
 	}
+}
+
+func pageArgs(t *testing.T, page, build string) language.GenerateArgs {
+	t.Helper()
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/BUILD.bazel": build, "pkg/demo/index.html": page}, []string{"BUILD.bazel", "index.html"})
+	file, err := rule.LoadFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	return args
+}
+
+func TestAPageIsATemplateWhenAnyPartOfItHasATemplateTag(t *testing.T) {
+	filler := strings.Repeat("<p>text</p>\n", sniffBytes)
+	for _, tc := range []struct{ name, page, want string }{
+		{"empty", "", "html_files"},
+		{"no tag", filler, "html_files"},
+		{"braces of a script", "<script>if (a) { b = {} }</script>", "html_files"},
+		{"expression at the end", filler + "{{ title }}", "html_template_files"},
+		{"statement at the end", filler + "{% endif %}", "html_template_files"},
+		{"server tag at the end", filler + "<%= title %>", "html_template_files"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var owners []string
+			for _, r := range fixture.GenerateAndFinish(NewLanguage(), pageArgs(t, tc.page, "")).Gen {
+				if slices.Contains(r.AttrStrings("srcs"), "index.html") {
+					owners = append(owners, r.Name())
+				}
+			}
+			if !slices.Equal(owners, []string{tc.want}) {
+				t.Errorf("listed in %q, want only %s", owners, tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateReportsAnUnreadableListedPage(t *testing.T) {
+	args := pageArgs(t, "", `html_library(name = "html_files", srcs = ["index.html"])`)
+	fixture.ReplaceWithDirectory(t, filepath.Join(args.Dir, "index.html"))
+	lang := NewLanguage()
+	fixture.GenerateAndFinish(lang, args)
+	fixture.WantRefusals(t, lang, []string{"ownership: pkg/demo: read index.html: "})
 }
 
 func TestTheBuildFileIsListedLikeOtherFiles(t *testing.T) {

@@ -1,6 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
 load("//astro:defs.bzl", "astro_build", "astro_library")
+load("//core:defs.bzl", "css_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
@@ -61,6 +62,11 @@ dx_web_app(
         "//astro/tests/fixtures/shared",
         "//astro/tests/fixtures/shared_sources",
     ],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["src/styles/site.css"],
 )
 
 real_source_target(

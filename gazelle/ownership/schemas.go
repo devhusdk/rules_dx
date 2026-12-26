@@ -191,6 +191,8 @@ func declaredSchemas(name string, data []byte) []string {
 		return nil
 	}
 	switch path.Ext(name) {
+	case ".json5":
+		return nil
 	case ".toml":
 		return tomlSchemas(data)
 	case ".yaml", ".yml":

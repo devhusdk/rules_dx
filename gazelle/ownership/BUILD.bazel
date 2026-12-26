@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load("@rules_dx//core:defs.bzl", "css_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
@@ -132,8 +133,51 @@ go_test(
 
 module_srcs(name = "module_srcs")
 
+css_library(
+    name = "golden_styles",
+    srcs = [
+        "testdata/web_files/plain/sub/old.less",
+        "testdata/web_files/plain/theme.scss",
+    ],
+)
+
 real_source_target(
     name = "corpus_sources",
+    css_srcs = [
+        "testdata/web_files/listed/app.css",
+        "testdata/web_files/listed/free.css",
+        "testdata/web_files/listed/theme.css",
+        "testdata/web_files/plain/site.css",
+        "testdata/web_files_in_corpus/site/site.css",
+    ],
+    graphql_srcs = [
+        "testdata/web_files/listed/app.graphql",
+        "testdata/web_files/plain/schema.graphql",
+        "testdata/web_files/plain/sub/hello.gql",
+    ],
+    html_srcs = [
+        "testdata/by_name/leftovers_alone/index.html",
+        "testdata/leftover_owners/checked/index.html",
+        "testdata/web_files/became_page/index.html",
+        "testdata/web_files/listed/index.html",
+        "testdata/web_files/listed/page.html",
+        "testdata/web_files/plain/about.htm",
+        "testdata/web_files/plain/index.html",
+        "testdata/web_files_in_corpus/site/index.html",
+    ],
+    html_template_srcs = [
+        "testdata/by_name/core_sources/page.html.j2",
+        "testdata/web_files/became_page/mail.html",
+        "testdata/web_files/became_template/index.html",
+        "testdata/web_files/plain/legacy.html",
+        "testdata/web_files/plain/list.htm",
+        "testdata/web_files/plain/mail.html",
+    ],
+    javascript_srcs = ["testdata/web_files/listed/app.js"],
+    json5_srcs = [
+        "testdata/web_files/listed/app.json5",
+        "testdata/web_files/plain/app.json5",
+    ],
     markdown_srcs = [
         "testdata/leftover_files/app/README.md",
         "testdata/leftover_files/app/ignored/a.md",

@@ -491,11 +491,14 @@ yaml_library(
 
 | Rule | Target | Files |
 | --- | --- | --- |
+| `css_library` | `css_files` | `*.css`, `*.scss`, `*.less` |
 | `cue_library` | `cue` | `*.cue` |
 | `gherkin_library` | `gherkin` | `*.feature` |
 | `go_module_library` | `go_module_files` | `go.mod` |
-| `html_template_library` | `html_template_files` | `*.html`, `*.htm`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |
-| `json_library` | `json_files` | `*.json`, `*.jsonc` |
+| `graphql_library` | `graphql_files` | `*.graphql`, `*.gql` |
+| `html_library` | `html_files` | `*.html`, `*.htm`, except templates |
+| `html_template_library` | `html_template_files` | `*.html` and `*.htm` files that contain `{{`, `{%` or `<%`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |
+| `json_library` | `json_files` | `*.json`, `*.jsonc`, `*.json5` |
 | `jsonnet_library` | `jsonnet` | `*.jsonnet`, `*.libsonnet` |
 | `jupyter_library` | `jupyter` | `*.ipynb` |
 | `latex_library` | `latex` | `*.tex`, `*.sty`, `*.cls` |
@@ -526,6 +529,8 @@ When you run `dx generate` on one directory, a file that a `_files` target in a 
 A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.
 
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
+
+When an HTML page gets its first template tag or loses its last one, the next `dx generate --apply` moves it to the other target.
 
 For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.
 

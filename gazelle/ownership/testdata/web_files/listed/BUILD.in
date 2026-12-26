@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "css_library", "html_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+css_library(
+    name = "theme",
+    srcs = ["theme.css"],
+)
+
+html_library(
+    name = "pages",
+    srcs = ["page.html"],
+)
+
+javascript_library(
+    name = "app",
+    srcs = [
+        "app.css",
+        "app.graphql",
+        "app.js",
+        "app.json5",
+        "index.html",
+    ],
+)

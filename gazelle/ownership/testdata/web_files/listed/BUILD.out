@@ -1,0 +1,51 @@
+load("@rules_dx//core:defs.bzl", "css_library", "graphql_library", "html_library", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+css_library(
+    name = "theme",
+    srcs = ["theme.css"],
+)
+
+html_library(
+    name = "pages",
+    srcs = ["page.html"],
+)
+
+javascript_library(
+    name = "app",
+    srcs = ["app.js"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["app.json5"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = [
+        "app.css",
+        "free.css",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+graphql_library(
+    name = "graphql_files",
+    srcs = ["app.graphql"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    visibility = ["//visibility:public"],
+)

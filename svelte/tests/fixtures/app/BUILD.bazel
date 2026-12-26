@@ -1,4 +1,5 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
+load("//core:defs.bzl", "html_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
@@ -44,6 +45,11 @@ dx_web_app(
         ],
     },
     deps = _DEPS,
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
 )
 
 real_source_target(

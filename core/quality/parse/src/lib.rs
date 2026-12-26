@@ -958,7 +958,7 @@ pub fn parse_helm(
     tool_id: &str,
     lint: &Output,
     template: Option<&Output>,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
     let chart_root = batch.subject.unwrap_or_default();
@@ -1021,7 +1021,7 @@ pub fn parse_helm(
 fn rendered_findings<'a>(
     tool_id: &str,
     template: &Output,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     cwd: &Path,
     fallback: &'a str,
     owner: &dyn Fn(&str) -> Option<&'a str>,
@@ -1048,6 +1048,9 @@ fn rendered_findings<'a>(
             together.push((name, checked.documents));
         }
     }
+    let Some(documents) = documents else {
+        return Ok(found);
+    };
     let batches: Vec<_> = core::iter::once((None, together))
         .chain(alone)
         .filter(|(_, files)| files.iter().any(|(_, texts)| !texts.is_empty()))
@@ -2065,7 +2068,8 @@ pub fn diagnose(
             .ok_or_else(|| {
                 execution("the capture has no helm lint or helm template run".to_owned())
             })?;
-        let documents: Vec<Output> = of_step(2).collect();
+        let documents: Option<Vec<Output>> =
+            (stage.parsers.len() > 2).then(|| of_step(2).collect());
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
             around: &around,
@@ -2078,12 +2082,17 @@ pub fn diagnose(
             subject: stage.subject.as_deref(),
             texts: &[],
         };
-        let found = parse_helm(tool_id, &lint, template.as_ref(), &documents, &batch).map_err(
-            |failure| Failed {
-                failure,
-                stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
-            },
-        )?;
+        let found = parse_helm(
+            tool_id,
+            &lint,
+            template.as_ref(),
+            documents.as_deref(),
+            &batch,
+        )
+        .map_err(|failure| Failed {
+            failure,
+            stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
+        })?;
         return place(tool_id, &found, &pairs, files).map_err(quiet);
     }
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();

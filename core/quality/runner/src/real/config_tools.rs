@@ -4,6 +4,7 @@ use quality_exec_schema::schema::Step;
 
 use quality_preflight::terraform_preflight;
 
+use super::explicit_steps::staged_path;
 use super::split::{CheckInput, SplitCheck};
 use super::staging::ZIZMOR_CONFIG_REL;
 use super::{
@@ -380,7 +381,7 @@ fn zizmor_check_invocation(input: &CheckInput<'_>) -> Result<commands::Invocatio
     Ok(commands::zizmor_check(
         &input.tool.binary,
         input.refs,
-        &input.scratch_root.join(ZIZMOR_CONFIG_REL),
+        &staged_path(input.scratch_root, ZIZMOR_CONFIG_REL),
         &persona,
     ))
 }

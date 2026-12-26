@@ -5,7 +5,7 @@ use quality_exec_schema::scratch::Scratch;
 use quality_manifest::rendered::join_rel;
 use quality_manifest::yaml_index::scan_yaml;
 
-use super::explicit_steps::{Explicit, source};
+use super::explicit_steps::{Explicit, source, staged_path};
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
 use super::{RealTool, RunnerError, execution};
@@ -272,7 +272,7 @@ pub(super) fn plan(
     let rendered_at = tokenized(
         TOOL,
         root,
-        input.scratch_root.join(RENDERED_REL).as_os_str(),
+        staged_path(input.scratch_root, RENDERED_REL).as_os_str(),
     )?;
     let docs = tokenized(TOOL, root, docs_dir(TOOL, input.scratch)?.as_os_str())?;
     let documents_of_template = Rendered {

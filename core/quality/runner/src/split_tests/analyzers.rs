@@ -1,11 +1,11 @@
 use super::core_tools::{checked, diagnosed, mapped, refused, staged};
 use super::fixtures::{
-    Request, Tool, edited, joined, parsed, plan_fixture, scratch_path, slashed, stable,
-    stage_tool_files, tool_request,
+    Request, Tool, edited, parsed, plan_fixture, scratch_path, slashed, stable, stage_tool_files,
+    tool_request,
 };
 use super::shard::made_file;
 use super::tool_case::arguments;
-use quality_exec::schema::{Run, SCRATCH_JSON};
+use quality_exec::schema::{Run, SCRATCH, SCRATCH_JSON};
 use quality_result::proto::Diagnostic;
 use serde_json::{Value, json};
 
@@ -156,7 +156,7 @@ fn dart_summary_run(
     let (fixture, planned) = plan_fixture(dart_with_summaries(capability));
     let run = Run {
         files: report
-            .map(|text| (joined(DART_REPORT), text.as_bytes().to_vec()))
+            .map(|text| (scratch_path(SCRATCH, DART_REPORT), text.as_bytes().to_vec()))
             .into_iter()
             .collect(),
         ..checked(&planned, code, "", stderr)
@@ -192,7 +192,7 @@ fn dart_analyzes_against_its_summaries() {
             "${scratch}/analysis_options.yaml",
         ]
     );
-    assert_eq!(command.outputs, [joined(DART_REPORT)]);
+    assert_eq!(command.outputs, [scratch_path(SCRATCH, DART_REPORT)]);
 }
 
 #[test]
@@ -234,8 +234,8 @@ fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run() {
         [
             "analyze".to_owned(),
             "--format=json".to_owned(),
-            format!("--cache={}", joined(".dx-dart-analysis")),
-            joined(DART_OPTIONS),
+            format!("--cache={}", scratch_path(SCRATCH, ".dx-dart-analysis")),
+            scratch_path(SCRATCH, DART_OPTIONS),
         ]
     );
     assert_eq!(read("lint", "x\n", &clean).unwrap(), []);
@@ -531,7 +531,7 @@ fn regal_runs_on_relative_paths_with_a_config_file() {
     let (_fixture, planned) = plan_fixture(regal_request());
     let stage = &planned.stages[0];
     let command = &stage.checks[0].command;
-    assert_eq!(command.make_dirs, [joined(".regal")]);
+    assert_eq!(command.make_dirs, [scratch_path(SCRATCH, ".regal")]);
     assert!(
         command
             .argv

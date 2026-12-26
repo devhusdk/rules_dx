@@ -766,8 +766,8 @@ exports_files(["proto.py"])
 		extra string
 		want  []string
 	}{
-		{name: "exported file", want: []string{"b", "proto"}},
-		{name: "existing library", extra: `python_library(name = "proto", srcs = ["proto.py"])`, want: []string{"b", "proto"}},
+		{name: "exported file", want: []string{"b", "proto", "tool_bin", "tool_test"}},
+		{name: "existing library", extra: `python_library(name = "proto", srcs = ["proto.py"])`, want: []string{"b", "proto", "tool_bin", "tool_test"}},
 	} {
 		root := t.TempDir()
 		for _, src := range []string{"tool.py", "proto.py", "b.py"} {
@@ -878,10 +878,10 @@ python_library(name = "second", srcs = ["tool.py"])
 		name, build string
 		want, errs  []string
 	}{
-		{name: "a new binary cannot choose", build: libraries, errs: []string{tie}},
+		{name: "a new binary cannot choose", build: libraries, want: []string{"first", "second"}, errs: []string{tie}},
 		{name: "the binary names one", build: libraries + `
 python_binary(name = "run", main = "tool.py", deps = [":second"])
-`, want: []string{"first", "second"}},
+`, want: []string{"first", "run", "second"}},
 		{name: "one has the conventional name", build: libraries + `
 python_library(name = "tool", srcs = ["tool.py"])
 `, want: []string{"first", "second", "tool", "tool_bin"}},
@@ -891,7 +891,7 @@ python_binary(name = "tool_bin", main = "tool.py", deps = ["//pkg/demo:tool"])
 `, want: []string{"tool", "tool_bin"}},
 		{name: "a loop has it too", build: `python_library(name = "first", srcs = ["tool.py"])
 ` + loop, want: []string{"first", "first_bin"}},
-		{name: "a new binary cannot choose, and a loop has it too", build: libraries + loop, errs: []string{tie}},
+		{name: "a new binary cannot choose, and a loop has it too", build: libraries + loop, want: []string{"first", "second"}, errs: []string{tie}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := common.MustAs[*pythonLang](NewLanguage())
@@ -925,8 +925,8 @@ exports_files(["tool_test.py"])
 `, []string{"tool.py", "tool_util.py", "tool_test.py"})
 	gen := genByName(result)
 	test := gen["tool_test"]
-	if len(gen) != 1 || test == nil {
-		t.Fatalf("gen = %v, want only tool_test", gen)
+	if len(gen) != 2 || test == nil || gen["tool"] == nil {
+		t.Fatalf("gen = %v, want only tool and tool_test", gen)
 	}
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "tool_test.py,tool_util.py" {
 		t.Errorf("srcs = %q", got)

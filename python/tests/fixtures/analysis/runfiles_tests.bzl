@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "target_test")
+load("//python:defs.bzl", "python_binary")
 
 visibility("private")
 
@@ -20,7 +21,21 @@ def _undeclared_impl(ctx):
     return analysistest.end(env)
 
 declared_dep_test = analysistest.make(_declared_impl)
-undeclared_dep_test = analysistest.make(_undeclared_impl)
+_undeclared_dep_test = analysistest.make(_undeclared_impl)
+
+def undeclared_dep_test(name, src, size):
+    """Checks a binary whose `src` imports a module that its deps leave out."""
+    python_binary(
+        name = name + "_binary",
+        srcs = [src],
+        main = src,
+        tags = ["manual"],
+    )
+    _undeclared_dep_test(
+        name = name,
+        size = size,
+        target_under_test = name + "_binary",
+    )
 
 def _no_click_impl(env, target):
     bad = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list() if "/click/" in f.short_path]

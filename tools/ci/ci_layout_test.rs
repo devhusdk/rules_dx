@@ -3,12 +3,14 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
+    use ci_workflow::{Outcome, string_of, truthy};
     use dx_plan::args::Command;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     const TESTED_MERGE: &str = ".github/workflows/tested-merge.yml";
     const PUBLISH: &str = ".github/workflows/publish-updates.yml";
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
+    const OFF: &str = "tools/ci/ci_workflow/off.json";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/ci.yml:coverage",
@@ -661,118 +663,6 @@ mod tests {
         assert_eq!(seen, rounds.len(), "each round follows the one before");
     }
 
-    struct Parser<'a> {
-        tokens: &'a [String],
-        at: usize,
-        context: &'a [(&'a str, &'a str)],
-    }
-
-    impl Parser<'_> {
-        fn eat(&mut self, token: &str) -> bool {
-            let found = self.tokens.get(self.at).is_some_and(|next| next == token);
-            self.at += usize::from(found);
-            found
-        }
-
-        fn or(&mut self) -> Value {
-            let mut left = self.and();
-            while self.eat("||") {
-                let right = self.and();
-                if !truthy(&left) {
-                    left = right;
-                }
-            }
-            left
-        }
-
-        fn and(&mut self) -> Value {
-            let mut left = self.not();
-            while self.eat("&&") {
-                let right = self.not();
-                if truthy(&left) {
-                    left = right;
-                }
-            }
-            left
-        }
-
-        fn not(&mut self) -> Value {
-            if self.eat("!") {
-                return Value::Bool(!truthy(&self.not()));
-            }
-            let left = self.primary();
-            if self.eat("==") {
-                return Value::Bool(equal(&left, &self.primary()));
-            }
-            if self.eat("!=") {
-                return Value::Bool(!equal(&left, &self.primary()));
-            }
-            left
-        }
-
-        fn primary(&mut self) -> Value {
-            let token = self.tokens[self.at].clone();
-            self.at += 1;
-            if let Some(literal) = token.strip_prefix('\'') {
-                return Value::String(literal.to_owned());
-            }
-            if token == "format" {
-                assert!(self.eat("("), "format without arguments");
-                let mut text = string_of(&self.or());
-                let mut index = 0;
-                while self.eat(",") {
-                    text = text.replace(&format!("{{{index}}}"), &string_of(&self.or()));
-                    index += 1;
-                }
-                assert!(self.eat(")"), "unclosed format");
-                return Value::String(text);
-            }
-            if token == "startsWith" {
-                assert!(self.eat("("), "startsWith without arguments");
-                let text = string_of(&self.or()).to_lowercase();
-                assert!(self.eat(","), "startsWith with one argument");
-                let start = string_of(&self.or()).to_lowercase();
-                assert!(self.eat(")"), "unclosed startsWith");
-                return Value::Bool(text.starts_with(&start));
-            }
-            if token == "always" {
-                assert!(self.eat("(") && self.eat(")"), "always takes no arguments");
-                return Value::Bool(true);
-            }
-            if token == "(" || token == "fromJSON" {
-                assert!(token == "(" || self.eat("("), "fromJSON without arguments");
-                let inner = self.or();
-                assert!(self.eat(")"), "unclosed parenthesis");
-                if token == "(" {
-                    return inner;
-                }
-                return serde_json::from_str(inner.as_str().expect("fromJSON of a string"))
-                    .expect("fromJSON argument is JSON");
-            }
-            match token.as_str() {
-                "true" => Value::Bool(true),
-                "false" => Value::Bool(false),
-                "null" => Value::Null,
-                name => self
-                    .context
-                    .iter()
-                    .find(|&&(known, _)| known == name)
-                    .map_or_else(
-                        || panic!("{name} is not in the context"),
-                        |&(_, value)| Value::String(value.to_owned()),
-                    ),
-            }
-        }
-    }
-
-    fn string_of(value: &Value) -> String {
-        match *value {
-            Value::Null => String::new(),
-            Value::String(ref text) => text.clone(),
-            ref other => other.to_string(),
-        }
-    }
-
     fn interpolate(text: &str, context: &[(&str, &str)]) -> String {
         let mut out = String::new();
         let mut rest = text;
@@ -786,75 +676,20 @@ mod tests {
         out
     }
 
-    fn truthy(value: &Value) -> bool {
-        match *value {
-            Value::Null => false,
-            Value::Bool(flag) => flag,
-            Value::String(ref text) => !text.is_empty(),
-            Value::Number(ref number) => number.as_f64().is_some_and(|float| float.abs() > 0.0),
-            Value::Array(_) | Value::Object(_) => true,
-        }
-    }
-
-    fn equal(left: &Value, right: &Value) -> bool {
-        match (left, right) {
-            (Value::String(one), Value::String(other)) => one.eq_ignore_ascii_case(other),
-            _ => left == right,
-        }
-    }
-
-    fn tokens(text: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut chars = text.chars().peekable();
-        while let Some(first) = chars.next() {
-            match first {
-                '\'' => {
-                    let mut literal = String::from("'");
-                    loop {
-                        match chars.next().expect("closed string literal") {
-                            '\'' if chars.next_if_eq(&'\'').is_some() => literal.push('\''),
-                            '\'' => break,
-                            other => literal.push(other),
-                        }
-                    }
-                    out.push(literal);
-                }
-                '(' | ')' | ',' => out.push(first.to_string()),
-                '&' | '|' | '=' => {
-                    assert_eq!(chars.next(), Some(first), "single {first} in {text}");
-                    out.push(format!("{first}{first}"));
-                }
-                '!' if chars.next_if_eq(&'=').is_some() => out.push("!=".to_owned()),
-                '!' => out.push("!".to_owned()),
-                _ if first.is_whitespace() => {}
-                _ => {
-                    let mut word = first.to_string();
-                    while let Some(next) =
-                        chars.next_if(|next| next.is_alphanumeric() || matches!(next, '_' | '.'))
-                    {
-                        word.push(next);
-                    }
-                    out.push(word);
-                }
-            }
-        }
-        out
-    }
-
     fn evaluate(expression: &str, context: &[(&str, &str)]) -> Value {
-        let body = expression
-            .strip_prefix("${{")
-            .and_then(|rest| rest.strip_suffix("}}"))
-            .unwrap_or_else(|| panic!("{expression} is not an expression"));
-        let tokens = tokens(body);
-        let mut parser = Parser {
-            tokens: &tokens,
-            at: 0,
-            context,
+        assert!(
+            expression.starts_with("${{"),
+            "{expression} is not an expression"
+        );
+        let lookup = |name: &str| {
+            let found = context.iter().find(|&&(known, _)| known == name);
+            let &(_, value) = found.unwrap_or_else(|| panic!("{name} is not in the context"));
+            Outcome::Known(Value::String(value.to_owned()))
         };
-        let value = parser.or();
-        assert_eq!(parser.at, tokens.len(), "trailing tokens in {expression}");
-        value
+        match ci_workflow::evaluate(expression, &lookup) {
+            Ok(Outcome::Known(value)) => value,
+            other => panic!("{expression} has no known value: {other:?}"),
+        }
     }
 
     #[test]
@@ -1463,11 +1298,7 @@ mod tests {
         let mut missing = Vec::new();
         for (path, document) in &workflows {
             for (job, body) in ci_workflow::jobs_of(document) {
-                let Some(target) = body
-                    .get("uses")
-                    .and_then(Value::as_str)
-                    .and_then(|uses| uses.strip_prefix("./"))
-                else {
+                let Some(target) = ci_workflow::called_workflow(body) else {
                     continue;
                 };
                 let (_, called) = workflows
@@ -1554,5 +1385,316 @@ mod tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+
+    fn unexplained(listed: &[Value], found: &[Value]) -> Vec<String> {
+        let mut problems = Vec::new();
+        let mut unlisted = found.to_vec();
+        for entry in listed {
+            let mut thing = entry.clone();
+            let fields = thing.as_object_mut().expect("an entry is an object");
+            let reason = fields.remove("reason");
+            let issue = fields.remove("issue");
+            if reason
+                .as_ref()
+                .and_then(Value::as_str)
+                .is_none_or(|text| text.trim().is_empty())
+            {
+                problems.push(format!("{thing} has no reason"));
+            }
+            if issue.as_ref().and_then(Value::as_u64).unwrap_or(0) == 0 {
+                problems.push(format!("{thing} names no issue"));
+            }
+            match unlisted.iter().position(|candidate| *candidate == thing) {
+                Some(at) => drop(unlisted.remove(at)),
+                None => problems.push(format!("{thing} is listed but not off")),
+            }
+        }
+        problems.extend(
+            unlisted
+                .iter()
+                .map(|thing| format!("{thing} is off but not listed")),
+        );
+        problems
+    }
+
+    fn off_in(workflows: &[(&str, &str)]) -> Vec<Value> {
+        let parsed: Vec<(String, Value)> = workflows
+            .iter()
+            .map(|&(path, yaml)| {
+                let document = ci_workflow::parse(path, yaml).expect("the sample parses");
+                (path.to_owned(), document)
+            })
+            .collect();
+        ci_workflow::switched_off(&parsed, &["linux", "mac"]).expect("the sample is readable")
+    }
+
+    #[test]
+    fn everything_that_is_off_in_a_workflow_has_a_reason_and_an_issue() {
+        let listed: Vec<Value> =
+            serde_json::from_str(&dx_testing::read_runfiles(OFF)).expect("off.json is a list");
+        let hosts: Vec<&str> = input_validation::hosts()
+            .into_iter()
+            .map(|(host, _)| host)
+            .collect();
+        let found =
+            ci_workflow::switched_off(&ci_workflow::all().expect("workflows parse"), &hosts)
+                .expect("workflows are readable");
+        assert_eq!(
+            unexplained(&listed, &found),
+            Vec::<String>::new(),
+            "fix the workflow or edit {OFF}"
+        );
+    }
+
+    #[test]
+    fn a_part_of_a_workflow_that_never_runs_by_itself_is_off() {
+        let daily = "on: {schedule: [{cron: '0 0 * * *'}]}\njobs: ";
+        for (jobs, expected) in [
+            ("{a: {runs-on: x}}", vec![]),
+            (
+                "{a: {strategy: {matrix: {platform: [linux, mac]}}}}",
+                vec![],
+            ),
+            (
+                "{a: {strategy: {matrix: {platform: [linux], include: [{platform: mac}]}}}}",
+                vec![],
+            ),
+            ("{a: {strategy: {matrix: {shard: [1, 2]}}}}", vec![]),
+            (
+                "{a: {strategy: {matrix: {platform: [linux]}}}}",
+                vec![json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["mac"]})],
+            ),
+            (
+                "{a: {strategy: {matrix: {include: [{platform: mac}]}}}}",
+                vec![json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["linux"]})],
+            ),
+            (
+                "{a: {strategy: {matrix: {platform: \"${{ fromJSON('[\\\"linux\\\",\\\"mac\\\"]') }}\", exclude: [{platform: mac}]}}}}",
+                vec![json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["mac"]})],
+            ),
+            (
+                "{a: {strategy: {matrix: {platform: '${{ fromJSON(inputs.platforms) }}'}}}}",
+                vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                "{a: {strategy: {matrix: '${{ fromJSON(inputs.matrix) }}'}}}",
+                vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                r#"{a: {strategy: {matrix: {include: "${{ fromJSON(inputs.legs) }}"}}}}"#,
+                vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                r#"{a: {strategy: {matrix: {include: "${{ fromJSON('[{\"platform\":\"mac\"}]') }}"}}}}"#,
+                vec![json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["linux"]})],
+            ),
+            (
+                r#"{a: {strategy: {matrix: {platform: [linux, mac], exclude: "${{ fromJSON(inputs.skip) }}"}}}}"#,
+                vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                r#"{a: {strategy: {matrix: {platform: [linux, mac], exclude: "${{ fromJSON('[{\"platform\":\"mac\"}]') }}"}}}}"#,
+                vec![json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["mac"]})],
+            ),
+            (
+                r#"{a: {strategy: {matrix: {platform: ["${{ inputs.host }}"]}}}}"#,
+                vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                "{a: {strategy: {matrix: {platform: [linux, mac], exclude: [{platform: mac}], include: [{platform: mac}]}}}}",
+                vec![],
+            ),
+            (
+                "{a: {continue-on-error: true}}",
+                vec![json!({"off": "failure", "workflow": "w", "job": "a"})],
+            ),
+            (
+                "{a: {steps: [{run: x || true}, {uses: get@v1, continue-on-error: true}, {name: n, run: x, continue-on-error: true}]}}",
+                vec![
+                    json!({"off": "failure", "workflow": "w", "job": "a", "step": "get"}),
+                    json!({"off": "failure", "workflow": "w", "job": "a", "step": "n"}),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                off_in(&[("w", &format!("{daily}{jobs}"))]),
+                expected,
+                "{jobs}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_workflow_is_off_unless_an_automatic_trigger_reaches_it() {
+        let calls = |target: &str| format!("jobs: {{call: {{uses: ./{target}}}}}");
+        let middle = format!("on: {{workflow_call: }}\n{}", calls("last"));
+        let last = "on: {workflow_call: }\njobs: {}";
+        for (trigger, reached) in [
+            ("schedule", true),
+            ("push", true),
+            ("workflow_dispatch", false),
+            ("repository_dispatch", false),
+        ] {
+            let first = format!("on: {{{trigger}: }}\n{}", calls("middle"));
+            let expected: Vec<Value> = ["first", "middle", "last"]
+                .into_iter()
+                .filter(|_| !reached)
+                .map(|path| json!({"off": "trigger", "workflow": path}))
+                .collect();
+            assert_eq!(
+                off_in(&[("first", &first), ("middle", &middle), ("last", last)]),
+                expected,
+                "{trigger}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_job_is_off_when_its_condition_can_never_be_true() {
+        for (condition, off) in [
+            ("false", true),
+            ("${{ false }}", true),
+            ("${{ github.ref == 'x' && false }}", true),
+            ("vars.FORK != ''", true),
+            (
+                "vars.FORK != '' && !startsWith(inputs.tag || github.ref, 'v0')",
+                true,
+            ),
+            ("github.event_name == 'workflow_dispatch'", true),
+            ("true", false),
+            ("github.event_name == 'schedule'", false),
+            ("github.ref == 'x' || vars.FORK", false),
+            ("(github.ref && 'x' || 'y') == 'y'", false),
+            ("!cancelled() && needs.b-c.result == 'success'", false),
+            ("contains(github.ref, 'x')", false),
+        ] {
+            let yaml = json!({"on": {"schedule": []}, "jobs": {"a": {"if": condition}}});
+            let expected: Vec<Value> = off
+                .then(|| json!({"off": "job", "workflow": "w", "job": "a"}))
+                .into_iter()
+                .collect();
+            assert_eq!(off_in(&[("w", &yaml.to_string())]), expected, "{condition}");
+        }
+    }
+
+    #[test]
+    fn a_job_that_is_off_reaches_no_workflow_and_no_job_that_needs_it() {
+        let library = "on: {workflow_call: {inputs: {deep: {type: boolean}}}}\njobs: {}";
+        let first = "on: {schedule: []}\njobs: {a: {if: false, uses: ./called, with: {deep: true}}, b: {needs: a}, c: {needs: [b]}, d: {needs: c, if: always()}}";
+        assert_eq!(
+            off_in(&[("first", first), ("called", library)]),
+            [
+                json!({"off": "job", "workflow": "first", "job": "a"}),
+                json!({"off": "job", "workflow": "first", "job": "b"}),
+                json!({"off": "job", "workflow": "first", "job": "c"}),
+                json!({"off": "trigger", "workflow": "called"}),
+                json!({"off": "input", "workflow": "called", "input": "deep"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_called_job_is_judged_by_the_event_that_starts_its_caller() {
+        let called = "on: {workflow_call: }\njobs: {a: {if: github.event_name == 'push'}}";
+        for (trigger, expected) in [
+            ("push", vec![]),
+            (
+                "schedule",
+                vec![json!({"off": "job", "workflow": "called", "job": "a"})],
+            ),
+        ] {
+            let first = format!("on: {{{trigger}: }}\njobs: {{call: {{uses: ./called}}}}");
+            assert_eq!(
+                off_in(&[("first", &first), ("called", called)]),
+                expected,
+                "{trigger}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_condition_or_a_matrix_that_cannot_be_read_is_an_error() {
+        for (job, expected) in [
+            (
+                json!({"if": "github.event.count > 1"}),
+                "w job a: cannot read the expression github.event.count > 1: the operator >",
+            ),
+            (
+                json!({"if": "${{ false }} && true"}),
+                "w job a: cannot read the expression ${{ false }} && true: text around an expression",
+            ),
+            (
+                json!({"strategy": {"matrix": {"platform": 1}}}),
+                "w job a: 1 is not a list",
+            ),
+        ] {
+            let workflow = json!({"on": {"schedule": []}, "jobs": {"a": job}});
+            assert_eq!(
+                ci_workflow::switched_off(&[("w".to_owned(), workflow)], &["linux"]),
+                Err(expected.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn an_optional_input_is_off_unless_an_automatic_caller_sets_it() {
+        let library = "on: {workflow_call: {inputs: {deep: {type: boolean, default: false}, always: {type: boolean, default: true}, text: {type: string}}}}\njobs: {}";
+        let off = json!({"off": "input", "workflow": "called", "input": "deep"});
+        let caller = |trigger: &str, with: &str| {
+            format!("on: {{{trigger}: }}\njobs: {{call: {{uses: ./called, with: {with}}}}}")
+        };
+        let daily = caller("schedule", "{}");
+        for (trigger, with, expected) in [
+            ("schedule", "{deep: true}", vec![]),
+            ("schedule", "{deep: false}", vec![off.clone()]),
+            (
+                "workflow_dispatch",
+                "{deep: true}",
+                vec![json!({"off": "trigger", "workflow": "other"}), off],
+            ),
+        ] {
+            assert_eq!(
+                off_in(&[
+                    ("daily", &daily),
+                    ("other", &caller(trigger, with)),
+                    ("called", library),
+                ]),
+                expected,
+                "{trigger} {with}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_list_names_exactly_what_is_off_with_a_reason_and_an_issue() {
+        let off = json!({"off": "trigger", "workflow": "w"});
+        let entry = |reason: &str, issue: u64| json!({"off": "trigger", "workflow": "w", "reason": reason, "issue": issue});
+        for (listed, found, expected) in [
+            (vec![entry("why", 1)], vec![off.clone()], None),
+            (vec![], vec![off.clone()], Some("is off but not listed")),
+            (vec![entry("why", 1)], vec![], Some("is listed but not off")),
+            (
+                vec![entry(" ", 1)],
+                vec![off.clone()],
+                Some("has no reason"),
+            ),
+            (
+                vec![entry("why", 0)],
+                vec![off.clone()],
+                Some("names no issue"),
+            ),
+            (
+                vec![entry("why", 1)],
+                vec![off.clone(), off.clone()],
+                Some("is off but not listed"),
+            ),
+        ] {
+            let problems: Vec<String> = expected
+                .into_iter()
+                .map(|problem| format!("{off} {problem}"))
+                .collect();
+            assert_eq!(unexplained(&listed, &found), problems);
+        }
     }
 }

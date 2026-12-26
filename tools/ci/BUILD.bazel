@@ -562,6 +562,7 @@ rust_test(
         "//.github:rulesets/main.json",
         "//.github:workflows",
         "//tools/api:public_labels.txt",
+        "//tools/ci/ci_workflow:off.json",
     ],
     env = {
         "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",

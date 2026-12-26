@@ -1,0 +1,264 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: The build files of a Go module name rules_go, Gazelle and Protobuf by the names in Gazelle's own `MODULE.bazel`, which are unknown when another module reexports `go_deps` or calls `go_repository`, so every module from `@rules_dx//go:extensions.bzl` failed to load; those labels are now canonical
+--- a/cmd/fetch_repo/BUILD.bazel
++++ b/cmd/fetch_repo/BUILD.bazel
+@@ -3,6 +3,7 @@
+ go_library(
+     name = "fetch_repo_lib",
+     srcs = [
++        "canonical_repos.go",
+         "clean.go",
+         "copy_tree.go",
+         "errorscompat.go",
+@@ -29,11 +30,19 @@
+     deps = ["@org_golang_x_tools_go_vcs//:vcs"],
+ )
+ 
++go_test(
++    name = "canonical_repos_test",
++    srcs = ["canonical_repos_test.go"],
++    embed = [":fetch_repo_lib"],
++)
++
+ filegroup(
+     name = "all_files",
+     testonly = True,
+     srcs = [
+         "BUILD.bazel",
++        "canonical_repos.go",
++        "canonical_repos_test.go",
+         "clean.go",
+         "copy_tree.go",
+         "copy_tree_test.go",
+--- /dev/null
++++ b/cmd/fetch_repo/canonical_repos.go
+@@ -0,0 +1,68 @@
++package main
++
++import (
++	"fmt"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"regexp"
++	"strings"
++)
++
++// canonicalRepos maps apparent repository names to canonical ones. As a flag,
++// it is set once per name in the form "apparent=canonical".
++type canonicalRepos map[string]string
++
++func (r canonicalRepos) String() string {
++	return fmt.Sprint(map[string]string(r))
++}
++
++func (r canonicalRepos) Set(value string) error {
++	apparent, canonical, ok := strings.Cut(value, "=")
++	if !ok || apparent == "" || canonical == "" {
++		return fmt.Errorf("want apparent=canonical, got %q", value)
++	}
++	r[apparent] = canonical
++	return nil
++}
++
++var apparentLabel = regexp.MustCompile(`(["'])@([A-Za-z0-9_.~+-]+)//`)
++
++// canonicalizeLabels makes the labels in the build and .bzl files below root
++// refer to the given repositories by canonical name, so that they don't depend
++// on which names the module that uses the repository rule or the go_deps
++// extension gives to them.
++func canonicalizeLabels(root string, repos canonicalRepos) error {
++	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		name := entry.Name()
++		if !entry.Type().IsRegular() || name != "BUILD" && name != "BUILD.bazel" && filepath.Ext(name) != ".bzl" {
++			return nil
++		}
++		content, err := os.ReadFile(path)
++		if err != nil {
++			return err
++		}
++		canonicalized := apparentLabel.ReplaceAllStringFunc(string(content), func(match string) string {
++			groups := apparentLabel.FindStringSubmatch(match)
++			if canonical, ok := repos[groups[2]]; ok {
++				return groups[1] + "@@" + canonical + "//"
++			}
++			return match
++		})
++		if canonicalized == string(content) {
++			return nil
++		}
++		info, err := entry.Info()
++		if err != nil {
++			return err
++		}
++		// The file may be read-only.
++		if err := os.Remove(path); err != nil {
++			return err
++		}
++		return os.WriteFile(path, []byte(canonicalized), info.Mode().Perm()|0o200)
++	})
++}
+--- /dev/null
++++ b/cmd/fetch_repo/canonical_repos_test.go
+@@ -0,0 +1,59 @@
++package main
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func TestCanonicalizeLabels(t *testing.T) {
++	repos := canonicalRepos{}
++	for _, value := range []string{"io_bazel_rules_go=rules_go+", "com_google_protobuf=protobuf+"} {
++		if err := repos.Set(value); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const apparent = `load("@io_bazel_rules_go//go:def.bzl", "go_library")
++load('@com_google_protobuf//bazel:proto_library.bzl', "proto_library")
++deps = ["@com_github_pkg_errors//:errors", "//io_bazel_rules_go", "@@io_bazel_rules_go//go"]
++`
++	const canonical = `load("@@rules_go+//go:def.bzl", "go_library")
++load('@@protobuf+//bazel:proto_library.bzl', "proto_library")
++deps = ["@com_github_pkg_errors//:errors", "//io_bazel_rules_go", "@@io_bazel_rules_go//go"]
++`
++	root := t.TempDir()
++	for name, want := range map[string]string{
++		"BUILD.bazel":     canonical,
++		"pkg/BUILD":       canonical,
++		"pkg/rules.bzl":   canonical,
++		"pkg/fixture.txt": apparent,
++	} {
++		path := filepath.Join(root, name)
++		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(path, []byte(apparent), 0o444); err != nil {
++			t.Fatal(err)
++		}
++		t.Run(name, func(t *testing.T) {
++			if err := canonicalizeLabels(root, repos); err != nil {
++				t.Fatal(err)
++			}
++			got, err := os.ReadFile(path)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if string(got) != want {
++				t.Errorf("got:\n%s\nwant:\n%s", got, want)
++			}
++		})
++	}
++}
++
++func TestCanonicalReposRejectsIncompleteValue(t *testing.T) {
++	for _, value := range []string{"io_bazel_rules_go", "=rules_go+", "io_bazel_rules_go="} {
++		if err := (canonicalRepos{}).Set(value); err == nil {
++			t.Errorf("Set(%q) succeeded", value)
++		}
++	}
++}
+--- a/cmd/fetch_repo/main.go
++++ b/cmd/fetch_repo/main.go
+@@ -47,6 +47,8 @@
+ 	// Module flags
+ 	version = flag.String("version", "", "module version. Must be semantic version or pseudo-version.")
+ 	sum     = flag.String("sum", "", "hash of module contents")
++
++	canonical_repos = canonicalRepos{}
+ )
+ 
+ // Override in tests to disable network calls.
+@@ -56,6 +58,7 @@
+ 	log.SetFlags(0)
+ 	log.SetPrefix("fetch_repo: ")
+ 
++	flag.Var(canonical_repos, "canonical_repo", "apparent=canonical name of a repository that the bazel build files should refer to by canonical name; may be repeated")
+ 	flag.Parse()
+ 
+ 	if *importpath == "" && *path == "" && !*no_fetch {
+@@ -132,4 +135,10 @@
+ 			log.Fatal(err)
+ 		}
+ 	}
++
++	if len(canonical_repos) > 0 {
++		if err := canonicalizeLabels(*dest, canonical_repos); err != nil {
++			log.Fatal(err)
++		}
++	}
+ }
+--- a/internal/bzlmod/go_deps.bzl
++++ b/internal/bzlmod/go_deps.bzl
+@@ -302,7 +302,7 @@
+ relevant MODULE.bazel file.
+ """
+ 
+-load("@com_google_protobuf//bazel:proto_library.bzl", _proto_library = "proto_library")
++load("{proto_library_bzl}", _proto_library = "proto_library")
+ 
+ proto_library = _proto_library
+ '''
+@@ -310,7 +310,9 @@
+ def _rules_proto_compat_impl(ctx):
+     ctx.file("WORKSPACE")
+     ctx.file("proto/BUILD.bazel")
+-    ctx.file("proto/defs.bzl", _RULES_PROTO_COMPAT_DEFS_BZL)
++    ctx.file("proto/defs.bzl", _RULES_PROTO_COMPAT_DEFS_BZL.format(
++        proto_library_bzl = str(Label("@com_google_protobuf//bazel:proto_library.bzl")),
++    ))
+ 
+ _rules_proto_compat = repository_rule(
+     implementation = _rules_proto_compat_impl,
+--- a/internal/go_repository.bzl
++++ b/internal/go_repository.bzl
+@@ -119,6 +119,14 @@
+ # We can't disable timeouts on Bazel, but we can set them to large values.
+ _GO_REPOSITORY_TIMEOUT = 86400
+ 
++# The repositories that the BUILD files of Go modules may refer to by a name that only Gazelle's
++# own MODULE.bazel file is sure to have.
++_CANONICAL_REPOS = {
++    "bazel_gazelle": Label("//:BUILD.bazel").repo_name,
++    "com_google_protobuf": Label("@com_google_protobuf//:BUILD.bazel").repo_name,
++    "io_bazel_rules_go": Label("@io_bazel_rules_go//:BUILD.bazel").repo_name,
++}
++
+ def _go_repository_impl(ctx):
+     # TODO(#549): vcs repositories are not cached and still need to be fetched.
+     # Download the repository or module.
+@@ -414,6 +422,19 @@
+     # Apply patches if necessary.
+     patch(ctx)
+ 
++    # The repository mapping of this repository is that of the module with the .bzl file that
++    # exports go_deps, which isn't Gazelle if another module reexports the extension.
++    result = env_execute(
++        ctx,
++        [fetch_repo, "-no-fetch", "-dest", ctx.path("")] + [
++            "-canonical_repo={}={}".format(apparent, canonical)
++            for apparent, canonical in _CANONICAL_REPOS.items()
++        ],
++        timeout = _GO_REPOSITORY_TIMEOUT,
++    )
++    if result.return_code:
++        fail("failed to update labels for {}: {}".format(ctx.attr.importpath, result.stderr))
++
+     # Do not override a REPO.bazel patched in by users. This also provides a
+     # way for users to opt out of Gazelle-generated package_info.
+     repo_file = ctx.path("REPO.bazel")
+--- a/internal/go_repository_tools_srcs.bzl
++++ b/internal/go_repository_tools_srcs.bzl
+@@ -8,6 +8,7 @@
+     Label("//cmd/autogazelle:main.go"),
+     Label("//cmd/autogazelle:server_unix.go"),
+     Label("//cmd/fetch_repo:BUILD.bazel"),
++    Label("//cmd/fetch_repo:canonical_repos.go"),
+     Label("//cmd/fetch_repo:clean.go"),
+     Label("//cmd/fetch_repo:copy_tree.go"),
+     Label("//cmd/fetch_repo:errorscompat.go"),

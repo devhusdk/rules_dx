@@ -15,6 +15,7 @@ const MAX_DEPS: usize = 3;
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Mix {
     Go,
+    Java,
     Mixed,
 }
 
@@ -22,6 +23,7 @@ impl Mix {
     pub(crate) fn parse(name: &str) -> Option<Self> {
         match name {
             "go" => Some(Self::Go),
+            "java" => Some(Self::Java),
             "mixed" => Some(Self::Mixed),
             _ => None,
         }
@@ -30,6 +32,7 @@ impl Mix {
     const fn languages(self) -> &'static [Language] {
         match self {
             Self::Go => &[Language::Go],
+            Self::Java => &[Language::Java],
             Self::Mixed => &[Language::Go, Language::Python, Language::Rust],
         }
     }
@@ -38,6 +41,7 @@ impl Mix {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Language {
     Go,
+    Java,
     Python,
     Rust,
 }
@@ -61,18 +65,20 @@ impl Package {
     fn files(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         match self.language {
             Language::Go => self.go(deps, salt),
+            Language::Java => self.java(deps, salt),
             Language::Python => self.python(deps, salt),
             Language::Rust => self.rust(deps, salt),
         }
     }
 
     fn value_file(&self) -> String {
-        let extension = match self.language {
-            Language::Go => "go",
-            Language::Python => "py",
-            Language::Rust => "rs",
+        let file = match self.language {
+            Language::Go => "value.go",
+            Language::Java => "Value.java",
+            Language::Python => "value.py",
+            Language::Rust => "value.rs",
         };
-        format!("{}/value.{extension}", self.dir())
+        format!("{}/{file}", self.dir())
     }
 
     fn go(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
@@ -119,6 +125,49 @@ go_test(
                 "value_test.go",
                 format!(
                     "package {name}\n\nimport \"testing\"\n\nfunc TestValue(t *testing.T) {{\n\tt.Parallel()\n\tif Value(1) <= Value(0) {{\n\t\tt.Fatal(\"Value does not grow\")\n\t}}\n}}\n"
+                ),
+            ),
+        ]
+    }
+
+    fn java(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
+        let name = self.name();
+        let package = self.dir().replace('/', ".");
+        let calls = calls(deps, |dep| {
+            format!("{}.Value.of(input)", dep.dir().replace('/', "."))
+        });
+        [
+            (
+                "BUILD.bazel",
+                format!(
+                    r#"load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "{name}",
+    srcs = ["Value.java"],
+    visibility = ["//visibility:public"],
+{})
+
+java_binary(
+    name = "{name}_bin",
+    srcs = ["Main.java"],
+    main_class = "{package}.Main",
+    deps = [":{name}"],
+)
+"#,
+                    deps_attr(deps),
+                ),
+            ),
+            (
+                "Value.java",
+                format!(
+                    "package {package};\n\n/** The value of {name}. */\npublic final class Value {{\n  private Value() {{}}\n\n  /** Returns the value. */\n  public static int of(final int input) {{\n    return input + {salt}{calls};\n  }}\n}}\n"
+                ),
+            ),
+            (
+                "Main.java",
+                format!(
+                    "package {package};\n\n/** Prints the value of {name}. */\npublic final class Main {{\n  private Main() {{}}\n\n  /** Prints the value. */\n  public static void main(final String[] args) {{\n    System.out.println(Value.of(args.length));\n  }}\n}}\n"
                 ),
             ),
         ]
@@ -428,15 +477,16 @@ mod tests {
 
     #[test]
     fn a_size_and_mix_always_give_the_same_files() {
-        for mix in [Mix::Go, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             assert_eq!(sources(500, mix), sources(500, mix), "{mix:?}");
         }
         assert_ne!(sources(500, Mix::Go), sources(500, Mix::Mixed));
+        assert_ne!(sources(500, Mix::Go), sources(500, Mix::Java));
     }
 
     #[test]
     fn a_workspace_has_the_targets_it_is_asked_for() {
-        for mix in [Mix::Go, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             for targets in [2, 200, 1000] {
                 let found: usize = sources(targets, mix)
                     .iter()
@@ -449,7 +499,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mixed_workspace_has_every_language() {
+    fn a_workspace_has_the_languages_of_its_mix() {
         let extensions = |mix| -> BTreeSet<String> {
             sources(200, mix)
                 .keys()
@@ -463,6 +513,10 @@ mod tests {
         assert_eq!(
             extensions(Mix::Go),
             ["bazel", "go"].map(str::to_owned).into()
+        );
+        assert_eq!(
+            extensions(Mix::Java),
+            ["bazel", "java"].map(str::to_owned).into()
         );
     }
 
@@ -496,7 +550,7 @@ mod tests {
 
     #[test]
     fn an_edit_changes_one_file_and_names_every_package_that_depends_on_it() {
-        for mix in [Mix::Go, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             let files = sources(200, mix);
             let edits = edits(200, mix).expect("edits");
             assert_eq!(edits.leaf.dependents, 0, "{mix:?}");

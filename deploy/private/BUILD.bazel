@@ -2007,6 +2007,7 @@ real_source_target(
         "hackage.bzl",
         "hackage_tests.bzl",
         "image.bzl",
+        "image_checks.bzl",
         "image_tests.bzl",
         "linux_package.bzl",
         "linux_package_tests.bzl",

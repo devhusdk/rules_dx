@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 # gazelle:exclude lint_dirty.fbs
 
@@ -26,7 +26,6 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     build_tools = {"tool_flatc": "the FlatBuffers code generation rules run the compiler that also lints"},
-    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",
@@ -78,6 +77,15 @@ dx_conformance_suite(
         "lint_rule": "error",
         "lint_source": "lint_dirty.fbs",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "flatbuffers",
+    line = 4,
+    rule = "error",
+    source = "lint_dirty.fbs",
+    target = ":lint_dirty.typecheck",
 )
 
 flatbuffers_cc_library(

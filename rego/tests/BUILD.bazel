@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
@@ -127,6 +128,22 @@ rust_test(
         "//tools/testing:dx_testing",
     ],
 )
+
+[check_results_tests(
+    name = owner + "_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "rego",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = owner,
+) for owner in [
+    "app",
+    "pass_test",
+]]
 
 real_source_target(
     name = "corpus_sources",

@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cloudformation:defs.bzl", "cloudformation_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 cloudformation_library(
@@ -11,6 +12,19 @@ dx_direct_sources_test(
     name = "owns_cloudformation_class_test",
     expected = {"cloudformation": ["template.yaml"]},
     target_under_test = ":app",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "cloudformation",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "app",
 )
 
 real_source_target(

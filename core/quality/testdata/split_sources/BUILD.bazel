@@ -152,10 +152,42 @@ quality_family(
     lint = ["trivy_config"],
 )
 
+[quality_family(
+    name = family + "_prettier_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = family,
+    format = ["prettier"],
+) for family in [
+    "cloudformation",
+    "dockerfile",
+    "helm",
+]]
+
+[quality_family(
+    name = family + "_lychee_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = family,
+    lint = ["lychee"],
+) for family in [
+    "asciidoc",
+    "rst",
+]]
+
 workspace_policy(
     name = "opt_in_policy",
     extends = "//core/quality/testdata/steady_sources:policy",
     families = [
+        ":asciidoc_lychee_family",
+        ":cloudformation_prettier_family",
+        ":dockerfile_prettier_family",
+        ":helm_prettier_family",
+        ":rst_lychee_family",
         ":terraform_trivy_family",
         ":tombi_family",
         ":typst_lint_family",

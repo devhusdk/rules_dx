@@ -7,14 +7,14 @@ load("//core/testing:config_subject.bzl", "config_results")
 
 visibility(["//core/quality/testdata/..."])
 
-def check_args(contains, absent, diagnostics = []):
+def check_args(contains, absent, diagnostics = [], reported = []):
     """Returns real_result_check args; quoted because Bazel shell-tokenizes args."""
     return [shell.quote("+" + s) for s in contains] + [shell.quote("-" + s) for s in absent] + [
         shell.quote("=%s:%s:%d" % (d["tool"], d["path"], d["start_byte"]))
         for d in diagnostics
-    ]
+    ] + [shell.quote("@%s:%s" % (r["tool"], r["path"])) for r in reported]
 
-def result_text_test(name, subject, config, contains, absent, target_compatible_with, diagnostics = []):
+def result_text_test(name, subject, config, contains, absent, target_compatible_with, diagnostics = [], reported = []):
     """Declares a test that greps the results of subject under config."""
     config_results(
         name = name + "_results",
@@ -26,7 +26,7 @@ def result_text_test(name, subject, config, contains, absent, target_compatible_
     native_test(
         name = name,
         src = "//core/quality:real_result_check",
-        args = ["$(rootpaths :" + name + "_results)"] + check_args(contains, absent, diagnostics),
+        args = ["$(rootpaths :" + name + "_results)"] + check_args(contains, absent, diagnostics, reported),
         data = [":" + name + "_results"],
         size = "small",
         tags = ["no-coverage"],

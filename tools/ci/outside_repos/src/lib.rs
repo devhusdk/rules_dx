@@ -338,8 +338,7 @@ impl Runner {
                 &["init", "--apply", "--no-generate"],
             )?);
         }
-        let mut fetched = None;
-        if passed(&steps) {
+        let fetched = if passed(&steps) {
             self.use_checkout(workspace)?;
             steps.push(self.dx(
                 repo,
@@ -369,12 +368,15 @@ impl Runner {
                     });
                 }
             }
-            fetched = self.fetched(workspace);
+            let counted = self.fetched(workspace);
             drop(run_checked(
                 self.command("bazel", workspace).arg("shutdown"),
                 DEFAULT_TIMEOUT,
             ));
-        }
+            counted?
+        } else {
+            None
+        };
         Ok(RepoResult {
             name: repo.name().to_owned(),
             url: repo.url.clone(),
@@ -497,21 +499,27 @@ impl Runner {
         )
     }
 
-    fn fetched(&self, workspace: &Workspace) -> Option<Fetched> {
+    fn fetched(&self, workspace: &Workspace) -> Result<Option<Fetched>, String> {
         let mut command = self.command("bazel", workspace);
         let _configured: &mut Command = command.args(["info", "output_base", "repository_cache"]);
-        let info = run_checked(&mut command, DEFAULT_TIMEOUT)
-            .ok()?
-            .stdout_text();
+        let Ok(output) = run_checked(&mut command, DEFAULT_TIMEOUT) else {
+            return Ok(None);
+        };
+        let info = output.stdout_text();
         let dir = |key: &str| {
             info.lines()
                 .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
                 .map(PathBuf::from)
         };
-        Some(Fetched {
-            external_repos: count_repos(&dir("output_base")?.join("external")),
-            downloaded_bytes: size_of_tree(&dir("repository_cache")?.join("content_addressable")),
-        })
+        let (Some(output_base), Some(repository_cache)) =
+            (dir("output_base"), dir("repository_cache"))
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Fetched {
+            external_repos: count_repos(&output_base.join("external"))?,
+            downloaded_bytes: size_of_tree(&repository_cache.join("content_addressable")),
+        }))
     }
 }
 
@@ -551,14 +559,22 @@ fn failure(stdout: &str, stderr: &str, status: &str) -> String {
         .unwrap_or_else(|| status.to_owned())
 }
 
-fn count_repos(external: &Path) -> u64 {
-    let repos = fs::read_dir(external)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_file()))
-        .count();
-    u64::try_from(repos).unwrap_or(u64::MAX)
+#[inline]
+pub fn count_repos(external: &Path) -> Result<u64, String> {
+    let unreadable = |error: io::Error| format!("read {}: {error}", external.display());
+    let entries = match fs::read_dir(external) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(unreadable(error)),
+    };
+    let mut repos = 0u64;
+    for entry in entries {
+        let kind = entry
+            .and_then(|found| found.file_type())
+            .map_err(unreadable)?;
+        repos = repos.saturating_add(u64::from(!kind.is_file()));
+    }
+    Ok(repos)
 }
 
 fn size_of_tree(dir: &Path) -> u64 {

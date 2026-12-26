@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -17,12 +18,19 @@ var UnknownPackage = PackageRef{}
 func InPackage(rel string) PackageRef { return PackageRef{Rel: rel, Known: true} }
 
 type GenerationError struct {
-	Language string
-	Package  PackageRef
-	Message  string
-	Kind     string
-	Import   string
-	Fix      Fix
+	Language   string
+	Package    PackageRef
+	Generating PackageRef
+	Message    string
+	Kind       string
+	Import     string
+	Fix        Fix
+}
+
+func FailedIn(entries []GenerationError, generating PackageRef) bool {
+	return slices.ContainsFunc(entries, func(e GenerationError) bool {
+		return !generating.Known || !e.Package.Known || e.Package == generating || e.Generating == generating
+	})
 }
 
 const (
@@ -63,13 +71,15 @@ func (s *ErrorSink) Reset() {
 	s.entries = nil
 }
 
-func (s *ErrorSink) Take() []GenerationError {
+func (s *ErrorSink) Drain() []GenerationError {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	entries := s.entries
 	s.entries = nil
-	s.mu.Unlock()
-	return SortErrors(entries)
+	return entries
 }
+
+func (s *ErrorSink) Take() []GenerationError { return SortErrors(s.Drain()) }
 
 func SortErrors(entries []GenerationError) []GenerationError {
 	sort.Slice(entries, func(i, j int) bool {
@@ -90,6 +100,7 @@ func SortErrors(entries []GenerationError) []GenerationError {
 	for _, e := range entries {
 		anyLanguage := e
 		anyLanguage.Language = ""
+		anyLanguage.Generating = UnknownPackage
 		if !seen[anyLanguage] {
 			seen[anyLanguage] = true
 			out = append(out, e)

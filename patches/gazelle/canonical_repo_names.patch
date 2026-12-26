@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
-Why: The build files of a Go module name rules_go, Gazelle and Protobuf by the names in Gazelle's own `MODULE.bazel`, which are unknown when another module reexports `go_deps` or calls `go_repository`, so every module from `@rules_dx//go:extensions.bzl` failed to load; those labels are now canonical
+Why: The build files of a Go module name rules_go, Gazelle and Protobuf by the names in Gazelle's own `MODULE.bazel`, which are unknown when another module reexports `go_deps` or calls `go_repository`, so every module from `@rules_dx//go:extensions.bzl` failed to load; those labels, and the ones that `go_repository` writes for `package_metadata` and `rules_license`, are now canonical
 --- a/cmd/fetch_repo/BUILD.bazel
 +++ b/cmd/fetch_repo/BUILD.bazel
 @@ -3,6 +3,7 @@
@@ -252,6 +252,33 @@ Why: The build files of a Go module name rules_go, Gazelle and Protobuf by the n
      # Do not override a REPO.bazel patched in by users. This also provides a
      # way for users to opt out of Gazelle-generated package_info.
      repo_file = ctx.path("REPO.bazel")
+@@ -501,10 +522,10 @@
+ """ + licenses
+ 
+     return """
+-load("@package_metadata//licenses/rules:license.bzl", "license")
+-load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+-load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+-load("@rules_license//rules:package_info.bzl", "package_info")
++load("{license_bzl}", "license")
++load("{license_kind_bzl}", "license_kind")
++load("{package_metadata_bzl}", "package_metadata")
++load("{package_info_bzl}", "package_info")
+ 
+ package_metadata(
+     name = "package_metadata",
+@@ -525,7 +546,11 @@
+ )
+ """.format(
+         attributes = repr([":license_" + text for text in texts]),
++        license_bzl = Label("@package_metadata//licenses/rules:license.bzl"),
++        license_kind_bzl = Label("@package_metadata//licenses/rules:license_kind.bzl"),
+         licenses = licenses,
++        package_info_bzl = Label("@rules_license//rules:package_info.bzl"),
++        package_metadata_bzl = Label("@package_metadata//rules:package_metadata.bzl"),
+         package_name = repr(package_name),
+         package_url = repr(package_url),
+         package_version = repr(package_version),
 --- a/internal/go_repository_tools_srcs.bzl
 +++ b/internal/go_repository_tools_srcs.bzl
 @@ -8,6 +8,7 @@

@@ -345,7 +345,7 @@ func hasTypeScript(files []string) bool {
 func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		data := r.AttrStrings("data")
-		return common.RunsMain(r, p.Src) && (IsEntryFile(p.Src) || len(data) == 1 && common.IsLibraryLabel(file, libraryKind, p, data[0]))
+		return common.RunsMain(file, r, p.Src) && (IsEntryFile(p.Src) || len(data) == 1 && common.IsLibraryLabel(file, libraryKind, p, data[0]))
 	}
 }
 

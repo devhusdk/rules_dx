@@ -126,7 +126,7 @@ func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) [
 	for _, spec := range specs {
 		seen[spec.Imp] = true
 	}
-	for _, src := range plainDeclarations(r) {
+	for _, src := range plainDeclarations(pkg, r) {
 		imp := common.ModuleIdentity(pkg, ModuleName(src))
 		if seen[imp] {
 			continue
@@ -148,10 +148,10 @@ func findImport(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 	return found
 }
 
-func plainDeclarations(r *rule.Rule) []string {
+func plainDeclarations(pkg string, r *rule.Rule) []string {
 	var out []string
 	for _, src := range r.AttrStrings("declaration_srcs") {
-		src = strings.TrimPrefix(src, ":")
+		src, _ = common.LocalSource(pkg, src)
 		if src == "" || strings.ContainsAny(src, "/:") || !IsDeclaration(src) {
 			continue
 		}
@@ -160,7 +160,7 @@ func plainDeclarations(r *rule.Rule) []string {
 	return out
 }
 
-func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
+func ownedDeclarations(pkg string, file *rule.File, other []*rule.Rule) map[string]bool {
 	owned := make(map[string]bool)
 	add := func(r *rule.Rule) {
 		switch r.Kind() {
@@ -168,7 +168,7 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 		default:
 			return
 		}
-		for _, decl := range plainDeclarations(r) {
+		for _, decl := range plainDeclarations(pkg, r) {
 			if name, err := TargetName(decl); err == nil && name == r.Name() {
 				continue
 			}
@@ -235,7 +235,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	for _, src := range sources {
 		modules[ModuleName(src)] = true
 	}
-	owned := ownedDeclarations(args.File, args.OtherGen)
+	owned := ownedDeclarations(args.Rel, args.File, args.OtherGen)
 	var decls []string
 	for _, name := range files {
 		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {
@@ -261,7 +261,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			kind = testKind
 		}
 		libraries, unnamed := owners.Names(p.Src, kind)
-		if unnamed && len(libraries) == 0 {
+		if len(libraries) == 0 && (unnamed || owners.Unread(kind, p.Name)) {
 			dropped[p.Src] = true
 			continue
 		}
@@ -512,7 +512,7 @@ func importedEntries(rel string, plans []common.JSSource) map[string]bool {
 
 func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
-		if !common.RunsMain(r, p.Src) {
+		if !common.RunsMain(file, r, p.Src) {
 			return false
 		}
 		if r.Attr("library") != nil {

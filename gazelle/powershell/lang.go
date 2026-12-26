@@ -113,10 +113,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	sort.Strings(tests)
 	owners := common.FileOwners(args, kinds)
 	unkept := owners.WithoutKept(args.File)
+	conventional, nameErr := common.PackageTargetName(args)
+	unread := owners.Unread(LibraryKind, conventional)
 	modules = slices.DeleteFunc(modules, func(src string) bool {
 		names, unnamed := owners.Names(src, LibraryKind)
 		left, _ := unkept.Names(src, LibraryKind)
-		return len(left) == 0 && (unnamed || len(names) > 0)
+		return len(left) == 0 && (unread || unnamed || len(names) > 0)
 	})
 	tests = owners.WithoutUnnamed(tests, TestKind)
 	if len(modules) == 0 && len(tests) == 0 {
@@ -127,7 +129,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var libSrcs, libImports []string
 	if len(modules) > 0 {
 		var err error
-		conventional, nameErr := common.PackageTargetName(args)
 		if name, err = unkept.Choose(modules, LibraryKind, conventional); err == nil && name == "" {
 			name, err = conventional, nameErr
 		}

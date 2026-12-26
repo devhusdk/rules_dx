@@ -49,6 +49,8 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 
 var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
 
+const embedAttr = "embed"
+
 type ownerClass int
 
 const (
@@ -87,6 +89,7 @@ func (o Owner) label() string {
 
 type Owners struct {
 	files  map[string][]Owner
+	embeds map[string][]Owner
 	unread []Owner
 }
 
@@ -129,9 +132,44 @@ func (o *Owners) Names(file, kind string) (names []string, unnamed bool) {
 }
 
 func (o *Owners) Left(files []string, kind, conventional string) []string {
+	unread := o.Unread(kind, conventional)
 	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
 		names, unnamed := o.Names(file, kind)
-		return !slices.Contains(names, conventional) && (unnamed || len(names) > 0)
+		return !slices.Contains(names, conventional) && (unread || unnamed || len(names) > 0 || len(o.Embedding(file, kind)) > 0)
+	})
+}
+
+func (o *Owners) Embedding(file, kind string) []Owner {
+	var embedding []Owner
+	for _, owner := range o.files[file] {
+		embedding = append(embedding, o.embedding(owner.target, kind)...)
+	}
+	return embedding
+}
+
+func (o *Owners) Embedded(target, kind string) bool { return len(o.embedding(target, kind)) > 0 }
+
+func (o *Owners) embedding(target, kind string) []Owner {
+	var found []Owner
+	seen := make(map[string]bool)
+	for queue := []string{target}; len(queue) > 0; queue = queue[1:] {
+		if queue[0] == "" || seen[queue[0]] {
+			continue
+		}
+		seen[queue[0]] = true
+		for _, owner := range o.embeds[queue[0]] {
+			queue = append(queue, owner.target)
+			if owner.Ours() && owner.Kind == kind {
+				found = append(found, owner)
+			}
+		}
+	}
+	return found
+}
+
+func (o *Owners) Unread(kind, conventional string) bool {
+	return slices.ContainsFunc(o.unread, func(owner Owner) bool {
+		return owner.Kind == kind && (owner.Name != conventional || owner.Attr == embedAttr) || o.Embedded(owner.target, kind)
 	})
 }
 
@@ -152,7 +190,8 @@ func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, src
 			if appName(r) == app {
 				named = append(named, r.Name())
 			}
-			if !slices.ContainsFunc(srcs, func(src string) bool {
+			unread := slices.ContainsFunc(o.unread, func(owner Owner) bool { return owner.Kind == kind && owner.Name == r.Name() })
+			if unread || !slices.ContainsFunc(srcs, func(src string) bool {
 				names, _ := o.Names(src, kind)
 				return !slices.Contains(names, r.Name())
 			}) {
@@ -170,7 +209,7 @@ func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, src
 }
 
 func (o *Owners) WithoutKept(file *rule.File) *Owners {
-	left := &Owners{files: make(map[string][]Owner, len(o.files)), unread: o.unread}
+	left := &Owners{files: make(map[string][]Owner, len(o.files)), embeds: o.embeds, unread: o.unread}
 	for name, owners := range o.files {
 		left.files[name] = slices.DeleteFunc(slices.Clone(owners), func(owner Owner) bool {
 			r := ExistingRule(file, owner.Kind, owner.Name)
@@ -182,7 +221,7 @@ func (o *Owners) WithoutKept(file *rule.File) *Owners {
 
 func (o *Owners) Choose(files []string, kind, conventional string) (string, error) {
 	return o.choose(files, kind, conventional, func(owner Owner) (string, bool) {
-		return owner.Name, owner.Ours() && owner.Kind == kind
+		return owner.Name, owner.Name != "" && owner.Ours() && owner.Kind == kind
 	})
 }
 
@@ -253,7 +292,7 @@ type ownerFinder struct {
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
-	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner)}}
+	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), embeds: make(map[string][]Owner)}}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
 	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
 	return f
@@ -576,6 +615,23 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 				f.owners.unread = append(f.owners.unread, owner)
 			}
 		}
+	}
+	f.claimEmbeds(attrs, owner)
+}
+
+func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
+	value, found := attrs.key(embedAttr)
+	if !found || owner.class != ourRule {
+		return
+	}
+	owner.Attr = embedAttr
+	for _, item := range value.items {
+		if name, sibling := SiblingName(f.args.Config, f.args.Rel, item); sibling {
+			f.owners.embeds[name] = append(f.owners.embeds[name], owner)
+		}
+	}
+	if value.unread && !owner.macro {
+		f.owners.unread = append(f.owners.unread, owner)
 	}
 }
 

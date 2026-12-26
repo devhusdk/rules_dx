@@ -252,7 +252,7 @@ func targetNames(owners *common.Owners, file string) []string {
 		return conventional
 	}
 	names, unnamed := owners.Names(file, ModuleKind)
-	if len(names) == 0 && !unnamed {
+	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, conventional[0]) {
 		return conventional
 	}
 	return names
@@ -317,18 +317,25 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	outs := common.RuleOutputs(existingRules(args)...)
 	owns := func(r *rule.Rule) bool {
-		return r.Kind() != signatureKind && !slices.ContainsFunc(entrySources(args, r), func(src string) bool {
+		attr := entryAttr(r)
+		unread := r.Attr(attr) != nil && len(common.ExprSources(args.File, r.Attr(attr))) == 0
+		return r.Kind() != signatureKind && !unread && !slices.ContainsFunc(entrySources(args, r), func(src string) bool {
 			return strings.ContainsAny(src, ":/@") || present[src] || outs[src]
 		})
 	}
 	return common.MergeStaleOwned(args, result, kinds, owns)
 }
 
-func entrySources(args language.GenerateArgs, r *rule.Rule) []string {
-	attr := "main"
+func entryAttr(r *rule.Rule) string {
 	if r.Kind() == ModuleKind {
-		attr = "src"
-	} else if r.Attr(attr) == nil && slices.Contains(executableKinds, r.Kind()) {
+		return "src"
+	}
+	return "main"
+}
+
+func entrySources(args language.GenerateArgs, r *rule.Rule) []string {
+	attr := entryAttr(r)
+	if r.Kind() != ModuleKind && r.Attr(attr) == nil && slices.Contains(executableKinds, r.Kind()) {
 		return []string{path.Base(r.Name()) + sourceExt}
 	}
 	return common.ExprSources(args.File, r.Attr(attr))

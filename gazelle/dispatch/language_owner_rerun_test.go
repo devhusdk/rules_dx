@@ -3,6 +3,7 @@ package dispatch
 import (
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -86,6 +87,23 @@ func TestRunsAgainWithFilesInSeveralTargets(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary embeds the library of its sources", lang: "go",
+			build: target("go_library", "demo_lib", srcs("main.go")) + target("go_binary", "demo", "    embed = [\":demo_lib\"],\n"),
+			steps: []fixture.Step{
+				{Write: files{"main.go": gomain}, Want: files{"demo": "go_binary", "demo.srcs": "", "demo_lib.srcs": `["main.go"]`}},
+				{Write: files{"extra.go": "package main\n\nfunc h() {}\n"}, Want: files{"demo.srcs": `["extra.go"]`, "demo.embed": `[":demo_lib"]`, "demo_lib.srcs": `["main.go"]`}},
+				{Want: files{"demo.srcs": `["extra.go"]`, "demo.embed": `[":demo_lib"]`, "demo_lib.srcs": `["main.go"]`}},
+			},
+		},
+		{
+			name: "a binary of another name embeds the library through another", lang: "go",
+			build: target("go_library", "base", srcs("main.go")) + target("go_library", "tool_lib", "    embed = [\":base\"],\n") + target("go_binary", "tool", "    embed = [\"//pkg/demo:tool_lib\"],\n"),
+			steps: []fixture.Step{
+				{Write: files{"main.go": gomain}, Want: files{"tool": "go_binary", "tool.srcs": "", "demo": ""}},
+				{Want: files{"tool": "go_binary", "tool.srcs": "", "demo": ""}},
+			},
+		},
+		{
 			name: "a loop makes the tests", lang: "powershell",
 			build: "[powershell_test(\n    name = f + \"_check\",\n    srcs = [f],\n) for f in glob([\"*.Tests.ps1\"])]\n",
 			steps: []fixture.Step{
@@ -133,6 +151,87 @@ func TestRunsAgainWithFilesInSeveralTargets(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"a.py": "A = 1\n"}, Want: files{"a.srcs": `["a.py"]`}},
 				{Want: files{"a.srcs": `["a.py"]`}},
+			},
+		},
+	} {
+		t.Run(tc.lang+" "+tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestRunsAgainWithTargetsWhoseFilesDxCannotRead(t *testing.T) {
+	type files = map[string]string
+	const (
+		load  = "load(\"@other//:defs.bzl\", \"find\")\n\n"
+		rebar = "{application, demo, [{vsn, \"1.0\"}, {modules, []}, {applications, [kernel, stdlib]}]}.\n"
+	)
+	for _, tc := range []struct {
+		name, lang, kind, attr, more string
+		write, want                  files
+	}{
+		{name: "a binary", lang: "go", kind: "go_binary", attr: "srcs", write: files{"main.go": "package main\n\nfunc main() {}\n"}, want: files{"demo": ""}},
+		{name: "what a binary embeds", lang: "go", kind: "go_binary", attr: "embed", write: files{"main.go": "package main\n\nfunc main() {}\n"}, want: files{"demo": ""}},
+		{name: "the library a binary embeds", lang: "go", kind: "go_library", attr: "srcs", more: "\ngo_binary(\n    name = \"tool\",\n    embed = [\":own\"],\n)\n", write: files{"main.go": "package main\n\nfunc main() {}\n"}, want: files{"demo": "", "tool.srcs": ""}},
+		{name: "a library", lang: "perl", kind: "perl_library", attr: "srcs", write: files{"lib/Demo.pm": "package Demo;\n1;\n"}, want: files{"demo": ""}},
+		{name: "a library", lang: "lua", kind: "lua_library", attr: "srcs", write: files{"a.lua": "return {}\n"}, want: files{"demo": ""}},
+		{name: "a library", lang: "php", kind: "php_library", attr: "srcs", write: files{"A.php": "<?php\nclass A {}\n"}, want: files{"demo": ""}},
+		{name: "a library", lang: "dart", kind: "dart_library", attr: "srcs", write: files{"pubspec.yaml": "name: demo\nenvironment:\n  sdk: ^3.0.0\n", "lib/a.dart": "int a() => 1;\n"}, want: files{"demo": ""}},
+		{name: "a library", lang: "powershell", kind: "powershell_library", attr: "srcs", write: files{"A.psm1": "function A { 1 }\n"}, want: files{"demo": ""}},
+		{name: "a library", lang: "python", kind: "python_library", attr: "srcs", write: files{"a.py": "A = 1\n"}, want: files{"a": ""}},
+		{name: "a library", lang: "typescript", kind: "typescript_library", attr: "srcs", write: files{"tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, want: files{"a": ""}},
+		{name: "a module", lang: "ocaml", kind: "ocaml_module", attr: "src", write: files{"a.ml": "let x = 1\n"}, want: files{"a": ""}},
+		{name: "an application", lang: "erlang", kind: "erlang_app", attr: "srcs", write: files{"src/demo.app.src": rebar, "src/a.erl": "-module(a).\n"}, want: files{"demo": ""}},
+		{name: "a test", lang: "erlang", kind: "erlang_test", attr: "srcs", write: files{"src/demo.app.src": rebar, "src/a.erl": "-module(a).\n", "test/a_tests.erl": "-module(a_tests).\n"}, want: files{"demo": "erlang_app", "demo_test": ""}},
+		{name: "an application", lang: "elixir", kind: "elixir_app", attr: "srcs", write: files{"mix.exs": "defmodule Demo.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :demo, version: \"1.0.0\"]\n  end\nend\n", "lib/a.ex": "defmodule A do\nend\n"}, want: files{"demo": ""}},
+	} {
+		t.Run(tc.lang+" "+tc.name, func(t *testing.T) {
+			unchecked := []common.UncheckedFile{{Path: "pkg/demo/BUILD.bazel", Reason: "unreadable", Rule: tc.kind + ` "own"`}}
+			tc.want["own"], tc.want["own."+tc.attr] = tc.kind, "find()"
+			fixture.Rerun(t, composedByName()[tc.lang], load+tc.kind+"(\n    name = \"own\",\n    "+tc.attr+" = find(),\n)\n"+tc.more,
+				fixture.Step{Write: tc.write, Want: tc.want, Unchecked: unchecked},
+				fixture.Step{Want: tc.want, Unchecked: unchecked})
+		})
+	}
+}
+
+func TestRunsAgainWithTargetsNamedByTheirFullLabel(t *testing.T) {
+	type files = map[string]string
+	const (
+		rebar = "{application, demo, [{vsn, \"1.0\"}, {modules, []}, {applications, [kernel, stdlib]}]}.\n"
+		apps  = "erlang_app(\n    name = \"fast\",\n    srcs = [\"src/a.erl\"],\n    app_name = \"demo\",\n)\n\nerlang_app(\n    name = \"slow\",\n    srcs = [\"src/a.erl\"],\n    app_name = \"demo\",\n)\n\n"
+	)
+	for _, tc := range []struct {
+		name, lang, build string
+		steps             []fixture.Step
+	}{
+		{
+			name: "the app of a test", lang: "erlang",
+			build: apps + "erlang_test(\n    name = \"demo_test\",\n    srcs = [\"test/a_tests.erl\"],\n    app = \"//pkg/demo:slow\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"src/demo.app.src": rebar, "src/a.erl": "-module(a).\n", "test/a_tests.erl": "-module(a_tests).\n"}, Want: files{"fast": "erlang_app", "slow": "erlang_app", "demo_test": "erlang_test"}},
+				{Write: files{"test/b_tests.erl": "-module(b_tests).\n"}, Want: files{"demo_test.srcs": `["test/a_tests.erl","test/b_tests.erl"]`}},
+			},
+		},
+		{
+			name: "the NIF of an app", lang: "erlang",
+			build: "erlang_app(\n    name = \"demo\",\n    srcs = [\"src/a.erl\"],\n    nifs = [\"//pkg/demo:demo_nif\"],\n)\n\nerlang_nif(\n    name = \"demo_nif\",\n    srcs = [\"c_src/demo.c\"],\n    hdrs = [\"c_src/demo.h\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"src/demo.app.src": rebar, "src/a.erl": "-module(a).\n", "c_src/demo.h": ""}, Want: files{"demo": "erlang_app", "demo_nif": ""}},
+			},
+		},
+		{
+			name: "a declaration of a library", lang: "typescript",
+			build: "typescript_library(\n    name = \"tool\",\n    srcs = [\"tool.ts\"],\n    declaration_srcs = [\"//pkg/demo:types.d.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tsconfig.json": "{}\n", "tool.ts": "export const a = 1;\n", "types.d.ts": "export type A = string;\n"}, Want: files{"tool": "typescript_library", "types": ""}},
+			},
+		},
+		{
+			name: "the main of a test", lang: "lua",
+			build: "lua_test(\n    name = \"own\",\n    srcs = [\"a_test.lua\"],\n    main = \"//pkg/demo:a_test.lua\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a_test.lua": "assert(true)\n"}, Want: files{"own": "lua_test", "a_test": ""}},
 			},
 		},
 	} {

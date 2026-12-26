@@ -75,15 +75,17 @@ func JSBinaryHolder(args language.GenerateArgs, kind, binary, src string, manage
 	return hold(existing), false
 }
 
-func RunsMain(r *rule.Rule, src string) bool {
-	return r.Attr("main") == nil || r.AttrString("main") == src
+func RunsMain(file *rule.File, r *rule.Rule, src string) bool {
+	main, local := LocalSource(file.Pkg, r.AttrString("main"))
+	return r.Attr("main") == nil || local && main == src
 }
 
 func IsLibraryLabel(file *rule.File, libraryKind string, source JSSource, value string) bool {
-	if value == ":"+source.Name {
-		return true
+	library, local := LocalSource(file.Pkg, value)
+	if !local || library == source.Name {
+		return local
 	}
 	return ExistingRule(file, libraryKind, source.Name) == nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == libraryKind && value == ":"+r.Name() && slices.Contains(r.AttrStrings("srcs"), source.Src)
+		return r.Kind() == libraryKind && library == r.Name() && slices.Contains(r.AttrStrings("srcs"), source.Src)
 	})
 }

@@ -343,6 +343,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if held[src] || unnamed && len(names) == 0 {
 			continue
 		}
+		conventional, nameErr := pkgName, pkgNameErr
+		if !inPackage(src) {
+			conventional, nameErr = TargetName(src)
+		}
+		if len(names) == 0 && owners.Unread(kind, conventional) {
+			continue
+		}
 		content, err := common.ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)
@@ -358,10 +365,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		srcs := []string{src}
 		if stub := strings.TrimSuffix(src, ".py") + ".pyi"; stubs[stub] {
 			srcs = append(srcs, stub)
-		}
-		conventional, nameErr := pkgName, pkgNameErr
-		if !inPackage(src) {
-			conventional, nameErr = TargetName(src)
 		}
 		joins := inPackage(src) || len(names) > 0
 		if len(names) == 0 {

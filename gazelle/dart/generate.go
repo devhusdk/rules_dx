@@ -313,7 +313,7 @@ func writtenMetadata(file *rule.File) []*rule.Rule {
 }
 
 func splitLibraries(owners *common.Owners, files []string, kind, conventional string) (others map[string]bool, held bool) {
-	others = make(map[string]bool)
+	others, held = make(map[string]bool), owners.Unread(kind, conventional)
 	for _, file := range files {
 		names, unnamed := owners.Names(file, kind)
 		held = held || unnamed

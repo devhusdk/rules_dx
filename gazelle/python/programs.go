@@ -91,7 +91,7 @@ func (w packagePrograms) by(r *rule.Rule) func(src string) bool {
 		if !p.runs || p.binary != r.Name() || len(deps) != 1 {
 			return false
 		}
-		library, local := strings.CutPrefix(deps[0], ":")
+		library, local := common.SiblingName(w.args.Config, w.args.Rel, deps[0])
 		return local && w.libraryOf(src, library)
 	}
 }
@@ -119,7 +119,7 @@ func (w packagePrograms) libraryFor(owners *common.Owners, src string, names []s
 				continue
 			}
 			for _, dep := range r.AttrStrings("deps") {
-				if library, local := strings.CutPrefix(dep, ":"); local && slices.Contains(names, library) {
+				if library, local := common.SiblingName(w.args.Config, w.args.Rel, dep); local && slices.Contains(names, library) {
 					return library, nil
 				}
 			}

@@ -4,7 +4,6 @@ import (
 	"path"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -73,7 +72,8 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func mainOf(f *rule.File, r *rule.Rule, files []string) string {
 	if main := r.AttrString("main"); main != "" {
-		return strings.TrimPrefix(main, ":")
+		name, _ := common.LocalSource(f.Pkg, main)
+		return name
 	}
 	srcs := common.LocalSources(f, r, "srcs")
 	named := path.Base(r.Name()) + sourceExt

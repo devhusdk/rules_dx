@@ -5,6 +5,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	bzl "github.com/bazelbuild/buildtools/build"
 )
 
@@ -17,6 +18,11 @@ func CanonicalLabel(from label.Label, value string) label.Label {
 		target.Repo, target.Canonical = "", false
 	}
 	return target.Abs("", from.Pkg)
+}
+
+func SiblingName(c *config.Config, pkg, value string) (string, bool) {
+	target := CanonicalLabel(label.New(c.RepoName, pkg, ""), value)
+	return target.Name, target == label.New("", pkg, target.Name)
 }
 
 func UnionLabels(from label.Label, lists ...[]string) []string {

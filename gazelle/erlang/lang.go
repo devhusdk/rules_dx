@@ -226,7 +226,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	tests, left := eunitSources(args, owners, testName, listed[TestDir])
 	testedApp := ""
 	if len(tests) > 0 {
-		if testedApp, err = appUnderTest(args.File, testName, name, names); err != nil {
+		if testedApp, err = appUnderTest(args, testName, name, names); err != nil {
 			return fail("%v", err)
 		}
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -351,9 +351,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return mergeStale(args, result, kinds)
 }
 
-func appUnderTest(file *rule.File, test, conventional string, apps []string) (string, error) {
-	if existing := common.ExistingRule(file, TestKind, test); existing != nil {
-		if app := strings.TrimPrefix(existing.AttrString("app"), ":"); slices.Contains(apps, app) {
+func testedBy(args language.GenerateArgs, test *rule.Rule) string {
+	app, _ := common.SiblingName(args.Config, args.Rel, test.AttrString("app"))
+	return app
+}
+
+func appUnderTest(args language.GenerateArgs, test, conventional string, apps []string) (string, error) {
+	if existing := common.ExistingRule(args.File, TestKind, test); existing != nil {
+		if app := testedBy(args, existing); slices.Contains(apps, app) {
 			return app, nil
 		}
 	}
@@ -373,10 +378,10 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 		return (r.Name() == app || r.Name() == app+appSuffix) && common.AllMatch(files, func(file string) bool { return IsAppSource(file) || IsAppHeader(file) })
 	})
 	lostNif := common.LostRule(args, kinds, IsNifSource, func(r *rule.Rule, files []string) bool {
-		return namedByApp(args.File, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
+		return namedByApp(args, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
 	})
 	lostTest := common.LostRule(args, kinds, IsEunitSource, func(r *rule.Rule, files []string) bool {
-		app := common.ExistingRule(args.File, AppKind, strings.TrimPrefix(r.AttrString("app"), ":"))
+		app := common.ExistingRule(args.File, AppKind, testedBy(args, r))
 		return r.Kind() == TestKind && app != nil && r.Name() == appName(app)+testSuffix &&
 			common.AllMatch(files, func(file string) bool { return IsEunitSource(file) || IsTestHeader(file) })
 	})
@@ -392,12 +397,17 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 			return gone(r) || lostTest(r)
 		}
 		return false
-	}, writtenTests(args.File)...)
+	}, writtenTests(args)...)
 }
 
-func namedByApp(file *rule.File, nif string) bool {
-	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == AppKind && slices.Equal(r.AttrStrings("nifs"), []string{":" + nif})
+func namedByApp(args language.GenerateArgs, nif string) bool {
+	return slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		nifs := r.AttrStrings("nifs")
+		if r.Kind() != AppKind || len(nifs) != 1 {
+			return false
+		}
+		name, sibling := common.SiblingName(args.Config, args.Rel, nifs[0])
+		return sibling && name == nif
 	})
 }
 
@@ -408,10 +418,10 @@ func existingTests(file *rule.File) []*rule.Rule {
 	return slices.DeleteFunc(slices.Clone(file.Rules), func(r *rule.Rule) bool { return r.Kind() != TestKind })
 }
 
-func writtenTests(file *rule.File) []*rule.Rule {
+func writtenTests(args language.GenerateArgs) []*rule.Rule {
 	var written []*rule.Rule
-	for _, r := range existingTests(file) {
-		test := eunitRule(r.Name(), strings.TrimPrefix(r.AttrString("app"), ":"), r.AttrStrings("srcs"))
+	for _, r := range existingTests(args.File) {
+		test := eunitRule(r.Name(), testedBy(args, r), r.AttrStrings("srcs"))
 		if deps := r.Attr("deps"); deps != nil {
 			test.SetAttr("deps", deps)
 		}
@@ -422,9 +432,10 @@ func writtenTests(file *rule.File) []*rule.Rule {
 
 func eunitSources(args language.GenerateArgs, owners *common.Owners, name string, files []string) (srcs, left []string) {
 	stays := staysListed(args.Rel, common.ExistingRule(args.File, TestKind, name))
+	unread := owners.Unread(TestKind, name)
 	for _, file := range files {
 		names, unnamed := owners.Names(file, TestKind)
-		mine, listed := slices.Contains(names, name), unnamed || len(names) > 0
+		mine, listed := slices.Contains(names, name), unread || unnamed || len(names) > 0
 		switch {
 		case mine && IsTestHeader(file) && !stays(file):
 			left = append(left, file)

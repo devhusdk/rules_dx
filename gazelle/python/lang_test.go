@@ -869,6 +869,9 @@ func TestGenerateBinaryOfAProgramInTwoLibraries(t *testing.T) {
 
 python_library(name = "second", srcs = ["tool.py"])
 `
+		loop = `
+[python_library(name = "loop_" + f, srcs = [f]) for f in ["tool.py"]]
+`
 		tie = "python: pkg/demo: tool.py is in python_library targets first, second, and none is named tool; keep it in one, or give one that name"
 	)
 	for _, tc := range []struct {
@@ -882,6 +885,13 @@ python_binary(name = "run", main = "tool.py", deps = [":second"])
 		{name: "one has the conventional name", build: libraries + `
 python_library(name = "tool", srcs = ["tool.py"])
 `, want: []string{"first", "second", "tool", "tool_bin"}},
+		{name: "the binary names its library in full", build: `python_library(name = "tool", srcs = ["tool.py"])
+
+python_binary(name = "tool_bin", main = "tool.py", deps = ["//pkg/demo:tool"])
+`, want: []string{"tool", "tool_bin"}},
+		{name: "a loop has it too", build: `python_library(name = "first", srcs = ["tool.py"])
+` + loop, want: []string{"first", "first_bin"}},
+		{name: "a new binary cannot choose, and a loop has it too", build: libraries + loop, errs: []string{tie}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := common.MustAs[*pythonLang](NewLanguage())

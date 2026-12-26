@@ -326,25 +326,16 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         false,
         fetch,
     );
-    let unused = match update_unused::find(
-        workspace,
-        &resolved,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(found_inner) => found_inner,
+    let startup = &invocation.bazel_startup_options;
+    let checked =
+        update_unused::find(workspace, &resolved, query_runner, startup).and_then(|unused| {
+            update_unused::find_missing(workspace, &resolved, query_runner, startup)
+                .map(|missing| (unused, missing))
+        });
+    let (unused, missing) = match checked {
+        Ok(checked) => checked,
         Err(error) => {
-            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
-        }
-    };
-    let missing = match update_unused::find_missing(
-        workspace,
-        &resolved,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(found_next) => found_next,
-        Err(error) => {
+            report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
             return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
         }
     };

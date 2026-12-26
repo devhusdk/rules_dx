@@ -67,7 +67,7 @@ fn inputs(cli: &Cli) -> io::Result<Inputs> {
             cli.run_id.clone(),
         ),
         optional(&temp.join("dx_coverage.rc"))?,
-        optional(&reports.join("coverage/coverage.ndjson"))?.unwrap_or_default(),
+        optional(&reports.join("coverage").join("coverage.ndjson"))?.unwrap_or_default(),
         optional(&temp.join("dx_changed_lines.txt"))?.unwrap_or_default(),
         PROFILE_IDS
             .iter()

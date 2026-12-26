@@ -671,6 +671,14 @@ func TestGenerateDropsMissingAutoloadFiles(t *testing.T) {
 			},
 		},
 		{
+			name:  "library with its own name",
+			build: "php_library(\n    name = \"startup\",\n    autoload_files = [\"a.php\", \"gone.php\"],\n    deps = [\"//app:loaded_by_name\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: map[string]string{"a.php": functions},
+				Want:  want{"startup.autoload_files": `["a.php"]`, "startup.deps": `["//app:loaded_by_name"]`},
+			}},
+		},
+		{
 			name:  "labels and generated files stay",
 			build: "genrule(\n    name = \"gen\",\n    outs = [\"made.php\"],\n)\n\nphp_library(\n    name = \"demo\",\n    srcs = [\"A.php\"],\n    autoload_files = [\"//other:c.php\", \":a.php\", \"gone.php\", \"made.php\"],\n)\n",
 			steps: []fixture.Step{{

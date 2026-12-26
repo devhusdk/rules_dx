@@ -106,6 +106,21 @@ def lock_files(manifests):
                 found[lock] = True
     return sorted(found)
 
+def cc_langs(manifests):
+    """Returns for each manifest name whether the language needs a C or C++ toolchain."""
+    return {
+        manifest["name"]: manifest.get("setup", {}).get("cc_toolchains", False)
+        for manifest in manifests.values()
+    }
+
+def cc_bzl(languages):
+    """Returns the text of @dx_langs//:cc.bzl, apart from langs.bzl so that only a change of these values changes the files that load it."""
+    return "\n".join([
+        '"""Whether each language needs a C or C++ toolchain."""\n',
+        "visibility({})\n".format(json.encode(["@rules_dx//config"])),
+        _rows("CC_LANGS", cc_langs(languages)),
+    ])
+
 def _rows(name, rows):
     ordered = json.decode(json.encode(rows))
     return "{} = {{\n{}}}\n".format(name, "".join(["    {}: {},\n".format(repr(key), repr(row)) for key, row in ordered.items()]))

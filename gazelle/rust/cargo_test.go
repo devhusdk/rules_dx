@@ -1070,27 +1070,27 @@ func cfgCount(cfgs string) int {
 }
 
 func TestCargoCfgPlatformCompound(t *testing.T) {
-	const rr = "@rules_rust//rust/platform:"
+	const is = "@rules_dx//platforms:is_"
 	cases := []struct {
 		cfg, want string
 		fail      bool
 	}{
 		{cfg: `cfg(unix)`, want: "@platforms//os:android,@platforms//os:freebsd,@platforms//os:ios,@platforms//os:linux,@platforms//os:macos,@platforms//os:netbsd,@platforms//os:openbsd"},
 		{cfg: `cfg(any(windows, target_os = "linux"))`, want: "@platforms//os:linux,@platforms//os:windows"},
-		{cfg: `cfg(target_os = "wasi")`, want: rr + "wasm32-wasip1"},
+		{cfg: `cfg(target_os = "wasi")`, want: is + "wasip1_wasm32"},
 		{cfg: `cfg(all(unix, windows))`, fail: true},
 		{cfg: `cfg(any(unix, feature = "x"))`, want: "@platforms//os:android,@platforms//os:freebsd,@platforms//os:ios,@platforms//os:linux,@platforms//os:macos,@platforms//os:netbsd,@platforms//os:openbsd"},
-		{cfg: `cfg(not(windows))`, want: "@platforms//os:android,@platforms//os:freebsd,@platforms//os:ios,@platforms//os:linux,@platforms//os:macos,@platforms//os:netbsd,@platforms//os:openbsd," + rr + "wasm32-unknown-unknown," + rr + "wasm32-wasip1"},
+		{cfg: `cfg(not(windows))`, want: "@platforms//os:android,@platforms//os:freebsd,@platforms//os:ios,@platforms//os:linux,@platforms//os:macos,@platforms//os:netbsd,@platforms//os:openbsd," + is + "wasip1_wasm32," + is + "web_wasm32"},
 		{cfg: `cfg(all(unix, not(target_os = "linux")))`, want: "@platforms//os:android,@platforms//os:freebsd,@platforms//os:ios,@platforms//os:macos,@platforms//os:netbsd,@platforms//os:openbsd"},
 		{cfg: `cfg(not(target_arch = "x86"))`},
-		{cfg: `cfg(target_arch = "aarch64")`, want: rr + "aarch64-apple-darwin," + rr + "aarch64-apple-ios," + rr + "aarch64-linux-android," + rr + "aarch64-pc-windows-msvc," + rr + "aarch64-unknown-linux-gnu"},
-		{cfg: `cfg(all(target_os = "linux", target_arch = "x86_64"))`, want: rr + "x86_64-unknown-linux-gnu"},
-		{cfg: `x86_64-pc-windows-msvc`, want: rr + "x86_64-pc-windows-msvc"},
+		{cfg: `cfg(target_arch = "aarch64")`, want: is + "android_arm64," + is + "ios_arm64," + is + "ios_sim_arm64," + is + "linux_arm64," + is + "macos_arm64," + is + "windows_arm64"},
+		{cfg: `cfg(all(target_os = "linux", target_arch = "x86_64"))`, want: is + "linux_x86_64"},
+		{cfg: `x86_64-pc-windows-msvc`, want: is + "windows_x86_64"},
 		{cfg: `riscv64-unknown-linux-gnu`, fail: true},
 		{cfg: `cfg(all(windows, target_env = "msvc", target_vendor = "pc"))`, want: "@platforms//os:windows"},
-		{cfg: `cfg(target_env = "p1")`, want: rr + "wasm32-wasip1"},
+		{cfg: `cfg(target_env = "p1")`, want: is + "wasip1_wasm32"},
 		{cfg: `cfg(all(target_vendor = "apple", target_os = "macos"))`, want: "@platforms//os:macos"},
-		{cfg: `cfg(all(target_family = "wasm", target_pointer_width = "32"))`, want: rr + "wasm32-unknown-unknown," + rr + "wasm32-wasip1"},
+		{cfg: `cfg(all(target_family = "wasm", target_pointer_width = "32"))`, want: is + "wasip1_wasm32," + is + "web_wasm32"},
 		{cfg: `cfg(target_endian = "little")`},
 		{cfg: `cfg(target_endian = "big")`, fail: true},
 		{cfg: `cfg(all())`},

@@ -83,6 +83,7 @@ type IntendedManifest struct {
 	MissingMains     []BuildNotice           `json:"missing_mains"`
 	LostDeps         []BuildNotice           `json:"lost_deps"`
 	DepNotices       []BuildNotice           `json:"dep_notices"`
+	SkippedFiles     []BuildNotice           `json:"skipped_files"`
 	UnusedDirectives []UnusedDirective       `json:"unused_directives"`
 	UncheckedFiles   []UncheckedFile         `json:"unchecked_files"`
 	Errors           []IntendedError         `json:"errors,omitempty"`
@@ -223,6 +224,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 		MissingMains:     TakeMissingMains(),
 		LostDeps:         TakeLostDeps(),
 		DepNotices:       TakeDepNotices(),
+		SkippedFiles:     TakeSkippedFiles(),
 		UnusedDirectives: r.unusedDirectives(),
 		UncheckedFiles:   TakeUncheckedFiles(),
 	}
@@ -318,6 +320,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		MissingMains:     []BuildNotice{},
 		LostDeps:         []BuildNotice{},
 		DepNotices:       []BuildNotice{},
+		SkippedFiles:     []BuildNotice{},
 		UnusedDirectives: []UnusedDirective{},
 		UncheckedFiles:   []UncheckedFile{},
 	}

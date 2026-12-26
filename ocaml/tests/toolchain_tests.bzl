@@ -3,8 +3,8 @@
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
-load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
-load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated", "softlink_paths")
+load("//ocaml/private/toolchain:ocaml.bzl", "msvc_assembler", "native_cc_env")
 load("//ocaml/private/toolchain:opam.bzl", "hub_annotations", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
@@ -16,6 +16,10 @@ def _annotation(package, library):
 
 def _annotated_module(name, hubs, annotations, is_root = False):
     return struct(name = name, is_root = is_root, tags = struct(annotation = annotations, lock = [struct(name = hub) for hub in hubs]))
+
+def _file(path):
+    dirname, _, basename = path.rpartition("/")
+    return struct(basename = basename, dirname = dirname, path = path)
 
 def _checks():
     root_astring = _annotation("astring", "root")
@@ -102,6 +106,29 @@ def _checks():
                 "DX_OCAML_LIBTOOL": "x/libtool",
                 "PATH": "bin/tc_cc",
             },
+        ),
+        expect_equal(
+            "a Windows package installs only what lies below Library",
+            installed_paths([{"_path": "Library/bin/ocamlrun.exe"}, {"_path": "etc/conda/activate.d/x.bat"}], True),
+            [{"_path": "bin/ocamlrun.exe"}],
+        ),
+        expect_equal("a Unix package installs every path", installed_paths([{"_path": "bin/ocamlrun"}], False), [{"_path": "bin/ocamlrun"}]),
+        expect_equal(
+            "a Windows build prefix is replaced in both spellings",
+            relocated("C:\\p/Library/lib\nC:\\p\\Library\\lib\n", "C:\\p", "lib/ocaml/ld.conf", True),
+            "../../lib\n../..\\lib\n",
+        ),
+        expect_equal("a Unix build prefix is replaced", relocated("/p/lib\n", "/p", "lib/ocaml/ld.conf", False), "../../lib\n"),
+        expect_equal(
+            "ml64 and its runtime are found under either spelling of the host directory",
+            [
+                [f.path for f in msvc_assembler([_file("vc/bin/" + path) for path in [host + "/x64/ml64.exe", host + "/x64/vcruntime140.dll", host + "/x64/cl.exe", host + "/arm64/ml64.exe", "Hostarm64/x64/ml64.exe"]])]
+                for host in ["Hostx64", "HostX64"]
+            ],
+            [
+                ["vc/bin/" + host + "/x64/ml64.exe", "vc/bin/" + host + "/x64/vcruntime140.dll"]
+                for host in ["Hostx64", "HostX64"]
+            ],
         ),
         expect_equal("conda stem", conda_stem("https://x/linux-64/zstd-1.5.7-h_7.conda"), "zstd-1.5.7-h_7"),
         expect_equal("root files keep a dot prefix", relative_prefix("ld.conf"), "."),

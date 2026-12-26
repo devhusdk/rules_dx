@@ -1,8 +1,8 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dotnet//dotnet:defs.bzl", "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/docs/dotnet:defs.bzl", "fsharp_doc_shard")
-load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_doc_shard")
+load("//tools/docs/dotnet:defs.bzl", "fsharp_docs")
+load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_docs")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -43,28 +43,28 @@ fsharp_library(
     ],
 )
 
-fsharp_doc_shard(
+fsharp_docs(
     name = "ledger_docs",
-    lib = ":ledger",
+    library = ":ledger",
     package = "Dx.Fixture.FsLedger",
 )
 
-fsharp_doc_shard(
+fsharp_docs(
     name = "ledger_extra_docs",
-    lib = ":ledger_extra",
+    library = ":ledger_extra",
     package = "Dx.Fixture.FsLedger",
 )
 
-fsharp_doc_shard(
+fsharp_docs(
     name = "xmldoc_off_docs",
-    lib = ":xmldoc_off",
+    library = ":xmldoc_off",
     package = "Dx.Fixture.FsLedger",
     tags = ["manual"],
 )
 
-fsharp_runfiles_only_doc_shard(
+fsharp_runfiles_only_docs(
     name = "ledger_runfiles_only_docs",
-    lib = ":ledger",
+    library = ":ledger",
     package = "Dx.Fixture.FsLedger",
     tags = ["manual"],
     target_compatible_with = LINUX_X86_64,

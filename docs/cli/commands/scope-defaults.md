@@ -16,7 +16,7 @@ dx test //pkg/...
 | --- | --- |
 | `build`, `test`, `coverage`, `fetch`, `bench`, `fuzz`, `lint`, `typecheck`, `format`, `check`, `security`, `license` | `//...`. |
 | `generate` | The whole repo. |
-| `docs` | The docs sites, shards, and API trees under `//...`. |
+| `docs` | The docs sites and API docs under `//...`. |
 | `update` | Every set. Or pass `set`, `set:package`, a lock file, a label, or a path. A label or path selects the sets its targets use. `<set:package> <version>` takes one package and one version. |
 | `run` | The only executable target in the repo. If there are several, dx lists up to 10 to pick from. |
 | `sync` | Everything `dx sync` selects for the repo. Or pass exactly one label. |

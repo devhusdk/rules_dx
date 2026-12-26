@@ -10,7 +10,7 @@ def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, 
     """Runs LDoc and the extractor for one Lua library."""
     own = sorted([f for f in own if f.extension == "lua"], key = lambda f: f.path)
     if not own:
-        fail("lua_doc_shard " + str(ctx.label) + ": lib lists no .lua srcs")
+        fail("lua_docs " + str(ctx.label) + ": library lists no .lua srcs")
     manifest = srcs_manifest(ctx, stem, own)
     config = ctx.actions.declare_file(stem + ".config.ld")
     ctx.actions.write(config, "file = {\n" + "".join(["  [[" + f.path + "]],\n" for f in own]) + "}\nignore = true\nformat = 'plain'\n")
@@ -49,8 +49,8 @@ def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, 
     shard = extract_shard_action(ctx, extract_tool, stem, "lua_extract", "Lua", [("--json", doc_json), ("--package", package)], [doc_json])
     return struct(shard = shard, doc_json = doc_json, manifest = manifest)
 
-def _lua_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _lua_docs_impl(ctx):
+    lib = ctx.attr.library
     package = ctx.attr.package or lib.label.name
     action = lua_shard_action(
         ctx,
@@ -74,16 +74,16 @@ def _lua_doc_shard_impl(ctx):
         DocsShardInfo(language = "lua", package = package, shard = action.shard),
     ]
 
-lua_doc_shard = rule(
+lua_docs = rule(
     doc = "Converts one Lua library's doc comments into a DocIr shard with LDoc.",
-    implementation = _lua_doc_shard_impl,
+    implementation = _lua_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [LuaInfo],
             doc = "The documented lua_library; its own srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_extract": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:lua_extract"),

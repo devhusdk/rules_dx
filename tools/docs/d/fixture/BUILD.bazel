@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
-load("//tools/docs/d:defs.bzl", "d_doc_shard")
+load("//tools/docs/d:defs.bzl", "d_docs")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -16,9 +16,9 @@ d_library(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
-d_doc_shard(
+d_docs(
     name = "geometry_docs",
-    lib = ":geometry",
+    library = ":geometry",
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 

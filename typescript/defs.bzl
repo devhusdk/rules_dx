@@ -1,6 +1,6 @@
 """Public TypeScript API."""
 
-load("//tools/docs/typescript:defs.bzl", _typescript_doc_shard = "typescript_doc_shard")
+load("//tools/docs/typescript:defs.bzl", _typescript_docs = "typescript_docs")
 load(
     "//typescript/private:defs.bzl",
     _typescript_bench = "typescript_bench",
@@ -19,4 +19,4 @@ typescript_bench = _typescript_bench
 typescript_fuzz_test = _typescript_fuzz_test
 typescript_playwright_test = _typescript_playwright_test
 typescript_config = _typescript_config
-typescript_doc_shard = _typescript_doc_shard
+typescript_docs = _typescript_docs

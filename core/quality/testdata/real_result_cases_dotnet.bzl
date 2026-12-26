@@ -59,6 +59,7 @@ DOTNET_CASES = [
     },
     split_case("fsharplint", "lint", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "FSharpLint"),
     split_case("fsharplint", "lint", "fsharp", "dirty", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/LintDirty.fs", "redundant"),
+    split_case("fsharplint", "lint", "fsharp", "friend_assembly_clean", "//fsharp/tests/fixtures/genbinary:greeter_test", "fsharp/tests/fixtures/genbinary/GreeterTest.fs", "FSharpLint"),
     split_case("fsharplint", "lint", "fsharp", "blocking", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/Blocking.fs", "Async.RunSynchronously should not be used in libraries"),
     split_case("fantomas", "format", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "file is not formatted"),
     split_case("fantomas", "format", "fsharp", "unformatted", "//core/quality/testdata/fsharp_owned:unformatted", "core/quality/testdata/fsharp_owned/Unformatted.fs", "file is not formatted"),

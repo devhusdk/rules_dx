@@ -1,3 +1,4 @@
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//zig:defs.bzl", "zig_binary")
 
 package(
@@ -26,4 +27,13 @@ zig_binary(
     name = "dirty_bin",
     main = "dirty_main.zig",
     tags = ["manual"],
+)
+
+check_target_result_test(
+    name = "zig_check_target_test",
+    contains = [
+        "core/quality/testdata/zig_owned/dirty_main.zig",
+        "undeclared_name",
+    ],
+    target = ":dirty_bin.typecheck",
 )

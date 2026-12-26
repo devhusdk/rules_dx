@@ -2,7 +2,7 @@ use super::unfetched::quoted_after;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
 use dx_path::posix;
-use dx_tool_sys::text::strip_ansi;
+use dx_tool_sys::text::plain_stderr;
 use std::path::Path;
 
 fn roots(workspace: &Path) -> Vec<String> {
@@ -18,10 +18,6 @@ pub(crate) fn names_main_package(workspace: &Path, line: &str) -> bool {
         error_package(line, &roots(workspace)),
         Some(ErrorPackage::Main(_))
     )
-}
-
-pub(crate) fn plain_stderr(stderr: &[u8]) -> String {
-    strip_ansi(&String::from_utf8_lossy(stderr)).replace('\r', "\n")
 }
 
 pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {

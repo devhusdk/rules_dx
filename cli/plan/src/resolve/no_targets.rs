@@ -1,5 +1,6 @@
 use super::ResolveError;
-use super::rule_graph::{broken_packages, plain_stderr};
+use super::rule_graph::broken_packages;
+use dx_tool_sys::text::plain_stderr;
 use std::path::Path;
 
 const MARKER: &str = "no targets found beneath '";

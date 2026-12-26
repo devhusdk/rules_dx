@@ -10,10 +10,10 @@ load("//julia:defs.bzl", "julia_binary", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_COMPATIBLE_WITH", "SOURCE_EXEC_COMPATIBLE_WITH", "SOURCE_PLATFORMS", "source_exec_compatible_with")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
-load(":other_host.bzl", "julia_other_host_statements")
+load(":other_host.bzl", "HOST_FACTS_ENV", "julia_other_host_statements")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 load(":runtime_choice_tests.bzl", "julia_runtime_choice_tests")
@@ -404,13 +404,35 @@ filegroup(
     target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
 )
 
+rust_library(
+    name = "system_image",
+    testonly = True,
+    srcs = ["system_image.rs"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 rust_test(
     name = "system_image_test",
     srcs = ["system_image_test.rs"],
-    data = [":greet_sysimage_archive"],
-    env = {"DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)"},
+    data = [
+        "system_image.jl",
+        ":greet_sysimage",
+        ":greet_sysimage_archive",
+        "@rules_julia//julia:current_julia_toolchain",
+    ],
+    env = HOST_FACTS_ENV | {
+        "DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)",
+        "DX_IMAGE": "$(rlocationpath :greet_sysimage)",
+        "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
+        "DX_SCRIPT": "$(rlocationpath system_image.jl)",
+    },
     target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    toolchains = ["@rules_julia//julia:current_julia_toolchain"],
     deps = [
+        ":system_image",
         "//tools/testing:dx_testing",
         "@dx_crates//object",
     ],
@@ -424,7 +446,7 @@ rust_test(
         "//julia/tests/fixtures/hello/app:hello_standalone",
         "@rules_julia//julia:current_julia_toolchain",
     ],
-    env = {
+    env = HOST_FACTS_ENV | {
         "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
         "DX_SCRIPT": "$(rlocationpath system_image.jl)",
         "DX_STANDALONE": "$(rlocationpath //julia/tests/fixtures/hello/app:hello_standalone)",
@@ -432,7 +454,7 @@ rust_test(
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     toolchains = ["@rules_julia//julia:current_julia_toolchain"],
     deps = [
-        "//cli/test_scratch:dx_test_scratch",
+        ":system_image",
         "//tools/testing:dx_testing",
     ],
 )

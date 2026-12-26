@@ -383,7 +383,7 @@ For `java`, `kotlin`, and `scala`, name the fully qualified import or its packag
 
 For `csharp`, name the full namespace, such as `Newtonsoft.Json`.
 
-For `javascript` and `typescript`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`.
+For `javascript` and `typescript`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`. A config that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit.
 
 ## Third-party imports
 

@@ -159,6 +159,12 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 	dir := filepath.Dir(file)
 	var out tsRawOptions
 	for _, ext := range doc.extends {
+		if generated, ok, ignoreErr := ungeneratedConfig(c, dir, ext); ignoreErr != nil {
+			return tsRawOptions{}, ignoreErr
+		} else if ok {
+			out.merge(generated)
+			continue
+		}
 		parent, ok, resolveErr := resolveExtends(repoRoot, dir, ext)
 		if resolveErr != nil {
 			return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), resolveErr)
@@ -181,6 +187,37 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 	}
 	out.merge(own)
 	return out, nil
+}
+
+func ungeneratedConfig(c *config.Config, dir, ext string) (tsRawOptions, bool, error) {
+	base, ok := pathExtendsBase(dir, ext)
+	if !ok {
+		return tsRawOptions{}, false, nil
+	}
+	if _, exists := existingConfigFile(base); exists {
+		return tsRawOptions{}, false, nil
+	}
+	file := strings.TrimSuffix(base, ".json") + ".json"
+	rel, ok := workspaceRel(c.RepoRoot, file)
+	if !ok {
+		return tsRawOptions{}, false, nil
+	}
+	var refused error
+	ignored := GitIgnored(c, rel, false, "tsconfig", func(_ PackageRef, format string, args ...any) {
+		refused = fmt.Errorf(format, args...)
+	})
+	if refused != nil || !ignored {
+		return tsRawOptions{}, false, refused
+	}
+	configDir, name := filepath.Split(file)
+	if filepath.Base(configDir) != ".svelte-kit" || name != "tsconfig.json" {
+		return tsRawOptions{}, true, nil
+	}
+	return tsRawOptions{
+		hasPaths: true,
+		paths:    map[string][]string{"$lib": {"../src/lib"}, "$lib/*": {"../src/lib/*"}},
+		pathsDir: configDir,
+	}, true, nil
 }
 
 func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {

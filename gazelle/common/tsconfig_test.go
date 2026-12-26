@@ -62,6 +62,18 @@ func TestLoadTSPaths(t *testing.T) {
 		"broken/tsconfig.json":                      `{"compilerOptions": `,
 		"number/tsconfig.json":                      `{"extends": 1}`,
 		"blank/tsconfig.json":                       `{"extends": ""}`,
+		"kit/.gitignore":                            "/.svelte-kit\n",
+		"kit/tsconfig.json":                         `{"extends": "./.svelte-kit/tsconfig.json"}`,
+		"kitown/.gitignore":                         "/.svelte-kit\n",
+		"kitown/tsconfig.json":                      `{"extends": "./.svelte-kit/tsconfig.json", "compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`,
+		"kitmade/.gitignore":                        "/.svelte-kit\n",
+		"kitmade/.svelte-kit/tsconfig.json":         `{"compilerOptions": {"paths": {"$lib/*": ["../lib/*"]}}}`,
+		"kitmade/tsconfig.json":                     `{"extends": "./.svelte-kit/tsconfig.json"}`,
+		"kitopen/tsconfig.json":                     `{"extends": "./.svelte-kit/tsconfig.json"}`,
+		"kitkept/.gitignore":                        "/.svelte-kit/*\n!/.svelte-kit/tsconfig.json\n",
+		"kitkept/tsconfig.json":                     `{"extends": "./.svelte-kit/tsconfig.json"}`,
+		"generated/.gitignore":                      "/made.json\n",
+		"generated/tsconfig.json":                   `{"extends": "./made", "compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`,
 	})
 	for _, tc := range []struct{ rel, spec, want string }{
 		{"str", "@/x", "str/src/x"},
@@ -76,12 +88,19 @@ func TestLoadTSPaths(t *testing.T) {
 		{"mix", "@/m", "mix/root/m,mix/root/@/m"},
 		{"bom", "@/x", "bom/src/x"},
 		{"bomext", "@/x", "bomext/lib/x"},
+		{"kit", "$lib", "kit/src/lib"},
+		{"kit", "$lib/api.js", "kit/src/lib/api.js"},
+		{"kitown", "@/x", "kitown/src/x"},
+		{"kitown", "$lib/x", ""},
+		{"kitmade", "$lib/x", "kitmade/lib/x"},
+		{"generated", "@/x", "generated/src/x"},
+		{"generated", "$lib/x", ""},
 	} {
 		if got := candidatesFor(t, root, tc.rel, tc.spec); got != tc.want {
 			t.Errorf("%s %q = %q, want %q", tc.rel, tc.spec, got, tc.want)
 		}
 	}
-	for _, rel := range []string{"missing", "cycle", "broken", "number", "blank"} {
+	for _, rel := range []string{"missing", "cycle", "broken", "number", "blank", "kitopen", "kitkept"} {
 		if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, rel); err == nil || !found {
 			t.Errorf("%s: found %v, err %v; want an error", rel, found, err)
 		} else if !strings.HasPrefix(err.Error(), "tsconfig: //"+rel+"/tsconfig.json: ") {

@@ -5,9 +5,6 @@ load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
-# gazelle:resolve php Psr\Http\Message\RequestFactoryInterface @php_fixture_vendor//psr/http-factory
-# gazelle:resolve php Psr\Http\Message\RequestInterface @php_fixture_vendor//psr/http-message
-
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],

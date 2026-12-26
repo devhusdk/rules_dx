@@ -87,6 +87,7 @@ SCRIPTING_CASES = [
     split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
     split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int"),
     split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
+    split_case("phpstan", "typecheck", "php", "shipped_config_dirty", "//core/quality/testdata/php_owned:shipped_config_type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
     split_case("phpcs", "lint", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "Generic.PHP.LowerCaseConstant"),
     split_case("phpcs", "lint", "php", "dirty", "//php/tests/conformance:lint_dirty", "php/tests/conformance/src/Conformance/LintDirty.php", "Generic.PHP.LowerCaseConstant"),
     split_case("biome", "format", "javascript", "clean", "//javascript/tests/conformance:conformance", "javascript/tests/conformance/greet.js", "file is not formatted", config = "default"),
@@ -96,6 +97,8 @@ SCRIPTING_CASES = [
     split_case("rubocop", "format", "ruby", "clean", "//ruby/tests/conformance:conformance", "ruby/tests/conformance/greet.rb", "Layout/"),
     split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
     typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]) | EVERY_PLATFORM,
+    split_case("jet", "typecheck", "julia", "dependency_order_clean", "//julia/tests/fixtures/extension/floor:Floor", "julia/tests/fixtures/extension/floor/src/Floor.jl", "ActualErrorWrapped"),
+    split_case("jet", "typecheck", "julia", "artifact_clean", "//julia/tests/fixtures/julia_app/archive:Archive", "julia/tests/fixtures/julia_app/archive/src/Archive.jl", "ActualErrorWrapped"),
     typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]) | EVERY_PLATFORM,
     typecheck_case("dart", "dart", "clean", "//dart/tests/conformance:conformance", ["greet.dart"], ["Fatal error", "invalid_assignment"]),
     typecheck_case("dart", "dart", "dirty", "//dart/tests/conformance:type_dirty", ["type_dirty.dart", "invalid_assignment"], ["Fatal error"]),
@@ -117,6 +120,7 @@ SCRIPTING_CASES = [
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
+    split_case("tsc", "typecheck", "javascript", "typecheck_dirty_dependency_clean", "//javascript/tests/fixtures/typecheck:dirty_dep", "javascript/tests/fixtures/typecheck/use_implicit_any.js", "TS7006", config = "opt_in") | {"typecheck_subject": True},
 ] + [
     split_case("prettier", "format", lang, lang + "_unformatted", "//%s/tests/conformance:format_dirty" % lang, "%s/tests/conformance/%s" % (lang, file), "file is not formatted") | EVERY_PLATFORM
     for lang, file in {"astro": "format_dirty.astro", "vue": "FormatDirty.vue"}.items()

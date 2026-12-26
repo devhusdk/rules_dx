@@ -498,7 +498,7 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 			files: map[string]string{"pkg/tests/ATest.php": testCase, "pkg/tests/Helper.php": plain, "pkg/tests/Other.php": plain},
 			want: []string{
 				"php_library pkg_test_support srcs=tests/Other.php autoload= testonly",
-				"php_test a_test srcs=tests/ATest.php autoload=",
+				"php_test suite srcs=tests/ATest.php,tests/Helper.php autoload=",
 			},
 		},
 		{
@@ -512,8 +512,8 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 			build: `php_library(name = "helpers", srcs = ["tests/Helper.php"])`,
 			files: map[string]string{"pkg/tests/Helper.php": plain, "pkg/tests/Other.php": plain},
 			want: []string{
-				"php_library helpers srcs=tests/Helper.php autoload=",
 				"php_library pkg_test_support srcs=tests/Other.php autoload= testonly",
+				"php_library helpers srcs=tests/Helper.php autoload=",
 			},
 		},
 		{
@@ -671,6 +671,14 @@ func TestGenerateDropsMissingAutoloadFiles(t *testing.T) {
 			},
 		},
 		{
+			name:  "library with its own name",
+			build: "php_library(\n    name = \"startup\",\n    autoload_files = [\"a.php\", \"gone.php\"],\n    deps = [\"//app:loaded_by_name\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: map[string]string{"a.php": functions},
+				Want:  want{"startup.autoload_files": `["a.php"]`, "startup.deps": `["//app:loaded_by_name"]`},
+			}},
+		},
+		{
 			name:  "labels and generated files stay",
 			build: "genrule(\n    name = \"gen\",\n    outs = [\"made.php\"],\n)\n\nphp_library(\n    name = \"demo\",\n    srcs = [\"A.php\"],\n    autoload_files = [\"//other:c.php\", \":a.php\", \"gone.php\", \"made.php\"],\n)\n",
 			steps: []fixture.Step{{
@@ -692,8 +700,9 @@ func TestGenerateReportsUnreadableAutoloadFiles(t *testing.T) {
 	}
 	lang := common.MustAs[*phpLang](NewLanguage())
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"A.php"}})
-	if len(result.Gen) != 0 || !strings.Contains(strings.Join(lang.Errors(), "\n"), "read functions.php:") {
-		t.Errorf("generated %v, errors = %v, want a read error of functions.php", result.Gen, lang.Errors())
+	written := len(result.Gen) == 1 && slices.Equal(result.Gen[0].AttrStrings("autoload_files"), []string{"functions.php"})
+	if !written || !strings.Contains(strings.Join(lang.Errors(), "\n"), "read functions.php:") {
+		t.Errorf("generated %v, errors = %v, want the library as written and a read error of functions.php", result.Gen, lang.Errors())
 	}
 }
 

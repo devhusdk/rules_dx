@@ -4,7 +4,7 @@ load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:root_config.bzl", "base_path")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits", "single_target")
 load("//core/quality:tools.bzl", "TOOLS")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
@@ -13,6 +13,7 @@ visibility(["//core/quality", "//javascript/private/quality", "//typescript/priv
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
     fields = {
+        "dep_sources": "File: lists the js_library sources of the dependencies that have their own tsc run, one path a line, None for ts_project.",
         "inputs": "depset of File: what the ts_project's tsc action reads, empty for js_library.",
         "logs": "list of File: tsc diagnostics (`--pretty false`) of each checker, cwd-relative to the bin directory.",
         "skipped": "str: why no checker ran, empty when one did.",
@@ -24,6 +25,11 @@ TscInfo = provider(
 _ConfigFilesInfo = provider(
     doc = "The files a ts_config brings, read without loading the TypeScript rules.",
     fields = {"files": "depset of File: the bin copy of the tsconfig and every file it extends."},
+)
+
+_CheckedSourcesInfo = provider(
+    doc = "The js_library sources of a target and its dependencies that the tsc run of their own js_library checks.",
+    fields = {"files": "depset of File: source files of the main repository."},
 )
 
 _OptionsArgsInfo = provider(
@@ -105,6 +111,17 @@ def _project_tsconfigs(target, ctx):
                 configs[f] = extended
     return configs
 
+def _tsc_sources(target):
+    return [f for f in target[JsInfo].sources.to_list() if f.extension in _EXTENSIONS + tuple(FRAMEWORKS) and not f.path.endswith(_DECLARATIONS)]
+
+def _uses_default_tsconfig(target, configs):
+    """Reports whether a js_library falls back to the default tsconfig. Only the one behind a dx rule does, which is documented there; for any other, a guess reports errors the project does not have."""
+    return len(configs) == 0 and target.label.name.endswith("_upstream")
+
+def _is_checked(target, ctx):
+    configs = _project_tsconfigs(target, ctx)
+    return len(_tsc_sources(target)) > 0 and (len(configs) == 1 or _uses_default_tsconfig(target, configs))
+
 def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     """Runs one checker over files with a generated tsconfig that extends base; JavaScript files need allowJs, which tsc refuses next to isolatedDeclarations."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
@@ -154,15 +171,15 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     return stdout, status
 
 def _tsc_js_impl(target, ctx):
-    """Type-checks a js_library's sources with one checker per framework, extending the project tsconfig. Only the js_library behind a dx rule falls back to the default tsconfig, which is documented there; for any other, a guess reports errors the project does not have."""
-    sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _EXTENSIONS + tuple(FRAMEWORKS) and not f.path.endswith(_DECLARATIONS)]
+    """Type-checks a js_library's sources with one checker per framework, extending the project tsconfig."""
+    sources = _tsc_sources(target)
     if len(sources) == 0:
         return []
     configs = _project_tsconfigs(target, ctx)
-    if len(configs) == 0 and target.label.name.endswith("_upstream"):
+    if _uses_default_tsconfig(target, configs):
         configs = {ctx.file._default_tsconfig: depset()}
     if len(configs) != 1:
-        return [TscInfo(logs = [], statuses = [], inputs = depset(), tsconfig = None, skipped = "give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them")]
+        return [TscInfo(dep_sources = None, logs = [], statuses = [], inputs = depset(), tsconfig = None, skipped = "give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them")]
     (base, base_deps) = configs.items()[0]
 
     declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
@@ -175,13 +192,29 @@ def _tsc_js_impl(target, ctx):
         files = [f for f in sources if f.extension == fw] + (plain if i == 0 else [])
         name = target.label.name if len(present) == 1 else "%s.%s" % (target.label.name, fw)
         outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_deps))
-    return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None, skipped = "")]
+    dep_sources = ctx.actions.declare_file("dx_tsc/%s.dep_sources" % target.label.name)
+    lines = ctx.actions.args()
+    lines.set_param_file_format("multiline")
+    lines.add_all(depset(transitive = _dep_checked_sources(ctx)))
+    ctx.actions.write(dep_sources, lines)
+    return [TscInfo(dep_sources = dep_sources, logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None, skipped = "")]
 
 _admits = quality_helper_admits("javascript")
 
-def _config_files_impl(target, ctx):
+def _dep_checked_sources(ctx):
+    return [dep[_CheckedSourcesInfo].files for dep in ctx.rule.attr.deps if _CheckedSourcesInfo in dep]
+
+def _checked_sources(target, ctx):
+    """Collects the sources a js_library checks itself; a file of another repository or a generated one has no target that reports it."""
+    own = [f for f in ctx.rule.files.srcs if f.is_source and f.owner.workspace_name == "" and f.extension in _EXTENSIONS + tuple(FRAMEWORKS)] if _is_checked(target, ctx) else []
+    return _CheckedSourcesInfo(files = depset(own, transitive = _dep_checked_sources(ctx)))
+
+def _project_files_impl(target, ctx):
+    if ctx.rule.kind == "js_library" and JsInfo in target:
+        return [_checked_sources(target, ctx)]
     if ctx.rule.kind != "ts_config":
-        return []
+        upstream = forwarded_upstream(ctx.rule.attr, _CheckedSourcesInfo)
+        return [upstream[_CheckedSourcesInfo]] if upstream != None else []
     deps = ctx.rule.attr.deps
     copies = [f for action in target.actions for f in action.outputs.to_list()]
     generated = [f for f in ctx.rule.files.deps if not f.is_source]
@@ -194,13 +227,13 @@ def _config_files_impl(target, ctx):
             transitive.append(dep[_ConfigFilesInfo].files)
     return [_ConfigFilesInfo(files = depset(copies + generated, transitive = transitive))]
 
-def _config_edges(ctx):
-    return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config"] else []
+def _project_edges(ctx):
+    return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config"] else ["upstream"]
 
-_config_files_aspect = aspect(
-    implementation = _config_files_impl,
-    doc = "Collects the files of the ts_config targets that a js_library depends on.",
-    attr_aspects = _config_edges,
+_project_files_aspect = aspect(
+    implementation = _project_files_impl,
+    doc = "Collects the files of the ts_config targets that a js_library depends on, and the sources its js_library dependencies check.",
+    attr_aspects = _project_edges,
     propagation_predicate = _admits,
 )
 
@@ -241,14 +274,14 @@ def _tsc_impl(target, ctx):
         status = status,
         args = args,
     )
-    return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path, skipped = "")]
+    return [TscInfo(dep_sources = None, logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path, skipped = "")]
 
 tsc_aspect = aspect(
     implementation = _tsc_impl,
     doc = "Runs the project's own tsc with --noEmit over a TypeScript library, test or binary and records stdout and the exit code without failing the build.",
     attr_aspects = _PROJECT_ATTRS + ["_options"],
     propagation_predicate = _admits,
-    requires = [_config_files_aspect],
+    requires = [_project_files_aspect],
     toolchains = [_SPAWN],
     attrs = {
         "_astro_tsc": helper_attr("astro_tsc"),

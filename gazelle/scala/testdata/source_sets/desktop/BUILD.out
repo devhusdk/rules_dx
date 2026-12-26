@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "desktop",
+    srcs = ["Demo.scala"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/js/src/main",
+        "//lib/shared/src/main",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

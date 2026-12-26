@@ -1,0 +1,16 @@
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "models",
+    srcs = ["Model.php"],
+)
+
+php_library(
+    name = "views",
+    srcs = ["View.php"],
+)
+
+php_test(
+    name = "suite",
+    srcs = ["ViewTest.php"],
+)

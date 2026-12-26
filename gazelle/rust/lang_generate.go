@@ -232,6 +232,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	owners := make(map[string]sourceOwner)
 	lib := siblingLib(manifest)
 	libName := siblingLibName(args, lib, existsSet)
+	var leftOut []leftOutCrate
 	for _, target := range manifest.targets {
 		if target.excluded {
 			continue
@@ -242,6 +243,15 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
+			continue
+		}
+		if len(target.requiredFeatures) > 0 {
+			leftOut = append(leftOut, leftOutCrate{
+				root:   target.path,
+				kinds:  rustKinds,
+				names:  []string{target.name, common.BinaryName(target.name), common.UnitTestName(target.name), common.UnitTestName(common.BinaryName(target.name))},
+				notice: fmt.Sprintf("is in no target: Cargo builds %s only with the features %s, and dx turns on no features; write the target by hand with crate_features", target.logical, strings.Join(target.requiredFeatures, ", ")),
+			})
 			continue
 		}
 		tree, loadErr := sources.load(root, func(name string) bool { return existsSet[name] })
@@ -261,6 +271,14 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
 		if target.discovered {
 			r.SetPrivateAttr(derivedNameAttr, true)
+		}
+		for _, crateType := range target.otherCrateTypes {
+			kind := crateTypeKinds[crateType]
+			leftOut = append(leftOut, leftOutCrate{
+				root:   target.path,
+				kinds:  map[string]rule.KindInfo{kind: {}},
+				notice: fmt.Sprintf("is built only as a %s: %s also asks for crate-type %q; write a %s by hand if you need it", libraryKind, manifestPath, crateType, kind),
+			})
 		}
 		setInitialAttrs(args, r, manifest.edition)
 		imports := importsForEdition(tree, manifest.edition, root)
@@ -341,12 +359,11 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	if len(result.Gen) == 0 {
-		return l.finish(args, walked, manifest.edition, result)
+		return l.finishCargo(args, walked, manifest.edition, result, leftOut)
 	}
-	if args.File == nil {
-		// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
-		l.fail(common.InPackage(args.Rel), "rust: //%s: loading crates needs an existing BUILD.bazel; create an empty one", args.Rel)
-		return language.GenerateResult{}
+	file := args.File
+	if file == nil {
+		file = rule.EmptyFile("", args.Rel)
 	}
 	dropsCall := make(map[*rule.Rule]bool)
 	for i, r := range result.Gen {
@@ -354,20 +371,61 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			dropsCall[r] = true
 		}
 	}
-	result = l.finish(args, walked, manifest.edition, result)
-	dropStaleAliasesCall(args.File, result.Gen)
-	followManifest(args.File, result.Gen, manifest)
-	use := crateDataUse(args.File, result.Gen, dropsCall)
+	result = l.finishCargo(args, walked, manifest.edition, result, leftOut)
+	dropStaleAliasesCall(file, result.Gen)
+	followManifest(file, result.Gen, manifest)
+	use := crateDataUse(file, result.Gen, dropsCall)
 	if hub.problem != nil {
-		if len(use) > 0 || addsCrateLabels(args.File, result) {
+		if len(use) > 0 || addsCrateLabels(file, result) {
 			l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, hub.problem)
 			return language.GenerateResult{}
 		}
-	} else if dep, name := replacedHubLabel(args.File, result.Gen, hub.repo, owned); dep != "" {
+	} else if dep, name := replacedHubLabel(file, result.Gen, hub.repo, owned); dep != "" {
 		l.fail(common.InPackage(args.Rel), "rust: //%s:%s: %q is in a select or a computed part of deps, and the crates of this package now come from @%s; change the label, or add \"# keep\" to it", args.Rel, name, dep, hub.repo)
 		return language.GenerateResult{}
 	}
-	loadCratesHub(args.File, hub.repo, manifest.packageName, use)
+	loadCratesHub(file, hub.repo, manifest.packageName, use)
+	if args.File == nil {
+		common.SetNewFileLoads(result.Gen, file.Loads)
+	}
+	return result
+}
+
+type leftOutCrate struct {
+	root   string
+	kinds  map[string]rule.KindInfo
+	names  []string
+	notice string
+}
+
+func (c leftOutCrate) isRootOf(pkg string, r *rule.Rule) bool {
+	_, matches := c.kinds[r.Kind()]
+	return matches && hasCrateRoot(pkg, r, c.root)
+}
+
+func (c leftOutCrate) wantsByHand(pkg string, r *rule.Rule) bool {
+	return len(c.names) == 0 && c.isRootOf(pkg, r)
+}
+
+func (c leftOutCrate) usedToGenerate(pkg string, r *rule.Rule) bool {
+	return slices.Contains(c.names, r.Name()) && c.isRootOf(pkg, r)
+}
+
+func (l *rustLang) finishCargo(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult, leftOut []leftOutCrate) language.GenerateResult {
+	result = l.finishCrates(args, walked, edition, result, leftOut)
+	if len(l.errors) > 0 {
+		return result
+	}
+	replaced := make(map[string]bool)
+	for _, r := range slices.Concat(result.Gen, result.Empty) {
+		replaced[r.Name()] = true
+	}
+	left := common.WithoutRules(args, func(r *rule.Rule) bool { return replaced[r.Name()] })
+	for _, crate := range leftOut {
+		if !common.Lists(left.File, crate.kinds, func(src string) bool { return src == crate.root }) {
+			common.NoticeSkippedFile(path.Join(args.Rel, crate.root), crate.notice)
+		}
+	}
 	return result
 }
 
@@ -1595,6 +1653,10 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	for _, existing := range args.File.Rules {
 		byName[existing.Name()] = existing
 	}
+	taken := make(map[string]bool, len(settled))
+	for _, r := range settled {
+		taken[r.Name()] = true
+	}
 	handwritten := func(r *rule.Rule) bool {
 		return !couldHaveGenerated(args, edition, r, gen, r.AttrKeys()) || setsOwnCrate(args.File, r, gen)
 	}
@@ -1609,6 +1671,12 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		}
 		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
 			return true
+		}
+		if !taken[existing.Name()] && slices.ContainsFunc(names.leftOut, func(crate leftOutCrate) bool { return crate.wantsByHand(args.Rel, existing) }) {
+			return true
+		}
+		if slices.ContainsFunc(names.leftOut, func(crate leftOutCrate) bool { return crate.usedToGenerate(args.Rel, existing) }) && !edited(existing) {
+			return false
 		}
 		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {

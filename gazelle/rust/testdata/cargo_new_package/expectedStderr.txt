@@ -1,0 +1,2 @@
+tok/examples/fetch.rs is in no target: Cargo builds fetch only with the features http, and dx turns on no features; write the target by hand with crate_features
+tok/src/lib.rs is built only as a rust_library: tok/Cargo.toml also asks for crate-type "cdylib"; write a rust_shared_library by hand if you need it

@@ -100,8 +100,13 @@ func (o Owner) label() string {
 	return fmt.Sprintf("%s %q", o.Kind, o.Name)
 }
 
+var defaultSources = map[string]func(name string) bool{}
+
+func RegisterDefaultSources(kind string, takes func(name string) bool) { defaultSources[kind] = takes }
+
 type Owners struct {
 	files  map[string][]Owner
+	takes  []func(name string) bool
 	embeds map[string][]Owner
 	crates map[string][]Owner
 	unread []Owner
@@ -122,6 +127,10 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 }
 
 func (o *Owners) Of(file string) []Owner { return o.files[file] }
+
+func (o *Owners) TakenByDefault(file string) bool {
+	return slices.ContainsFunc(o.takes, func(takes func(string) bool) bool { return takes(file) })
+}
 
 func (o *Owners) OfCrate(target string) []Owner { return o.crates[target] }
 
@@ -633,6 +642,11 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 		owner.Kind = symbol.kind
 		if name, read := attrs.keys["name"].single(); read {
 			owner.target = name
+		}
+	}
+	if takes := defaultSources[symbol.kind]; takes != nil && symbol.class == ourRule {
+		if _, listed := attrs.key("srcs"); !listed {
+			f.owners.takes = append(f.owners.takes, takes)
 		}
 	}
 	held := slices.Clone(ownerAttrs)

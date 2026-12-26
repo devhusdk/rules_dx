@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
+
+elixir_app(
+    name = "default_sources",
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["seed.exs"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

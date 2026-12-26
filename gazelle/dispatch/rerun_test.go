@@ -1488,6 +1488,20 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "the target of loose scripts is no module", lang: "powershell",
+			build: "powershell_source_library(\n    name = \"powershell_files\",\n    srcs = [\n        \"Private.ps1\",\n        \"Settings.psd1\",\n    ],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"Private.ps1": "function f {}\n", "Settings.psd1": "@{}\n"},
+					Want:  files{"powershell_files.srcs": `["Private.ps1","Settings.psd1"]`, "demo": ""},
+				},
+				{
+					Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n"},
+					Want:  files{"powershell_files": "powershell_source_library", "demo.srcs": `["Demo.psm1","Private.ps1"]`},
+				},
+			},
+		},
+		{
 			name: "a package goes with Project.toml and its sources", lang: "julia",
 			steps: []fixture.Step{
 				{Write: files{"Project.toml": "name = \"Demo\"\n", "src/Demo.jl": "module Demo\nend\n", "test/runtests.jl": "using Demo\n"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}},

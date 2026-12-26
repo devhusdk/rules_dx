@@ -1,16 +1,24 @@
+use core::ffi::c_void;
+use core::ptr::null_mut;
 use core::time::Duration;
 use std::ffi::OsString;
+use std::fs::OpenOptions;
 use std::io;
 use std::os::windows::ffi::OsStringExt as _;
+use std::os::windows::fs::OpenOptionsExt as _;
 use std::os::windows::io::{
     AsRawHandle as _, BorrowedHandle, HandleOrInvalid, HandleOrNull, OwnedHandle,
 };
-use std::path::PathBuf;
-use std::process::Child;
+use std::path::{Path, PathBuf};
+use std::process::{self, Child};
 use std::time::Instant;
 use windows_sys::Win32::Foundation::{
-    FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS, SetHandleInformation,
-    WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS,
+    STATUS_INFO_LENGTH_MISMATCH, STATUS_NO_MORE_ENTRIES, SetHandleInformation, WAIT_ABANDONED,
+    WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
 };
 use windows_sys::Win32::System::Console::{
     GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
@@ -18,13 +26,14 @@ use windows_sys::Win32::System::Console::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows_sys::Win32::System::SystemInformation::{
     GetSystemDirectoryW, GetSystemWindowsDirectoryW, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 use windows_sys::Win32::System::Threading;
 use windows_sys::Win32::System::Threading::{
-    GetExitCodeProcess, GetProcessTimes, INFINITE, OpenProcess, PROCESS_DUP_HANDLE,
+    GetExitCodeProcess, GetProcessId, GetProcessTimes, INFINITE, OpenProcess, PROCESS_DUP_HANDLE,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE,
     PROCESS_TERMINATE, ResumeThread, TerminateProcess, WaitForSingleObject,
 };
@@ -33,8 +42,26 @@ pub const CREATE_BREAKAWAY_FROM_JOB: u32 = Threading::CREATE_BREAKAWAY_FROM_JOB;
 
 pub const CREATE_SUSPENDED: u32 = Threading::CREATE_SUSPENDED;
 
+const FILE_PROCESS_IDS_USING_FILE_INFORMATION: i32 = 47;
+
+const MAX_FILE_USERS: usize = 1 << 16;
+
 #[link(name = "ntdll", kind = "raw-dylib")]
 unsafe extern "system" {
+    fn NtGetNextProcess(
+        after: HANDLE,
+        access: u32,
+        attributes: u32,
+        flags: u32,
+        next: *mut HANDLE,
+    ) -> NTSTATUS;
+    fn NtQueryInformationFile(
+        file: HANDLE,
+        status: *mut IO_STATUS_BLOCK,
+        information: *mut c_void,
+        length: u32,
+        class: i32,
+    ) -> NTSTATUS;
     fn NtSuspendProcess(process: HANDLE) -> NTSTATUS;
     fn NtResumeProcess(process: HANDLE) -> NTSTATUS;
 }
@@ -89,6 +116,40 @@ pub fn open(pid: u32, access: Access) -> io::Result<OwnedHandle> {
     // SAFETY: OpenProcess returns a new handle owned by the caller, or null.
     let handle = unsafe { HandleOrNull::from_raw_handle(raw) };
     owned_or_last_error(handle)
+}
+
+pub(crate) fn next_process(after: Option<BorrowedHandle<'_>>) -> io::Result<Option<OwnedHandle>> {
+    let mut next = null_mut();
+    // SAFETY: after is a live process handle or null, and next is writable. Microsoft does not document NtGetNextProcess; ntdll exports it with this signature. It skips processes that may not be opened with the access asked for.
+    let status = unsafe {
+        NtGetNextProcess(
+            after.map_or(null_mut(), |process| process.as_raw_handle()),
+            Access::Wait.rights(),
+            0,
+            0,
+            &raw mut next,
+        )
+    };
+    if status == STATUS_NO_MORE_ENTRIES {
+        return Ok(None);
+    }
+    if status < 0i32 {
+        return Err(io::Error::other(format!(
+            "the walk over all processes with the undocumented NtGetNextProcess failed with NTSTATUS {status:#x}"
+        )));
+    }
+    // SAFETY: a successful call stores a new handle owned by the caller.
+    let handle = unsafe { HandleOrNull::from_raw_handle(next) };
+    owned_or_last_error(handle).map(Some)
+}
+
+pub(crate) fn process_id(process: BorrowedHandle<'_>) -> io::Result<u32> {
+    // SAFETY: process is a live handle.
+    let pid = unsafe { GetProcessId(process.as_raw_handle()) };
+    if pid == 0 {
+        return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: every process handle names a process, issue: 8104
+    }
+    Ok(pid)
 }
 
 #[inline]
@@ -236,6 +297,48 @@ pub fn working_set_bytes(process: BorrowedHandle<'_>) -> io::Result<u64> {
         return Err(io::Error::last_os_error());
     }
     u64::try_from(counters.WorkingSetSize).map_err(io::Error::other)
+}
+
+#[inline]
+pub fn other_file_users(path: &Path) -> io::Result<Vec<u32>> {
+    let file = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let mut capacity = 64usize;
+    while capacity <= MAX_FILE_USERS {
+        let mut buffer = vec![0usize; capacity.saturating_add(1)];
+        let length = u32::try_from(size_of_val(buffer.as_slice())).map_err(io::Error::other)?;
+        let mut io_status = IO_STATUS_BLOCK::default();
+        // SAFETY: file is live, io_status is writable and buffer is writable for length bytes.
+        let status = unsafe {
+            NtQueryInformationFile(
+                file.as_raw_handle(),
+                &raw mut io_status,
+                buffer.as_mut_ptr().cast(),
+                length,
+                FILE_PROCESS_IDS_USING_FILE_INFORMATION,
+            )
+        };
+        if status == STATUS_INFO_LENGTH_MISMATCH {
+            capacity = capacity.saturating_mul(4); // LCOV_EXCL_LINE - reason: more than 64 processes with one file open, issue: 8104
+            continue; // LCOV_EXCL_LINE - reason: as above, issue: 8104
+        }
+        if status < 0i32 {
+            return Err(io::Error::other(format!(
+                "the query for the file's users failed with NTSTATUS {status:#x}"
+            )));
+        }
+        let count = buffer.first().copied().unwrap_or(0) & 0xffff_ffff;
+        return buffer
+            .iter()
+            .skip(1)
+            .take(count)
+            .map(|&pid| u32::try_from(pid).map_err(io::Error::other))
+            .filter(|pid| !matches!(pid, Ok(id) if *id == process::id()))
+            .collect();
+    }
+    Err(io::Error::other("too many processes have the file open")) // LCOV_EXCL_LINE - reason: more than 65536 processes with one file open, issue: 8104
 }
 
 fn snapshot(flags: u32) -> io::Result<OwnedHandle> {

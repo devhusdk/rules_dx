@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+
+elixir_app(
+    name = "app",
+    srcs = ["lib/app.ex"],
+    app_version = "0.1.0",
+    visibility = ["//visibility:public"],
+)
+
+elixir_test(
+    name = "app_test",
+    srcs = ["test/app_test.exs"],
+    deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        ".formatter.exs",
+        "config/config.exs",
+        "mix.exs",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -18,5 +18,5 @@ function Test-LedgerBalance {
 
         [int]$Tolerance
     )
-    (Get-LedgerBalance -Ledger $Ledger) -eq 0
+    [Math]::Abs((Get-LedgerBalance -Ledger $Ledger)) -le $Tolerance
 }

@@ -3,7 +3,6 @@ package elixir
 import (
 	"cmp"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -71,14 +70,8 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-func inMixOutput(c *config.Config, rel string) bool {
-	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
-		return common.IsFile(c, path.Join(dir, MixFile))
-	})
-}
-
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if inMixOutput(args.Config, args.Rel) {
+	if common.InMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
@@ -233,4 +226,7 @@ func external(root string, files []string) ([]string, error) {
 	return out, nil
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterDefaultSources(AppKind, IsLibSource)
+}

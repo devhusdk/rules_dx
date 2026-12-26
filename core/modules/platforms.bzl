@@ -198,6 +198,7 @@ PLATFORMS = json.decode("""{
     ],
     "cpu": "x86_64",
     "host": true,
+    "issue": 20578,
     "libc": {},
     "names": {
       "dotnet": "x86_64-apple-darwin",

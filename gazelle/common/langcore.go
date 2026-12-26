@@ -859,7 +859,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
 			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
-			names = spec.unresolvedImports(args, main.parsed.Imports, nil)
+			names = spec.unresolvedImports(args, spec.Binaries.imports(main.src, main.parsed), nil)
 		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)

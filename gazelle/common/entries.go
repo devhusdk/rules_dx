@@ -360,12 +360,16 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 	byHand := fmt.Sprintf("write this %s by hand and add # gazelle:exclude", r.Kind())
 	tracked := append(r.AttrStrings("srcs"), r.AttrString("main"))
 	provided := e.mayProvide(e.Existing(r), attr)
+	dirs := map[string]bool{".": true}
+	for src := range refs {
+		dirs[path.Dir(src)] = true
+	}
 	var files []string
 	for _, src := range slices.Sorted(maps.Keys(refs)) {
 		for _, raw := range refs[src] {
-			ref := path.Clean(raw)
+			ref := path.Join(path.Dir(src), raw)
 			switch {
-			case strings.ContainsAny(ref, "/\\"):
+			case path.IsAbs(raw) || strings.Contains(raw, "\\") || !dirs[path.Dir(ref)]:
 				return fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
 			case slices.Contains(tracked, ref):
 			case e.outputs[ref]:

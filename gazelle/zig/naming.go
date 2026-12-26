@@ -2,6 +2,7 @@ package zig
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"sync"
 
@@ -101,7 +102,7 @@ func IsTestSource(name string) bool {
 	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
 }
 
-func IsBuildScript(name string) bool { return name == "build.zig" }
+func IsBuildScript(name string) bool { return path.Base(name) == "build.zig" }
 
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
@@ -111,8 +112,12 @@ func RootCandidates(name string) []string {
 
 func OrderRootFirst(name string, sources []string) ([]string, error) {
 	present := make(map[string]bool, len(sources))
+	var top []string
 	for _, src := range sources {
 		present[src] = true
+		if !strings.Contains(src, "/") {
+			top = append(top, src)
+		}
 	}
 	root := ""
 	for _, cand := range RootCandidates(name) {
@@ -121,8 +126,8 @@ func OrderRootFirst(name string, sources []string) ([]string, error) {
 			break
 		}
 	}
-	if root == "" && len(sources) == 1 {
-		root = sources[0]
+	if root == "" && len(top) == 1 {
+		root = top[0]
 	}
 	if root == "" {
 		return nil, fmt.Errorf("no module root among %s; name one of %s", strings.Join(sources, ", "), strings.Join(RootCandidates(name), ", "))

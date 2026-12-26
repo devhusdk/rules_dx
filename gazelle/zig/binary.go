@@ -2,7 +2,6 @@ package zig
 
 import (
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 
@@ -24,11 +23,24 @@ func readModuleFiles(args language.GenerateArgs, facts func(content []byte) file
 		if !isModuleSource(file) {
 			continue
 		}
-		if content, err := common.ReadSource(filepath.Join(args.Dir, file)); err == nil {
+		if content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
 			files[file] = facts(content)
 		}
 	}
 	return files
+}
+
+func (m moduleFiles) has(file string) bool {
+	_, present := m[file]
+	return present
+}
+
+func (m moduleFiles) imports(main string) []string {
+	var names []string
+	for file := range m.reach(main) {
+		names = append(names, m[file].imports...)
+	}
+	return names
 }
 
 func (m moduleFiles) reach(from ...string) map[string]bool {
@@ -41,8 +53,8 @@ func (m moduleFiles) reach(from ...string) map[string]bool {
 		}
 		reached[file] = true
 		for _, ref := range m[file].fileRefs {
-			if _, sibling := m[path.Clean(ref)]; sibling {
-				from = append(from, path.Clean(ref))
+			if imported, _ := resolveRef(file, ref); m.has(imported) {
+				from = append(from, imported)
 			}
 		}
 	}
@@ -100,7 +112,7 @@ func (m moduleFiles) reachFromLibrary(inBinaries map[string]bool) map[string]boo
 	return m.reach(sources...)
 }
 
-func (m moduleFiles) setSources(args language.GenerateArgs, r *rule.Rule, existing common.ExistingBinary, main string) error {
+func (m moduleFiles) setSources(args language.GenerateArgs, joined span, r *rule.Rule, existing common.ExistingBinary, main string) error {
 	refs := make(map[string][]string)
 	var srcs []string
 	for file := range m.reach(main) {
@@ -120,5 +132,5 @@ func (m moduleFiles) setSources(args language.GenerateArgs, r *rule.Rule, existi
 	if len(srcs) > 0 {
 		r.SetAttr("srcs", slices.Compact(srcs))
 	}
-	return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
+	return joined.setFileRefs(args, r, refs)
 }

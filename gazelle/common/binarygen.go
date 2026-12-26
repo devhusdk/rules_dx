@@ -24,6 +24,7 @@ type BinarySpec struct {
 	Shared    func(src string, parsed ParsedSource) bool
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
+	Imports   func(src string, parsed ParsedSource) []string
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
@@ -75,6 +76,13 @@ func (b BinarySpec) source(file *rule.File, r *rule.Rule) (string, bool) {
 
 func (b BinarySpec) staysInLibrary(src string, parsed ParsedSource) bool {
 	return b.MainClass || b.Shared != nil && b.Shared(src, parsed)
+}
+
+func (b BinarySpec) imports(src string, parsed ParsedSource) []string {
+	if b.Imports == nil {
+		return parsed.Imports
+	}
+	return b.Imports(src, parsed)
 }
 
 func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {

@@ -1,6 +1,8 @@
 package zig
 
 import (
+	"slices"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -67,6 +69,17 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if inParentModule(args, rep) {
+		return language.GenerateResult{}
+	}
+	var joined span
+	if slices.ContainsFunc(args.RegularFiles, isModuleSource) {
+		joined = spanOf(args.Config, args.Rel)
+	}
+	for _, e := range joined.errs {
+		common.FailRead(rep.Fail, languageName, args.Rel, e.file, e.err)
+	}
+	args = joined.join(args)
 	parsed := make(map[string]fileFacts)
 	facts := func(content []byte) fileFacts {
 		f, ok := parsed[string(content)]
@@ -92,8 +105,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Binaries: &common.BinarySpec{
 			MainAttr: true,
 			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
+			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src) },
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
-				return files.setSources(args, r, existing, src)
+				return files.setSources(args, joined, r, existing, src)
 			},
 		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
@@ -114,7 +128,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			for src, content := range contents {
 				refs[src] = facts(content).fileRefs
 			}
-			return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
+			return joined.setFileRefs(args, r, refs)
 		},
 		Wrap: common.WrapImportSet,
 		Tests: &common.TestSpec{

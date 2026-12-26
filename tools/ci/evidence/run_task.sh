@@ -79,6 +79,12 @@ case "${DX_TASK:?}" in
     bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" ${directories[@]:+"${directories[@]}"} 2>&1 | tee "${evidence}/evidence.log"
     mv "${unfinished}" "${evidence}/check-list.txt"
     ;;
+  check_scale_*)
+    unfinished="${RUNNER_TEMP}/check-scale/check-scale.json"
+    mkdir -p "${unfinished%/*}"
+    bazel run --noshow_progress //tools/quality/check_scale -- --record "${unfinished}" "${DX_TASK#check_scale_}" go 8192 -- --nobuild 2>&1 | tee "${evidence}/evidence.log"
+    mv "${unfinished}" "${evidence}/check-scale.json"
+    ;;
   coverage)
     export DX_PROFILE_DIR="${evidence}/dx-profiles"
     bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "${evidence}/evidence.log"

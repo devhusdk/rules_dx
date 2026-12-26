@@ -1,4 +1,5 @@
 use crate::dune::*;
+use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -158,6 +159,43 @@ fn prefix_map_encodes_separators() {
     );
 }
 
+#[test]
+fn the_msvc_env_prefers_static_zstd_and_maps_paths_of_c_code() {
+    let mut env = BTreeMap::from(
+        [
+            ("DX_OCAML_MSVC_CL", "clang-cl"),
+            ("LIB", "sdk"),
+            ("PATH", "C:\\r/a;C:\\r/b"),
+            ("TMP", "old"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    );
+    msvc_env(
+        &mut env,
+        &[("/dx/root".to_owned(), "C:\\r".into())],
+        Path::new("scratch"),
+        "cmd.exe",
+        Path::new("static"),
+    );
+    let expected = [
+        ("COMSPEC", "cmd.exe"),
+        (
+            "DX_OCAML_MSVC_CL",
+            "clang-cl /clang:-ffile-prefix-map=C:\\r=/dx/root",
+        ),
+        ("LIB", "static;sdk"),
+        ("PATH", "C:\\r\\a;C:\\r\\b"),
+        ("TEMP", "scratch"),
+        ("TMP", "scratch"),
+    ];
+    assert!(
+        env.iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .eq(expected),
+        "{env:?}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
@@ -179,7 +217,7 @@ fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
     )
     .unwrap();
     assert_eq!(
-        c_prefix_flags(&prefixes),
+        c_prefix_flags("-ffile-prefix-map", &prefixes),
         format!(
             " -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root -ffile-prefix-map={}=/dx/root/external/ocaml",
             root.display(),
@@ -211,4 +249,41 @@ fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
     fs::write(&own, "(lang dune 3.0)\n").unwrap();
     let _error = fix_library_default(scratch.path()).expect_err("expected an error");
     assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
+}
+
+fn build_without_dune(dir: &Path) -> String {
+    build_library(dir, dir, &BTreeMap::new(), "1", "no-such-dune", "p")
+        .expect_err("there is no dune to run")
+}
+
+#[test]
+fn dune_runs_whatever_the_package_has_under_the_name_dune() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let dune = scratch.path().join("dune");
+    let runs_dune = |state: &str| {
+        let error = build_without_dune(scratch.path());
+        assert!(error.contains("no-such-dune"), "{state}: {error}");
+    };
+    runs_dune("absent");
+    fs::create_dir_all(&dune).unwrap();
+    runs_dune("folder");
+    fs::remove_dir(&dune).unwrap();
+    fs::write(&dune, b"; caf\xe9\n(vendored_dirs vendor)\n").unwrap();
+    runs_dune("latin1");
+    assert!(
+        !fs::read_to_string(&dune).unwrap().contains("vendored_dirs"),
+        "a Latin-1 file still loses its vendored_dirs"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dune_file_it_cannot_read_stops_the_build_and_names_the_package() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    std::os::unix::fs::symlink("dune", scratch.path().join("dune")).unwrap();
+    let error = build_without_dune(scratch.path());
+    assert!(
+        error.starts_with("ocaml_dune_library p: cannot read the package's dune file: "),
+        "{error}"
+    );
 }

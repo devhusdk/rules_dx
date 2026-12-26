@@ -344,13 +344,50 @@
       "archives/ocaml__linux_arm64",
       "archives/ocaml__linux_x86_64",
       "archives/ocaml__macos_arm64",
+      "archives/ocaml__windows_x86_64",
       "archives/opam_repository",
       "archives/zstd-static__linux_arm64",
       "archives/zstd-static__linux_x86_64",
       "archives/zstd-static__macos_arm64",
+      "archives/zstd-static__windows_x86_64",
       "archives/zstd__linux_arm64",
       "archives/zstd__linux_x86_64",
-      "archives/zstd__macos_arm64"
+      "archives/zstd__macos_arm64",
+      "archives/zstd__windows_x86_64",
+      "duniverse/angstrom",
+      "duniverse/astring",
+      "duniverse/base",
+      "duniverse/bigstringaf",
+      "duniverse/bisect_ppx",
+      "duniverse/camlp-streams",
+      "duniverse/cmdliner",
+      "duniverse/cppo",
+      "duniverse/crunch",
+      "duniverse/csexp",
+      "duniverse/fmt",
+      "duniverse/fpath",
+      "duniverse/mtime",
+      "duniverse/ocaml-compiler-libs",
+      "duniverse/ocaml-syntax-shims",
+      "duniverse/ocaml_intrinsics_kernel",
+      "duniverse/odoc",
+      "duniverse/parsexp",
+      "duniverse/ppx_derivers",
+      "duniverse/ppx_expect_nobase",
+      "duniverse/ppx_inline_test_nobase",
+      "duniverse/ppx_optcomp",
+      "duniverse/ppx_sexp_conv",
+      "duniverse/ppxlib",
+      "duniverse/ppxlib_jane",
+      "duniverse/ptime",
+      "duniverse/re",
+      "duniverse/sexplib",
+      "duniverse/sexplib0",
+      "duniverse/stdio",
+      "duniverse/tyxml",
+      "duniverse/uutf",
+      "duniverse/yojson",
+      "duniverse/zanuda"
     ],
     "perl/pins.json": [
       "archives/rules_perl"
@@ -378,7 +415,8 @@
       "cells"
     ],
     "python/pins.json": [
-      "archives/dx_hermetic_launcher"
+      "archives/dx_hermetic_launcher",
+      "stripped/3.12"
     ],
     "qt/pins.json": [
       "archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
@@ -389,7 +427,9 @@
       "archives/qt/LGPL-3.0-only.txt",
       "archives/qt/LicenseRef-Qt-Commercial.txt",
       "archives/qt/Qt-GPL-exception-1.0.txt",
-      "archives/zlib-ng-2.2.3/LICENSE.md"
+      "archives/zlib-ng-2.2.3/LICENSE.md",
+      "runtimes",
+      "sdk"
     ],
     "ruby/pins.json": [
       "archives/benchmark-ips",

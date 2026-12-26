@@ -198,20 +198,6 @@ func TestWalkFollowSkipsPipesSocketsAndDevices(t *testing.T) {
 	}
 }
 
-func TestWalkFollowDirRejectsFileRoot(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "src"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	err := WalkFollowDir(os.DirFS(dir), "src", func(string, bool) error { return nil })
-	if err == nil || !strings.Contains(err.Error(), "src") {
-		t.Errorf("err = %v, want an error naming src", err)
-	}
-	if walkErr := WalkFollowDir(os.DirFS(dir), "missing", func(string, bool) error { return nil }); walkErr != nil {
-		t.Errorf("missing root err = %v, want nil", walkErr)
-	}
-}
-
 func TestWalkFollowReturnsCallbackErrors(t *testing.T) {
 	root := linkedTree(t)
 	stop := errors.New("stop")
@@ -269,6 +255,7 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 		"tree":           {"pkg", "lib", SourceTree.Tree, []string{"lib/a.src", "lib/sub/e.src"}},
 		"files":          {"pkg", "lib", SourceTree.Files, []string{"lib/a.src"}},
 		"missing":        {"pkg", "t", SourceTree.Tree, nil},
+		"file":           {"pkg/lib", "a.src", SourceTree.Tree, nil},
 		"nested package": {"own", "lib", SourceTree.Tree, nil},
 		"excluded root":  {"pkg/lib", "skipped", SourceTree.Tree, nil},
 	} {

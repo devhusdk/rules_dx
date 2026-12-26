@@ -44,9 +44,9 @@ impl dx_process::Runner for ModuleAtRefresh<'_> {
         if argv.iter().any(|arg| arg == "deps")
             && argv.iter().any(|arg| arg == "--lockfile_mode=update")
         {
-            self.seen
-                .borrow_mut()
-                .push(dx_adopt::module_deps(self.workspace));
+            let deps = dx_adopt::module_deps(self.workspace)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            self.seen.borrow_mut().push(deps);
         }
         self.inner.run(argv, cwd, env)
     }

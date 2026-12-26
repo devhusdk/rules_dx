@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "go_module_library", "starlark_library", "toml_library")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//deploy/private:oci.bzl", "oci_deploy")
@@ -125,14 +125,22 @@ plain_file_sbom_tests(name = "plain_file_sbom_test")
 
 foreign_lock_sbom_tests(name = "foreign_lock_sbom_test")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "sbom_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+go_module_library(
+    name = "go_module_files",
+    srcs = ["go.mod"],
+)

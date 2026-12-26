@@ -1,0 +1,172 @@
+Upstream: none (rules_dx only: the default of `native_extensions` comes from rules_dx, which knows the languages of the workspace)
+Why: every `rb_bundle_install` resolved the C++ toolchain, so a bundle of pure Ruby gems fetched LLVM, also on macOS, which compiles gems without it. The install now asks for the toolchain only on Linux and only with `native_extensions`, which is on by default where a language of the workspace needs C or C++. The gem hub sets it from the gems. With False, a gem with a native extension fails on Linux with the attribute to set, so it never compiles with a compiler of the machine. Stays rules_dx only: it loads the default from rules_dx
+
+diff --git a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -1,4 +1,4 @@
+-load("//ruby/private:cc_install.bzl", "cc_install")
++load("//ruby/private:cc_install.bzl", "cc_install", "without_cc_install")
+ load("//ruby/private:gem_platform.bzl", "gem_platform")
+ 
+ exports_files([
+@@ -7,11 +7,26 @@
+     "check_platform.rb",
+ ])
+ 
++# Only Linux compiles gems with the C++ toolchain.
++alias(
++    name = "gem_compiler",
++    actual = select({
++        "@platforms//os:linux": ":cc_install",
++        "//conditions:default": ":without_cc_install",
++    }),
++    visibility = ["//visibility:public"],
++)
++
+ cc_install(
+     name = "cc_install",
+     visibility = ["//visibility:public"],
+ )
+ 
++without_cc_install(
++    name = "without_cc_install",
++    visibility = ["//visibility:public"],
++)
++
+ gem_platform(
+     name = "gem_platform",
+     cpu = select({
+diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -1,7 +1,8 @@
+ "Implementation details for rb_bundle_install"
+ 
++load("@rules_dx//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
+ load("//ruby/private:bundle_fetch.bzl", "BINSTUBS_LOCATION")
+-load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "CcInstallInfo", "root_path")
++load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "CcInstallInfo", "REFUSE_NATIVE_GEMS_RB", "root_path")
+ load("//ruby/private:gem_platform.bzl", "GemPlatformInfo")
+ load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
+ load(
+@@ -217,7 +218,10 @@
+         )
+ 
+     reproducible_paths = ctx.actions.declare_file("bundle_install_{}_reproducible_paths.rb".format(ctx.label.name))
+-    ctx.actions.write(reproducible_paths, _REPRODUCIBLE_PATHS_RB)
++    cc = ctx.attr._cc_install[CcInstallInfo]
++    uses_cc = cc.linux and not toolchain.version.startswith("jruby")
++    refuse_native_gems = REFUSE_NATIVE_GEMS_RB if uses_cc and not ctx.attr.native_extensions else ""
++    ctx.actions.write(reproducible_paths, _REPRODUCIBLE_PATHS_RB + refuse_native_gems)
+ 
+     substitutions = {
+         "{binstubs_cmd}": binstubs_cmd,
+@@ -244,9 +248,8 @@
+     args.add_all([bundle_path, binstubs], expand_directories = False)
+     args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
+     args.add(reproducible_paths)
+-    cc = ctx.attr._cc_install[CcInstallInfo]
+     cc_inputs = depset()
+-    if cc.linux and not toolchain.version.startswith("jruby"):
++    if uses_cc and ctx.attr.native_extensions:
+         if not cc.file:
+             fail("{} compiles its native gems with a C++ toolchain, and none is registered for the platform that runs Ruby. Register one for {}.".format(ctx.label, CC_TOOLCHAIN_TYPE))
+         cc_inputs = cc.inputs
+@@ -299,6 +302,9 @@
+         ),
+     ]
+ 
++def _gem_compiler(native_extensions):
++    return Label("//ruby/private/bundle_install:" + ("gem_compiler" if native_extensions else "without_cc_install"))
++
+ def _without_coverage_impl(_settings, _attr):
+     return {"//command_line_option:collect_code_coverage": False}
+ 
+@@ -335,6 +341,12 @@
+         "jars_path": attr.string(
+             doc = "Path to the directory containing JAR dependencies (set as JARS_HOME).",
+         ),
++        "native_extensions": attr.bool(
++            default = not MISSING_CC_LANGUAGE,
++            doc = "Whether a gem has a native extension to compile. On Linux it compiles with the C++ " +
++                  "toolchain of the build, and with False the install asks for no toolchain and fails " +
++                  "on such a gem. The default is True where a language of the workspace needs C or C++.",
++        ),
+         "srcs": attr.label_list(
+             allow_files = True,
+             doc = "List of Ruby source files used to build the library.",
+@@ -378,7 +390,7 @@
+         # The Ruby toolchain is one of the execution platform, and so are the gems it loads.
+         "_cc_install": attr.label(
+             cfg = config.exec(exec_group = "ruby"),
+-            default = "@rules_ruby//ruby/private/bundle_install:cc_install",
++            default = _gem_compiler,
+             providers = [CcInstallInfo],
+         ),
+         "_check_platform": attr.label(
+diff --git a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
+--- a/ruby/private/cc_install.bzl
++++ b/ruby/private/cc_install.bzl
+@@ -37,9 +37,14 @@
+     """Returns the output root of a file, for the map_each of an Args."""
+     return file.root.path
+ 
++REFUSE_NATIVE_GEMS_RB = """Gem.pre_install do |installer|
++  raise Gem::InstallError, "The gem has a native extension. Set native_extensions = True on the rb_bundle_install, so that it compiles with the C++ toolchain of the build." unless installer.spec.extensions.empty?
++end
++"""
++
+ def _cc_install_impl(ctx):
+     linux = ctx.target_platform_has_constraint(ctx.attr._linux_constraint[platform_common.ConstraintValueInfo])
+-    cc_toolchain = ctx.toolchains[CC_TOOLCHAIN_TYPE]
++    cc_toolchain = ctx.toolchains[CC_TOOLCHAIN_TYPE] if CC_TOOLCHAIN_TYPE in ctx.toolchains else None
+     if not linux or not cc_toolchain:
+         return [CcInstallInfo(file = None, inputs = depset(), linux = linux, root_files = [])]
+     cc_toolchain = getattr(cc_toolchain, "cc", cc_toolchain)
+@@ -110,13 +115,22 @@
+         root_files = [by_root[root] for root in roots],
+     )]
+ 
++_ATTRS = {
++    "_linux_constraint": attr.label(default = "@platforms//os:linux"),
++}
++
+ cc_install = rule(
+     implementation = _cc_install_impl,
+-    attrs = {
+-        "_linux_constraint": attr.label(default = "@platforms//os:linux"),
+-    },
++    attrs = _ATTRS,
+     doc = "Describes the compiler, its flags and its files to the Ruby that installs the gems.",
+     fragments = ["cpp"],
+     provides = [CcInstallInfo],
+     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
+ )
++
++without_cc_install = rule(
++    implementation = _cc_install_impl,
++    attrs = _ATTRS,
++    doc = "Stands for `cc_install` in an install that does not use the C++ toolchain, so that Bazel does not fetch one.",
++    provides = [CcInstallInfo],
++)
+diff --git a/ruby/private/bundle_install/bundle_install.sh.tpl b/ruby/private/bundle_install/bundle_install.sh.tpl
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -33,12 +33,14 @@
+ 
+ export RULES_RUBY_BUILD_ROOT="$(pwd -P)"
+ export RULES_RUBY_BUNDLE_PATH="$RULES_RUBY_BUILD_ROOT/$bundle_dir"
++ruby_options=()
+ case "$PWD" in
+-  *" "*) ;;
++  # RUBYOPT splits at a space. An install without a C++ toolchain still has to refuse native gems.
++  *" "*) if [ -z "${tools_dir:-}" ]; then ruby_options=(-r "$PWD/$reproducible_paths"); fi ;;
+   *) export RUBYOPT="-r$PWD/$reproducible_paths${RUBYOPT:+ $RUBYOPT}" ;;
+ esac
+ 
+-{ruby_path} "$bundler_exe" install --standalone --local {extra_args}
++{ruby_path} "${ruby_options[@]}" "$bundler_exe" install --standalone --local {extra_args}
+ install_status=$?
+ {binstubs_cmd}
+ binstubs_status=$?

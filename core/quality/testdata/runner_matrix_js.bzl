@@ -34,11 +34,16 @@ JS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_narrow/biome.json",
+            ":biome_narrow/narrow.json",
             "//core/quality/configs/biome:config.json",
         ],
+        toolfile_rels = [
+            "core/quality/testdata/biome_narrow/biome.json",
+            "",
+        ],
         config_tools = ["biome"],
-        config_files = [":biome_narrow/biome.json"],
+        config_files = [":biome_narrow/narrow.json"],
+        config_rels = ["core/quality/testdata/biome_narrow/biome.json"],
     ),
 ] + [
     matrix_case(

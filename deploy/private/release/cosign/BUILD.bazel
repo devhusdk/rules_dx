@@ -1,16 +1,15 @@
+load("//core:platform_key.bzl", "only_on")
+load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":cosign.bzl", "COSIGN_PLATFORMS", "cosign_binary")
+load(":cosign.bzl", "COSIGN_BY_PLATFORM", "COSIGN_PLATFORMS", "cosign_binary")
 
 [
     config_setting(
-        name = "cosign_" + key,
-        constraint_values = [
-            "@platforms//os:" + pin["os"],
-            "@platforms//cpu:" + pin["cpu"],
-        ],
+        name = "cosign_" + platform,
+        constraint_values = PLATFORMS[platform]["constraints"],
     )
-    for key, pin in COSIGN_PLATFORMS.items()
+    for platform in COSIGN_BY_PLATFORM
 ]
 
 [
@@ -24,10 +23,11 @@ load(":cosign.bzl", "COSIGN_PLATFORMS", "cosign_binary")
             "executable_sha256",
             pin["sha256"],
         ),
-        target_compatible_with = [
-            "@platforms//os:" + pin["os"],
-            "@platforms//cpu:" + pin["cpu"],
-        ],
+        target_compatible_with = only_on([
+            ":cosign_" + platform
+            for platform, pinned in COSIGN_BY_PLATFORM.items()
+            if pinned == key
+        ]),
         visibility = ["//visibility:public"],
     )
     for key, pin in COSIGN_PLATFORMS.items()
@@ -42,10 +42,9 @@ filegroup(
 alias(
     name = "cosign",
     actual = select({
-        ":cosign_linux_arm64": ":cosign_linux_arm64_bin",
-        ":cosign_linux_x86_64": ":cosign_linux_x86_64_bin",
-        ":cosign_macos_arm64": ":cosign_macos_arm64_bin",
-        ":cosign_windows_x86_64": ":cosign_windows_x86_64_bin",
+        ":cosign_" + platform: ":cosign_{}_bin".format(pinned)
+        for platform, pinned in COSIGN_BY_PLATFORM.items()
+    } | {
         "//conditions:default": ":cosign_unsupported",
     }),
     visibility = ["//visibility:public"],

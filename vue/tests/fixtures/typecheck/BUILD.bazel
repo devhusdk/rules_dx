@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases", "tsc_report")
 load("//vue:defs.bzl", "vue_library")
 
@@ -61,9 +61,7 @@ diff_test(
     file2 = ":ambient_exit_report",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

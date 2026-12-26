@@ -1,10 +1,9 @@
 """The Qt cell template both Windows cells share: one release, one set of dependency tables."""
 
+load(":cell_pins.bzl", "QT_RELEASE", "sdk_archives", "sdk_directory")
 load(":layout_windows.bzl", "LAYOUT")
 
 visibility("private")
-
-_RELEASE = "6.12.0-0-202609280346"
 
 _LIBRARY_NEEDS = {
     "Qt6Concurrent.dll": ["Qt6Core.dll"],
@@ -139,23 +138,20 @@ _RUNTIME_PLUGIN_NEEDS = {
     "tls/qschannelbackend.dll": ["Qt6Core.dll", "Qt6Network.dll"],
 }
 
-def windows_cell(arch, suffix, sha256, directory):
-    """Returns (CELL, IDENTITY) of one Windows cell from its archive suffix, module digests and SDK directory."""
+def windows_cell(name, arch):
+    """Returns (CELL, IDENTITY) of one Windows cell."""
     identity = struct(arch = arch, os = "windows", min_runtime = "windows-10")
     cell = struct(
-        archives = {
-            module: struct(archive = _RELEASE + module + suffix, sha256 = digest)
-            for module, digest in sha256.items()
-        },
+        archives = sdk_archives(name),
         blocker = "",
-        directory = directory,
+        directory = sdk_directory(name),
         layout = LAYOUT,
         needs = struct(
             library = _LIBRARY_NEEDS,
             plugin = _PLUGIN_NEEDS,
             runtime_plugin = _RUNTIME_PLUGIN_NEEDS,
         ),
-        release = _RELEASE,
+        release = QT_RELEASE,
         runtime = None,
     )
     return cell, identity

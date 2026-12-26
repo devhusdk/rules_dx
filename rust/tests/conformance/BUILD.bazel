@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_test")
@@ -104,20 +104,16 @@ rust_library(
     ),
 )
 
-[
-    failure_test(
-        name = crate + "_exclusion_test",
-        expected_failure_substring = "%s depends on @@//rust/tests/conformance:%s, which target_compatible_with excludes from %s" % (crate, dep, host),
-        target = ":" + crate + "_lint_test",
-        target_compatible_with = except_on(["@platforms//os:windows"]),
-    )
-    for crate, (dep, host) in {
-        "lint_undeclared": ("lint_not_windows", "windows_arm64"),
-        "lint_undeclared_build_script": ("lint_not_windows_build_script", "windows_arm64"),
-        "lint_undeclared_indirect": ("lint_not_windows", "windows_arm64"),
-        "lint_undeclared_partly": ("lint_not_windows", "windows_x86_64"),
-    }.items()
-]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "lint_undeclared_exclusion_test": (":lint_undeclared_lint_test", "lint_undeclared depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_build_script_exclusion_test": (":lint_undeclared_build_script_lint_test", "lint_undeclared_build_script depends on @@//rust/tests/conformance:lint_not_windows_build_script, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_indirect_exclusion_test": (":lint_undeclared_indirect_lint_test", "lint_undeclared_indirect depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_partly_exclusion_test": (":lint_undeclared_partly_lint_test", "lint_undeclared_partly depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_x86_64"),
+    },
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
 
 cross_lint_absent(
     name = "lint_runtime_input",

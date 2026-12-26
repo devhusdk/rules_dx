@@ -1,7 +1,7 @@
 load("//cc:defs.bzl", "cc_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//deploy/private:archive.bzl", "consumer_archive")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
@@ -455,26 +455,25 @@ consumer_archive(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = case + "_fails",
-    expected_failure_substring = substring,
-    target = case + "_stage",
-) for case, substring in {
-    "consumer_bad_arch": "unsupported arch",
-    "consumer_bad_format": "unsupported format 'rar'",
-    "consumer_bad_linkage": "unsupported linkage",
-    "consumer_bad_os": "unsupported os",
-    "consumer_build_only_runtime": "is a compiler/SDK build-only input and cannot ship",
-    "consumer_empty_resources": "provides no files",
-    "consumer_no_notice": "need a license-words file",
-    "consumer_os_runtime_files": "os_supplied must not ship files",
-    "consumer_plain_native_runtime": "native library 'libplain.so' from",
-    "consumer_runtime_clash": "duplicate member 'consumer_app",
-    "consumer_runtime_no_notice": "app_local needs a notice",
-    "consumer_runtime_no_version": "version must not be empty",
-    "consumer_stray_resources": "cannot map",
-    "consumer_two_notices": "must provide exactly one file",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "consumer_bad_arch_fails": (":consumer_bad_arch_stage", "unsupported arch"),
+        "consumer_bad_format_fails": (":consumer_bad_format_stage", "unsupported format 'rar'"),
+        "consumer_bad_linkage_fails": (":consumer_bad_linkage_stage", "unsupported linkage"),
+        "consumer_bad_os_fails": (":consumer_bad_os_stage", "unsupported os"),
+        "consumer_build_only_runtime_fails": (":consumer_build_only_runtime_stage", "is a compiler/SDK build-only input and cannot ship"),
+        "consumer_empty_resources_fails": (":consumer_empty_resources_stage", "provides no files"),
+        "consumer_no_notice_fails": (":consumer_no_notice_stage", "need a license-words file"),
+        "consumer_os_runtime_files_fails": (":consumer_os_runtime_files_stage", "os_supplied must not ship files"),
+        "consumer_plain_native_runtime_fails": (":consumer_plain_native_runtime_stage", "native library 'libplain.so' from"),
+        "consumer_runtime_clash_fails": (":consumer_runtime_clash_stage", "duplicate member 'consumer_app"),
+        "consumer_runtime_no_notice_fails": (":consumer_runtime_no_notice_stage", "app_local needs a notice"),
+        "consumer_runtime_no_version_fails": (":consumer_runtime_no_version_stage", "version must not be empty"),
+        "consumer_stray_resources_fails": (":consumer_stray_resources_stage", "cannot map"),
+        "consumer_two_notices_fails": (":consumer_two_notices_stage", "must provide exactly one file"),
+    },
+)
 
 consumer_archive(
     name = "consumer_plain_native_runtime",
@@ -483,15 +482,6 @@ consumer_archive(
     notice = ":consumer_notice_files",
     runtime = ["libplain.so"],
     tags = ["manual"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
 )
 
 resources(
@@ -521,4 +511,10 @@ rust_test(
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

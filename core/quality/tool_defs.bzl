@@ -39,7 +39,7 @@ def config(
         suppression_extensions = [],
         rule_keys = [],
         lists_findings = False):
-    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
+    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):

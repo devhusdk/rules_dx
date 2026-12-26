@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//java:defs.bzl", "java_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//scala:defs.bzl", "scala_library")
@@ -79,12 +79,6 @@ java_doc_shard(
     name = "empty_docs",
     lib = ":empty",
     tags = ["manual"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 write_file(
@@ -198,4 +192,19 @@ docs_site(
     ],
     prose = ["jvm_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["jvm_prose.md"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["book.toml"],
 )

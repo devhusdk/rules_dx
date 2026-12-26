@@ -6,7 +6,7 @@ load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS", "WEB_APP_HTML_SPEC", "WEB_APP_TEXT_SPEC")
 load(":js.bzl", _JS_MEMBER = "MEMBER")
 
-visibility(["//javascript/private", "//typescript/private"])
+visibility(["//core/quality/testdata/config_files", "//javascript/private", "//typescript/private"])
 
 _MEMBERS = [_JS_MEMBER, BIOME_MEMBER, LINT_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 

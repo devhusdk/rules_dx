@@ -227,9 +227,3 @@ def cc_hub_bootstrap():
     """Returns the BUILD file of the hub's bootstrap package, which nothing registers."""
     entries = cc_hub_bootstrap_entries()
     return _build([e.name for e in entries], entries)
-
-def cc_hub_files(cc_toolchains):
-    """Returns the hub's BUILD files by path."""
-    if cc_toolchains == "off":
-        return {"BUILD.bazel": "", "bootstrap/BUILD.bazel": ""}
-    return {"BUILD.bazel": cc_hub(), "bootstrap/BUILD.bazel": cc_hub_bootstrap()}

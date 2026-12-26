@@ -290,7 +290,6 @@ impl QualityFiles {
 #[serde(default)]
 struct Setup {
     build_settings: bool,
-    cc_toolchains: bool,
     flags: Vec<String>,
     hubs: Vec<Hub>,
     licenses: Vec<License>,
@@ -321,26 +320,6 @@ where
         .collect();
     off.sort_unstable();
     off
-}
-
-#[inline]
-#[must_use]
-pub fn cc_toolchains_off<'names, I>(names: I) -> bool
-where
-    I: IntoIterator<Item = &'names str>,
-{
-    let wanted: BTreeSet<&str> = names.into_iter().collect();
-    let languages: Vec<Manifest> = shipped()
-        .into_iter()
-        .filter(|manifest| wanted.contains(manifest.name.as_str()))
-        .collect();
-    !languages.is_empty()
-        && !languages.iter().any(|manifest| {
-            manifest
-                .setup
-                .as_ref()
-                .is_some_and(|setup| setup.cc_toolchains)
-        })
 }
 
 #[inline]

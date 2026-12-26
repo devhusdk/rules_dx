@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, Scope, list_outdated};
+use super::{Fetch, Findings, Latest, ParseFault, Scope, list_outdated, toml_document};
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
@@ -9,19 +9,21 @@ use toml_edit::{DocumentMut, Item};
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
 #[inline]
+pub fn manifest(text: &str) -> Result<DocumentMut, ParseFault> {
+    toml_document(text)
+}
+
+#[inline]
 pub fn outdated(
     set: &str,
-    manifests: &[String],
+    manifests: &[DocumentMut],
     scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut declared = Vec::new();
-    for text in manifests {
-        let Ok(doc) = text.parse::<DocumentMut>() else {
-            continue;
-        };
+    for doc in manifests {
         let mut entries = Vec::new();
         let project = doc.get("project").and_then(Item::as_table_like);
         collect(
@@ -237,7 +239,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn run_with(only: &[String], prereleases: bool) -> Findings {
         outdated(
             "pypi",
-            &[MANIFEST.to_owned()],
+            &[manifest(MANIFEST).expect("manifest")],
             Scope::public(only),
             prereleases,
             DEFAULT_BASE,

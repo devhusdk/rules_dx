@@ -323,17 +323,30 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	return rep.adoptWritten(args, result)
 }
 
-func (l *SingleLang) placeable(args language.GenerateArgs) []string {
-	places := l.spec.Places
-	if places == nil {
-		places = func(name string) bool {
-			return l.spec.IsImportSource != nil && l.spec.IsImportSource(name) || l.spec.IsTestSource != nil && l.spec.IsTestSource(name)
+func (l *SingleLang) places(name string) bool {
+	if l.spec.Places != nil {
+		return l.spec.Places(name)
+	}
+	return l.spec.IsImportSource != nil && l.spec.IsImportSource(name) || l.spec.IsTestSource != nil && l.spec.IsTestSource(name)
+}
+
+func PlacedByOthers(languageName string) func(name string) bool {
+	var others []func(name string) bool
+	for _, lang := range RegisteredLanguages() {
+		if other, ok := lang.(interface{ places(name string) bool }); ok && lang.Name() != languageName {
+			others = append(others, other.places)
 		}
 	}
-	placed := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !places(name) })
+	return func(name string) bool {
+		return slices.ContainsFunc(others, func(places func(name string) bool) bool { return places(name) })
+	}
+}
+
+func (l *SingleLang) placeable(args language.GenerateArgs) []string {
+	placed := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !l.places(name) })
 	left := Placeable(args, l.spec.Kinds, placed)
 	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
-		return places(name) && !slices.Contains(left, name)
+		return l.places(name) && !slices.Contains(left, name)
 	})
 }
 

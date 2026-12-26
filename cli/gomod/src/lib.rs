@@ -572,6 +572,45 @@ pub fn parse_sum(text: &str) -> Result<BTreeMap<String, String>, String> {
 }
 
 #[inline]
+pub fn remove_require(text: &str, module: &str) -> Result<String, GoEditError> {
+    drop(parse_mod(text).map_err(GoEditError::Invalid)?);
+    let lines: Vec<usize> = requirements(text)
+        .map_err(GoEditError::Invalid)?
+        .into_iter()
+        .filter(|(_, name)| name == module)
+        .map(|(line, _)| line)
+        .collect();
+    if lines.is_empty() {
+        return Err(GoEditError::NotFound);
+    }
+    let out: String = text
+        .split_inclusive('\n')
+        .zip(1_usize..)
+        .filter(|(_, line)| !lines.contains(line))
+        .map(|(kept, _)| kept)
+        .collect();
+    drop(parse_mod(&out).map_err(GoEditError::Invalid)?);
+    Ok(out)
+}
+
+#[inline]
+pub fn require_lines(text: &str) -> Result<Vec<usize>, String> {
+    Ok(requirements(text)?
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect())
+}
+
+fn requirements(text: &str) -> Result<Vec<(usize, String)>, String> {
+    Ok(syntax(text)?
+        .statements
+        .into_iter()
+        .filter(|statement| statement.verb == "require")
+        .filter_map(|statement| Some((statement.line, statement.args.first()?.value.clone())))
+        .collect())
+}
+
+#[inline]
 pub fn set_require_version(text: &str, module: &str, version: &str) -> Result<String, GoEditError> {
     let before = parse_mod(text).map_err(GoEditError::Invalid)?;
     let count = before

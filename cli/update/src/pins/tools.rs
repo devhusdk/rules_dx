@@ -1,7 +1,7 @@
 use super::version_of;
 use crate::discover::{Fetch, pypi};
-use crate::edit::request::plans::JsonScan;
 use dx_error::DxError;
+use dx_manifest::JsonScan;
 use serde_json::{Map, Value};
 
 const VERSION: &str = "{version}";

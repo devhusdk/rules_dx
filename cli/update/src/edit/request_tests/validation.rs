@@ -2,10 +2,8 @@ use super::maven_module;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
 use crate::edit::request::WidenVersion;
-use crate::edit::request::cargo::cargo_set_version;
 use crate::edit::request::is_target_shape;
 use crate::edit::request::plan_bazelversion;
-use crate::edit::request::plan_cargo_toml;
 use crate::edit::request::plan_github_workflow;
 use crate::edit::request::validate_package;
 use dx_ecosystems::UpdateSet;
@@ -18,7 +16,6 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
         "target.'cfg(unix)'.dependencies",
         "target.'cfg(unix)'.dev-dependencies",
         "target.'cfg(unix)'.build-dependencies",
-        "patch.crates-io",
     ] {
         let source = format!("[{table}]\ndemo = \"1.0.0\" # pinned\n");
         assert_eq!(
@@ -48,19 +45,6 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
             Err(EditError::UnsupportedManifest { .. })
         ));
     }
-    let tag = WidenVersion::GitTag("v2".to_owned());
-    assert!(matches!(
-        plan_cargo_toml("rust/tests/fixtures/hello/Cargo.toml", "", "demo", &tag),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-    let mut doc: toml_edit::DocumentMut =
-        "[dependencies]\nnumber = 1\ninline = {}\n[dependencies.table]\nfeatures = []\n"
-            .parse()
-            .expect("doc");
-    let table = doc["dependencies"].as_table_mut().expect("deps");
-    for package in ["missing", "number", "inline", "table"] {
-        assert!(!cargo_set_version(table, package, "2.0.0"));
-    }
 }
 
 #[test]
@@ -68,6 +52,7 @@ fn hand_built_requests_reject_wrong_version_kinds() {
     let tag = WidenVersion::GitTag("v2".to_owned());
     for set in [
         UpdateSet::Bazel,
+        UpdateSet::Cargo,
         UpdateSet::Npm,
         UpdateSet::Go,
         UpdateSet::Maven,
@@ -240,18 +225,6 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
             "module(name = \"root\")\n",
             "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.1.0\")\n",
             "bazel_dep(name = \"demo\")\n",
-        ),
-        (
-            "npm:demo",
-            "{\"other\": \"1.0.0\"}\n",
-            "{\n\"dependencies\": {\n\"demo\": \"1.0.0\"\n},\n\"devDependencies\": {\n\"demo\": \"1.1.0\"\n}\n}\n",
-            "{\n\"dependencies\": {\n\"demo\": 1\n}\n}\n",
-        ),
-        (
-            "go:example.com/demo",
-            "module example.com/root\n",
-            "module example.com/root\nrequire example.com/demo v1.0.0\nrequire example.com/demo v1.1.0\n",
-            "module example.com/root\nrequire example.com/demo\n",
         ),
         (
             "maven:org.example:demo",

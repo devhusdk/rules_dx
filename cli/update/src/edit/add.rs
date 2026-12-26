@@ -4,7 +4,7 @@ mod plans;
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::version::WidenVersion;
 use dx_ecosystems::UpdateSet;
-use dx_gomod::GoEditError;
+use dx_manifest::{CargoToml, Format, GoMod, NORMAL, New, PackageJson, Pyproject};
 use dx_module_bazel::ModuleFile;
 
 const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
@@ -68,6 +68,24 @@ impl AddRequest {
         )
     }
 
+    fn declare(
+        &self,
+        format: &dyn Format,
+        content: &str,
+        version: &str,
+    ) -> Result<String, AddError> {
+        format
+            .add(
+                content,
+                &New {
+                    group: NORMAL,
+                    name: self.package(),
+                    requirement: &format.requirement(version),
+                },
+            )
+            .map_err(|error| self.unsupported(error.to_string()))
+    }
+
     fn exact_version(&self) -> Result<String, AddError> {
         self.version
             .exact()
@@ -104,17 +122,9 @@ impl AddRequest {
                         )
                 })
                 .map_err(|error| self.unsupported(error.to_string())),
-            UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
-                .map_err(|error| match error {
-                    GoEditError::Invalid(reason) => self.unsupported(reason),
-                    other @ (GoEditError::NotFound | GoEditError::Ambiguous(_)) => {
-                        self.unsupported(format!("{other:?}"))
-                    }
-                }),
-            UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, version)
-                .map_err(|error| self.unsupported(error.to_string())),
-            UpdateSet::Npm => plans::insert_npm_dependency(content, package, version)
-                .map_err(|error| self.unsupported(error.to_string())),
+            UpdateSet::Go => self.declare(&GoMod, content, version),
+            UpdateSet::Cargo => self.declare(&CargoToml, content, version),
+            UpdateSet::Npm => self.declare(&PackageJson, content, version),
             UpdateSet::NuGet => plans::insert_paket_dependency(content, package, version)
                 .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
@@ -199,8 +209,7 @@ impl AddRequest {
         }
         let version = self.exact_version()?;
         if self.target.configured.as_ref().map(|set| set.kind) == Some(ConfiguredKind::Uv) {
-            return plans::insert_pyproject_dependency(content, package, &version)
-                .map_err(|error| self.unsupported(error.to_string()));
+            return self.declare(&Pyproject, content, &version);
         }
         self.insert_into_set(content, &version)
     }

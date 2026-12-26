@@ -173,8 +173,8 @@ func TestDeclaresTestCase(t *testing.T) {
 		"<?php\n$a = new class extends B {};\n":                               false,
 		"\xef\xbb\xbf<?php\n#[Group('x')]\nfinal class A extends \\B\\C {}\n": true,
 	} {
-		if got := declaresTestCase([]byte(src)); got != want {
-			t.Errorf("declaresTestCase(%q) = %t, want %t", src, got, want)
+		if got := parseFile([]byte(src)).testCase; got != want {
+			t.Errorf("parseFile(%q).testCase = %t, want %t", src, got, want)
 		}
 	}
 }

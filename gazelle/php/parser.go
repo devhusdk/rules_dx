@@ -21,7 +21,17 @@ var reserved = map[string]bool{
 	"never": true, "void": true, "null": true, "false": true, "true": true,
 }
 
+type parsedFile struct {
+	declares, imports []string
+	testCase          bool
+}
+
 func Parse(content []byte) (declares, imports []string) {
+	file := parseFile(content)
+	return file.declares, file.imports
+}
+
+func parseFile(content []byte) parsedFile {
 	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
@@ -32,12 +42,10 @@ func Parse(content []byte) (declares, imports []string) {
 			p.statement(c)
 		}
 	}
-	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
+	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), testCase: declaresTestCase(tree)}
 }
 
-func declaresTestCase(content []byte) bool {
-	tree := treesitter.Parse(grammar(), bytes.TrimPrefix(content, []byte("\xef\xbb\xbf")))
-	defer tree.Release()
+func declaresTestCase(tree *treesitter.Tree) bool {
 	if tree.Root == nil {
 		return false
 	}

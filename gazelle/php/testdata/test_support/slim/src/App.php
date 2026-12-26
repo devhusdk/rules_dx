@@ -2,6 +2,6 @@
 
 namespace Slim;
 
-final class App
+class App
 {
 }

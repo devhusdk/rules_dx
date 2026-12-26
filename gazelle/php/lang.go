@@ -23,7 +23,7 @@ const languageName = "php"
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo(),
+	LibraryKind: common.LibraryKindInfo("autoload_files"),
 	TestKind:    common.LibraryKindInfo(),
 }
 
@@ -60,7 +60,29 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		}
 		return external(name)
 	}
+	if names, ok := common.UnwrapImportSet(raw); ok && r.Kind() == TestKind {
+		raw = common.WrapImportSet(slices.Concat(names, loadedInTests(c, ix, from.Pkg)))
+	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
+func loadedInTests(c *config.Config, ix *resolve.RuleIndex, rel string) []string {
+	dev, err := nearestComposerDev(c, rel)
+	if err != nil {
+		return nil
+	}
+	var loaded []string
+	for _, file := range dev.files() {
+		spec := autoloadSpec(file)
+		if len(ix.FindRulesByImportWithConfig(c, spec, languageName)) > 0 {
+			loaded = append(loaded, spec.Imp)
+		}
+	}
+	return loaded
+}
+
+func autoloadSpec(file string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "autoload_files //" + file}
 }
 
 func qualifiedIDs(file string) ([]string, error) {
@@ -79,6 +101,7 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 		seen[s.Imp] = true
 	}
 	for _, src := range common.LocalSources(f, r, "autoload_files") {
+		specs = append(specs, autoloadSpec(path.Join(f.Pkg, src)))
 		if !isSupported(src) {
 			continue
 		}
@@ -168,18 +191,22 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 			skip[path.Clean(name)] = true
 		}
 	}
+	covered := dev.covers(args.Rel)
+	parsed := make(map[string]parsedFile)
 	var others []string
 	for _, name := range files {
+		inSrc := strings.HasPrefix(name, srcDir+"/")
 		test := isTestSource(path.Base(name))
-		if test && !claimed(name) {
+		if !inSrc && (test || inTests[name] || covered) {
 			content, readErr := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(name)))
 			if readErr != nil {
 				return packageSources{}, readErr
 			}
-			test = declaresTestCase(content)
+			parsed[name] = parseFile(content)
 		}
+		test = test && (claimed(name) || parsed[name].testCase)
 		switch {
-		case test && !strings.HasPrefix(name, srcDir+"/"):
+		case test && !inSrc:
 			pkg.tests = append(pkg.tests, name)
 		case !test && !skip[name]:
 			others = append(others, name)
@@ -198,13 +225,41 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 		names, unnamed := owners.Names(name, TestKind)
 		handwritten := unnamed || slices.ContainsFunc(names, func(target string) bool { return !generated[target] })
 		switch {
-		case !inTests[name]:
+		case !inTests[name] && len(dev.filesIn(args.Rel, []string{name})) == 0:
 			pkg.library = append(pkg.library, name)
 		case !handwritten:
 			pkg.support = append(pkg.support, name)
 		}
 	}
+	for _, name := range usedByOthers(pkg.tests, parsed) {
+		if covered && !inTests[name] {
+			pkg.library = append(pkg.library, name)
+		} else {
+			pkg.support = append(pkg.support, name)
+		}
+	}
+	sort.Strings(pkg.library)
+	sort.Strings(pkg.support)
 	return pkg, nil
+}
+
+func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
+	users := make(map[string]int)
+	for _, file := range parsed {
+		for _, class := range file.imports {
+			users[class]++
+		}
+	}
+	return filter(tests, func(name string) bool {
+		file := parsed[name]
+		return slices.ContainsFunc(file.declares, func(class string) bool {
+			others := users[class]
+			if slices.Contains(file.imports, class) {
+				others--
+			}
+			return others > 0
+		})
+	})
 }
 
 func (p packageSources) libraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string) []common.PlannedRule {
@@ -234,10 +289,7 @@ func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[s
 		return hasLibrary && packageLibrary != nil && !packageLibrary.ShouldKeep() && slices.Equal(names, []string{libName})
 	}
 	moved := filter(srcs, leavesPackageLibrary)
-	var autoload []string
-	if len(p.autoload[name]) == 0 {
-		autoload = p.dev.filesIn(args.Rel, slices.Concat(owners.Left(srcs, LibraryKind, name), moved))
-	}
+	autoload := p.dev.filesIn(args.Rel, slices.Concat(owners.Left(srcs, LibraryKind, name), moved))
 	notAutoloaded := func(src string) bool { return !slices.Contains(autoload, src) }
 	moved = filter(moved, notAutoloaded)
 	splits := common.LibrarySplits(args, kinds, LibraryKind, name, filter(srcs, func(src string) bool {
@@ -255,10 +307,7 @@ func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[s
 	for _, split := range splits {
 		library := p.plan(args, split, parseTestImports)
 		if split.Name == name {
-			if len(autoload) > 0 {
-				library.Rule.SetAttr("autoload_files", autoload)
-				library.Reads = slices.Concat(library.Reads, autoload)
-			}
+			p.setAutoload(args, &library, autoload)
 			if existing == nil {
 				library.Rule.SetAttr("testonly", true)
 			}
@@ -270,8 +319,18 @@ func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[s
 
 func (p packageSources) plan(args language.GenerateArgs, split common.LibrarySplit, parse func([]byte) []string) common.PlannedRule {
 	library := common.PlanSources(LibraryKind, split.Name, args.Rel, split.Srcs, parse)
-	library.Reads = slices.Concat(split.Srcs, p.autoload[split.Name])
+	p.setAutoload(args, &library, nil)
 	return library
+}
+
+func (p packageSources) setAutoload(args language.GenerateArgs, library *common.PlannedRule, added []string) {
+	name := library.Rule.Name()
+	files := slices.Concat(p.autoload[name], added)
+	if len(files) == 0 {
+		return
+	}
+	library.Rule.SetAttr("autoload_files", common.KeepSelects(label.New(args.Config.RepoName, args.Rel, name), files))
+	library.Reads = slices.Concat(library.Rule.AttrStrings("srcs"), files)
 }
 
 func autoloadFiles(args language.GenerateArgs) map[string][]string {
@@ -281,7 +340,7 @@ func autoloadFiles(args language.GenerateArgs) map[string][]string {
 	}
 	for _, r := range args.File.Rules {
 		if r.Kind() == LibraryKind {
-			if files := r.AttrStrings("autoload_files"); len(files) > 0 {
+			if files := common.ExprSources(args.File, r.Attr("autoload_files")); len(files) > 0 {
 				out[r.Name()] = files
 			}
 		}

@@ -140,14 +140,19 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
-- Each `*Test.php` under `tests/` or `test/` gets one `php_test`:
+- Each `*Test.php` outside `src/` gets one `php_test`:
   `GreeterTest.php` becomes `greeter_test`. The file must declare a class
   that is not abstract and extends another class. A `*Test.php` without one
-  is library code, unless a `php_test` already lists it.
+  is library code, unless a `php_test` already lists it. Under `src/` a
+  `*Test.php` is always library code.
 - All other `.php` files under `tests/` and `test/` go to one `testonly`
-  library, `<package>_test_support`. Files that `autoload-dev.files` in the
-  nearest `composer.json` names go to its `autoload_files`. A file that a
-  hand-written `php_test` lists stays there.
+  library, `<package>_test_support`. A file that a hand-written `php_test`
+  lists stays there. A test class that another test uses, such as one it
+  extends, is in this library and keeps its own `php_test`.
+- Files that `autoload-dev.files` in the nearest `composer.json` names go to
+  the `autoload_files` of that library, after the files you listed there.
+  Composer loads them in every test, so each `php_test` depends on the
+  library that has them.
 - A new library in another directory that `autoload-dev` names is also
   `testonly`.
 

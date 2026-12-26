@@ -81,10 +81,18 @@ func (d composerDev) covers(rel string) bool {
 	})
 }
 
+func (d composerDev) files() []string {
+	files := make([]string, 0, len(d.autoload.Files))
+	for _, name := range d.autoload.Files {
+		files = append(files, path.Join(d.dir, name))
+	}
+	return files
+}
+
 func (d composerDev) filesIn(rel string, srcs []string) []string {
 	var files []string
-	for _, name := range d.autoload.Files {
-		named := func(src string) bool { return path.Join(rel, src) == path.Join(d.dir, name) }
+	for _, name := range d.files() {
+		named := func(src string) bool { return path.Join(rel, src) == name }
 		if i := slices.IndexFunc(srcs, named); i >= 0 {
 			files = append(files, srcs[i])
 		}

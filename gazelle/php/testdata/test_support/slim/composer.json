@@ -2,6 +2,6 @@
 	"autoload": { "psr-4": { "Slim\\": "src" } },
 	"autoload-dev": {
 		"psr-4": { "Slim\\Tests\\": "tests" },
-		"files": ["tests/functions.php"]
+		"files": ["tests/functions.php", "tests/globals.php"]
 	}
 }

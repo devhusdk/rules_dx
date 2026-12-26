@@ -182,7 +182,7 @@ func TestImportsIndexDeclaredNames(t *testing.T) {
 	for _, spec := range NewLanguage().Imports(&config.Config{}, lib, f) {
 		got = append(got, spec.Imp)
 	}
-	if !reflect.DeepEqual(got, []string{"Acme\\Face", "Acme\\Thing", "Acme\\helper"}) {
+	if !reflect.DeepEqual(got, []string{"Acme\\Face", "Acme\\Thing", "autoload_files //pkg/functions.php", "Acme\\helper"}) {
 		t.Errorf("imports = %v", got)
 	}
 	if specs := NewLanguage().Imports(&config.Config{}, rule.NewRule(TestKind, "x"), f); specs != nil {
@@ -194,11 +194,11 @@ func TestImportsIndexAutoloadLabels(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/functions.php", "<?php\nnamespace Acme;\nfunction helper() {}\n")
 	for src, want := range map[string][]string{
-		"functions.php":         {"Acme\\helper"},
-		":functions.php":        {"Acme\\helper"},
-		"//pkg:functions.php":   {"Acme\\helper"},
+		"functions.php":         {"autoload_files //pkg/functions.php", "Acme\\helper"},
+		":functions.php":        {"autoload_files //pkg/functions.php", "Acme\\helper"},
+		"//pkg:functions.php":   {"autoload_files //pkg/functions.php", "Acme\\helper"},
 		"//other:functions.php": nil,
-		":generated.php":        nil,
+		":generated.php":        {"autoload_files //pkg/generated.php"},
 	} {
 		lang := common.MustAs[*phpLang](NewLanguage())
 		lib := rule.NewRule(LibraryKind, "pkg")
@@ -387,11 +387,11 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 		{
 			name: "test names without a concrete subclass",
 			files: map[string]string{
-				"pkg/A.php": plain, "pkg/RootTest.php": plain, "pkg/src/LoadTest.php": plain, "pkg/src/RealTest.php": testCase,
+				"pkg/A.php": plain, "pkg/RootTest.php": plain, "pkg/src/LoadTest.php": plain, "pkg/src/RealTest.php": "<?php\nclass RealTest extends C {}\n",
 				"pkg/tests/BaseTest.php": "<?php\nabstract class BaseTest extends PHPUnit\\Framework\\TestCase {}\n", "pkg/tests/PlainTest.php": plain,
 			},
 			want: []string{
-				"php_library pkg srcs=A.php,RootTest.php,src/LoadTest.php autoload=",
+				"php_library pkg srcs=A.php,RootTest.php,src/LoadTest.php,src/RealTest.php autoload=",
 				"php_library pkg_test_support srcs=tests/BaseTest.php,tests/PlainTest.php autoload= testonly",
 			},
 		},
@@ -406,10 +406,39 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 			want:  []string{"php_library pkg_test_support srcs= autoload=tests/functions.php testonly"},
 		},
 		{
-			name:  "autoload files of the existing library win",
+			name:  "autoload files of the existing library stay",
 			build: `php_library(name = "pkg_test_support", testonly = True, autoload_files = ["tests/other.php"])`,
 			files: map[string]string{"composer.json": manifest, "pkg/tests/functions.php": "<?php\n", "pkg/tests/other.php": "<?php\n"},
-			want:  []string{"php_library pkg_test_support srcs=tests/functions.php autoload="},
+			want:  []string{"php_library pkg_test_support srcs= autoload=tests/other.php,tests/functions.php"},
+		},
+		{
+			name:  "composer autoload-dev file beside the package",
+			rel:   "spec/unit",
+			files: map[string]string{"composer.json": `{"autoload-dev": {"files": ["spec/unit/functions.php"]}}`, "spec/unit/functions.php": "<?php\n", "spec/unit/A.php": plain},
+			want:  []string{"php_library unit srcs=A.php autoload=", "php_library unit_test_support srcs= autoload=functions.php testonly"},
+		},
+		{
+			name: "tests other files build on",
+			files: map[string]string{
+				"pkg/tests/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase { function a() { new ATest(); } }\n",
+				"pkg/tests/BTest.php": "<?php\nclass BTest extends ATest {}\n",
+				"pkg/tests/CTest.php": "<?php\nclass CTest extends BTest {}\n",
+			},
+			want: []string{
+				"php_library pkg_test_support srcs=tests/ATest.php,tests/BTest.php autoload= testonly",
+				"php_test a_test srcs=tests/ATest.php autoload=",
+				"php_test b_test srcs=tests/BTest.php autoload=",
+				"php_test c_test srcs=tests/CTest.php autoload=",
+			},
+		},
+		{
+			name: "tests other files build on in an autoload-dev package",
+			rel:  "spec/unit",
+			files: map[string]string{
+				"composer.json": manifest, "spec/unit/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n",
+				"spec/unit/Helper.php": "<?php\nclass Helper { const A = ATest::class; }\n",
+			},
+			want: []string{"php_library unit srcs=ATest.php,Helper.php autoload= testonly", "php_test a_test srcs=ATest.php autoload="},
 		},
 		{
 			name:  "autoload-dev directory with its own package",
@@ -481,7 +510,9 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 				}
 				got = append(got, line)
 				for _, name := range common.MustAs[common.ImportSet](result.Imports[i]).Names {
-					t.Errorf("%s imports %s, want PHPUnit dropped", r.Name(), name)
+					if strings.HasPrefix(name, `PHPUnit\`) {
+						t.Errorf("%s imports %s, want PHPUnit dropped", r.Name(), name)
+					}
 				}
 			}
 			if !slices.Equal(got, tc.want) {
@@ -489,6 +520,28 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGenerateMergesAutoloadFiles(t *testing.T) {
+	const functions = "<?php\nfunction a() {}\n"
+	manifest := func(files string) string { return `{"autoload-dev": {"files": [` + files + `]}}` }
+	fixture.Rerun(
+		t, NewLanguage, "",
+		fixture.Step{
+			Write: map[string]string{
+				"composer.json":   manifest(`"tests/b.php"`),
+				"tests/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n",
+				"tests/b.php":     functions,
+			},
+			Want: map[string]string{"demo_test_support.autoload_files": `["tests/b.php"]`, "demo_test_support.testonly": "True"},
+		},
+		fixture.Step{Want: map[string]string{"demo_test_support.autoload_files": `["tests/b.php"]`}},
+		fixture.Step{
+			Write: map[string]string{"composer.json": manifest(`"tests/b.php", "tests/a.php"`), "tests/a.php": functions, "tests/Helper.php": "<?php\nclass Helper {}\n"},
+			Want:  map[string]string{"demo_test_support.autoload_files": `["tests/b.php","tests/a.php"]`, "demo_test_support.srcs": `["tests/Helper.php"]`},
+		},
+		fixture.Step{Want: map[string]string{"demo_test_support.autoload_files": `["tests/b.php","tests/a.php"]`}},
+	)
 }
 
 func TestGenerateReportsInvalidComposerManifest(t *testing.T) {

@@ -259,6 +259,7 @@ func TestBindingDepsMatchWrittenLabels(t *testing.T) {
 			}
 			want := string(file.Format())
 			r := rule.NewRule(csKind, "cs")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("repo", "api", "cs"))
 			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
 			if got := string(file.Format()); got != want {
@@ -293,6 +294,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			}
 			index.Finish()
 			r := rule.NewRule(goKind, "app_go")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("", "app", "app_go"))
 			if tc.want == "" {
 				fixture.WantRefusals(t, l, nil)

@@ -18,6 +18,11 @@ import (
 
 const computedKey = "dx_computed_attrs"
 
+const (
+	dependedKey = "dx_depended_labels"
+	settledKey  = "dx_settled_imports"
+)
+
 var globs sync.Map
 
 func callsNamed(call *build.CallExpr, names ...string) bool {
@@ -389,6 +394,20 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 		if deps, ok := r.Attr("deps").(*build.ListExpr); ok {
 			r.SetAttr("deps", listMerger{from: label.New(args.Config.RepoName, args.Rel, r.Name()), generated: deps})
 		}
+	}
+}
+
+func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	for r, old := range regenerated(args.File, gen) {
+		from := label.New(args.Config.RepoName, args.Rel, r.Name())
+		depended := make(map[string]map[label.Label]bool)
+		for attr := range kinds[r.Kind()].ResolveAttrs {
+			depended[attr] = make(map[label.Label]bool)
+			for _, dep := range ExprSources(args.File, old.Attr(attr)) {
+				depended[attr][CanonicalLabel(from, dep)] = true
+			}
+		}
+		r.SetPrivateAttr(dependedKey, depended)
 	}
 }
 

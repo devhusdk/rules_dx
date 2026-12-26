@@ -1,0 +1,8 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "one",
+    srcs = ["One.cs"],
+    visibility = ["//visibility:public"],
+    deps = ["//split/b"],
+)

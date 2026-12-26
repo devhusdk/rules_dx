@@ -1,0 +1,9 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+
+proto_library(
+    name = "fresh_proto",
+    srcs = ["fresh.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+    deps = ["//a:a_proto"],
+)

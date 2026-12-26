@@ -1,0 +1,9 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
+
+fsharp_library(
+    name = "one",
+    # do not sort: F# compile order, dependencies first
+    srcs = ["One.fs"],
+    visibility = ["//visibility:public"],
+    deps = ["//split/b"],
+)

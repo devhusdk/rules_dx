@@ -2,12 +2,11 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:platform_key.bzl", "target_is_os")
-load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "default_files_hook", "stage", "without")
-load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
-load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
 visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -28,11 +27,6 @@ TOOLS = {
         "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
         "kind": "executable",
         "resources": "jvm_lint",
-    },
-    "pkl_lsp": {
-        "kind": "file",
-        "resources": "jvm_lint",
-        "shard": "pkl",
     },
     "spotbugs": {
         "capabilities": ["lint"],
@@ -105,22 +99,11 @@ def jvm_check_hook(tool, check_info):
 
     return _hook
 
-_PKL_FILES_HOOK = default_files_hook(["pkl"])
-
-def _pkl_lsp_hook(target, ctx, resolved, capability, what, shared):
-    context = _PKL_FILES_HOOK(target, ctx, resolved, capability, what, shared)
-    bundle = quality_tool_binary(ctx.attr._pkl_lsp, "pkl_lsp")[PklLspToolInfo]
-    return real_context(
-        resolve_lists = context.resolve_lists,
-        options = {"path_tools": [("java", bundle.java), ("pkl-lsp.jar", bundle.jar), ("pkl-lsp-natives.jar", bundle.natives)]},
-    )
-
-HOOK_ORDER = ["spotbugs", "javac", "pkl_lsp"]
+HOOK_ORDER = ["spotbugs", "javac"]
 
 HOOKS = {
     "spotbugs": _spotbugs_hook,
     "javac": jvm_check_hook("javac", JavacCheckInfo),
-    "pkl_lsp": _pkl_lsp_hook,
 }
 
 _JVM_SOURCE_KINDS = ["android_library", "java_library", "kt_android_library", "kt_jvm_library"]
@@ -146,12 +129,8 @@ _CFG = real_config(
 
 MEMBER = real_member(_CFG)
 
-JAVA_MEMBER = real_member(_CFG, ["real_jvm_format", "real_jvm_lint", "real_jvm_typecheck"])
-
 real_jvm_format_aspect = real_make_aspect(_CFG, "real_jvm_format")
 
 real_jvm_lint_aspect = real_make_aspect(_CFG, "real_jvm_lint")
 
 real_jvm_typecheck_aspect = real_make_aspect(_CFG, "real_jvm_typecheck")
-
-real_pkl_lint_aspect = real_make_aspect(_CFG, "real_pkl_lint")

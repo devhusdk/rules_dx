@@ -38,6 +38,8 @@ SCRIPTING_CASES = [
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
     _ruff_shipped_case("unused_argument_test", ["ruff_shipped/unused_argument_test.py", "ARG001"], []),
     typecheck_case("ty", "python", "clean", "//core/quality/testdata/ty_typecheck:clean", ["ty_typecheck/clean.py"], ["Fatal error", "invalid-assignment"]),
+    typecheck_case("ty", "jupyter", "notebook_clean", "//core/quality/tests/fixtures/consumer_policy:clean_jupyter", ["clean.ipynb"], ["Fatal error", "invalid-assignment"]),
+    typecheck_case("ty", "jupyter", "notebook_dirty", "//core/quality/testdata/file_libraries:jupyter_type_dirty", ["jupyter/typecheck_dirty.ipynb", "invalid-assignment"], ["Fatal error"]),
     typecheck_case("ty", "python", "dirty", "//core/quality/testdata/ty_typecheck:mismatch", ["ty_typecheck/mismatch.py", "invalid-assignment"], ["Fatal error"]),
     {
         "name": "real_result_eslint_typed",
@@ -109,6 +111,8 @@ SCRIPTING_CASES = [
     split_case("shellcheck", "lint", "shell", "upstream_dirty", "//tools/coverage/conformance:upstream_lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_extensionless_dirty", "//tools/coverage/conformance:upstream_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_library_extensionless_dirty", "//tools/coverage/conformance:upstream_library_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("ruff", "lint", "jupyter", "notebook_clean", "//core/quality/tests/fixtures/consumer_policy:clean_jupyter", "clean.ipynb", "F401"),
+    split_case("ruff", "lint", "jupyter", "notebook_dirty", "//core/quality/testdata/file_libraries:jupyter_dirty", "core/quality/testdata/jupyter/lint_dirty.ipynb", "F401"),
     split_case("ruff", "lint", "python", "upstream_dirty", "//python/tests/conformance:upstream_lint_dirty", "python/tests/conformance/lint_dirty.py", "F401", config = "default"),
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),

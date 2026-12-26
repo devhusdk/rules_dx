@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "html_library", "markdown_library", "starlark_library")
 load("@rules_dx//d:defs.bzl", "d_library")
 load("@rules_dx//deploy:defs.bzl", "hex_deploy")
 
@@ -10,4 +11,22 @@ d_library(
 hex_deploy(
     name = "publish",
     srcs = ["README.md"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    visibility = ["//visibility:public"],
 )

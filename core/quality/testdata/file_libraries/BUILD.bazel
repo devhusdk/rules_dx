@@ -1,6 +1,6 @@
 """One clean and one dirty target for each rule that only lists files."""
 
-load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
@@ -61,6 +61,18 @@ json_library(
         "clean.json5",
         "clean.jsonc",
     ],
+)
+
+jupyter_library(
+    name = "jupyter_dirty",
+    srcs = ["//core/quality/testdata:jupyter/lint_dirty.ipynb"],
+    tags = ["manual"],
+)
+
+jupyter_library(
+    name = "jupyter_type_dirty",
+    srcs = ["//core/quality/testdata:jupyter/typecheck_dirty.ipynb"],
+    tags = ["manual"],
 )
 
 markdown_library(

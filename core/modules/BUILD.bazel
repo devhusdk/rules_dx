@@ -283,6 +283,7 @@ PINS_DATA_NAMES = [
     "dx_android",
     "dx_appimage",
     "dx_apple",
+    "dx_bep",
     "dx_cc_gcc",
     "dx_cosign",
     "dx_cuda",
@@ -303,6 +304,7 @@ PINS_DATA_NAMES = [
     "dx_portable_git",
     "dx_qt",
     "dx_ruby",
+    "dx_sbom",
     "dx_seven_zip",
 ]
 
@@ -312,6 +314,8 @@ PINS_DATA_INPUTS = [
     "//apple:pins.json",
     "//capnproto:pins.json",
     "//cc:pins.json",
+    "//cli/bep/proto:pins.json",
+    "//cli/sbom/schema:pins.json",
     "//core/coreutils:pins.json",
     "//core/git:pins.json",
     "//core/jammy:pins.json",

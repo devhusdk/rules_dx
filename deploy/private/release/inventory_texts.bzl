@@ -2,7 +2,7 @@
 
 load("//core:fetch_files.bzl", "fetch_files")
 
-visibility("private")
+visibility("//tools/prebuilt")
 
 _TEXT_KEYS = ["sha256", "url"]
 

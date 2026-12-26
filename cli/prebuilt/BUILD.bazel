@@ -36,6 +36,7 @@ module_srcs(
         "launcher.bzl",
         "pins.bzl",
         "prebuilt.json",
+        "source_files.bzl",
         "tools.bzl",
     ],
 )
@@ -176,6 +177,7 @@ real_source_target(
         "launcher.bzl",
         "pins.bzl",
         "tools.bzl",
+        "source_files.bzl",
     ],
     tags = ["corpus"],
 )

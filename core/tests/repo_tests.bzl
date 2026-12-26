@@ -126,6 +126,38 @@ def _fetch_files_checks():
         ]),
     ]
 
+_SOURCE_URL = "https://raw.githubusercontent.com/o/r/v1/LICENSE"
+
+def _source_file_checks():
+    calls, download = _download_fake()
+    pinned = []
+
+    def store(path):
+        return struct(exists = path == "abc/LICENSE", name = path)
+
+    rctx = struct(
+        name = "fake",
+        copy = lambda source, path, executable: calls.append(["copy", source.name, path, executable]),
+        download = lambda **options: pinned.append(options["url"]) if options.get("block", True) else download(**options),
+        path = lambda _label: struct(dirname = struct(get_child = store)),
+    )
+    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "abc", download_as = "bin/a", executable = True)
+    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "new", download_as = "b")
+    fetch_pinned(rctx, ["https://a.test/LICENSE"], sha256 = "abc", download_as = "c")
+    fetch_files(rctx, [
+        struct(canonical_id = "dx-d", path = "d", sha256 = "abc", urls = [_SOURCE_URL]),
+        struct(canonical_id = "dx-e", path = "e", sha256 = "new", urls = [_SOURCE_URL]),
+    ])
+    return [
+        expect_equal("a file pinned on the source host is copied from @dx_source_files, and downloaded only when it is not in there", calls, [
+            ["copy", "abc/LICENSE", "bin/a", True],
+            ["copy", "abc/LICENSE", "d", False],
+            ["download", [_SOURCE_URL], "e", "new", "dx-e", False],
+            ["wait", "e"],
+        ]),
+        expect_equal("fetch_pinned downloads a file that is from another host or not in @dx_source_files", pinned, [[_SOURCE_URL], ["https://a.test/LICENSE"]]),
+    ]
+
 def _cell_fake():
     calls = []
     files = {}
@@ -291,5 +323,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _drop_paths_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
+        ] + _gem_extract_checks() + _drop_paths_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _source_file_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
     )

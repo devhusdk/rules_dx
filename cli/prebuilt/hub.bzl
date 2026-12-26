@@ -70,13 +70,13 @@ def read_prebuilt(prebuilt):
     for tool, entry in sorted(prebuilt["tools"].items()):
         where = "cli/prebuilt/prebuilt.json: " + tool
         archive = ARCHIVES.get(tool)
-        fields = ["inputs_sha256", "release", "sha256"] if archive else ["release", "sha256"]
+        fields = ["inputs_sha256", "release", "sha256"] if archive and archive.keyed else ["release", "sha256"]
         platforms = archive.platforms if archive else TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
         error = ""
         if tool not in PREBUILT_TOOLS and not archive:
             error = where + ": not a prebuilt tool or archive of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS + sorted(ARCHIVES))
         elif sorted(entry.keys()) != fields or [field for field in fields if not entry[field]]:
-            error = where + ": takes " + ("an inputs_sha256, " if archive else "") + "a release name and a non-empty sha256 by platform key"
+            error = where + ": takes " + ("an inputs_sha256, " if archive and archive.keyed else "") + "a release name and a non-empty sha256 by platform key"
         elif [key for key in entry["sha256"] if key not in platforms]:
             error = where + ": platform keys are among " + json.encode(platforms)
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
@@ -87,6 +87,14 @@ def read_prebuilt(prebuilt):
             pins[tool] = entry["sha256"]
             urls[tool] = [url.replace("{release}", entry["release"]) for url in templates]
     return struct(error = "", entries = prebuilt["tools"], pins = pins, urls = urls)
+
+def archive_pin(prebuilt, name, platform):
+    """Returns struct(sha256, urls) of the release asset that decoded, checked prebuilt.json pins for an archive on platform, or None without a pin."""
+    entry = prebuilt["tools"].get(name, {})
+    if platform not in entry.get("sha256", {}):
+        return None
+    asset = ARCHIVES[name].asset.format(platform = platform)
+    return struct(sha256 = entry["sha256"][platform], urls = [url.format(asset = asset, release = entry["release"]) for url in prebuilt["urls"]])
 
 def release_pins(plan, pins):
     """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""

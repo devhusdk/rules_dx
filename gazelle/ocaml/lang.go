@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -44,7 +45,7 @@ func kindInfo(source string) rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{source},
 		NonEmptyAttrs:  map[string]bool{source: true},
-		MergeableAttrs: map[string]bool{"sig": true, source: true},
+		MergeableAttrs: map[string]bool{stubAttr: true, "sig": true, source: true},
 		ResolveAttrs:   map[string]bool{"deps": true},
 	}
 }
@@ -219,19 +220,25 @@ func preludeOf(file *rule.File, r *rule.Rule) Prelude {
 	return prelude
 }
 
-func moduleRefs(args language.GenerateArgs, impl string, sig bool, prelude Prelude) ([]common.ImportRef, string, error) {
+type moduleSource struct {
+	refs      []common.ImportRef
+	externals []string
+}
+
+func readModule(args language.GenerateArgs, impl string, sig bool, prelude Prelude) (moduleSource, string, error) {
 	content, err := common.ReadOptional(filepath.Join(args.Dir, impl))
 	if err != nil {
-		return nil, impl, err
+		return moduleSource{}, impl, err
 	}
-	refs := ParseImplementation(content, prelude)
+	module := moduleSource{refs: ParseImplementation(content, prelude), externals: Externals(content)}
 	if !sig {
-		return refs, "", nil
+		return module, "", nil
 	}
 	if content, err = common.ReadOptional(filepath.Join(args.Dir, impl+"i")); err != nil {
-		return nil, impl + "i", err
+		return moduleSource{}, impl + "i", err
 	}
-	return mergeRefs(refs, ParseInterface(content, prelude)), "", nil
+	module.refs = mergeRefs(module.refs, ParseInterface(content, prelude))
+	return module, "", nil
 }
 
 func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
@@ -298,6 +305,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	sort.Strings(impls)
+	stubs := sync.OnceValue(func() stubLibraries { return readStubLibraries(args, rep) })
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	for _, f := range impls {
@@ -318,17 +326,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				prelude = preludeOf(args.File, old)
 			}
 			result.Gen = append(result.Gen, r)
-			refs, file, err := moduleRefs(args, f, present[f+"i"], prelude)
+			module, file, err := readModule(args, f, present[f+"i"], prelude)
 			if err != nil {
 				common.FailRead(rep.Fail, languageName, args.Rel, file, err)
 			}
-			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
+			linkStubs(args, r, module.externals, stubs)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(module.refs))
 			claimants = append(claimants, common.Claimant{Name: name, Source: path.Join(args.Rel, f), Kind: r.Kind()})
 		}
 	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "ocaml: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
+	}
+	for _, r := range result.Gen {
+		if r.Kind() == ModuleKind {
+			common.MarkFixtureTestonly(args, r)
+		}
 	}
 	outs := common.RuleOutputs(existingRules(args)...)
 	owns := func(r *rule.Rule) bool {

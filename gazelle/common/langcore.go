@@ -1201,6 +1201,7 @@ type ResolveSpec struct {
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
 	MacroKinds          []string
+	ExportsMacros       func(dep label.Label) bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)

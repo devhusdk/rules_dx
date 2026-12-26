@@ -220,9 +220,9 @@ func (g *buildGraph) reaches(start, end label.Label, passed map[label.Label]bool
 	return false
 }
 
-func (g *buildGraph) reachesKind(starts map[label.Label]bool, kinds []string) bool {
+func (g *buildGraph) reached(starts map[label.Label]bool, match func(target label.Label) bool) (label.Label, bool) {
 	passed := make(map[label.Label]bool)
-	open := slices.Collect(maps.Keys(starts))
+	open := slices.SortedFunc(maps.Keys(starts), func(a, b label.Label) int { return strings.Compare(b.String(), a.String()) })
 	for len(open) > 0 {
 		next := inRepo(open[len(open)-1])
 		external := open[len(open)-1].Repo != ""
@@ -230,13 +230,13 @@ func (g *buildGraph) reachesKind(starts map[label.Label]bool, kinds []string) bo
 		if external || passed[next] {
 			continue
 		}
-		if slices.Contains(kinds, g.kinds[next]) {
-			return true
+		if match(next) {
+			return next, true
 		}
 		passed[next] = true
 		open = append(open, g.edges[next]...)
 	}
-	return false
+	return label.NoLabel, false
 }
 
 func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []string) []string {

@@ -339,7 +339,8 @@ func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from l
 	if _, unread := ReadItems(adopted.file, old); adopted.partial || len(unread) > 0 || spec.Reachable == nil {
 		return nil
 	}
-	if len(spec.MacroKinds) > 0 && graph.reachesKind(graph.actuals(from, slices.Concat(listed, needed)), spec.MacroKinds) {
+	starts := graph.actuals(from, slices.Concat(listed, needed))
+	if _, expands := graph.reached(starts, func(target label.Label) bool { return slices.Contains(spec.MacroKinds, graph.kinds[target]) }); expands {
 		return nil
 	}
 	have := graph.actuals(from, needed)
@@ -369,6 +370,16 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	var unneeded []string
 	if imported.placed {
 		unneeded = unneededDeps(graph, old, adopted, from, spec, listed, needed)
+	}
+	if len(unneeded) > 0 && spec.ExportsMacros != nil {
+		if library, expands := graph.reached(graph.actuals(from, slices.Concat(listed, needed)), spec.ExportsMacros); expands {
+			buildFile := fileBuildPath(adopted.file)
+			depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+				"%s %q in %s lists %s in %s, and none of its sources imports it; dx keeps it, because a macro that %s exports may use it. If nothing uses it, remove it; a \"# keep\" comment on the line ends this notice",
+				r.Kind(), r.Name(), buildFile, strings.Join(unneeded, ", "), spec.Attr, library,
+			)})
+			unneeded = nil
+		}
 	}
 	if graph.dropping {
 		graph.remove(from, unneeded)

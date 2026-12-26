@@ -90,6 +90,7 @@ type rustLang struct {
 	workspaceRoots map[string]*cargoManifest
 	cargoLocks     map[string]*cargoLock
 	written        *common.SingleLang
+	macroLibraries map[label.Label]func() bool
 }
 
 type rustConfig struct {
@@ -142,6 +143,7 @@ func (l *rustLang) Before(context.Context) {
 	l.workspaceRoots = nil
 	l.cargoLocks = nil
 	l.written = nil
+	l.macroLibraries = nil
 }
 
 func (*rustLang) DoneGeneratingRules() {}
@@ -277,9 +279,12 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 	}
 }
 
-func (l *rustLang) Imports(_ *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
+func (l *rustLang) Imports(c *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
+	}
+	if r.Kind() == libraryKind {
+		l.recordMacros(c, r, file)
 	}
 	return l.adopter().Indexed(r, file, []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}})
 }

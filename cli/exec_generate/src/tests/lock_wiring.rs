@@ -296,6 +296,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     intended["unchecked_files"] = serde_json::json!([
         {"path": "pkg/BUILD.bazel", "reason": "unreadable", "rule": "python_library \"c\""},
         {"path": "pkg/d.py", "reason": "third_party", "rule": "py_library \"d\""},
+        {"path": "pkg/e.json", "reason": "foreign_schema", "rule": "//schemas:e.json"},
     ]);
     intended["unused_directives"] = serde_json::json!([{
         "path": "pkg/BUILD.bazel",
@@ -328,6 +329,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
             "dep_notice",
             "unreadable_sources",
             "third_party_file",
+            "foreign_schema",
             "unused_directive"
         ],
         "{first_out}"

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
 
 flatbuffers_library(
@@ -5,4 +6,10 @@ flatbuffers_library(
     srcs = ["line.fbs"],
     visibility = ["//visibility:public"],
     deps = ["//lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

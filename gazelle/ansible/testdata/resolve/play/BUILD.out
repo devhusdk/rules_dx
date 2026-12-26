@@ -1,4 +1,5 @@
 load("@rules_dx//ansible:defs.bzl", "ansible_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 ansible_library(
     name = "ansible",
@@ -11,4 +12,10 @@ ansible_library(
         "@ansible_collections//ansible.posix",
         "@ansible_collections//community.general",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

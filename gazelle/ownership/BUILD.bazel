@@ -1,8 +1,9 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "SOURCE_EXTENSIONS")
+load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -40,7 +41,19 @@ write_file(
     content = [json.encode({
         "html_template_engines": HTML_TEMPLATE_ENGINES,
         "languages": SOURCE_EXTENSIONS,
+        "leftovers": LEFTOVER_NAMES,
     })],
+)
+
+copy_file(
+    name = "shells",
+    src = "//core/quality/adapter/preflight:src/shells.txt",
+    out = "shells.txt",
+)
+
+exports_files(
+    ["schema_testdata/cases.json"],
+    visibility = ["//core/quality/schema_check:__pkg__"],
 )
 
 go_library(
@@ -48,9 +61,14 @@ go_library(
     srcs = [
         "doc.go",
         "lang.go",
+        "leftovers.go",
         "lockcheck.go",
+        "schemas.go",
     ],
-    embedsrcs = [":source_extensions"],
+    embedsrcs = [
+        ":shells",
+        ":source_extensions",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ownership",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -58,9 +76,13 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_bazelbuild_buildtools//build",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//v2/label",
         "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
     ],
 )
 
@@ -97,11 +119,14 @@ go_test(
     srcs = [
         "lang_symlink_test.go",
         "lang_test.go",
+        "schemas_test.go",
     ],
+    data = ["schema_testdata/cases.json"],
     embed = [":ownership"],
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
+        "@gazelle//merger",
     ],
 )
 
@@ -109,9 +134,24 @@ module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_sources",
+    markdown_srcs = [
+        "testdata/leftover_files/app/README.md",
+        "testdata/leftover_files/app/ignored/a.md",
+        "testdata/leftover_files/app/inner/inner.md",
+        "testdata/leftover_files/app/sub/deep/notes.md",
+        "testdata/leftover_owners/taken/README.md",
+        "testdata/leftover_owners/theirs/README.md",
+        "testdata/corpus_off/notes.md",
+    ],
     starlark_srcs = [
         "testdata/families/nested_workspace/nested/MODULE.bazel",
         "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
+        "testdata/leftover_files/app/sub/defs.bzl",
+        "testdata/corpus_off/listed/defs.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/leftover_files/app/sub/conf.toml",
+        "testdata/corpus_off/sub/conf.toml",
+    ],
 )

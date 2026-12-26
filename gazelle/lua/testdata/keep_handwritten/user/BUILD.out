@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_library")
 
 lua_library(
@@ -5,4 +6,10 @@ lua_library(
     srcs = ["user.lua"],
     visibility = ["//visibility:public"],
     deps = ["//pkg:inspect"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,4 +1,5 @@
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//msix:defs.bzl", "msix_package")
 
 appimage_package(
@@ -20,4 +21,10 @@ msix_package(
     notice = ["NOTICE.txt"],
     publisher = "CN=Store",  # keep
     version = "1.0.0.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

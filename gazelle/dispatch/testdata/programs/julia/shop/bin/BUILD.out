@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
 
 julia_binary(
     name = "shop_bin",
     srcs = ["shop.jl"],
     deps = ["//julia/shop:Shop"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

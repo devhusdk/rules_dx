@@ -99,6 +99,8 @@ When several of your targets build the same file, dx keeps them all. If a new ta
 
 When dx cannot read which files a target builds, it prints `<path>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`. The path is a source that the target names, or the `BUILD` file when dx knows no source. dx creates no target for such a source. To let dx read the target, write its sources as a list, a constant, a `glob` or a `select`. If the target is a macro dx cannot read, call its rule directly.
 
+When a file names a JSON Schema in another package, dx puts the file in no target and prints `<path> names the schema <label>, which is in another package; ...`. To let dx check the file, list it in a target with that label in `schemas`, and export the schema in its package with `exports_files`.
+
 A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
 
 With `--output json`:
@@ -113,6 +115,7 @@ With `--output json`:
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
+- Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
@@ -490,19 +493,37 @@ yaml_library(
 | --- | --- | --- |
 | `cue_library` | `cue` | `*.cue` |
 | `gherkin_library` | `gherkin` | `*.feature` |
+| `go_module_library` | `go_module_files` | `go.mod` |
 | `html_template_library` | `html_template_files` | `*.html`, `*.htm`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |
+| `json_library` | `json_files` | `*.json`, `*.jsonc` |
 | `jsonnet_library` | `jsonnet` | `*.jsonnet`, `*.libsonnet` |
 | `jupyter_library` | `jupyter` | `*.ipynb` |
 | `latex_library` | `latex` | `*.tex`, `*.sty`, `*.cls` |
+| `markdown_library` | `markdown_files` | `*.md` |
 | `nix_library` | `nix` | `*.nix` |
 | `pkl_library` | `pkl` | `*.pkl` |
+| `shell_library` | `shell_files` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
+| `starlark_library` | `starlark_files` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
+| `toml_library` | `toml_files` | `*.toml` |
 | `typst_library` | `typst` | `*.typ` |
 | `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
-| `yaml_library` | `yaml_files` | `*.yaml`, `*.yml`, except `pnpm-lock.yaml` |
+| `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
 
-HTML template, XML and YAML files get a rule only in a directory that has a `BUILD` file or gets one for another reason. A file that another rule there lists is left out, unless the rule lists it only in `data`. To check such files in another directory, add an empty `BUILD.bazel` there and run `dx generate --apply`.
+The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data` or `embedsrcs` is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 
-A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label or a file in a subdirectory.
+These targets leave out:
+
+- lockfiles, such as `package-lock.json` and `pnpm-lock.yaml`, and files with `.local.` in the name
+- files that a `.gitignore` in the repository matches
+- symbolic links
+- directories that start with a dot, except `.github`
+- `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
+
+When a JSON, TOML or YAML file names a schema in the same package, the target lists the schema in `schemas`, with every file the schema refers to. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+
+When you run `dx generate` on one directory, a file that a `_files` target in a parent directory outside the run lists stays there. Run it on the parent directory too to move the file.
+
+A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.
 
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
 
@@ -510,31 +531,17 @@ For a template with another name, such as `base.jinja`, write the `html_template
 
 ### Rules you write yourself
 
-`dx generate` does not write these rules. Add one when you want dx to check files that no other target lists:
+`dx generate` does not write a `text_library`. Add one when you want dx to check `*.txt` files that no other target lists:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "markdown_library", "shell_library")
+load("@rules_dx//core:defs.bzl", "text_library")
 
-markdown_library(
-    name = "docs",
-    srcs = ["README.md"],
-    links = ["LICENSE"],
-)
-
-shell_library(
-    name = "scripts",
-    srcs = ["install.sh"],
+text_library(
+    name = "notes",
+    srcs = ["notes.txt"],
 )
 ```
 
-| Rule | Files |
-| --- | --- |
-| `go_module_library` | `go.mod` |
-| `markdown_library` | `*.md` |
-| `shell_library` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
-| `starlark_library` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
-| `text_library` | `*.txt` |
-
-In `links`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
+In the `links` of a `markdown_library`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
 A `yaml_library` that lists files directly in the `.github/workflows` folder of your repository checks them as GitHub workflows. Other YAML files, such as an `action.yml`, are checked as plain YAML.

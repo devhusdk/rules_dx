@@ -302,6 +302,14 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
                     file.path, file.rule
                 ),
             )
+        } else if file.reason == i32::from(UncheckedReason::ForeignSchema) {
+            (
+                NoticeCode::ForeignSchema,
+                format!(
+                    "{} names the schema {}, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package",
+                    file.path, file.rule
+                ),
+            )
         } else {
             (
                 NoticeCode::UnreadableSources,
@@ -422,6 +430,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         if matches!(
             notice.code,
             NoticeCode::DepNotice
+                | NoticeCode::ForeignSchema
                 | NoticeCode::LostDeps
                 | NoticeCode::MissingMain
                 | NoticeCode::NameTaken
@@ -1030,6 +1039,11 @@ mod tests {
                 "go_binary \"a\"",
             ),
             ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+            (
+                "pkg/d.json",
+                UncheckedReason::ForeignSchema,
+                "//schemas:d.json",
+            ),
             ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
         ]
         .map(|(path, reason, rule)| proto::UncheckedFile {
@@ -1040,10 +1054,12 @@ mod tests {
         .to_vec();
         let projected = project(&manifest).unwrap();
         let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
+        let foreign = "pkg/d.json names the schema //schemas:d.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package";
         assert_eq!(
             text_lines(&projected),
             [
                 unreadable,
+                foreign,
                 "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
             ]
         );
@@ -1069,6 +1085,7 @@ mod tests {
                     "pkg/b.go",
                     "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
                 ),
+                (NoticeCode::ForeignSchema, "pkg/d.json", foreign),
                 (
                     third,
                     "pkg/c.go",

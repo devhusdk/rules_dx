@@ -1,8 +1,15 @@
 load("@rules_dx//avro:defs.bzl", "avro_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 avro_library(
     name = "app",
     srcs = ["line.avdl"],
     visibility = ["//visibility:public"],
     deps = ["//lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

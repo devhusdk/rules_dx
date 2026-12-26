@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 
 dx_lock_check(
     name = "custom",
@@ -10,4 +10,10 @@ dx_lock_check(
     name = "web_lock_check",
     ecosystem = "composer",
     set = "web",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

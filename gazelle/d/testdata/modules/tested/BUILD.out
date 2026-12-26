@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//d:defs.bzl", "d_library", "d_test")
 
 d_library(
@@ -9,4 +10,10 @@ d_library(
 d_test(
     name = "tested_test",
     srcs = ["sum.d"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//d:defs.bzl", "d_library", "d_test")
 
 d_library(
@@ -19,4 +20,10 @@ d_test(
     ],
     imports = [".."],
     string_srcs = ["banner.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

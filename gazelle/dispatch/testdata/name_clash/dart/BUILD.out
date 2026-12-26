@@ -1,8 +1,14 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 
 filegroup(
     name = "tool",
     srcs = ["notes.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
 yaml_library(

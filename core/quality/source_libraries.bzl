@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES")
 load("//core:wrapper.bzl", "dx_source_library")
-load(":sources.bzl", "named_source_library")
+load(":sources.bzl", "NAMED_SOURCE_CLASSES", "named_source_library")
 
 visibility(["//..."])
 
@@ -25,6 +25,26 @@ SOURCE_EXTENSIONS = {
 def _extensions(family):
     return [extension.removeprefix(".") for extension in CORE_FAMILIES[family]["file_extensions"]]
 
+_JSON_EXTENSIONS = ["json"]
+
+_JSONC_EXTENSIONS = ["jsonc"]
+
+_TOML_EXTENSIONS = ["toml"]
+
+def _suffixes(extensions):
+    return {"names": [], "suffixes": ["." + extension for extension in extensions]}
+
+LEFTOVER_NAMES = {
+    "json": _suffixes(_JSON_EXTENSIONS + _JSONC_EXTENSIONS),
+    "toml": _suffixes(_TOML_EXTENSIONS),
+} | {
+    family: _suffixes(_extensions(family))
+    for family in ["markdown", "shell"]
+} | {
+    family: NAMED_SOURCE_CLASSES[family]
+    for family in ["go_module", "starlark"]
+}
+
 def shell_name_error(basename):
     """Returns the error for a basename that no shell file has, or ""; Starlark cannot read the shebang of a file without an extension, so the runner does."""
     suffixes = CORE_FAMILIES["shell"]["file_extensions"]
@@ -40,7 +60,7 @@ go_module_library = named_source_library(
     srcs_doc = "go.mod files of this package.",
 )
 html_template_library = dx_source_library("html_template", SOURCE_EXTENSIONS["html_template"], "HTML template")
-json_library = dx_source_library("json", ["json"], "JSON", schemas = True, variants = {"jsonc": ["jsonc"]})
+json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = {"jsonc": _JSONC_EXTENSIONS})
 jsonnet_library = dx_source_library("jsonnet", SOURCE_EXTENSIONS["jsonnet"], "Jsonnet")
 jupyter_library = dx_source_library("jupyter", SOURCE_EXTENSIONS["jupyter"], "Jupyter notebook")
 latex_library = dx_source_library("latex", SOURCE_EXTENSIONS["latex"], "LaTeX")
@@ -59,7 +79,7 @@ starlark_library = named_source_library(
     srcs_doc = "BUILD, WORKSPACE, *.bazel, *.bzl and *.star files of this package.",
 )
 text_library = dx_source_library("text", _extensions("text"), "Text")
-toml_library = dx_source_library("toml", ["toml"], "TOML", schemas = True)
+toml_library = dx_source_library("toml", _TOML_EXTENSIONS, "TOML", schemas = True)
 typst_library = dx_source_library("typst", SOURCE_EXTENSIONS["typst"], "Typst")
 xml_library = dx_source_library("xml", SOURCE_EXTENSIONS["xml"], "XML")
 yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML", schemas = True, folders = {"github_workflow": ".github/workflows"})

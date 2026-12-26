@@ -1,6 +1,22 @@
 # gazelle:dx_fixture_testonly true
 # gazelle:dx_module_srcs true
 
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
 
 module_srcs(name = "module_srcs")

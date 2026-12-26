@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary")
 
 haskell_binary(
     name = "Solo",
     srcs = ["Solo.hs"],
     deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

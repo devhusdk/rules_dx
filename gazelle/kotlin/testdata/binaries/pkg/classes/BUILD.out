@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
 
 kotlin_library(
@@ -33,4 +34,10 @@ kotlin_binary(
     name = "my-tool",
     main_class = "classes.My_toolKt",
     runtime_deps = [":classes"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

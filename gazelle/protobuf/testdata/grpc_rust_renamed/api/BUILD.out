@@ -1,3 +1,4 @@
+load("@dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 
@@ -15,5 +16,11 @@ protobuf_library(
 rust_prost_library(
     name = "api_proto_rs",
     proto = ":api_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

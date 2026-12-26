@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "go_module_library", "starlark_library")
+
+go_module_library(
+    name = "go_module_files",
+    srcs = ["go.mod"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

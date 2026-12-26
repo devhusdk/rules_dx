@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 
 typescript_config(
@@ -5,4 +6,19 @@ typescript_config(
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
     deps = [":tsconfig.base.json"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.base.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

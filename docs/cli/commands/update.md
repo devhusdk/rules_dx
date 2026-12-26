@@ -226,7 +226,7 @@ How dx checks a download:
 
 - It must match the SHA-256 its publisher lists: the digest of a GitHub release asset, the checksum rubygems.org lists, the build list of `builds.hex.pm`, or the `.sha256` file of `archive.apache.org` and `dl.static-php.dev`. A download that does not match is an error.
 - A download with no listed SHA-256 is pinned as it is. When the pinned download had a published checksum and the new one has none, the update fails.
-- `--apply` and the pull request say where each digest comes from: `GitHub digest`, `publisher checksum` or `own download compared with nothing`. For a quality tool, the source is the `checksum_source` in `core/quality/artifacts/lock.json`, when it has one.
+- `--apply` and the pull request say where each digest comes from: `GitHub digest`, `publisher checksum` or `own download compared with nothing`. For a quality tool, the source is the `checksum_source` in `core/quality/artifacts/tools.lock.json`, when it has one.
 
 ### Unused and missing dependencies
 

@@ -1,5 +1,6 @@
 load("@dx_crates//dub_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -72,3 +73,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["testdata/golden.lock.json"],
+)

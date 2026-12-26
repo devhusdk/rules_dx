@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
@@ -119,4 +119,9 @@ dx_lock_check(
     name = "composer_php.tests.fixtures.composer_lock_check",
     ecosystem = "composer",
     set = "composer_php.tests.fixtures.composer",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
 )

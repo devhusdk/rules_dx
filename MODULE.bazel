@@ -1289,7 +1289,7 @@ dx_pins.data(
 )
 dx_pins.data(
     name = "dx_quality_tools",
-    pins = "//core/quality/artifacts:lock.json",
+    pins = "//core/quality/artifacts:tools.lock.json",
 )
 dx_pins.data(
     name = "dx_android",

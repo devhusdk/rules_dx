@@ -1,6 +1,7 @@
+---
 apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ .Values.name }}
 data:
   greeting: value
+kind: ConfigMap
+metadata:
+  name: "{{ .Values.name }}"

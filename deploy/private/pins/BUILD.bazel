@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core:deploy_pins.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
@@ -176,3 +177,8 @@ alias(
 dx_go_binary_file(name = "go")
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+)

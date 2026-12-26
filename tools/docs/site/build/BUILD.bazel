@@ -1,8 +1,7 @@
 load("@dx_crates//site_build:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -29,10 +28,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "site_build",
-    entry = "dx_site_build::run_process",
-    lib = ":dx_site_build",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_site_build",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

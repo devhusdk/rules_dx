@@ -1,9 +1,8 @@
 load("@dx_crates//collect_native:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -34,17 +33,24 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "collect_native",
-    entry = "collect_native::run_process",
-    lib = ":collect_native_lib",
+    srcs = ["src/bin/collect_native.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":collect_native_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "apple_post_action_subcommand",
-    entry = "collect_native::apple_post::run_process",
-    lib = ":collect_native_lib",
-    subcommand = "apple_post_action",
+    srcs = ["src/bin/apple_post_action_subcommand.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":collect_native_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 dx_subcommand(

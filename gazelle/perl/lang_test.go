@@ -124,6 +124,17 @@ func TestRunsAgainAfterProgramsChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a changed binary with other sources outlives its main file", rel: "demo",
+			build: binary("srv", "    srcs = [\n        \"srv.pl\",\n        \"helper.pl\",\n    ],\n    args = [\"--port=1\"],\n    main = \"srv.pl\",\n"),
+			steps: []fixture.Step{
+				{Write: files{"srv.pl": perl, "helper.pl": perl}, Want: files{"srv.main": `"srv.pl"`, "srv_bin": "", "helper_bin": ""}},
+				{
+					Remove: []string{"srv.pl"}, Want: files{"srv.main": `"srv.pl"`, "srv.args": `["--port=1"]`},
+					Broken: []string{"perl_binary \"srv\" in demo/BUILD.bazel is broken: main file demo/srv.pl does not exist; fix or delete the target"},
+				},
+			},
+		},
+		{
 			name: "a binary for a script in another folder stays", rel: "demo",
 			build: binary("tool_bin", "    srcs = [\"bin/tool\"],\n"),
 			steps: []fixture.Step{{Write: files{"bin/tool": perl}, Want: files{"tool_bin.srcs": `["bin/tool"]`}}},

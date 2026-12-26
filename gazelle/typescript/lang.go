@@ -194,9 +194,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
-	if common.FailLostMains(left, typescriptKinds, languageName, binaryKind, rep) {
-		return language.GenerateResult{}
-	}
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		parents, err := common.TSConfigParents(args.Config, args.Rel)

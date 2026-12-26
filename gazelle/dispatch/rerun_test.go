@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -14,10 +13,6 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
-
-func lostMain(language, kind, name, main string) string {
-	return fmt.Sprintf("%s: pkg/demo: %s %q runs %q, which does not exist; restore the file, set another main, or delete the target", language, kind, name, main)
-}
 
 func TestRunsAgainAfterFilesChange(t *testing.T) {
 	type files = map[string]string
@@ -628,7 +623,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    args = [\"--port=1\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Refusal: lostMain("javascript", "javascript_binary", "main_bin", "cli.js"), Want: files{"main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
+				{Remove: []string{"cli.js"}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
 			},
 		},
 		{
@@ -766,7 +761,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.ts\"]),\n    main = \"tool.ts\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `glob(["*.ts"])`, "tool": "", "util": ""}},
-				{Remove: []string{"tool.ts"}, Refusal: lostMain("typescript", "typescript_binary", "tool_bin", "tool.ts"), Want: files{"tool_bin.srcs": `glob(["*.ts"])`}},
+				{Remove: []string{"tool.ts"}, Broken: []string{"typescript_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.ts does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `glob(["*.ts"])`}},
 			},
 		},
 		{
@@ -846,8 +841,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    args = [\"--fast\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.srcs": `["rows.jl","tool.jl"]`}},
-				{Remove: []string{"tool.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
-				{Remove: []string{"rows.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"rows.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
 			},
 		},
 		{
@@ -855,13 +850,13 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.jl\"]),\n    main = \"tool.jl\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"tool.jl": "(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
-				{Remove: []string{"tool.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
 			},
 		},
 		{
 			name: "a binary marked with keep outlives its program", lang: "julia",
 			build: "# keep\njulia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"tool_bin.srcs": `["tool.jl"]`}}},
+			steps: []fixture.Step{{Want: files{"tool_bin.srcs": `["tool.jl"]`}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}}},
 		},
 		{
 			name: "a renamed binary stays until its program goes", lang: "julia",
@@ -910,15 +905,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.pl\"],\n    args = [\"--fast\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"tool.pl": "print 1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
-				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}},
-			},
-		},
-		{
-			name: "a changed binary outlives its program beside its other sources", lang: "perl",
-			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"Util.pm\",\n        \"tool.pl\",\n    ],\n    args = [\"--fast\"],\n    main = \"tool.pl\",\n)\n",
-			steps: []fixture.Step{
-				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
-				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.main": `"tool.pl"`}},
+				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}, Broken: []string{"perl_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.pl does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -971,7 +958,21 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
 				{Replace: `main = "tool.py"`, New: "args = [\"--fast\"],\n    main = \"tool.py\"", Want: files{"tool_bin.args": `["--fast"]`}},
 				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.main": `"tool.py"`}},
-				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin.args": `["--fast"]`}, Broken: []string{"python_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.py does not exist; fix or delete the target"}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool": "python_library", "tool_bin.args": `["--fast"]`}},
+			},
+		},
+		{
+			name: "a changed binary with other sources outlives its main file", lang: "python",
+			build: "python_binary(\n    name = \"srv\",\n    srcs = [\"srv.py\", \"helper.py\"],\n    args = [\"--port=80\"],\n    main = \"srv.py\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"srv.py": "print(1)\n", "helper.py": "X = 1\n"}, Want: files{"srv.main": `"srv.py"`}},
+				{
+					Write: files{"server.py": "print(1)\n"}, Remove: []string{"srv.py"},
+					Want:   files{"srv": "python_binary", "srv.args": `["--port=80"]`, "srv.main": `"srv.py"`},
+					Broken: []string{"python_binary \"srv\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/srv.py does not exist; fix or delete the target"},
+				},
+				{Replace: `main = "srv.py"`, New: `main = "server.py"`, Want: files{"srv.args": `["--port=80"]`, "srv.main": `"server.py"`}},
 			},
 		},
 		{
@@ -1052,7 +1053,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "# Used by release.sh\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Refusal: lostMain("javascript", "javascript_binary", "main_bin", "cli.js"), Want: files{"main_bin.main": `"cli.js"`}},
+				{Remove: []string{"cli.js"}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}},
 			},
 		},
 		{
@@ -1148,7 +1149,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
 				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
-				{Remove: []string{"cli.ts"}, Refusal: lostMain("typescript", "typescript_binary", "main_bin", "cli.ts"), Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+				{Remove: []string{"cli.ts"}, Broken: []string{"typescript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.ts does not exist; fix or delete the target"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
 			},
 		},
 		{
@@ -1280,13 +1281,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{
 					Replace: "    name = \"demo\",\n", New: "    name = \"demo\",\n    pure = \"on\",\n",
 					Remove: []string{"main.go"}, Want: files{"demo.pure": `"on"`},
+					Broken: []string{"go_binary \"demo\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/main.go does not exist; fix or delete the target"},
 				},
 			},
 		},
 		{
 			name: "a binary with a name of its own outlives its files", lang: "go",
 			build: "go_binary(\n    name = \"tool\",\n    srcs = [\"tool.go\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"tool": "go_binary"}}},
+			steps: []fixture.Step{{Want: files{"tool": "go_binary"}, Broken: []string{"go_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.go does not exist; fix or delete the target"}}},
 		},
 		{
 			name: "the app of a directory goes with app.d", lang: "d",
@@ -1296,7 +1298,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a changed app outlives app.d", lang: "d",
 			build: "d_binary(\n    name = \"demo\",\n    srcs = [\"app.d\"],\n    linkopts = [\"-lm\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"demo": "d_binary"}}},
+			steps: []fixture.Step{{Want: files{"demo": "d_binary"}, Broken: []string{"d_binary \"demo\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/app.d does not exist; fix or delete the target"}}},
 		},
 		{
 			name: "a library goes with its module, not with its stub", lang: "python",
@@ -1479,10 +1481,17 @@ func TestDeletedSources(t *testing.T) {
 		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], edition = "2021", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], rustc_flags = ["-g"], use_libtest_harness = False`},
 		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_version = "1"`, `srcs = ["lib/gone.ex"], priv = ["a.txt"]`},
 	} {
-		for _, state := range []struct{ attrs, want string }{{tc.attrs, ""}, {tc.changed, tc.kind}} {
+		var broken []string
+		if tc.kind == "haskell_binary" {
+			broken = []string{"haskell_binary \"Gone\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/Gone.hs does not exist; fix or delete the target"}
+		}
+		for _, state := range []struct {
+			attrs, want string
+			broken      []string
+		}{{attrs: tc.attrs}, {tc.changed, tc.kind, broken}} {
 			t.Run(tc.lang+"/"+state.attrs, func(t *testing.T) {
 				build := tc.kind + "(name = \"" + tc.name + "\", " + state.attrs + ")\n"
-				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}})
+				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}, Broken: state.broken})
 			})
 		}
 	}
@@ -1490,6 +1499,10 @@ func TestDeletedSources(t *testing.T) {
 
 func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
 	julia := map[string]string{"Project.toml": "[deps]\n"}
+	broken := map[string][]string{
+		"go/another name": {"go_binary \"mine\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/gone.go does not exist; fix or delete the target"},
+		"d/another name":  {"d_binary \"mine\" in pkg/demo/BUILD.bazel is broken: main files pkg/demo/app.d, pkg/demo/gone.d do not exist; fix or delete the target"},
+	}
 	for _, tc := range []struct {
 		lang, name, rule string
 		present          map[string]string
@@ -1520,7 +1533,7 @@ func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
 				}
 			}
 			maps.Copy(present, tc.present)
-			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}})
+			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}, Broken: broken[tc.lang+"/"+tc.name]})
 		})
 	}
 }

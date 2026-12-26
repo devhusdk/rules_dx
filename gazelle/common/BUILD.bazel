@@ -82,6 +82,7 @@ go_library(
         "modulefile.go",
         "naming.go",
         "nodestdlib.go",
+        "notices.go",
         "npmhub.go",
         "npmproject.go",
         "outputs.go",

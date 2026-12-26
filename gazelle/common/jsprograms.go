@@ -62,13 +62,9 @@ func (n JSNaming) isProgram(args language.GenerateArgs, src string, content []by
 	return inPackageBin(args.Config, path.Join(args.Rel, src))
 }
 
-func compiledHere(args language.GenerateArgs, file string) bool {
-	name, local := LocalSource(args.Rel, file)
+func compiledHere(args language.GenerateArgs, name string) bool {
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	if !local {
-		return false
-	}
 	for source, compiled := range compiledExts {
 		if compiled == ext && sourceOnDisk(args.Dir, stem+source) {
 			return true

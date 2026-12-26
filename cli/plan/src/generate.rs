@@ -252,6 +252,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .len()
             .saturating_add(manifest.ancestor_owned.len())
             .saturating_add(manifest.names_taken.len())
+            .saturating_add(manifest.missing_mains.len())
             .saturating_add(manifest.unused_directives.len()),
     );
     for ignored in &manifest.ignored_imports {
@@ -276,6 +277,11 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         let mut notice = NoticeEvent::info(NoticeCode::NameTaken, taken.message.clone());
         notice.path = Some(taken.path.clone());
         notice.language = Some(taken.language.clone());
+        notices.push(notice);
+    }
+    for missing in &manifest.missing_mains {
+        let mut notice = NoticeEvent::info(NoticeCode::MissingMain, missing.message.clone());
+        notice.path = Some(missing.path.clone());
         notices.push(notice);
     }
     for unused in &manifest.unused_directives {
@@ -379,7 +385,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
         if matches!(
             notice.code,
-            NoticeCode::NameTaken | NoticeCode::UnusedDirective
+            NoticeCode::MissingMain | NoticeCode::NameTaken | NoticeCode::UnusedDirective
         ) {
             lines.push(notice.message.clone());
             continue;
@@ -425,6 +431,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         }
     }
@@ -512,6 +519,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         }
     }
@@ -619,6 +627,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         };
         let projected = project(&manifest).unwrap();
@@ -642,6 +651,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         };
         let projected = project(&manifest).unwrap();
@@ -694,6 +704,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         };
         let success = project(&success_manifest).unwrap();
@@ -708,6 +719,7 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
             unused_directives: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
@@ -902,6 +914,27 @@ mod tests {
         assert_eq!(notice.severity, "info");
         assert_eq!(notice.path.as_deref(), Some("pkg/tool.cc"));
         assert_eq!(notice.language.as_deref(), Some("cc"));
+        assert_eq!(notice.message, message);
+    }
+
+    #[test]
+    fn project_turns_missing_mains_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let message = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
+        manifest.missing_mains = vec![proto::MissingMain {
+            path: "pkg/BUILD.bazel".into(),
+            message: message.into(),
+        }];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(text_lines(&projected), [message]);
+        let [ref notice] = projected.notices[..] else {
+            panic!("want one notice: {:?}", projected.notices);
+        };
+        drop(notice_event(notice).unwrap());
+        assert_eq!(notice.code, NoticeCode::MissingMain);
+        assert_eq!(notice.path.as_deref(), Some("pkg/BUILD.bazel"));
         assert_eq!(notice.message, message);
     }
 

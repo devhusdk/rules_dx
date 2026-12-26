@@ -96,6 +96,7 @@ func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
 	common.TakeNamesTaken()
+	common.TakeMissingMains()
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -269,6 +270,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
 		}
+		for _, missing := range common.TakeMissingMains() {
+			log.New(stderr, "", 0).Print(missing.Message)
+		}
 	}
 }
 
@@ -316,6 +320,7 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	common.NoticeMissingMains(args)
 	if len(args.OtherGen) > 0 {
 		common.MarkPackage(args.Config, args.Rel)
 	}

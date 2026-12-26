@@ -216,9 +216,6 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	}
 	sort.Strings(sources)
 	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
-	if common.FailLostMains(left, javascriptKinds, languageName, binaryKind, rep) {
-		return language.GenerateResult{}
-	}
 	var result language.GenerateResult
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {

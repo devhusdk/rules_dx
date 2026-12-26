@@ -29,3 +29,4 @@ typescript/other_main/app.ts gets no typescript_binary "app_bin": existing types
 typescript/planned/main.ts gets no typescript_binary "main_bin": generated typescript_library "main_bin" (main_bin.ts) has that name; rename one of the files
 typescript/taken/main.ts gets no typescript_binary "main_bin": existing filegroup "main_bin" in typescript/taken/BUILD.bazel has that name; rename or delete it to get the target
 typescript/tool_taken/tool.ts gets no typescript_binary "tool_bin": generated typescript_library "tool_bin" (tool_bin.ts) has that name; rename one of the files
+python_binary "tool_bin" in python/gone_main/BUILD.bazel is broken: main file python/gone_main/tool.py does not exist; fix or delete the target

@@ -6,7 +6,6 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/buildtools/build"
 )
 
 type Program struct {
@@ -89,44 +88,4 @@ func ProgramClaims(programs []PlannedRule) (claimants []Claimant, left func() []
 	return claimants, func() []PlannedRule {
 		return slices.DeleteFunc(slices.Clone(programs), func(p PlannedRule) bool { return yielded[p.Source] })
 	}
-}
-
-func goneMain(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) string {
-	entries := NewEntries(args, kinds)
-	return func(r *rule.Rule) string {
-		main := r.Attr("main")
-		if _, literal := main.(*build.StringExpr); main != nil && !literal {
-			return ""
-		}
-		if main == nil {
-			main = r.Attr("srcs")
-		}
-		files := ExprSources(args.File, main)
-		if len(files) == 0 || !AllMatch(files, entries.Gone) || compiledHere(args, files[0]) {
-			return ""
-		}
-		return files[0]
-	}
-}
-
-func LostProgram(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
-	entries, gone := NewEntries(args, kinds), goneMain(args, kinds)
-	return func(r *rule.Rule) bool { return gone(r) != "" && entries.Unedited(r) }
-}
-
-func FailLostMains(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName, kind string, rep Reporter) bool {
-	if args.File == nil {
-		return false
-	}
-	gone, failed := goneMain(args, kinds), false
-	for _, r := range args.File.Rules {
-		if r.Kind() != kind || r.ShouldKeep() {
-			continue
-		}
-		if main := gone(r); main != "" {
-			rep.Fail(InPackage(args.Rel), "%s: %s: %s %q runs %q, which does not exist; restore the file, set another main, or delete the target", languageName, args.Rel, kind, r.Name(), main)
-			failed = true
-		}
-	}
-	return failed
 }

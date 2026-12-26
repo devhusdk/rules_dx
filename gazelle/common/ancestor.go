@@ -1,13 +1,12 @@
 package common
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
-	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -80,30 +79,14 @@ type AncestorOwnedNotice struct {
 	Rule    string `json:"rule"`
 }
 
-var (
-	ancestorMu      sync.Mutex
-	ancestorNotices []AncestorOwnedNotice
-)
+var ancestorNotices noticeQueue[AncestorOwnedNotice]
 
 func NoticeAncestorOwned(rel, owner string) {
-	ancestorMu.Lock()
-	defer ancestorMu.Unlock()
-	ancestorNotices = append(ancestorNotices, AncestorOwnedNotice{Package: rel, Rule: owner})
+	ancestorNotices.add(AncestorOwnedNotice{Package: rel, Rule: owner})
 }
 
 func TakeAncestorOwned() []AncestorOwnedNotice {
-	ancestorMu.Lock()
-	out := ancestorNotices
-	ancestorNotices = nil
-	ancestorMu.Unlock()
-	if out == nil {
-		out = []AncestorOwnedNotice{}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Package != out[j].Package {
-			return out[i].Package < out[j].Package
-		}
-		return out[i].Rule < out[j].Rule
+	return ancestorNotices.take(func(a, b AncestorOwnedNotice) int {
+		return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Rule, b.Rule))
 	})
-	return slices.Compact(out)
 }

@@ -1,7 +1,8 @@
+---
 # Project marker rule: tracked docs carry no TODO/FIXME/XXX placeholders.
 extends: existence
-message: "Remove '%s' markers before merging."
 level: error
+message: Remove '%s' markers before merging.
 tokens:
   - TODO
   - FIXME

@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(
             size_line(scratch.path(), "size.stamp", "1MB"),
             format!(
-                "size unknown, cannot read {}: {unreadable} (size_budget 1MB)",
+                "size unknown, cannot read {}: {unreadable}; rename or remove the folder with this name (size_budget 1MB)",
                 stamp.display()
             )
         );

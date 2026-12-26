@@ -16,6 +16,17 @@
 	},
 	"tools": [],
 	"platforms": ["windows_arm64", "windows_x86_64"],
+	"evidence": {
+		"linux_arm64": {
+			"vendor": "https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool"
+		},
+		"linux_x86_64": {
+			"vendor": "https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool"
+		},
+		"macos_arm64": {
+			"vendor": "https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool"
+		}
+	},
 	"unsupported": {
 		"linux_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
 		"linux_x86_64": "MakeAppx and SignTool from the Windows SDK run only on Windows",

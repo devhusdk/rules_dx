@@ -1,7 +1,8 @@
 load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "xml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
@@ -350,15 +351,14 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
-    "missing_asset_test": (":app_missing_asset", "provides no files"),
-    "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
+        "missing_asset_test": (":app_missing_asset", "provides no files"),
+        "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
+    },
+)
 
 filegroup(
     name = "empty_asset",
@@ -397,3 +397,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+xml_library(
+    name = "xml_files",
+    srcs = ["res/values/strings.xml"],
+)

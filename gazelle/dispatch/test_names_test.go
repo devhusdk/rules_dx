@@ -38,13 +38,13 @@ func TestARootLibraryWithATakenNameIsRefused(t *testing.T) {
 
 func TestTwoTestsWithOneNameAreRefused(t *testing.T) {
 	for _, tc := range []struct {
-		lang, first, second, want string
+		lang, first, second, content, want string
 	}{
-		{"javascript", "a.test.js", "a.spec.js", `normalized name "a_test" claimed by a.spec.js, a.test.js`},
-		{"lua", "a-b_test.lua", "a_b_test.lua", `normalized name "a_b_test" claimed by a-b_test.lua, a_b_test.lua`},
-		{"perl", "t/a-b.t", "t/a_b.t", `normalized name "a_b_test" claimed by t/a-b.t, t/a_b.t`},
-		{"php", "tests/AATest.php", "tests/sub/AATest.php", `normalized name "aa_test" claimed by tests/AATest.php, tests/sub/AATest.php`},
-		{"typescript", "a.test.ts", "a.spec.ts", `normalized name "a_test" claimed by a.spec.ts, a.test.ts`},
+		{"javascript", "a.test.js", "a.spec.js", "", `normalized name "a_test" claimed by a.spec.js, a.test.js`},
+		{"lua", "a-b_test.lua", "a_b_test.lua", "", `normalized name "a_b_test" claimed by a-b_test.lua, a_b_test.lua`},
+		{"perl", "t/a-b.t", "t/a_b.t", "", `normalized name "a_b_test" claimed by t/a-b.t, t/a_b.t`},
+		{"php", "tests/AATest.php", "tests/sub/AATest.php", "<?php\nclass AATest extends PHPUnit\\Framework\\TestCase {}", `normalized name "aa_test" claimed by tests/AATest.php, tests/sub/AATest.php`},
+		{"typescript", "a.test.ts", "a.spec.ts", "", `normalized name "a_test" claimed by a.spec.ts, a.test.ts`},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			var regular []string
@@ -54,8 +54,8 @@ func TestTwoTestsWithOneNameAreRefused(t *testing.T) {
 				}
 			}
 			got := fixture.Refuse(t, composedByName()[tc.lang](), map[string]string{
-				"pkg/demo/" + tc.first:  "\n",
-				"pkg/demo/" + tc.second: "\n",
+				"pkg/demo/" + tc.first:  tc.content + "\n",
+				"pkg/demo/" + tc.second: tc.content + "\n",
 			}, regular)
 			fixture.WantRefusal(t, got, tc.want)
 		})

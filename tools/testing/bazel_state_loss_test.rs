@@ -36,7 +36,9 @@ mod tests {
         let events = run
             .stdout
             .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
+            .map(|line| {
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"))
+            })
             .collect();
         (run.status.code().unwrap_or(-1), events, run.combined())
     }

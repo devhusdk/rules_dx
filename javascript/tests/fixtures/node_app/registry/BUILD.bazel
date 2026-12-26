@@ -1,5 +1,6 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@npm_node_app//:defs.bzl", "npm_link_all_packages")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
@@ -82,11 +83,23 @@ typescript_test(
 real_source_target(
     name = "corpus_sources",
     javascript_srcs = ["jest.config.cjs"],
-    json_srcs = [
+    tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "malformed/bad_entry.json",
+        "malformed/bad_version.json",
+        "malformed/duplicate.json",
+        "malformed/not_array.json",
         "package.json",
         "packages.json",
         "tsconfig.json",
     ],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -35,10 +35,6 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
-    json_srcs = [
-        "//core/quality/configs/prettier:config.json",
-        "//core/quality/configs/tsconfig:config.json",
-    ],
     starlark_srcs = [
         "BUILD.bazel",
         "corpora.bzl",

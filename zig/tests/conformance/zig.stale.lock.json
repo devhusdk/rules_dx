@@ -1,5 +1,5 @@
 {
-  "ecosystem": "zig",
-  "packages": [],
-  "schema": 1
+	"ecosystem": "zig",
+	"packages": [],
+	"schema": 1
 }

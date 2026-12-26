@@ -8,7 +8,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
     crate_name = "elixir_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/adopt:__pkg__",
+        "//cli/lock_tools:__pkg__",
+    ],
     deps = [
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",

@@ -2,7 +2,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
@@ -73,6 +73,19 @@ javascript_test(
 )
 
 javascript_test(
+    name = "playwright_runner_test",
+    srcs = ["playwright_runner_test.cjs"],
+    data = [
+        "//typescript/private/playwright:pins",
+        "//typescript/private/playwright:runfiles_links",
+        "//typescript/private/playwright:runner",
+    ],
+    env = {"DX_PLAYWRIGHT_RUNNER": "$(rlocationpath //typescript/private/playwright:runner)"},
+    main = "playwright_runner_test.cjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "playwright_chromium_env_test",
     srcs = ["playwright_chromium_env_test.cjs"],
     data = ["//typescript/private/playwright:chromium_env"],
@@ -110,16 +123,6 @@ js_test(
     entry_point = "tsc_gate_test.mjs",
     env = {"DX_TSC_GATE": "$(rlocationpath //typescript/private/quality:tsc_gate.mjs)"},
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "playwright_tests.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 dx_wrapper_contract_tests(
@@ -904,9 +907,19 @@ test_suite(
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//typescript/tests/fixtures/named_main:named_main_test",
         "//typescript/tests/fixtures/playwright:hello_test",
+        "//typescript/tests/fixtures/playwright:unpatched_fs_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
         "//typescript/tests/fixtures/typecheck_config:alias_test",
         "//typescript/tests/fixtures/typecheck_config:config_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "playwright_tests.bzl",
     ],
 )

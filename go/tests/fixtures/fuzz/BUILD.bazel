@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//go:defs.bzl", "go_fuzz_test", "go_library")
@@ -73,4 +74,9 @@ dx_runner_attr_test(
         "FuzzParse",
     ]},
     runner = "two_fuzz_run",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

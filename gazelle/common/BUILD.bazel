@@ -158,6 +158,7 @@ go_test(
     name = "common_test",
     size = "small",
     srcs = [
+        "adopt_test.go",
         "android_test.go",
         "buildsnapshot_symlink_test.go",
         "buildsnapshot_test.go",

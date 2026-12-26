@@ -1,5 +1,6 @@
 """The check rules of cloudformation_library."""
 
+load("//cloudformation/private:library.bzl", "CLOUDFORMATION")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
@@ -8,7 +9,7 @@ load(":cloudformation.bzl", _CLOUDFORMATION_MEMBER = "MEMBER")
 
 visibility(["//cloudformation/private"])
 
-_CLOUDFORMATION_SPECS = [("cloudformation",)]
+_CLOUDFORMATION_SPECS = [(CLOUDFORMATION,)]
 
 _CLOUDFORMATION_MEMBERS = [_CLOUDFORMATION_MEMBER, PRETTIER_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 

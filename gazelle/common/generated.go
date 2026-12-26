@@ -46,6 +46,16 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 	return out
 }
 
+func ReadableSources(file *rule.File, r *rule.Rule, attr string) (sources []string, complete bool) {
+	expr := r.Attr(attr)
+	sources = LocalSources(file, r, attr)
+	_, unread := ReadItems(file, expr)
+	return sources, len(sources) == len(ExprSources(file, expr)) && !slices.ContainsFunc(unread, func(part build.Expr) bool {
+		call, ok := part.(*build.CallExpr)
+		return !ok || !callsNamed(call, "glob")
+	})
+}
+
 func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		_, managed := kinds[r.Kind()]
@@ -177,6 +187,7 @@ var writtenAttrs = map[string]attrCheck{
 		srcs := ExprSources(args.File, r.Attr("srcs"))
 		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
 	}, "ruby_test"),
+	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
 	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
 	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {

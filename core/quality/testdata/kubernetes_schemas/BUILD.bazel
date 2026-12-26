@@ -1,3 +1,21 @@
+load("//core:defs.bzl", "json_library", "starlark_library")
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files(glob(["*.json"]))
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "configmap-v1.json",
+        "deployment-apps-v1.json",
+        "widget_v1.json",
+    ],
+)

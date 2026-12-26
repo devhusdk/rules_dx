@@ -31,6 +31,7 @@ load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
 # gazelle:lang rust,dx_dispatch
+# gazelle:exclude fixtures
 
 package(default_visibility = ["//:__subpackages__"])
 

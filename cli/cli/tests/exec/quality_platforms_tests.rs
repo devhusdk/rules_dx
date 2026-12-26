@@ -94,7 +94,7 @@ impl Runner for ByHost {
     }
 }
 
-fn platform_options(argv: &[String]) -> Vec<&str> {
+pub(super) fn platform_options(argv: &[String]) -> Vec<&str> {
     argv.iter()
         .filter_map(|arg| arg.strip_prefix("--platforms="))
         .collect()

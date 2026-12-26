@@ -1,12 +1,9 @@
 """Pinned Qt archives of the macos_arm64 cell."""
 
+load(":cell_pins.bzl", "QT_RELEASE", "sdk_archives", "sdk_directory")
 load(":layout_macos.bzl", "LAYOUT")
 
 visibility("private")
-
-_RELEASE = "6.12.0-0-202609280346"
-
-_SUFFIX = "-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
 
 _LIBRARY_NEEDS = {
     "QtConcurrent.framework": ["QtCore.framework"],
@@ -149,28 +146,15 @@ _RUNTIME_PLUGIN_NEEDS = {
 IDENTITY = struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")
 
 CELL = struct(
-    archives = {
-        "qtbase": struct(
-            archive = _RELEASE + "qtbase" + _SUFFIX,
-            sha256 = "1e0df66ed17ae97997971ff481983c5c0b7497a52ef52f699725701401fd80ee",
-        ),
-        "qtdeclarative": struct(
-            archive = _RELEASE + "qtdeclarative" + _SUFFIX,
-            sha256 = "6b070cade4201db28ed34f65331085c3916a718bc6a30ea24c2f57e67debacea",
-        ),
-        "qttools": struct(
-            archive = _RELEASE + "qttools" + _SUFFIX,
-            sha256 = "c503c114fbb96a2c2dad07fae4d195cb800ab498c9deb440c879e657ec14e8f8",
-        ),
-    },
+    archives = sdk_archives("macos_arm64"),
     blocker = "",
-    directory = "mac_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.clang_64",
+    directory = sdk_directory("macos_arm64"),
     layout = LAYOUT,
     needs = struct(
         library = _LIBRARY_NEEDS,
         plugin = _PLUGIN_NEEDS,
         runtime_plugin = _RUNTIME_PLUGIN_NEEDS,
     ),
-    release = _RELEASE,
+    release = QT_RELEASE,
     runtime = None,
 )

@@ -1,5 +1,6 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
+load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load(":coverage_tools.bzl", "coverage_tool")
 load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_data_coverage_info", "dx_forwarded_run_environment")
@@ -9,10 +10,11 @@ visibility(["//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//ocaml/.
 _CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 def dx_native_coverage_toolchains():
-    """Returns the toolchains native coverage needs to find llvm tools in the cc toolchain."""
-    return [config_common.toolchain_type(_CC_TOOLCHAIN_TYPE, mandatory = False)]
+    """Returns the toolchains native coverage needs to find llvm tools in the cc toolchain, none in a workspace without C or C++."""
+    return OPTIONAL_CC_TOOLCHAINS
 
-def _cc_toolchain(ctx):
+def dx_optional_cc_toolchain(ctx):
+    """Returns the resolved cc toolchain, or None when the rule found or asks for none."""
     info = ctx.toolchains[_CC_TOOLCHAIN_TYPE] if _CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
@@ -74,7 +76,7 @@ def dx_profile_tools_conflict(profiled):
 def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None, test_binary = False):
     """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set, and over the test binary when test_binary is set or nothing lists objects."""
     collector = ctx.executable.collect_native
-    cc_toolchain = _cc_toolchain(ctx)
+    cc_toolchain = dx_optional_cc_toolchain(ctx)
     gcov_tool = None
     cc_cov = None
     cc_profdata = None

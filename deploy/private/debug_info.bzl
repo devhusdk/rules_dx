@@ -1,7 +1,7 @@
 """Splits and pairs debug info with a binary."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
-load("//core:native_coverage.bzl", "dx_toolchain_tool")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
+load("//core:native_coverage.bzl", "dx_native_coverage_toolchains", "dx_optional_cc_toolchain", "dx_toolchain_tool")
 load("//core:platform_key.bzl", "exe_name")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/platforms:limits.bzl", "limit_by_os")
@@ -9,7 +9,7 @@ load("//core/platforms:limits.bzl", "limit_by_os")
 visibility(["//deploy/private/symbols/fixture"])
 
 def _split_impl(ctx):
-    cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
+    cc_toolchain = dx_optional_cc_toolchain(ctx)
     toolchain_objcopy = dx_toolchain_tool(cc_toolchain, "llvm-objcopy")
     objcopy = toolchain_objcopy or ctx.executable._llvm_objcopy
     stripped = ctx.actions.declare_file(ctx.label.name)
@@ -64,7 +64,7 @@ _split = rule(
             cfg = "exec",
         ),
     },
-    toolchains = use_cc_toolchain(mandatory = False),
+    toolchains = dx_native_coverage_toolchains(),
     fragments = ["cpp"],
     executable = True,
 )

@@ -6,6 +6,8 @@ load("//helm/private:providers.bzl", "HelmChartInfo")
 
 visibility("private")
 
+HELM = "helm"
+
 _HELM_RELEASE_NAME_MAX = 53
 
 def _label_ok(label):
@@ -69,7 +71,7 @@ def _helm_chart_impl(ctx):
             fail(who + "subchart '" + rel + "' must be a .tgz under " + _join(package, "charts/"))
     return [
         DefaultInfo(files = depset(ctx.files.srcs + ctx.files.values + ctx.files.subcharts)),
-        quality_sources_info({"helm": ctx.files.srcs + ctx.files.values}, str(ctx.label)),
+        quality_sources_info({HELM: ctx.files.srcs + ctx.files.values}, str(ctx.label)),
         HelmChartInfo(
             chart_root = package,
             subcharts = ctx.files.subcharts,

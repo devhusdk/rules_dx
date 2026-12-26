@@ -1,6 +1,9 @@
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
+load("//core:defs.bzl", "starlark_library")
 
 exports_files(glob(["**/*.fixture"]))
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

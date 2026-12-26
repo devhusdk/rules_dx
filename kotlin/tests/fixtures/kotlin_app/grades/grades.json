@@ -1,5 +1,5 @@
 [
-  {"name": "ada", "scores": [95, 88, 92]},
-  {"name": "bo", "scores": [72, 65, 80]},
-  {"name": "cy", "scores": [100, 100, 90]}
+	{ "name": "ada", "scores": [95, 88, 92] },
+	{ "name": "bo", "scores": [72, 65, 80] },
+	{ "name": "cy", "scores": [100, 100, 90] }
 ]

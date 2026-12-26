@@ -1,1 +1,6 @@
-{"type": "object", "properties": {"a": {"$ref": "./inner_ref.schema.json#/definitions/count"}}}
+{
+	"type": "object",
+	"properties": {
+		"a": { "$ref": "./inner_ref.schema.json#/definitions/count" }
+	}
+}

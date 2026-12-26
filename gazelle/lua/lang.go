@@ -102,13 +102,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	rep.Adopt(adoption(args))
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language:    languageName,
-		LibraryKind: LibraryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, tests := packageSources(args, common.FileOwners(args, kinds))
 			return srcs, tests, nil
 		},
-		Library: func(libName string, srcs []string) common.PlannedRule {
-			return common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)
+		Libraries: func(libName string, srcs []string) []common.PlannedRule {
+			left := common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
+			if len(left) == 0 {
+				return nil
+			}
+			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)}
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			test, err := common.PlanTest(TestKind, src, TestTargetName, ParseImports)

@@ -1,0 +1,53 @@
+load("@rules_dx//core:defs.bzl", "dx_tool_config", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_config")
+
+dart_config(
+    name = "analysis_options",
+    src = "analysis_options.yaml",
+)
+
+dx_tool_config(
+    name = "regal",
+    src = ".regal/config.yaml",
+    tool = "regal",
+)
+
+dx_tool_config(
+    name = "strict",
+    src = "strict.toml",
+    tool = "ruff",
+)
+
+dx_tool_config(
+    name = "words",
+    src = "words.toml",
+    tool = "typos",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["strict.toml"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".regal/config.yaml",
+        "analysis_options.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "words_file",
+    srcs = ["words.toml"],
+    aspect_hints = [":words"],
+    visibility = ["//visibility:public"],
+)

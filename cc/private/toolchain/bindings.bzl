@@ -7,8 +7,8 @@ visibility(["//cc", "//cc/private", "//cc/private/toolchain/msvc", "//cc/private
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 def cc_toolchain_info(ctx):
-    """Return the resolved C++ toolchain for the target platform."""
-    info = ctx.toolchains[CC_TOOLCHAIN_TYPE]
+    """Return the resolved C++ toolchain for the target platform, or None when the rule found or asks for none."""
+    info = ctx.toolchains[CC_TOOLCHAIN_TYPE] if CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
     return info.cc

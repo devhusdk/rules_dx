@@ -86,6 +86,9 @@ E2E_RELEASE_TOOLS = [
 
 E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
     "//cli/cli:dx",
+    "//cli/prebuilt:go_hub_targets",
+    "//tools/testing/consumer:generated/linter_classes.json",
+    "//tools/testing/consumer:generated/linters.json",
     "@dx_consumer_fixtures//:e2e.json",
     "@dx_gazelle//:gazelle",
 ] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
@@ -96,6 +99,9 @@ E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
         "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
         for tool in E2E_RELEASE_TOOLS
     ]),
+    "DX_LINTERS": "$(rlocationpath //tools/testing/consumer:generated/linters.json)",
+    "DX_LINTER_CLASSES": "$(rlocationpath //tools/testing/consumer:generated/linter_classes.json)",
+    "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
 }
 
 E2E_CONSUMER_DEPS = [
@@ -140,6 +146,7 @@ nested_bazel_test(
         "--exact",
         "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
+        "tests::dx_phases_of_one_language_fetch_no_linter_of_another",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_PREBUILT_DATA,
@@ -360,6 +367,7 @@ rust_test(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter/commands:quality_commands",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -504,7 +512,17 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//cli/cli:BUILD.bazel",
+        "//core/quality/configs/checkmake:config.ini",
+        "//core/quality/configs/cmakelint:config.cmakelintrc",
+        "//core/quality/configs/detekt:config.yml",
+        "//core/quality/configs/fsharplint:config.json",
+        "//core/quality/configs/fsharplint:excluded.txt",
         "//core/quality/configs/qmllint:config.qmllint.ini",
+        "//core/quality/configs/sqlfluff:config.cfg",
+        "//core/quality/configs/sqlfluff:excluded.txt",
+        "//core/quality/configs/stylelint:config.json",
+        "//core/quality/configs/stylelint:excluded.txt",
+        "//core/quality/configs/tflint:config.hcl",
         "//core/quality/configs/vale:config.ini",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
         "//core/quality/testdata:styles/Dx/Markers.yml",

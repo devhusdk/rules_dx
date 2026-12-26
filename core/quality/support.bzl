@@ -1,7 +1,6 @@
 """Explicit tool support records."""
 
-load("//core:quality_pins_data.bzl", "quality_data")
-load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
+load("//core/quality/artifacts:hub.bzl", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
@@ -17,36 +16,9 @@ def support(**overrides):
     """Returns one support record with the shared defaults filled in."""
     return dict(_DEFAULTS, **overrides)
 
-_RAW_RECORDS = [support(**record) for tool in TOOLS for record in tool.support]
+SUPPORT_RECORDS = [support(**record) for tool in TOOLS for record in tool.support]
 
 SUPPORT_PLATFORMS = TOOL_PLATFORMS + sorted(PLATFORM_FALLBACKS.keys())
-
-def _pinned_platforms():
-    """Maps each tool to the platforms of its pinned artifacts."""
-    pinned = {}
-    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
-        pinned.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
-    return pinned
-
-_PINNED_PLATFORMS = _pinned_platforms()
-
-def tool_platforms(tool):
-    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
-    pinned = _PINNED_PLATFORMS.get(tool, [])
-    platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
-    for platform, source in PLATFORM_FALLBACKS.items():
-        if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
-            platforms.append(platform)
-    return sorted(platforms)
-
-def _with_platforms(record):
-    """Fills in the platforms of a record from the tool artifact table."""
-    if "platforms" in record:
-        return record
-    unsupported = record.get("unsupported", {}).keys()
-    return dict(record, platforms = [p for p in tool_platforms(record["tool"]) if p not in unsupported])
-
-SUPPORT_RECORDS = [_with_platforms(record) for record in _RAW_RECORDS]
 
 def _is_unbuilt(record):
     """Reports whether a record names a tool with no pinned build on any platform."""

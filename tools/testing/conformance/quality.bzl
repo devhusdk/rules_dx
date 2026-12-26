@@ -46,10 +46,6 @@ ansible_format_subject = config_subject_rule([real_ansible_format_aspect])
 
 ansible_lint_subject = config_subject_rule([real_ansible_lint_aspect])
 
-api_spec_format_subject = config_subject_rule([real_protobuf_format_aspect])
-
-api_spec_lint_subject = config_subject_rule([real_protobuf_lint_aspect])
-
 avro_lint_subject = config_subject_rule([real_avro_lint_aspect])
 
 bicep_format_subject = config_subject_rule([real_bicep_format_aspect])
@@ -140,6 +136,10 @@ powershell_format_subject = config_subject_rule([real_powershell_format_aspect])
 
 powershell_lint_subject = config_subject_rule([real_powershell_lint_aspect])
 
+protobuf_format_subject = config_subject_rule([real_protobuf_format_aspect])
+
+protobuf_lint_subject = config_subject_rule([real_protobuf_lint_aspect])
+
 python_format_subject = config_subject_rule([real_python_format_aspect])
 
 python_lint_subject = config_subject_rule([real_python_lint_aspect])
@@ -182,10 +182,6 @@ QUALITY_SUBJECTS = {
     "ansible": {
         "format": ansible_format_subject,
         "lint": ansible_lint_subject,
-    },
-    "api_spec": {
-        "format": api_spec_format_subject,
-        "lint": api_spec_lint_subject,
     },
     "avro": {
         "lint": avro_lint_subject,
@@ -285,6 +281,10 @@ QUALITY_SUBJECTS = {
     "powershell": {
         "format": powershell_format_subject,
         "lint": powershell_lint_subject,
+    },
+    "protobuf": {
+        "format": protobuf_format_subject,
+        "lint": protobuf_lint_subject,
     },
     "python": {
         "format": python_format_subject,

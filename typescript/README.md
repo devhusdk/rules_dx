@@ -93,16 +93,16 @@ for that.
 ### Protocol Buffers
 
 `typescript_proto_library` generates a module with type declarations for each
-`.proto` file of a `proto_library`, and for the protos it imports. The
-`proto_library` can be in any package, or in another Bazel module. Add
+`.proto` file of a `protobuf_library`, and for the protos it imports. The
+`protobuf_library` can be in any package, or in another Bazel module. Add
 `@bufbuild/protobuf` to `package.json`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
 
-proto_library(
+protobuf_library(
     name = "user_proto",
     srcs = ["user.proto"],
 )
@@ -131,7 +131,7 @@ import { UserSchema } from "./user_pb.js";
 ```
 
 - With `strip_import_prefix` or `import_prefix`, the module is in
-  `_virtual_imports/<proto_library name>/`, under its new import path.
+  `_virtual_imports/<protobuf_library name>/`, under its new import path.
 - For a proto of another Bazel module, the module is in
   `external/<canonical repo name>/` at the workspace root.
 - `deps` needs `@bufbuild/protobuf` from a `package.json` in the package of

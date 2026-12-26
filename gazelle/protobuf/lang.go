@@ -40,10 +40,11 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: libraryKindInfo(),
-	rustKind:    protoRefKind(),
-	tsKind:      tsKindInfo(),
-	csKind:      csKindInfo(),
+	LibraryKind:  libraryKindInfo(),
+	upstreamKind: {},
+	rustKind:     protoRefKind(),
+	tsKind:       tsKindInfo(),
+	csKind:       csKindInfo(),
 })
 
 func libraryKindInfo() rule.KindInfo {
@@ -112,14 +113,15 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          kinds,
-		DefsPackage:    "@protobuf//bazel:proto_library.bzl",
+		DefsPackage:    "protobuf:defs.bzl",
 		ExtraKinds:     slices.Sorted(maps.Keys(defs)),
 		KindDefs:       defs,
+		IndexKinds:     []string{upstreamKind},
 		ImportAttr:     "srcs",
 		Identity:       func(name string) string { return name },
 		PathIdentity:   true,
 		IsImportSource: func(name string) bool { return common.HasExt(name, SupportedExts) },
-		UnresolvedHint: "add a proto_library that owns that file or an exact # gazelle:resolve protobuf mapping",
+		UnresolvedHint: "add a protobuf_library that owns that file or an exact # gazelle:resolve protobuf mapping",
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 			return generateRules(args, kinds, l.files, rep)
 		},
@@ -129,11 +131,11 @@ func NewLanguage() language.Language {
 
 func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	if r.Kind() == goKind {
-		l.resolveBinding(c, ix, r, raw, from, keyGoProto, "the proto_library has no Go binding; add option go_package to it", nil)
+		l.resolveBinding(c, ix, r, raw, from, keyGoProto, "the protobuf_library has no Go binding; add option go_package to it", nil)
 		return
 	}
 	if r.Kind() == csKind {
-		l.resolveBinding(c, ix, r, raw, from, keyCSProto, "the proto_library has no C# binding", []string{csRuntime})
+		l.resolveBinding(c, ix, r, raw, from, keyCSProto, "the protobuf_library has no C# binding", []string{csRuntime})
 		return
 	}
 	spec := l.ResolveSpecFor(c, r, from)
@@ -388,7 +390,7 @@ func transformedCrate(f *rule.File, proto label.Label) string {
 		switch r.Kind() {
 		case "rust_prost_transform":
 			names[r.Name()] = r.AttrString("crate_name")
-		case LibraryKind:
+		case LibraryKind, upstreamKind:
 			data[r.Name()] = r.AttrStrings("data")
 		}
 	}
@@ -406,7 +408,7 @@ func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	}
 	var specs []resolve.ImportSpec
 	for _, lib := range f.Rules {
-		if ":"+lib.Name() != r.AttrString("proto") || lib.Kind() != LibraryKind {
+		if ":"+lib.Name() != r.AttrString("proto") || !isLibrary(lib) {
 			continue
 		}
 		for _, src := range common.LocalSources(f, lib, "srcs") {
@@ -424,7 +426,7 @@ func (l *protoLang) csImports(c *config.Config, r *rule.Rule, f *rule.File) []re
 	var specs []resolve.ImportSpec
 	seen := map[string]bool{}
 	for _, lib := range f.Rules {
-		if ":"+lib.Name() != r.AttrString("proto") || lib.Kind() != LibraryKind {
+		if ":"+lib.Name() != r.AttrString("proto") || !isLibrary(lib) {
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyCSProto, protoLabel(c, f.Pkg, lib.Name()))})

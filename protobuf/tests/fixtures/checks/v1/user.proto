@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package protobuf.tests.fixtures.checks.v1;
+
+import "protobuf/tests/fixtures/checks/v1/greet.proto";
+
+// User is a reader with the greeting to show.
+message User {
+  // greeting is the message to show.
+  Greeting greeting = 1;
+}

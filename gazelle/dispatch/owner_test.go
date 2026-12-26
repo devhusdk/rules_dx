@@ -43,6 +43,22 @@ func TestFilesInRulesOfOthersStayUnchecked(t *testing.T) {
 			},
 		},
 		{
+			name: "a schema of another project", lang: "protobuf",
+			build: "load(\"@protobuf//bazel:proto_library.bzl\", \"proto_library\")\n\nproto_library(\n    name = \"theirs\",\n    srcs = [\"a.proto\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write:     files{"a.proto": "syntax = \"proto3\";\n"},
+					Want:      files{"theirs": "proto_library", "theirs.srcs": `["a.proto"]`, "demo_proto": ""},
+					Unchecked: unchecked("a.proto", "third_party", `proto_library "theirs"`),
+				},
+				{
+					Write:     files{"b.proto": "syntax = \"proto3\";\nimport \"pkg/demo/a.proto\";\n"},
+					Want:      files{"theirs.srcs": `["a.proto"]`, "demo_proto.srcs": `["b.proto"]`},
+					Unchecked: unchecked("a.proto", "third_party", `proto_library "theirs"`),
+				},
+			},
+		},
+		{
 			name: "a macro of the repository", lang: "python",
 			build: "load(\":defs.bzl\", \"app\")\n\napp(\n    name = \"demo\",\n    files = [\"a.py\"],\n)\n",
 			steps: []fixture.Step{

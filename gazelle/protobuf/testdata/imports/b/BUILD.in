@@ -1,4 +1,4 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 genrule(
     name = "gen",
@@ -6,7 +6,7 @@ genrule(
     cmd = "touch $@",
 )
 
-proto_library(
+protobuf_library(
     name = "b_proto",
     srcs = [
         "b.proto",

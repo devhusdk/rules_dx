@@ -76,7 +76,7 @@ alias(
         "//core/platforms:msvc": ":msvc_link_exec",
         "//conditions:default": ":no_linker",
     }),
-    visibility = ["//visibility:public"],
+    visibility = ["//rust:__pkg__"],
 )
 
 rust_binary(

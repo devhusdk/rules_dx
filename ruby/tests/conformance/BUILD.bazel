@@ -37,6 +37,13 @@ ruby_library(
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
+ruby_library(
+    name = "undeclared_gem",
+    testonly = True,
+    srcs = ["lib/undeclared_gem.rb"],
+    tags = ["manual"],
+)
+
 ruby_binary(
     name = "hello",
     srcs = ["main.rb"],

@@ -312,5 +312,8 @@ pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
         .map(|rel| root.join(rel))
         .collect();
     deps.sort();
+    if staged.iter().any(|rel| rel.starts_with("dx-sorbet/gem/")) {
+        deps.push(root.join("dx-sorbet/gem"));
+    }
     deps
 }

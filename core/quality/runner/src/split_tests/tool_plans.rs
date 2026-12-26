@@ -497,8 +497,11 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     fs::write(&dep, "# typed: true\n").unwrap();
     let other = root.join("other.rb");
     fs::write(&other, "# typed: true\n").unwrap();
+    let gem = root.join("gem.rb");
+    fs::write(&gem, "# typed: true\n").unwrap();
     let list = format!(
-        "dx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        "dx-sorbet/gem/minitest/lib/minitest.rb\t{}\ndx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        gem.to_str().unwrap(),
         other.to_str().unwrap(),
         other.to_str().unwrap(),
         dep.to_str().unwrap(),
@@ -517,6 +520,10 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     assert_eq!(
         staged,
         [
+            (
+                "dx-sorbet/gem/minitest/lib/minitest.rb",
+                gem.to_str().unwrap()
+            ),
             ("dx-sorbet/dep/b.rb", other.to_str().unwrap()),
             ("dx-sorbet/dep/a.rb", dep.to_str().unwrap()),
         ]
@@ -531,7 +538,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     let tail: Vec<&str> = args
         .iter()
         .rev()
-        .take(3)
+        .take(4)
         .rev()
         .map(String::as_str)
         .collect();
@@ -541,6 +548,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
             scratch_path(SCRATCH, "lib/a.rb"),
             joined("dx-sorbet/dep/a.rb"),
             joined("dx-sorbet/dep/b.rb"),
+            joined("dx-sorbet/gem"),
         ]
     );
     let mut replay = capture(vec![run(args, 0, Vec::new())]);

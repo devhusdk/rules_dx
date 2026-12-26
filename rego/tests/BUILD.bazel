@@ -129,12 +129,12 @@ rust_test(
 [check_results_tests(
     name = owner + "_checks",
     families = {
-        "format": [],
+        "format": ["rego"],
         "lint": [
             "rego",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["rego"],
     },
     owner = owner,
 ) for owner in [

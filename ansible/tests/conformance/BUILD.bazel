@@ -2,7 +2,7 @@ load("//ansible:defs.bzl", "ansible_library")
 load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
 package(
     default_testonly = True,
@@ -26,6 +26,13 @@ ansible_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.yml"],
     playbooks = ["lint_dirty.yml"],
+    tags = ["manual"],
+)
+
+ansible_library(
+    name = "typo_dirty",
+    srcs = ["typo_dirty.yml"],
+    playbooks = ["typo_dirty.yml"],
     tags = ["manual"],
 )
 
@@ -76,6 +83,15 @@ dx_conformance_suite(
     },
 )
 
+dx_lint_error_test(
+    name = "check_target_typo_error_test",
+    lang = "ansible",
+    line = 7,
+    rule = "",
+    source = "typo_dirty.yml",
+    target = ":typo_dirty.lint",
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -88,6 +104,7 @@ filegroup(
     srcs = [
         "format_dirty.yml",
         "lint_dirty.yml",
+        "typo_dirty.yml",
     ],
     tags = [
         "negative-fixture",

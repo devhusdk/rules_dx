@@ -18,9 +18,9 @@
 	"quality": {
 		"bzl": "rego/private/quality:rego.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["opa"],
 			"lint": ["regal", "typos"],
-			"typecheck": []
+			"typecheck": ["opa"]
 		},
 		"file_extensions": [".rego"],
 		"capabilities": ["format", "lint", "typecheck"]

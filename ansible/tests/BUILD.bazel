@@ -97,8 +97,14 @@ rust_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": ["yaml"],
-        "lint": ["yaml"],
+        "format": [
+            "ansible",
+            "yaml",
+        ],
+        "lint": [
+            "text",
+            "yaml",
+        ],
         "typecheck": ["core"],
     },
     owner = "mixed",
@@ -121,6 +127,7 @@ ansible_library(
     name = "dirty",
     srcs = ["fixtures/dirty/site.yml"],
     playbooks = ["fixtures/dirty/site.yml"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
@@ -152,6 +159,7 @@ filegroup(
     testonly = True,
     srcs = [
         "fixtures/become_method/site.yml",
+        "fixtures/dirty/site.yml",
         "fixtures/strict/site.yml",
     ],
     tags = [

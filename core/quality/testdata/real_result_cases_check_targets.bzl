@@ -25,10 +25,10 @@ CHECK_TARGET_CASES = [
             for name in [".formatter.exs", "config/config.exs", "mix.exs"]
         ],
     },
-    _check_target_case("opa", "typecheck", "rego", "rego_checks", "rego/tests/conformance/type_dirty.rego", finding = ["unsafe"], config = "shared"),
-    _check_target_case("prettier", "format", "cloudformation", "cloudformation_schema_subject", "core/quality/testdata/schema_check/clean.yaml"),
-    _check_target_case("prettier", "format", "dockerfile", "dockerfile_checks", "dockerfile/tests/conformance/clean.Dockerfile"),
-    _check_target_case("prettier", "format", "helm", "//core/quality/testdata/helm:unformatted_format", "core/quality/testdata/helm/values.yaml") | {
+    _check_target_case("opa", "typecheck", "rego", "rego_checks", "rego/tests/conformance/type_dirty.rego", finding = ["unsafe"], config = "default"),
+    _check_target_case("prettier", "format", "cloudformation", "cloudformation_schema_subject", "core/quality/testdata/schema_check/clean.yaml", config = "default"),
+    _check_target_case("prettier", "format", "dockerfile", "dockerfile_checks", "dockerfile/tests/conformance/clean.Dockerfile", config = "default"),
+    _check_target_case("prettier", "format", "helm", "//core/quality/testdata/helm:unformatted_format", "core/quality/testdata/helm/values.yaml", config = "default") | {
         "reported": [{"tool": "prettier", "path": "core/quality/testdata/helm/values.yaml"}],
     },
     _check_target_case("prettier", "format", "html", "//javascript/tests/fixtures/web_app:app_unformatted_format", "javascript/tests/fixtures/web_app/unformatted.html", config = "default") | {

@@ -222,3 +222,9 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         assert_eq!(unmanaged_manifest(name), unmanaged, "{name}");
     }
 }
+
+#[test]
+fn the_shipped_tables_parse() {
+    assert!(parse_language_rows(LANGUAGES).is_ok_and(|rows| !rows.is_empty()));
+    assert!(serde_json::from_str::<Vec<String>>(LOCK_FILES).is_ok_and(|names| !names.is_empty()));
+}

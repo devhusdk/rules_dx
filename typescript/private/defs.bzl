@@ -439,7 +439,7 @@ def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_M
     env["DX_PLAYWRIGHT_CHROMIUM_REVISION"] = CHROMIUM_REVISION
     env["DX_PLAYWRIGHT_VERSION"] = PLAYWRIGHT_VERSION
     kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + playwright_compatible_with()
-    upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins")] + _PLAYWRIGHT_BROWSER + [node_modules] + list(srcs) + list(data or [])
+    upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + _PLAYWRIGHT_BROWSER + [node_modules] + list(srcs) + list(data or [])
     if app != None:
         env["DX_PLAYWRIGHT_APP"] = "$(rlocationpath %s)" % app
         upstream_data.append(app)

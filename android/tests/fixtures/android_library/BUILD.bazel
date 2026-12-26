@@ -17,7 +17,7 @@ exports_files(
         "android_library_tests.bzl",
     ],
     visibility = [
-        "//:__pkg__",
+        "//android:__pkg__",
         "//android/tests:__pkg__",
     ],
 )

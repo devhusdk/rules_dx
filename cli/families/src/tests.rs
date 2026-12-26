@@ -652,3 +652,8 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
 fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Error> {
     Ok(merge_quality(parse_manifests(texts)?))
 }
+
+#[test]
+fn the_shipped_language_table_parses() {
+    assert!(shipped_table().is_some_and(|table| !table.languages.is_empty()));
+}

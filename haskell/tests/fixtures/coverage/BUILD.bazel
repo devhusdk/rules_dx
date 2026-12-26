@@ -6,10 +6,7 @@ package(default_visibility = ["//haskell/tests:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//haskell/tests:__pkg__",
-    ],
+    visibility = ["//haskell/tests:__pkg__"],
 )
 
 haskell_library(

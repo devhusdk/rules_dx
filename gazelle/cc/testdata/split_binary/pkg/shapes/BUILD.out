@@ -1,6 +1,6 @@
-load("@rules_dx//cc:defs.bzl", "cc_library")
-
 # Split-layout fixture: this library package is fully generated.
+
+load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
     name = "shapes",

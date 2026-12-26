@@ -7,6 +7,14 @@ exports_files(glob(
 ))
 
 test_suite(
+    name = "keep_load_comments_test",
+    tests = [
+        "@gazelle//v2/merger:merger_test",
+        "@gazelle//v2/rule:rule_test",
+    ],
+)
+
+test_suite(
     name = "read_by_label_test",
     tests = ["@gazelle//tests/bzlmod/read_by_label:read_by_label_test"],
 )

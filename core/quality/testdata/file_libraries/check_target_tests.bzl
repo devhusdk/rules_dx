@@ -42,9 +42,9 @@ _LIBRARIES = {
 }
 
 _FURTHER_CHECKS = {
+    "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
     "graphql_clean.lint": struct(clean = "clean.graphql", finding = "graphql-eslint"),
     "graphql_dirty.lint": struct(dirty = "lint_dirty.graphql", tool = "graphql_eslint"),
-    "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
     "jupyter_analysis.lint": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ruff"),
     "jupyter_analysis.typecheck": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ty"),
     "jupyter_dirty.lint": struct(dirty = _TESTDATA + "jupyter/lint_dirty.ipynb", tool = "ruff"),

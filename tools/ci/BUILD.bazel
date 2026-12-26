@@ -539,6 +539,7 @@ rust_test(
         "//tools/ci/publish:scripts",
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
+        "//tools/prebuilt:landing.sh",
         "//tools/prebuilt:release.sh",
         "//tools/prebuilt:release_repo.sh",
         "//tools/prebuilt:resolve.sh",

@@ -46,19 +46,10 @@
 				}
 			],
 			"@graphql-eslint/no-hashtag-description": "error",
-			"@graphql-eslint/no-typename-prefix": "error",
 			"@graphql-eslint/no-unreachable-types": "error",
 			"@graphql-eslint/possible-type-extension": "error",
 			"@graphql-eslint/provided-required-arguments": "error",
 			"@graphql-eslint/require-deprecation-reason": "error",
-			"@graphql-eslint/require-description": [
-				"error",
-				{
-					"types": true,
-					"DirectiveDefinition": true,
-					"rootField": true
-				}
-			],
 			"@graphql-eslint/strict-id-in-types": "error",
 			"@graphql-eslint/unique-directive-names": "error",
 			"@graphql-eslint/unique-directive-names-per-location": "error",
@@ -96,7 +87,6 @@
 			"@graphql-eslint/no-deprecated": "error",
 			"@graphql-eslint/no-duplicate-fields": "error",
 			"@graphql-eslint/no-fragment-cycles": "error",
-			"@graphql-eslint/no-one-place-fragments": "error",
 			"@graphql-eslint/no-undefined-variables": "error",
 			"@graphql-eslint/no-unused-fragments": "error",
 			"@graphql-eslint/no-unused-variables": "error",

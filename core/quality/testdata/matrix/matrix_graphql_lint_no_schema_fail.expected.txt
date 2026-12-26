@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_graphql_lint_no_schema_fail
+capability LINT
+stages 1
+stage graphql_eslint classes=graphql sources=matrix/graphql_no_schema_operation_dirty.graphql,matrix/graphql_no_schema_types_dirty.graphql
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR graphql_eslint @graphql-eslint/no-duplicate-fields matrix/graphql_no_schema_operation_dirty.graphql 52 54 fixable=false "Field `id` defined multiple times."
+initial ERROR graphql_eslint @graphql-eslint/naming-convention matrix/graphql_no_schema_types_dirty.graphql 34 38 fixable=false "Type \"user\" should be in PascalCase format"
+terminal 2
+terminal ERROR graphql_eslint @graphql-eslint/no-duplicate-fields matrix/graphql_no_schema_operation_dirty.graphql 52 54 fixable=false "Field `id` defined multiple times."
+terminal ERROR graphql_eslint @graphql-eslint/naming-convention matrix/graphql_no_schema_types_dirty.graphql 34 38 fixable=false "Type \"user\" should be in PascalCase format"
+replacements 0

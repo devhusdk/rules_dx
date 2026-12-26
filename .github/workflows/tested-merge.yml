@@ -1,5 +1,5 @@
+---
 name: tested-merge
-
 on:
   workflow_call:
     inputs:
@@ -18,14 +18,11 @@ on:
         required: false
       DX_UPDATE_APP_PRIVATE_KEY:
         required: false
-
 permissions:
   contents: read
-
 concurrency:
   group: tested-merge
   cancel-in-progress: false
-
 jobs:
   first:
     name: first round

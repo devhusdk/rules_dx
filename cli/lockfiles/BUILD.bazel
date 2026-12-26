@@ -25,6 +25,7 @@ rust_library(
         "src/npm_registries.rs",
         "src/opam.rs",
         "src/package_resolved.rs",
+        "src/packages_props.rs",
         "src/paket.rs",
         "src/perl.rs",
         "src/pnpm.rs",

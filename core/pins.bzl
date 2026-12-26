@@ -27,15 +27,9 @@ def lock_problems(lock):
     packages = lock.get("packages")
     if type(packages) != "list":
         return problems + ["has no packages list"]
-    problems.extend(_closure_problems(packages, ""))
-    for group, closure in lock.get("groups", {}).items():
-        if type(closure) != "list":
-            problems.append("group %s has no packages list" % group)
-            continue
-        problems.extend(_closure_problems(closure, "group %s " % group))
-    return problems
+    return problems + _closure_problems(packages)
 
-def _closure_problems(packages, where):
+def _closure_problems(packages):
     """Returns the problems of one package list of a lock; deps resolve inside the list and each name appears once in it."""
     problems = []
     counts = {}
@@ -45,29 +39,29 @@ def _closure_problems(packages, where):
     reported = {}
     for package in packages:
         if type(package) != "dict":
-            problems.append("%shas a package that is not a JSON object" % where)
+            problems.append("has a package that is not a JSON object")
             continue
         name = package.get("name", "")
         if type(name) != "string" or not name:
-            problems.append("%shas a package without a name" % where)
+            problems.append("has a package without a name")
             continue
         if counts[name] > 1 and name not in reported:
             reported[name] = True
-            problems.append("%spackage %s appears %d times" % (where, name, counts[name]))
+            problems.append("package %s appears %d times" % (name, counts[name]))
         if not package.get("version"):
-            problems.append("%spackage %s has no version" % (where, name))
+            problems.append("package %s has no version" % name)
         for dep in package.get("deps", []):
             if dep not in counts:
-                problems.append("%spackage %s depends on %s, which is not in the lock" % (where, name, dep))
+                problems.append("package %s depends on %s, which is not in the lock" % (name, dep))
         for archive in package.get("archives", []):
             digest = archive.get("sha256", "")
             if not is_sha256(digest):
-                problems.append("%spackage %s has an archive without a 64 hex character sha256" % (where, name))
+                problems.append("package %s has an archive without a 64 hex character sha256" % name)
             urls = archive.get("urls", [])
             if not urls or any([not url.startswith("https://") for url in urls]):
-                problems.append("%spackage %s has an archive without https urls" % (where, name))
+                problems.append("package %s has an archive without https urls" % name)
             if type(archive.get("strip_prefix", "")) != "string":
-                problems.append("%spackage %s has an archive whose strip_prefix is not a string" % (where, name))
+                problems.append("package %s has an archive whose strip_prefix is not a string" % name)
     return problems
 
 LOCK_ATTRS = {
@@ -84,7 +78,7 @@ def read_lock(mctx, tag, validate = None):
     if not problems and validate:
         problems = validate(lock)
     if problems:
-        fail("%s %s" % (tag.lock, "; ".join(problems)))
+        fail(" %s" % (tag.lock, "; ".join(problems)))
     return lock
 
 def create_hubs(mctx, kind, create, direct = [], dev = []):
@@ -97,7 +91,7 @@ def create_hubs(mctx, kind, create, direct = [], dev = []):
         for tag in module.tags.lock:
             if tag.name in declared:
                 first = declared[tag.name]
-                fail("%s hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
+                fail(" hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
             declared[tag.name] = struct(module = module.name, tag = tag)
             names = create(tag)
             if module.is_root:
@@ -110,7 +104,7 @@ def create_hubs(mctx, kind, create, direct = [], dev = []):
 
 def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
-    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
+    return "[" + ", ".join(['""' % item for item in items]) + "]"
 
 def _lock_hub(mctx, kind, build_file, validate):
     def create(tag):

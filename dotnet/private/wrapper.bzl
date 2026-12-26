@@ -2,6 +2,7 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_coverage_tools", "dx_dotnet_test_coverage")
 
@@ -68,7 +69,7 @@ def dotnet_with_defaults(kwargs):
             assembly, comma, key = friend.partition(",")
             upstream.append(assembly + "_upstream" + comma + key)
         rest = rest | {"internals_visible_to": friends + upstream}
-    return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warnings_as_errors})
+    return dx_setdefaults(rest, {"target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_test_with_defaults(kwargs):
     """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""

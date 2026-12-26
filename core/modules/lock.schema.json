@@ -16,15 +16,6 @@
 		"packages": {
 			"type": "array",
 			"items": { "$ref": "#/$defs/package" }
-		},
-		"groups": {
-			"type": "object",
-			"minProperties": 1,
-			"propertyNames": { "pattern": "^[A-Za-z0-9_.-]+$" },
-			"additionalProperties": {
-				"type": "array",
-				"items": { "$ref": "#/$defs/package" }
-			}
 		}
 	},
 	"$defs": {

@@ -41,7 +41,6 @@ mod tests {
     impl Resolver for Fixed {
         fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: self.0.clone(),
             })
         }
@@ -57,10 +56,10 @@ mod tests {
     }
 
     impl Remembers {
-        fn new(groups: BTreeMap<String, Vec<Package>>, packages: Vec<Package>) -> Self {
+        fn new(packages: Vec<Package>) -> Self {
             Self {
                 offered: RefCell::default(),
-                resolution: Resolution { groups, packages },
+                resolution: Resolution { packages },
             }
         }
     }
@@ -70,7 +69,6 @@ mod tests {
             let names = old.map(|lock| {
                 lock.packages
                     .iter()
-                    .chain(lock.groups.values().flatten())
                     .map(|package| package.name.clone())
                     .collect()
             });
@@ -90,7 +88,6 @@ mod tests {
             fs::remove_file(scratch.set().join("fixture.state"))
                 .map_err(|error| Error::new(error.to_string()))?;
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: Vec::new(),
             })
         }
@@ -158,7 +155,6 @@ mod tests {
             names.sort();
             drop(self.0.replace(names));
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: Vec::new(),
             })
         }
@@ -510,7 +506,7 @@ mod tests {
     #[test]
     fn the_resolver_gets_the_previous_lock_only_after_a_first_run() {
         let set = set();
-        let remembers = Remembers::new(BTreeMap::new(), vec![package("alpha", "alpha-1.2.0.pkg")]);
+        let remembers = Remembers::new(vec![package("alpha", "alpha-1.2.0.pkg")]);
         let _outcome = run(
             &spec(),
             &args(set.path(), false),
@@ -540,33 +536,29 @@ mod tests {
                 package("delta", "delta-2.0.0.pkg"),
             ]
         };
-        for remembers in [
-            Remembers::new(BTreeMap::new(), both()),
-            Remembers::new(BTreeMap::from([("dev".to_owned(), both())]), Vec::new()),
-        ] {
-            let set = set();
-            let lock = |upgrade: &[&str]| {
-                run(
-                    &spec(),
-                    &Args {
-                        upgrade: upgrade.iter().map(|name| (*name).to_owned()).collect(),
-                        ..args(set.path(), false)
-                    },
-                    &remembers,
-                    &Archives::default(),
-                )
-            };
-            assert_eq!(lock(&[]), Ok(Outcome::Written));
-            let written = text(&set.path().join("fixture.lock.json"));
-            assert_eq!(lock(&["alpha"]), Ok(Outcome::Written));
-            assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
-            assert_eq!(lock(&[]), Ok(Outcome::Fresh));
-            assert_eq!(
-                *remembers.offered.borrow(),
-                [None, Some(vec!["delta".to_owned()]), Some(Vec::new())]
-            );
-            assert_eq!(text(&set.path().join("fixture.lock.json")), written);
-        }
+        let remembers = Remembers::new(both());
+        let set = set();
+        let lock = |upgrade: &[&str]| {
+            run(
+                &spec(),
+                &Args {
+                    upgrade: upgrade.iter().map(|name| (*name).to_owned()).collect(),
+                    ..args(set.path(), false)
+                },
+                &remembers,
+                &Archives::default(),
+            )
+        };
+        assert_eq!(lock(&[]), Ok(Outcome::Written));
+        let written = text(&set.path().join("fixture.lock.json"));
+        assert_eq!(lock(&["alpha"]), Ok(Outcome::Written));
+        assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
+        assert_eq!(lock(&[]), Ok(Outcome::Fresh));
+        assert_eq!(
+            *remembers.offered.borrow(),
+            [None, Some(vec!["delta".to_owned()]), Some(Vec::new())]
+        );
+        assert_eq!(text(&set.path().join("fixture.lock.json")), written);
     }
 
     #[test]
@@ -872,59 +864,29 @@ mod tests {
     }
 
     #[test]
-    fn package_and_group_names_stay_path_safe() {
-        let problems = |groups: &[(&str, &str)], packages: &[&str]| {
+    fn package_names_stay_path_safe() {
+        let problems = |name: &str| {
             let lock = Lock {
                 ecosystem: "fixture".to_owned(),
-                groups: groups
-                    .iter()
-                    .map(|&(group, name)| {
-                        (group.to_owned(), vec![package(name, "alpha-1.2.0.pkg")])
-                    })
-                    .collect(),
                 inputs: BTreeMap::new(),
-                packages: packages
-                    .iter()
-                    .map(|name| package(name, "alpha-1.2.0.pkg"))
-                    .collect(),
+                packages: vec![package(name, "alpha-1.2.0.pkg")],
                 schema: 1,
             };
             lock.shape_problems()
         };
         for name in ["alpha", "@scope/a_b", "c++/d-e.f"] {
-            assert_eq!(problems(&[], &[name]), Vec::<String>::new());
+            assert_eq!(problems(name), Vec::<String>::new());
         }
         for name in [
             "", "/alpha", "alpha/", "a//b", ".", "a/./b", "../a", "a b", "a\\b",
         ] {
             assert_eq!(
-                problems(&[], &[name]),
+                problems(name),
                 [format!(
                     "package {name:?} has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
                 )]
             );
         }
-        for group in ["dev", "a_b", "v1.2-x"] {
-            assert_eq!(problems(&[(group, "alpha")], &[]), Vec::<String>::new());
-        }
-        for group in ["", "a/b", "a b"] {
-            assert_eq!(
-                problems(&[(group, "alpha")], &[]),
-                [format!(
-                    "group {group:?} has a name outside letters, digits, `_`, `.` and `-`"
-                )]
-            );
-        }
-        assert_eq!(
-            problems(&[("dev", "alpha")], &["alpha"]),
-            ["group dev sits next to top-level packages"]
-        );
-        assert_eq!(
-            problems(&[("dev", "a b")], &[]),
-            [
-                "group dev: package \"a b\" has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
-            ]
-        );
     }
 
     #[test]

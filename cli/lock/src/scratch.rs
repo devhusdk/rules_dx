@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
-use dx_process_core::capture;
+use dx_process_core::{NETWORK_ENV, capture};
 use dx_process_core::owned_dir::OwnedDir;
 use std::env;
 use std::ffi::OsStr;
@@ -37,6 +37,11 @@ impl Scratch {
         for (dir, variables) in DIRS {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));
+            }
+        }
+        for variable in NETWORK_ENV {
+            if let Some(value) = env::var_os(variable) {
+                configured = configured.env(variable, value);
             }
         }
         if cfg!(windows)

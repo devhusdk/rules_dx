@@ -162,6 +162,12 @@
         "windows_x86_64": "b0958c2b7395d4fc525e62de50d173dca43d65c07278c4eb1697d35c50cda43e"
       }
     },
+    "source_files": {
+      "release": "prebuilt-source_files-49a86afb5364",
+      "sha256": {
+        "any": "bfe47aba25cc8df79cb84c2008fa144cc28c3642b32b144eff05c52fd437a79e"
+      }
+    },
     "taplo": {
       "release": "prebuilt-taplo-e124b5cb7c32",
       "sha256": {

@@ -507,7 +507,7 @@ fn closure_for(
 ) -> UvClosure {
     match set.ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
-        Ecosystem::Cargo if !rejected => tools.cargo_closure(&invocation.bazel_startup_options),
+        Ecosystem::Cargo if !rejected => tools.cargo_closure(),
         Ecosystem::Julia if !invocation.offline => julia_closure(
             workspace,
             query_runner,

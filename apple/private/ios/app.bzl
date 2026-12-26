@@ -12,12 +12,12 @@ load("//apple/private/bundle:checks.bzl", "APPLE_CHECKS")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
+load("//cc/private/quality:checks.bzl", "CC_AND_OBJC_SOURCE_SPECS")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_test_cpu_attr")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
@@ -26,8 +26,6 @@ load(":simulator.bzl", "test_simulator")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
 
 visibility(["//apple", "//apple/tests"])
-
-_QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
 _INFO_PLIST = info_plist("APPL", """  <key>LSRequiresIPhoneOS</key>
   <true/>
@@ -265,7 +263,7 @@ def _device_app_impl(ctx):
             profile = ctx.file.profile,
         ),
         bundle[AppleBundleInfo],
-        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label)),
     ]
     if OutputGroupInfo in bundle:
         providers.append(bundle[OutputGroupInfo])
@@ -299,7 +297,7 @@ _device_app = rule(
 
 def _simulator_app_impl(ctx):
     return simulator_app_providers(ctx, ctx.attr.bundle) + [
-        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label)),
     ]
 
 _simulator_app = rule(
@@ -564,7 +562,7 @@ test_action_runner = rule(
 )
 
 def _test_sources_impl(ctx):
-    return [dx_quality_sources(ctx.files.srcs, _QUALITY_SPECS, str(ctx.label))]
+    return [dx_quality_sources(ctx.files.srcs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label))]
 
 _test_sources = rule(
     implementation = _test_sources_impl,

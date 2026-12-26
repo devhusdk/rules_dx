@@ -7,7 +7,8 @@ load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
 load("//deploy/private:validate_resources.bzl", "resource_mapping_error", "resource_path_error")
-load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
+load("//javascript/private:source_specs.bzl", "WEB_APP_HTML_SPEC", "WEB_APP_TEXT_SPEC")
+load("//javascript/private/quality:checks.bzl", "WEB_APP_CHECKS")
 
 visibility(["//..."])
 
@@ -120,7 +121,7 @@ def _javascript_web_app_impl(ctx):
             wasm = info.wasm.basename,
             wasm_file = wasm_out,
         ),
-        dx_quality_sources(asset_sources, [("html", ["html", "htm"], [], [html]), ("text", "txt")], str(ctx.label)),
+        dx_quality_sources(asset_sources, [WEB_APP_HTML_SPEC + ([], [html]), WEB_APP_TEXT_SPEC], str(ctx.label)),
     ]
 
 _javascript_web_app = rule(
@@ -153,7 +154,7 @@ def javascript_web_app(name, html, bindgen, assets = None, threads = False, visi
     dx_declare_checked(
         _javascript_web_app,
         name = name,
-        checks = WEB_CHECKS,
+        checks = WEB_APP_CHECKS,
         html = html,
         bindgen = bindgen,
         assets = assets or {},

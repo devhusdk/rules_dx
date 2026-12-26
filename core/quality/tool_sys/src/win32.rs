@@ -120,7 +120,7 @@ pub fn open(pid: u32, access: Access) -> io::Result<OwnedHandle> {
 
 pub(crate) fn next_process(after: Option<BorrowedHandle<'_>>) -> io::Result<Option<OwnedHandle>> {
     let mut next = null_mut();
-    // SAFETY: after is a live process handle or null, and next is writable.
+    // SAFETY: after is a live process handle or null, and next is writable. Microsoft does not document NtGetNextProcess; ntdll exports it with this signature. It skips processes that may not be opened with the access asked for.
     let status = unsafe {
         NtGetNextProcess(
             after.map_or(null_mut(), |process| process.as_raw_handle()),
@@ -135,7 +135,7 @@ pub(crate) fn next_process(after: Option<BorrowedHandle<'_>>) -> io::Result<Opti
     }
     if status < 0i32 {
         return Err(io::Error::other(format!(
-            "the walk over all processes failed with NTSTATUS {status:#x}"
+            "the walk over all processes with the undocumented NtGetNextProcess failed with NTSTATUS {status:#x}"
         )));
     }
     // SAFETY: a successful call stores a new handle owned by the caller.

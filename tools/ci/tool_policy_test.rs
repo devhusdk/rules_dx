@@ -113,7 +113,7 @@ mod tests {
         let unlisted = missing_from(&listed, &pinned);
         assert!(
             unlisted.is_empty(),
-            "these pinned downloads are not in {POLICY}; a new prebuilt tool or archive needs the owner's approval and a line there:\n{}",
+            "these pinned downloads are not in {POLICY}; a new prebuilt tool or archive needs a line there:\n{}",
             unlisted.join("\n")
         );
         let stale = missing_from(&pinned, &listed);

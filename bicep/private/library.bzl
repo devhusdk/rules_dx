@@ -1,5 +1,6 @@
 """The bicep_library rule."""
 
+load("//bicep/private/quality:checks.bzl", "BICEP_SOURCE_SPECS")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "BicepInfo", "BicepRegistryInfo")
 
@@ -26,7 +27,7 @@ def _bicep_library_impl(ctx):
     return [
         DefaultInfo(files = depset(transitive = [transitive_srcs, transitive_data, transitive_registry])),
         BicepInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data, transitive_registry = transitive_registry),
-        dx_quality_sources(ctx.files.srcs, [("bicep", ["bicep", "bicepparam"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, BICEP_SOURCE_SPECS, str(ctx.label)),
     ]
 
 bicep_library = rule(

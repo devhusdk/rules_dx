@@ -6,11 +6,13 @@ load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 
 visibility("private")
 
+_RST_SPECS = [("rst",)]
+
 _RST_MEMBERS = [DOCSTRFMT_MEMBER, LYCHEE_MEMBER, _TEXT_MEMBER, VALE_MEMBER]
 
-_rst_format_aspect = dx_check_aspect("format", _RST_MEMBERS)
-_rst_lint_aspect = dx_check_aspect("lint", _RST_MEMBERS)
-_rst_typecheck_aspect = dx_check_aspect("typecheck", _RST_MEMBERS)
+_rst_format_aspect = dx_check_aspect("format", _RST_MEMBERS, _RST_SPECS)
+_rst_lint_aspect = dx_check_aspect("lint", _RST_MEMBERS, _RST_SPECS)
+_rst_typecheck_aspect = dx_check_aspect("typecheck", _RST_MEMBERS, _RST_SPECS)
 
 _rst_format_check = dx_check_rule("format", _rst_format_aspect)
 _rst_lint_check = dx_check_rule("lint", _rst_lint_aspect)

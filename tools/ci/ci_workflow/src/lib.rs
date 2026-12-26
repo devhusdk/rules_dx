@@ -7,7 +7,9 @@ mod expression;
 mod off;
 
 pub use expression::{Outcome, evaluate, string_of, truthy};
-pub use off::{called_workflow, switched_off};
+pub use off::{
+    automatic_runs, called_workflow, mismatches, only_github_shows, switched_off, unexplained,
+};
 
 static NULL: Value = Value::Null;
 

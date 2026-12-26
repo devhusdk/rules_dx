@@ -9,15 +9,13 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
-load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS")
+load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
 load(":javac_opts.bzl", "kotlin_javac_options")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
 
-_DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
-
-_KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_SPECS, allow_files = True)
+_KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = KOTLIN_SOURCE_SPECS, allow_files = True)
 
 _kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")])
 

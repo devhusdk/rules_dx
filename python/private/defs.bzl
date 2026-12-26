@@ -10,7 +10,7 @@ load("//core:platform.bzl", "platform_transition")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//python/private/quality:checks.bzl", "PYTHON_CHECKS")
+load("//python/private/quality:checks.bzl", "PYTHON_CHECKS", "PYTHON_SOURCE_SPECS")
 
 visibility(["//python", "//python/tests"])
 
@@ -29,10 +29,9 @@ _DX_PY_BINARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_PY_SOURCE_SPECS = [("python", "py"), ("python_stub", "pyi")]
 _DX_PY_SOURCE_EXTS = [".py", ".pyi"]
 
-_PYTHON = dx_language_spec(what = "python_*", quality_specs = _DX_PY_SOURCE_SPECS, allow_files = _DX_PY_SOURCE_EXTS)
+_PYTHON = dx_language_spec(what = "python_*", quality_specs = PYTHON_SOURCE_SPECS, allow_files = _DX_PY_SOURCE_EXTS)
 
 _EMULATION_ATTRS = {"platform": attr.label(
     doc = "Platform the target is built for, or the current one when unset.",

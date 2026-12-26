@@ -7,12 +7,10 @@ visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang
 
 _KINDS = ["format", "lint", "typecheck"]
 
-def dx_check_aspect(kind, members, specs = None):
+def dx_check_aspect(kind, members, specs):
     """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack. specs, the source specs of the checked rules, leaves out each tool that runs on none of their classes, so a check neither fetches nor builds it."""
-    if specs != None:
-        classes = [spec[0] for spec in specs]
-        members = [real_member_of_classes(member, kind, classes) for member in members]
-    return real_make_bundle_aspect(kind, members, require_tools = True)
+    classes = [spec[0] for spec in specs]
+    return real_make_bundle_aspect(kind, [real_member_of_classes(member, kind, classes) for member in members], require_tools = True)
 
 def dx_check_aspects(members, classes):
     """Builds the check aspect of each kind, format, lint and typecheck in that order, with the tools of the members that run on one of the file classes."""

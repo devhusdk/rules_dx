@@ -176,6 +176,13 @@ starlark_library(
 )
 
 starlark_library(
+    name = "starlark_unformatted",
+    testonly = True,
+    srcs = ["unformatted.bzl"],
+    tags = ["manual"],
+)
+
+starlark_library(
     name = "starlark_misnamed",
     srcs = [":generated_page"],
     tags = ["manual"],

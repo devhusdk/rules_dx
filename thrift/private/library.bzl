@@ -2,6 +2,7 @@
 
 load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//thrift/private/quality:checks.bzl", "THRIFT_SOURCE_SPECS")
 load(":providers.bzl", "ThriftInfo")
 
 visibility("private")
@@ -10,7 +11,7 @@ def _thrift_library_impl(ctx):
     return [
         DefaultInfo(files = depset(ctx.files.srcs)),
         stage_schemas(ctx, "thrift_library", "thrift", "_thrift_stage", "includes", ThriftInfo),
-        dx_quality_sources(ctx.files.srcs, [("thrift", ["thrift"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, THRIFT_SOURCE_SPECS, str(ctx.label)),
     ]
 
 thrift_library = rule(

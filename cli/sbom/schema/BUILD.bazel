@@ -6,6 +6,8 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY)
 
+exports_files(["pins.json"])
+
 _SCHEMA_ENV = {
     "DX_CYCLONEDX_1_6_SCHEMA": "$(execpath @dx_sbom_schemas//:bom-1.6.schema.json)",
     "DX_CYCLONEDX_JSF_SCHEMA": "$(execpath @dx_sbom_schemas//:jsf-0.82.schema.json)",

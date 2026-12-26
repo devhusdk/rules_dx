@@ -120,6 +120,20 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
                 "{name}: a host that is not supported says why in unsupported, and no other platform does"
             ));
         }
+        let issue = row
+            .get("issue")
+            .map(|declared| {
+                declared
+                    .as_u64()
+                    .filter(|number| *number > 0)
+                    .ok_or_else(|| format!("{name} issue is not an issue number"))
+            })
+            .transpose()?;
+        if reason.is_empty() == issue.is_some() {
+            return Err(format!(
+                "{name}: a host that is not supported names its issue number in issue, and no other platform does"
+            ));
+        }
         if host {
             found.host.push(name.clone());
         }

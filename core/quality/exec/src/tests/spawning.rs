@@ -2,12 +2,16 @@ use super::temp;
 use crate::spawn::{Output, run, unended};
 use core::iter;
 use dx_host::Os;
+#[cfg(windows)]
+use dx_tool_sys::win32::{other_file_users, processes};
 use std::env;
 use std::ffi::OsString;
 #[cfg(windows)]
 use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 
 fn system_root() -> Option<(OsString, OsString)> {
     (Os::host() == Os::Windows)
@@ -132,6 +136,22 @@ fn a_descendant_that_outlives_a_clean_exit_is_ended() {
     assert!(!marker.exists(), "the descendant ran to the end");
 }
 
+// Why: a virus scanner or another service may have the new files open, and that says nothing about the run. A process of the run that is still ending may have no name left.
+#[cfg(windows)]
+fn users_from_the_run(path: &Path) -> Vec<u32> {
+    let users = other_file_users(path).expect("users");
+    let running = processes().expect("processes");
+    users
+        .into_iter()
+        .filter(|pid| {
+            running
+                .iter()
+                .find(|entry| entry.pid == *pid)
+                .is_none_or(|entry| entry.exe == "probe.exe")
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 #[test]
 fn a_descendant_holds_nothing_once_the_run_returns() {
@@ -143,7 +163,7 @@ fn a_descendant_holds_nothing_once_the_run_returns() {
     fs::write(&program, probe).expect("copy the probe");
     let lock = dir.join("descendant.alive");
     let argv = [
-        program.into_os_string(),
+        program.clone().into_os_string(),
         OsString::from("--exit-code=0"),
         OsString::from("--spawn-descendant"),
         OsString::from("--detached-descendant"),
@@ -154,7 +174,12 @@ fn a_descendant_holds_nothing_once_the_run_returns() {
     let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
     let out = run(&argv, &dir, &env, dx_test_wait::time_left()).expect("probe runs");
     assert_eq!(out.exit, Ok(0));
-    fs::remove_dir_all(&dir).expect("the first removal succeeds");
+    let held: Vec<(&PathBuf, Vec<u32>)> = [&dir, &program, &lock]
+        .into_iter()
+        .map(|path| (path, users_from_the_run(path)))
+        .filter(|(_, users)| !users.is_empty())
+        .collect();
+    assert!(held.is_empty(), "{held:?}");
 }
 
 #[test]

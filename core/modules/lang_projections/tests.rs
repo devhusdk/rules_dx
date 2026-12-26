@@ -8,8 +8,7 @@ use crate::platforms::{
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
     LOCK_FILES_BEGIN, LOCK_FILES_END, REFRESH, ecosystems_languages_json, families_languages_json,
-    lock_files_json, lock_registry_bzl, lock_registry_entries, lock_registry_json,
-    typos_config_toml,
+    lock_registry_bzl, lock_registry_entries, lock_registry_json, typos_config_toml,
 };
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -258,35 +257,14 @@ fn lock_registry_rejects_an_ecosystem_locked_twice() {
 }
 
 #[test]
-fn lock_files_come_from_hubs_and_both_lock_keys() {
-    let mut manifests = sample();
-    let _unused = manifests.insert(
-        "ml".to_owned(),
-        serde_json::json!({
-            "name": "ml",
-            "lockfiles": ["uv.lock"],
-            "unmanaged_lockfiles": {"old.lock": "pip"},
-            "unmanaged_manifests": {"old.json": "pip"},
-            "setup": {"hubs": [{"lock": "ml.lock.json", "state": "*.ml.locked"}]},
-        }),
-    );
-    let names: Value = serde_json::from_str(&lock_files_json(&manifests).unwrap()).unwrap();
-    assert_eq!(
-        names,
-        serde_json::json!([
-            "*.ml.locked",
-            "ml.lock.json",
-            "old.lock",
-            "req.txt",
-            "uv.lock"
-        ])
-    );
+fn typos_config_toml_lists_the_lock_files() {
+    let names = serde_json::json!(["*.ml.locked", "uv.lock"]);
     let current =
         format!("keep = [\n  \"a\",\n{LOCK_FILES_BEGIN}  \"gone.lock\",\n{LOCK_FILES_END}]\n");
     assert_eq!(
-        typos_config_toml(&manifests, &current).unwrap(),
+        typos_config_toml(&names, &current).unwrap(),
         format!(
-            "keep = [\n  \"a\",\n{LOCK_FILES_BEGIN}  \"*.ml.locked\",\n  \"ml.lock.json\",\n  \"old.lock\",\n  \"req.txt\",\n  \"uv.lock\",\n{LOCK_FILES_END}]\n"
+            "keep = [\n  \"a\",\n{LOCK_FILES_BEGIN}  \"*.ml.locked\",\n  \"uv.lock\",\n{LOCK_FILES_END}]\n"
         )
     );
 }
@@ -533,7 +511,7 @@ fn parse_rejects_unknown_kinds() {
         parse(&args).unwrap_err(),
         "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
          conformance_quality.bzl, core_aspects, ecosystems_languages.json, \
-         families_languages.json, languages_json, lock_files.json, lock_registry.bzl, \
+         families_languages.json, languages_json, lock_files_json, lock_registry.bzl, \
          lock_registry.json, quality_members.bzl, platform_keys.bzl, platforms.bzl, \
          platforms.rs, platforms_json, typos_config.toml, typos_config_src or \
          toolchains/<lang>"
@@ -756,6 +734,7 @@ fn an_unsupported_host_says_why() {
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
     assert!(platform_table(&table).is_err());
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
+    table["platforms"]["linux_arm64"]["issue"] = serde_json::json!(7);
     let rendered = platforms_rs(&table).unwrap();
     assert!(
         rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
@@ -763,6 +742,36 @@ fn an_unsupported_host_says_why() {
     );
     table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
     assert!(platform_table(&table).is_err());
+}
+
+#[test]
+fn only_an_unsupported_host_names_an_issue() {
+    let missing = "linux_arm64: a host that is not supported names its issue number in issue, and no other platform does";
+    let invalid = "linux_arm64 issue is not an issue number";
+    for (issue, error) in [
+        (None, missing),
+        (Some(serde_json::json!(0)), invalid),
+        (Some(serde_json::json!("#7")), invalid),
+    ] {
+        let mut table = sample_platforms();
+        let row = &mut table["platforms"]["linux_arm64"];
+        row["supported"] = serde_json::json!(false);
+        row["unsupported"] = serde_json::json!("no runner");
+        if let Some(value) = issue {
+            row["issue"] = value;
+        }
+        assert_eq!(platform_table(&table).err().unwrap(), error);
+    }
+    for name in ["linux_arm64", "web_wasm32"] {
+        let mut table = sample_platforms();
+        table["platforms"][name]["issue"] = serde_json::json!(7);
+        assert_eq!(
+            platform_table(&table).err().unwrap(),
+            format!(
+                "{name}: a host that is not supported names its issue number in issue, and no other platform does"
+            )
+        );
+    }
 }
 
 #[test]

@@ -5,6 +5,7 @@ CP03: formatter conflict, sqlfluff format sets the case of function names
 CP04: formatter conflict, sqlfluff format sets the case of literals
 CP05: formatter conflict, sqlfluff format sets the case of data types
 CV09: project input, it does nothing until the project lists blocked words
+CV13: project input, only a project that ends each query in a bare SELECT * FROM its last CTE can use it, it rejects a correct final ORDER BY or COUNT(*), and disable_noqa leaves no opt-out
 JJ01: formatter conflict, sqlfluff format pads Jinja tags
 LT01: formatter conflict, sqlfluff format owns layout
 LT02: formatter conflict, sqlfluff format owns layout

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -359,6 +360,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 		built := rule.EmptyFile(filepath.Join(rec.Dir, rec.Cfg.DefaultBuildFileName()), rec.Rel)
 		for _, g := range rec.Gen {
 			g.Insert(built)
+			InsertNewFileLoads(built, g)
 		}
 		loads, err := r.KnownLoads(rec)
 		if err != nil {
@@ -386,6 +388,35 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 		return file, false, r.Errorf("changed package %q produced no edits", rec.Rel) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	return file, true, nil
+}
+
+const newFileLoadsKey = "dx_new_file_loads"
+
+func SetNewFileLoads(gen []*rule.Rule, loads []*rule.Load) {
+	infos := make([]rule.LoadInfo, 0, len(loads))
+	for _, load := range loads {
+		infos = append(infos, rule.LoadInfo{Name: load.Name(), Symbols: load.Symbols()})
+	}
+	for _, r := range gen {
+		r.SetPrivateAttr(newFileLoadsKey, infos)
+	}
+}
+
+func InsertNewFileLoads(file *rule.File, r *rule.Rule) {
+	infos, ok := r.PrivateAttr(newFileLoadsKey).([]rule.LoadInfo)
+	if !ok {
+		return
+	}
+	for _, info := range infos {
+		if slices.ContainsFunc(file.Loads, func(load *rule.Load) bool { return load.Name() == info.Name }) {
+			continue
+		}
+		load := rule.NewLoad(info.Name)
+		for _, symbol := range info.Symbols {
+			load.Add(symbol)
+		}
+		load.Insert(file, 0)
+	}
 }
 
 func (r *ManifestRecorder) KnownLoads(rec PackageRecord) ([]rule.LoadInfo, error) {

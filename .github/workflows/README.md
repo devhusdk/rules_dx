@@ -11,6 +11,8 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `audit.yml` | 03:17 UTC, dispatch | Issue upkeep. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Runs a scope on chosen hosts and posts `evidence/<platform>/...` commit statuses. |
 | `lock-refresh.yml` | nightly at 03:17 UTC, dispatch | Runs `dx generate --apply` with a token that can only read, and hands the changed locks to `publish-updates.yml` as a patch for the one pull request on `locks/refresh`. When the locks are current, that pull request is closed. No workflow pushes to `main`; locks change only through pull requests, and `check (linux_x86_64)` fails a pull request whose locks are stale. |
+| `security.yml` | dispatch | Runs `dx security //...` and `dx license //...`. The license step also runs when the security step fails. |
+| `outside-repos.yml` | dispatch | Runs `dx init`, `dx generate`, `dx check` and `dx test` in each repository of `tools/ci/outside_repos/repos.json`, one job per repository. Those jobs run code that we did not write, so they hold no secret and their token can only read. Each job shows its result in the run summary. |
 | `dx-update.yml` | 04:17 UTC, dispatch | Runs `dx update --pr --export` with a token that can only read, and hands a patch for each update to `publish-updates.yml`. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |

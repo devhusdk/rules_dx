@@ -42,6 +42,12 @@
   },
   {
     "off": "trigger",
+    "workflow": ".github/workflows/outside-repos.yml",
+    "reason": "Its weekly schedule waits until automatic CI on main is back.",
+    "issue": 20145
+  },
+  {
+    "off": "trigger",
     "workflow": ".github/workflows/prebuilt.yml",
     "reason": "It publishes the tools of the branch that a maintainer names.",
     "issue": 20534
@@ -185,5 +191,11 @@
     "job": "dry-run",
     "reason": "The repository that calls it names the hosts.",
     "issue": 20534
+  },
+  {
+    "off": "trigger",
+    "workflow": ".github/workflows/security.yml",
+    "reason": "Its daily schedule waits until automatic CI on main is back.",
+    "issue": 20513
   }
 ]

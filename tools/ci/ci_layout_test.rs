@@ -617,6 +617,101 @@ mod tests {
         );
     }
 
+    fn reads_a_credential(value: &Value) -> bool {
+        match *value {
+            Value::String(ref text) => text.split("${{").skip(1).any(|rest| {
+                let expression = rest.split("}}").next().unwrap_or(rest).to_lowercase();
+                expression
+                    .split(|symbol: char| {
+                        !symbol.is_ascii_alphanumeric() && !matches!(symbol, '.' | '_' | '-')
+                    })
+                    .any(|word| {
+                        matches!(word, "secrets" | "github" | "github.token")
+                            || word.starts_with("secrets.")
+                    })
+            }),
+            Value::Array(ref items) => items.iter().any(reads_a_credential),
+            Value::Object(ref fields) => {
+                fields.contains_key("secrets") || fields.values().any(reads_a_credential)
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+
+    fn only_reads(grants: &Value) -> bool {
+        match *grants {
+            Value::Object(ref scopes) => scopes.values().all(|grant| level(grant) < 2),
+            Value::String(_) => level(grants) < 2,
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => false,
+        }
+    }
+
+    fn is_safe_for_outside_code(document: &Value, name: &str) -> bool {
+        let job = &document["jobs"][name];
+        job.is_object()
+            && only_reads(granted(document, job))
+            && !reads_a_credential(job)
+            && !reads_a_credential(&document["env"])
+    }
+
+    #[test]
+    fn the_job_that_runs_outside_repositories_holds_no_secret_and_only_reads() {
+        const RUN: &str = "jobs: {run: {steps: [{run: x}]}}\npermissions: {contents: read}";
+        for (workflow, safe) in [
+            (RUN, true),
+            ("permissions: {}\njobs: {run: {}}", true),
+            (
+                "permissions: write-all\njobs: {run: {permissions: {contents: read}}}",
+                true,
+            ),
+            (
+                "permissions: read-all\njobs: {build: {env: {K: '${{ secrets.K }}'}}, run: {env: {R: '${{ matrix.repo }}', S: '${{ github.sha }}'}}}",
+                true,
+            ),
+            ("permissions: {}\njobs: {other: {}}", false),
+            ("jobs: {run: {}}", false),
+            ("permissions: write-all\njobs: {run: {}}", false),
+            (
+                "permissions: {}\njobs: {run: {permissions: {contents: read, issues: write}}}",
+                false,
+            ),
+            (
+                "permissions: {}\nenv: {K: '${{ secrets.K }}'}\njobs: {run: {}}",
+                false,
+            ),
+            (
+                "permissions: {}\njobs: {run: {env: {K: \"${{ secrets['K'] }}\"}}}",
+                false,
+            ),
+            (
+                "permissions: {}\njobs: {run: {steps: [{run: 'x ${{ matrix.a }} ${{ Secrets.K }}'}]}}",
+                false,
+            ),
+            (
+                "permissions: {}\njobs: {run: {steps: [{with: {token: '${{ github.token }}'}}]}}",
+                false,
+            ),
+            (
+                "permissions: {}\njobs: {run: {steps: [{run: '${{ toJSON(github) }}'}]}}",
+                false,
+            ),
+            (
+                "permissions: {}\njobs: {run: {uses: ./w.yml, secrets: inherit}}",
+                false,
+            ),
+        ] {
+            let document = ci_workflow::parse("in-memory workflow", workflow).expect("parses");
+            assert_eq!(
+                is_safe_for_outside_code(&document, "run"),
+                safe,
+                "{workflow}"
+            );
+        }
+        let document =
+            ci_workflow::document(".github/workflows/outside-repos.yml").expect("workflow parses");
+        assert!(is_safe_for_outside_code(&document, "run"));
+    }
+
     #[test]
     fn tested_merges_run_one_at_a_time_and_end_after_the_last_round() {
         let document = ci_workflow::document(TESTED_MERGE).expect("workflow parses");

@@ -3,6 +3,7 @@ use quality_exec_schema::schema::EXECROOT;
 
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, PKL_LSP_HOME_REL, Path, PathBuf, RealTool, RunnerError, execution};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 
 const PHPCS_STANDARD: &str = "PSR12";
@@ -312,8 +313,32 @@ pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
         .map(|rel| root.join(rel))
         .collect();
     deps.sort();
-    if staged.iter().any(|rel| rel.starts_with("dx-sorbet/gem/")) {
-        deps.push(root.join("dx-sorbet/gem"));
-    }
+    let covered: BTreeSet<&str> = staged
+        .iter()
+        .filter_map(|rel| tapioca_rbi_gem(rel))
+        .collect();
+    let gems: BTreeSet<&str> = staged
+        .iter()
+        .filter_map(|rel| Some(rel.strip_prefix("dx-sorbet/gem/")?.split_once('/')?.0))
+        .filter(|dir| !covered.iter().any(|gem| is_version_of(dir, gem)))
+        .collect();
+    deps.extend(
+        gems.into_iter()
+            .map(|dir| root.join("dx-sorbet/gem").join(dir)),
+    );
     deps
+}
+
+fn tapioca_rbi_gem(rel: &str) -> Option<&str> {
+    let stem = rel.strip_prefix("dx-sorbet/dep/")?.strip_suffix(".rbi")?;
+    let name = stem.rsplit_once('/').map_or(stem, |(_, name)| name);
+    Some(name.split_once('@')?.0)
+}
+
+fn is_version_of(dir: &str, gem: &str) -> bool {
+    dir.strip_prefix(gem)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|version| {
+            version.starts_with(|c: char| c.is_ascii_digit()) || !version.contains('-')
+        })
 }

@@ -500,7 +500,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     let gem = root.join("gem.rb");
     fs::write(&gem, "# typed: true\n").unwrap();
     let list = format!(
-        "dx-sorbet/gem/minitest/lib/minitest.rb\t{}\ndx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb\t{}\ndx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
         gem.to_str().unwrap(),
         other.to_str().unwrap(),
         other.to_str().unwrap(),
@@ -521,7 +521,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
         staged,
         [
             (
-                "dx-sorbet/gem/minitest/lib/minitest.rb",
+                "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
                 gem.to_str().unwrap()
             ),
             ("dx-sorbet/dep/b.rb", other.to_str().unwrap()),
@@ -548,7 +548,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
             scratch_path(SCRATCH, "lib/a.rb"),
             joined("dx-sorbet/dep/a.rb"),
             joined("dx-sorbet/dep/b.rb"),
-            joined("dx-sorbet/gem"),
+            joined("dx-sorbet/gem/minitest-5.27.0"),
         ]
     );
     let mut replay = capture(vec![run(args, 0, Vec::new())]);
@@ -556,4 +556,49 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     replay.rounds = 1;
     let result = parsed(&fixture, &replay).unwrap();
     assert!(result.initial_diagnostics.is_empty(), "{result:?}");
+}
+
+#[test]
+fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
+    let (dir, root, request) = tool_request(&SORBET, "typecheck", "# typed: true\n");
+    let list = [
+        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.12.0.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/widget@1.0.0-0a1b2c.rbi",
+        "dx-sorbet/dep/lib/minitest.rbi",
+        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
+        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
+        "dx-sorbet/gem/rspec-core-3.13.7/lib/rspec/core.rb",
+        "dx-sorbet/gem/widget-abc123/lib/widget.rb",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(index, rel)| {
+        let file = root.join(format!("staged_{index}.rb"));
+        fs::write(&file, "# typed: true\n").unwrap();
+        format!("{rel}\t{}\n", file.to_str().unwrap())
+    })
+    .collect::<Vec<_>>()
+    .concat();
+    edited(&request, |doc| {
+        doc["tools"]["sorbet"]["dep_lists"] = json!(["list-0"]);
+        doc["lists"] = json!({"list-0": list});
+    });
+    let (plan, _) = planned_from(&root, &request);
+    let fixture = Fixture {
+        _dir: dir,
+        plan,
+        request,
+        root,
+    };
+    let gems: Vec<String> = tool_staged_args(&fixture, &SORBET)
+        .into_iter()
+        .filter(|arg| arg.contains("dx-sorbet/gem"))
+        .collect();
+    assert_eq!(
+        gems,
+        [
+            joined("dx-sorbet/gem/minitest-5.27.0"),
+            joined("dx-sorbet/gem/rspec-core-3.13.7"),
+        ]
+    );
 }

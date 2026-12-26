@@ -31,7 +31,7 @@ def _sorbet_gem_lines(bundle, expander):
         (_, _, gem_path) = f.tree_relative_path.partition("/gems/")
         parts = gem_path.split("/")
         if len(parts) > 2 and (parts[1], f.extension) in _GEM_SOURCES:
-            lines.append("dx-sorbet/gem/" + external_path(f.short_path) + "\t" + f.path)
+            lines.append("dx-sorbet/gem/" + parts[0] + "/" + external_path(f.short_path) + "\t" + f.path)
     return lines
 
 def _sorbet_hook(target, _ctx, _resolved, _capability, _what, _shared):

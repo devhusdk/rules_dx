@@ -44,6 +44,28 @@ ruby_library(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "minitest_rbi_files",
+    srcs = [
+        "greet.rb",
+        "sorbet/rbi/gems/minitest@5.27.0.rbi",
+    ],
+)
+
+ruby_library(
+    name = "minitest_rbi",
+    srcs = [":minitest_rbi_files"],
+)
+
+ruby_library(
+    name = "gem_with_rbi",
+    srcs = ["lib/gem_with_rbi.rb"],
+    deps = [
+        ":minitest_rbi",
+        "@gems//minitest",
+    ],
+)
+
 ruby_binary(
     name = "hello",
     srcs = ["main.rb"],

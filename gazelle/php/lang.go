@@ -112,7 +112,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil, nil, err
 			}
 			tests, err := testSources(args, tree)
-			return srcs, common.FileOwners(args, kinds).WithoutUnnamed(tests, TestKind), err
+			return srcs, common.FileOwners(args, kinds).WithoutHidden(tests, TestKind, TestTargetName), err
 		},
 		Libraries: func(libName string, srcs []string) []common.PlannedRule {
 			splits := common.LibrarySplits(args, kinds, LibraryKind, libName, srcs)

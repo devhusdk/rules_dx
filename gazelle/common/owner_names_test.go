@@ -28,6 +28,8 @@ func TestOwnersNames(t *testing.T) {
 go_library(name = "y", srcs = ["a.go"])`, names: []string{"x", "y"}, left: second, namedOrNobody: both},
 		{name: "the conventional library too", build: `go_library(name = "x", srcs = ["a.go"])
 go_library(name = "pkg", srcs = ["a.go"])`, names: []string{"x", "pkg"}, left: both, namedOrNobody: both},
+		{name: "an unreadable library", build: `go_library(name = "x", srcs = find())`},
+		{name: "an unreadable library with the conventional name", build: `go_library(name = "pkg", srcs = find())`, left: both, namedOrNobody: both},
 		{name: "a loop", build: loop, unnamed: true, left: second, namedOrNobody: second},
 		{name: "a loop and the conventional library", build: loop + `go_library(name = "pkg", srcs = ["a.go"])`, names: []string{"pkg"}, unnamed: true, left: both, namedOrNobody: both},
 	} {
@@ -39,8 +41,8 @@ go_library(name = "pkg", srcs = ["a.go"])`, names: []string{"x", "pkg"}, left: b
 			if left := owners.Left(both, "go_library", "pkg"); !slices.Equal(left, tc.left) {
 				t.Errorf("left = %q, want %q", left, tc.left)
 			}
-			if got := owners.WithoutUnnamed(both, "go_library"); !slices.Equal(got, tc.namedOrNobody) {
-				t.Errorf("without unnamed = %q, want %q", got, tc.namedOrNobody)
+			if got := owners.WithoutHidden(both, "go_library", func(string) (string, error) { return "pkg", nil }); !slices.Equal(got, tc.namedOrNobody) {
+				t.Errorf("without hidden = %q, want %q", got, tc.namedOrNobody)
 			}
 		})
 	}

@@ -260,14 +260,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if p.Test {
 			kind = testKind
 		}
-		libraries, unnamed := owners.Names(p.Src, kind)
-		if len(libraries) == 0 && (unnamed || owners.Unread(kind, p.Name)) {
+		if owners.Hidden(p.Src, kind, p.Name) {
 			dropped[p.Src] = true
 			continue
 		}
 		if p.Test || IsDeclaration(p.Src) {
 			continue
 		}
+		libraries, _ := owners.Names(p.Src, kind)
 		binary, own := common.BinaryName(p.Name), manages(args.File, p)
 		// Why: two targets of one package cannot both compile the file.
 		if slices.ContainsFunc(owners.Of(p.Src), func(o common.Owner) bool {

@@ -105,7 +105,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Language: languageName,
 		Sources: func() ([]string, []string, error) {
 			srcs, tests := packageSources(args, owners)
-			return srcs, owners.WithoutUnnamed(tests, TestKind), nil
+			return srcs, owners.WithoutHidden(tests, TestKind, TestTargetName), nil
 		},
 		Libraries: func(libName string, srcs []string) []common.PlannedRule {
 			var planned []common.PlannedRule

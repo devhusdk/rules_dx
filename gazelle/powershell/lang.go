@@ -120,7 +120,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		left, _ := unkept.Names(src, LibraryKind)
 		return len(left) == 0 && (unread || unnamed || len(names) > 0)
 	})
-	tests = owners.WithoutUnnamed(tests, TestKind)
+	tests = owners.WithoutHidden(tests, TestKind, TestTargetName)
 	if len(modules) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds))
 	}

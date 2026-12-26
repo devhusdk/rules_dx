@@ -270,6 +270,14 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		return language.GenerateResult{}
 	}
 
+	owners := common.FileOwners(args, javascriptKinds)
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
+		kind := libraryKind
+		if p.Test {
+			kind = testKind
+		}
+		return owners.Hidden(p.Src, kind, p.Name)
+	})
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {
 		p := &plans[i]

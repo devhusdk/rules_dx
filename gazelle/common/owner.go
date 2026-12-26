@@ -49,8 +49,10 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 
 var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
 
-const embedAttr = "embed"
-const crateAttr = "crate"
+const (
+	embedAttr = "embed"
+	crateAttr = "crate"
+)
 
 type ownerClass int
 
@@ -181,10 +183,15 @@ func (o *Owners) Unread(kind, conventional string) bool {
 	})
 }
 
-func (o *Owners) WithoutUnnamed(files []string, kind string) []string {
+func (o *Owners) Hidden(file, kind, conventional string) bool {
+	names, unnamed := o.Names(file, kind)
+	return len(names) == 0 && (unnamed || o.Unread(kind, conventional))
+}
+
+func (o *Owners) WithoutHidden(files []string, kind string, targetName func(file string) (string, error)) []string {
 	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
-		names, unnamed := o.Names(file, kind)
-		return unnamed && len(names) == 0
+		conventional, err := targetName(file)
+		return err == nil && o.Hidden(file, kind, conventional)
 	})
 }
 

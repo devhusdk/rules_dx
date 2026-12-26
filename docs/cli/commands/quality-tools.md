@@ -80,7 +80,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
 - Bazel downloads a tool the first time a check needs it.
-- `bazel query 'deps(//...)'` downloads no tools, except OPA, which `rego_test` depends on.
+- `bazel query 'deps(//...)'` downloads only the tools that your own rules depend on, such as OPA for `rego_test`, `flatc` for FlatBuffers code and Helm for `helm_chart_deploy`.
 
 ## Native languages
 

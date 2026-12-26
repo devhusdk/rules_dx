@@ -40,6 +40,7 @@ _reached = aspect(
     implementation = _reached_impl,
     doc = "Collects the labels and the quality tools that a target reaches.",
     attr_aspects = ["*"],
+    required_aspect_providers = [[]],
     toolchains_aspects = [str(toolchain) for toolchain in _TOOL_TOOLCHAINS.values()],
 )
 

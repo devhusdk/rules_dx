@@ -15,7 +15,6 @@ LINT_DEBT = {
     "cue": _OPT_IN,
     "gherkin": _OPT_IN,
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
-    "graphql": "graphql_eslint is opt-in",
     "html": "no plain HTML linter is pinned",
     "html_template": _OPT_IN,
     "jsonnet": _OPT_IN,

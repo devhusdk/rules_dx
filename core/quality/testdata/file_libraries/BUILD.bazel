@@ -74,6 +74,13 @@ graphql_library(
     ],
 )
 
+graphql_library(
+    name = "graphql_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.graphql"],
+    tags = ["manual"],
+)
+
 html_library(
     name = "html_clean",
     srcs = [

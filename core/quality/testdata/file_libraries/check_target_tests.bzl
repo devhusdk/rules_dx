@@ -51,6 +51,8 @@ _FURTHER_CHECKS = {
     "css_scss_dirty.lint": struct(dirty = "lint_dirty.scss", tools = _CSS_TOOLS),
     "css_tailwind.lint": struct(clean = "tailwind.css", tools = _CSS_TOOLS),
     "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
+    "graphql_clean.lint": struct(clean = "clean.graphql", finding = "graphql-eslint"),
+    "graphql_dirty.lint": struct(dirty = "lint_dirty.graphql", tool = "graphql_eslint"),
     "jupyter_analysis.lint": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ruff"),
     "jupyter_analysis.typecheck": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ty"),
     "jupyter_dirty.lint": struct(dirty = _TESTDATA + "jupyter/lint_dirty.ipynb", tool = "ruff"),

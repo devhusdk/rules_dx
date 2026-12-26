@@ -262,9 +262,21 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
 | `stylelint` | Lint CSS, SCSS, Less | |
-| `graphql_eslint` | Lint and typecheck GraphQL | |
+| `graphql_eslint` | [Lint and typecheck GraphQL](#graphql) | |
 | `remark` | Format MDX | |
 | `djlint` | Format and lint HTML templates | |
+
+### GraphQL
+
+`graphql_eslint` runs in the lint check by default. The shipped config names no schema, so it runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
+
+To check queries against your schema, name it in a `graphql_eslint` config, with a path from the workspace root:
+
+```json
+{ "schema": "api/schema.graphql" }
+```
+
+[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` is off by default because it always needs a schema.
 
 ## Config, data and build files
 

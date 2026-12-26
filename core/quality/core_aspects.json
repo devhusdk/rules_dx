@@ -680,6 +680,7 @@
           "prettier"
         ],
         "lint": [
+          "graphql_eslint",
           "typos"
         ],
         "typecheck": []

@@ -27,7 +27,7 @@ _LIBRARIES = {
     "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", config = "shared"),
     "json": struct(library = json_library, classes = ["clean.json", "clean.json5", "clean.jsonc"], dirty = _TESTDATA + "real_dirty.json", tool = "biome"),
     "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", config = "shared"),
-    "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff", config = "shared"),
+    "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff"),
     "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", config = "shared"),
     "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "opt_in"),
     "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", config = "shared"),
@@ -43,8 +43,11 @@ _LIBRARIES = {
 
 _FURTHER_CHECKS = {
     "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
-    "jupyter_type_clean.typecheck": struct(clean = _TESTDATA + "jupyter/clean.ipynb", finding = "invalid-assignment", config = "shared"),
-    "jupyter_type_dirty.typecheck": struct(dirty = _TESTDATA + "jupyter/typecheck_dirty.ipynb", tool = "ty", config = "shared"),
+    "jupyter_analysis.lint": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ruff"),
+    "jupyter_analysis.typecheck": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ty"),
+    "jupyter_dirty.lint": struct(dirty = _TESTDATA + "jupyter/lint_dirty.ipynb", tool = "ruff"),
+    "jupyter_type_clean.typecheck": struct(clean = _TESTDATA + "jupyter/clean.ipynb", finding = "invalid-assignment"),
+    "jupyter_type_dirty.typecheck": struct(dirty = _TESTDATA + "jupyter/typecheck_dirty.ipynb", tool = "ty"),
     "shell_clean.lint": struct(clean = _TESTDATA + "real_clean.sh", finding = "SC2086"),
     "shell_dirty.lint": struct(dirty = "//tools/coverage/conformance:lint_dirty.sh", tool = "shellcheck"),
 }
@@ -54,10 +57,11 @@ def _path(source):
     return label.package + "/" + label.name
 
 def _result_test(name, check, config, dirty = None, tool = None, clean = None, finding = None):
-    """Tests that the check target reports the dirty file and no other, or checks the clean file without the finding."""
+    """Tests that the check target reports the dirty file and no other, or checks the clean file without the finding or any finding of the tool."""
     result_text_test(
         name = name,
         absent = ["Fatal error"] + ([finding] if finding else []),
+        clean = [{"tool": tool, "path": _path(clean)}] if clean and tool else [],
         config = config,
         contains = [_path(dirty or clean)],
         reported = [{"tool": tool, "path": _path(dirty)}] if dirty else [],

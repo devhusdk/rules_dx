@@ -70,9 +70,9 @@ def add_file(
         The archive being built.
     name : str
         The member name.
-    data : bytes, default=PAYLOAD
+    data : bytes
         The member bytes.
-    mode : int, default=EXE_MODE
+    mode : int
         The member mode.
 
     Returns
@@ -99,7 +99,7 @@ def add_special(
         The member name.
     kind : bytes
         The archive kind.
-    linkname : str, default=''
+    linkname : str
         The link target.
 
     Returns
@@ -126,7 +126,7 @@ def make_tar(path: pathlib.Path, build: Build, kind: str = "tar.gz") -> None:
         The file to write.
     build : Build
         Callback that fills the archive.
-    kind : str, default='tar.gz'
+    kind : str
         The archive kind.
 
     Returns
@@ -300,7 +300,7 @@ def fake_response(body: bytes, length: int | None = None) -> FakeResponse:
     ----------
     body : bytes
         The response body.
-    length : int | None, default=None
+    length : int | None
         The advertised Content-Length.
 
     Returns
@@ -318,14 +318,7 @@ class TestUpdateArchive:
 
     @pytest.fixture(autouse=True)
     def _isolate(self, tmp_path: pathlib.Path) -> Iterator[None]:
-        """Escalate warnings and create the per-test directories.
-
-        Yields
-        ------
-        None
-            Control to the test.
-
-        """
+        """Escalate warnings and create the per-test directories."""
         with contextlib.ExitStack() as stack:
             self.stack = stack
             stack.enter_context(warnings.catch_warnings())

@@ -51,7 +51,7 @@ def build_failure(files: dict[str, bytes]) -> subprocess.CompletedProcess[str]:
 
     Parameters
     ----------
-    files
+    files : dict[str, bytes]
         The sdist's files by name, all under its top-level directory.
 
     Returns

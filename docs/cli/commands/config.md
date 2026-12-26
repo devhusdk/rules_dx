@@ -202,7 +202,7 @@ The tools of one language. Write at most one tag per language. A list you leave 
 | `format` | list of strings | default tools | Tools that format the language. |
 | `typecheck` | list of strings | default tools | Tools that typecheck the language. |
 
-A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
+A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["-pydoclint", "-typos"]`. Mixing the two forms fails the run.
 
 An empty list runs no tool: `format = []`. To turn a language off, set all three lists to `[]`.
 

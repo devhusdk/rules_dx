@@ -10,8 +10,13 @@ def one_input(data: bytes) -> None:
 
     Parameters
     ----------
-    data
+    data : bytes
         The fuzzer-provided input.
+
+    Raises
+    ------
+    ValueError
+        If the input starts with a bang.
 
     """
     if data.startswith(b"!"):

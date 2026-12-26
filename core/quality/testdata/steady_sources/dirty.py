@@ -4,10 +4,14 @@
 def add(left: int, right: int) -> int:
     """Adds.
 
-    Args:
-        left: One.
+    Parameters
+    ----------
+    left : int
+        One.
 
-    Returns:
-        int: The sum.
+    Returns
+    -------
+    int
+        The sum.
     """
     return left + right

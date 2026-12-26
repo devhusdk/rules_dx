@@ -64,6 +64,11 @@ json_library(
 )
 
 jupyter_library(
+    name = "jupyter_analysis",
+    srcs = ["//core/quality/testdata:jupyter/analysis.ipynb"],
+)
+
+jupyter_library(
     name = "jupyter_type_clean",
     srcs = ["//core/quality/testdata:jupyter/clean.ipynb"],
 )

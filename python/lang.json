@@ -113,7 +113,7 @@
 		"classes": ["python", "python_stub"],
 		"defaults": {
 			"format": ["ruff"],
-			"lint": ["ruff", "typos"],
+			"lint": ["ast_grep", "pydoclint", "ruff", "typos"],
 			"typecheck": ["ty"]
 		},
 		"file_extensions": [".py", ".pyi"],

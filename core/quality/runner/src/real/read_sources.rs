@@ -1,4 +1,4 @@
-use super::python::{is_notebook, notebook_text};
+use super::python::{checks_notebook, is_notebook};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
@@ -93,14 +93,19 @@ pub(super) fn facts(
                 files,
             })
         }
-        "notebook_outputs" | "ruff" => {
-            for file in files.iter().filter(|file| is_notebook(Path::new(file))) {
-                let _unused = notebook_text(tool_id, file, bytes_of(file)?.to_vec())?;
+        "notebook_outputs" | "ruff" | "ty" => {
+            let mut readable = Vec::with_capacity(files.len());
+            for file in files {
+                if !is_notebook(Path::new(&file))
+                    || checks_notebook(tool_id, &file, bytes_of(&file)?)?
+                {
+                    readable.push(file);
+                }
             }
             Ok(Facts {
                 documents: Vec::new(),
-                files,
-                spawns: true,
+                spawns: !readable.is_empty(),
+                files: readable,
             })
         }
         "sqlfluff" => {

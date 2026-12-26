@@ -15,7 +15,7 @@ def helper_function(name: str) -> Callable[[str], str]:
 
     Parameters
     ----------
-    name
+    name : str
         The function name without its leading underscore.
 
     Returns

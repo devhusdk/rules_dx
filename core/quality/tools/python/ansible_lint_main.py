@@ -217,6 +217,15 @@ class RuleGuard:
     ) -> bool:
         """Collect the exception, unless the rule had nothing to check.
 
+        Parameters
+        ----------
+        kind : type[BaseException] | None
+            Type of the exception.
+        error : BaseException | None
+            The exception, or None when the call succeeded.
+        trace : types.TracebackType | None
+            Traceback of the exception.
+
         Returns
         -------
         bool
@@ -366,6 +375,11 @@ class BecomeMethods:
 
     def __contains__(self, name: object) -> bool:
         """Tell whether Ansible knows a method.
+
+        Parameters
+        ----------
+        name : object
+            Name of the method.
 
         Returns
         -------

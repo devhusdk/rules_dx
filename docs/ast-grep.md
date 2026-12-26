@@ -4,11 +4,10 @@ This page helps you stop lint suppressions, such as `# noqa`, `// NOLINT`, `esli
 
 ## Turn it on
 
-Add `ast_grep` to the lint tools of each family you want checked, in `MODULE.bazel`:
+`ast_grep` runs on Python by default. For another family, add it to the lint tools in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "python", lint = ["+ast_grep"])
 dx.tools(language = "typescript", lint = ["+ast_grep"])
 ```
 

@@ -5,7 +5,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 # gazelle:resolve python python.runfiles @rules_python//python/runfiles
@@ -26,6 +26,22 @@ python_library(
     name = "lint_dirty",
     testonly = True,
     srcs = ["lint_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "docstring_dirty",
+    testonly = True,
+    srcs = ["docstring_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "suppression_dirty",
+    testonly = True,
+    srcs = ["suppression_dirty.py"],
     imports = ["."],
     tags = ["manual"],
 )
@@ -259,6 +275,24 @@ dx_conformance_suite(
         "pass_subject_test",
     ]
 ]
+
+dx_lint_error_test(
+    name = "check_target_docstring_lint_error_test",
+    lang = "python",
+    line = 4,
+    rule = "DOC501",
+    source = "docstring_dirty.py",
+    target = ":docstring_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_suppression_lint_error_test",
+    lang = "python",
+    line = 3,
+    rule = "ruff_suppression",
+    source = "suppression_dirty.py",
+    target = ":suppression_dirty.lint",
+)
 
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",

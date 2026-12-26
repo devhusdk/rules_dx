@@ -443,14 +443,7 @@ class TestRequireTool:
 
     @pytest.fixture(autouse=True)
     def _isolated_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
-        """Point PATH at an empty directory.
-
-        Yields
-        ------
-        None
-            Control to the test.
-
-        """
+        """Point PATH at an empty directory."""
         self.tmp = tmp_path
         with mock.patch.dict(os.environ, {"PATH": str(tmp_path), "PATHEXT": ".EXE"}):
             yield
@@ -533,7 +526,9 @@ class TestVerifyOnlyPath:
             mock.patch.object(update, "source_dir", return_value=pathlib.Path(empty)),
             mock.patch.object(update, "check_hadolint_shellcheck"),
         ):
-            (pathlib.Path(empty) / "tools.lock.json").write_text("{}\n", encoding="utf-8")
+            (pathlib.Path(empty) / "tools.lock.json").write_text(
+                "{}\n", encoding="utf-8"
+            )
             assert update.main(["--verify-only"]) is None
 
 
@@ -709,14 +704,7 @@ class TestElf:
 
     @pytest.fixture(autouse=True)
     def _empty_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
-        """Empty PATH and choose the tool path.
-
-        Yields
-        ------
-        None
-            Control to the test.
-
-        """
+        """Empty PATH and choose the tool path."""
         self.path = tmp_path / "tool"
         with mock.patch.dict(os.environ, {"PATH": ""}):
             yield

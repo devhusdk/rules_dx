@@ -1,6 +1,7 @@
 use super::fixtures::{
-    Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed, plan,
-    planned_from, run, scratch_path, tool_fixture, tool_request, tool_staged_args,
+    Fixture, Tool, batch_args, batched_fixture, batched_request, capture, edited, parse_plan_of,
+    parsed, plan, plan_fixture, planned_from, run, scratch_path, tool_fixture, tool_request,
+    tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
@@ -228,10 +229,6 @@ const NOTEBOOK: &str =
 
 #[test]
 fn a_notebook_the_tool_cannot_read_fails_the_plan() {
-    let r_kernel = NOTEBOOK.replace(
-        "\"metadata\": {}",
-        "\"metadata\": {\"kernelspec\": {\"language\": \"R\"}}",
-    );
     let ruff = Tool {
         class: "jupyter",
         file: "n.ipynb",
@@ -239,10 +236,7 @@ fn a_notebook_the_tool_cannot_read_fails_the_plan() {
     };
     for (tool, capability, text, refused) in [
         (&NOTEBOOK_OUTPUTS, "lint", "{ not json", true),
-        (&NOTEBOOK_OUTPUTS, "lint", r_kernel.as_str(), false),
         (&ruff, "format", "{ not json", true),
-        (&ruff, "format", r_kernel.as_str(), true),
-        (&ruff, "lint", r_kernel.as_str(), true),
         (&ruff, "lint", NOTEBOOK, false),
     ] {
         let (_dir, root, request) = tool_request(tool, capability, text);
@@ -261,6 +255,35 @@ fn a_notebook_the_tool_cannot_read_fails_the_plan() {
             }
             Ok(()) => assert!(!refused, "{} {capability} planned {text}", tool.id),
         }
+    }
+}
+
+#[test]
+fn a_notebook_in_another_language_is_left_to_notebook_outputs() {
+    let r_kernel = NOTEBOOK.replace(
+        "\"metadata\": {}",
+        "\"metadata\": {\"kernelspec\": {\"language\": \"R\"}}",
+    );
+    let files = [("n.ipynb", NOTEBOOK), ("r.ipynb", r_kernel.as_str())];
+    for (id, capability, want) in [
+        ("notebook_outputs", "lint", vec!["n.ipynb", "r.ipynb"]),
+        ("ruff", "format", vec!["n.ipynb"]),
+        ("ruff", "lint", vec!["n.ipynb"]),
+        ("ty", "typecheck", vec!["n.ipynb"]),
+    ] {
+        let tool = Tool {
+            class: "jupyter",
+            file: "n.ipynb",
+            id,
+        };
+        let (_fixture, planned) = plan_fixture(batched_request(&tool, capability, &files));
+        assert_eq!(planned.stages[0].files, want, "{id} {capability}");
+        let (_alone, skipped) = plan_fixture(tool_request(&tool, capability, &r_kernel));
+        assert_eq!(
+            skipped.stages[0].checks.is_empty(),
+            id != "notebook_outputs",
+            "{id} {capability}"
+        );
     }
 }
 

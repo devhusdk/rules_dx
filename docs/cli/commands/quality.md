@@ -167,7 +167,7 @@ Pick the tools in `MODULE.bazel` at the workspace root:
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.settings(skip_tools = ["typos"])
-dx.tools(language = "python", lint = ["+pydoclint"])
+dx.tools(language = "python", lint = ["-pydoclint"])
 dx.tools(
     language = "toml",
     format = ["taplo"],

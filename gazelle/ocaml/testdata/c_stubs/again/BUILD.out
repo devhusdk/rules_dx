@@ -11,6 +11,7 @@ cc_library(
 ocaml_module(
     name = "again_ocaml",
     src = "again.ml",
+    cc_deps = [":again"],
     module_name = "again",
     visibility = ["//visibility:public"],
 )

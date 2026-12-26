@@ -183,7 +183,7 @@ fn is_gone(root: &Path, member: &str) -> Result<bool, AdoptError> {
     }
     let rel = in_dir(member, MANIFEST);
     Ok(if_exists(fs::metadata(root.join(&rel)))
-        .map_err(read_error(&rel))?
+        .map_err(read_error(root, &rel))?
         .is_none())
 }
 

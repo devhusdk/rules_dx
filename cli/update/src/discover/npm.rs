@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, Scope, list_outdated};
+use super::{Fetch, Findings, Latest, ParseFault, Scope, list_outdated};
 use dx_error::DxError;
 use nodejs_semver::{Range, Version};
 use serde_json::Value;
@@ -22,19 +22,24 @@ const SKIPPED_PREFIXES: [&str; 9] = [
 type Release = Option<(Version, Option<String>)>;
 
 #[inline]
+pub fn manifest(text: &str) -> Result<Value, ParseFault> {
+    serde_json::from_str(text).map_err(|error| ParseFault {
+        line: Some(error.line()),
+        message: error.to_string(),
+    })
+}
+
+#[inline]
 pub fn outdated(
     set: &str,
-    manifests: &[String],
+    manifests: &[Value],
     scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut declared = Vec::new();
-    for text in manifests {
-        let Ok(doc) = serde_json::from_str::<Value>(text) else {
-            continue;
-        };
+    for doc in manifests {
         for key in DEP_KEYS {
             let Some(table) = doc.get(key).and_then(Value::as_object) else {
                 continue;
@@ -183,7 +188,7 @@ mod tests {
     fn run_with(only: &[String], prereleases: bool) -> Findings {
         outdated(
             "npm",
-            &[MANIFEST.to_owned()],
+            &[manifest(MANIFEST).expect("manifest")],
             Scope::public(only),
             prereleases,
             DEFAULT_BASE,

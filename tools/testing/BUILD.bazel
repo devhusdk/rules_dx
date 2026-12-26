@@ -270,6 +270,7 @@ rust_test(
     data = [
         "//cc/tests:module_srcs",
         "//core/quality/testdata:module_srcs",
+        "//core/quality/testdata/config_files:module_srcs",
         "//core/quality/tests/testdata/scalafix_aux:module_srcs",
         "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
         "//core/tests:module_srcs",

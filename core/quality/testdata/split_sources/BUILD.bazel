@@ -231,3 +231,10 @@ toml_library(
     testonly = True,
     srcs = ["spelling.toml"],
 )
+
+toml_library(
+    name = "word_list_file",
+    testonly = True,
+    srcs = ["word_list.toml"],
+    aspect_hints = [":word_list"],
+)

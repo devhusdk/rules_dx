@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
+use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use dx_tool_sys::fs::make_writable;
 use std::env;
@@ -340,7 +341,7 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
     }
 }
 
-fn build_library(
+pub(crate) fn build_library(
     root: &Path,
     dir: &Path,
     env: &BTreeMap<String, String>,
@@ -349,13 +350,16 @@ fn build_library(
     package: &str,
 ) -> Result<(), String> {
     let dune_file = dir.join("dune");
-    let vendored = fs::read_to_string(&dune_file)
-        .ok()
-        .and_then(|text| without_vendored_dirs(&text));
+    let failed = |verb: &str, reason: &str| {
+        format!("ocaml_dune_library {package}: cannot {verb} the package's dune file: {reason}")
+    };
+    let vendored = read_file_if_exists(&dune_file)
+        .map_err(|error| failed("read", &read_reason(&dune_file, &error)))?
+        .and_then(|text| without_vendored_dirs(&String::from_utf8_lossy(&text)));
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {
         dx_atomic_fs::write_scratch(&dune_file, text.as_bytes())
-            .map_err(|error| io("dune", &error))?;
+            .map_err(|error| failed("write", &error.to_string()))?;
         vec!["build", "--display=quiet", "-j", jobs, &install]
     } else {
         vec![

@@ -22,8 +22,43 @@ pub mod swiftpm;
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_ecosystems::pep503_name;
-use dx_error::{DxError, ErrorKind, Location};
+use dx_error::{DxError, ErrorKind, Location, line_at};
 use dx_semver::Version;
+use toml_edit::DocumentMut;
+
+#[derive(Debug)]
+pub struct ParseFault {
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+impl From<dx_lockfiles::Error> for ParseFault {
+    #[inline]
+    fn from(error: dx_lockfiles::Error) -> Self {
+        Self {
+            line: error.line(),
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<DxError> for ParseFault {
+    #[inline]
+    fn from(error: DxError) -> Self {
+        Self {
+            line: error.location().and_then(Location::line),
+            message: error.message().to_owned(),
+        }
+    }
+}
+
+fn toml_document(text: &str) -> Result<DocumentMut, ParseFault> {
+    text.parse()
+        .map_err(|error: toml_edit::TomlError| ParseFault {
+            line: error.span().map(|span| line_at(text, span.start)),
+            message: error.message().to_owned(),
+        })
+}
 
 pub trait Fetch {
     #[inline]

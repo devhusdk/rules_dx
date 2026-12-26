@@ -1444,7 +1444,7 @@ mod tests {
         failed(
             &err,
             &format!(
-                "upgrade refused: cannot read {}: {blocked}; rules_dx is at 2.0.0",
+                "upgrade refused: cannot read {}: {blocked}; rename or remove the folder with this name; rules_dx is at 2.0.0",
                 module.display()
             ),
         );
@@ -1608,7 +1608,7 @@ mod tests {
         refused(
             &err,
             &format!(
-                "cannot read {}: {unreadable}",
+                "cannot read {}: {unreadable}; rename or remove the folder with this name",
                 root.join("MODULE.bazel.lock").display()
             ),
         );

@@ -180,6 +180,7 @@ QUALITY_CARRIERS = [
     "//cloudformation/private:library.bzl",
     "//cmake/private:defs.bzl",
     "//cmake/private:library.bzl",
+    "//core/quality/testdata/config_files:config_javascript.bzl",
     "//core/quality/testdata:attribute_shapes.bzl",
     "//core/quality/testdata:consumer_forward.bzl",
     "//core/quality/testdata:joined_sources.bzl",

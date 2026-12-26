@@ -223,10 +223,7 @@ check_target_tests(name = "check_targets")
 
 starlark_library(
     name = "starlark_files",
-    srcs = [
-        "BUILD.bazel",
-        "check_target_tests.bzl",
-    ],
+    srcs = ["check_target_tests.bzl"],
 )
 
 filegroup(

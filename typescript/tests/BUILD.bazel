@@ -73,15 +73,15 @@ javascript_test(
 )
 
 javascript_test(
-    name = "playwright_browser_path_test",
-    srcs = ["playwright_browser_path_test.cjs"],
+    name = "playwright_runner_test",
+    srcs = ["playwright_runner_test.cjs"],
     data = [
         "//typescript/private/playwright:pins",
         "//typescript/private/playwright:runfiles_links",
         "//typescript/private/playwright:runner",
     ],
     env = {"DX_PLAYWRIGHT_RUNNER": "$(rlocationpath //typescript/private/playwright:runner)"},
-    main = "playwright_browser_path_test.cjs",
+    main = "playwright_runner_test.cjs",
     runner = "node",
 )
 

@@ -14,6 +14,22 @@ const {
 const runfiles = process.env.JS_BINARY__RUNFILES || process.env.RUNFILES_DIR;
 const resolve = (rlocation) => path.resolve(runfiles, rlocation);
 
+function fetched(rlocation) {
+	const manifest =
+		process.env.RUNFILES_MANIFEST_FILE || path.join(runfiles, "MANIFEST");
+	if (fs.existsSync(manifest)) {
+		const entry = fs
+			.readFileSync(manifest, "utf8")
+			.split(/\r?\n/)
+			.find((line) => line.startsWith(`${rlocation} `));
+		const source = entry?.slice(rlocation.length + 1);
+		if (source && fs.existsSync(source)) {
+			return path.resolve(source);
+		}
+	}
+	return resolve(rlocation);
+}
+
 function main() {
 	const pinned = {
 		revision: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
@@ -28,7 +44,7 @@ function main() {
 		paths: [process.cwd()],
 	});
 	const config = resolve(configPath);
-	const marker = fs.realpathSync(resolve(markerPath));
+	const marker = fetched(markerPath);
 	const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR;
 	const env = {
 		...process.env,
@@ -40,24 +56,21 @@ function main() {
 		process.env.DX_PLAYWRIGHT_CLOSURE_DIR,
 		"lib",
 	);
-	const preloads = ["runfiles_links.cjs"];
 	if (fs.existsSync(closure)) {
 		env.DX_PLAYWRIGHT_CLOSURE = closure;
-		preloads.push("chromium_env.cjs");
-	}
-	env.NODE_OPTIONS = [
-		process.env.NODE_OPTIONS,
-		...preloads.flatMap((name) => [
+		env.NODE_OPTIONS = [
+			process.env.NODE_OPTIONS,
 			"--require",
-			JSON.stringify(path.join(__dirname, name)),
-		]),
-	]
-		.filter(Boolean)
-		.join(" ");
+			JSON.stringify(path.join(__dirname, "chromium_env.cjs")),
+		]
+			.filter(Boolean)
+			.join(" ");
+	}
 	if (appPath) {
 		env.DX_PLAYWRIGHT_APP = resolve(appPath);
 	}
 	const args = [
+		path.join(__dirname, "runfiles_links.cjs"),
 		cli,
 		"test",
 		"--config",

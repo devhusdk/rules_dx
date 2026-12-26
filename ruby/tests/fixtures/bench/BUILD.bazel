@@ -17,7 +17,7 @@ check_results_tests(
     name = "sum_bench_checks",
     families = {
         "format": [],
-        "lint": ["text"],
+        "lint": [],
         "typecheck": [],
     },
     owner = "sum_bench",

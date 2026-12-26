@@ -133,8 +133,11 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
-            "lint": ["text"],
+            "format": ["powershell"],
+            "lint": [
+                "powershell",
+                "text",
+            ],
             "typecheck": [],
         },
     )

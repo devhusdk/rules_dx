@@ -161,7 +161,7 @@ dx_conformance_suite(
         name = owner,
         families = {
             "format": [],
-            "lint": ["text"],
+            "lint": [],
             "typecheck": [],
         },
     )

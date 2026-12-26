@@ -23,8 +23,11 @@ check_results_tests(
     name = "sum_bench_checks",
     families = {
         "format": [],
-        "lint": ["text"],
-        "typecheck": [],
+        "lint": [
+            "lua",
+            "text",
+        ],
+        "typecheck": ["lua"],
     },
     owner = "sum_bench",
 )

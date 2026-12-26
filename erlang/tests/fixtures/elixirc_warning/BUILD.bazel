@@ -8,6 +8,10 @@ elixir_app(
     testonly = True,
     app_name = "dx_elixirc_warns",
     app_version = "1.0.0",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
     warnings_as_errors = False,
 )
 

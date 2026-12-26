@@ -528,7 +528,7 @@ STRUCTURED_CASES = [
         source_class = "elixir",
         generated = {
             "matrix/credo_profile_strict/clean.ex": "defmodule CredoClean do\n  @moduledoc \"Avoids every guard check.\"\n\n  @spec label(map(), String.t()) :: String.t()\n  def label(names, key) do\n    if Map.has_key?(names, key) do\n      String.trim(Map.fetch!(names, key))\n    else\n      key |> String.trim()\n    end\n  end\nend\n",
-            "matrix/credo_profile_strict/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.get(a, :key)\nend\n",
+            "matrix/credo_profile_strict/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.Nested.get(a, :key)\nend\n",
             "matrix/credo_profile_strict/guards.ex": "defmodule CredoGuards do\n  @moduledoc \"Breaks the guard checks.\"\n\n  @spec field(map(), String.t()) :: atom()\n  def field(map, name) do\n    dbg(map)\n    IO.puts(name)\n    Enum.map(map, &elem(&1, 0))\n    String.to_atom(name)\n  end\nend\n",
         },
         config = "//core/quality/configs/credo:config.exs",

@@ -4,9 +4,9 @@ defmodule DxCover do
 
     ebins =
       for app <- apps,
-          dir = :code.lib_dir(String.to_atom(app)),
-          is_list(dir),
-          do: dir ++ ~c"/ebin"
+          file = :code.where_is_file(String.to_charlist(app <> ".app")),
+          is_list(file),
+          do: :filename.dirname(file)
 
     files = Map.new(Enum.flat_map(ebins, &beam_files/1))
     Enum.each(ebins, &:cover.compile_beam_directory/1)
@@ -22,8 +22,10 @@ defmodule DxCover do
     end
   end
 
-  defp source_file({:debug_info_v1, _backend, {:elixir_v1, %{file: file}, _specs}}),
-    do: to_string(file)
+  defp source_file(
+         {:debug_info_v1, _backend, {:elixir_v1, %{file: file}, _specs}}
+       ),
+       do: to_string(file)
 
   defp source_file(_info), do: ""
 
@@ -36,11 +38,18 @@ defmodule DxCover do
   end
 
   defp module_lines(module, compiled, sources) do
-    source = Enum.find(sources, &(compiled == &1 or String.ends_with?(compiled, "/" <> &1)))
+    source =
+      Enum.find(
+        sources,
+        &(compiled == &1 or String.ends_with?(compiled, "/" <> &1))
+      )
+
     {:ok, calls} = :cover.analyse(module, :calls, :line)
 
     if source do
-      for {{_module, line}, count} <- calls, line > 0, do: {source, {line, count}}
+      for {{_module, line}, count} <- calls,
+          line > 0,
+          do: {source, {line, count}}
     else
       []
     end
@@ -54,7 +63,9 @@ defmodule DxCover do
   end
 end
 
-split = fn name -> name |> System.fetch_env!() |> String.split(",", trim: true) end
+split = fn name ->
+  name |> System.fetch_env!() |> String.split(",", trim: true)
+end
 
 DxCover.start(
   split.("DX_ELIXIR_COVER_APPS"),

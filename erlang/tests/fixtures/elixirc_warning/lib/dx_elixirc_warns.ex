@@ -1,4 +1,6 @@
 defmodule DxElixircWarns do
+  @moduledoc false
+
   IO.warn("compiled in " <> __DIR__)
 
   def run(value) do

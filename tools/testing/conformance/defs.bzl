@@ -52,7 +52,6 @@ _QUALITY_CONFIGS = {
     "csharp": "shared",
     "dart": "tool_overrides",
     "dotnet": "shared",
-    "elixir": "tool_overrides",
     "flatbuffers": {"format": "shared", "typecheck": "shared"},
     "flutter": "tool_overrides",
     "fsharp": "shared",

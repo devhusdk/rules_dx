@@ -8,14 +8,22 @@ defmodule CatalogTest do
   end
 
   test "items are counted in single units" do
-    assert Catalog.parse_item("2 dozen pears") == {:ok, %Item{name: "pears", units: 24}}
-    assert Catalog.parse_item("1 crate figs") == {:ok, %Item{name: "figs", units: 48}}
+    assert Catalog.parse_item("2 dozen pears") ==
+             {:ok, %Item{name: "pears", units: 24}}
+
+    assert Catalog.parse_item("1 crate figs") ==
+             {:ok, %Item{name: "figs", units: 48}}
   end
 
   test "malformed items are rejected" do
-    assert Catalog.parse_item("dozen pears") == {:error, {:syntax, "dozen pears"}}
-    assert Catalog.parse_item("0 each pears") == {:error, {:syntax, "0 each pears"}}
-    assert Catalog.parse_item("3 sacks pears") == {:error, {:unknown_unit, "sacks"}}
+    assert Catalog.parse_item("dozen pears") ==
+             {:error, {:syntax, "dozen pears"}}
+
+    assert Catalog.parse_item("0 each pears") ==
+             {:error, {:syntax, "0 each pears"}}
+
+    assert Catalog.parse_item("3 sacks pears") ==
+             {:error, {:unknown_unit, "sacks"}}
   end
 
   test "ledgers encode through jason" do

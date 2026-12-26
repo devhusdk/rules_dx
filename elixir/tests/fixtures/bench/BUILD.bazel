@@ -19,8 +19,11 @@ elixir_bench(
 check_results_tests(
     name = "sum_bench_checks",
     families = {
-        "format": [],
-        "lint": [],
+        "format": ["elixir"],
+        "lint": [
+            "elixir",
+            "text",
+        ],
         "typecheck": [],
     },
     owner = "sum_bench",

@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -25,7 +26,9 @@ type buildGraph struct {
 	packages map[string]bool
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
+	kinds    map[label.Label]string
 	pending  []func(ix *resolve.RuleIndex)
+	drops    []func(ix *resolve.RuleIndex)
 	dropping bool
 }
 
@@ -34,6 +37,7 @@ func newBuildGraph() *buildGraph {
 		packages: make(map[string]bool),
 		edges:    make(map[label.Label][]label.Label),
 		aliases:  make(map[label.Label][]label.Label),
+		kinds:    make(map[label.Label]string),
 	}
 }
 
@@ -54,6 +58,7 @@ func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	defer UnmapKinds(c, f, registeredKinds())()
 	for _, r := range f.Rules {
 		from := label.New(c.RepoName, rel, r.Name())
+		g.kinds[inRepo(from)] = r.Kind()
 		for _, attr := range r.AttrKeys() {
 			g.add(from, attrLabels(f, r, attr))
 		}
@@ -71,11 +76,35 @@ func BeforeResolving(c *config.Config, run func(ix *resolve.RuleIndex)) {
 }
 
 func (g *buildGraph) runPending(ix *resolve.RuleIndex) {
-	pending := g.pending
-	g.pending = nil
+	pending := slices.Concat(g.pending, g.drops)
+	g.pending, g.drops = nil, nil
 	for _, run := range pending {
 		run(ix)
 	}
+}
+
+func resolveAll(args language.GenerateArgs, gen []*rule.Rule, imports []any, resolveRule ResolveFunc) func(ix *resolve.RuleIndex) {
+	kinds := make([]string, len(gen))
+	for i, r := range gen {
+		kinds[i] = r.Kind()
+	}
+	return func(ix *resolve.RuleIndex) {
+		for i, r := range gen {
+			resolveRule(args.Config, ix, nil, withKind(r, kinds[i]), imports[i], label.New(args.Config.RepoName, args.Rel, r.Name()))
+		}
+	}
+}
+
+func ResolveFirst(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, resolveRule ResolveFunc) {
+	if len(result.Gen) == 0 {
+		return
+	}
+	forgetRegenerated(args, kinds, result.Gen)
+	g := buildGraphOf(args.Config)
+	for _, r := range result.Gen {
+		g.kinds[label.New("", args.Rel, r.Name())] = r.Kind()
+	}
+	BeforeResolving(args.Config, resolveAll(args, result.Gen, result.Imports, resolveRule))
 }
 
 func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {
@@ -131,7 +160,7 @@ func forgetRegenerated(args language.GenerateArgs, kinds map[string]rule.KindInf
 	for r, old := range regenerated(args.File, gen) {
 		for attr := range kinds[r.Kind()].ResolveAttrs {
 			list, _, ok := splitSelects(old.Attr(attr))
-			if !ok || slices.ContainsFunc(list.List, computedItem) {
+			if !ok || KeptAttr(old, attr) || slices.ContainsFunc(list.List, computedItem) {
 				continue
 			}
 			var replaced []string
@@ -187,6 +216,25 @@ func (g *buildGraph) reaches(start, end label.Label, passed map[label.Label]bool
 			passed[next] = true
 			open = append(open, g.edges[next]...)
 		}
+	}
+	return false
+}
+
+func (g *buildGraph) reachesKind(starts map[label.Label]bool, kinds []string) bool {
+	passed := make(map[label.Label]bool)
+	open := slices.Collect(maps.Keys(starts))
+	for len(open) > 0 {
+		next := inRepo(open[len(open)-1])
+		external := open[len(open)-1].Repo != ""
+		open = open[:len(open)-1]
+		if external || passed[next] {
+			continue
+		}
+		if slices.Contains(kinds, g.kinds[next]) {
+			return true
+		}
+		passed[next] = true
+		open = append(open, g.edges[next]...)
 	}
 	return false
 }

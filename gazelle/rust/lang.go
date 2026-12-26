@@ -340,6 +340,7 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	if len(l.errors) > failures {
 		return result
 	}
+	common.ResolveFirst(args, rustKinds, result, l.Resolve)
 	return l.adoptWritten(args, result)
 }
 

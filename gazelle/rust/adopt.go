@@ -2,11 +2,13 @@ package rust
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -116,8 +118,9 @@ func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (wr
 		}
 		subject, linked = args.File.Rules[i], name
 	}
-	tree, root := writtenTree(args.Rel, subject, files)
-	if tree == nil {
+	tree, root, err := writtenTree(args.Rel, subject, files, r.Kind() == testKind)
+	if err != nil {
+		common.NoticeUnchecked(args.File, r, strings.TrimPrefix(err.Error(), languageName+": "))
 		return unread
 	}
 	found, err := manifestOf()
@@ -171,13 +174,28 @@ func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (wr
 	return common.SourceImports{
 		Imports: written,
 		Linked:  linked,
-		Partial: aliased || slices.ContainsFunc(includedFiles(tree, args.Rel, func(bool) bool { return true }), func(name string) bool {
-			return path.Ext(name) == ".rs" && !slices.ContainsFunc(files, func(file common.SourceFile) bool { return file.Name == name })
-		}),
+		Partial: aliased || includesUnlisted(files) || r.Attr("proc_macro_deps") != nil || subject.Attr("proc_macro_deps") != nil,
 	}
 }
 
-func writtenTree(pkg string, subject *rule.Rule, files []common.SourceFile) (map[string]*FileFacts, string) {
+var includeCall = regexp.MustCompile(`\binclude(_\w+)?\s*!\s*[(\[{]\s*(?:"([^"\\]+)"\s*,?\s*[)\]}])?`)
+
+func includesUnlisted(files []common.SourceFile) bool {
+	return slices.ContainsFunc(files, func(file common.SourceFile) bool {
+		return slices.ContainsFunc(includeCall.FindAllSubmatch(file.Content, -1), func(call [][]byte) bool {
+			switch string(call[1]) {
+			case "_bytes", "_str":
+				return false
+			case "":
+				included := path.Join(path.Dir(file.Name), string(call[2]))
+				return path.IsAbs(string(call[2])) || !slices.ContainsFunc(files, func(other common.SourceFile) bool { return other.Name == included })
+			}
+			return true
+		})
+	})
+}
+
+func writtenTree(pkg string, subject *rule.Rule, files []common.SourceFile, tested bool) (map[string]*FileFacts, string, error) {
 	contents := make(map[string][]byte, len(files))
 	names := make([]string, 0, len(files))
 	for _, file := range files {
@@ -192,19 +210,21 @@ func writtenTree(pkg string, subject *rule.Rule, files []common.SourceFile) (map
 		}
 	}
 	if compiled.Attr("crate_root") != nil && compiled.AttrString("crate_root") == "" {
-		return nil, ""
+		return nil, "", errors.New("crate_root is not a plain string")
 	}
-	name, local := common.LocalSource(pkg, effectiveCrateRoot(compiled))
+	written := effectiveCrateRoot(compiled)
+	if written == "" {
+		return nil, "", errors.New("no file in srcs is the crate root; name it in crate_root")
+	}
+	name, local := common.LocalSource(pkg, written)
 	root := path.Join(pkg, name)
-	if _, listed := contents[root]; name == "" || !local || !listed {
-		return nil, ""
+	if _, listed := contents[root]; !local || !listed {
+		return nil, "", fmt.Errorf("the crate root %s is missing, or srcs does not list it", written)
 	}
-	read := func(name string) ([]byte, error) { return contents[name], nil }
-	tree, err := LoadCrate(root, read, func(name string) bool { _, listed := contents[name]; return listed })
-	if err != nil {
-		return nil, ""
-	}
-	return tree, root
+	sources := newCrateSources(func(name string) ([]byte, error) { return contents[name], nil })
+	sources.untested = !tested
+	tree, err := sources.load(root, func(name string) bool { _, listed := contents[name]; return listed })
+	return tree, root, err
 }
 
 func (h handDeps) labels(file *rule.File) []string {
@@ -280,6 +300,7 @@ func (l *rustLang) resolveWritten(c *config.Config, ix *resolve.RuleIndex, _ *re
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
 		return written.find(c, ix, ref.Root, from)
 	}
+	spec.MacroKinds = []string{procMacroKind}
 	spec.WellKnown = make(map[string]string)
 	for _, ref := range written.refs {
 		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrate(c, ref.Root) {

@@ -150,17 +150,12 @@ func (l *SingleLang) dropBeforeResolving(args language.GenerateArgs, result lang
 		resolveRule = l.Resolve
 	}
 	first := len(result.Gen) - count
-	kinds := make([]string, count)
-	for i, r := range result.Gen[first:] {
-		kinds[i] = r.Kind()
-	}
-	BeforeResolving(args.Config, func(ix *resolve.RuleIndex) {
-		graph := buildGraphOf(args.Config)
+	run := resolveAll(args, result.Gen[first:], result.Imports[first:], resolveRule)
+	graph := buildGraphOf(args.Config)
+	graph.drops = append(graph.drops, func(ix *resolve.RuleIndex) {
 		graph.dropping = true
 		defer func() { graph.dropping = false }()
-		for i, r := range result.Gen[first:] {
-			resolveRule(args.Config, ix, nil, withKind(r, kinds[i]), result.Imports[first+i], label.New(args.Config.RepoName, args.Rel, r.Name()))
-		}
+		run(ix)
 	})
 }
 
@@ -312,6 +307,11 @@ func (l *SingleLang) reachable(adopted adoptedRule, pkg string) func(dep label.L
 	}
 }
 
+func NoticeUnchecked(file *rule.File, r *rule.Rule, cause string) {
+	buildFile := fileBuildPath(file)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s: dx did not check its deps: %s", r.Kind(), r.Name(), buildFile, cause)})
+}
+
 func noticeUnplaced(err GenerationError) {
 	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message})
 }
@@ -335,8 +335,11 @@ func listedDeps(r *rule.Rule, file *rule.File, spec ResolveSpec) []string {
 	return listed
 }
 
-func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from label.Label, spec ResolveSpec, needed []string) []string {
+func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from label.Label, spec ResolveSpec, listed, needed []string) []string {
 	if _, unread := ReadItems(adopted.file, old); adopted.partial || len(unread) > 0 || spec.Reachable == nil {
+		return nil
+	}
+	if len(spec.MacroKinds) > 0 && graph.reachesKind(graph.actuals(from, slices.Concat(listed, needed)), spec.MacroKinds) {
 		return nil
 	}
 	have := graph.actuals(from, needed)
@@ -365,7 +368,7 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	needed := withoutListedPackages(from, imported.deps, imported.locked, listed)
 	var unneeded []string
 	if imported.placed {
-		unneeded = unneededDeps(graph, old, adopted, from, spec, needed)
+		unneeded = unneededDeps(graph, old, adopted, from, spec, listed, needed)
 	}
 	if graph.dropping {
 		graph.remove(from, unneeded)

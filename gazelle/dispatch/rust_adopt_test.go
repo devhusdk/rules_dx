@@ -21,18 +21,25 @@ func unneededRust(kind, name, deps string) string {
 	return fmt.Sprintf(`%s %q in pkg/demo/BUILD.bazel lists %s in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`, kind, name, deps)
 }
 
+func uncheckedRust(kind, name, cause string) []string {
+	return []string{fmt.Sprintf(`%s %q in pkg/demo/BUILD.bazel: dx did not check its deps: %s`, kind, name, cause)}
+}
+
 func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 	type files = map[string]string
 	const (
-		load  = "load(\"@rules_dx//rust:defs.bzl\", \"rust_binary\", \"rust_library\", \"rust_proc_macro\", \"rust_test\")\n"
-		core  = "    deps = [\":core\"],\n"
-		extra = "    deps = [\":extra\"],\n"
-		both  = "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"
-		ui    = "    srcs = [\"ui.rs\"],\n"
-		uses  = "use core_api::Core;\n\npub struct App(pub Core);\n"
-		none  = "pub struct App;\n"
-		unit  = "\n#[cfg(test)]\nmod tests {\n    use extra::Extra;\n\n    #[test]\n    fn t() {\n        let _ = Extra;\n    }\n}\n"
+		load   = "load(\"@rules_dx//rust:defs.bzl\", \"rust_binary\", \"rust_library\", \"rust_proc_macro\", \"rust_test\")\n"
+		core   = "    deps = [\":core\"],\n"
+		extra  = "    deps = [\":extra\"],\n"
+		both   = "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"
+		ui     = "    srcs = [\"ui.rs\"],\n"
+		uses   = "use core_api::Core;\n\npub struct App(pub Core);\n"
+		none   = "pub struct App;\n"
+		orphan = "pkg/demo/ui.rs: orphan module `gone` declared in pkg/demo/ui.rs: no pkg/demo/gone.rs or pkg/demo/gone/mod.rs; add the source or remove the declaration"
+		derive = "use proc_macro::TokenStream;\n\n#[proc_macro_derive(Made)]\npub fn made(_: TokenStream) -> TokenStream {\n    TokenStream::new()\n}\n"
+		unit   = "\n#[cfg(test)]\nmod tests {\n    use extra::Extra;\n\n    #[test]\n    fn t() {\n        let _ = Extra;\n    }\n}\n"
 	)
+	macros := rustTarget("rust_proc_macro", "derive", "    srcs = [\"derive.rs\"],\n")
 	provided := rustTarget("rust_library", "core", "    srcs = [\"core.rs\"],\n    crate_name = \"core_api\",\n") + rustCrate("extra")
 	sources := files{"core.rs": "pub struct Core;\n", "extra.rs": "pub struct Extra;\n"}
 	for _, tc := range []struct {
@@ -41,6 +48,7 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 		beside                    string
 		want, dropped             string
 		notices                   []string
+		unchecked                 []common.UncheckedFile
 	}{
 		{name: "a missing dep is added", attrs: ui, source: uses, want: ui + core},
 		{name: "a dep named by its path is added", attrs: ui, source: "pub fn f() -> core_api::Core {\n    core_api::Core\n}\n", want: ui + core},
@@ -60,8 +68,28 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 			source: none, more: files{"first.rs": "mod part;\n", "part.rs": "use crate::gone;\nuse extra::Extra;\n\npub struct P(pub Extra);\n"},
 			want: "    srcs = [\n        \"first.rs\",\n        \"part.rs\",\n    ],\n    crate_root = \"first.rs\",\n" + extra,
 		},
-		{name: "a module that is not listed keeps the deps", attrs: ui + extra, source: "mod gone;\n", want: ui + extra},
+		{name: "a module that is not listed is a notice", attrs: ui + extra, source: "mod gone;\n", want: ui + extra, notices: uncheckedRust("rust_library", "ui", orphan)},
+		{name: "a missing dep beside a module that is not listed is a notice", attrs: ui, source: "mod gone;\n\nuse extra::Extra;\n", want: ui, notices: uncheckedRust("rust_library", "ui", orphan)},
+		{name: "a library does not need its test module", attrs: ui, source: "#[cfg(test)]\nmod gone;\n\nuse extra::Extra;\n", want: ui + extra},
+		{name: "a library does not need a test module in a test module", attrs: ui, source: "#[cfg(test)]\nmod tests {\n    mod gone;\n}\n\nuse extra::Extra;\n", want: ui + extra},
+		{name: "a test needs its test module", kind: "rust_test", attrs: ui, source: "#[cfg(test)]\nmod gone;\n\nuse extra::Extra;\n", want: ui, notices: uncheckedRust("rust_test", "ui", orphan)},
+		{name: "a crate root that srcs does not list is a notice", attrs: ui + "    crate_root = \"other.rs\",\n", source: "use extra::Extra;\n", want: ui + "    crate_root = \"other.rs\",\n", notices: uncheckedRust("rust_library", "ui", "the crate root other.rs is missing, or srcs does not list it")},
+		{name: "a crate root that is computed is a notice", attrs: ui + "    crate_root = root_of(\"ui\"),\n", source: "use extra::Extra;\n", want: ui + "    crate_root = root_of(\"ui\"),\n", notices: uncheckedRust("rust_library", "ui", "crate_root is not a plain string"), unchecked: []common.UncheckedFile{{Path: "pkg/demo/BUILD.bazel", Reason: "unreadable", Rule: `rust_library "ui"`}}},
+		{
+			name: "sources without a crate root are a notice", attrs: "    srcs = [\n        \"first.rs\",\n        \"part.rs\",\n    ],\n", source: none, more: files{"first.rs": "use extra::Extra;\n", "part.rs": none},
+			want: "    srcs = [\n        \"first.rs\",\n        \"part.rs\",\n    ],\n", notices: uncheckedRust("rust_library", "ui", "no file in srcs is the crate root; name it in crate_root"),
+		},
 		{name: "an included file that is not listed keeps the deps", attrs: ui + extra, source: "include!(\"more.rs\");\n", want: ui + extra},
+		{name: "an included file with another ending keeps the deps", attrs: ui + extra, source: "include!(\"more.in\");\n", want: ui + extra},
+		{name: "a file that the build makes keeps the deps", attrs: ui + extra, source: "include!(concat!(env!(\"OUT_DIR\"), \"/made.rs\"));\n", want: ui + extra},
+		{name: "an include macro of a crate keeps the deps", attrs: ui + extra, source: "tonic::include_proto!(\"shop\");\n", want: ui + extra},
+		{name: "included text keeps no dep", attrs: ui + extra, source: "pub const TEXT: &str = include_str!(\"more.txt\");\n", want: ui + extra, dropped: ui, notices: []string{unneededRust("rust_library", "ui", ":extra")}},
+		{name: "a macro crate in its own attribute keeps the deps", attrs: ui + "    proc_macro_deps = [\":derive\"],\n" + extra, source: none, more: files{"derive.rs": derive}, beside: macros, want: ui + "    proc_macro_deps = [\":derive\"],\n" + extra},
+		{name: "a macro crate in deps keeps the deps", attrs: ui + "    deps = [\n        \":derive\",\n        \":extra\",\n    ],\n", source: "use derive::Made;\n\n#[derive(Made)]\npub struct App;\n", more: files{"derive.rs": derive}, beside: macros, want: ui + "    deps = [\n        \":derive\",\n        \":extra\",\n    ],\n"},
+		{
+			name: "a macro crate behind a library keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n", source: "use facade::Made;\n\n#[derive(Made)]\npub struct App;\n", more: files{"derive.rs": derive, "facade.rs": "pub use derive::Made;\n"},
+			beside: macros + rustTarget("rust_library", "facade", "    srcs = [\"facade.rs\"],\n    deps = [\":derive\"],\n"), want: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n",
+		},
 		{
 			name: "a crate under another name keeps the deps", attrs: ui + "    aliases = {\":core\": \"renamed\"},\n" + both, source: "use renamed::Core;\n\npub struct App(pub Core);\n",
 			want: ui + "    aliases = {\":core\": \"renamed\"},\n" + both,
@@ -109,9 +137,10 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 				maps.Copy(write, tc.more)
 				build := load + provided + tc.beside
 				fixture.Rerun(t, composedByName()["rust"], build+rustTarget(kind, "ui", tc.attrs), fixture.Step{
-					Write:    write,
-					Resolved: build + rustTarget(kind, "ui", want),
-					Notices:  notices,
+					Write:     write,
+					Resolved:  build + rustTarget(kind, "ui", want),
+					Notices:   notices,
+					Unchecked: tc.unchecked,
 				})
 			})
 		}
@@ -165,6 +194,40 @@ func TestDepsOfARustTargetInACargoPackage(t *testing.T) {
 				Resolved: build + rustTarget("rust_binary", "tool", tc.want),
 				Notices:  tc.notices,
 			})
+		})
+	}
+}
+
+func TestAGeneratedRustTargetFollowsATurnedImport(t *testing.T) {
+	type files = map[string]string
+	const (
+		load  = "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n"
+		onUI  = "    deps = [\":ui\"],\n"
+		onApp = "    deps = [\":app\"],\n"
+		none  = "pub struct Model;\n"
+		uses  = "use app::Model;\n\npub struct App(pub Model);\n"
+		cycle = "//app:ui needs //app, but //app already depends on //app:ui, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third"
+		cargo = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"
+	)
+	build := func(app, ui string) string {
+		return load + rustTarget("rust_library", "app", "    srcs = [\"src/lib.rs\"],\n    visibility = [\"//visibility:public\"],\n"+app) +
+			rustTarget("rust_library", "ui", "    srcs = [\"ui.rs\"],\n"+ui)
+	}
+	for _, tc := range []struct {
+		name, app, ui, first, second, wantApp, wantUI string
+		more                                          files
+		notices                                       []string
+	}{
+		{name: "from ui to app", app: none, ui: uses, first: onUI, wantUI: onApp},
+		{name: "from app to ui", app: "use ui::App;\n\npub struct Model(pub App);\n", ui: "pub struct App;\n", wantApp: onUI},
+		{name: "both ways", app: "use ui::App;\n\npub struct Model(pub App);\n", ui: uses, wantApp: onUI, notices: []string{cycle}},
+		{name: "a kept dep blocks the turn", app: none, ui: uses, first: "    deps = [\":ui\"],  # keep\n", wantApp: "    deps = [\":ui\"],  # keep\n", notices: []string{cycle}},
+		{name: "a dep that a Cargo package keeps blocks the turn", app: none, ui: uses, more: files{"Cargo.toml": cargo}, first: onUI, wantApp: onUI, notices: []string{cycle}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sources := files{"src/lib.rs": tc.app, "ui.rs": tc.ui}
+			maps.Copy(sources, tc.more)
+			checkOneRun(t, "rust", sources, build(tc.first, tc.second), build(tc.wantApp, tc.wantUI), tc.notices...)
 		})
 	}
 }

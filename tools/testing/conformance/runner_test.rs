@@ -9,6 +9,7 @@ mod tests {
     use dx_testing::Run;
     use std::{
         env, fs,
+        io::ErrorKind,
         path::{Path, PathBuf},
         process::Command,
     };
@@ -630,10 +631,10 @@ mod tests {
         let staged = stage(&pkg.join("tool.exe"), "_main/pkg/tool.exe", &out, false);
         assert_eq!(staged, out.join("subject").join("tool.exe"));
         assert!(!with_suffix(&staged, ".runfiles").exists());
-        assert_ne!(
-            fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")).unwrap_or_default(),
-            "built"
-        );
+        match fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")) {
+            Ok(manifest) => assert_ne!(manifest, "built"),
+            Err(error) => assert_eq!(error.kind(), ErrorKind::NotFound, "{error}"),
+        }
     }
 
     #[cfg(unix)]

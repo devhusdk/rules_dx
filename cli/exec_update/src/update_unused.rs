@@ -12,7 +12,7 @@ use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_lockfiles::pnpm::Doubt;
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::update_graph::{Graph, package_link};
-use crate::update_outdated::module_files;
+use crate::update_outdated::{invalid_module, module_files, named_module_files};
 use crate::update_peers::{Peers, Suspect};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -198,16 +198,23 @@ fn crate_name(label: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-fn uv_hub(modules: &[ModuleFile], manifest: &str) -> Option<String> {
-    modules
-        .iter()
-        .filter_map(|module| module.uv_projects().ok())
-        .flatten()
-        .find(|project| {
-            dx_module_bazel::label_path(project.pyproject)
-                .is_ok_and(|path_value| path_value == manifest)
-        })
-        .map(|project| project.hub_name.to_owned())
+fn uv_hub(modules: &[(String, ModuleFile)], manifest: &str) -> Result<Option<String>, DxError> {
+    let mut found = None;
+    for (path, module) in modules {
+        let projects = module
+            .uv_projects()
+            .map_err(|error| invalid_module(path, &error))?;
+        found = found.or_else(|| {
+            projects
+                .iter()
+                .find(|project| {
+                    dx_module_bazel::label_path(project.pyproject)
+                        .is_ok_and(|path_value| path_value == manifest)
+                })
+                .map(|project| project.hub_name.to_owned())
+        });
+    }
+    Ok(found)
 }
 
 fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxError> {
@@ -279,7 +286,9 @@ impl Hub {
 
 fn hub_of(workspace: &Path, set: &ResolvedSet, manifest: &str) -> Result<Hub, DxError> {
     Ok(match set.ecosystem {
-        Ecosystem::Cargo => Hub::whole(cargo_fetch_repository(workspace, set)),
+        Ecosystem::Cargo => Hub::whole(
+            cargo_fetch_repository(workspace, set).map_err(|error| DxError::from(&error))?,
+        ),
         Ecosystem::Maven => set
             .repository
             .as_deref()
@@ -287,7 +296,7 @@ fn hub_of(workspace: &Path, set: &ResolvedSet, manifest: &str) -> Result<Hub, Dx
                 repo: Some(format!("@{hub}")),
                 scope: format!("@{hub}//:*"),
             }),
-        Ecosystem::Uv => Hub::whole(uv_hub(&module_files(workspace)?, manifest)),
+        Ecosystem::Uv => Hub::whole(uv_hub(&named_module_files(workspace)?, manifest)?),
         Ecosystem::Npm => Hub::Links,
         Ecosystem::Nuget => {
             let hubs = nuget_hubs(workspace, set)?;
@@ -344,9 +353,12 @@ fn hub_labels(
         .collect())
 }
 
-fn maven_declared(module: &ModuleFile, repository: &str) -> Option<Vec<DeclaredDep>> {
+fn maven_declared(module: &ModuleFile, repository: &str) -> Result<Vec<DeclaredDep>, DxError> {
     let mut out = Vec::new();
-    for artifact in module.maven_artifacts_of(repository).ok()? {
+    let artifacts = module
+        .maven_artifacts_of(repository)
+        .map_err(|error| invalid_module(MODULE_BAZEL, &error))?;
+    for artifact in artifacts {
         let mut parts = artifact.value.split(':');
         let (Some(group), Some(name)) = (parts.next(), parts.next()) else {
             continue;
@@ -366,7 +378,7 @@ fn maven_declared(module: &ModuleFile, repository: &str) -> Option<Vec<DeclaredD
             origin: Origin::Registry,
         });
     }
-    Some(out)
+    Ok(out)
 }
 
 pub(super) fn maven_artifacts(
@@ -450,11 +462,10 @@ fn declared_deps(
 ) -> Result<Vec<DeclaredDep>, DxError> {
     if set.ecosystem == Ecosystem::Maven {
         let modules = module_files(workspace)?;
-        return Ok(set
-            .repository
-            .as_deref()
-            .and_then(|repository| maven_declared(modules.first()?, repository))
-            .unwrap_or_default());
+        let (Some(module), Some(repository)) = (modules.first(), set.repository.as_deref()) else {
+            return Ok(Vec::new());
+        };
+        return maven_declared(module, repository);
     }
     let mut declared = dx_depcheck::declared(eco, &workspace.join(manifest))
         .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
@@ -748,6 +759,7 @@ fn lock_file_name(set: &ResolvedSet) -> Result<Option<&'static str>, DxError> {
     match set.ecosystem {
         Ecosystem::Opam => return Ok(None),
         Ecosystem::Dub => dependency_sets::dub_selections(),
+        Ecosystem::Ruby => dependency_sets::gemfile_lock(),
         Ecosystem::Hex => dx_adopt::lock_hubs::lock_of("hex"),
         ecosystem => return Ok(ecosystem.lockfiles().first().map(String::as_str)),
     }
@@ -2264,6 +2276,50 @@ snapshots:
         let found = find_missing(root, &[resolved], &NoBazel, &[]).expect("missing");
         let named: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
         assert_eq!(named, ["semver"]);
+    }
+
+    #[test]
+    fn a_hub_whose_module_file_cannot_be_read_fails_instead_of_having_no_unused_dep() {
+        let uv = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = HUB)\n";
+        let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", artifacts = ARTIFACTS)\n";
+        let cargo = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = HUB)\n";
+        for (ecosystem, manifest, computed) in [
+            (Ecosystem::Uv, "py/pyproject.toml", uv),
+            (Ecosystem::Maven, "MODULE.bazel", maven),
+            (Ecosystem::Cargo, "rs/Cargo.toml", cargo),
+        ] {
+            for module in [Some(computed), Some("module(\n"), None] {
+                let dir = dx_test_scratch::tempdir("dx-exec-update-");
+                let root = dir.path();
+                match module {
+                    Some(text) => write_file(root, "MODULE.bazel", text),
+                    None => fs::create_dir_all(root.join("MODULE.bazel")).expect("folder"),
+                }
+                let mut set = target("set", ecosystem, manifest);
+                set.set.repository = Some("maven".to_owned());
+                let wanted = declared_deps(
+                    root,
+                    &set.set,
+                    depcheck_language(&set.set)
+                        .expect("known")
+                        .expect("covered"),
+                    manifest,
+                    &BTreeMap::new(),
+                );
+                let error = hub_of(root, &set.set, manifest)
+                    .err()
+                    .or_else(|| wanted.err())
+                    .unwrap_or_else(|| panic!("{ecosystem:?} {module:?} is no error"));
+                assert!(
+                    error.to_string().contains("MODULE.bazel")
+                        || error
+                            .location()
+                            .is_some_and(|at| at.file() == "MODULE.bazel")
+                        || module == Some(computed),
+                    "{ecosystem:?} {module:?}: {error}"
+                );
+            }
+        }
     }
 
     #[test]

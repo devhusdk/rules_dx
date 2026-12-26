@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
+load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
@@ -99,13 +99,13 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
     return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, extra, fallback), options = {"args": ["max"]})
 
-def jvm_check_hook(tool):
-    """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""
+def jvm_check_hook(tool, check_info):
+    """Returns the context hook that hands the log in a tool's check_info to the runner."""
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
-        if JvmCheckInfo not in target or target[JvmCheckInfo].tool != tool:
+        if check_info not in target:
             return without(resolved, tool, LISTED_ONLY)
-        info = target[JvmCheckInfo]
+        info = target[check_info]
         if info.skipped:
             return without(resolved, tool, info.skipped)
         files = [info.log] + info.unused_deps
@@ -127,7 +127,7 @@ HOOK_ORDER = ["spotbugs", "javac", "pkl_lsp"]
 
 HOOKS = {
     "spotbugs": _spotbugs_hook,
-    "javac": jvm_check_hook("javac"),
+    "javac": jvm_check_hook("javac", JavacCheckInfo),
     "pkl_lsp": _pkl_lsp_hook,
 }
 

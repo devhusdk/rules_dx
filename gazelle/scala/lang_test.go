@@ -1,8 +1,8 @@
 package scala
 
 import (
-	"fmt"
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -297,7 +297,7 @@ func TestResolveImportsInScalaPackage(t *testing.T) {
 		{"package", "import collection.mutable\n", ""},
 		{"wildcard", "import concurrent.duration._\n", ""},
 		{"nested package", "import collection.mutable.ListBuffer\n", ""},
-		{"alias of the package object", "import Ordering.Implicits._\n", ""},
+		{"alias of the package object", "import Ordering.Int\n", ""},
 		{"function", "import math.max\n", ""},
 		{"language feature", "import language.implicitConversions\n", ""},
 		{"rooted", "import _root_.collection.Seq\n", `unresolved import "collection.Seq"`},

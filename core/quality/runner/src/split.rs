@@ -6,8 +6,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use quality_request::entry::{
-    invocations, listed_dll_dirs, listed_resolves, listed_search_paths, read_tool_list, unique,
-    upstream_reports,
+    invocations, listed_dll_dirs, listed_files, listed_resolves, listed_search_paths,
+    read_tool_list, unique, upstream_reports,
 };
 use quality_request::request::{RealRequest, RequestTool};
 use std::env;
@@ -167,6 +167,10 @@ pub fn plan_shard(
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = listed_resolves(request)?;
     let resolve_pairs = context_pairs.clone();
+    let listed: Vec<String> = listed_files(request)?
+        .into_iter()
+        .map(|pair| pair.0)
+        .collect();
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
@@ -218,6 +222,7 @@ pub fn plan_shard(
                 files,
                 &real::Surroundings {
                     known: &known,
+                    listed: &listed,
                     resolves: &resolves,
                     siblings: &siblings,
                     sources: &read,

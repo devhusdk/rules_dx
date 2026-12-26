@@ -85,6 +85,25 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+func TestAnIncludeBelowThePackageIsNoSource(t *testing.T) {
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/greet.f90":      "module greet\ninclude 'parts/body.f90'\nend module greet\n",
+		"pkg/demo/parts/body.f90": "integer :: x\n",
+	}, []string{"greet.f90", "parts/body.f90"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("fortran_library(\n    name = \"demo\",\n    srcs = [\"greet.f90\"],\n    # keep\n    hdrs = [\"parts/body.f90\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	result := NewLanguage().GenerateRules(args)
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want 1", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "greet.f90" {
+		t.Errorf("srcs = %q, want greet.f90", got)
+	}
+}
+
 func TestIncludedFilesAreRead(t *testing.T) {
 	fixture.CheckReads(t, NewLanguage, "pkg/demo/body.inc", func(t *testing.T) language.GenerateArgs {
 		return fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/greet.f90": "include 'body.inc'\n", "pkg/demo/body.inc": ""}, []string{"body.inc", "greet.f90"})

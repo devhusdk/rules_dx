@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_kotlin_detekt_suppress
+capability LINT
+stages 1
+stage detekt classes=kotlin sources=matrix/detektsuppress/Hidden.kt
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING detekt ForbiddenSuppress matrix/detektsuppress/Hidden.kt 55 55 fixable=false "Cannot @Suppress rule \"MagicNumber\" due to the current configuration."
+terminal 1
+terminal WARNING detekt ForbiddenSuppress matrix/detektsuppress/Hidden.kt 55 55 fixable=false "Cannot @Suppress rule \"MagicNumber\" due to the current configuration."
+replacements 0

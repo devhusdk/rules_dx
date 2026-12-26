@@ -49,6 +49,7 @@ rust_library(
     ],
     visibility = VIS_QUALITY + [
         "//api_spec/private/codegen:__pkg__",
+        "//cli/adopt:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",

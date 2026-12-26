@@ -4,6 +4,7 @@ mod tests {
     use quality_adapter::parsers::sarif::parse_sarif;
     use quality_commands::commands::ast_grep_check;
     use quality_finding::ColumnEncoding;
+    use std::collections::BTreeSet;
     use std::process::Command;
 
     struct Case {
@@ -65,35 +66,332 @@ mod tests {
         },
     ];
 
-    #[test]
-    fn the_pack_flags_each_suppression_comment_and_nothing_else() {
-        let ast_grep = env_file("AST_GREP");
+    const SAMPLES: &[(&str, &str, &str, &str)] = &[
+        (
+            "pydoclint_suppression",
+            "python",
+            "doc.py",
+            "a = 1  # noqa: DOC101\n",
+        ),
+        (
+            "ansible_lint_suppression",
+            "yaml",
+            "a.yml",
+            "- hosts: all # noqa: name\n",
+        ),
+        (
+            "biome_suppression",
+            "css",
+            "a.css",
+            "/* biome-ignore lint: x */\n",
+        ),
+        (
+            "biome_suppression",
+            "javascript",
+            "a.js",
+            "// biome-ignore lint: x\n",
+        ),
+        (
+            "biome_suppression",
+            "json",
+            "a.json",
+            "{} // biome-ignore lint: x\n",
+        ),
+        (
+            "biome_suppression",
+            "tsx",
+            "a.tsx",
+            "// biome-ignore lint: x\n",
+        ),
+        (
+            "biome_suppression",
+            "typescript",
+            "a.ts",
+            "// biome-ignore lint: x\n",
+        ),
+        (
+            "buildifier_suppression",
+            "python",
+            "a.bzl",
+            "x = 1 # buildifier: disable=x\n",
+        ),
+        (
+            "clang_syntax_suppression",
+            "c",
+            "a.c",
+            "#pragma GCC diagnostic ignored \"-Wall\"\n",
+        ),
+        (
+            "clang_syntax_suppression",
+            "cpp",
+            "a.cc",
+            "#  pragma clang diagnostic ignored \"-Wall\"\n",
+        ),
+        ("clang_tidy_suppression", "c", "a.c", "int a; // NOLINT\n"),
+        (
+            "clang_tidy_suppression",
+            "cpp",
+            "a.cc",
+            "int a; // NOLINT(x)\n",
+        ),
+        (
+            "credo_suppression",
+            "elixir",
+            "a.ex",
+            "# credo:disable-for-this-file\n",
+        ),
+        (
+            "csc_suppression",
+            "csharp",
+            "A.cs",
+            "#pragma warning disable CS0168\nclass A {}\n",
+        ),
+        (
+            "deadnix_suppression",
+            "nix",
+            "a.nix",
+            "# deadnix: skip\n{ }\n",
+        ),
+        (
+            "dialyzer_suppression",
+            "elixir",
+            "a.ex",
+            "defmodule A do\n  @dialyzer {:nowarn_function, a: 0}\nend\n",
+        ),
+        (
+            "elixirc_suppression",
+            "elixir",
+            "a.ex",
+            "defmodule A do\n  @compile {:nowarn_unused_function, a: 0}\nend\n",
+        ),
+        (
+            "eslint_suppression",
+            "javascript",
+            "a.js",
+            "// eslint-disable-line\n",
+        ),
+        (
+            "eslint_suppression",
+            "tsx",
+            "a.tsx",
+            "// eslint-disable-line\n",
+        ),
+        (
+            "eslint_suppression",
+            "typescript",
+            "a.ts",
+            "// eslint-disable-line\n",
+        ),
+        (
+            "ghc_suppression",
+            "haskell",
+            "A.hs",
+            "{-# OPTIONS_GHC -Wall -Wno-orphans #-}\nmodule A where\n",
+        ),
+        (
+            "hlint_suppression",
+            "haskell",
+            "A.hs",
+            "module A where\n-- HLINT ignore\n",
+        ),
+        (
+            "javac_suppression",
+            "java",
+            "A.java",
+            "@SuppressWarnings(\"unchecked\")\nclass A {}\n",
+        ),
+        (
+            "kotlinc_suppression",
+            "kotlin",
+            "A.kt",
+            "@Suppress(\"detekt:MagicNumber\")\nclass A\n",
+        ),
+        (
+            "luals_suppression",
+            "lua",
+            "a.lua",
+            "---@diagnostic disable: undefined-global\n",
+        ),
+        (
+            "nvcc_syntax_suppression",
+            "cpp",
+            "a.cu",
+            "#pragma nv_diag_suppress 177\n",
+        ),
+        (
+            "phpcs_suppression",
+            "php",
+            "a.php",
+            "<?php\n$a = 1; // phpcs:ignore\n",
+        ),
+        ("pmd_suppression", "java", "A.java", "class A {} // NOPMD\n"),
+        (
+            "roslyn_suppression",
+            "csharp",
+            "A.cs",
+            "[SuppressMessage(\"a\", \"b\")]\nclass A {}\n",
+        ),
+        (
+            "rubocop_suppression",
+            "ruby",
+            "a.rb",
+            "a = 1 # rubocop:disable Style/Foo\n",
+        ),
+        (
+            "ruff_suppression",
+            "python",
+            "a.py",
+            "a = 1  # noqa: E501\n",
+        ),
+        (
+            "scalac_suppression",
+            "scala",
+            "A.scala",
+            "@nowarn class A\n",
+        ),
+        (
+            "scalafix_suppression",
+            "scala",
+            "A.scala",
+            "class A // scalafix:ok\n",
+        ),
+        (
+            "selene_suppression",
+            "lua",
+            "a.lua",
+            "-- selene: allow(unused_variable)\n",
+        ),
+        (
+            "shellcheck_suppression",
+            "bash",
+            "a.sh",
+            "# shellcheck disable=SC2086\necho $1\n",
+        ),
+        (
+            "spotbugs_suppression",
+            "java",
+            "A.java",
+            "@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(\"X\")\nclass A {}\n",
+        ),
+        (
+            "stylelint_suppression",
+            "css",
+            "a.scss",
+            "/* stylelint-disable */\n",
+        ),
+        (
+            "swift_lint_suppression",
+            "swift",
+            "a.swift",
+            "// swift-format-ignore\nlet a = 1\n",
+        ),
+        (
+            "tflint_suppression",
+            "hcl",
+            "a.tf",
+            "# tflint-ignore: terraform_required_version\n",
+        ),
+        (
+            "trivy_config_suppression",
+            "hcl",
+            "a.tf",
+            "# trivy:ignore:AVD-AWS-0086\n",
+        ),
+        (
+            "trivy_config_suppression",
+            "yaml",
+            "a.yaml",
+            "a: 1 # tfsec:ignore:x\n",
+        ),
+        (
+            "yamllint_suppression",
+            "yaml",
+            "a.yaml",
+            "a: 1 # yamllint disable-line\n",
+        ),
+        (
+            "zizmor_suppression",
+            "yaml",
+            "a.yml",
+            "on: push # zizmor: ignore[x]\n",
+        ),
+    ];
+
+    const QUOTED: &[(&str, &str)] = &[
+        ("a.kt", "val a = \"@Suppress\"\n"),
+        ("a.sh", "cat <<EOF\n# shellcheck disable=SC2086\nEOF\n"),
+        ("a.yaml", "a: \"# noqa\"\n"),
+        ("a.lua", "local a = \"-- selene: allow(x)\"\n"),
+        ("A.java", "class A { String a = \"@SuppressWarnings\"; }\n"),
+        ("a.c", "char *a = \"#pragma GCC diagnostic ignored\";\n"),
+        ("a.ex", "a = \"@dialyzer\"\n"),
+    ];
+
+    fn scan(name: &str, text: &str) -> Vec<(u64, String)> {
         let pack = env_file("PACK");
         let scratch = dx_test_scratch::tempdir("dx-ast-grep-pack-");
+        let file = scratch.path().join(name);
+        write(&file, text);
+        let shown = path_text(&file);
+        let invocation = ast_grep_check(&env_file("AST_GREP"), &[file.as_path()], &pack);
+        let (program, args) = invocation.argv.split_first().expect("program");
+        let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
+            .expect("run ast-grep");
+        let code = out.status.code();
+        let found = parse_sarif(
+            "ast_grep",
+            out.stdout.as_bytes(),
+            code,
+            &[&shown],
+            ColumnEncoding::Scalars,
+        )
+        .unwrap_or_else(|error| panic!("{name}: ast-grep SARIF does not parse: {error:?}"));
+        assert_eq!(code, Some(i32::from(!found.is_empty())), "{name}: {out:?}");
+        let mut got: Vec<(u64, String)> = found
+            .into_iter()
+            .map(|hit| (hit.finding.start.line, hit.finding.rule_id))
+            .collect();
+        got.sort_unstable();
+        got
+    }
+
+    #[test]
+    fn the_pack_flags_each_suppression_comment_and_nothing_else() {
         for Case { name, text, want } in CASES {
-            let file = scratch.path().join(name);
-            write(&file, text);
-            let shown = path_text(&file);
-            let invocation = ast_grep_check(&ast_grep, &[file.as_path()], &pack);
-            let (program, args) = invocation.argv.split_first().expect("program");
-            let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
-                .expect("run ast-grep");
-            let code = out.status.code();
-            assert_eq!(code, Some(i32::from(!want.is_empty())), "{name}: {out:?}");
-            let found = parse_sarif(
-                "ast_grep",
-                out.stdout.as_bytes(),
-                code,
-                &[&shown],
-                ColumnEncoding::Scalars,
-            )
-            .unwrap_or_else(|error| panic!("{name}: ast-grep SARIF does not parse: {error:?}"));
-            let mut got: Vec<(u64, &str)> = found
-                .iter()
-                .map(|hit| (hit.finding.start.line, hit.finding.rule_id.as_str()))
-                .collect();
-            got.sort_unstable();
+            let got = scan(name, text);
+            let got: Vec<(u64, &str)> = got.iter().map(|hit| (hit.0, hit.1.as_str())).collect();
             assert_eq!(got, *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_rule_of_the_pack_finds_its_marker() {
+        for (rule, _, name, text) in SAMPLES {
+            let got: BTreeSet<String> = scan(name, text).into_iter().map(|hit| hit.1).collect();
+            assert!(got.contains(*rule), "{name}: {text}: {got:?}");
+        }
+        let pack = std::fs::read_to_string(env_file("PACK")).expect("read the pack");
+        let rules: BTreeSet<(String, String)> = pack
+            .split("---\n")
+            .filter(|document| !document.is_empty())
+            .map(|document| {
+                let rule: yaml_serde::Value =
+                    yaml_serde::from_str(document).expect("the pack is YAML");
+                let text = |key: &str| rule[key].as_str().expect("a string").to_owned();
+                (text("id"), text("language"))
+            })
+            .collect();
+        let sampled: BTreeSet<(String, String)> = SAMPLES
+            .iter()
+            .map(|&(rule, language, ..)| (rule.to_owned(), language.to_owned()))
+            .collect();
+        assert_eq!(sampled, rules);
+    }
+
+    #[test]
+    fn a_marker_inside_a_string_is_no_finding() {
+        for (name, text) in QUOTED {
+            assert_eq!(scan(name, text), [], "{name}: {text}");
         }
     }
 }

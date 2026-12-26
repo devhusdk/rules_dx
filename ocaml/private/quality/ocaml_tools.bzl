@@ -1,13 +1,14 @@
 """Quality tool rows for the ocaml family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "ocaml",
+        suppressions = markers(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"]),
         adapters = {"typecheck": ["ocaml"]},
         support = [
             row(
@@ -23,6 +24,7 @@ TOOLS = [
     ),
     tool(
         id = "topiary",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["ocaml"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -37,6 +39,7 @@ TOOLS = [
     ),
     tool(
         id = "zanuda",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["ocaml"]},
         config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [

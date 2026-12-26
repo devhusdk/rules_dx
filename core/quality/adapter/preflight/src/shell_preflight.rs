@@ -59,10 +59,13 @@ fn cut_env_option(option: &str) -> (&str, Option<&str>) {
 }
 
 #[must_use]
+pub fn starts_shell(bytes: &[u8]) -> bool {
+    shebang_program(bytes).is_some_and(|program| SHELLS.lines().any(|shell| shell == program))
+}
+
+#[must_use]
 pub fn check_script(path: &str, bytes: &[u8]) -> Option<Problem> {
-    let shell = Path::new(path).extension().is_some()
-        || shebang_program(bytes)
-            .is_some_and(|program| SHELLS.lines().any(|shell| shell == program));
+    let shell = Path::new(path).extension().is_some() || starts_shell(bytes);
     (!shell).then(|| {
         Problem::on_file(
             "not-a-shell-script",

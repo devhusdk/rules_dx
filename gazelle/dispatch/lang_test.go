@@ -532,26 +532,15 @@ func TestAfterResolvingDepsFailsOnLangWithoutDispatch(t *testing.T) {
 	readFailedManifest(t, out)
 }
 
-func TestFallbackLanguagesAreComposed(t *testing.T) {
+func TestScriptLanguagesAreComposed(t *testing.T) {
 	names := make(map[string]bool)
 	for _, lang := range composedLanguages() {
 		names[lang.Name()] = true
 	}
-	checked := 0
-	for _, lang := range composedLanguages() {
-		fb, ok := lang.(interface{ Fallback() []string })
-		if !ok {
-			continue
+	for _, name := range common.ScriptLanguages {
+		if !names[name] {
+			t.Errorf("script language %q is not composed", name)
 		}
-		for _, name := range fb.Fallback() {
-			checked++
-			if !names[name] {
-				t.Errorf("%s: fallback language %q is not composed", lang.Name(), name)
-			}
-		}
-	}
-	if checked == 0 {
-		t.Error("no language declares a fallback")
 	}
 }
 

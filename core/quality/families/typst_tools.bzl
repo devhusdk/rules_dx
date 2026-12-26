@@ -1,12 +1,13 @@
 """Quality tool rows for the typst family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "tinymist",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["typst"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
@@ -22,6 +23,7 @@ TOOLS = [
     ),
     tool(
         id = "typstyle",
+        suppressions = unguarded(["@typstyle off"], LAYOUT_ONLY),
         adapters = {"format": ["typst"]},
         config = config(kind = "none", ships_config = True),
         support = [

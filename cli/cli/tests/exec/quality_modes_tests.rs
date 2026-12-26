@@ -3,7 +3,7 @@ use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, applied_change, change_effects, cut_off_bep, event, event_kinds,
     events_of_kind, failed_action, graph_rule, intended_witness, json_events, patch_paths,
-    refused_change, stderr_file,
+    refused_change, stderr_diagnostics, stderr_file,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
@@ -295,7 +295,7 @@ fn conflicting_user_option_fails_before_execution() {
     let harness = Harness::new("conflict");
     let (code, _, err) = harness.run(&["lint", "--", "--nokeep_going"]);
     assert_eq!(
-        (code, cli::stderr_diagnostics(&err)),
+        (code, stderr_diagnostics(&err)),
         (
             2i32,
             vec![(
@@ -1367,4 +1367,22 @@ fn a_named_path_that_no_target_checks_is_refused() {
             );
         }
     }
+}
+
+#[test]
+fn lint_names_a_file_that_no_target_checks_and_keeps_its_exit_code() {
+    let harness = Harness::umbrella_clean("lint-unplaced");
+    harness.write_source(
+        "BUILD.bazel",
+        "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n",
+    );
+    harness.write_source("a.yaml", "a: 1\n");
+    harness.query.stand_checked(&["//:BUILD.bazel"]);
+    let (code, out, err) = harness.run(&["lint", "//...", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [("files_unchecked", "no target checks a.yaml")],
+        "{err}"
+    );
 }

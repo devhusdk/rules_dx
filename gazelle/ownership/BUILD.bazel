@@ -45,6 +45,7 @@ write_file(
         "leftovers": LEFTOVER_NAMES,
         "lists_findings": [tool.id for tool in TOOLS if tool.config.lists_findings],
     })],
+    visibility = ["//cli/ecosystems:__pkg__"],
 )
 
 copy_file(
@@ -64,6 +65,7 @@ go_library(
         "doc.go",
         "lang.go",
         "leftovers.go",
+        "links.go",
         "lockcheck.go",
         "schemas.go",
     ],
@@ -80,16 +82,28 @@ go_library(
         "//gazelle/common",
         "@com_github_bazelbuild_buildtools//build",
         "@com_github_pelletier_go_toml_v2//:go-toml",
+        "@com_github_yuin_goldmark//ast",
+        "@com_github_yuin_goldmark//parser",
+        "@com_github_yuin_goldmark//text",
+        "@com_github_yuin_goldmark//util",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//repo",
+        "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
         "@in_yaml_go_yaml_v3//:yaml",
+        "@org_golang_x_net//html",
     ],
 )
 
 language_generation_test(
     name = "generation_test",
+    broken = [
+        "testdata/linked_files/README.md",
+        "testdata/linked_files/docs/guide.md",
+        "testdata/linked_files/stale/README.md",
+    ],
     by_content = {
         "html_template": [
             "testdata/web_files/became_page/mail.html",
@@ -104,6 +118,19 @@ language_generation_test(
         "testdata/leftover_files/app/one.schema.json",
         "testdata/leftover_files/app/shared/s.json",
         "testdata/leftover_files/app/sub/two.schema.json",
+    ],
+)
+
+real_source_target(
+    name = "linked_files_pages",
+    markdown_srcs = [
+        "testdata/linked_files/README.md",
+        "testdata/linked_files/docs/guide.md",
+        "testdata/linked_files/stale/README.md",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
     ],
 )
 
@@ -148,6 +175,7 @@ go_test(
     srcs = [
         "lang_symlink_test.go",
         "lang_test.go",
+        "links_test.go",
         "schemas_test.go",
     ],
     data = ["schema_testdata/cases.json"],
@@ -215,6 +243,7 @@ real_source_target(
         "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
         "testdata/leftover_files/app/sub/defs.bzl",
         "testdata/corpus_off/listed/defs.bzl",
+        "testdata/linked_files/nested/MODULE.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = [

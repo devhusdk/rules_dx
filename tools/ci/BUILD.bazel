@@ -320,10 +320,13 @@ rust_test(
         "//.github:actionlint.yaml",
         "//.github:actions",
         "//.github:workflows",
+        "//core/quality/configs/yamlfmt:config.yaml",
         "//core/quality/tools/python:check_jsonschema",
         "//examples:docs-ci/caller.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
+        "@dx_tools//:yamlfmt",
+        "@dx_tools//:zizmor",
     ],
     env = {
         "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
@@ -331,6 +334,9 @@ rust_test(
         "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+        "DX_YAMLFMT": "$(rootpath @dx_tools//:yamlfmt)",
+        "DX_YAMLFMT_CONFIG": "$(rootpath //core/quality/configs/yamlfmt:config.yaml)",
+        "DX_ZIZMOR": "$(rootpath @dx_tools//:zizmor)",
     },
     deps = [
         "//cli/adopt:dx_adopt",

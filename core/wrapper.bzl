@@ -9,7 +9,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -972,18 +972,30 @@ SCHEMAS_ATTRS = {
     "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
 }
 
-def dx_source_library(language, extensions, noun, schemas = False, variants = {}):
-    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, and variants maps further file classes to their extensions."""
+def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to the folder of the main repository whose files have that class instead."""
     specs = [(language, extensions)] + variants.items()
     allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
+        if links:
+            error = links_error(language + "_library " + str(ctx.label), ctx.files.links, ctx.files.srcs, "srcs")
+            if error != "":
+                fail(error)
+        by_folder = {folder: [] for folder in folders.values()}
+        others = []
+        for f in ctx.files.srcs:
+            by_folder.get(f.short_path.rpartition("/")[0], others).append(f)
         return [
             DefaultInfo(files = depset(
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
-            dx_quality_sources(ctx.files.srcs, specs, str(ctx.label)),
+            dx_quality_sources(
+                others,
+                specs + [(class_id, extensions, [], by_folder[folder]) for class_id, folder in folders.items()],
+                str(ctx.label),
+            ),
         ]
 
     attrs = {
@@ -992,6 +1004,8 @@ def dx_source_library(language, extensions, noun, schemas = False, variants = {}
     }
     if schemas:
         attrs.update(SCHEMAS_ATTRS)
+    if links:
+        attrs.update(LINKS_ATTRS)
     return rule(
         implementation = _impl,
         doc = "Owns the " + noun + " files of one package for dx quality.",

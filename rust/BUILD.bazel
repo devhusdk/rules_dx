@@ -107,7 +107,7 @@ module_srcs(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//docs:cli/commands/fuzz.md",
         "//docs:cli/commands/quality-tools.md",
     ],

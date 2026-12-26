@@ -915,19 +915,19 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     lists = []
 
     sibling_pairs = {}
-    if ("markdown_check" in stage_tools or "lychee" in stage_tools) and hasattr(ctx.rule.attr, "markdown_siblings"):
-        for sibling in ctx.rule.attr.markdown_siblings:
+    if ("markdown_check" in stage_tools or "lychee" in stage_tools) and hasattr(ctx.rule.attr, "links"):
+        for sibling in ctx.rule.attr.links:
             if hasattr(sibling, "files"):
                 sibling_files = sibling.files.to_list()
             else:
                 sibling_files = [sibling]
             for f in sibling_files:
                 if ".." in f.short_path.split("/"):
-                    fail(what + ": sibling path escapes workspace: '" + f.short_path + "'")
+                    fail(what + ": link escapes workspace: '" + f.short_path + "'")
                 if f.short_path in path_to_file:
-                    fail(what + ": sibling '" + f.short_path + "' shadows a checked source; siblings must not shadow sources")
+                    fail(what + ": link '" + f.short_path + "' is also a checked source; list it once")
                 if f.short_path in sibling_pairs:
-                    fail(what + ": duplicate sibling '" + f.short_path + "'; siblings must be unique")
+                    fail(what + ": duplicate link '" + f.short_path + "'")
                 sibling_pairs[f.short_path] = f
 
     refs = []

@@ -93,6 +93,9 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		CheckUnedited(t, lang, args, result.Gen)
+		after := args
+		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
+		common.NoticeMissingMains(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 		return file
 	}
@@ -188,26 +191,8 @@ type Step struct {
 	Write        map[string]string
 	Remove       []string
 	Replace, New string
-	Refusal      string
 	Want         map[string]string
-}
-
-func refused(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build, want string) *rule.File {
-	t.Helper()
-	file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
-	if err != nil {
-		t.Fatal(err)
-	}
-	args.File = file
-	lang := newLanguage()
-	result := lang.GenerateRules(args)
-	if got := Refusals(t, lang); !slices.Equal(got, []string{want}) {
-		t.Errorf("refusals = %q, want %q", got, want)
-	}
-	if len(result.Gen) != 0 || len(result.Empty) != 0 {
-		t.Errorf("a refused run generates %d and removes %d rules, want none", len(result.Gen), len(result.Empty))
-	}
-	return file
+	Broken       []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -255,10 +240,14 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
-		if step.Refusal != "" {
-			merged = refused(t, newLanguage, args, build, step.Refusal)
-		} else {
-			merged = Merge(t, newLanguage, args, build)
+		common.TakeMissingMains()
+		merged = Merge(t, newLanguage, args, build)
+		var broken []string
+		for _, notice := range common.TakeMissingMains() {
+			broken = append(broken, notice.Message)
+		}
+		if !slices.Equal(broken, step.Broken) {
+			t.Errorf("step %d: broken targets = %q, want %q", i, broken, step.Broken)
 		}
 		build = string(merged.Format())
 		got := map[string]string{}

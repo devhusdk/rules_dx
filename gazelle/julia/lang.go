@@ -141,9 +141,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return planned.owns(r)
 	}
 	left := common.WithoutStale(args, kinds, owns)
-	if common.FailLostMains(left, kinds, languageName, BinaryKind, rep) {
-		return language.GenerateResult{}
-	}
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		return fail(fmt.Errorf("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr))
 	}

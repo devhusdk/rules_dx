@@ -248,7 +248,7 @@ dx_conformance_suite(
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",
     lang = "ruby",
-    line = 7,
+    line = 6,
     rule = "sorbet/5002",
     source = "lib/type_dirty.rb",
     target = ":type_dirty.typecheck",

@@ -107,18 +107,23 @@ def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     upstream = dict(kwargs, main = main)
     dx_wrap_binary(name, _php_binary, _php_forward_binary, srcs, checks = PHP_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
+def _php_checked_test(name, srcs, checked_srcs, visibility = None, **kwargs):
+    """Runs srcs with PHPUnit and gives checked_srcs to the quality checks."""
+    kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
+    dx_wrap_test(name, _php_test, _php_forward_test, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, checked_srcs), **kwargs)
+
 def php_test(name, *, srcs = None, visibility = None, **kwargs):
     """Runs PHPUnit test files on the pinned PHP and PHPUnit. srcs are the test files and are linted."""
     dx_require_srcs("php_test", name, srcs)
-    kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
-    dx_wrap_test(name, _php_test, _php_forward_test, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), **kwargs)
+    _php_checked_test(name, srcs, checked_srcs = srcs, visibility = visibility, **kwargs)
 
 def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
     """A php_test run by dx bench: phpbench runs the `srcs` files, one class per file named like the file, and the result is written as dx-bench.json."""
     phar = Label("@dx_phpbench//:phpbench.phar")
-    php_test(
+    _php_checked_test(
         name = name,
         srcs = [Label("//php/private:BenchTest.php")],
+        checked_srcs = srcs,
         data = (data or []) + srcs + [phar],
         env = dict(
             env or {},

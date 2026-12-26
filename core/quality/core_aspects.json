@@ -272,6 +272,30 @@
       }
     },
     {
+      "bzl": "core/quality:families/go_module.bzl",
+      "family": "go_module",
+      "classes": [
+        "go_module"
+      ],
+      "defaults": {
+        "format": [
+          "modfmt"
+        ],
+        "lint": [
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "aspect_file_extensions": [
+        ".mod"
+      ],
+      "aspects": {
+        "format": [
+          "real_go_module_format_aspect"
+        ]
+      }
+    },
+    {
       "bzl": "core/quality:families/html_template.bzl",
       "family": "html_template",
       "classes": [
@@ -313,6 +337,34 @@
         ],
         "lint": [
           "real_jsonnet_lint_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/jupyter.bzl",
+      "family": "jupyter",
+      "classes": [
+        "jupyter"
+      ],
+      "defaults": {
+        "format": [],
+        "lint": [
+          "notebook_outputs"
+        ],
+        "typecheck": []
+      },
+      "aspect_file_extensions": [
+        ".ipynb"
+      ],
+      "aspects": {
+        "format": [
+          "real_jupyter_format_aspect"
+        ],
+        "lint": [
+          "real_jupyter_lint_aspect"
+        ],
+        "typecheck": [
+          "real_jupyter_typecheck_aspect"
         ]
       }
     },
@@ -404,6 +456,9 @@
       "aspects": {
         "format": [
           "real_pkl_format_aspect"
+        ],
+        "lint": [
+          "real_pkl_lint_aspect"
         ],
         "typecheck": [
           "real_pkl_typecheck_aspect"
@@ -569,22 +624,6 @@
     },
     {
       "bzl": "core/quality:families/core.bzl",
-      "family": "go_module",
-      "classes": [
-        "go_module"
-      ],
-      "defaults": {
-        "format": [
-          "modfmt"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": []
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
       "family": "graphql",
       "classes": [
         "graphql"
@@ -645,20 +684,6 @@
       "file_extensions": [
         ".json"
       ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "jupyter",
-      "classes": [
-        "jupyter"
-      ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "notebook_outputs"
-        ],
-        "typecheck": []
-      }
     },
     {
       "bzl": "core/quality:families/core.bzl",

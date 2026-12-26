@@ -318,8 +318,10 @@ mod tests {
         }
         for family in [
             "cue",
+            "go_module",
             "html_template",
             "jsonnet",
+            "jupyter",
             "latex",
             "nix",
             "pkl",

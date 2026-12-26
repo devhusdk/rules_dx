@@ -126,6 +126,7 @@ exports_files(
 
 exports_files(
     [
+        "jupyter/lint_dirty.ipynb",
         "real_clean.bzl",
         "real_clean.sh",
         "real_clean.txt",

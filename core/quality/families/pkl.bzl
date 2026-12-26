@@ -1,9 +1,19 @@
 """Pkl real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 visibility("public")
+
+PklLspToolInfo = provider(
+    doc = "The java launcher and the server jar of a bundled JVM language server.",
+    fields = {
+        "jar": "File: the language server jar.",
+        "java": "File: the java launcher inside the selected JDK.",
+        "natives": "File: a jar of native libraries the server loads as classpath resources.",
+    },
+)
 
 TOOLS = {
     "pkl": {
@@ -11,13 +21,25 @@ TOOLS = {
         "kind": "file",
         "resources": "medium",
     },
+    "pkl_lsp": {
+        "kind": "file",
+        "resources": "jvm_lint",
+    },
 }
 
 _FILES_HOOK = default_files_hook(["pkl"], except_capability = "format")
 
-HOOK_ORDER = ["pkl"]
+def _pkl_lsp_hook(target, ctx, resolved, capability, what, shared):
+    context = _FILES_HOOK(target, ctx, resolved, capability, what, shared)
+    bundle = quality_tool_binary(ctx.attr._pkl_lsp, "pkl_lsp")[PklLspToolInfo]
+    return real_context(
+        resolve_lists = context.resolve_lists,
+        options = {"path_tools": [("java", bundle.java), ("pkl-lsp.jar", bundle.jar), ("pkl-lsp-natives.jar", bundle.natives)]},
+    )
 
-HOOKS = {"pkl": _FILES_HOOK}
+HOOK_ORDER = ["pkl", "pkl_lsp"]
+
+HOOKS = {"pkl": _FILES_HOOK, "pkl_lsp": _pkl_lsp_hook}
 
 _CFG = real_config(
     tools = TOOLS,
@@ -29,5 +51,7 @@ _CFG = real_config(
 MEMBER = real_member(_CFG)
 
 real_pkl_format_aspect = real_make_aspect(_CFG, "real_pkl_format")
+
+real_pkl_lint_aspect = real_make_aspect(_CFG, "real_pkl_lint")
 
 real_pkl_typecheck_aspect = real_make_aspect(_CFG, "real_pkl_typecheck")

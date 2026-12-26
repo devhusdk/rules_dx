@@ -5,6 +5,7 @@ load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
+load(":families/shell_tools_member.bzl", _SHELL_FILE_MEMBER = "MEMBER")
 load(":real_core.bzl", "real_member", "real_run_classes")
 load(":sources.bzl", "CAPABILITIES")
 
@@ -27,17 +28,14 @@ _BORROWED = {
     "css": [_own("javascript")],
     "dockerfile": [_PRETTIER_REDOCLY_MEMBER],
     "gherkin": [_own("javascript")],
-    "go_module": [_own("go")],
     "graphql": [_own("javascript")],
     "helm": [_PRETTIER_REDOCLY_MEMBER],
     "html": [_PRETTIER_REDOCLY_MEMBER],
     "json": [_PRETTIER_REDOCLY_MEMBER],
-    "jupyter": [_own("python")],
     "kubernetes": [_own("yaml")],
     "markdown": [_PRETTIER_REDOCLY_MEMBER, VALE_MEMBER],
     "objc": [_own("cc")],
     "php": [_PRETTIER_REDOCLY_MEMBER],
-    "pkl": [_own("java")],
     "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
     "xml": [_PRETTIER_REDOCLY_MEMBER],
 }
@@ -63,6 +61,11 @@ def member_coverage_unit_tests(name):
             expect_equal(
                 "the members of each language run every tool of its sources",
                 [gap for family, members in _MEMBERS.items() for gap in _uncovered(family, members)],
+                [],
+            ),
+            expect_equal(
+                "the shell member without a recognizer runs every tool of shell sources",
+                _uncovered("shell", [_SHELL_FILE_MEMBER] + _SHARED),
                 [],
             ),
             expect_equal(

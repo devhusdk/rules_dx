@@ -323,8 +323,8 @@ consumer_policy_tests(
         {
             "case": "jupyter_checked",
             "expected_dx_results": [
-                "clean_jupyter-real-format-py.pb",
-                "clean_jupyter-real-lint-py.pb",
+                "clean_jupyter-real-format-jupyter.pb",
+                "clean_jupyter-real-lint-jupyter.pb",
                 "clean_jupyter-real-lint.pb",
             ],
             "config": "shared",

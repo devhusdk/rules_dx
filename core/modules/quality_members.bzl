@@ -32,7 +32,7 @@ QUALITY_MEMBERS = {
     "flatbuffers": {"bzl": "@rules_dx//flatbuffers/private/quality:flatbuffers.bzl", "capabilities": ["lint", "typecheck"]},
     "fortran": {"bzl": "@rules_dx//fortran/private/quality:fortran.bzl", "capabilities": ["lint", "typecheck"]},
     "fsharp": {"bzl": "@rules_dx//dotnet/private/quality:dotnet.bzl", "capabilities": ["format", "lint", "typecheck"]},
-    "gherkin": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},
+    "gherkin": {"bzl": "@rules_dx//core/quality:families/web.bzl", "capabilities": ["lint"]},
     "go": {"bzl": "@rules_dx//go/private/quality:go.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "go_module": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "graphql": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},

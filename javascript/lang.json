@@ -92,7 +92,6 @@
 			],
 			"lint": [
 				"real_js_eslint_lint_aspect",
-				"real_js_gplint_lint_aspect",
 				"real_js_graphql_eslint_lint_aspect",
 				"real_js_redocly_lint_aspect",
 				"real_js_stylelint_lint_aspect"

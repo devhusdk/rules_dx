@@ -2,12 +2,12 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
+load("//core/quality:families/web.bzl", "PRETTIER_REDOCLY_MEMBER")
 load(":avro.bzl", _AVRO_MEMBER = "MEMBER")
 
 visibility(["//avro/private"])
 
-_AVRO_MEMBERS = [_AVRO_MEMBER, _PRETTIER_REDOCLY_MEMBER, _TEXT_MEMBER]
+_AVRO_MEMBERS = [_AVRO_MEMBER, PRETTIER_REDOCLY_MEMBER, _TEXT_MEMBER]
 
 _avro_format_aspect = dx_check_aspect("format", _AVRO_MEMBERS)
 _avro_lint_aspect = dx_check_aspect("lint", _AVRO_MEMBERS)

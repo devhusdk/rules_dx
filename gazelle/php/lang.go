@@ -181,6 +181,9 @@ func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds 
 			result.Empty = append(result.Empty, rule.NewRule(LibraryKind, name))
 			continue
 		}
+		if !ours {
+			continue
+		}
 		library := p.plan(args, name, nil, nil, parseTestImports)
 		result.Gen = append(result.Gen, library.Rule)
 		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, library.Reads, library.Parse, rep)))

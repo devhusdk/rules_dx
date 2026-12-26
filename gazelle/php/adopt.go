@@ -48,8 +48,8 @@ func adoption(args language.GenerateArgs) common.Adoption {
 		return holdsTests || nested && slices.Contains(testDirs, top) || isTestSource(path.Base(file))
 	}
 	return common.Adoption{
-		Kinds:  phpKinds,
-		Files:  []string{"autoload_files"},
+		Kinds: phpKinds,
+		Files: []string{"autoload_files"},
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 			return common.ReadNames(files, func(file common.SourceFile) common.SourceNames {
 				if !isSupported(file.Name) {

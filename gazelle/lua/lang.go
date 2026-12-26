@@ -101,7 +101,7 @@ func claimedByProgram(owners *common.Owners, f *rule.File, files []string) map[s
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language:    languageName,
+		Language: languageName,
 		Sources: func() ([]string, []string, error) {
 			srcs, tests := packageSources(args, common.FileOwners(args, kinds))
 			return srcs, tests, nil

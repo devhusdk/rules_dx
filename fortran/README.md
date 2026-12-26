@@ -103,6 +103,23 @@ on one target to drop only `-Werror`, or turn it off for the whole build in
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:solver
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Fortran target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
+
 ## API docs
 
 `dx docs` documents every `fortran_library` that lists its own sources, with

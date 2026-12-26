@@ -726,12 +726,10 @@ real_source_target(
 
 quality_family(
     name = "fortran_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["format"],
     family_id = "fortran",
     lint = ["fortitude"],
+    typecheck = ["flang"],
 )
 
 quality_family(

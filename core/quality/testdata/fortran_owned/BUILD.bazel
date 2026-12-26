@@ -1,0 +1,24 @@
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
+load("//fortran:defs.bzl", "fortran_library")
+
+package(default_testonly = True)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+fortran_library(
+    name = "dirty",
+    srcs = ["dirty.f90"],
+    tags = ["manual"],
+)
+
+check_target_result_test(
+    name = "flang_check_target_test",
+    contains = [
+        "core/quality/testdata/fortran_owned/dirty.f90",
+        "undeclared_name",
+    ],
+    target = ":dirty.typecheck",
+)

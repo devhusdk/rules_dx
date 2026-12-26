@@ -219,6 +219,14 @@ yaml_library(
     tags = ["manual"],
 )
 
+dx_tool_config(
+    name = "tool_config_schema_subject",
+    src = "schema_check/clean.yaml",
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+    tool = "yamllint",
+)
+
 genrule(
     name = "generated_ruff_extra",
     srcs = ["real_clean.toml"],

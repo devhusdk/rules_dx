@@ -244,7 +244,7 @@ on:
 permissions: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@48d2f34fc3783e9ce7c521cf5a83a4124d013bda
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
     with:
       docs_scope: "//..."
       site: "//docs:site"
@@ -291,7 +291,7 @@ Without the App secrets, the job warns and CI does not run on the update pull re
 
 1. Tag each `deployment` target to publish with `tags = ["release"]`. The tag must be exactly `release`; `prerelease` and `release-notes` do not match.
    A `github_deploy` also needs `tag_from_head = True`. Without it the release tag is `v0.0.0-dryrun`: the dry run passes and the publish fails with `github_deploy: live publish refuses placeholder version v0.0.0-dryrun; set a real version`.
-2. Store registry tokens, such as `NPM_API_TOKEN`, as repository secrets. The caller passes `secrets: inherit`.
+2. Store registry tokens, such as `NPM_API_TOKEN`, as repository secrets. The `release.yml` that `dx init` writes passes the ones `reusable-release.yml` can use, by name.
 3. Push a tag:
 
    ```sh

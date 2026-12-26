@@ -2,11 +2,12 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
+load("//make/private:library.bzl", "MAKE")
 load(":make.bzl", _MAKE_MEMBER = "MEMBER")
 
 visibility(["//make/private"])
 
-_MAKE_SPECS = [("make",)]
+_MAKE_SPECS = [(MAKE,)]
 
 _MAKE_MEMBERS = [_MAKE_MEMBER, _TEXT_MEMBER]
 

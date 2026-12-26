@@ -15,6 +15,7 @@ go_library(
         "lang.go",
         "parser.go",
         "stdlib.go",
+        "stubs.go",
     ],
     embedsrcs = ["stdlib_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
@@ -28,6 +29,7 @@ go_library(
         "//gazelle/common/treesitter",
         "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
+        "@com_github_odvcencio_gotreesitter//grammars/cpp",
         "@com_github_odvcencio_gotreesitter//grammars/ocaml",
         "@gazelle//config",
         "@gazelle//language",
@@ -64,6 +66,7 @@ go_test(
     srcs = [
         "lang_test.go",
         "parser_test.go",
+        "stubs_test.go",
     ],
     embed = [":ocaml"],
     deps = ["//gazelle/common/fixture"],

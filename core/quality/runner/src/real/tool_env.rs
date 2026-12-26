@@ -81,6 +81,13 @@ const ROWS: &[Row] = &[
         tool: "docstrfmt",
     },
     Row {
+        ops: &[Op::Set(
+            "RULES_JULIA_COMPILED_MODULES",
+            Value::Text("existing"),
+        )],
+        tool: "jet",
+    },
+    Row {
         ops: &[
             Op::Set("HOME", Value::ScratchDir("dx-latexindent/home")),
             Op::Set("USERPROFILE", Value::ScratchDir("dx-latexindent/home")),

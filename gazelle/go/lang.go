@@ -355,9 +355,10 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 	if repo := rulesGoRepo(c); repo != "" {
 		spec.WellKnown = map[string]string{runfilesImport: "@" + repo + "//go/runfiles"}
 	} else {
-		spec.MissingExternalHint = func(_, name string) string {
+		missing := spec.MissingExternalHint
+		spec.MissingExternalHint = func(pkg, name string) string {
 			if name != runfilesImport {
-				return ""
+				return missing(pkg, name)
 			}
 			return "add bazel_dep(name = \"" + rulesGoModule + "\") to MODULE.bazel"
 		}

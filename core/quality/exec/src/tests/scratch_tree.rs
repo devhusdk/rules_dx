@@ -5,6 +5,8 @@ use core::iter;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::process::Command;
 
 #[test]
 fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
@@ -102,6 +104,48 @@ fn scratch_close_removes_the_tree_and_surfaces_errors() {
     fs::remove_dir_all(missing.root()).expect("pre-remove");
     let err = missing.close().unwrap_err();
     assert_eq!(err.kind(), ErrorKind::NotFound);
+}
+
+#[cfg(windows)]
+#[test]
+fn scratch_close_names_the_file_and_the_process_that_holds_it() {
+    let root = temp("held");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let program = scratch
+        .copy("sub/holder.exe", &dx_testing::process_probe())
+        .expect("copy the probe");
+    let mut holder = Command::new(&program)
+        .arg("--hold")
+        .spawn()
+        .expect("holder");
+    let message = scratch.close().expect_err("a program runs").to_string();
+    holder.kill().expect("kill");
+    let _status = holder.wait().expect("wait");
+    let want = format!(
+        "{} is in use by holder.exe (pid {})",
+        program.display(),
+        holder.id()
+    );
+    assert!(message.contains(&want), "{message}");
+}
+
+#[cfg(unix)]
+#[test]
+fn scratch_close_names_what_it_cannot_remove() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = temp("stuck");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    dx_test_scratch::obey_permissions();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).expect("lock the parent");
+    let err = scratch.close().expect_err("the parent is read-only");
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("unlock the parent");
+    assert_eq!(err.kind(), ErrorKind::PermissionDenied);
+    let message = err.to_string();
+    assert!(
+        message.contains(&format!("{} is left", tree.display())),
+        "{message}"
+    );
 }
 
 #[cfg(unix)]

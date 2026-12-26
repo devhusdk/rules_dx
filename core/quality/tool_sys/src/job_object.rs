@@ -1,10 +1,14 @@
-use crate::win32::{Access, open, owned_or_last_error, struct_size};
+use crate::win32::{Access, open, owned_or_last_error, struct_size, wait};
 use core::ptr::{null, null_mut};
 use core::time::Duration;
 use std::io;
-use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle};
+use std::os::windows::io::{
+    AsHandle as _, AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle,
+};
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+};
 use windows_sys::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED,
 };
@@ -69,6 +73,59 @@ impl JobObject {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    // Why: the job counts a process out before its files and mapped images are released. Only the process handle is signaled after that.
+    #[inline]
+    pub fn end(&self, exit_code: u32, deadline: Instant) -> io::Result<()> {
+        let before = self.members();
+        self.terminate(exit_code)?;
+        let after = self.members()?;
+        self.wait_empty(deadline)?;
+        for (pid, process) in before?.into_iter().chain(after) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if !wait(process.as_handle(), Some(left))? {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("process {pid} is still ending at the deadline"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn contains(&self, process: &OwnedHandle) -> io::Result<bool> {
+        let mut inside = 0i32;
+        // SAFETY: both handles are live and inside is a writable BOOL.
+        let checked = unsafe {
+            IsProcessInJob(
+                process.as_raw_handle(),
+                self.handle.as_raw_handle(),
+                &raw mut inside,
+            )
+        };
+        if checked == 0i32 {
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+        }
+        Ok(inside != 0i32)
+    }
+
+    fn members(&self) -> io::Result<Vec<(u32, OwnedHandle)>> {
+        let mut members = Vec::new();
+        for pid in self.process_ids()? {
+            match open(pid, Access::Wait) {
+                Ok(process) => {
+                    if self.contains(&process)? {
+                        members.push((pid, process));
+                    }
+                }
+                // LCOV_EXCL_START - reason: a member that is gone between the list and the open, issue: 8104
+                Err(err) if err.raw_os_error() == Some(ERROR_INVALID_PARAMETER.cast_signed()) => {}
+                Err(err) => return Err(err),
+                // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
+            }
+        }
+        Ok(members)
     }
 
     #[inline]
@@ -253,19 +310,7 @@ impl JobObject {
     #[inline]
     pub fn terminate_member(&self, pid: u32) -> io::Result<()> {
         let process = open(pid, Access::Terminate)?;
-        let mut inside = 0i32;
-        // SAFETY: both handles are live and inside is a writable BOOL.
-        let checked = unsafe {
-            IsProcessInJob(
-                process.as_raw_handle(),
-                self.handle.as_raw_handle(),
-                &raw mut inside,
-            )
-        };
-        if checked == 0i32 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
-        }
-        if inside == 0i32 {
+        if !self.contains(&process)? {
             return Ok(());
         }
         // SAFETY: process is a live handle with PROCESS_TERMINATE access.

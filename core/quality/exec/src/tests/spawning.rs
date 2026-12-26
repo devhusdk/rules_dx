@@ -4,6 +4,8 @@ use core::iter;
 use dx_host::Os;
 use std::env;
 use std::ffi::OsString;
+#[cfg(windows)]
+use std::fs;
 use std::path::Path;
 
 fn system_root() -> Option<(OsString, OsString)> {
@@ -127,4 +129,34 @@ fn a_descendant_that_outlives_a_clean_exit_is_ended() {
     assert_eq!(out.exit, Ok(0));
     dx_testing::assert_alive_lock_released(&lock);
     assert!(!marker.exists(), "the descendant ran to the end");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_descendant_holds_nothing_once_the_run_returns() {
+    let root = temp("spawn_released");
+    for round in 0u8..8 {
+        let dir = root.join(round.to_string());
+        fs::create_dir_all(&dir).expect("dir");
+        let program = dir.join("probe.exe");
+        fs::write(
+            &program,
+            fs::read(dx_testing::process_probe()).expect("probe"),
+        )
+        .expect("copy the probe");
+        let lock = dir.join("descendant.alive");
+        let argv = [
+            program.into_os_string(),
+            OsString::from("--exit-code=0"),
+            OsString::from("--spawn-descendant"),
+            OsString::from("--detached-descendant"),
+            OsString::from("--descendant-quiet"),
+            OsString::from("--descendant-hold"),
+            OsString::from(format!("--descendant-alive-lock={}", lock.display())),
+        ];
+        let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
+        let out = run(&argv, &dir, &env, dx_test_wait::time_left()).expect("probe runs");
+        assert_eq!(out.exit, Ok(0));
+        fs::remove_dir_all(&dir).expect("the first removal succeeds");
+    }
 }

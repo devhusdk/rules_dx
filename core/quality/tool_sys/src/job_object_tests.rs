@@ -3,6 +3,7 @@
 use crate::job_object::{JobObject, Limit};
 use crate::win32::{CREATE_SUSPENDED, resume_child};
 use crate::win32_tests::child;
+use core::iter;
 use core::time::Duration;
 use std::io;
 use std::os::windows::io::AsHandle as _;
@@ -86,6 +87,22 @@ fn termination_posts_zero_and_a_drained_port_still_reads_empty() {
     );
     assert_eq!(child.wait().expect("wait").code(), Some(7i32));
     job.wait_empty(Instant::now() + FAR).expect("empty");
+}
+
+#[test]
+fn an_ended_job_leaves_no_member_running() {
+    let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
+    let mut children: Vec<Child> = iter::repeat_with(suspended_child).take(16).collect();
+    for child in &children {
+        job.assign(child.as_handle()).expect("assign");
+        resume_child(child).expect("resume");
+    }
+    job.end(7, Instant::now() + FAR).expect("end");
+    let codes: Vec<Option<i32>> = children
+        .iter_mut()
+        .map(|child| child.try_wait().expect("poll")?.code())
+        .collect();
+    assert_eq!(codes, vec![Some(7i32); children.len()]);
 }
 
 #[test]

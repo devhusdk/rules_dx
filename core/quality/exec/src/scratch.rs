@@ -10,6 +10,7 @@ const PREFIX: &str = "dx-scratch-";
 pub const SHORT_PREFIX: &str = "dxtmp-";
 const REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
 const ERROR_SHARING_VIOLATION: i32 = 32;
+const NAMED_BLOCKERS: usize = 5;
 
 #[derive(Debug)]
 pub struct ShortTmp(PathBuf);
@@ -26,7 +27,7 @@ impl Scratch {
         for delay in REMOVE_BACKOFF_MS {
             match outcome {
                 Err(ref err) if held(err) => {}
-                Ok(()) | Err(_) => return outcome,
+                Ok(()) | Err(_) => break,
             }
             make_writable(&self.root);
             outcome = fs::remove_dir_all(&self.root);
@@ -35,7 +36,7 @@ impl Scratch {
             }
             thread::sleep(Duration::from_millis(delay));
         }
-        outcome
+        outcome.map_err(|err| unremoved(&self.root, &err))
     }
 
     #[inline]
@@ -180,6 +181,81 @@ impl Drop for ShortTmp {
     fn drop(&mut self) {
         drop(remove_tree(&self.0));
     }
+}
+
+fn unremoved(root: &Path, error: &io::Error) -> io::Error {
+    let mut left = Vec::new();
+    leftovers(root, &mut left);
+    let mut blockers: Vec<String> = left
+        .iter()
+        .filter_map(|path| blocker(path))
+        .take(NAMED_BLOCKERS)
+        .collect();
+    if blockers.is_empty()
+        && let Some(first) = left.first()
+    {
+        let unused = if cfg!(windows) {
+            " and no other process uses it"
+        } else {
+            ""
+        };
+        blockers.push(format!("{} is left{unused}", first.display()));
+    }
+    blockers.insert(0, format!("remove {}: {error}", root.display()));
+    io::Error::new(error.kind(), blockers.join("; "))
+}
+
+fn leftovers(path: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if !metadata.is_dir() {
+        found.push(path.to_owned());
+        return;
+    }
+    let before = found.len();
+    for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+        leftovers(&entry.path(), found);
+    }
+    if found.len() == before {
+        found.push(path.to_owned());
+    }
+}
+
+#[cfg(windows)]
+fn blocker(path: &Path) -> Option<String> {
+    use dx_tool_sys::win32::{other_file_users, processes};
+    if path.is_dir() {
+        return None;
+    }
+    let users = match other_file_users(path) {
+        Ok(users) => users,
+        Err(err) => return Some(format!("{} has unknown users: {err}", path.display())),
+    };
+    if users.is_empty() {
+        return None;
+    }
+    let running = processes().unwrap_or_default();
+    let named: Vec<String> = users
+        .iter()
+        .map(|pid| {
+            let exe = running
+                .iter()
+                .find(|entry| entry.pid == *pid)
+                .map_or("unknown", |entry| entry.exe.as_str());
+            format!("{exe} (pid {pid})")
+        })
+        .collect();
+    Some(format!(
+        "{} is in use by {}",
+        path.display(),
+        named.join(", ")
+    ))
+}
+
+#[cfg(not(windows))]
+const fn blocker(_path: &Path) -> Option<String> {
+    None
 }
 
 fn held(err: &io::Error) -> bool {

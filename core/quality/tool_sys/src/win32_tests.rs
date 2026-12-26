@@ -2,12 +2,12 @@
 
 use crate::win32::{
     Access, CREATE_SUSPENDED, creation_time, disinherit_std_handles, exit_code, is_running, open,
-    processes, resume, resume_child, resume_thread, suspend, system_dirs, terminate,
-    total_physical_memory, wait, working_set_bytes,
+    other_file_users, processes, resume, resume_child, resume_thread, suspend, system_dirs,
+    terminate, total_physical_memory, wait, working_set_bytes,
 };
 use core::time::Duration;
 use std::env;
-use std::fs::File;
+use std::fs::{self, File};
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;
 use std::process::{self, Command, Stdio};
@@ -169,4 +169,26 @@ fn the_system_directory_is_inside_the_windows_directory() {
     let [system, windows] = system_dirs().expect("system dirs");
     assert!(system.is_dir(), "{}", system.display());
     assert_eq!(system.parent(), Some(windows.as_path()));
+}
+
+#[test]
+fn a_running_program_is_a_user_of_its_own_file() {
+    let scratch = dx_test_scratch::tempdir("dx-file-users-");
+    let [system, _] = system_dirs().expect("system dirs");
+    let program = scratch.path().join("copied.exe");
+    let _bytes = fs::copy(system.join("cmd.exe"), &program).expect("copy");
+    assert_eq!(
+        other_file_users(&program).expect("unused"),
+        Vec::<u32>::new()
+    );
+    let mut child = Command::new(&program)
+        .args(["/d", "/q", "/k"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    assert_eq!(other_file_users(&program).expect("used"), [child.id()]);
+    child.kill().expect("kill");
+    let _status = child.wait().expect("wait");
+    drop(other_file_users(&scratch.path().join("absent")).expect_err("missing file"));
+    scratch.close().expect("cleanup");
 }

@@ -115,7 +115,12 @@ pub fn run(
         status
     });
     let ended = within(&finished, timeout);
-    tree.kill();
+    tree.end(timeout).map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!("the tool's processes did not end: {err}"),
+        )
+    })?;
     let status = joined(waiter)?;
     let stdout = joined(stdout_reader)?;
     let stderr = joined(stderr_reader)?;

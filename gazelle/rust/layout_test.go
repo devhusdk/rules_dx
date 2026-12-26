@@ -272,7 +272,7 @@ func TestLoadCrateAmbiguousFails(t *testing.T) {
 func TestLoadCrateAmbiguousCfgNamesOwnedFile(t *testing.T) {
 	files := map[string]string{
 		"a/src/lib.rs": "mod sub;\n",
-		"a/src/sub.rs": "fn ok() {}\n\n#[cfg(any(unix, test))]\nfn bad() {}\n",
+		"a/src/sub.rs": "fn ok() {}\n\n#[cfg_attr(test, ignore)]\nfn bad() {}\n",
 	}
 	read, exists := memFS(files)
 	_, err := LoadCrate("a/src/lib.rs", read, exists)

@@ -1,9 +1,10 @@
-# gazelle:ignore
-
 load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
 load("@rules_java//java:java_binary.bzl", "java_binary")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "except_on")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 java_binary(
     name = "resolver",
@@ -16,33 +17,80 @@ java_binary(
     runtime_deps = ["@rules_jvm_external//private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/maven:maven-resolver-lib"],
 )
 
-lock_tool(
+rust_library(
+    name = "java_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "java_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+    ],
+)
+
+rust_binary(
     name = "java_lock",
-    all_crate_deps = all_crate_deps,
-    launcher_data = ["//java/private/quality/tools:jdk"],
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":java_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    data = ["//java/private/quality/tools:jdk"],
     path_args = {
         "--java": "//java/private/quality/tools:jdk_java",
         "--resolver-jar": "@dx_prebuilt//:maven_resolver_deploy.jar",
     },
-    test_compatible_with = except_on(["@platforms//os:windows"]),
-    test_data = [
+    subcommand = "java_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
         "//java/private/quality/tools:jdk",
+        "//java/private/quality/tools:jdk_java",
+        "//java/tests/fixtures/maven_lock:golden.json",
         "//java/tests/fixtures/maven_lock:maven",
+        "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
+        "@dx_prebuilt//:maven_resolver_deploy.jar",
     ],
-    test_deps = [
+    env = {
+        "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
+        "DX_MAVEN_RESOLVER": "$(rootpath @dx_prebuilt//:maven_resolver_deploy.jar)",
+        "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.json)",
+        "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":java_lock_lib",
         "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
     ],
-    test_files = {
-        "DX_MAVEN_JAVA": "//java/private/quality/tools:jdk_java",
-        "DX_MAVEN_RESOLVER": "@dx_prebuilt//:maven_resolver_deploy.jar",
-        "GOLDEN": "//java/tests/fixtures/maven_lock:golden.json",
-        "REPO": "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
-    },
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
-    ],
 )
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

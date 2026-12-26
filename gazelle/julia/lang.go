@@ -131,11 +131,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, r := range planned.rules {
 		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: args.Rel, Kind: r.Kind()})
 	}
-	binaries, yielded := planPrograms(args, kinds, programs), make(map[string]bool)
-	for _, p := range binaries {
-		claimants = append(claimants, common.Claimant{Name: p.binary, Source: path.Join(args.Rel, p.src), Kind: BinaryKind, Holder: p.holder, Blocked: p.blocked, Sole: true, Yield: func() { yielded[p.src] = true }})
-	}
-	lost := lostProgram(args, kinds)
+	claims, unclaimed := common.ProgramClaims(planPrograms(args, kinds, programs))
+	claimants = append(claimants, claims...)
+	lost := common.LostProgram(args, kinds)
 	owns := func(r *rule.Rule) bool {
 		if r.Kind() == BinaryKind {
 			return lost(r)
@@ -143,13 +141,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return planned.owns(r)
 	}
 	left := common.WithoutStale(args, kinds, owns)
+	if common.FailLostMains(left, kinds, languageName, BinaryKind, rep) {
+		return language.GenerateResult{}
+	}
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		return fail(fmt.Errorf("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr))
 	}
-	for _, p := range binaries {
-		if !yielded[p.src] {
-			planned.add(p.rule, p.imports)
-		}
+	for _, p := range unclaimed() {
+		common.MarkFixtureTestonly(args, p.Rule)
+		planned.add(p.Rule, common.ReadImports(args, languageName, p.Reads, p.Parse, rep))
 	}
 	result := language.GenerateResult{Gen: planned.rules}
 	for _, imports := range planned.imports {

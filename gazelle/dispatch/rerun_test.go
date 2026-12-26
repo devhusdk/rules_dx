@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
+
+func lostMain(language, kind, name, main string) string {
+	return fmt.Sprintf("%s: pkg/demo: %s %q runs %q, which does not exist; restore the file, set another main, or delete the target", language, kind, name, main)
+}
 
 func TestRunsAgainAfterFilesChange(t *testing.T) {
 	type files = map[string]string
@@ -654,11 +659,48 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program that includes another file swaps it in its binary", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Write: files{"tool.jl": "include(\"table.jl\")\n(@main)(args) = 0\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["table.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`}},
+			},
+		},
+		{
+			name: "a source marked with keep stays in the binary", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"extra.jl\",  # keep\n        \"tool.jl\",\n    ],\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n", "extra.jl": "extra() = 1\n"}, Want: files{"tool_bin.srcs": `["extra.jl",#keep"rows.jl","tool.jl"]`}},
+			},
+		},
+		{
 			name: "a changed binary outlives its program", lang: "julia",
 			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    args = [\"--fast\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
-				{Remove: []string{"tool.jl"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"tool.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"rows.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary with a glob outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.jl\"]),\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+				{Remove: []string{"tool.jl"}, Refusal: lostMain("julia", "julia_binary", "tool_bin", "tool.jl"), Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+			},
+		},
+		{
+			name: "a binary marked with keep outlives its program", lang: "julia",
+			build: "# keep\njulia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"tool_bin.srcs": `["tool.jl"]`}}},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`, "serve_bin": ""}},
+				{Write: files{"serve.jl": "serve() = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`}},
+				{Remove: []string{"serve.jl"}, Want: files{"server": ""}},
 			},
 		},
 		{
@@ -673,6 +715,13 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
 				{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a file that another program included gets a binary when that program goes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"app.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"app_bin.srcs": `["app.jl","rows.jl"]`}},
+				{Write: files{"rows.jl": "(@main)(args) = 0\n"}, Remove: []string{"app.jl"}, Want: files{"app_bin": "", "rows_bin.srcs": `["rows.jl"]`}},
 			},
 		},
 		{
@@ -693,6 +742,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"tool.pl": "print 1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
 				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program beside its other sources", lang: "perl",
+			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"Util.pm\",\n        \"tool.pl\",\n    ],\n    args = [\"--fast\"],\n    main = \"tool.pl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.main": `"tool.pl"`}},
 			},
 		},
 		{

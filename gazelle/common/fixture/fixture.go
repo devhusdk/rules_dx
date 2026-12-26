@@ -188,7 +188,26 @@ type Step struct {
 	Write        map[string]string
 	Remove       []string
 	Replace, New string
+	Refusal      string
 	Want         map[string]string
+}
+
+func refused(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build, want string) *rule.File {
+	t.Helper()
+	file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	lang := newLanguage()
+	result := lang.GenerateRules(args)
+	if got := Refusals(t, lang); !slices.Equal(got, []string{want}) {
+		t.Errorf("refusals = %q, want %q", got, want)
+	}
+	if len(result.Gen) != 0 || len(result.Empty) != 0 {
+		t.Errorf("a refused run generates %d and removes %d rules, want none", len(result.Gen), len(result.Empty))
+	}
+	return file
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -236,7 +255,11 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
-		merged = Merge(t, newLanguage, args, build)
+		if step.Refusal != "" {
+			merged = refused(t, newLanguage, args, build, step.Refusal)
+		} else {
+			merged = Merge(t, newLanguage, args, build)
+		}
 		build = string(merged.Format())
 		got := map[string]string{}
 		for _, r := range merged.Rules {

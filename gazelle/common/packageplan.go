@@ -12,6 +12,7 @@ type PlannedRule struct {
 	Source      string
 	Handwritten bool
 	Holder      *rule.Rule
+	Blocked     string
 	Reads       []string
 	Parse       func(content []byte) []string
 }
@@ -85,17 +86,14 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
 		}
 	}
-	yielded := make(map[string]bool)
-	for _, p := range programs {
-		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind(), Holder: p.Holder, Sole: true, Yield: func() { yielded[p.Source] = true }})
-	}
+	claims, unclaimed := ProgramClaims(programs)
+	claimants = append(claimants, claims...)
 	left := WithoutStale(args, kinds, owns(libName))
 	if claimErr := CheckClaims(left.File, args.OtherGen, YieldClaims(left, plan.Language, claimants)); claimErr != nil {
 		return fail(claimErr)
 	}
-	programs = slices.DeleteFunc(programs, func(p PlannedRule) bool { return yielded[p.Source] })
 	var result language.GenerateResult
-	for _, p := range slices.Concat(planned, programs) {
+	for _, p := range slices.Concat(planned, unclaimed()) {
 		result.Gen = append(result.Gen, p.Rule)
 		result.Imports = append(result.Imports, WrapImportSet(ReadImports(args, plan.Language, p.Reads, p.Parse, rep)))
 	}

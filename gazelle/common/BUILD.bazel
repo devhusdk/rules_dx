@@ -88,6 +88,7 @@ go_library(
         "pnpmworkspace.go",
         "policyconfig.go",
         "qttranslation.go",
+        "programs.go",
         "registry.go",
         "remedy.go",
         "shebang.go",

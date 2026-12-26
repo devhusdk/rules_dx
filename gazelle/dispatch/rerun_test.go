@@ -646,6 +646,111 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary with the files it includes and takes it along", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`, "rows_bin": ""}},
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Remove: []string{"rows.jl"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"tool.jl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.jl"]`}},
+			},
+		},
+		{
+			name: "a program that includes another file swaps it in its binary", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Write: files{"tool.jl": "include(\"table.jl\")\n(@main)(args) = 0\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["table.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`}},
+			},
+		},
+		{
+			name: "a binary keeps a deleted file that its program still includes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "include(\"table.jl\")\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Remove: []string{"table.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: pkg/demo/rows.jl includes pkg/demo/table.jl, which does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Write: files{"rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary without the missing file its program includes is not broken", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "isfile(\"local.jl\") && include(\"local.jl\")\n(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a deleted julia binary names the deps that no other program has", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n    deps = [\"//lib:Cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.deps": `["//lib:Cfg"]`}},
+				{
+					Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"serve.jl"}, Want: files{"server": "", "other_bin": "julia_binary"},
+					Lost: []string{"julia_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:Cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "a source marked with keep stays in the binary", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"extra.jl\",  # keep\n        \"tool.jl\",\n    ],\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n", "extra.jl": "extra() = 1\n"}, Want: files{"tool_bin.srcs": `["extra.jl",#keep"rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"rows.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary with a glob outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.jl\"]),\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+			},
+		},
+		{
+			name: "a binary marked with keep outlives its program", lang: "julia",
+			build: "# keep\njulia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"tool_bin.srcs": `["tool.jl"]`}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}}},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`, "serve_bin": ""}},
+				{Write: files{"serve.jl": "serve() = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`}},
+				{Remove: []string{"serve.jl"}, Want: files{"server": ""}},
+			},
+		},
+		{
+			name: "a binary that names its program as a label covers it", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\":tool.jl\"],\n    main = \":tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"server.main": `":tool.jl"`, "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a file that another program included gets a binary when that program goes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"app.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"app_bin.srcs": `["app.jl","rows.jl"]`}},
+				{Write: files{"rows.jl": "(@main)(args) = 0\n"}, Remove: []string{"app.jl"}, Want: files{"app_bin": "", "rows_bin.srcs": `["rows.jl"]`}},
+			},
+		},
+		{
+			name: "a binary for a script without an entry point stays", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    deps = [\"//lib:Lib\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.deps": `["//lib:Lib"]`}}},
+		},
+		{
 			name: "a program gets its binary and takes it along", lang: "perl",
 			steps: []fixture.Step{
 				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.srcs": `["tool.pl"]`, "Util_bin": ""}},

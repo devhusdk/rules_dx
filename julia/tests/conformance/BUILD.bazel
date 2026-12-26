@@ -92,7 +92,7 @@ dx_conformance_suite(
     },
     lang = "julia",
     lock = {
-        "binary": "//julia/tests/conformance/lock:lock_hello",
+        "binary": "//julia/tests/conformance/lock:lock_hello_bin",
         "ecosystem": "julia",
         "expected": "hello lock",
         "lockfile": "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",

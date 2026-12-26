@@ -59,7 +59,6 @@ func NoticeMissingMains(args language.GenerateArgs) {
 	kinds := registeredKinds()
 	defer OriginalKinds(args, kinds)()
 	entries := NewEntries(args, kinds)
-	buildFile := fileBuildPath(args.File)
 	rules := MergedRules(args)
 	outputs := packageOutputs(args, rules)
 	for _, r := range rules {
@@ -82,11 +81,16 @@ func NoticeMissingMains(args language.GenerateArgs) {
 		if len(files) > 1 {
 			missing = "main files " + strings.Join(files, ", ") + " do not exist"
 		}
-		missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-			"%s %q in %s is broken: %s; fix or delete the target",
-			r.Kind(), r.Name(), buildFile, missing,
-		)})
+		NoticeBroken(args.File, r, missing)
 	}
+}
+
+func NoticeBroken(file *rule.File, r *rule.Rule, reason string) {
+	buildFile := fileBuildPath(file)
+	missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s is broken: %s; fix or delete the target",
+		r.Kind(), r.Name(), buildFile, reason,
+	)})
 }
 
 const programLibraryKey = "dx_program_library"

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 const STORED_MODULE: &str = "consumer.MODULE.bazel";
 
+const VERSION_SLOT: &str = "{version}";
+
 const WORKSPACE: &str = "consumer";
 
 fn base(path: &str) -> &str {
@@ -97,36 +99,87 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     run_dx(root, &args)
 }
 
-fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
+struct ModuleTemplate {
+    path: String,
+    text: String,
+}
+
+impl ModuleTemplate {
+    fn read() -> Self {
+        let path = dx_testing::env_text("DX_CONSUMER_MODULE");
+        let file = dx_testing::rlocation(&dx_testing::env_text("DX_CONSUMER_MODULE_RUNFILE"))
+            .unwrap_or_else(|error| panic!("{path}: {error}"));
+        Self {
+            path,
+            text: dx_testing::read(&file),
+        }
+    }
+
+    fn version<'module>(&self, module: &'module str) -> Option<&'module str> {
+        let (before, after) = self.text.split_once(VERSION_SLOT)?;
+        module.strip_prefix(before)?.strip_suffix(after)
+    }
+
+    fn source(&self, lang: &str, rel: &str, stored: &str) -> String {
+        if rel == STORED_MODULE && self.version(stored).is_some() {
+            self.path.clone()
+        } else {
+            format!("{lang}/tests/consumer/{rel}")
+        }
+    }
+
+    fn refreshed(&self, rel: &str, stored: &str, have: &str) -> String {
+        match self.version(stored).filter(|_| rel == STORED_MODULE) {
+            Some(version) => have.replace(version, VERSION_SLOT),
+            None => have.to_owned(),
+        }
+    }
+}
+
+fn differences(
+    lang: &str,
+    template: &ModuleTemplate,
+    files: &BTreeMap<String, String>,
+    root: &Path,
+) -> Vec<String> {
     let mut out = Vec::new();
     for (rel, want) in files {
-        let path = root.join(workspace_path(rel));
-        match fs::read_to_string(&path) {
+        let source = template.source(lang, rel, want);
+        match fs::read_to_string(root.join(workspace_path(rel))) {
             Ok(have) if have == *want => {}
             Ok(have) => out.push(format!(
-                "{rel}: differs\n--- checked in\n{want}--- written\n{have}"
+                "{source}: differs\n--- checked in\n{want}--- written\n{have}"
             )),
-            Err(error) => out.push(format!("{rel}: not written: {error}")),
+            Err(error) => out.push(format!("{source}: not written: {error}")),
         }
     }
     out
 }
 
-fn stage_written(lang: &str, files: &BTreeMap<String, String>, root: &Path) -> String {
+fn stage_written(
+    lang: &str,
+    template: &ModuleTemplate,
+    files: &BTreeMap<String, String>,
+    root: &Path,
+) -> String {
     let outputs = PathBuf::from(dx_testing::env_text("TEST_UNDECLARED_OUTPUTS_DIR"));
-    let fixture_dir = format!("{lang}/tests/consumer");
+    let mut hint = format!(
+        "UPDATE_EXPECT: copy these files from bazel-testlogs/tools/testing/consumer/{lang}_consumer_test/test.outputs to the checkout, then review the diff"
+    );
     for (rel, want) in files.iter().filter(|entry| written(entry.0)) {
         let path = root.join(workspace_path(rel));
         if path.exists() {
             let have = dx_testing::read(&path);
             if have != *want {
-                dx_testing::write(&outputs.join(&fixture_dir).join(rel), have);
+                let source = template.source(lang, rel, want);
+                let text = template.refreshed(rel, want, &have);
+                dx_testing::write(&outputs.join(&source), text);
+                hint.push('\n');
+                hint.push_str(&source);
             }
         }
     }
-    format!(
-        "UPDATE_EXPECT: copy bazel-testlogs/tools/testing/consumer/{lang}_consumer_test/test.outputs/{fixture_dir} over {fixture_dir}, then review the diff"
-    )
+    hint
 }
 
 #[cfg(test)]
@@ -156,11 +209,12 @@ mod tests {
             "dx init --apply failed in a copy of {lang}/tests/consumer\n{}",
             run.combined()
         );
-        let differences = differences(&files, &root);
+        let template = ModuleTemplate::read();
+        let differences = differences(&lang, &template, &files, &root);
         let refresh = if differences.is_empty() {
             String::new()
         } else if dx_testing::update_expect() {
-            stage_written(&lang, &files, &root)
+            stage_written(&lang, &template, &files, &root)
         } else {
             "re-run with --test_env=UPDATE_EXPECT=1 to stage the written files".to_owned()
         };
@@ -175,6 +229,29 @@ mod tests {
             "dx generate changes what dx init --apply wrote for {lang}\n{}",
             again.combined()
         );
+    }
+
+    #[test]
+    fn a_drifted_module_names_the_file_that_holds_it() {
+        let template = ModuleTemplate {
+            path: "shared.tmpl".to_owned(),
+            text: "module()\nversion = \"{version}\"\n".to_owned(),
+        };
+        let shared = "module()\nversion = \"1.2.3\"\n";
+        let own = "module()\nversion = \"1.2.3\"\nextra()\n";
+        let stored = "cc/tests/consumer/consumer.MODULE.bazel";
+        assert_eq!(template.source("go", STORED_MODULE, shared), "shared.tmpl");
+        assert_eq!(template.source("cc", STORED_MODULE, own), stored);
+        assert_eq!(
+            template.source("go", "BUILD.bazel", shared),
+            "go/tests/consumer/BUILD.bazel"
+        );
+        let have = "module()\nversion = \"1.2.3\"\nmore()\n";
+        assert_eq!(
+            template.refreshed(STORED_MODULE, shared, have),
+            "module()\nversion = \"{version}\"\nmore()\n"
+        );
+        assert_eq!(template.refreshed(STORED_MODULE, own, have), have);
     }
 
     #[test]

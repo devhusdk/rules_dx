@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
-load(":all_languages.bzl", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_vale_lint_aspect")
+load(":all_languages.bzl", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect")
 load(":request_args.bzl", "quality_requests")
 
 visibility("private")
@@ -45,6 +45,7 @@ def _setup_test(aspect, flags):
 _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
 _nvcc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["shared"])
 _nvcc_msvc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["cc_syntax_msvc"])
+_pkl_lsp_off_test = _setup_test(real_pkl_lint_aspect, TEST_CONFIGS["default"] | {"//config:tool_pkl_lsp": str(Label("//config:off_tool"))})
 _vale_setup_test = _setup_test(real_vale_lint_aspect, {"//config:workspace": str(Label(":vale_policy"))})
 
 _CHART = ["helm/tests/fixtures/dirty/" + name for name in ["Chart.yaml", "templates/configmap.yaml", "values.yaml"]]
@@ -69,6 +70,10 @@ _NVCC_MSVC_CASES = {
     for case, attrs in _NVCC_CASES.items()
 }
 
+_PKL_LSP_OFF_CASES = {
+    "pkl_lsp_off": dict(target = "//core/quality/testdata/pkl_dirty:unused", tool = "pkl_lsp", skipped = ["pkl_lsp"], fix = "dx.tools"),
+}
+
 _ASCIIDOC = "vale on core/quality/testdata/real_clean.adoc"
 
 _VALE_CASES = {
@@ -80,7 +85,7 @@ _VALE_CASES = {
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_vale_setup_test, _VALE_CASES)]:
+    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES)]:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(

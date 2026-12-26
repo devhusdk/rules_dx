@@ -385,7 +385,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\nHello world.\n\\end{document}\n",
+            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{lr}\n\tName & Value \\\\\n\t\\hline\n\tOne & 1 \\\\\n\\end{tabular}\n\\end{document}\n",
         },
     ),
     matrix_case(
@@ -395,7 +395,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\nSee \\ref{a}.\n\\end{document}\n",
+            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\n\tSee \\ref{a}.\n\\end{document}\n",
         },
         platforms = ["linux_x86_64"],
     ),

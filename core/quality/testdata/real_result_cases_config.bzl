@@ -20,6 +20,15 @@ def _taplo_case(capability, kind, target, contains, absent):
         "windows_arm64": True,
     }
 
+_MISSPELLED = {
+    "html_template": "jinja",
+    "jsonnet": "jsonnet",
+    "latex": "tex",
+    "nix": "nix",
+    "pkl": "pkl",
+    "typst": "typ",
+}
+
 CONFIG_CASES = [
     shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AL07", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
@@ -82,12 +91,13 @@ CONFIG_CASES = [
     _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
     split_case("schema_check", "typecheck", "yaml", "clean", "//core/quality/testdata:yaml_schema_subject", "core/quality/testdata/schema_check/clean.yaml", "is not of type", config = "default"),
     split_case("schema_check", "typecheck", "yaml", "dirty", "//core/quality/testdata/schema_dirty:mismatch", "core/quality/testdata/schema_dirty/dirty.yaml", "is not of type", config = "default"),
-    typecheck_case("cue", "cue", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_cue", ["main.cue", "values.cue"], ["Fatal error"]),
-    typecheck_case("cue", "cue", "dirty", "//core/quality/testdata/cue_dirty:conflict", ["conflict.cue", "conflicting values"], ["Fatal error"]),
+    typecheck_case("cue", "cue", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_cue", ["main.cue", "values.cue"], ["Fatal error"], config = "default"),
+    typecheck_case("cue", "cue", "dirty", "//core/quality/testdata/cue_dirty:conflict", ["conflict.cue", "conflicting values"], ["Fatal error"], config = "default"),
     typecheck_case("pkl", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", ["main.pkl", "settings.pkl"], ["Fatal error"]),
     typecheck_case("pkl", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:mismatch", ["mismatch.pkl", "Int"], ["Fatal error"]),
-    split_case("pkl_lsp", "lint", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", "main.pkl", "unused"),
-    split_case("pkl_lsp", "lint", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:unused", "unused.pkl", "unused"),
+    split_case("pkl_lsp", "lint", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", "main.pkl", "unused", config = "default"),
+    split_case("pkl_lsp", "lint", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:unused", "unused.pkl", "unused", config = "default"),
+    split_case("jsonnet_lint", "lint", "jsonnet", "unused_dirty", "//core/quality/testdata/file_libraries:jsonnet_unformatted", "core/quality/testdata/steady_sources/dirty.jsonnet", "unused", config = "default"),
     split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
     split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01"),
     split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01"),
@@ -117,4 +127,7 @@ CONFIG_CASES = [
     split_case("shellcheck", "lint", "shell", "library_clean", "//core/quality/testdata/file_libraries:shell_clean", "core/quality/testdata/real_clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_dirty", "//core/quality/testdata/file_libraries:shell_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_extensionless_dirty", "//core/quality/testdata/file_libraries:shell_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+] + [
+    split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")
+    for language, extension in _MISSPELLED.items()
 ]

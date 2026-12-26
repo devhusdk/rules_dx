@@ -6,8 +6,11 @@ load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//go/private/quality:checks.bzl", "GO_AND_C_MEMBERS", "GO_MEMBERS")
+load("//java/private/quality:checks.bzl", "JAVA_MEMBERS")
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
+load("//kotlin/private/quality:checks.bzl", "KOTLIN_MEMBERS")
 load("//kubernetes/private/quality:checks.bzl", "KUBERNETES_MEMBERS")
+load("//scala/private/quality:checks.bzl", "SCALA_MEMBERS")
 load("//sql/private/quality:checks.bzl", "SQL_MEMBERS")
 load("//terraform/private/quality:checks.bzl", "TERRAFORM_MEMBERS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
@@ -57,7 +60,12 @@ _CHECKED = [
     ("cc", GO_AND_C_MEMBERS),
     ("go", GO_AND_C_MEMBERS),
     ("go", GO_MEMBERS),
+    ("java", JAVA_MEMBERS),
+    ("java", KOTLIN_MEMBERS),
+    ("java", SCALA_MEMBERS),
+    ("kotlin", KOTLIN_MEMBERS),
     ("kubernetes", KUBERNETES_MEMBERS),
+    ("scala", SCALA_MEMBERS),
     ("sql", SQL_MEMBERS),
     ("terraform", TERRAFORM_MEMBERS),
 ]

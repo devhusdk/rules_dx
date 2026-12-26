@@ -1,7 +1,7 @@
 """Private JMH helpers for java_bench, kotlin_bench and scala_bench."""
 
 load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "java_library")
-load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "merge_tags", "split_test_kwargs")
+load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "dx_public_tags", "merge_tags", "split_test_kwargs")
 load("//core:wrapper.bzl", "dx_upstream_tags")
 
 visibility(["//kotlin/private", "//scala/private"])
@@ -12,18 +12,18 @@ _PROCESSOR = Label("//java/private/jmh:processor")
 _RUNNER = Label("//java/private/jmh:runner")
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 
-def _split(tags, kwargs):
+def _split(name, tags, kwargs):
     """Returns the library, run and inner kwargs."""
     library, run = split_test_kwargs(kwargs, _TEST_KWARGS)
     inner = {"tags": dx_upstream_tags(tags), "testonly": True, "visibility": ["//visibility:private"]}
     compatible = library.pop("target_compatible_with", None)
     if compatible != None:
         inner["target_compatible_with"] = compatible
-    return library | dict(inner, tags = tags), run, inner
+    return library | dict(inner, tags = dx_public_tags(name, tags)), run, inner
 
 def jmh_bench(name, library, test, srcs, deps, tags, kwargs):
     """Declares the JMH library, the runner and the dx-bench test."""
-    library_kwargs, run, _ = _split(tags, kwargs)
+    library_kwargs, run, _ = _split(name, tags, kwargs)
     library_kwargs.setdefault("warnings_as_errors", False)
     library(
         name = name + "_bin",
@@ -73,7 +73,7 @@ _jmh_generated = rule(
 
 def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs):
     """Like jmh_bench, but generates the JMH code from the compiled library jar."""
-    library_kwargs, run, inner = _split(tags, kwargs)
+    library_kwargs, run, inner = _split(name, tags, kwargs)
     library(
         name = name + "_bin",
         srcs = srcs,

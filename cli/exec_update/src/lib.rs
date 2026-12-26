@@ -12,6 +12,7 @@ mod update;
 mod update_add_missing;
 mod update_graph;
 mod update_outdated;
+mod update_peers;
 mod update_pr;
 mod update_prune;
 mod update_unused;

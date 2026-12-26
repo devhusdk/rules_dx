@@ -28,6 +28,7 @@ rust_library(
         "src/paket.rs",
         "src/perl.rs",
         "src/pnpm.rs",
+        "src/pnpm/omissions.rs",
         "src/pubspec_lock.rs",
         "src/scan.rs",
         "src/stack.rs",

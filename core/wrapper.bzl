@@ -9,7 +9,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -967,10 +967,6 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
             if key in [str(native.package_relative_label(item)) for item in labels or []]:
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
-
-SCHEMAS_ATTRS = {
-    "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
-}
 
 def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
     """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to the folder of the main repository whose files have that class instead."""

@@ -2085,6 +2085,7 @@ name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
  "cargo-lock",
+ "nodejs-semver",
  "serde",
  "serde_json",
  "toml",

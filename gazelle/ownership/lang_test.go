@@ -312,6 +312,35 @@ func TestLeftoversComeFromSourceFoldersOnly(t *testing.T) {
 	}
 }
 
+func TestAConfigThatListsFindingsHasItsOwnLibrary(t *testing.T) {
+	const words = "dx_tool_config(name = \"words\", src = \"words.toml\", tool = \"typos\")\n"
+	const edited = "aspect_hints = [\":words\"], tags = [\"manual\"],"
+	alone := map[string]string{"words_file": "toml_library", "words_file.srcs": `["words.toml"]`, "words_file.aspect_hints": `[":words"]`, "toml_files.srcs": `["other.toml"]`}
+	shared := map[string]string{"words_file": "", "toml_files.srcs": `["other.toml","words.toml"]`}
+	files := map[string]string{"words.toml": "[default.extend-words]\nteh = \"teh\"\n", "other.toml": "a = 1\n"}
+	t.Run("the binding comes and goes", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "",
+			fixture.Step{Write: files, New: "filegroup(name = \"keep\")\n", Want: shared},
+			fixture.Step{New: words, Want: alone},
+			fixture.Step{Want: alone},
+			fixture.Step{Replace: "tool = \"typos\"", New: "tool = \"taplo\"", Want: shared},
+			fixture.Step{Replace: "tool = \"taplo\"", New: "tool = \"typos\"", Want: alone},
+		)
+	})
+	t.Run("the file goes", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, words,
+			fixture.Step{Write: files, Want: alone},
+			fixture.Step{Remove: []string{"words.toml"}, Want: map[string]string{"words_file": "", "toml_files.srcs": `["other.toml"]`}},
+		)
+	})
+	t.Run("an edited library stays", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, words,
+			fixture.Step{Write: files, Want: alone},
+			fixture.Step{Replace: "aspect_hints = [\":words\"],", New: edited, Want: map[string]string{"words_file.tags": `["manual"]`, "words_file.srcs": `["words.toml"]`, "toml_files.srcs": `["other.toml"]`}},
+		)
+	})
+}
+
 func pageArgs(t *testing.T, page, build string) language.GenerateArgs {
 	t.Helper()
 	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/BUILD.bazel": build, "pkg/demo/index.html": page}, []string{"BUILD.bazel", "index.html"})

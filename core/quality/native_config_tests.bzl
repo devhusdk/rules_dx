@@ -289,37 +289,26 @@ def native_config_unit_tests(name):
         ],
     )
 
-def _owned_sources_impl(env, target):
-    direct_sources = target[QualitySourcesInfo].direct_sources if QualitySourcesInfo in target else {}
-    owned = {class_id: [f.short_path for f in files.to_list()] for class_id, files in direct_sources.items()}
-    asserts.equals(env, env.ctx.attr.expected, owned)
+def _owns_nothing_impl(env, target):
+    asserts.true(env, DxNativeConfigInfo in target, "the target is a config")
+    asserts.false(env, QualitySourcesInfo in target, "the library of its language owns the config file")
 
-_owned_sources_test = target_test(
-    _owned_sources_impl,
-    attrs = {"expected": attr.string_list_dict(doc = "File class to the paths the config target owns.")},
-)
+_owns_nothing_test = target_test(_owns_nothing_impl)
 
-_CONFIGS = "//core/quality/configs/"
-
-_OWNED_SOURCES = {
-    "generated": ("//core/quality/tests/fixtures/consumer_policy:hidden_biome_config", {}),
-    "json": (_CONFIGS + "biome:config", {"json": ["core/quality/configs/biome/config.json"]}),
-    "mjs": (_CONFIGS + "eslint:config", {"javascript": ["core/quality/configs/eslint/config.mjs"]}),
-    "other_package": ("//core/quality/tests:other_ruff_config", {}),
-    "toml": (_CONFIGS + "ruff:config", {"toml": ["core/quality/configs/ruff/config.toml"]}),
-    "unknown_class": (_CONFIGS + "vale:config", {}),
-    "yml": (_CONFIGS + "ast_grep:config", {"yaml": ["core/quality/configs/ast_grep/config.yml"]}),
+_CONFIGS = {
+    "dart": "//core/quality/tests/testdata:dart_lints_config",
+    "generated": "//core/quality/tests/fixtures/consumer_policy:hidden_biome_config",
+    "json": "//core/quality/configs/biome:config",
+    "mjs": "//core/quality/configs/eslint:config",
+    "toml": "//core/quality/configs/ruff:config",
 }
 
 def native_config_analysis_tests(name, **kwargs):
-    """Checks which config files a dx_tool_config owns as quality sources."""
-    tests = []
-    for case, (target, expected) in _OWNED_SOURCES.items():
-        tests.append(name + "_" + case)
-        _owned_sources_test(
-            name = tests[-1],
-            expected = expected,
+    """Checks that a config rule owns no quality sources."""
+    for case, target in _CONFIGS.items():
+        _owns_nothing_test(
+            name = name + "_" + case,
             target_under_test = target,
-            **kwargs,
+            **kwargs
         )
-    native.test_suite(name = name, tests = tests)
+    native.test_suite(name = name, tests = [name + "_" + case for case in _CONFIGS])

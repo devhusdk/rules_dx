@@ -4,6 +4,7 @@ load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//core/quality:tools.bzl", "TOOLS")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -42,6 +43,7 @@ write_file(
         "html_template_engines": HTML_TEMPLATE_ENGINES,
         "languages": SOURCE_EXTENSIONS,
         "leftovers": LEFTOVER_NAMES,
+        "lists_findings": [tool.id for tool in TOOLS if tool.config.lists_findings],
     })],
 )
 

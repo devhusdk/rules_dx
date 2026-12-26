@@ -635,6 +635,9 @@ func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starl
 }
 
 func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
+	if symbol.class == ourRule && slices.Contains(configKinds, symbol.kind) {
+		return
+	}
 	owner := f.target
 	owner.class, owner.macro, owner.rule = symbol.class, in.depth > 0, symbol.kind
 	attrs := f.dict(call, in)
@@ -737,7 +740,7 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 	defer OriginalKinds(args, kinds)()
 	held := make(map[string]bool)
 	for _, r := range MergedRules(args) {
-		if !fillsAttrs(kinds[r.Kind()]) || listing(r.Kind(), r.Name()) {
+		if !fillsAttrs(kinds[r.Kind()]) || slices.Contains(configKinds, r.Kind()) || listing(r.Kind(), r.Name()) {
 			continue
 		}
 		for _, attr := range r.AttrKeys() {

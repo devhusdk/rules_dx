@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -78,6 +79,10 @@ type leftovers struct {
 	corpus   bool
 	ignored  *common.IgnoredDirs
 	locks    map[string]bool
+
+	bound           map[string]bool
+	ownLibrary      map[string]string
+	configLibraries map[string]bool
 }
 
 func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
@@ -89,7 +94,42 @@ func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, re
 		return common.BazelIgnored(args.Config, languageName, rep.Fail)
 	})
 	l.locks = common.ModuleLocks(args.Config)
+	l.bindConfigs()
 	return l
+}
+
+func (l *leftovers) bindConfigs() {
+	l.bound, l.ownLibrary, l.configLibraries = map[string]bool{}, map[string]string{}, map[string]bool{}
+	if l.args.File != nil {
+		entries := common.NewEntries(l.args, l.kinds)
+		for _, r := range l.args.File.Rules {
+			if slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == r.Kind() }) && common.IsConfigLibrary(r) && entries.Unedited(r) {
+				l.configLibraries[r.Name()] = true
+			}
+		}
+	}
+	shared := l.families
+	for _, config := range common.BoundConfigs(l.args) {
+		l.bound[config.File] = true
+		if l.ownLibrary[config.File] != "" || !slices.Contains(sourceExtensions.ListsFindings, config.Tool) {
+			continue
+		}
+		for _, f := range shared {
+			if f.isSource(path.Base(config.File)) {
+				f.target, f.config = common.ConfigLibraryName(config.Name), config.Name
+				l.ownLibrary[config.File] = f.target
+				l.families = append(slices.Clone(l.families), f)
+				break
+			}
+		}
+	}
+}
+
+func (l *leftovers) takes(f family, name string) bool {
+	if target := l.ownLibrary[name]; target != "" {
+		return f.target == target
+	}
+	return f.config == ""
 }
 
 func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claimant) {
@@ -97,7 +137,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		return nil, nil
 	}
 	held := common.HeldFiles(l.args, func(kind, name string) bool {
-		return slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind && f.target == name })
+		return l.configLibraries[name] || slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind && f.target == name })
 	})
 	owners := common.FileOwners(l.args, l.kinds)
 	free := slices.DeleteFunc(l.files(), func(name string) bool {
@@ -110,7 +150,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		var srcs, open []string
 		for _, name := range free {
 			switch {
-			case !l.reaches(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
+			case !l.takes(f, name) || !l.reaches(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
 			case f.besideUpstream && owners.OnlyUpstream(name):
 				srcs = append(srcs, name)
 			default:
@@ -174,6 +214,13 @@ func (l *leftovers) files() []string {
 	if err != nil {
 		common.NoteSkipped(languageName, l.args.Rel, err)
 	}
+	for _, name := range slices.Sorted(maps.Keys(l.bound)) {
+		if strings.Contains(name, "/") && !slices.Contains(files, name) && common.IsFile(l.args.Config, path.Join(l.args.Rel, name)) && !l.excludedAnywhere(name) && !l.anyFolder(name, func(folder string) bool {
+			return l.packaged(folder) || l.linked(folder)
+		}) {
+			files = append(files, name)
+		}
+	}
 	return files
 }
 
@@ -228,7 +275,7 @@ func (l *leftovers) couldWrite(f family, entry string) bool {
 		return true
 	}
 	return !l.leftOut(name) && !l.linked(name) && !l.anyFolder(name, func(folder string) bool {
-		return l.closed(path.Join(l.args.Rel, folder)) || l.linked(folder)
+		return !l.bound[name] && l.closed(path.Join(l.args.Rel, folder)) || l.linked(folder)
 	})
 }
 

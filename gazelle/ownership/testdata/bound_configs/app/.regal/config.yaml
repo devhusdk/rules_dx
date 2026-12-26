@@ -1,0 +1,4 @@
+rules:
+  style:
+    todo-comment:
+      level: ignore

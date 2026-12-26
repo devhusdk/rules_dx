@@ -26,7 +26,10 @@ exports_files(
 dart_config(
     name = "dart_lints_config",
     src = "dart_cfg/lints_options.yaml",
-    visibility = ["//core/quality/testdata:__pkg__"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
     deps = ["@dx_dart_deps//:lints"],
 )
 

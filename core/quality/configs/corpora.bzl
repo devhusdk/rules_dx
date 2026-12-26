@@ -2,6 +2,11 @@
 
 visibility(["//core/..."])
 
+CONFIG_ELIXIR = [
+    "credo/config.exs",
+    "mix_format/config.exs",
+]
+
 CONFIG_JAVASCRIPT = ["eslint/config.mjs"]
 
 CONFIG_JSON = [
@@ -19,6 +24,8 @@ CONFIG_JSON = [
     "swift_lint/config.json",
     "tsconfig/config.json",
 ]
+
+CONFIG_POWERSHELL = ["psscriptanalyzer/config.psd1"]
 
 CONFIG_TOML = [
     "fortitude/config.toml",

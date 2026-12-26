@@ -21,6 +21,7 @@
     "//capnproto/private:library.bzl",
     "//cloudformation/private:library.bzl",
     "//cmake/private:library.bzl",
+    "//core/quality/testdata/config_files:shipped_javascript.bzl",
     "//core/quality/testdata:attribute_shapes.bzl",
     "//core/quality/testdata:consumer_forward.bzl",
     "//core/quality/testdata:joined_sources.bzl",

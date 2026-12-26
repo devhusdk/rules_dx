@@ -1,0 +1,86 @@
+"""Libraries that own the config files the shipped packages bind, which consumers load, and the config files a repository writes."""
+
+load("//core:defs.bzl", "json_library", "starlark_library", "toml_library", "yaml_library")
+load("//core:wrapper.bzl", "dx_declare_checked")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
+load("//elixir:defs.bzl", "elixir_library")
+load("//javascript:defs.bzl", "javascript_library")
+load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS")
+load("//powershell:defs.bzl", "powershell_source_library")
+load(":shipped_javascript.bzl", "shipped_javascript_library")
+
+elixir_library(
+    name = "shipped_elixir",
+    srcs = config_labels(CONFIG_ELIXIR),
+)
+
+dx_declare_checked(
+    shipped_javascript_library,
+    name = "shipped_javascript",
+    srcs = config_labels(CONFIG_JAVASCRIPT),
+    aspect_hints = ["//core/quality/configs/eslint:config"],
+    checks = JAVASCRIPT_CHECKS,
+)
+
+json_library(
+    name = "shipped_json",
+    srcs = config_labels(CONFIG_JSON),
+)
+
+powershell_source_library(
+    name = "shipped_powershell",
+    srcs = config_labels(CONFIG_POWERSHELL),
+)
+
+toml_library(
+    name = "shipped_toml",
+    srcs = config_labels(CONFIG_TOML),
+)
+
+yaml_library(
+    name = "shipped_yaml",
+    srcs = config_labels(CONFIG_YAML),
+)
+
+dx_tool_config(
+    name = "words",
+    src = "words.toml",
+    tool = "typos",
+)
+
+toml_library(
+    name = "words_file",
+    testonly = True,
+    srcs = ["words.toml"],
+    aspect_hints = [":words"],
+)
+
+check_target_result_test(
+    name = "words_file_lint_test",
+    contains = [
+        "taplo",
+        "core/quality/testdata/config_files/words.toml",
+    ],
+    target = ":words_file.lint",
+)
+
+javascript_library(
+    name = "extends_base",
+    srcs = ["extends_base.mjs"],
+)
+
+javascript_library(
+    name = "extends_root",
+    srcs = ["extends_root.mjs"],
+    deps = [":extends_base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "shipped_javascript.bzl",
+    ],
+)

@@ -123,6 +123,53 @@ fn only_an_absent_file_reads_as_none() {
 }
 
 #[test]
+fn a_folder_in_the_place_of_a_file_counts_as_no_file() {
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let at = |name: &str| dir.path().join(name);
+    write_scratch(&at("latin1"), b"caf\xe9").expect("write latin1");
+    create_dir_all(&at("dir")).expect("create dir");
+    for (name, want) in [
+        ("latin1", Some(b"caf\xe9".to_vec())),
+        ("missing", None),
+        ("latin1/below", None),
+        ("dir", None),
+    ] {
+        assert_eq!(read_file_if_exists(&at(name)).expect(name), want, "{name}");
+    }
+    if deny_read(&at("latin1")) {
+        let error = read_file_if_exists(&at("latin1")).expect_err("denied");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}
+
+#[test]
+fn a_read_error_says_what_to_do_when_the_reader_can_fix_it() {
+    for (kind, action) in [
+        (
+            io::ErrorKind::PermissionDenied,
+            "; give your user permission to read it",
+        ),
+        (
+            io::ErrorKind::IsADirectory,
+            "; rename or remove the folder with this name",
+        ),
+        (io::ErrorKind::InvalidData, "; save it as UTF-8"),
+        (io::ErrorKind::NotFound, ""),
+        (io::ErrorKind::Interrupted, ""),
+    ] {
+        let bare = io::Error::from(kind);
+        assert_eq!(read_reason(&bare), format!("{bare}{action}"));
+        let explained = io::Error::new(kind, "resolve the conflict first");
+        assert_eq!(read_reason(&explained), "resolve the conflict first");
+    }
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let latin1 = dir.path().join("latin1");
+    write_scratch(&latin1, b"caf\xe9").expect("write latin1");
+    let shown = read_to_string(&latin1).expect_err("latin1").to_string();
+    assert!(shown.ends_with("; save it as UTF-8"), "{shown}");
+}
+
+#[test]
 fn write_then_read_round_trips_and_lists_sorted() {
     let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
     write_scratch(&dir.path().join("b"), b"two").expect("write b");

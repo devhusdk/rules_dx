@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{if_exists, read_reason};
 use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
 
 #[derive(Debug, Parser)]
@@ -41,7 +41,12 @@ struct Cli {
 }
 
 fn optional(path: &Path) -> io::Result<Option<String>> {
-    let bytes = if_exists(fs::read(path)).map_err(|err| at(path, &err))?;
+    let bytes = if_exists(fs::read(path)).map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!("{}: {}", path.display(), read_reason(&err)),
+        )
+    })?;
     Ok(bytes.map(|text| String::from_utf8_lossy(&text).into_owned()))
 }
 

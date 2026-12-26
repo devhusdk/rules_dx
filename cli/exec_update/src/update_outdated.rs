@@ -7,7 +7,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
 use dx_adopt::includes::included_module_files;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{if_exists, read_reason};
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
@@ -1219,7 +1219,7 @@ fn read_files<T, E: Into<ParseFault>>(
 }
 
 fn unreadable(path: &str, error: &io::Error) -> DxError {
-    DxError::from_io(format!("cannot read {path}: {error}"), error)
+    DxError::from_io(format!("cannot read {path}: {}", read_reason(error)), error)
         .with_location(Some(Location::new(path)))
 }
 

@@ -12,7 +12,7 @@ mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::EntryKind;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{if_exists, read_reason};
 use dx_error::{DxError, Location};
 use dx_path::state::{CONFIG, LOCAL_DIR};
 use std::fmt;
@@ -273,8 +273,11 @@ fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> Result<String, DxError
         bytes.extend_from_slice(file.as_bytes());
         bytes.push(0);
         let content = if_exists(std::fs::read(workspace.join(file))).map_err(|error| {
-            DxError::from_io(format!("cannot read {file}: {error}"), &error)
-                .with_location(Some(Location::new(file)))
+            DxError::from_io(
+                format!("cannot read {file}: {}", read_reason(&error)),
+                &error,
+            )
+            .with_location(Some(Location::new(file)))
         })?;
         bytes.extend(content.unwrap_or_default());
         bytes.push(0);
@@ -704,6 +707,11 @@ mod tests {
         assert_eq!(
             error.location().map(Location::file),
             Some("MODULE.bazel"),
+            "{error}"
+        );
+        #[cfg(unix)]
+        assert!(
+            error.message().contains("rename or remove the folder"),
             "{error}"
         );
         assert_eq!(runner.calls.get(), 0);

@@ -213,30 +213,46 @@ fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
     assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
 }
 
+fn build_without_dune(dir: &Path) -> String {
+    build_library(
+        dir,
+        dir,
+        &std::collections::BTreeMap::new(),
+        "1",
+        "no-such-dune",
+        "p",
+    )
+    .expect_err("there is no dune to run")
+}
+
 #[test]
-fn a_dune_file_it_cannot_read_stops_the_build() {
+fn dune_runs_whatever_the_package_has_under_the_name_dune() {
     let scratch = dx_test_scratch::tempdir("dx_dune_test-");
     let dune = scratch.path().join("dune");
-    fs::create_dir_all(&dune).unwrap();
-    let build = || {
-        build_library(
-            scratch.path(),
-            scratch.path(),
-            &std::collections::BTreeMap::new(),
-            "1",
-            "no-such-dune",
-            "p",
-        )
-        .expect_err("fails")
+    let runs_dune = |state: &str| {
+        let error = build_without_dune(scratch.path());
+        assert!(error.contains("no-such-dune"), "{state}: {error}");
     };
-    let folder = build();
+    runs_dune("absent");
+    fs::create_dir_all(&dune).unwrap();
+    runs_dune("folder");
     fs::remove_dir(&dune).unwrap();
-    fs::write(&dune, b"; caf\xe9\n").unwrap();
-    let latin1 = build();
-    fs::remove_file(&dune).unwrap();
-    let absent = build();
-    for error in [&folder, &latin1] {
-        assert!(!error.contains("no-such-dune"), "{error}");
-    }
-    assert!(absent.contains("no-such-dune"), "{absent}");
+    fs::write(&dune, b"; caf\xe9\n(vendored_dirs vendor)\n").unwrap();
+    runs_dune("latin1");
+    assert!(
+        !fs::read_to_string(&dune).unwrap().contains("vendored_dirs"),
+        "a Latin-1 file still loses its vendored_dirs"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dune_file_it_cannot_read_stops_the_build_and_names_the_package() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    std::os::unix::fs::symlink("dune", scratch.path().join("dune")).unwrap();
+    let error = build_without_dune(scratch.path());
+    assert!(
+        error.starts_with("ocaml_dune_library p: cannot read the package's dune file: "),
+        "{error}"
+    );
 }

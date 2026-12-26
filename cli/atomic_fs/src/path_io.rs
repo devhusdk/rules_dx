@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 pub enum PathIoError {
     #[error("cannot create {}: {source}", path.display())]
     Create { path: PathBuf, source: io::Error },
-    #[error("cannot list {}: {source}", path.display())]
+    #[error("cannot list {}: {}", path.display(), read_reason(source))]
     List { path: PathBuf, source: io::Error },
-    #[error("cannot read {}: {source}", path.display())]
+    #[error("cannot read {}: {}", path.display(), read_reason(source))]
     Read { path: PathBuf, source: io::Error },
     #[error("cannot write {}: {source}", path.display())]
     Write { path: PathBuf, source: io::Error },
@@ -59,6 +59,29 @@ pub fn if_exists<T>(result: io::Result<T>) -> io::Result<Option<T>> {
         }
         Err(error) => Err(error),
     }
+}
+
+#[inline]
+pub fn read_file_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Err(_) if path.is_dir() => Ok(None),
+        result => if_exists(result),
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn read_reason(error: &io::Error) -> String {
+    if error.get_ref().is_some() {
+        return error.to_string();
+    }
+    let action = match error.kind() {
+        io::ErrorKind::PermissionDenied => "; give your user permission to read it",
+        io::ErrorKind::IsADirectory => "; rename or remove the folder with this name",
+        io::ErrorKind::InvalidData => "; save it as UTF-8",
+        _ => "",
+    };
+    format!("{error}{action}")
 }
 
 #[inline]

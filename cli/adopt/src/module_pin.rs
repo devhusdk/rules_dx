@@ -1,10 +1,10 @@
 use core::fmt::Display;
 use core::slice;
-use std::fs::{self, create_dir_all, read_to_string};
+use std::fs::{create_dir_all, read_to_string};
 use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{if_exists, read_file_if_exists, read_reason};
 use dx_atomic_fs::{write_atomic, write_atomic_all};
 use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
@@ -36,10 +36,10 @@ fn refuse_at(path: &str, detail: DxError) -> AdoptError {
 pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
     move |error| {
         if error.kind() == ErrorKind::InvalidData {
-            parse_error(rel, None)(error)
+            parse_error(rel, None)(read_reason(&error))
         } else {
             AdoptError::ReadFile {
-                detail: error.to_string(),
+                detail: read_reason(&error),
                 path: rel.to_owned(),
             }
         }
@@ -66,11 +66,7 @@ pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, A
 }
 
 pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
-    match fs::read(path) {
-        Err(_) if path.is_dir() => Ok(None),
-        result => if_exists(result)
-            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned())),
-    }
+    Ok(read_file_if_exists(path)?.map(|text| String::from_utf8_lossy(&text).into_owned()))
 }
 
 pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
@@ -223,6 +219,7 @@ fn write_error(edit: &ModuleEdit) -> impl Fn(IoError) -> AdoptError + '_ {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     #[cfg(unix)]
     use std::fs::{Permissions, set_permissions};
     #[cfg(unix)]

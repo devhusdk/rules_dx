@@ -398,6 +398,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+use dx_atomic_fs::path_io::{if_exists, read_reason};
 pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
@@ -840,8 +841,8 @@ pub fn run(
     let lock_path = dir.join(spec.lock_name());
     let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
     let toolchain = resolver.toolchain_inputs();
-    let old_text = dx_atomic_fs::path_io::if_exists(fs::read(&lock_path))
-        .map_err(|error| Error::new(format!("{}: {error}", spec.lock_name())))?;
+    let old_text = if_exists(fs::read(&lock_path))
+        .map_err(|error| Error::new(format!("{}: {}", spec.lock_name(), read_reason(&error))))?;
     let old = old_text
         .as_deref()
         .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())

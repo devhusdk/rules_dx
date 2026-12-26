@@ -821,6 +821,81 @@ fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
 }
 
 #[test]
+fn a_build_file_that_is_not_utf8_keeps_its_tags_and_says_why_it_is_not_fixed() {
+    let harness = QualityWorkspace::new("unused-deps-latin1");
+    fs::create_dir_all(harness.workspace().join("p")).expect("package");
+    let write = |tags: &str| {
+        let mut bytes = b"# caf\xe9\n".to_vec();
+        bytes.extend(
+            TWO_DEPS
+                .replace("\"one\",", &format!("\"one\",{tags}"))
+                .bytes(),
+        );
+        fs::write(harness.workspace().join("p/BUILD.bazel"), bytes).expect("build");
+        let artifact = unused_deps_artifact(&[("one", "a")]);
+        collect_artifacts(&harness, &[("//p:one", artifact)])
+    };
+    let kept = write("\n    tags = [\"dx-keep\"],");
+    assert!(kept.initial.is_empty() && kept.terminal.is_empty());
+    assert!(kept.complete, "{:?}", kept.problems);
+
+    let reported = write("");
+    assert!(reported.changes.is_empty());
+    assert!(reported.complete, "{:?}", reported.problems);
+    let [finding] = reported.terminal.as_slice() else {
+        panic!("{:?}", reported.terminal);
+    };
+    assert_eq!(finding.path.as_deref(), Some("p/BUILD.bazel"));
+    assert_eq!(finding.range, None);
+    let reason = finding.unfixable_reason.as_deref().unwrap_or_default();
+    assert!(reason.contains("save it as UTF-8"), "{reason}");
+}
+
+#[test]
+fn a_folder_named_like_a_build_file_is_not_the_build_file() {
+    let harness = QualityWorkspace::new("unused-deps-folder");
+    fs::create_dir_all(harness.workspace().join("p/BUILD.bazel")).expect("folder");
+    harness.write_source("p/BUILD", TWO_DEPS);
+    let artifact = unused_deps_artifact(&[("one", "a")]);
+    let collected = collect_artifacts(&harness, &[("//p:one", artifact)]);
+    assert!(collected.complete, "{:?}", collected.problems);
+    let changed: Vec<_> = collected
+        .changes
+        .iter()
+        .map(|change| &change.path)
+        .collect();
+    assert_eq!(changed, ["p/BUILD"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
+    let harness = QualityWorkspace::new("unused-deps-unreadable");
+    let package = harness.workspace().join("p");
+    fs::create_dir_all(&package).expect("package");
+    std::os::unix::fs::symlink("BUILD.bazel", package.join("BUILD.bazel")).expect("loop");
+    let artifact = unused_deps_artifact(&[("one", "a"), ("two", "b")]);
+    let mut collected = collect_artifacts(&harness, &[("//p:one", artifact.clone())]);
+    let named = |problems: &[String]| {
+        let [problem] = problems else {
+            panic!("{problems:?}");
+        };
+        assert!(
+            problem.starts_with("cannot read p/BUILD.bazel: "),
+            "{problem}"
+        );
+    };
+    named(&collected.problems);
+    assert!(!collected.complete);
+
+    collected.problems.clear();
+    collected.complete = true;
+    collected.absorb_host_result(&artifact, "host", harness.workspace());
+    named(&collected.problems);
+    assert!(!collected.complete);
+}
+
+#[test]
 fn unused_deps_in_one_build_file_become_one_change() {
     let harness = QualityWorkspace::new("unused-deps-one");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);

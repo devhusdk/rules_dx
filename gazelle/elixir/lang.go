@@ -3,7 +3,7 @@ package elixir
 import (
 	"cmp"
 	"maps"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -69,12 +69,20 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	if r.Name() == "" {
 		return nil
 	}
-	return l.SingleLang.Imports(c, r, f)
+	return l.Indexed(r, f, l.SingleLang.Imports(c, r, f))
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if common.InMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
+	}
+	rep.Adopt(adoption())
+	ownsNothingBut := func(placed ...string) func(*rule.Rule) bool {
+		return func(r *rule.Rule) bool {
+			return Owns(r) && common.AllMatch(common.LocalSources(args.File, r, "srcs"), func(src string) bool {
+				return isTestHelper(src) || slices.Contains(placed, src) || !common.IsFile(args.Config, path.Join(args.Rel, src))
+			})
+		}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
@@ -89,7 +97,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	mix := ParseMix(manifest)
 	if mix.Umbrella {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
 	}
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
@@ -101,14 +109,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
-	}
-	if len(tests) > 0 {
-		helper := TestDir + "/" + TestHelper
-		if _, statErr := os.Stat(filepath.Join(args.Dir, helper)); statErr == nil {
-			tests = append(tests, helper)
-			sort.Strings(tests)
-		}
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
 	}
 	if mix.App == "" {
 		return fail("%s has no literal app: atom; set app: :name in project/0", MixFile)
@@ -121,7 +122,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
-	testName := name + "_test"
+	testName := name + testSuffix
 	if args.File != nil {
 		var existingTests []*rule.Rule
 		for _, r := range args.File.Rules {
@@ -138,9 +139,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			testName = existingTests[0].Name()
 		}
 	}
-	names := common.FileOwners(args, kinds).AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
+	owners := common.FileOwners(args, kinds)
+	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
 		return cmp.Or(r.AttrString("app_name"), r.Name())
 	})
+	lib, tests = owners.NotHeld(lib, AppKind, names...), owners.NotHeld(tests, TestKind, testName)
+	helper := TestDir + "/" + TestHelper
+	if len(tests) > 0 && common.IsFile(args.Config, path.Join(args.Rel, helper)) {
+		tests = append(tests, helper)
+		sort.Strings(tests)
+	}
 	var claimants []common.Claimant
 	if len(lib) > 0 {
 		for _, app := range names {
@@ -186,7 +194,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...))
 }
 
 func underTestDir(r *rule.Rule) bool {
@@ -203,14 +211,21 @@ func underTestDir(r *rule.Rule) bool {
 }
 
 func external(root string, files []string) ([]common.ImportRef, error) {
-	defs := make(map[string]bool)
-	refs := make(map[string]bool)
+	infos := make([]fileInfo, 0, len(files))
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
 		if err != nil {
 			return nil, err
 		}
-		info := analyze(content)
+		infos = append(infos, analyze(content))
+	}
+	return importsOf(infos), nil
+}
+
+func importsOf(infos []fileInfo) []common.ImportRef {
+	defs := make(map[string]bool)
+	refs := make(map[string]bool)
+	for _, info := range infos {
 		for _, d := range info.defs {
 			defs[d] = true
 		}
@@ -224,7 +239,7 @@ func external(root string, files []string) ([]common.ImportRef, error) {
 			out = append(out, common.ImportRef{Spec: name, Root: name, Optional: !refs[name]})
 		}
 	}
-	return out, nil
+	return out
 }
 
 func init() {

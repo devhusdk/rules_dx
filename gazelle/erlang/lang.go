@@ -245,7 +245,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	owners := common.FileOwners(args, kinds)
 	names := owners.AppTargets(args.File, AppKind, meta.Name, name, erls, appName)
 	testable := names
-	erls, hdrs = notHeld(owners, AppKind, erls, names), notHeld(owners, AppKind, hdrs, names)
+	erls, hdrs = owners.NotHeld(erls, AppKind, names...), owners.NotHeld(hdrs, AppKind, names...)
 	if !slices.ContainsFunc(erls, IsErlSource) {
 		names, testable = nil, ruleNames(args.File, AppKind)
 	}
@@ -300,7 +300,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			defined[ModuleName(src)] = true
 		}
 	}
-	for _, src := range notHeld(owners, AppKind, generated, names) {
+	for _, src := range owners.NotHeld(generated, AppKind, names...) {
 		defined[strings.TrimSuffix(path.Base(src), filepath.Ext(src))] = true
 	}
 	var imports []common.ImportRef

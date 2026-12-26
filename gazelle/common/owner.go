@@ -210,6 +210,13 @@ func (o *Owners) embedding(target, kind string) []Owner {
 	return found
 }
 
+func (o *Owners) NotHeld(files []string, kind string, names ...string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		holders, _ := o.Names(file, kind)
+		return len(holders) > 0 && !slices.ContainsFunc(holders, func(holder string) bool { return slices.Contains(names, holder) })
+	})
+}
+
 func (o *Owners) Unread(kind, conventional string) bool {
 	return slices.ContainsFunc(o.unread, func(owner Owner) bool {
 		return owner.Kind == kind && (owner.Name != conventional || owner.Attr == embedAttr) || o.Embedded(owner.target, kind)

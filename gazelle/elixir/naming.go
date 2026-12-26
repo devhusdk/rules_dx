@@ -15,6 +15,7 @@ const (
 	LibDir       = "lib"
 	TestDir      = "test"
 	TestHelper   = "test_helper.exs"
+	testSuffix   = "_test"
 	languageName = "elixir"
 )
 

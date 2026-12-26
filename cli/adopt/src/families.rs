@@ -1045,7 +1045,7 @@ mod tests {
             "{defaults:?}"
         );
         assert!(
-            !defaults.contains(&dx_families::tool_mark("vale")),
+            !defaults.contains(&dx_families::tool_mark("ast_grep")),
             "{defaults:?}"
         );
         let add_tag = |tag: &str| {
@@ -1054,9 +1054,12 @@ mod tests {
             );
             write(dir.path(), MODULE_FILE, &module).unwrap();
         };
-        add_tag("dx.tools(language = \"markdown\", lint = [\"vale\"])");
+        add_tag("dx.tools(language = \"python\", lint = [\"+ast_grep\"])");
         let opted = marks();
-        assert!(opted.contains(&dx_families::tool_mark("vale")), "{opted:?}");
+        assert!(
+            opted.contains(&dx_families::tool_mark("ast_grep")),
+            "{opted:?}"
+        );
         for rejected in [
             "dx.tools(language = \"nope\")",
             "dx.tools(language = \"rust\", lint = [\"yamllint\"])",

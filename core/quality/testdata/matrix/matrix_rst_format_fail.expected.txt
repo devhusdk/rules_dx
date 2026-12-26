@@ -8,4 +8,4 @@ initial 1
 initial WARNING docstrfmt - matrix/rst_format_dirty/index.rst - - fixable=true "file is not formatted"
 terminal 0
 replacements 1
-replacement matrix/rst_format_dirty/index.rst 0 22 "#######\n Title\n#######\n\n- one\n-"
+replacement matrix/rst_format_dirty/index.rst 13 22 "- one\n-"

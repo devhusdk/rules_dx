@@ -37,7 +37,12 @@ check_results_tests(
     name = "checks",
     families = {
         "format": [],
-        "lint": [],
+        "lint": [
+            "asciidoctor",
+            "core",
+            "text",
+            "vale",
+        ],
         "typecheck": [],
     },
     owner = "docs",

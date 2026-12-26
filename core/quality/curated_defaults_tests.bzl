@@ -13,7 +13,6 @@ _OPT_IN = "opt-in family with no curated defaults"
 
 LINT_DEBT = {
     "ansible": _OPT_IN,
-    "asciidoc": _OPT_IN,
     "csharp": _OPT_IN,
     "css": _OPT_IN,
     "cue": _OPT_IN,
@@ -32,7 +31,6 @@ LINT_DEBT = {
     "ocaml": "zanuda is opt-in",
     "php": _OPT_IN,
     "pkl": _OPT_IN,
-    "rst": _OPT_IN,
     "ruby": _OPT_IN,
     "sql": _OPT_IN,
     "typst": _OPT_IN,

@@ -581,3 +581,40 @@ fn check_without_a_scope_runs_every_test() {
         );
     }
 }
+
+#[test]
+fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
+    const ADOPTED: &str = "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n";
+    for (row, (root_build, want)) in [(ADOPTED, 1i32), ("", 0i32)].into_iter().enumerate() {
+        for output in ["text", "json"] {
+            let harness = Harness::umbrella_clean(&format!("unplaced-{row}-{output}"));
+            harness.write_source("BUILD.bazel", root_build);
+            harness.write_source("test/a.yaml", "a: 1\n");
+            harness.write_source("test/BUILD.bazel", "");
+            harness.query.stand_sources(0, &["//test:corpus"]);
+            let format = format!("--output={output}");
+            let (code, out, err) = harness.run(&["check", "//test/...", &format]);
+            assert_eq!(code, want, "{root_build:?}: {out}{err}");
+            if output == "json" {
+                let events = json_events(&out);
+                let notices: Vec<&Value> = events_of_kind(&events, "notice")
+                    .into_iter()
+                    .filter(|event| event["code"] == "files_unchecked")
+                    .collect();
+                assert_eq!(notices.len(), 1, "{out}{err}");
+                assert_eq!(
+                    notices[0]["scope"],
+                    serde_json::json!(["test/BUILD.bazel", "test/a.yaml"])
+                );
+            } else {
+                assert_eq!(
+                    err.matches("dx: files_unchecked: no target checks test/a.yaml\n")
+                        .count(),
+                    1,
+                    "{err}"
+                );
+                assert!(err.contains("next: run `dx generate --apply`"), "{err}");
+            }
+        }
+    }
+}

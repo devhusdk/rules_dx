@@ -28,8 +28,8 @@ use crate::results::{Checked, Collected, SkipNotes, collect_results};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::mem;
-use dx_adopt::SourceTree;
 use dx_adopt::build_output;
+use dx_adopt::{AdoptError, SourceTree};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -64,6 +64,7 @@ use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
     SelectedChecks, bound_config_files, exclude, exclude_inert, opt_out_tag, unchecked_files,
+    unplaced_files,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -138,6 +139,7 @@ struct Notices<'run> {
     checks: &'run SelectedChecks,
     notified: &'run mut Notified,
     unchecked: &'run [String],
+    unplaced: &'run [String],
     unread: &'run BTreeMap<String, String>,
 }
 
@@ -157,6 +159,9 @@ impl Notices<'_> {
         if !self.unchecked.is_empty() && !self.notified.unchecked {
             notify_unchecked_files(request, env, self.unchecked)?;
             self.notified.unchecked = true;
+        }
+        if !self.unplaced.is_empty() {
+            notify_unplaced_files(request, env, self.unplaced)?;
         }
         self.notified
             .warn_unread(request.common.output, env.out, env.err, self.unread)
@@ -554,6 +559,50 @@ fn notify_unchecked_files(
     Ok(())
 }
 
+fn find_unplaced(
+    tree: &SourceTree,
+    resolved: &ResolvedScope,
+    marked: &Marked,
+    notified: &mut Notified,
+) -> Result<Vec<String>, ResolveError> {
+    let Some(placed) = marked.placed.as_ref().filter(|_| !notified.unplaced) else {
+        return Ok(Vec::new());
+    };
+    let mut files = unplaced_files(tree, resolved, placed).map_err(|error| adopt_failed(&error))?;
+    files.retain(|file| !marked.unread.contains_key(file));
+    notified.unplaced = true;
+    notified.unplaced_fails = !files.is_empty()
+        && dx_adopt::root_loads_rules_dx(tree).map_err(|error| adopt_failed(&error))?;
+    Ok(files)
+}
+
+fn notify_unplaced_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    unplaced: &[String],
+) -> Result<(), i32> {
+    const NEXT: &str = "run `dx generate --apply`, or list the folder of the file under `ignore_directories` in REPO.bazel";
+    if request.common.output == OutputMode::Json {
+        let message = format!("no target checks {}; {NEXT}", unplaced.join(" "));
+        let notice = NoticeEvent {
+            scope: Some(unplaced.to_vec()),
+            ..NoticeEvent::warning(NoticeCode::FilesUnchecked, message)
+        };
+        return emit_built(env.out, notice_event(&notice));
+    }
+    for file in unplaced {
+        dx_output::write_stderr(
+            env.err,
+            format_args!(
+                "dx: {}: no target checks {file}\n",
+                NoticeCode::FilesUnchecked.name()
+            ),
+        );
+    }
+    dx_output::write_next_step(env.err, NEXT);
+    Ok(())
+}
+
 fn run_quality_request(
     request: &QualityRequest,
     mut env: Env<'_>,
@@ -626,11 +675,18 @@ fn run_quality_request(
         .into_iter()
         .filter(|file| !bound.contains(file))
         .collect();
+    let unplaced = match find_unplaced(env.tree, &resolved, &marked, notified) {
+        Ok(unplaced) => unplaced,
+        Err(error) => {
+            return resolve_failed(request.common.output, env.out, env.err, &error);
+        }
+    };
     let notices = Notices {
         bound: &bound,
         checks: &checks,
         notified: &mut *notified,
         unchecked: &unchecked,
+        unplaced: &unplaced,
         unread: &marked.unread,
     };
     let consumer = Some(Consumer {
@@ -936,6 +992,7 @@ pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
+    placed: Option<BTreeSet<String>>,
     pub(crate) unread: BTreeMap<String, String>,
 }
 
@@ -947,6 +1004,10 @@ impl Marked {
     ) -> Result<SelectedChecks, ResolveError> {
         self.checks.select(resolved, &self.excludes, command)
     }
+}
+
+fn adopt_failed(error: &AdoptError) -> ResolveError {
+    ResolveError::Config(DxError::failure(error.to_string()).with_location(error.location()))
 }
 
 pub(crate) fn quality_marks(
@@ -961,9 +1022,7 @@ pub(crate) fn quality_marks(
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
         None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
     };
-    let mut marks = marks.map_err(|error| {
-        ResolveError::Config(DxError::failure(error.to_string()).with_location(error.location()))
-    })?;
+    let mut marks = marks.map_err(|error| adopt_failed(&error))?;
     marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
         checks: widened.checks,
@@ -971,6 +1030,7 @@ pub(crate) fn quality_marks(
         extensions: marks.found,
         inert: widened.inert,
         owned_files: widened.owned_files,
+        placed: widened.placed,
         unread: marks.unread,
     })
 }

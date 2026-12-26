@@ -342,3 +342,119 @@ fn a_record_that_is_not_json_is_a_query_error() {
         "{error:?}"
     );
 }
+
+fn holding(name: &str, class: &str, srcs: &[&str], tags: &[&str]) -> serde_json::Value {
+    let mut rule = record(name, class, class);
+    rule["rule"]["attribute"] = serde_json::json!([
+        {"name": "srcs", "type": "LABEL_LIST", "stringListValue": srcs},
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": tags},
+    ]);
+    rule
+}
+
+#[test]
+fn a_file_that_no_target_checks_is_unplaced() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "REPO.bazel", "ignore_directories([\"vendor\"])\n");
+    write_file(root, "BUILD.bazel", "# gazelle:exclude skipped\n");
+    write_file(root, "ign/BUILD.bazel", "# gazelle:ignore\n");
+    write_file(root, "lib/BUILD.bazel", "");
+    let rows = [
+        ("ign/notes.md", "# Notes\n", true),
+        ("lib/bundle.json", "{}", false),
+        ("lib/data.bin", "", false),
+        ("lib/held.yaml", "a: 1\n", false),
+        ("lib/LICENSE", "All rights reserved\n", false),
+        ("lib/listed.json", "{}", true),
+        ("lib/mine.local.json", "{}", false),
+        ("lib/opted_out.json", "{}", false),
+        ("lib/package-lock.json", "{}", false),
+        ("lib/partly.json", "{}", true),
+        ("lib/run", "#!/usr/bin/env bash\n", true),
+        ("new/BUILD.bazel", "", true),
+        ("new/a.toml", "a = 1\n", true),
+        ("no_build/a.toml", "a = 1\n", true),
+        ("skipped/a.yaml", "a: 1\n", true),
+        ("vendor/a.yaml", "a: 1\n", false),
+    ];
+    for (path, text, _) in rows {
+        write_file(root, path, text);
+    }
+    let every = ["no-format", "no-lint", "no-typecheck"];
+    let lines = [
+        holding(
+            "//:starlark_files",
+            "starlark_library",
+            &[
+                "//:BUILD.bazel",
+                "//:MODULE.bazel",
+                "//:REPO.bazel",
+                "//ign:BUILD.bazel",
+                "//lib:BUILD.bazel",
+            ],
+            &[],
+        ),
+        holding(
+            "//lib:yaml_files",
+            "yaml_library",
+            &["//lib:held.yaml", "//lib:bundle"],
+            &[],
+        ),
+        holding("//lib:bundle", "filegroup", &["//lib:bundle.json"], &[]),
+        holding("//lib:plain", "filegroup", &["//lib:listed.json"], &[]),
+        holding(
+            "//lib:part",
+            "filegroup",
+            &["//lib:partly.json"],
+            &every[..2],
+        ),
+        holding("//lib:out", "filegroup", &["//lib:opted_out.json"], &every),
+    ];
+    let unplaced = |targets: &[&str], excluded: &[&str]| {
+        let resolved = ResolvedScope {
+            excluded: strings(excluded),
+            ..scope(targets)
+        };
+        let placed = ScopedSources::default()
+            .widen(&strings(&["//..."]), root, &answer(&lines), &[])
+            .expect("query")
+            .placed
+            .expect("a complete answer");
+        crate::resolve::unplaced_files(&dx_adopt::SourceTree::settled(root), &resolved, &placed)
+            .expect("files")
+    };
+    let want: Vec<&str> = rows
+        .iter()
+        .filter(|(_, _, is_unplaced)| *is_unplaced)
+        .map(|(path, _, _)| *path)
+        .collect();
+    let mut found = unplaced(&["//..."], &[]);
+    found.sort();
+    let mut sorted = want;
+    sorted.sort_unstable();
+    assert_eq!(found, sorted);
+    assert_eq!(
+        unplaced(&["//new/..."], &[]),
+        ["new/BUILD.bazel", "new/a.toml"]
+    );
+    assert_eq!(unplaced(&["//new:all", "//new:a"], &[]), [""; 0]);
+    assert_eq!(unplaced(&["//new/..."], &["//new/..."]), [""; 0]);
+}
+
+#[test]
+fn a_partial_answer_places_nothing_for_sure() {
+    let scratch = workspace("app");
+    let query = FakeQuery::new(vec![
+        crate::resolve::QueryResult {
+            code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
+            ..FakeQuery::ok("")
+        },
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ]);
+    let widened = ScopedSources::default()
+        .widen(&strings(&["//..."]), scratch.path(), &query, &[])
+        .expect("query");
+    assert_eq!(widened.placed, None);
+}

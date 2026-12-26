@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::checks::{Checks, Noted};
 use super::config_scope::names_one_target;
 use super::exclude::covered;
+use super::placed::{Holder, Holders, read_attributes};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_pattern, is_rules_dx_root};
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
@@ -17,10 +18,11 @@ const TEST_SUITE: &str = "test_suite";
 
 const TEST_CLASS_SUFFIX: &str = "_test";
 
-const FLAGS: [&str; 7] = [
+const OWN_ATTRIBUTES: [&str; 4] = ["owner", "tags", "target", "tests"];
+
+const FLAGS: [&str; 6] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
-    "--proto:output_rule_attrs=owner,tags,target,tests",
     "--noproto:rule_inputs_and_outputs",
     "--noproto:default_values",
     "--noproto:locations",
@@ -105,29 +107,51 @@ struct Attribute {
     text: Option<String>,
 }
 
-pub(crate) fn query_inert(
+#[derive(Default)]
+pub(super) struct RuleFacts {
+    pub(super) checks: Checks,
+    pub(super) inert: Inert,
+    pub(super) placed: Option<BTreeSet<String>>,
+}
+
+fn attributes_flag() -> String {
+    let names: Vec<&str> = OWN_ATTRIBUTES
+        .into_iter()
+        .chain(read_attributes())
+        .collect();
+    format!("--proto:output_rule_attrs={}", names.join(","))
+}
+
+pub(super) fn query_inert(
     patterns: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<(Inert, Checks), ResolveError> {
+) -> Result<RuleFacts, ResolveError> {
     if patterns.is_empty() {
-        return Ok((Inert::default(), Checks::default()));
+        return Ok(RuleFacts::default());
     }
+    let attributes = attributes_flag();
+    let flags: Vec<&str> = FLAGS.into_iter().chain([attributes.as_str()]).collect();
     let result = run_partial_query_file(
         &format!("kind(rule, set({}))", quote_set(patterns)),
-        &FLAGS,
+        &flags,
         LABEL,
         workspace,
         runner,
         startup_options,
     )?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
-    let (inert, mut checks) = read_rules(&result.stdout, rules_dx_root)?;
-    if result.code != Some(0i32) {
+    let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
+    let loaded = result.code == Some(0i32);
+    if !loaded {
         checks.find_unsure(workspace, runner, startup_options)?;
     }
-    Ok((inert, checks))
+    Ok(RuleFacts {
+        checks,
+        inert,
+        placed: loaded.then(|| holders.files()),
+    })
 }
 
 #[must_use]
@@ -161,12 +185,16 @@ pub fn exclude_inert(mut resolved: ResolvedScope, inert: &Inert) -> ResolvedScop
     resolved
 }
 
-fn read_rules(stdout: &[u8], rules_dx_root: bool) -> Result<(Inert, Checks), ResolveError> {
+fn read_rules(
+    stdout: &[u8],
+    rules_dx_root: bool,
+) -> Result<(Inert, Checks, Holders), ResolveError> {
     let malformed = |detail: String| ResolveError::query(LABEL, QueryFailure::Output { detail });
     let text = core::str::from_utf8(stdout)
         .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
     let mut inert = Inert::default();
     let mut checks = Checks::default();
+    let mut holders = Holders::default();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let line: Line = serde_json::from_str(line)
             .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
@@ -199,8 +227,22 @@ fn read_rules(stdout: &[u8], rules_dx_root: bool) -> Result<(Inert, Checks), Res
             tests,
             rules_dx_root,
         );
+        let holder = Holder {
+            class: &rule.class,
+            inert: inert.contains(&rule.name),
+            name: &rule.name,
+            tags: &noted.tags,
+        };
+        holders.note(
+            &holder,
+            rule.attribute
+                .iter()
+                .filter(|attribute| holder.holds(&attribute.name))
+                .flat_map(|attribute| attribute.list.iter().chain(&attribute.text))
+                .map(String::as_str),
+        );
     }
-    Ok((inert, checks))
+    Ok((inert, checks, holders))
 }
 
 fn is_inert(class: &str, class_key: &str, inert: &InertRules, rules_dx_root: bool) -> bool {

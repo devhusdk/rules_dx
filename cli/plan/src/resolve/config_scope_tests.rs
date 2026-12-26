@@ -911,3 +911,27 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
         );
     }
 }
+
+#[test]
+fn a_folder_scope_knows_the_files_its_targets_place_also_on_a_second_lookup() {
+    let scratch = workspace();
+    let graph = GraphQuery::new();
+    let mut memo = ScopedSources::default();
+    for _ in 0i32..2i32 {
+        let placed = widen(
+            &mut memo,
+            &strings(&["//other/..."]),
+            scratch.path(),
+            &graph,
+        )
+        .placed;
+        assert_eq!(placed, Some(BTreeSet::from(["other/a.py".to_owned()])));
+    }
+    let named = widen(
+        &mut memo,
+        &strings(&["//other:lib"]),
+        scratch.path(),
+        &graph,
+    );
+    assert_eq!(named.placed, None);
+}

@@ -1147,6 +1147,57 @@ fn a_check_with_coverage_runs_every_test_once_in_the_quality_build() {
 }
 
 #[test]
+fn a_check_with_coverage_builds_the_check_targets_and_names_their_owner() {
+    let kinds = ["format", "lint", "typecheck"];
+    let harness = Harness::umbrella_clean("coverage-check-targets");
+    *harness.query.rules.borrow_mut() = check_target_rules(&kinds);
+    let mut events = sources_manifest(&harness, "//a:lib", "s1", "src/a.py");
+    events.extend(finished_test(
+        &harness,
+        PASSING,
+        true,
+        Some("SF:src/a.py\nDA:1,1\nend_of_record\n"),
+    ));
+    for kind in kinds {
+        let findings = if kind == "lint" {
+            vec![Harness::diagnostic("unused", false)]
+        } else {
+            vec![]
+        };
+        events.extend(check_target_events(
+            &harness,
+            &format!("//p:x.{kind}"),
+            findings,
+        ));
+    }
+    let ran = check_ended_by(Some(0), (harness, events), &COVERED_CHECK, true);
+    let context = format!("{}{}", ran.out, ran.err);
+    let [joined] = ran.quality.as_slice() else {
+        panic!("one Bazel command: {:?}", ran.quality);
+    };
+    for kind in kinds {
+        let (built, left_out) = (format!("//p:x.{kind}"), format!("//p:hand.{kind}"));
+        expect_args_contain(joined, &["coverage", &built]);
+        assert!(!joined.contains(&left_out), "{joined:?}");
+        assert!(!ran.out.contains(&built), "{context}");
+    }
+    let findings = events_of_kind(&ran.events, "diagnostic");
+    assert_eq!(findings.len(), 1, "{context}");
+    assert!(findings[0].to_string().contains("//p:x"), "{context}");
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 0),
+            ("lint", 1),
+            ("typecheck", 0),
+            ("coverage", 0),
+        ],
+        "{context}"
+    );
+}
+
+#[test]
 fn what_only_coverage_finds_fails_only_the_coverage_phase() {
     for (name, minimum, owned, advisory, code, coverage) in [
         ("missed-minimum", 100, Some("src/a.py"), false, 0, 1),

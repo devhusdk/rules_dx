@@ -22,6 +22,7 @@ load("//core/pins:dx_ocaml.bzl", _dx_ocaml = "DATA")
 load("//core/pins:dx_patchelf.bzl", _dx_patchelf = "DATA")
 load("//core/pins:dx_playwright.bzl", _dx_playwright = "DATA")
 load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
+load("//core/pins:dx_python.bzl", _dx_python = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/pins:dx_sbom.bzl", _dx_sbom = "DATA")
@@ -935,6 +936,7 @@ DATA = {
     "dx_patchelf": _dx_patchelf,
     "dx_playwright": _dx_playwright,
     "dx_portable_git": _dx_portable_git,
+    "dx_python": _dx_python,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
     "dx_sbom": _dx_sbom,

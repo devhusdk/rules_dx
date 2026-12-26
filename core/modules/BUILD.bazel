@@ -302,6 +302,7 @@ PINS_DATA_NAMES = [
     "dx_patchelf",
     "dx_playwright",
     "dx_portable_git",
+    "dx_python",
     "dx_qt",
     "dx_ruby",
     "dx_sbom",

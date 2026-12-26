@@ -1,5 +1,6 @@
 use super::*;
 
+use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache, requests};
 use std::collections::HashMap;
 use std::net::TcpListener;
 use std::process::Command;
@@ -239,4 +240,124 @@ fn an_old_reachability_answer_is_asked_again() {
     assert!(!state.reachable(Some(scratch.path())), "remembered");
     dx_test_scratch::settle_tree(scratch.path()).unwrap();
     assert!(state.reachable(Some(scratch.path())), "asked again");
+}
+
+fn keyed_state(port: u16) -> RemoteState {
+    let cache = RemoteCache::new(
+        format!("grpc://127.0.0.1:{port}"),
+        Some(HEADER.to_owned()),
+        false,
+    );
+    let env = |name: &str| (name == KEY_ENV).then(|| "k3y".to_owned());
+    RemoteState::resolve(cache, &env, &|_| None, || false).expect("state")
+}
+
+fn checked(port: u16, cache_dir: Option<&Path>, key: &str) -> RemoteState {
+    let mut state = keyed_state(port);
+    state.check_key(cache_dir, &|_| Some(key.to_owned()), &|_| None);
+    state
+}
+
+#[test]
+fn only_an_answer_that_refuses_the_key_rejects_it() {
+    let rejected = RemoteStatus::RejectedKey(Credential::Env(KEY_ENV));
+    let active = RemoteStatus::Active(Credential::Env(KEY_ENV));
+    for (head, status, accepted) in [
+        (GRPC_ACCEPTS, &active, true),
+        (GRPC_REJECTS, &rejected, false),
+        (
+            "200 OK\r\nContent-Type: application/grpc\r\ngrpc-status: 7",
+            &rejected,
+            false,
+        ),
+        ("401 Unauthorized", &rejected, false),
+        (
+            "200 OK\r\nContent-Type: application/grpc\r\ngrpc-status: 14",
+            &active,
+            false,
+        ),
+        ("200 OK\r\nContent-Type: text/html", &active, false),
+        ("403 Forbidden", &active, false),
+        ("503 Service Unavailable", &active, false),
+    ] {
+        let (port, _log) = grpc_cache(move |_| head).unwrap();
+        let state = checked(port, None, "k3y");
+        assert_eq!(
+            (&state.status, state.key_accepted),
+            (status, accepted),
+            "{head}"
+        );
+    }
+    let silent = checked(0, None, "k3y");
+    assert_eq!((&silent.status, silent.key_accepted), (&active, false));
+}
+
+#[test]
+fn a_key_is_asked_about_once_until_it_changes_or_the_answer_is_old() {
+    let scratch = dx_test_scratch::tempdir("dx-remote-key-");
+    let (port, log) = grpc_cache(|request| {
+        if request.header(HEADER) == Some("good") {
+            GRPC_ACCEPTS
+        } else {
+            GRPC_REJECTS
+        }
+    })
+    .unwrap();
+    let active = |key: &str| checked(port, Some(scratch.path()), key).active();
+    assert_eq!([active("bad"), active("bad")], [false, false]);
+    assert_eq!(requests(&log).len(), 1);
+    assert_eq!([active("good"), active("good")], [true, true]);
+    assert_eq!(requests(&log).len(), 2);
+    dx_test_scratch::settle_tree(scratch.path()).unwrap();
+    assert!(active("good"));
+    assert_eq!(requests(&log).len(), 3);
+}
+
+#[test]
+fn a_rejected_key_names_its_place_and_the_fix_but_not_the_key() {
+    let (port, _log) = grpc_cache(|_| GRPC_REJECTS).unwrap();
+    let path = Path::new("/home/u/key");
+    let url = format!("grpc://127.0.0.1:{port}");
+    for (credential, want) in [
+        (
+            Credential::Env(BUILDBUDDY_KEY_ENV),
+            "it rejected the key from BUILDBUDDY_API_KEY; set BUILDBUDDY_API_KEY to a working key"
+                .to_owned(),
+        ),
+        (
+            Credential::File(path.to_path_buf()),
+            format!(
+                "it rejected the key from {}; write a working key to that file",
+                path.display()
+            ),
+        ),
+    ] {
+        let mut state = keyed_state(port);
+        state.status = RemoteStatus::Active(credential);
+        let key = || Some("s3cr3t\n".to_owned());
+        state.check_key(None, &|_| key().map(|text| text.trim().to_owned()), &|_| {
+            key()
+        });
+        assert_eq!(
+            state.gap(),
+            Some(format!("remote cache {url} is off: {want}"))
+        );
+    }
+}
+
+#[test]
+fn a_cache_that_is_off_or_needs_no_key_of_ours_is_not_asked() {
+    let (port, log) = grpc_cache(|_| GRPC_REJECTS).unwrap();
+    for status in [
+        RemoteStatus::Active(Credential::NotNeeded),
+        RemoteStatus::Active(Credential::RcFiles),
+        RemoteStatus::MissingKey(None),
+        RemoteStatus::TurnedOff,
+    ] {
+        let mut state = keyed_state(port);
+        state.status = status.clone();
+        state.check_key(None, &|_| Some("k3y".to_owned()), &|_| None);
+        assert_eq!(state.status, status);
+    }
+    assert_eq!(requests(&log), Vec::<String>::new());
 }

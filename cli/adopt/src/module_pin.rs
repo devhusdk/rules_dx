@@ -6,7 +6,7 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
-use dx_error::{DxError, Location};
+use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
 
@@ -52,6 +52,13 @@ pub(crate) fn parse_error<E: Display>(rel: &str, line: Option<usize>) -> impl Fn
             .with_location(Some(Location::new(rel).with_line(line))),
         path: rel.to_owned(),
     }
+}
+
+pub(crate) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, AdoptError> {
+    text.parse().map_err(|error: toml::de::Error| {
+        let line = error.span().map(|span| line_at(text, span.start));
+        parse_error(rel, line)(error.message())
+    })
 }
 
 pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {

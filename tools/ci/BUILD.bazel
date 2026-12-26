@@ -91,6 +91,7 @@ E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/diff:dx_diff",
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
     "//cli/test_scratch:dx_test_scratch",

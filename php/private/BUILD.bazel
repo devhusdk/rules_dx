@@ -1,3 +1,4 @@
+load("//php:defs.bzl", "php_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:exclude BenchTest.php
@@ -11,7 +12,6 @@ exports_files([
     "pcov.BUILD.bazel",
     "php.bzl",
     "providers.bzl",
-    "Runfiles.php",
     "tool.php",
 ])
 
@@ -20,8 +20,12 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "BenchTest.php",
-        "Runfiles.php",
         "pcov.BUILD.bazel",
         "tool.php",
     ],
+)
+
+php_library(
+    name = "tool",
+    srcs = ["tool.php"],
 )

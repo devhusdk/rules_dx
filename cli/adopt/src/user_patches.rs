@@ -35,7 +35,8 @@ const INCLUDE_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
 
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
 
-const BUILD_HEADER: &str = "# Managed by dx generate; it rewrites this directory.\n\n";
+const BUILD_HEADER: &str =
+    "# Managed by dx generate; it rewrites this directory.\n# gazelle:ignore\n\n";
 
 const OTHER_OVERRIDES: [&str; 4] = [
     "archive_override",
@@ -136,9 +137,12 @@ fn is_dev(call: &Call) -> bool {
     matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
 }
 
-fn include_text(dev: bool) -> String {
-    let flag = if dev { ", dev_dependency = True" } else { "" };
-    format!("include(\"{INCLUDE_LABEL}\"{flag})")
+fn include_text(dev: bool, eol: &str) -> String {
+    if dev {
+        format!("include({eol}    \"{INCLUDE_LABEL}\",{eol}    dev_dependency = True,{eol})")
+    } else {
+        format!("include(\"{INCLUDE_LABEL}\")")
+    }
 }
 
 fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
@@ -289,10 +293,10 @@ pub fn plan_over<'src>(
         body.push_str(&runtimes);
     }
     let present = include_lines(&text, &file);
+    let eol = block::eol(&text);
     if body.is_empty() {
         edits.extend(present.into_iter().map(|range| (range, String::new())));
     } else if present.is_empty() {
-        let eol = block::eol(&text);
         let mut below = text.get(rules_dx.span.end..).unwrap_or_default().lines();
         let at = rules_dx.span.end + below.next().map_or(0, str::len);
         let gap = if below.next().is_none_or(|line| line.trim().is_empty()) {
@@ -302,13 +306,13 @@ pub fn plan_over<'src>(
         };
         edits.push((
             at..at,
-            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx))),
+            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx), eol)),
         ));
     } else {
         edits.extend(
             our_includes(&file)
                 .filter(|call| is_dev(call) != is_dev(rules_dx))
-                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx)))),
+                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx), eol))),
         );
     }
     let mut out = text.clone();

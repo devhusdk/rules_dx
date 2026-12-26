@@ -325,6 +325,7 @@ mod tests {
             "pkl",
             "shell",
             "typst",
+            "web",
             "xml",
         ] {
             let file = format!("core/quality:families/{family}.bzl%");

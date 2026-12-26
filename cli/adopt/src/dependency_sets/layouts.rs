@@ -41,8 +41,9 @@ pub(super) fn check_cabal_layout(
     let sources = project_packages(&project_text);
     let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let frozen = freeze(&freeze_text).map_err(|error| DependencySetsError::Read {
+    let frozen = freeze(&freeze_text).map_err(|error| DependencySetsError::InvalidToml {
         detail: error.to_string(),
+        line: error.line(),
         rel: freeze_file.clone(),
     })?;
     let pinned: BTreeSet<(&str, &str)> = frozen
@@ -143,8 +144,9 @@ pub(super) fn check_cpan_layout(
         })
         .collect();
     let distributions = cpanfile_snapshot::distributions(&snapshot_text).map_err(|error| {
-        DependencySetsError::Read {
+        DependencySetsError::InvalidToml {
             detail: error.to_string(),
+            line: error.line(),
             rel: snapshot.clone(),
         }
     })?;

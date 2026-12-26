@@ -712,7 +712,7 @@ fn check_init(
                 out,
                 err,
                 ErrorCode::InitFailed,
-                &from_adopt("", &error),
+                &from_adopt(&target.prefix, &error),
             );
         }
     };

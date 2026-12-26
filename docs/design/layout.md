@@ -88,10 +88,9 @@ examples/   tested examples
 
 - `core/quality/` holds the framework: runner, adapters, shipped configs, the tool table and the aspect factory.
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
-- A file family with no rules, such as Markdown, CSS or YAML, gets no root directory.
-- Such a family's aspects and non-Node tool rows stay in `core/quality/families/`. Its Node tools follow the section below.
+- A file family with no rules, such as Markdown, CSS or YAML, gets no root directory. Its aspects and tool rows stay in `core/quality/families/`.
 - `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects and dx check follow, such as `crate`. Its `inert` entry names the rule kinds and rule files the bundle aspects skip; dx check leaves such targets out of the quality build when a pattern expands to them. The bundle aspects visit a rules_dx rule only when its `.bzl` file is `<name>/private/defs.bzl` of a `lang.json` directory or is listed under `carriers`; `languages_without_defs` names the languages that have no such file. `//tools/testing:quality_carriers_test` reads the rule files and fails, on every host, for a file whose rule owns quality sources or compile actions a check replays but is not listed, and for a listed file that does not exist. It does not read the test packages that `//:module_srcs` leaves out. For those, the quality build inside rules_dx fails and names the target and the list. A consumer's quality build has no such check, because a consumer cannot edit the list.
-- A shard that serves several languages lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
+- A shard that checks files outside its runtime's languages, such as Prettier's, lives in `core/quality/families/` and loads no language `.bzl` file. Any other shard lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.
 - A config package `core/quality/configs/<tool>/` holds one `config.<ext>` and loads only core `.bzl` files.
@@ -99,11 +98,11 @@ examples/   tested examples
 
 ## Node tools
 
-- `javascript/` owns every tool that runs on Node.
+- `javascript/` owns the package and launcher of every tool that runs on Node.
 - There is one tool hub, `@dx_npm_tools`. Its `package.json`, `pnpm-lock.yaml` and launcher live in `javascript/private/quality/`.
 - No other directory holds a tool `package.json`, a tool lockfile or a second `npm_translate_lock` for tools.
 - Every Node tool has one target in `javascript/private/quality/bin/`.
-- `javascript/private/quality/js.bzl` defines the `real_js_*` aspects of the JavaScript family: one shard per Node tool, plus the `js` shard for `tsc`. It takes the Prettier, Redocly, GraphQL ESLint and Stylelint shards from `core/quality/families/web.bzl`, whose members load no JavaScript rules, so other languages can use them. That file also defines the gplint shard and its aspect, because no JavaScript rule holds `.feature` files. A check resolves only the Node tools its targets run.
+- `javascript/private/quality/js.bzl` defines the aspects of the JavaScript family: one shard per Node tool, plus the `js` shard for `tsc`. It loads the shared ones from `core/quality/families/web.bzl`. A check resolves only the Node tools its targets run.
 - `javascript/private/quality/js_tools.bzl` holds the rows of Biome, ESLint, remark, Stylelint and `tsc`. The rows of the other Node tools are in `core/quality/families/core_tools.bzl`.
 - `javascript/private/quality/tsc.bzl` holds the `tsc` aspect. It loads no TypeScript rules, so a check of JavaScript fetches none. `typescript/private/quality/` holds the gate and the report over it.
 - Another directory uses a hub tool through `//javascript/private/quality/bin:<tool>` as an attribute default and copies no entry point.

@@ -144,17 +144,18 @@ fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<
             )?;
         }
         for text in &entry.texts {
-            let path = plan.fetched.get(&text.sha256).ok_or_else(|| {
+            let path = plan.fetched.get(text.text_sha256()).ok_or_else(|| {
                 format!(
                     "{name}@{version}: license.toml text {} is not among the fetched texts",
                     text.url
                 )
             })?;
             let got = dx_digest::sha256_hex(&read(path)?);
-            if got != text.sha256 {
+            if got != text.text_sha256() {
                 return Err(format!(
                     "{name}@{version}: {} has sha256 {got}, license.toml pins {}",
-                    text.url, text.sha256
+                    text.url,
+                    text.text_sha256()
                 ));
             }
             add(

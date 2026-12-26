@@ -5,7 +5,7 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load(":inventory.bzl", "ShippedCratesInfo", "crate_name_tag", "inventory_text_path", "license_text_member", "shipped_crates_aspect", "shipped_inventory")
-load(":inventory_texts.bzl", "inventory_text_pins")
+load(":inventory_texts.bzl", "inventory_text_downloads", "inventory_text_pins")
 
 visibility("private")
 
@@ -41,7 +41,21 @@ texts = [ # why
 ]
 """ % (_SHA_B, _SHA_B, _SHA_A, _SHA_A, _SHA_B)
 
-_UNREADABLE = "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}"
+_ARCHIVE_PIN = {
+    "member": "a/LICENSE.md",
+    "redistributable": False,
+    "sha256": _SHA_A,
+    "text_sha256": _SHA_B,
+    "urls": ["https://a.example/a.tar.gz"],
+}
+
+_IN_ARCHIVE = """[[inventory]]
+texts = [{ url = "https://a.example/a.tar.gz", sha256 = "%s", member = "a/LICENSE.md", text_sha256 = "%s", redistributable = false }]
+[[inventory]]
+texts = [{ redistributable = false, url = "https://a.example/a.tar.gz", member = "a/LICENSE.md", sha256 = "%s", text_sha256 = "%s" }]
+""" % (_SHA_A, _SHA_B, _SHA_A, _SHA_B)
+
+_UNREADABLE = "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}, may set redistributable to true or false, and sets member and text_sha256 together"
 
 _STRINGS = '''a = "x \\" texts = [{ url = "https://no.example/LICENSE", sha256 = "%s" }]"
 b = """has \\""" texts = [{ url = "https://no.example/LICENSE", sha256 = "%s" }] and ends with a quote\\""""
@@ -86,14 +100,30 @@ def inventory_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "inventory_text_pins groups the urls of each pinned sha256",
-                inventory_text_pins(_PINNED),
-                ({_SHA_A: ["https://a.example/LICENSE-MIT", "https://mirror.example/LICENSE-MIT"], _SHA_B: ["https://b.example/LICENSE"]}, []),
+                "inventory_text_downloads groups the urls of each pinned sha256",
+                inventory_text_downloads(inventory_text_pins(_PINNED)[0]),
+                ({_SHA_A: ["https://a.example/LICENSE-MIT", "https://mirror.example/LICENSE-MIT"], _SHA_B: ["https://b.example/LICENSE"]}, {}),
             ),
             expect_equal(
                 "inventory_text_pins reads inline, commented and spread layouts and skips other tables",
                 inventory_text_pins(_LAYOUTS),
-                ({_SHA_A: ["https://one.example/LICENSE", "https://two.example/LICENSE-A"], _SHA_B: ["https://two.example/LICENSE-B"]}, []),
+                ([
+                    {"sha256": _SHA_A, "urls": ["https://one.example/LICENSE", "https://two.example/LICENSE-A"]},
+                    {"sha256": _SHA_B, "urls": ["https://two.example/LICENSE-B"]},
+                ], []),
+            ),
+            expect_equal(
+                "inventory_text_pins reads the optional keys and joins equal entries",
+                inventory_text_pins(_IN_ARCHIVE),
+                ([_ARCHIVE_PIN], []),
+            ),
+            expect_equal(
+                "inventory_text_downloads takes a text from an archive only when no url serves the text itself",
+                [inventory_text_downloads(pins) for pins in [
+                    [_ARCHIVE_PIN],
+                    [_ARCHIVE_PIN, {"sha256": _SHA_B, "urls": ["https://b.example/LICENSE"]}],
+                ]],
+                [({}, {_SHA_B: _ARCHIVE_PIN}), ({_SHA_B: ["https://b.example/LICENSE"]}, {})],
             ),
             expect_equal(
                 "inventory_text_pins reports a texts entry it cannot read",
@@ -102,13 +132,17 @@ def inventory_unit_tests(name):
                     '{ url = "https://a.example/LICENSE", sha256 = "%s", extra = "x" }' % _SHA_A,
                     '{ url = "https://a.example/LICENSE" sha256 = "%s" }' % _SHA_A,
                     '"https://a.example/LICENSE"',
+                    '{ url = "https://a.example/LICENSE", sha256 = "%s", redistributable = "false" }' % _SHA_A,
+                    '{ url = "https://a.example/LICENSE", sha256 = "%s", redistributable = no }' % _SHA_A,
+                    '{ url = "https://a.example/a.tar.gz", sha256 = "%s", member = "a/LICENSE" }' % _SHA_A,
+                    '{ url = "https://a.example/a.tar.gz", sha256 = "%s", text_sha256 = "%s" }' % (_SHA_A, _SHA_B),
                 ]],
-                [["license.toml:2: a texts entry must be { url = \"<https url>\", sha256 = \"<hex>\" }"]] * 4,
+                [[_UNREADABLE.format(2)]] * 8,
             ),
             expect_equal(
                 "inventory_text_pins skips quotes inside multi-line strings and reads a quoted key",
                 inventory_text_pins(_STRINGS),
-                ({_SHA_A: ["https://q.example/LICENSE"], _SHA_B: ["https://r.example/LICENSE"]}, []),
+                ([{"sha256": _SHA_A, "urls": ["https://q.example/LICENSE"]}, {"sha256": _SHA_B, "urls": ["https://r.example/LICENSE"]}], []),
             ),
             expect_equal(
                 "inventory_text_pins reports an array left open at the line it started",

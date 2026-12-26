@@ -579,11 +579,26 @@ fn inventory_texts_parse_validate_and_imply_present() {
     assert_eq!(
         policy.inventory[0].texts,
         [InventoryText {
+            member: None,
+            redistributable: true,
             sha256: sha.clone(),
+            text_sha256: None,
             url: url.to_owned(),
         }]
     );
     assert_eq!(policy.inventory[0].texts[0].file_name(), "LICENSE");
+    assert_eq!(policy.inventory[0].texts[0].text_sha256(), sha);
+    let archive = "https://example.com/react.tar.gz";
+    let text_sha = "cd".repeat(32);
+    let archived = load(&entry(&format!(
+        "texts = [{{ url = \"{archive}\", sha256 = \"{sha}\", member = \"react/NOTICE.md\", text_sha256 = \"{text_sha}\", redistributable = false }}]\n"
+    )))
+    .expect("text in an archive loads");
+    let text = &archived.inventory[0].texts[0];
+    assert_eq!(
+        (text.file_name(), text.text_sha256(), text.redistributable),
+        ("NOTICE.md", text_sha.as_str(), false)
+    );
     let pkg = LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
     assert!(locks::inventory_text_present(&pkg, &policy.inventory));
     for bad in [
@@ -595,6 +610,18 @@ fn inventory_texts_parse_validate_and_imply_present() {
             "AB".repeat(32)
         ),
         format!("texts = [{{ url = \"{url}\", sha256 = \"abc\" }}]\n"),
+        format!(
+            "texts = [{{ url = \"{archive}\", sha256 = \"{sha}\", member = \"react/NOTICE.md\" }}]\n"
+        ),
+        format!(
+            "texts = [{{ url = \"{archive}\", sha256 = \"{sha}\", text_sha256 = \"{text_sha}\" }}]\n"
+        ),
+        format!(
+            "texts = [{{ url = \"{archive}\", sha256 = \"{sha}\", member = \"react/\", text_sha256 = \"{text_sha}\" }}]\n"
+        ),
+        format!(
+            "texts = [{{ url = \"{archive}\", sha256 = \"{sha}\", member = \"react/NOTICE.md\", text_sha256 = \"abc\" }}]\n"
+        ),
         "copyright = [\"Copyright Meta\"]\n".to_owned(),
     ] {
         assert!(

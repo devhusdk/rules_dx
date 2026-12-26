@@ -264,22 +264,21 @@ fn read_inventory_texts(
         texts.push(("Copyright".to_owned(), entry.copyright.join("\n")));
     }
     for text in &entry.texts {
-        let path =
-            fetched
-                .get(&text.sha256)
-                .ok_or_else(|| InventoryError::InventoryTextMissing {
-                    name: krate.name.clone(),
-                    version: krate.version.clone(),
-                    url: text.url.clone(),
-                })?;
+        let path = fetched.get(text.text_sha256()).ok_or_else(|| {
+            InventoryError::InventoryTextMissing {
+                name: krate.name.clone(),
+                version: krate.version.clone(),
+                url: text.url.clone(),
+            }
+        })?;
         let bytes = path_io::read(path).map_err(|source| read_error(krate, source))?;
         let got = dx_digest::sha256_hex(&bytes);
-        if got != text.sha256 {
+        if got != text.text_sha256() {
             return Err(InventoryError::InventoryTextDigest {
                 name: krate.name.clone(),
                 version: krate.version.clone(),
                 url: text.url.clone(),
-                want: text.sha256.clone(),
+                want: text.text_sha256().to_owned(),
                 got,
             });
         }
@@ -873,6 +872,23 @@ expires = "2099-01-01"
                     "apache words".to_owned()
                 ),
             ]
+        );
+
+        let text_sha256 = dx_digest::sha256_hex(words[0].as_bytes());
+        let archived = policy.replace(
+            &format!("sha256 = \"{text_sha256}\""),
+            &format!(
+                "sha256 = \"{}\", member = \"beta/COPYING\", text_sha256 = \"{text_sha256}\"",
+                "ab".repeat(32)
+            ),
+        );
+        let from_archive = join(&[beta()], &archived, &texts).expect("text of an archive");
+        assert_eq!(
+            sections(&from_archive[0].words)[1],
+            (
+                "COPYING (https://example.com/beta/LICENSE-0)".to_owned(),
+                "mit words".to_owned()
+            )
         );
 
         let error = join(&[beta()], &policy, &BTreeMap::new()).expect_err("not fetched");

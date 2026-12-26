@@ -46,6 +46,6 @@ def pinned_source_files(license_toml, bazelversion):
         PINS,
         quality_data(),
         bazel_source_pins(bazelversion, DATA["dx_bep"]["archives"]),
-        [{"sha256": sha256, "urls": urls} for sha256, urls in texts.items()],
+        texts,
     ])
     return files, errors + text_errors

@@ -329,3 +329,6 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 | `text_present` | boolean | `false` | The license text ships with the package. |
 | `copyright` | string list | `[]` | Copyright lines printed before `texts`. Needs `texts`. |
 | `texts` | table list | `[]` | License texts as `{ url = "https://...", sha256 = "<hex>" }`, one per line. Implies `text_present`. The release NOTICE downloads them for cargo crates that ship no license text. |
+| `texts.member` | string | none | Path of the text inside the archive at `url`. Needs `texts.text_sha256`. |
+| `texts.text_sha256` | string | none | SHA-256 of the text at `member`. `sha256` is then the one of the archive. |
+| `texts.redistributable` | boolean | `true` | `false` records that the text may not be copied elsewhere. |

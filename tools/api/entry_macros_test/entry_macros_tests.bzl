@@ -252,7 +252,7 @@ ENTRY_MACROS = {
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_binary": _takes(rust_binary, srcs = ["a.rs"]),
     "rust_build_script": _refuses(rust_build_script, srcs = ["build.rs"], crate_name = "build_script_a", crate_root = "build.rs", edition = "2021", pkg_name = "a", version = "0.1.0"),
-    "rust_fuzz_test": _takes(rust_fuzz_test, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),
+    "rust_fuzz_test": _takes(rust_fuzz_test, on = "_bin", variants = ["_bin_crate"], srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_library": _takes(rust_library, srcs = ["a.rs"]),
     "rust_proc_macro": _takes(rust_proc_macro, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_shared_library": _takes(rust_shared_library, srcs = ["a.rs"], crate_root = "a.rs"),

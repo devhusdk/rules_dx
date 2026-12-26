@@ -3,16 +3,15 @@ use std::path::Path;
 use dx_adopt::SourceTree;
 use dx_process::Scope;
 
+use super::classify::FileScope;
 use super::{
     PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
     classify_scopes, exclude, files_graph, run_label_query_file, tests_for_owners,
-    whole_files_graph,
 };
 
 #[derive(Clone, Copy)]
 enum FileTargets {
     Checked,
-    CompleteOwners,
     Owners,
     Tests,
 }
@@ -33,24 +32,6 @@ pub fn resolve(
         FileTargets::Owners,
     )?;
     exclude::apply(resolved, &excludes, scopes)
-}
-
-pub(super) fn resolve_named(
-    scopes: &[String],
-    tree: &SourceTree,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<ResolvedScope, ResolveError> {
-    let excludes = exclude::load(tree)?;
-    let resolved = expand(
-        scopes,
-        tree.root(),
-        runner,
-        startup_options,
-        FileTargets::CompleteOwners,
-    )?;
-    let named = resolved.targets.clone();
-    exclude::apply(resolved, &excludes, &named)
 }
 
 #[inline]
@@ -159,6 +140,21 @@ fn expand(
     startup_options: &[String],
     wanted: FileTargets,
 ) -> Result<ResolvedScope, ResolveError> {
+    expand_files(scopes, workspace, |files| {
+        let (graph, file_owners) = files_graph(files, workspace, runner, startup_options)?;
+        Ok(match wanted {
+            FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
+            FileTargets::Owners => graph.without_forwarded(file_owners),
+            FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
+        })
+    })
+}
+
+pub(super) fn expand_files<E: From<ResolveError>>(
+    scopes: &[String],
+    workspace: &Path,
+    targets_of: impl FnOnce(&[FileScope]) -> Result<Vec<String>, E>,
+) -> Result<ResolvedScope, E> {
     if scopes.is_empty() {
         return Ok(whole_repo());
     }
@@ -169,19 +165,7 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let load = if matches!(wanted, FileTargets::CompleteOwners) {
-            whole_files_graph
-        } else {
-            files_graph
-        };
-        let (graph, file_owners) = load(&classified.files, workspace, runner, startup_options)?;
-        targets.extend(match wanted {
-            FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
-            FileTargets::CompleteOwners | FileTargets::Owners => {
-                graph.without_forwarded(file_owners)
-            }
-            FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
-        });
+        targets.extend(targets_of(&classified.files)?);
     }
     targets.extend(classified.patterns);
     targets.sort();

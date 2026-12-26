@@ -5,7 +5,7 @@ use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedTarget, Selecto
 use dx_audit::DEFAULT_SCOPE;
 use dx_plan::resolve::exclude::{covered, load};
 use dx_plan::resolve::{
-    QueryRunner, ResolveError, ResolvedScope, UsedRepositoriesError, resolve_offline,
+    OfflineScope, QueryRunner, ResolveError, ResolvedScope, UsedRepositoriesError, resolve_offline,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -75,25 +75,32 @@ pub fn lock_scope<'registry>(
         error: Box::new(error),
         scopes: scopes.clone(),
     };
-    let resolved =
-        resolve_offline(&scopes, tree, runner, startup_options).map_err(|error| match error {
-            UsedRepositoriesError::Query(problem)
-                if !matches!(
-                    problem,
-                    ResolveError::Config(_) | ResolveError::QueryFailed { .. }
-                ) =>
-            {
-                LockScopeError::Scope {
-                    error: Box::new(problem),
-                    sets: known(),
-                }
+    let OfflineScope {
+        not_loaded,
+        resolved,
+    } = resolve_offline(&scopes, tree, runner, startup_options).map_err(|error| match error {
+        UsedRepositoriesError::Query(problem)
+            if !matches!(
+                problem,
+                ResolveError::Config(_) | ResolveError::QueryFailed { .. }
+            ) =>
+        {
+            LockScopeError::Scope {
+                error: Box::new(problem),
+                sets: known(),
             }
-            failure @ UsedRepositoriesError::DownloadNeeded { .. } => LockScopeError::Locks {
-                error: Box::new(failure.into()),
-                scopes: vec![DEFAULT_SCOPE.to_owned()],
-            },
-            failure => locks(failure.into()),
-        })?;
+        }
+        UsedRepositoriesError::DownloadNeeded { ref excluded, .. } => {
+            let scopes = core::iter::once(DEFAULT_SCOPE.to_owned())
+                .chain(excluded.iter().cloned())
+                .collect();
+            LockScopeError::Locks {
+                error: Box::new(error.into()),
+                scopes,
+            }
+        }
+        failure => locks(failure.into()),
+    })?;
     if resolved
         .targets
         .iter()
@@ -147,14 +154,14 @@ pub fn lock_scope<'registry>(
         .filter(|set| !is_chosen(set) && !unmapped.contains(set))
         .filter(|set| labels_in(&resolved, set).next().is_some())
         .collect();
+    let mut excluded = resolved.excluded.clone();
+    excluded.extend(not_loaded);
+    excluded.retain(|folder| !covered(&resolved.kept, folder));
+    excluded.sort();
+    excluded.dedup();
     Ok(LockScope {
         empty_scopes,
-        excluded: resolved
-            .excluded
-            .iter()
-            .filter(|folder| !covered(&resolved.kept, folder))
-            .cloned()
-            .collect(),
+        excluded,
         lockless: targets
             .iter()
             .filter(|target| !locked_scopes.contains(target))

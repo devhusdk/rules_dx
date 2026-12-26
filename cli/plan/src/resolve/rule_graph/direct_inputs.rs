@@ -6,6 +6,7 @@ use crate::resolve::exclude::{covered, query_set};
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use dx_path::label::{Label, Repo};
+use dx_path::pattern::pattern_covers;
 use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -27,7 +28,10 @@ pub enum UsedRepositoriesError {
         "Bazel cannot load what the scope needs without a download of {}",
         repositories.join(" ")
     )]
-    DownloadNeeded { repositories: Vec<String> },
+    DownloadNeeded {
+        excluded: Vec<String>,
+        repositories: Vec<String>,
+    },
     #[error("{} did not load: {failure}", packages.join(" "))]
     NotLoaded {
         failure: Box<ResolveError>,
@@ -92,11 +96,7 @@ pub fn used_repositories(
     let result = ResolveError::run_partial(runner, &argv, workspace, &expression)?;
     let failure = ResolveError::query(&expression, QueryFailure::exited(&result, workspace));
     let errors = (result.code != Some(0i32)).then(|| LoadErrors::read(workspace, &result.stderr));
-    if errors.as_ref().is_some_and(|errors| errors.is_unexplained) {
-        return Err(UsedRepositoriesError::Query(failure));
-    }
-    let load = Load { errors, failure };
-    load.check_scopes(scope)?;
+    let load = Load::of_scope(errors, failure, scope)?;
     let graph = parse_graph(&result.stdout, &expression)?;
     let walk = Walk::over(&graph);
     let mut empty_scopes = Vec::new();
@@ -133,20 +133,62 @@ pub fn used_repositories(
     })
 }
 
-struct Load {
+pub(super) struct Load<'scope> {
     errors: Option<LoadErrors>,
     failure: ResolveError,
+    scope: &'scope ResolvedScope,
 }
 
-impl Load {
-    fn check_scopes(&self, scope: &ResolvedScope) -> Result<(), UsedRepositoriesError> {
+impl<'scope> Load<'scope> {
+    pub(super) fn of_scope(
+        errors: Option<LoadErrors>,
+        failure: ResolveError,
+        scope: &'scope ResolvedScope,
+    ) -> Result<Self, UsedRepositoriesError> {
+        if errors.as_ref().is_some_and(|found| found.is_unexplained) {
+            return Err(UsedRepositoriesError::Query(failure));
+        }
+        let load = Self {
+            errors,
+            failure,
+            scope,
+        };
+        load.check_scopes()?;
+        Ok(load)
+    }
+
+    pub(super) fn is_broken(&self, package: &str) -> bool {
+        self.errors
+            .as_ref()
+            .is_some_and(|errors| errors.broken.contains_key(package))
+    }
+
+    pub(super) fn excluded_folders(&self) -> Vec<String> {
+        self.folders_with(self.errors.iter().flat_map(|errors| errors.broken.keys()))
+    }
+
+    fn folders_with<'package>(
+        &self,
+        packages: impl Iterator<Item = &'package String>,
+    ) -> Vec<String> {
+        let labels: Vec<String> = packages.map(|package| build_label(package)).collect();
+        self.scope
+            .excluded
+            .iter()
+            .filter(|folder| labels.iter().any(|label| pattern_covers(folder, label)))
+            .cloned()
+            .collect()
+    }
+
+    fn check_scopes(&self) -> Result<(), UsedRepositoriesError> {
+        let scope = self.scope;
         if let Some(errors) = &self.errors
             && !errors.scope_downloads.is_empty()
         {
-            return Err(download_needed(&errors.scope_downloads));
+            return Err(download_needed(&errors.scope_downloads, Vec::new()));
         }
         self.check_packages(|package| {
-            let is_excluded = covered(&scope.excluded, &format!("//{package}:BUILD"));
+            let is_excluded = covered(&scope.excluded, &build_label(package));
             scope.targets.iter().any(|target| {
                 (!is_excluded || scope.kept.contains(target))
                     && scope_covers(&whole_label(target), package)
@@ -154,7 +196,7 @@ impl Load {
         })
     }
 
-    fn check_packages(
+    pub(super) fn check_packages(
         &self,
         is_needed: impl Fn(&str) -> bool,
     ) -> Result<(), UsedRepositoriesError> {
@@ -169,7 +211,10 @@ impl Load {
             .flat_map(|entry| entry.1.iter().cloned())
             .collect();
         if !downloads.is_empty() {
-            return Err(download_needed(&downloads));
+            return Err(download_needed(
+                &downloads,
+                self.folders_with(broken.iter().map(|entry| entry.0)),
+            ));
         }
         if broken.is_empty() {
             return Ok(());
@@ -190,7 +235,7 @@ impl Load {
                 continue;
             }
             return Err(match errors.user_downloads.get(*user) {
-                Some(downloads) if !downloads.is_empty() => download_needed(downloads),
+                Some(downloads) if !downloads.is_empty() => download_needed(downloads, Vec::new()),
                 Some(_) | None => self.not_loaded(core::iter::once(label.package)),
             });
         }
@@ -208,8 +253,16 @@ impl Load {
     }
 }
 
-pub(super) fn download_needed(repositories: &BTreeSet<String>) -> UsedRepositoriesError {
+fn build_label(package: &str) -> String {
+    format!("//{package}:BUILD")
+}
+
+fn download_needed(
+    repositories: &BTreeSet<String>,
+    excluded: Vec<String>,
+) -> UsedRepositoriesError {
     UsedRepositoriesError::DownloadNeeded {
+        excluded,
         repositories: repositories
             .iter()
             .map(|repo| format!("@@{repo}"))
@@ -228,7 +281,7 @@ fn whole_label(scope: &str) -> String {
 
 fn scope_covers(scope: &str, package: &str) -> bool {
     if is_pattern(scope) {
-        matches_scope(scope, &format!("//{package}:BUILD"))
+        matches_scope(scope, &build_label(package))
     } else {
         Label::parse(scope).is_some_and(|label| label.package == package)
     }
@@ -673,6 +726,7 @@ mod tests {
                     Outcome::Download(repository) => {
                         found
                             == Err(UsedRepositoriesError::DownloadNeeded {
+                                excluded: Vec::new(),
                                 repositories: strings(&[repository]),
                             })
                     }

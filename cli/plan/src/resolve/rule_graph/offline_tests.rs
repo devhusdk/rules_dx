@@ -20,6 +20,7 @@ fn a_file_scope_is_resolved_without_downloads() {
                 ..FakeQuery::failed(blocked)
             },
             Err(UsedRepositoriesError::DownloadNeeded {
+                excluded: Vec::new(),
                 repositories: strings(&["@@rules_x+"]),
             }),
         ),
@@ -33,7 +34,7 @@ fn a_file_scope_is_resolved_without_downloads() {
                 &[],
             )
         });
-        assert_eq!(found.map(|resolved| resolved.targets), expected);
+        assert_eq!(found.map(|scope| scope.resolved.targets), expected);
         for (argv, _) in fake.calls() {
             assert!(argv.contains(&OFFLINE_FLAG.to_owned()), "{argv:?}");
         }
@@ -66,7 +67,7 @@ fn an_incomplete_graph_never_names_only_some_users_of_a_file() {
         ..FakeQuery::graph(&users)
     };
     assert_eq!(
-        load(FakeQuery::graph(&users)).map(|resolved| resolved.targets),
+        load(FakeQuery::graph(&users)).map(|scope| scope.resolved.targets),
         Ok(strings(&["//a:x", "//data:own"]))
     );
     assert_eq!(
@@ -74,17 +75,13 @@ fn an_incomplete_graph_never_names_only_some_users_of_a_file() {
             "ERROR: /w/b/BUILD.bazel:1:1: error loading package 'b': at /w/x.bzl:1:1: no such package '@@rules_x+//': download is disabled\n"
         )),
         Err(UsedRepositoriesError::DownloadNeeded {
+            excluded: Vec::new(),
             repositories: strings(&["@@rules_x+"]),
         })
     );
     let broken = load(partial("ERROR: package contains errors: b\n"));
     assert!(
-        matches!(
-            broken,
-            Err(UsedRepositoriesError::Query(
-                ResolveError::QueryFailed { .. }
-            ))
-        ),
+        matches!(&broken, Err(UsedRepositoriesError::NotLoaded { packages, .. }) if *packages == ["//b"]),
         "{broken:?}"
     );
 }
@@ -113,9 +110,64 @@ fn an_excluded_folder_is_kept_only_when_the_scope_names_it_or_its_files() {
     ] {
         let fake = FakeQuery::new(vec![FakeQuery::graph(&owner)]);
         let found = resolve_offline(&strings(scopes), &tree(workspace.path()), &fake, &[])
-            .unwrap_or_else(|error| panic!("{scopes:?}: {error}"));
+            .unwrap_or_else(|error| panic!("{scopes:?}: {error}"))
+            .resolved;
         assert_eq!(found.targets, strings(targets), "{scopes:?}");
         assert_eq!(found.kept, strings(kept), "{scopes:?}");
         assert_eq!(found.excluded, strings(excluded), "{scopes:?}");
+    }
+}
+
+#[test]
+fn only_an_excluded_folder_the_files_do_not_need_may_fail_to_load() {
+    let workspace = tempdir("dx-resolve-offline-excluded-broken-");
+    write(workspace.path(), "app/BUILD.bazel", "").unwrap();
+    write(workspace.path(), "app/a.py", "").unwrap();
+    write(workspace.path(), "app/loose.py", "").unwrap();
+    write(workspace.path(), "lib/BUILD.bazel", "").unwrap();
+    write(workspace.path(), "old/BUILD.bazel", "# dx:exclude\n").unwrap();
+    write(workspace.path(), "old/sub/BUILD.bazel", "").unwrap();
+    write(workspace.path(), "old/sub/b.py", "").unwrap();
+    let graph = [
+        graph_rule("//app:app", &["//app:a.py"], &[]),
+        graph_rule("//old/sub:half", &["//app:a.py", "//app:loose.py"], &[]),
+    ];
+    let load = |scope: &str, stderr: &str| {
+        let fake = FakeQuery::new(vec![QueryResult {
+            code: Some(KEEP_GOING_PARTIAL),
+            stderr: stderr.as_bytes().to_vec(),
+            ..FakeQuery::graph(&graph)
+        }]);
+        resolve_offline(&strings(&[scope]), &tree(workspace.path()), &fake, &[])
+    };
+    let old = "ERROR: package contains errors: old/sub\n";
+    let lib = "ERROR: /w/lib/BUILD.bazel:1:1: error loading package 'lib': at /w/x.bzl:1:1: no such package '@@rules_x+//': download is disabled\n";
+    let found = load("app/a.py", old).expect("only the excluded folder is broken");
+    assert_eq!(found.resolved.targets, strings(&["//app:app"]));
+    assert_eq!(found.not_loaded, strings(&["//old/..."]));
+    for scope in ["app/loose.py", "old/sub/b.py"] {
+        let broken = load(scope, old);
+        assert!(
+            matches!(&broken, Err(UsedRepositoriesError::NotLoaded { packages, .. }) if *packages == ["//old/sub"]),
+            "{scope}: {broken:?}"
+        );
+    }
+    assert_eq!(
+        load("app/a.py", &format!("{old}{lib}")),
+        Err(UsedRepositoriesError::DownloadNeeded {
+            excluded: Vec::new(),
+            repositories: strings(&["@@rules_x+"]),
+        })
+    );
+    for unknown in [
+        "ERROR: something else\n".to_owned(),
+        format!("{old}ERROR: something else\n"),
+        "ERROR: no such package '@@x+//y': BUILD file not found\n".to_owned(),
+    ] {
+        let failed = load("app/a.py", &unknown);
+        assert!(
+            matches!(failed, Err(UsedRepositoriesError::Query(_))),
+            "{unknown}: {failed:?}"
+        );
     }
 }

@@ -25,7 +25,7 @@ pub mod types;
 pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub use classify::first_line;
 pub(crate) use classify::{
-    classify_generate_scopes, classify_scopes, files_graph, parse_owners, whole_files_graph,
+    classify_generate_scopes, classify_scopes, files_graph, no_owner_error, parse_owners,
 };
 pub use codegen_expand::expand_codegen_roots;
 pub use config_scope::{ScopedSources, Widened, bound_config_files, unchecked_files};
@@ -48,8 +48,9 @@ pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
-    PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit, direct_inputs,
-    is_pattern, languages_in_scope, platform_rounds, resolve_offline, used_repositories,
+    OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit,
+    direct_inputs, is_pattern, languages_in_scope, platform_rounds, resolve_offline,
+    used_repositories,
 };
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,

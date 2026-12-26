@@ -197,7 +197,7 @@ fn classify(
     Ok(classified)
 }
 
-fn no_owner_error(files: &[FileScope]) -> ResolveError {
+pub(crate) fn no_owner_error(files: &[FileScope]) -> ResolveError {
     use std::collections;
     let mut seen = collections::HashSet::new();
     let mut scopes = Vec::new();
@@ -238,22 +238,6 @@ pub(crate) fn files_graph(
     owners.extend(main.file_owners(&unowned));
     owners.sort();
     owners.dedup();
-    Ok((main, owners))
-}
-
-pub(crate) fn whole_files_graph(
-    files: &[FileScope],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<(RuleGraph, Vec<String>), ResolveError> {
-    let main = RuleGraph::load_main(workspace, runner, startup_options)?.require_complete()?;
-    let missing = without_owner(files, &main);
-    if !missing.is_empty() {
-        return Err(no_owner_error(&missing));
-    }
-    let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
-    let owners = main.file_owners(&labels);
     Ok((main, owners))
 }
 

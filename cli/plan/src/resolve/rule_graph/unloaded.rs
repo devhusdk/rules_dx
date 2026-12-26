@@ -37,7 +37,7 @@ pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSe
     found.then_some(packages)
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct LoadErrors {
     absent_packages: BTreeSet<String>,
     absent_targets: BTreeSet<String>,

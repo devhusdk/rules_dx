@@ -85,6 +85,7 @@ impl Repo {
             ("apps/web/loose.kt", ""),
             ("docs/BUILD.bazel", ""),
             ("old/BUILD.bazel", "# dx:exclude\n"),
+            ("old/app.kt", ""),
             ("tools/BUILD.bazel", ""),
         ] {
             write_file(workspace.path(), path, text);
@@ -305,6 +306,46 @@ fn a_scope_that_cannot_be_answered_is_a_failure_with_a_next_step() {
         assert_eq!(failure.next.as_deref(), next, "{error}");
         assert_eq!(failure.exit, 2, "{error}");
         assert!(failure.message.contains(named), "{error}");
+    }
+}
+
+const OLD_NEEDS_A_DOWNLOAD: &str = "ERROR: /w/old/BUILD.bazel:1:1: error loading package 'old': at /w/x.bzl:1:1: no such package '@@rules_x+//': download is disabled\n";
+
+#[test]
+fn an_excluded_folder_that_does_not_load_is_named_and_blocks_no_other_file() {
+    let repo = Repo::new();
+    for stderr in [
+        OLD_NEEDS_A_DOWNLOAD,
+        "ERROR: /w/old/BUILD.bazel:2:1: syntax error at 'x': expected )\nERROR: package contains errors: old\n",
+    ] {
+        let found = repo
+            .choose(&Bazel::answering(3, stderr), &["apps/web/web.kt"])
+            .unwrap_or_else(|error| panic!("{stderr}: {error}"));
+        let sets: Vec<&str> = found
+            .selected
+            .iter()
+            .map(|target| target.set.name.as_str())
+            .collect();
+        assert_eq!(sets, ["maven"], "{stderr}");
+        assert_eq!(found.targets, ["//apps/web:web"], "{stderr}");
+        assert_eq!(found.excluded, ["//old/..."], "{stderr}");
+    }
+}
+
+#[test]
+fn a_file_that_needs_an_excluded_folder_names_the_folder_to_fetch() {
+    let repo = Repo::new();
+    for scope in ["old/app.kt", "apps/web/loose.kt"] {
+        let error = repo
+            .choose(&Bazel::answering(3, OLD_NEEDS_A_DOWNLOAD), &[scope])
+            .expect_err(scope);
+        let failure = Failure::lock_scope(&error);
+        assert_eq!(failure.code, ErrorCode::QueryFailed, "{error}");
+        assert_eq!(
+            failure.next.as_deref(),
+            Some("run `dx fetch //... //old/...`, then try again"),
+            "{error}"
+        );
     }
 }
 

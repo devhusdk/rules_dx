@@ -1,18 +1,21 @@
-use super::direct_inputs::{UsedRepositoriesError, download_needed};
-use super::unloaded::LoadErrors;
-use crate::resolve::entry::resolve_named;
-use crate::resolve::{QueryResult, QueryRunner, ResolveError, ResolvedScope};
+use super::RuleGraph;
+use super::direct_inputs::{Load, UsedRepositoriesError};
+use crate::resolve::classify::FileScope;
+use crate::resolve::entry::expand_files;
+use crate::resolve::{
+    QueryResult, QueryRunner, ResolveError, ResolvedScope, exclude, no_owner_error,
+};
 use alloc::collections::BTreeSet;
-use core::cell::RefCell;
+use core::{iter, slice};
 use dx_adopt::SourceTree;
-use dx_process::SettinglessVerb;
+use dx_path::label::Label;
+use dx_process::{Scope, SettinglessVerb};
 use std::io;
 use std::path::Path;
 
 pub(crate) const OFFLINE_FLAG: &str = "--repository_disable_download";
 
 struct OfflineQuery<'runner> {
-    downloads: RefCell<BTreeSet<String>>,
     inner: &'runner dyn QueryRunner,
 }
 
@@ -27,18 +30,14 @@ impl QueryRunner for OfflineQuery<'_> {
         if let Some(at) = argv.iter().position(|arg| arg == verb) {
             offline.insert(at.saturating_add(1), OFFLINE_FLAG.to_owned());
         }
-        let result = self.inner.run_query(&offline, cwd)?;
-        let errors = LoadErrors::read(cwd, &result.stderr);
-        let _earlier = self.downloads.replace(
-            errors
-                .broken
-                .into_values()
-                .flatten()
-                .chain(errors.scope_downloads)
-                .collect(),
-        );
-        Ok(result)
+        self.inner.run_query(&offline, cwd)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfflineScope {
+    pub not_loaded: Vec<String>,
+    pub resolved: ResolvedScope,
 }
 
 #[inline]
@@ -47,19 +46,73 @@ pub fn resolve_offline(
     tree: &SourceTree,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<ResolvedScope, UsedRepositoriesError> {
-    let offline = OfflineQuery {
-        downloads: RefCell::default(),
-        inner: runner,
-    };
-    resolve_named(scopes, tree, &offline, startup_options).map_err(|error| {
-        let downloads = offline.downloads.take();
-        if matches!(error, ResolveError::QueryFailed { .. }) && !downloads.is_empty() {
-            download_needed(&downloads)
-        } else {
-            error.into()
-        }
+) -> Result<OfflineScope, UsedRepositoriesError> {
+    let excludes = exclude::load(tree)?;
+    let mut not_loaded = Vec::new();
+    let resolved = expand_files(scopes, tree.root(), |files| {
+        let mut graph = RuleGraph::load_main(
+            tree.root(),
+            &OfflineQuery { inner: runner },
+            startup_options,
+        )?;
+        let (owners, folders) = every_owner(files, &mut graph, excludes.clone())?;
+        not_loaded = folders;
+        Ok::<_, UsedRepositoriesError>(graph.without_forwarded(owners))
+    })?;
+    let named = resolved.targets.clone();
+    Ok(OfflineScope {
+        not_loaded,
+        resolved: exclude::apply(resolved, &excludes, &named)?,
     })
+}
+
+fn every_owner(
+    files: &[FileScope],
+    graph: &mut RuleGraph,
+    excludes: Vec<String>,
+) -> Result<(Vec<String>, Vec<String>), UsedRepositoriesError> {
+    let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
+    let scope = ResolvedScope {
+        excluded: excludes,
+        scope: Scope::Repository,
+        targets: iter::once("//...".to_owned())
+            .chain(labels.iter().cloned())
+            .collect(),
+        kept: labels,
+    };
+    let mut load = None;
+    let mut not_loaded = Vec::new();
+    if let Some(unloaded) = graph.unloaded.take() {
+        let failure = ResolveError::query(&unloaded.expression, unloaded.failure);
+        let partial = Load::of_scope(Some(unloaded.errors), failure.clone(), &scope)?;
+        not_loaded = partial.excluded_folders();
+        if not_loaded.is_empty() {
+            return Err(failure.into());
+        }
+        load = Some(partial);
+    }
+    let is_loaded = |owner: &String| {
+        !load.as_ref().is_some_and(|partial| {
+            Label::parse(owner).is_some_and(|label| partial.is_broken(label.package))
+        })
+    };
+    let mut owners = BTreeSet::new();
+    let mut missing = Vec::new();
+    for file in files {
+        let mut found = graph.file_owners(slice::from_ref(&file.label));
+        found.retain(is_loaded);
+        if found.is_empty() {
+            missing.push(file.clone());
+        }
+        owners.extend(found);
+    }
+    if missing.is_empty() {
+        return Ok((owners.into_iter().collect(), not_loaded));
+    }
+    if let Some(partial) = load {
+        partial.check_packages(|_| true)?;
+    }
+    Err(no_owner_error(&missing).into())
 }
 
 #[cfg(test)]

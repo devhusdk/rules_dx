@@ -1,6 +1,6 @@
 use super::languages::owners;
 use super::records::{links, parse_records};
-use super::unloaded::broken_packages;
+use super::unloaded::{LoadErrors, broken_packages};
 use super::{
     Kind, MAIN_EXPRESSION, Record, RuleGraph, Unloaded, expression_argv, kind_flags,
     main_expression, packages_expression, query_flags,
@@ -96,6 +96,7 @@ impl RuleGraph {
             let packages = broken_packages(workspace, &result.stderr)
                 .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
             Some(Unloaded {
+                errors: LoadErrors::read(workspace, &result.stderr),
                 expression: expression.to_owned(),
                 failure,
                 packages,

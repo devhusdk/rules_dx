@@ -30,10 +30,11 @@ pub use direct_inputs::{
 };
 pub use languages::languages_in_scope;
 pub(crate) use offline::OFFLINE_FLAG;
-pub use offline::resolve_offline;
+pub use offline::{OfflineScope, resolve_offline};
 pub use platform_rounds::{PlatformRound, platform_rounds};
 pub use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
+use unloaded::LoadErrors;
 pub(crate) use unloaded::broken_packages;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
@@ -94,6 +95,7 @@ pub struct RuleGraph {
 
 #[derive(Debug)]
 struct Unloaded {
+    errors: LoadErrors,
     expression: String,
     failure: QueryFailure,
     packages: BTreeSet<String>,

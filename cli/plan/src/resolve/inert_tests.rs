@@ -364,6 +364,7 @@ fn a_file_that_no_target_checks_is_unplaced() {
         ("docs/api/BUILD.bazel", "", false),
         ("ign/notes.md", "# Notes\n", true),
         ("lib/bundle.json", "{}", false),
+        ("lib/dart_config.yaml", "a: 1\n", true),
         ("lib/data.bin", "", false),
         ("lib/held.yaml", "a: 1\n", false),
         ("lib/LICENSE", "All rights reserved\n", false),
@@ -374,6 +375,7 @@ fn a_file_that_no_target_checks_is_unplaced() {
         ("lib/package-lock.json", "{}", false),
         ("lib/partly.json", "{}", true),
         ("lib/run", "#!/usr/bin/env bash\n", true),
+        ("lib/tool_config.toml", "a = 1\n", true),
         ("new/BUILD.bazel", "", true),
         ("new/a.toml", "a = 1\n", true),
         ("no_build/a.toml", "a = 1\n", true),
@@ -418,6 +420,18 @@ fn a_file_that_no_target_checks_is_unplaced() {
             "json_library",
             &["//lib:manual.json"],
             &["manual"],
+        ),
+        holding(
+            "//lib:dart_config",
+            "dart_config",
+            &["//lib:dart_config.yaml"],
+            &[],
+        ),
+        holding(
+            "//lib:tool_config",
+            "dx_tool_config",
+            &["//lib:tool_config.toml"],
+            &[],
         ),
     ];
     let unplaced = |targets: &[&str], excluded: &[&str]| {

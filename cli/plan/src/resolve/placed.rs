@@ -23,7 +23,7 @@ const ALIAS_ATTRIBUTE: &str = "actual";
 
 const PASSING_CLASSES: [&str; 2] = [ALIAS, FILEGROUP];
 
-const NEVER_PLACING_CLASSES: [&str; 2] = [ALIAS, "genrule"];
+const NEVER_PLACING_CLASSES: [&str; 4] = [ALIAS, "dart_config", "dx_tool_config", "genrule"];
 
 const HOLDING_ATTRIBUTES: [&str; 10] = [
     "crate_root",

@@ -13,8 +13,10 @@ load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//erlang/private/toolchain:pins.bzl", ERLANG_CELLS = "CELLS")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
+load(":adapters.bzl", "REAL_ADAPTERS")
 load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "support", "support_record_error", "support_record_gap_error", "support_schema_error", "support_unpinned_tools")
 load(":tool_defs.bzl", "row")
+load(":unproven_claims.bzl", "UNPROVEN_CLAIMS")
 
 visibility(["//core/quality/tests/all_languages"])
 
@@ -49,31 +51,44 @@ def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, em
         missing.append(platform)
     return missing
 
-def _case_proves(case, record, platform):
-    """Reports whether one matrix case is evidence for one (record, platform) claim."""
-    if case.get("capability") != record["capability"] or record["tool"] not in matrix_case_tools(case):
-        return False
-    if platform not in matrix_case_platforms(case):
-        return False
-    for stage in case["stages"]:
-        fields = stage.split(";")
-        if len(fields) > 1 and fields[1] in record["classes"]:
-            return True
-    return False
+def _proven_claims(cases):
+    """Returns a set of the tool, capability, class and platform keys the cases run."""
+    proven = {}
+    for case in cases:
+        for tool in matrix_case_tools(case):
+            for stage in case["stages"]:
+                fields = stage.split(";")
+                if len(fields) > 1:
+                    for platform in matrix_case_platforms(case):
+                        proven[":".join([tool, case.get("capability", ""), fields[1], platform])] = True
+    return proven
 
 def unproven_claims(records, cases):
-    """Returns the sorted claim keys of records no matrix case proves on the claimed platform."""
-    unproven = []
-    for record in records:
-        for platform in record["platforms"]:
-            proven = False
-            for case in cases:
-                if _case_proves(case, record, platform):
-                    proven = True
-                    break
-            if not proven:
-                unproven.append(":".join([record["tool"], record["capability"], record["family"], platform]))
-    return sorted(unproven)
+    """Returns the sorted tool, capability, class and platform keys the records claim and no case runs."""
+    proven = _proven_claims(cases)
+    claimed = [
+        ":".join([record["tool"], record["capability"], class_id, platform])
+        for record in records
+        for class_id in record["classes"]
+        for platform in record["platforms"]
+    ]
+    return sorted([key for key in claimed if key not in proven])
+
+def listed_claims(claims):
+    """Returns the claim keys of a table that maps each tool and capability to (classes, platforms) pairs."""
+    return [
+        ":".join([tool, class_id, platform])
+        for tool, gaps in claims.items()
+        for classes, platforms in gaps
+        for class_id in classes
+        for platform in platforms
+    ]
+
+def gap_differences(unproven, listed):
+    """Returns the unproven claims that are not listed, and the listed claims that are proven, not claimed or listed twice."""
+    missing = {key: True for key in unproven}
+    stale = [key for key in listed if not missing.pop(key, False)]
+    return (sorted(missing.keys()), stale)
 
 def _evidence_checks():
     """Checks the evidence gate with synthetic cases and the real data."""
@@ -114,6 +129,16 @@ def _evidence_checks():
             "a windows_arm64 flag proves a windows_arm64 claim",
             unproven_claims([dict(record, platforms = ["windows_arm64"])], [dict(case, windows_x86_64 = True, windows_arm64 = True)]),
             [],
+        ),
+        expect_equal(
+            "a case of one class does not prove another class of the record",
+            unproven_claims([dict(record, classes = ["yaml", "helm"], platforms = ["linux_x86_64"])], [case]),
+            ["yamlfmt:format:helm:linux_x86_64"],
+        ),
+        expect_equal(
+            "a case that Linux cannot run proves no Linux claim",
+            unproven_claims([dict(record, platforms = ["linux_x86_64", "windows_x86_64"])], [dict(case, linux_x86_64 = False, windows_x86_64 = True)]),
+            ["yamlfmt:format:yaml:linux_x86_64"],
         ),
         expect_equal(
             "matrix_case_platforms without flags is linux_x86_64",
@@ -233,9 +258,20 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
-_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
-
-_COMPLETE_TOOLS = ["ansible_lint", "asciidoctor", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
+def unrecorded_classes(adapters, records):
+    """Returns the sorted tool, capability and class keys of the adapters that no record names."""
+    recorded = {
+        ":".join([record["tool"], record["capability"], class_id]): True
+        for record in records
+        for class_id in record["classes"]
+    }
+    wanted = [
+        ":".join([tool, capability, class_id])
+        for tool, capabilities in adapters.items()
+        for capability, classes in capabilities.items()
+        for class_id in classes
+    ]
+    return sorted([key for key in wanted if key not in recorded])
 
 def _toolchain_checks():
     """Checks toolchain-supplied claims stay inside the toolchain and cover all platforms."""
@@ -250,12 +286,11 @@ def _toolchain_checks():
                 [p for p in record["platforms"] if p not in cells[tool]],
                 [],
             ))
-        if tool in _COMPLETE_TOOLS:
-            checks.append(expect_equal(
-                label + " platforms plus unsupported cover every platform",
-                sorted(record["platforms"] + record.get("unsupported", {}).keys()),
-                sorted(SUPPORT_PLATFORMS),
-            ))
+        checks.append(expect_equal(
+            label + " platforms plus unsupported cover every platform",
+            sorted(record["platforms"] + record.get("unsupported", {}).keys()),
+            sorted(SUPPORT_PLATFORMS),
+        ))
     return checks
 
 def _record_checks(wired, artifact_platforms):
@@ -305,89 +340,35 @@ def support_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "every class of every adapter has a support record",
+                unrecorded_classes(REAL_ADAPTERS, SUPPORT_RECORDS),
+                [],
+            ),
+            expect_equal(
+                "a class without a record is reported",
+                unrecorded_classes({"eslint": {"lint": ["javascript", "jsx"]}}, [{"capability": "lint", "classes": ["javascript"], "tool": "eslint"}]),
+                ["eslint:lint:jsx"],
+            ),
+            expect_equal(
                 "every supported record is wired and pinned",
                 [err for err in [support_record_gap_error(record, wired) for record in SUPPORT_RECORDS] if err],
                 [],
             ),
             expect_equal(
-                "nix and rego claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["deadnix", "nixfmt", "opa", "regal"]], RUNNER_MATRIX_CASES),
-                [],
+                "every claim without a case is listed and every listed claim lacks a case: (not listed, listed for nothing)",
+                gap_differences(unproven_claims(SUPPORT_RECORDS, RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]), listed_claims(UNPROVEN_CLAIMS)),
+                ([], []),
             ),
             expect_equal(
-                "buf claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "buf"], RUNNER_MATRIX_CASES),
-                [],
-            ),
-            expect_equal(
-                "capnp and thrift claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["capnp", "thrift"]], RUNNER_MATRIX_CASES),
-                [],
-            ),
-            expect_equal(
-                "hlint claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "hlint"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "ormolu claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "ormolu"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "zanuda claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "zanuda"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "Go tool claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["errcheck", "gofumpt", "govet", "gotype", "modfmt", "staticcheck"]], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "nvcc_syntax claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "nvcc_syntax"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "dialyzer claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "dialyzer"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "clang_syntax claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "clang_syntax"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "clang_tidy claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "clang_tidy"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "clippy and rustc claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["clippy", "rustc"]], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "config, infrastructure and document tools claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in _CONFIG_INFRA_DOC_TOOLS], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
-                [],
-            ),
-            expect_equal(
-                "perl claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["perlcritic", "perltidy"]], RUNNER_MATRIX_CASES),
-                [],
-            ),
-            expect_equal(
-                "php claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["phpcs", "phpstan"]], RUNNER_MATRIX_CASES),
-                [],
-            ),
-            expect_equal(
-                "ruby claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["rubocop"]], RUNNER_MATRIX_CASES),
-                [],
+                "a new gap, a closed gap, an unknown tool and a repeated entry are reported",
+                gap_differences(
+                    ["biome:lint:json:linux_arm64", "ruff:format:python:linux_arm64"],
+                    listed_claims({
+                        "biome:lint": [(["json"], ["linux_arm64", "macos_arm64"]), (["json"], ["linux_arm64"])],
+                        "not_a_tool:lint": [(["json"], ["linux_arm64"])],
+                    }),
+                ),
+                (["ruff:format:python:linux_arm64"], ["biome:lint:json:macos_arm64", "biome:lint:json:linux_arm64", "not_a_tool:lint:json:linux_arm64"]),
             ),
             expect_equal(
                 "terraform typecheck record covers the format platforms",

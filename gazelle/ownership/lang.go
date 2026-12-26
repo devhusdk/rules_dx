@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -50,8 +51,10 @@ type family struct {
 	isSource       func(name string) bool
 	isCertain      func(name string) bool
 	sniff          func(head []byte) bool
+	sniffAll       bool
 	schemas        bool
 	besideUpstream bool
+	topOfCorpus    bool
 }
 
 const sniffBytes = 4096
@@ -185,7 +188,11 @@ func (f family) matches(name string, heads *headCache) bool {
 	if f.sniff == nil || f.isCertain != nil && f.isCertain(path.Base(name)) {
 		return true
 	}
-	head := heads.read(name)
+	limit := int64(sniffBytes)
+	if f.sniffAll {
+		limit = math.MaxInt64
+	}
+	head := heads.read(name, limit)
 	return head.ok && f.sniff(head.data)
 }
 
@@ -194,21 +201,27 @@ type fileHead struct {
 	ok   bool
 }
 
+type headKey struct {
+	name  string
+	limit int64
+}
+
 type headCache struct {
 	args  language.GenerateArgs
 	rep   common.Reporter
-	heads map[string]fileHead
+	heads map[headKey]fileHead
 }
 
 func newHeadCache(args language.GenerateArgs, rep common.Reporter) *headCache {
-	return &headCache{args: args, rep: rep, heads: map[string]fileHead{}}
+	return &headCache{args: args, rep: rep, heads: map[headKey]fileHead{}}
 }
 
-func (c *headCache) read(name string) fileHead {
-	if head, ok := c.heads[name]; ok {
+func (c *headCache) read(name string, limit int64) fileHead {
+	key := headKey{name: name, limit: limit}
+	if head, ok := c.heads[key]; ok {
 		return head
 	}
-	head, err := readHead(filepath.Join(c.args.Dir, name))
+	head, err := readHead(filepath.Join(c.args.Dir, name), limit)
 	switch {
 	case err == nil:
 	case listedInFamily(c.args, name):
@@ -217,12 +230,12 @@ func (c *headCache) read(name string) fileHead {
 	default:
 		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
 	}
-	c.heads[name] = head
+	c.heads[key] = head
 	return head
 }
 
-func readHead(name string) (fileHead, error) {
-	data, err := common.ReadHead(name, sniffBytes)
+func readHead(name string, limit int64) (fileHead, error) {
+	data, err := common.ReadHead(name, limit)
 	return fileHead{data: data, ok: err == nil}, err
 }
 

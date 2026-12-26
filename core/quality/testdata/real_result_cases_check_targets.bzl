@@ -1,9 +1,9 @@
-"""Real result cases that read the check targets of macros, for tools that are off by default."""
+"""Real result cases that read the check targets of macros."""
 
 visibility("private")
 
 def _check_target_case(tool, capability, cls, target, path, finding = [], config = "opt_in"):
-    """Returns a case that reads the results of a check target, for a tool that is off by default."""
+    """Returns a case that reads the results of a check target; config defaults to the policy that turns on opt-in tools."""
     return {
         "name": "real_result_%s_%s_check_target" % (tool, cls),
         "target": target if ":" in target else ":%s.%s" % (target, capability),
@@ -24,5 +24,8 @@ CHECK_TARGET_CASES = [
     _check_target_case("prettier", "format", "dockerfile", "dockerfile_checks", "dockerfile/tests/conformance/clean.Dockerfile"),
     _check_target_case("prettier", "format", "helm", "//core/quality/testdata/helm:unformatted_format", "core/quality/testdata/helm/values.yaml") | {
         "reported": [{"tool": "prettier", "path": "core/quality/testdata/helm/values.yaml"}],
+    },
+    _check_target_case("prettier", "format", "html", "//javascript/tests/fixtures/web_app:app_unformatted_format", "javascript/tests/fixtures/web_app/unformatted.html", config = "default") | {
+        "reported": [{"tool": "prettier", "path": "javascript/tests/fixtures/web_app/unformatted.html"}],
     },
 ]

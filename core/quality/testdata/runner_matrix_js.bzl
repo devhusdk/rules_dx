@@ -231,7 +231,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "jsx",
         generated = {"core/quality/testdata/eslint_extended/a.jsx": "import { useState } from \"react\";\nexport function View({ open }) {\n  if (open) {\n    const [text] = useState(\"open\");\n    return <p>{text}</p>;\n  }\n  return <p>closed</p>;\n}\n"},
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile_react.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],

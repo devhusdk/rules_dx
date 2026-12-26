@@ -1,6 +1,7 @@
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
-
 # dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 
 erlang_app(
     name = "my_project",
@@ -14,4 +15,29 @@ erlang_test(
     name = "my_project_test",
     srcs = ["test/consumer_tests.erl"],
     app = ":my_project",
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -439,8 +439,8 @@ def compatible(flags):
     return on_os(linux, macos = ["@platforms//cpu:aarch64"] if macos_arm64 else linux, windows = windows)
 
 def matrix_case_platforms(case):
-    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS."""
-    return ["linux_x86_64"] + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
+    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS and a `linux_x86_64` flag that defaults to True."""
+    return (["linux_x86_64"] if case.get("linux_x86_64", True) else []) + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
 
 def matrix_case_size(case):
     """Returns the Bazel test size of one matrix case: its `size` key, else "small"."""

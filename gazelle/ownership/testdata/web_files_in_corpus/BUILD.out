@@ -1,0 +1,28 @@
+# gazelle:dx_rust_corpus true
+
+load("@rules_dx//core:defs.bzl", "css_library", "html_library", "yaml_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+css_library(
+    name = "css_files",
+    srcs = ["site/site.css"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["site/index.html"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["top.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

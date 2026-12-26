@@ -121,7 +121,7 @@ helm_library(
     name = "foreign_src",
     srcs = [
         "Chart.yaml",
-        "//helm:lang.json",
+        "//helm/tests:foreign.yaml",
     ],
     tags = ["manual"],
 )

@@ -1,4 +1,4 @@
-use super::discovery::{file_names, member_dirs, subdirs};
+use super::discovery::{file_names, matching, member_dirs, subdirs};
 use super::file_checks::{in_dir, read_failed, toml_table};
 use super::layouts::project_packages;
 use super::npm::yaml_list;
@@ -63,7 +63,7 @@ fn members_of(
         let mut found = Vec::new();
         for member in members {
             for rel in member_dirs(manifest, &dir, member, &dirs)? {
-                found.extend(matching(&dir, &rel, file, &files)?);
+                found.extend(matching_in(&dir, &rel, file, &files)?);
             }
         }
         Ok(found)
@@ -119,7 +119,7 @@ fn members_of(
             };
             let listed = project_packages(&text);
             if listed.is_empty() {
-                return matching(&dir, ".", CABAL_FILES, &files);
+                return matching(&dir, CABAL_FILES, &files);
             }
             let mut found = Vec::new();
             for package in &listed {
@@ -133,7 +133,6 @@ fn members_of(
             }
             Ok(found)
         }
-        Ecosystem::Bicep | Ecosystem::LuaRocks => matching(&dir, ".", file_name(manifest), &files),
         Ecosystem::Hex => {
             let Some(text) = read(workspace, manifest)? else {
                 return Ok(Vec::new());
@@ -154,12 +153,14 @@ fn members_of(
         }
         Ecosystem::Ansible
         | Ecosystem::Bazel
+        | Ecosystem::Bicep
         | Ecosystem::Cargo
         | Ecosystem::Composer
         | Ecosystem::Cpan
         | Ecosystem::Dub
         | Ecosystem::Fpm
         | Ecosystem::Go
+        | Ecosystem::LuaRocks
         | Ecosystem::Maven
         | Ecosystem::Nuget
         | Ecosystem::Opam
@@ -188,21 +189,17 @@ fn at(dir: &str, members: &[&str], manifest: &str) -> Vec<String> {
         .collect()
 }
 
-fn matching(
+fn matching_in(
     dir: &str,
     member: &str,
     pattern: &str,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
 ) -> Result<Vec<String>, DependencySetsError> {
-    let Some(folder) = dx_path_core::join_relative(dir, member) else {
-        return Ok(Vec::new());
-    };
-    let names = files(&folder).map_err(read_failed(&folder))?;
-    Ok(names
-        .into_iter()
-        .filter(|name| name_matches(pattern, name))
-        .filter_map(|name| dx_path_core::join_relative(&folder, &name))
-        .collect())
+    match dx_path_core::join_relative(dir, member).as_deref() {
+        None => Ok(Vec::new()),
+        Some("") => matching(".", pattern, files),
+        Some(folder) => matching(folder, pattern, files),
+    }
 }
 
 fn keyword_value<'text>(source: &'text str, key: &str) -> Option<&'text str> {

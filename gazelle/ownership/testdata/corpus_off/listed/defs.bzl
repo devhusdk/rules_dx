@@ -1,1 +1,3 @@
 """Defs."""
+
+visibility("private")

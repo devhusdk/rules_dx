@@ -179,6 +179,16 @@ quality_family(
     "rst",
 ]]
 
+quality_family(
+    name = "javascript_tsc_family",
+    disabled = [
+        "format",
+        "lint",
+    ],
+    family_id = "javascript",
+    typecheck = ["tsc"],
+)
+
 workspace_policy(
     name = "opt_in_policy",
     extends = "//core/quality/testdata/steady_sources:policy",
@@ -187,6 +197,7 @@ workspace_policy(
         ":cloudformation_prettier_family",
         ":dockerfile_prettier_family",
         ":helm_prettier_family",
+        ":javascript_tsc_family",
         ":rst_lychee_family",
         ":terraform_trivy_family",
         ":tombi_family",

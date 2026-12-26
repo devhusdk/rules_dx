@@ -256,7 +256,6 @@ mod tests {
             ),
             (
                 &[
-                    ("DX_DISPLAYS", "xcb,wayland"),
                     ("DX_PLATFORMS", r#"[ "linux_x86_64", "windows_arm64" ]"#),
                     ("DX_RELOCATE", "true"),
                     ("DX_TASK", "build"),
@@ -333,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_rejected_input_is_named_and_writes_no_step_output() {
-        let cases: [(&str, &[(&str, &str)]); 8] = [
+        let cases: [(&str, &[(&str, &str)]); 7] = [
             (
                 "DX_SCOPE",
                 &[
@@ -400,7 +399,6 @@ mod tests {
                     ("test\nflags=x", "task must be"),
                 ],
             ),
-            ("DX_DISPLAYS", &[("mir", "'mir'")]),
             ("DX_RELOCATE", &[("yes", "'yes'")]),
             ("DX_WINDOWS_SYMLINKS", &[("OFF", "'OFF'")]),
         ];

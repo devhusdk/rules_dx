@@ -56,7 +56,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "fsharp",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),

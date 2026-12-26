@@ -43,6 +43,7 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
+    css_srcs = ["testdata/relative_imports/app/app.css"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

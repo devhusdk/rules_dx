@@ -498,7 +498,7 @@ def erlang_escript_archive(name, visibility = None, **kwargs):
         checks = ERLANG_CHECKS,
         upstream = ":" + name + "_upstream",
         apps = [kwargs["app"]] if kwargs.get("app") else [],
-        srcs = srcs,
+        srcs = srcs + kwargs.get("hdrs", []),
         data = data,
         visibility = visibility,
         **dx_binary_forward_kwargs(kwargs),

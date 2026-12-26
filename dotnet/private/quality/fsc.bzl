@@ -2,10 +2,9 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
+load("//core/quality:sources.bzl", "quality_helper_admits")
 load(":tfm.bzl", "merged_tfm_info")
 
 visibility(["//dotnet/..."])
@@ -21,11 +20,6 @@ FscInfo = provider(
         "statuses": "list of File: fsc exit code per target framework.",
         "tfms": "list of string: target framework per entry, in ascending version order.",
     },
-)
-
-FscUnsupportedInfo = provider(
-    doc = "Marks an F# target on a platform where the fsc typecheck is unavailable.",
-    fields = {"reason": "string: why fsc cannot run for this target."},
 )
 
 _WARNON = [
@@ -47,17 +41,12 @@ def fsc_warnon_args(nowarn, compiler_options):
 def _fsc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind not in FSHARP_KINDS:
-        unsupported = forwarded_upstream(attrs, FscUnsupportedInfo)
-        if unsupported != None:
-            return [unsupported[FscUnsupportedInfo]]
         merged = merged_tfm_info(attrs, FscInfo)
         return [merged] if merged != None else []
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None:
         fail("fsc: " + str(target.label) + " needs a resolved rules_dotnet toolchain")
-    if target_is_windows(ctx):
-        return [FscUnsupportedInfo(reason = "the fsc typecheck is linux_x86_64 only and " + str(target.label) + " is built for a Windows target platform")]
     tfm = attrs._target_framework[BuildSettingInfo].value
     fsc = toolchain.fsharp_compiler.files_to_run.executable
     runtime = toolchain.runtime.files_to_run.executable
@@ -102,7 +91,6 @@ fsc_aspect = aspect(
     attr_aspects = ["upstream", "dx_tfm_variants"],
     propagation_predicate = quality_helper_admits("dotnet"),
     attrs = {
-        "_windows_os": windows_os_attr(),
         "_capture": helper_attr("capture"),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],

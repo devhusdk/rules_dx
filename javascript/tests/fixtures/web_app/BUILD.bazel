@@ -26,10 +26,24 @@ javascript_web_app(
     html = ":index.html",
 )
 
+javascript_web_app(
+    name = "app_unformatted",
+    bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
+    html = "unformatted.html",
+    tags = ["manual"],
+)
+
+alias(
+    name = "app_unformatted_format",
+    actual = ":app_unformatted.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
 check_results_tests(
     name = "app_checks",
     families = {
-        "format": [],
+        "format": ["prettier"],
         "lint": ["text"],
         "typecheck": [],
     },

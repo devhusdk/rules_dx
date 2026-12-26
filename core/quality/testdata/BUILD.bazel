@@ -13,7 +13,7 @@ load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:defs.bzl", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "yaml_library")
+load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -788,6 +788,24 @@ markdown_library(
     name = "fixture_real_markdown_dirty",
     srcs = ["real_dirty.md"],
     aspect_hints = [":vale_cfg"],
+    tags = ["manual"],
+)
+
+graphql_library(
+    name = "fixture_real_graphql_dirty",
+    srcs = ["real_dirty.graphql"],
+    tags = ["manual"],
+)
+
+html_library(
+    name = "fixture_real_html_dirty",
+    srcs = ["real_dirty.html"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "fixture_real_json5_dirty",
+    srcs = ["real_dirty.json5"],
     tags = ["manual"],
 )
 
@@ -1935,6 +1953,11 @@ rust_test(
     crate = ":fake_format",
 )
 
+graphql_library(
+    name = "graphql_files",
+    srcs = ["graphql_cfg/schema.graphql"],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"] + glob(
@@ -1951,13 +1974,13 @@ rust_test(
     srcs = ["scalafmt_errors_test.rs"],
     data = [
         "scalafmt_bad_cfg/.scalafmt.conf",
-        "scalafmt_cfg/.scalafmt.conf",
+        "//core/quality/configs/scalafmt:config.conf",
         "@dx_tools//:scalafmt",
     ],
     env = {
         "BAD_CONFIG": "$(rootpath scalafmt_bad_cfg/.scalafmt.conf)",
-        "GOOD_CONFIG": "$(rootpath scalafmt_cfg/.scalafmt.conf)",
         "SCALAFMT": "$(rootpath @dx_tools//:scalafmt)",
+        "SHIPPED_CONFIG": "$(rootpath //core/quality/configs/scalafmt:config.conf)",
     },
     tags = ["no-coverage"],
     deps = [

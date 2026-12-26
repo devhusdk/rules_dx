@@ -4,7 +4,10 @@ load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
 
 package(
     default_testonly = True,
-    default_visibility = ["//astro/tests:__pkg__"],
+    default_visibility = [
+        "//astro/tests:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
 )
 
 tsc_framework_cases(

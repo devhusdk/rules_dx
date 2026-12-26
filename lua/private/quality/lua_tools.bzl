@@ -16,6 +16,15 @@ TOOLS = [
             "luals/param-type-mismatch": "error",
             "luals/return-type-mismatch": "error",
         }),
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["lua"],
+                context = "target_coupled",
+                family = "lua",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "selene",

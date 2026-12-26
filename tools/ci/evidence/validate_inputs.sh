@@ -64,8 +64,6 @@ done
 [[ "${task}" != check_scale_* || "${platforms}" == linux_x86_64 ]] \
   || reject "${task} runs on linux_x86_64 only, got '${platforms}'"
 
-[[ -z "${DX_DISPLAYS-}" ]] || one_of displays "${DX_DISPLAYS}" xcb wayland xcb,wayland wayland,xcb
-
 timeout="${DX_TEST_TIMEOUT-}"
 [[ "${timeout}" =~ ^[0-9]+$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
 

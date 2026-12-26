@@ -9,11 +9,29 @@ TOOLS = [
         id = "zig",
         adapters = {"typecheck": ["zig"]},
         severity = severity(default = "error"),
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["zig"],
+                context = "target_coupled",
+                family = "zig",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "zig_ast_check",
         adapters = {"lint": ["zig"]},
         severity = severity(default = "error"),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["zig"],
+                family = "zig",
+                fix = "check_only",
+                transport = "single",
+            ),
+        ],
     ),
     tool(
         id = "zig_fmt",

@@ -11,6 +11,7 @@ NvccSyntaxInfo = provider(
     doc = "Front-end-only replays of the CudaCompile actions of one CUDA target.",
     fields = {
         "diagnostics": "list of File: nvcc stderr, one per replayed compile action.",
+        "skipped": "string: why the target's command lines cannot be replayed, or \"\".",
         "sources": "list of string: source path (execroot relative) per replayed action.",
         "statuses": "list of File: nvcc exit code, one per replayed action.",
     },
@@ -19,6 +20,7 @@ NvccSyntaxInfo = provider(
 _MNEMONICS = ["CudaCompile"]
 
 _PHASES = ["-dc", "-dw", "-E", "-cuda", "-ptx", "-cubin", "-fatbin", "-dlink", "-lib", "-link", "-run", "--device-c", "--device-w", "--preprocess", "--ptx", "--cubin", "--fatbin", "--device-link", "--lib", "--link", "--run", "--cuda", "--compile"]
+_NULL_DEVICE = {"nvcc": "/dev/null", "nvcc.exe": "NUL"}
 _OUTPUT = ["-o", "--output-file"]
 _DROP = ["-MD", "-MMD", "-keep", "--keep", "-save-temps", "--save-temps", "--generate-dependencies-with-compile", "--generate-nonsystem-dependencies-with-compile"]
 _DROP_WITH_VALUE = ["-MF", "-MT", "-keep-dir", "--keep-dir", "--dependency-output"]
@@ -27,8 +29,10 @@ def nvcc_syntax_argv(argv, src):
     """Rewrites an nvcc compile command line so it stops after the front end (-cuda)."""
     if len(argv) == 0:
         return struct(argv = [], error = "the compile action has an empty command line")
-    if argv[0].rpartition("/")[2] != "nvcc":
+    program = argv[0].replace("\\", "/").rpartition("/")[2]
+    if program not in _NULL_DEVICE:
         return struct(argv = [], error = "only nvcc compile commands are supported (found " + argv[0] + ")")
+    null_device = _NULL_DEVICE[program]
     out = []
     compiles = 0
     skip = False
@@ -38,7 +42,7 @@ def nvcc_syntax_argv(argv, src):
             skip = False
             if set_output:
                 set_output = False
-                out.append("/dev/null")
+                out.append(null_device)
             continue
         if arg.startswith("@") or arg in ["-optf", "--options-file"] or arg.startswith("--options-file="):
             return struct(argv = [], error = "params and options files are not supported (found " + arg + ")")
@@ -52,7 +56,7 @@ def nvcc_syntax_argv(argv, src):
             skip = True
             set_output = True
         elif arg.startswith("--output-file="):
-            out.append("--output-file=/dev/null")
+            out.append("--output-file=" + null_device)
         elif arg in _DROP_WITH_VALUE:
             skip = True
         elif arg in _DROP:
@@ -126,7 +130,7 @@ def _nvcc_syntax_impl(target, ctx):
         src = nvcc_syntax_source(list(argv))
         rewritten = nvcc_syntax_argv(list(argv), src)
         if rewritten.error != "":
-            fail("nvcc_syntax: " + str(target.label) + ": " + rewritten.error)
+            return [NvccSyntaxInfo(skipped = rewritten.error, sources = [], diagnostics = [], statuses = [])]
         stem = "%s_%d" % (target.label.name, i)
         log = ctx.actions.declare_file("dx_nvcc_syntax/%s.log" % stem)
         status = ctx.actions.declare_file("dx_nvcc_syntax/%s.exit" % stem)
@@ -145,7 +149,7 @@ def _nvcc_syntax_impl(target, ctx):
         diagnostics.append(log)
         statuses.append(status)
     return [
-        NvccSyntaxInfo(sources = sources, diagnostics = diagnostics, statuses = statuses),
+        NvccSyntaxInfo(skipped = "", sources = sources, diagnostics = diagnostics, statuses = statuses),
         OutputGroupInfo(nvcc_syntax = depset(diagnostics + statuses)),
     ]
 

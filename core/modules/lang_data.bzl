@@ -20,8 +20,10 @@ _CORE_FAMILY_KEYS = ["classes", "defaults", "file_extensions", "file_names"]
 _LANGS_VISIBILITY = [
     "@rules_dx//ansible/...",
     "@rules_dx//avro/...",
+    "@rules_dx//cc/private/quality",
     "@rules_dx//config/tests",
     "@rules_dx//core/...",
+    "@rules_dx//fortran/private/quality",
     "@rules_dx//haskell/...",
     "@rules_dx//julia/...",
     "@rules_dx//ocaml/...",

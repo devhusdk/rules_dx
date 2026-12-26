@@ -1,3 +1,4 @@
+---
 linter:
   rules:
     - camel_case_types

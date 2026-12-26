@@ -1,4 +1,5 @@
 load("@protobuf//bazel:proto_descriptor_set.bzl", "proto_descriptor_set")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -27,4 +28,9 @@ real_source_target(
         "repo.bzl",
     ],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

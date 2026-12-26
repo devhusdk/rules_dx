@@ -207,8 +207,7 @@ fn render_pins(pins: &PinFile) -> String {
         ("tools".to_owned(), Value::Object(tools)),
         ("urls".to_owned(), Value::from(pins.urls.clone())),
     ]);
-    let text = serde_json::to_string_pretty(&Value::Object(file)).unwrap_or_default();
-    format!("{text}\n")
+    dx_atomic_fs::json::render_formatted(&Value::Object(file))
 }
 
 fn release_name(tool: &str, binaries: &[(String, String)]) -> String {

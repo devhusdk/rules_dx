@@ -97,3 +97,17 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "lint_dirty.yaml",
+        "typecheck_dirty.yaml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//elixir:defs.bzl", "elixir_app")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/tests/fixtures/negative:negative_tests.bzl", "elixir_compile_test")
 
@@ -71,4 +71,25 @@ real_source_target(
         "negative_tests.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["lib/unused_variable.ex"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+elixir_library(
+    name = "elixir_sources",
+    testonly = True,
+    srcs = [
+        "lib/base_dep.ex",
+        "lib/needs_dep.ex",
+    ],
 )

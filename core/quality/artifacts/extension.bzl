@@ -8,7 +8,7 @@ load("//core/quality/artifacts:tool_repo.bzl", "standalone_tool_repo")
 
 visibility("private")
 
-_LOCK = Label("//core/quality/artifacts:lock.json")
+_LOCK = Label("//core/quality/artifacts:tools.lock.json")
 _PINS = Label("//core/quality/artifacts:pins.json")
 
 def _read_artifacts(ctx):

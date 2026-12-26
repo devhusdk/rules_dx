@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -181,3 +182,9 @@ no_coverage_build_scripts_test(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["fixtures/policy/data.json"],
+)

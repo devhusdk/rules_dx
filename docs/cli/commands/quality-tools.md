@@ -200,7 +200,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | `windows_x86_64`, `windows_arm64` |
+| `ocaml` | Typecheck OCaml | `windows_arm64` |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |

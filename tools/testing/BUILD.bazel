@@ -509,6 +509,20 @@ rust_test(
 )
 
 rust_binary(
+    name = "no_build_paths_check",
+    testonly = True,
+    srcs = ["src/bin/no_build_paths_check.rs"],
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = ["//tools/testing/base:dx_testing_base"],
+)
+
+rust_test(
+    name = "no_build_paths_check_test",
+    crate = ":no_build_paths_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
     name = "rebuilt_identical_check",
     testonly = True,
     srcs = ["src/bin/rebuilt_identical_check.rs"],

@@ -7,7 +7,7 @@ extend-ignore-re = [
   '-Wwarnings-deprecations\b',
   '-passin\b',
   "-seh-gcc-",
-  '/Fo\b',
+  '[/-]Fo\b',
   '\.cmo\b',
   '\.intoto\.jsonl\b',
   '\.mak\b',

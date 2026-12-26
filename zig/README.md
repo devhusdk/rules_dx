@@ -75,7 +75,8 @@ Set `test_runner` to use your own runner. It then decides what fails.
 
 ## Generate
 
-`dx generate` writes one `zig_library` per directory:
+`dx generate` writes one `zig_library` per module. Most directories are a module
+of their own:
 
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
@@ -84,11 +85,17 @@ Set `test_runner` to use your own runner. It then decides what fails.
   name, else `lib`.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
-- `.zon` imports and `@embedFile` files in the same directory go to
+- `.zon` imports and `@embedFile` files in a directory of the module go to
   `extra_srcs`.
 
-Generation fails when a file import or `@embedFile` points outside the
-directory, is missing, or names a `*_test.zig` or `build.zig` file.
+A module can span directories. When `clap.zig` imports `clap/args.zig`, all
+`.zig` files in `clap/` go to the `srcs` of the library beside `clap.zig`, and
+`clap/` gets no BUILD file. Files there can import `../clap.zig`. A directory
+cannot join when it has a BUILD file, a `*_test.zig` file or a file with
+`pub fn main`. Import its library by name instead, or move those files.
+
+Generation fails when a file import or `@embedFile` points outside the module,
+is missing, or names a `*_test.zig` or `build.zig` file.
 
 Each file with `pub fn main` gets its own `zig_binary`. The
 [generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)

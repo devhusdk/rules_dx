@@ -576,7 +576,15 @@ fn read_failure(
     dependency_sets::check_files(workspace, set, false)
         .and_then(|()| dependency_sets::check_backend_settings(workspace, set))
         .err()
-        .filter(|error| error.is_read() || set.ecosystem == Ecosystem::Go)
+        .filter(|error| match *error {
+            DependencySetsError::OutsideWorkspace { .. } | DependencySetsError::Read { .. } => true,
+            DependencySetsError::MissingFile { .. } if set.manifests.is_empty() => true,
+            DependencySetsError::MissingPinnedLock { .. } => matches!(
+                set.ecosystem,
+                Ecosystem::Go | Ecosystem::LuaRocks | Ecosystem::Opam
+            ),
+            _ => set.ecosystem == Ecosystem::Go,
+        })
 }
 
 fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
@@ -3468,6 +3476,92 @@ pub(crate) mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_set_without_a_file_the_lookup_needs_fails_instead_of_being_skipped() {
+        let luarocks = broken_case(Ecosystem::LuaRocks).expect("covered");
+        let opam = broken_case(Ecosystem::Opam).expect("covered");
+        let bicep = "bicep = use_extension(\"@rules_dx//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"deps\", lock = \"//app:bicep.lock.json\")\n";
+        let misnamed = luarocks.module.replace("luarocks.lock.json", "rocks.json");
+        let cases: [(&str, &[&str], &str); 5] = [
+            (
+                luarocks.module,
+                &["luarocks.lock.json"],
+                "is missing app/*.rockspec",
+            ),
+            (
+                opam.module,
+                &["opam.lock.json", "a.opam.locked"],
+                "is missing app/*.opam",
+            ),
+            (bicep, &["bicep.lock.json"], "is missing app/*.bicep"),
+            (
+                opam.module,
+                &["opam.lock.json", "a.opam"],
+                "must declare app/a.opam.locked",
+            ),
+            (
+                &misnamed,
+                &["rocks.json", "a-1-1.rockspec"],
+                "must declare app/luarocks.lock.json",
+            ),
+        ];
+        for (module, files, want) in cases {
+            let test = TestEnv::new("outdated-lacking");
+            dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, module);
+            for name in files {
+                let content = if name.contains(".opam") {
+                    "depends: []\n"
+                } else {
+                    "{\"packages\": []}"
+                };
+                dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), content);
+            }
+            assert_lookup_fails(&test, want);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manifest_that_links_out_of_the_workspace_fails_the_lookup_of_every_ecosystem() {
+        for ecosystem in Ecosystem::ALL {
+            let Some(case) = broken_case(ecosystem) else {
+                continue;
+            };
+            let test = TestEnv::new("outdated-outside");
+            dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+            for &(name, text) in case.files {
+                dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
+            }
+            let registry = dependency_sets::load(&test.workspace)
+                .expect("loads")
+                .expect("hubs");
+            let manifest = &registry.sets[0].manifests[0];
+            let path = test.workspace.join(manifest);
+            let outside = test.temp.join("outside");
+            fs::rename(&path, &outside).expect("move");
+            std::os::unix::fs::symlink(&outside, &path).expect("link");
+            assert_lookup_fails(&test, &format!("path {manifest} leaves the workspace"));
+        }
+    }
+
+    fn assert_lookup_fails(test: &TestEnv, want: &str) {
+        let (code, out) = outdated_json(test);
+        let named = out
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("JSON"))
+            .any(|event| {
+                event["code"] == ErrorCode::UpdateOutdatedLookupFailed.name()
+                    && event["message"]
+                        .as_str()
+                        .is_some_and(|message| message.contains(want))
+            });
+        assert_eq!(
+            (code, named),
+            (dx_error::EXIT_FAILURE, true),
+            "{want}: {out}"
+        );
     }
 
     #[test]

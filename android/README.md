@@ -336,6 +336,9 @@ rules_android debug key, so the APKs are for development only. Its
 default output is the directory `<name>_apks` of APKs. The `apks` output
 group holds the `.apks` archive.
 
+bundletool runs the `aapt2` of your Android SDK toolchain. Bazel skips the
+rule on Linux arm64, which has no Android SDK.
+
 - A bundle that does not match the spec fails the build with
   `dx-android-apk-set: device spec ... does not match ...` and exit 1.
 - A missing bundle or spec exits 2.

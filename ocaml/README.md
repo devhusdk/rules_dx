@@ -87,6 +87,20 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
 
+Generate names the `cc_library` for C stubs after its directory. When a new
+OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
+suffix `_ocaml`: `greet_ocaml` with `module_name = "greet"`. Your code still
+names it `Greet`. Generate does not link the stubs. Add the `cc_library` to
+[`cc_deps`](#c-stubs) yourself.
+
+Generate stops with an error in two cases:
+
+- You add C files to `greet/` when `ocaml_module(name = "greet")` is already in
+  the BUILD file. Rename that target to `greet_ocaml` and set
+  `module_name = "greet"`.
+- A language other than C or C++, such as Ruby, needs the same name. Rename one
+  of the files.
+
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
 the compiler. For a module from an opam package, an `ocaml_dune_library` or

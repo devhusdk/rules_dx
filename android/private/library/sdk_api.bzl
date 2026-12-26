@@ -6,14 +6,14 @@ load("//android/private/sdk:repos.bzl", "SDK_HOSTS")
 load("//core:cells.bzl", "unsupported")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 
-visibility(["//android/private/library"])
+visibility(["//android/private/library", "//android/private/packaging"])
 
-_SDK_TOOLCHAIN_TYPE = "@rules_android//toolchains/android_sdk:toolchain_type"
+SDK_TOOLCHAIN_TYPE = Label("@rules_android//toolchains/android_sdk:toolchain_type")
 
 SDK_HOST_COMPATIBLE_WITH = [] if HOST in SDK_HOSTS else unsupported("android")
 
 def _android_sdk_api_impl(ctx):
-    android_jar = ctx.toolchains[_SDK_TOOLCHAIN_TYPE].android_sdk_info.android_jar
+    android_jar = ctx.toolchains[SDK_TOOLCHAIN_TYPE].android_sdk_info.android_jar
     return [
         DefaultInfo(files = depset([android_jar])),
         JavaInfo(output_jar = android_jar, compile_jar = android_jar, neverlink = True),
@@ -36,5 +36,5 @@ android_sdk_api = rule(
         ),
     },
     provides = [JavaInfo, JvmAndroidSdkInfo, java_common.BootClassPathInfo],
-    toolchains = [_SDK_TOOLCHAIN_TYPE],
+    toolchains = [SDK_TOOLCHAIN_TYPE],
 )

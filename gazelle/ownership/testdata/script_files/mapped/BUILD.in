@@ -1,0 +1,12 @@
+# gazelle:map_kind powershell_source_library script_library //tools:defs.bzl
+
+load("//tools:defs.bzl", "script_library")
+
+script_library(
+    name = "powershell_files",
+    srcs = [
+        "Greeting.ps1",
+        "Start.ps1",
+    ],
+    visibility = ["//visibility:public"],
+)

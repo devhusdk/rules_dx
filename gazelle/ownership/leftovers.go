@@ -50,9 +50,11 @@ func hasTemplateTag(text []byte) bool {
 
 var corpusFamilies = []family{
 	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
+	{kind: "elixir_library", target: "elixir_files", defs: "elixir:defs.bzl", isSource: isLeftover("elixir"), leavesOut: common.InMixOutput},
 	{kind: "graphql_library", target: "graphql_files", defs: "core:defs.bzl", isSource: isLeftover("graphql")},
 	{kind: "html_library", target: "html_files", defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
 	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
+	{kind: "powershell_source_library", target: "powershell_files", defs: "powershell:defs.bzl", isSource: isLeftover("powershell"), depsByHand: true},
 	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml"), topOfCorpus: true},
 	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true, topOfCorpus: true},
 }
@@ -97,16 +99,18 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 	held := common.HeldFiles(l.args, func(kind, name string) bool {
 		return slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind && f.target == name })
 	})
-	free := slices.DeleteFunc(l.files(), func(name string) bool { return held[name] || l.leftOut(name) || l.linked(name) })
-	heads := newHeadCache(l.args, l.rep)
 	owners := common.FileOwners(l.args, l.kinds)
+	free := slices.DeleteFunc(l.files(), func(name string) bool {
+		return held[name] || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
+	})
+	heads := newHeadCache(l.args, l.rep)
 	generated := make(map[string]*rule.Rule)
 	var claimants []common.Claimant
 	for _, f := range l.families {
 		var srcs, open []string
 		for _, name := range free {
 			switch {
-			case !l.reaches(f, name) || !f.matches(name, heads):
+			case !l.reaches(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
 			case f.besideUpstream && owners.OnlyUpstream(name):
 				srcs = append(srcs, name)
 			default:

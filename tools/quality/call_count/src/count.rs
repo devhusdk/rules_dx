@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cmp::Reverse;
 use core::fmt;
 use core::time::Duration;
 use std::ffi::OsString;
@@ -13,6 +14,7 @@ use crate::calls::{self, Call};
 
 const GENERATE_TIMEOUT: Duration = Duration::from_mins(30);
 const FAILURES_ENV: &str = "PARTIAL_GAZELLE_FAILURES";
+const SHOWN_KINDS: usize = 10;
 const SOURCE_LIST_NAMES: [&str; 2] = ["corpus_sources", "module_srcs"];
 
 pub(crate) struct Generator {
@@ -26,6 +28,7 @@ pub(crate) struct Count {
     pub generated: usize,
     pub source_lists: usize,
     pub packages: usize,
+    pub kinds: BTreeMap<String, usize>,
     pub not_counted: Failures,
 }
 
@@ -49,6 +52,7 @@ impl Count {
             "generated": self.generated,
             "source_lists": self.source_lists,
             "packages": self.packages,
+            "kinds": self.kinds,
             "not_counted": not_counted,
         })
     }
@@ -62,10 +66,10 @@ impl Count {
         }
         for call in written {
             self.total = self.total.saturating_add(1);
-            if call.function == "package" {
-                continue;
-            }
-            if let Some(count) = left.get_mut(&call).filter(|count| **count > 0) {
+            if let Some(count) = left
+                .get_mut(&call)
+                .filter(|count| **count > 0 && call.function != "package")
+            {
                 *count = count.saturating_sub(1);
                 self.generated = self.generated.saturating_add(1);
                 if call
@@ -74,6 +78,9 @@ impl Count {
                 {
                     self.source_lists = self.source_lists.saturating_add(1);
                 }
+            } else {
+                let count = self.kinds.entry(call.function).or_default();
+                *count = count.saturating_add(1);
             }
         }
     }
@@ -86,6 +93,7 @@ impl fmt::Display for Count {
             generated,
             source_lists,
             packages,
+            ref kinds,
             ref not_counted,
         } = self;
         let by_hand = self.by_hand();
@@ -103,6 +111,12 @@ impl fmt::Display for Count {
             "{total} calls in total, {generated} generated, {source_lists} of those named {}",
             SOURCE_LIST_NAMES.join(" or ")
         )?;
+        let mut kinds: Vec<_> = kinds.iter().collect();
+        kinds.sort_by_key(|&(_, count)| Reverse(count));
+        writeln!(f, "most hand-written:")?;
+        for (function, count) in kinds.into_iter().take(SHOWN_KINDS) {
+            writeln!(f, "  {count} {function}")?;
+        }
         if !not_counted.is_empty() {
             writeln!(f, "not counted:")?;
         }
@@ -225,6 +239,7 @@ fn read(path: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::{Count, Generator};
+    use alloc::collections::BTreeMap;
     use dx_testing::{shell_script, write};
     use std::fs;
     use std::path::PathBuf;
@@ -263,6 +278,10 @@ mod tests {
             );
         }
         result
+    }
+
+    fn kinds<const N: usize>(counts: [(&str, usize); N]) -> BTreeMap<String, usize> {
+        counts.map(|(kind, count)| (kind.to_owned(), count)).into()
     }
 
     fn script(body: &str) -> impl FnOnce(&std::path::Path) -> PathBuf {
@@ -305,6 +324,7 @@ echo 'e([2])' >> sub/BUILD
                 generated: 4,
                 source_lists: 2,
                 packages: 2,
+                kinds: kinds([("a", 2), ("b", 1), ("e", 1), ("package", 1)]),
                 ..Count::default()
             })
         );
@@ -357,6 +377,7 @@ echo 'e([2])' >> sub/BUILD
                 total: 3,
                 generated: 1,
                 packages: 2,
+                kinds: kinds([("genrule", 1), ("go_library", 1)]),
                 ..Count::default()
             })
         );
@@ -373,8 +394,9 @@ echo 'e([2])' >> sub/BUILD
         let good_ts = library("typescript", "prices", "prices.ts");
         let bad_rust = library("rust", "bad", "src/lib.rs");
         let good_rust = library("rust", "good", "src/lib.rs");
-        let crate_named =
-            |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
+        let crate_named = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+        };
         let broken = format!("{}\n[lib]\npath = \"src/gone.rs\"\n", crate_named("bad"));
         let whole = crate_named("good");
         for (files, failed, message) in [
@@ -426,17 +448,18 @@ echo 'e([2])' >> sub/BUILD
             generated: 4,
             source_lists: 2,
             packages: 3,
+            kinds: kinds([("a", 1), ("b", 4)]),
             ..Count::default()
         };
         assert_eq!(
             count.to_string(),
-            "5 hand-written calls in 3 packages\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\n"
+            "5 hand-written calls in 3 packages\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nmost hand-written:\n  4 b\n  1 a\n"
         );
         assert_eq!(count.to_json()["complete"], true);
         count.not_counted = [("a/b".to_owned(), ["broken\nmore".to_owned()].into())].into();
         assert_eq!(
             count.to_string(),
-            "INCOMPLETE: 5 hand-written calls in 3 packages, 1 packages not counted\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nnot counted:\n  //a/b\n    broken\n    more\n"
+            "INCOMPLETE: 5 hand-written calls in 3 packages, 1 packages not counted\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nmost hand-written:\n  4 b\n  1 a\nnot counted:\n  //a/b\n    broken\n    more\n"
         );
         assert_eq!(
             count.to_json(),
@@ -447,6 +470,7 @@ echo 'e([2])' >> sub/BUILD
                 "generated": 4,
                 "source_lists": 2,
                 "packages": 3,
+                "kinds": {"a": 1, "b": 4},
                 "not_counted": [{"package": "a/b", "errors": ["broken\nmore"]}],
             })
         );

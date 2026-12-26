@@ -21,7 +21,6 @@ go_test(
     size = "small",
     srcs = ["partial_test.go"],
     embed = [":partial"],
-    deps = ["//gazelle/common"],
 )
 
 real_source_target(

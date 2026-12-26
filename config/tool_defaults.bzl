@@ -1,6 +1,6 @@
 """The target that each quality tool flag and each check helper of //config runs."""
 
-visibility(["//config/toolchains", "//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
+visibility(["//config/toolchains", "//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private", "//tools/testing/conformance"])
 
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
@@ -157,6 +157,7 @@ HELPER_DEFAULTS = {
     "helper_quality_plan": "@dx_prebuilt//dx:quality_plan",
     "helper_reference_trimmer": "@nuget.referencetrimmer//referencetrimmer:files",
     "helper_roslyn_worker": "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",
+    "helper_rst2html": "//core/quality/tools/python:rst2html",
     "helper_scala_dependency_analyzer": "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
     "helper_scalac_check": "@dx_prebuilt//:scalac_check",
     "helper_svelte_tsc": "//javascript/private/quality/bin:svelte_tsc",

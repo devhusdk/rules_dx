@@ -20,8 +20,8 @@ use crate::{
     bin_name = "dx tool_resolve",
     about = "Resolve one pinned tool label to the absolute artifact path CI exports",
     long_about = "`dx tool_resolve` runs `bazel cquery --output=files` for one pinned tool label, \
-takes the last output line as the artifact path, joins an `external/` path with `bazel info output_base` and any other path (a built \
-output, which must be built first) with `bazel info execution_root`, \
+takes the last output line as the artifact path, joins an `external/` path with `bazel info output_base` and any other path \
+with `bazel info execution_root`, builds the label so its files are on disk, \
 refuses a missing file, and appends VAR=path to the GitHub environment file so later \
 steps read the hermetic tool without host parsing.\n\n--label LABEL names the tool \
 (e.g. @rules_dx//core/quality/artifacts:gitleaks); --var NAME names the exported variable (e.g. \
@@ -29,7 +29,7 @@ DX_GITLEAKS_BIN); --bazel PATH selects the Bazel binary (default bazel); \
 --workspace DIR runs the inner Bazel commands there (default \
 BUILD_WORKSPACE_DIRECTORY, the `bazel run` invocation root, else the current \
 directory); --env-file PATH overrides GITHUB_ENV; --print writes VAR=path to standard output \
-instead of a file; trailing arguments after -- reach the inner cquery unchanged.\n\n\
+instead of a file; trailing arguments after -- reach the inner cquery and build unchanged.\n\n\
 Exit codes: 0 success, 2 usage error, 1 resolution failure."
 )]
 struct Cli {
@@ -41,7 +41,7 @@ struct Cli {
     bazel: PathBuf,
     #[arg(
         last = true,
-        help = "Extra arguments reaching the inner cquery unchanged"
+        help = "Extra arguments reaching the inner cquery and build unchanged"
     )]
     bazel_args: Vec<String>,
     #[arg(

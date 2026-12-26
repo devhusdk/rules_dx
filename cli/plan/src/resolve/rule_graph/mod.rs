@@ -12,6 +12,7 @@ mod direct_inputs;
 mod kinds;
 mod languages;
 mod load;
+mod offline;
 mod ownership;
 mod platform_rounds;
 mod reach;
@@ -28,6 +29,8 @@ pub use direct_inputs::{
     UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
 };
 pub use languages::languages_in_scope;
+pub(crate) use offline::OFFLINE_FLAG;
+pub use offline::resolve_offline;
 pub use platform_rounds::{PlatformRound, platform_rounds};
 pub(crate) use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
@@ -61,7 +64,7 @@ pub fn query_flags() -> &'static [String] {
             .join(",");
         vec![
             "--keep_going".to_owned(),
-            "--repository_disable_download".to_owned(),
+            OFFLINE_FLAG.to_owned(),
             "--output=streamed_jsonproto".to_owned(),
             format!("{ATTRS_FLAG}{attrs}"),
             "--noproto:default_values".to_owned(),

@@ -1,6 +1,6 @@
 use super::{registry, two_uv};
 use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, ResolvedSet, Selection, owning_sets, resolve,
+    DependencySetsError, Ecosystem, ResolvedSet, Selection, owning_sets, resolve, split_selectors,
 };
 use dx_testing::cli::strings;
 
@@ -171,4 +171,46 @@ fn overlapping_scopes_resolve_to_every_owner() {
     assert_eq!(resolved.len(), 2);
     let resolved_7 = resolve(&registry, &strings(&["//apps/..."])).expect("recursive");
     assert_eq!(resolved_7.len(), 2);
+}
+
+#[test]
+fn selectors_split_into_packages_sets_and_bazel_scopes() {
+    let registry = two_uv();
+    let everything: &[&str] = &["frontend", "worker"];
+    let cases: [(&str, &[&str], &[&str]); 12] = [
+        ("frontend", &["frontend"], &[]),
+        ("MODULE.bazel", everything, &[]),
+        ("//:MODULE.bazel", everything, &[]),
+        ("apps/frontend/uv.lock", &["frontend"], &[]),
+        ("//apps/frontend:pyproject.toml", &["frontend"], &[]),
+        ("apps/frontend", &[], &["apps/frontend"]),
+        ("apps/frontend/...", &[], &["apps/frontend"]),
+        ("//apps/frontend/...", &[], &["//apps/frontend/..."]),
+        ("//apps/frontend:app", &[], &["//apps/frontend:app"]),
+        ("...", &[], &["//..."]),
+        ("//...", &[], &["//..."]),
+        ("typo", &[], &["typo"]),
+    ];
+    for (raw, sets, scopes) in cases {
+        let split = split_selectors(&registry, &strings(&[raw])).expect(raw);
+        let found: Vec<&str> = split.sets.into_iter().collect();
+        assert_eq!(found, sets, "{raw}");
+        assert_eq!(split.scopes, scopes, "{raw}");
+        assert!(split.packages.is_empty(), "{raw}");
+    }
+    let split =
+        split_selectors(&registry, &strings(&["worker:anyio", "worker:httpx"])).expect("packages");
+    assert_eq!(
+        split.packages.into_iter().collect::<Vec<_>>(),
+        [("worker", strings(&["anyio", "httpx"]))]
+    );
+    for raw in ["worker:", "worker:not a name"] {
+        assert!(
+            matches!(
+                split_selectors(&registry, &strings(&[raw])),
+                Err(DependencySetsError::InvalidPackage { .. })
+            ),
+            "{raw}"
+        );
+    }
 }

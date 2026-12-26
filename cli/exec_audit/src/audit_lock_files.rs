@@ -1,86 +1,81 @@
+use crate::audit_locks::no_dependency_sets;
 use crate::audit_unchecked::Unchecked;
-use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
-use dx_audit::DEFAULT_SCOPE;
-use dx_exec_core::lock_files::{LockFilesError, lock_files};
-use dx_module_bazel::label_path;
-use dx_plan::resolve::QueryRunner;
-use std::path::Path;
+use dx_adopt::SourceTree;
+use dx_adopt::dependency_sets::{Registry, Selectors, split_selectors};
+use dx_exec_core::failure::Failure;
+use dx_exec_core::lock_scope::{LockScope, LockScopeError, lock_scope};
+use dx_plan::args::Command;
+use dx_plan::resolve::{QueryRunner, ResolveError};
 
-pub(crate) fn name_lock_files(
-    workspace: &Path,
+pub(crate) fn choose_lock_files<'registry>(
+    command: Command,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    registry: &Registry,
-    selected: &[ResolvedSet],
+    registry: &'registry Registry,
     scopes: &[String],
-    unchecked: &mut Unchecked,
-) -> Result<Vec<String>, LockFilesError> {
-    let labels: Vec<String> = scopes
-        .iter()
-        .filter(|scope| scope.starts_with("//") && *scope != DEFAULT_SCOPE)
-        .cloned()
-        .collect();
-    if labels.is_empty() {
-        return Ok(Vec::new());
+) -> Result<LockScope<'registry>, Failure> {
+    let has_no_sets = registry.sets.is_empty();
+    let selectors =
+        split_selectors(registry, scopes).map_err(|error| Failure::dependency_sets(&error))?;
+    if let Some((set, packages)) = selectors.packages.first_key_value() {
+        return Err(Failure::invalid_arguments(&format!(
+            "dx {} checks whole dependency sets: pass {set}, not {set}:{}",
+            command.name(),
+            packages.join(&format!(" {set}:"))
+        )));
     }
-    let found = lock_files(workspace, runner, startup_options, registry, &labels)?;
-    for scope in &found.empty_scopes {
-        if !is_file_of_a_set(registry, scope) {
-            unchecked.add_empty_scope(scope);
+    if has_no_sets && selectors == Selectors::default() {
+        return Err(Failure::invalid_arguments(&no_dependency_sets()));
+    }
+    lock_scope(tree, runner, startup_options, registry, selectors).map_err(|error| match error {
+        LockScopeError::Scope { error: cause, .. }
+            if has_no_sets && matches!(*cause, ResolveError::PathNotFound { .. }) =>
+        {
+            Failure::invalid_arguments(&no_dependency_sets())
         }
+        other => Failure::lock_scope(&other),
+    })
+}
+
+pub(crate) fn note_gaps(chosen: &LockScope<'_>, unchecked: &mut Unchecked) {
+    for scope in &chosen.empty_scopes {
+        unchecked.add_empty_scope(scope);
     }
-    let answered: Vec<&str> = labels
-        .iter()
-        .filter(|label| !found.empty_scopes.contains(label))
-        .map(String::as_str)
-        .collect();
-    if answered.is_empty() {
-        return Ok(Vec::new());
+    for target in &chosen.lockless {
+        unchecked.add_lockless(target);
     }
-    let mut lines = Vec::new();
-    let asked = answered.join(" ");
-    let is_selected = |set: &DependencySet| selected.iter().any(|run| run.name == set.name);
-    if found.used.is_empty() {
-        lines.push(format!("{asked} uses no lock file of a dependency set"));
-    }
-    for used in &found.used {
-        if is_selected(used.set) {
-            lines.push(format!(
-                "{asked} uses {} (set {}) through {}",
-                used.set.locks.join(", "),
-                used.set.name,
-                used.target
-            ));
-        } else {
-            unchecked.add_unselected(used.set, &used.target);
-        }
-    }
-    for unlocked in &found.unlocked {
+    for unlocked in &chosen.unlocked {
         unchecked.add_unowned(
             &unlocked.repository,
             &format!("used by {}", unlocked.target),
         );
     }
-    for set in found.unmapped {
-        if !is_selected(set) {
-            unchecked.add_unmapped(&set.name);
-        }
+    for set in &chosen.unmapped {
+        unchecked.add_unmapped(&set.name);
     }
-    for unread in &found.unread {
+    for unread in &chosen.unread {
         unchecked.add_unread(&unread.repository, &unread.target);
     }
-    Ok(lines)
+    for set in &chosen.unused {
+        unchecked.add_unselected(set);
+    }
 }
 
-fn is_file_of_a_set(registry: &Registry, scope: &str) -> bool {
-    label_path(scope).is_ok_and(|path| {
-        registry.sets.iter().any(|set| {
-            set.locks
-                .iter()
-                .chain(&set.manifests)
-                .any(|file| *file == path)
+pub(crate) fn lock_lines(chosen: &LockScope<'_>) -> Vec<String> {
+    let asked = chosen.targets.join(" ");
+    chosen
+        .used
+        .iter()
+        .map(|used| {
+            format!(
+                "{asked} uses {} (set {}) through {}",
+                used.set.locks.join(", "),
+                used.set.name,
+                used.target
+            )
         })
-    })
+        .collect()
 }
 
 #[cfg(test)]

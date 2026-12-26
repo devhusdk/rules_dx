@@ -47,7 +47,7 @@ pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
     PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit, direct_inputs,
-    languages_in_scope, platform_rounds, used_repositories,
+    languages_in_scope, platform_rounds, resolve_offline, used_repositories,
 };
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,

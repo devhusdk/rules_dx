@@ -51,25 +51,37 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 
 ## Scopes
 
-A scope is a dependency set name, a package or a target. A target is something Bazel can build, named by a label such as `//apps/web:server`. `//...` means every package in the workspace. With no scope, both commands run `//...`. See [Scope Defaults](scope-defaults.md).
+A scope is a dependency set name, a lock file, a file, a folder or a target. A target is something Bazel can build, named by a label such as `//apps/web:server`. `//...` means every package in the workspace. With no scope, both commands run `//...`. See [Scope Defaults](scope-defaults.md).
 
-- A scope selects sets by path. A set's paths are the directories of its manifests and locks, except `MODULE.bazel`, the file in the workspace root that lists the Bazel modules you use and declares the sets.
-- A `...` scope selects the nearest set above it plus every set under it. A package selects its path's set.
-- A path that names a manifest or lock, such as `//apps/rs:Cargo.lock`, selects only its owner.
-- The root package belongs to sets whose path is `.`. `//:x` and `//:` select them; `//pkg:x` and `//pkg/...` never do.
-- Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
-- Each set reads its whole lock file.
-- With a scope that starts with `//`, except `//...`, dx also names the lock files its targets use, and one target that uses each. This includes targets in the external repositories they depend on.
-- This does not change which sets the scope selects. If your targets use a lock file that the scope does not select, dx names it as [not checked](#package-lists). Add the set name as a scope to check it.
+```sh
+dx security //apps/web:server   # the lock files this target uses
+dx security apps/web            # the lock files the targets in this folder use
+dx security npm                 # one dependency set
+```
+
+| Scope | Lock files dx checks |
+| --- | --- |
+| None, `//...` or `MODULE.bazel` | Every dependency set |
+| A dependency set name, such as `npm` | That set |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file |
+| A target, such as `//apps/web:server` | The sets the target uses, wherever their lock files are |
+| Any other file, such as `apps/web/server.ts` | The sets used by the targets that own the file |
+| A folder, such as `apps/web` or `//apps/web/...` | The sets used by the targets in the folder |
+
+- dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
+- dx reads each selected lock file whole.
+- Both commands check whole sets. `npm:react` exits `2`.
+- `dx security` scans container images only in the targets and folders you pass, or in the whole workspace with `//...`. A set name or lock file scans no images.
+- If your targets use no lock file, dx says so instead of `clean` and exits `0`.
+- If a lock file is in the folder you pass but none of the folder's targets use it, dx names it as [not checked](#package-lists). Add the set name as a scope to check it.
 - dx does not look at the toolchains Bazel picks for a target. To check a lock file that only a toolchain uses, pass its set name or run `//...`.
-- dx reads those names from BUILD files and downloads nothing. If Bazel cannot load the packages the scope needs, the command fails. If one of your packages needs a download first, the error gives the `bazel fetch --repo=<repository>` command to run.
-- dx names a scope that matches no target, such as `//apps/web:sever`, as not checked. This does not apply to a scope that names a manifest or lock.
+- dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too.
+- If a scope matches no target, the command exits `2`. If another scope in the same command matches, dx names the empty one as not checked.
 - If your targets use a lock extension such as `maven` only through another module, dx names its repositories as not checked: they belong to no dependency set in your `MODULE.bazel`.
 - If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list or lists at a lower version, and an `npm.npm_import`.
 - dx checks the version in your own `go.mod`, so it does not detect a Go module version that another Bazel module's `go.mod` raises.
 - dx names an external repository that Bazel has not downloaded as not checked. Many of these are for another platform.
-- A scope that owns no set exits `2`.
-- With no dependency set in `MODULE.bazel`, a run on `//...` passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. `dx security` still scans for secrets. If dx finds one, both commands exit `2` and name it. Any other scope exits `2` too.
+- With no dependency set in `MODULE.bazel`, a run passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. If dx finds one, both commands exit `2` and name it. `dx security` still scans for secrets.
 
 ## Package lists
 
@@ -148,7 +160,7 @@ Both commands share these.
 | --- | --- |
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
-| `2` | Usage error, a scope that owns no set, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `2` | Usage error, a scope that matches no target, a file that no target owns, a scope whose packages Bazel cannot load, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ## Vulnerabilities

@@ -2,7 +2,7 @@ use core::fmt;
 use std::io;
 use std::path::Path;
 
-use super::rule_graph::is_main_graph_query;
+use super::rule_graph::{OFFLINE_FLAG, is_main_graph_query};
 use super::{QueryResult, QueryRunner};
 
 pub struct LazyGraphQuery<'runner> {
@@ -49,10 +49,11 @@ impl QueryRunner for LazyGraphQuery<'_> {
 
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if is_main_graph_query(argv) {
+        let stays_offline = argv.iter().filter(|arg| *arg == OFFLINE_FLAG).count() > 1;
+        if is_main_graph_query(argv) && !stays_offline {
             let fetching: Vec<String> = argv
                 .iter()
-                .filter(|arg| *arg != "--repository_disable_download")
+                .filter(|arg| *arg != OFFLINE_FLAG)
                 .cloned()
                 .collect();
             return self.inner.run_query(&fetching, cwd);

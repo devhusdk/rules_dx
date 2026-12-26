@@ -9,7 +9,6 @@ use dx_error::code::ErrorCode;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_module_bazel::workspace_label;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
-use dx_path::pattern::is_valid_pattern;
 use dx_plan::plan;
 use dx_plan::resolve;
 use dx_plan::resolve::exclude;
@@ -118,16 +117,13 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
 }
 
 fn image_configs(inputs: &ImagesInputs<'_>) -> Result<Vec<String>, DxError> {
-    let scopes: Vec<&str> = inputs
-        .scopes
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| is_valid_pattern(scope))
-        .collect();
-    if scopes.is_empty() {
+    if inputs.scopes.is_empty() {
         return Ok(Vec::new());
     }
-    let expression = format!("kind(\"{CONFIG_KIND}\", {})", scopes.join(" + "));
+    let expression = format!(
+        "kind(\"{CONFIG_KIND}\", set({}))",
+        resolve::quote_set(inputs.scopes)
+    );
     let labels = resolve::run_label_query_file(
         &expression,
         &expression,

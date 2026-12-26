@@ -1,8 +1,9 @@
+use super::offline::OFFLINE_FLAG;
 use super::records::{Edges, Graph, parse_graph, parse_inputs};
 use super::scope::{is_pattern, matches_scope};
 use super::unloaded::LoadErrors;
-use crate::resolve::query::quote_set;
-use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
+use crate::resolve::exclude::{covered, query_set};
+use crate::resolve::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use dx_path::label::{Label, Repo};
 use dx_process::SettinglessVerb;
@@ -20,11 +21,7 @@ const FLAGS: [&str; 6] = [
     "--",
 ];
 
-const LOCAL_FLAGS: [&str; 3] = [
-    "--keep_going",
-    "--repository_disable_download",
-    "--aspect_deps=precise",
-];
+const LOCAL_FLAGS: [&str; 3] = ["--keep_going", OFFLINE_FLAG, "--aspect_deps=precise"];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UsedRepositoriesError {
@@ -73,10 +70,10 @@ pub fn used_repositories(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    scopes: &[String],
+    scope: &ResolvedScope,
     visit: &dyn Fn(&str, &str) -> Visit,
 ) -> Result<UsedRepositories, UsedRepositoriesError> {
-    let expression = format!("deps(set({}))", quote_set(scopes));
+    let expression = format!("deps({})", query_set(scope));
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(
         LOCAL_FLAGS
@@ -92,15 +89,18 @@ pub fn used_repositories(
         return Err(UsedRepositoriesError::Query(failure));
     }
     let load = Load { errors, failure };
-    load.check_scopes(scopes)?;
+    load.check_scopes(scope)?;
     let graph = parse_graph(&result.stdout, &expression)?;
     let walk = Walk::over(&graph);
     let mut empty_scopes = Vec::new();
     let mut starts = BTreeSet::new();
-    for scope in scopes {
-        let found = walk.matching(&whole_label(scope));
+    for target in &scope.targets {
+        let mut found = walk.matching(&whole_label(target));
+        if !scope.kept.contains(target) {
+            found.retain(|name| !covered(&scope.excluded, name));
+        }
         if found.is_empty() {
-            empty_scopes.push(scope.clone());
+            empty_scopes.push(target.clone());
         }
         starts.extend(found);
     }
@@ -126,14 +126,19 @@ struct Load {
 }
 
 impl Load {
-    fn check_scopes(&self, scopes: &[String]) -> Result<(), UsedRepositoriesError> {
+    fn check_scopes(&self, scope: &ResolvedScope) -> Result<(), UsedRepositoriesError> {
         if let Some(errors) = &self.errors
             && !errors.scope_downloads.is_empty()
         {
             return Err(download_needed(&errors.scope_downloads));
         }
-        let labels: Vec<String> = scopes.iter().map(|scope| whole_label(scope)).collect();
-        self.check_packages(|package| labels.iter().any(|label| scope_covers(label, package)))
+        self.check_packages(|package| {
+            let is_excluded = covered(&scope.excluded, &format!("//{package}:BUILD"));
+            scope.targets.iter().any(|target| {
+                (!is_excluded || scope.kept.contains(target))
+                    && scope_covers(&whole_label(target), package)
+            })
+        })
     }
 
     fn check_packages(
@@ -190,7 +195,7 @@ impl Load {
     }
 }
 
-fn download_needed(repositories: &BTreeSet<String>) -> UsedRepositoriesError {
+pub(super) fn download_needed(repositories: &BTreeSet<String>) -> UsedRepositoriesError {
     UsedRepositoriesError::DownloadNeeded {
         repositories: repositories
             .iter()
@@ -404,16 +409,32 @@ mod tests {
         }
     }
 
+    fn scope_of(targets: &[&str]) -> ResolvedScope {
+        ResolvedScope {
+            excluded: Vec::new(),
+            kept: Vec::new(),
+            scope: dx_process::Scope::Labels(strings(targets)),
+            targets: strings(targets),
+        }
+    }
+
     fn used(
         result: QueryResult,
         scopes: &[&str],
+    ) -> Result<UsedRepositories, UsedRepositoriesError> {
+        used_in(result, &scope_of(scopes))
+    }
+
+    fn used_in(
+        result: QueryResult,
+        scope: &ResolvedScope,
     ) -> Result<UsedRepositories, UsedRepositoriesError> {
         let runner = FakeQuery::new(vec![result]);
         used_repositories(
             Path::new("/w"),
             &runner,
             &[],
-            &strings(scopes),
+            scope,
             &|_, repository| match repository {
                 RECORDED => Visit::Record,
                 wanted if WANTED.contains(&wanted) => Visit::Stop,
@@ -472,7 +493,7 @@ mod tests {
     #[test]
     fn the_query_loads_only_what_the_scope_needs() {
         let runner = FakeQuery::new(vec![answer(0, "")]);
-        let scopes = strings(&["//lib/...", "//app:app"]);
+        let scopes = scope_of(&["//lib/...", "//app:app"]);
         let _found = used_repositories(Path::new("/w"), &runner, &[], &scopes, &|_, _| Visit::Pass)
             .expect("repositories");
         let calls = runner.calls();
@@ -657,6 +678,37 @@ mod tests {
                     unread: BTreeMap::new(),
                 }),
                 "{scope}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_excluded_folder_counts_only_when_named_or_needed() {
+        let broken = "ERROR: package contains errors: lib\n";
+        let everything = ResolvedScope {
+            excluded: strings(&["//lib/..."]),
+            ..scope_of(&["//lib/...", "//plain/..."])
+        };
+        let named = ResolvedScope {
+            kept: strings(&["//lib/..."]),
+            ..everything.clone()
+        };
+        let needed = ResolvedScope {
+            targets: strings(&["//app/..."]),
+            ..everything.clone()
+        };
+        assert_eq!(
+            used_in(answer(3, broken), &everything),
+            Ok(UsedRepositories {
+                empty_scopes: strings(&["//lib/..."]),
+                ..UsedRepositories::default()
+            })
+        );
+        for scope in [named, needed] {
+            let found = used_in(answer(3, broken), &scope);
+            assert!(
+                matches!(found, Err(UsedRepositoriesError::NotLoaded { .. })),
+                "{scope:?}: {found:?}"
             );
         }
     }

@@ -1,10 +1,12 @@
 use super::*;
 use core::cell::Cell;
 use dx_adopt::dependency_sets::discover;
-use dx_plan::resolve::{QueryResult, UsedRepositoriesError};
+use dx_error::code::ErrorCode;
+use dx_plan::resolve::QueryResult;
 use dx_test_scratch::{tempdir, write_file};
 use dx_testing::cli::{graph_rule, graph_stdout, strings};
 use std::io;
+use std::path::Path;
 
 const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
@@ -40,6 +42,7 @@ impl QueryRunner for Bazel {
             ),
             graph_rule("@tool//:all", &["@@tool+mac//:bin"], &[]),
             graph_rule("//app:none", &[], &[]),
+            graph_rule("//:plain", &[], &[]),
         ]);
         Ok(QueryResult {
             code: Some(self.code),
@@ -50,140 +53,118 @@ impl QueryRunner for Bazel {
 }
 
 struct Case<'case> {
-    calls: usize,
     lines: &'case [&'case str],
     note: Option<&'case str>,
     scopes: &'case [&'case str],
-    selected: &'case [&'case str],
 }
 
 const GAPS: &str = "no dependency set: @loose (used by //app:both); sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs; repositories Bazel has not downloaded: @@tool+mac (used by @tool//:all)";
 
-#[test]
-fn a_target_scope_names_its_lock_files_and_every_gap() {
+fn choose<'registry>(
+    registry: &'registry Registry,
+    code: i32,
+    scopes: &[&str],
+) -> Result<LockScope<'registry>, Failure> {
     let workspace = tempdir("audit-lock-files-");
     write_file(workspace.path(), "MODULE.bazel", MODULE);
-    let registry = discover(MODULE, &|_: &str| Err(io::ErrorKind::NotFound.into()))
-        .expect("module loads")
-        .expect("sets");
-    let unselected = format!(
-        "not checked: used but not selected (add the set name as a scope): maven_install.json (set maven, used by //app:both); {GAPS}"
+    let bazel = Bazel {
+        calls: Cell::new(0),
+        code,
+    };
+    let chosen = choose_lock_files(
+        Command::License,
+        &SourceTree::changing(workspace.path()),
+        &bazel,
+        &[],
+        registry,
+        &strings(scopes),
     );
-    let selected = format!("not checked: {GAPS}");
-    let gone = "not checked: scopes that match no target: //app:gone";
-    let gone_and_unselected = unselected.replacen("not checked:", &format!("{gone};"), 1);
+    let is_argument_error = chosen
+        .as_ref()
+        .is_err_and(|failure| failure.code == ErrorCode::InvalidArguments);
+    assert!(
+        !is_argument_error || bazel.calls.get() == 0,
+        "a refused scope asks Bazel nothing"
+    );
+    chosen
+}
+
+fn sets() -> Registry {
+    discover(MODULE, &|_: &str| Err(io::ErrorKind::NotFound.into()))
+        .expect("module loads")
+        .expect("sets")
+}
+
+#[test]
+fn a_target_scope_names_its_lock_files_and_every_gap() {
+    let registry = sets();
+    let gaps = format!("not checked: {GAPS}");
+    let gone = format!("not checked: scopes that match no target: //app:gone; {GAPS}");
     let uses = "//app:both uses maven_install.json (set maven) through //app:both";
     let cases = [
         Case {
-            calls: 0,
             lines: &[],
             note: None,
             scopes: &["//..."],
-            selected: &["maven", "zig_pkgs"],
         },
         Case {
-            calls: 0,
-            lines: &[],
-            note: None,
-            scopes: &["maven"],
-            selected: &["maven"],
-        },
-        Case {
-            calls: 2,
             lines: &[uses],
-            note: Some(&selected),
+            note: Some(&gaps),
             scopes: &["//app:both"],
-            selected: &["maven"],
         },
         Case {
-            calls: 2,
-            lines: &[],
-            note: Some(&unselected),
-            scopes: &["//app:both"],
-            selected: &[],
-        },
-        Case {
-            calls: 2,
-            lines: &["//app:none uses no lock file of a dependency set"],
-            note: None,
-            scopes: &["//app:none"],
-            selected: &["zig_pkgs"],
-        },
-        Case {
-            calls: 2,
-            lines: &[],
-            note: Some(gone),
-            scopes: &["//app:gone"],
-            selected: &["maven"],
-        },
-        Case {
-            calls: 2,
-            lines: &[],
-            note: None,
-            scopes: &["//:maven_install.json"],
-            selected: &["maven"],
-        },
-        Case {
-            calls: 2,
-            lines: &[],
-            note: Some(&gone_and_unselected),
+            lines: &[uses],
+            note: Some(&gone),
             scopes: &["//app:both", "//app:gone"],
-            selected: &[],
+        },
+        Case {
+            lines: &[],
+            note: Some(
+                "not checked: targets that use no lock file of a dependency set: //app:none; sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs",
+            ),
+            scopes: &["//app:none"],
+        },
+        Case {
+            lines: &[],
+            note: Some(
+                "not checked: targets that use no lock file of a dependency set: //:all; lock files in the scope that none of its targets use (add the set name as a scope): maven_install.json (set maven); sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs",
+            ),
+            scopes: &["//:all"],
         },
     ];
     for case in cases {
-        let bazel = Bazel {
-            calls: Cell::new(0),
-            code: 3,
-        };
-        let run_sets: Vec<ResolvedSet> = registry
-            .sets
-            .iter()
-            .filter(|set| case.selected.contains(&set.name.as_str()))
-            .map(ResolvedSet::of)
-            .collect();
+        let chosen = choose(&registry, 3, case.scopes).expect("the graph is readable");
         let mut unchecked = Unchecked::default();
-        let lines = name_lock_files(
-            workspace.path(),
-            &bazel,
-            &[],
-            &registry,
-            &run_sets,
-            &strings(case.scopes),
-            &mut unchecked,
-        )
-        .expect("the graph is readable");
-        assert_eq!(lines, case.lines, "{:?}", case.scopes);
+        note_gaps(&chosen, &mut unchecked);
+        assert_eq!(lock_lines(&chosen), case.lines, "{:?}", case.scopes);
         assert_eq!(unchecked.note().as_deref(), case.note, "{:?}", case.scopes);
-        assert_eq!(bazel.calls.get(), case.calls, "{:?}", case.scopes);
     }
 }
 
 #[test]
-fn a_graph_that_cannot_be_read_fails_the_scope() {
-    let workspace = tempdir("audit-lock-files-");
-    write_file(workspace.path(), "MODULE.bazel", MODULE);
-    let registry = discover(MODULE, &|_: &str| Err(io::ErrorKind::NotFound.into()))
-        .expect("module loads")
-        .expect("sets");
-    let bazel = Bazel {
-        calls: Cell::new(0),
-        code: 7,
-    };
-    let result = name_lock_files(
-        workspace.path(),
-        &bazel,
-        &[],
-        &registry,
-        &[],
-        &strings(&["//app:both"]),
-        &mut Unchecked::default(),
-    );
-    assert!(
-        matches!(
-            result,
-            Err(LockFilesError::Graph(UsedRepositoriesError::Query(_)))
+fn a_scope_without_an_answer_is_refused() {
+    let registry = sets();
+    let none = Registry { sets: Vec::new() };
+    let hint = no_dependency_sets();
+    let cases = [
+        (
+            &registry,
+            "maven:x:y",
+            ErrorCode::InvalidArguments,
+            "dx license checks whole dependency sets: pass maven, not maven:x:y",
         ),
-        "{result:?}"
-    );
+        (
+            &registry,
+            "//app:both",
+            ErrorCode::QueryFailed,
+            "cannot tell which lock files",
+        ),
+        (&none, "crates", ErrorCode::InvalidArguments, &hint),
+        (&none, "MODULE.bazel", ErrorCode::InvalidArguments, &hint),
+    ];
+    for (known, scope, code, message) in cases {
+        let failure = choose(known, 7, &[scope]).expect_err(scope);
+        assert_eq!(failure.code, code, "{failure:?}");
+        assert!(failure.message.contains(message), "{failure:?}");
+    }
 }

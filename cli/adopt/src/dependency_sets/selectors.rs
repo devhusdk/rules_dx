@@ -1,3 +1,4 @@
+use super::MODULE_BAZEL;
 use super::types::{DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection};
 use super::validation::validate_package;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -40,6 +41,16 @@ pub fn resolve(
             }
         }
     }
+    Ok(select(registry, &full, packages))
+}
+
+#[must_use]
+#[inline]
+pub fn select<'src>(
+    registry: &'src Registry,
+    full: &BTreeSet<&'src str>,
+    mut packages: BTreeMap<&'src str, Vec<String>>,
+) -> Vec<ResolvedTarget> {
     let mut resolved = Vec::new();
     for set in &registry.sets {
         let request = if full.contains(set.name.as_str()) {
@@ -58,7 +69,76 @@ pub fn resolve(
             });
         }
     }
-    Ok(resolved)
+    resolved
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Selectors<'registry> {
+    pub packages: BTreeMap<&'registry str, Vec<String>>,
+    pub scopes: Vec<String>,
+    pub sets: BTreeSet<&'registry str>,
+}
+
+#[inline]
+pub fn split_selectors<'src>(
+    registry: &'src Registry,
+    selectors: &[String],
+) -> Result<Selectors<'src>, DependencySetsError> {
+    let mut split = Selectors::default();
+    for raw in selectors {
+        if let Some((name, package)) = package_selector(registry, raw)? {
+            split.packages.entry(name).or_default().push(package);
+            continue;
+        }
+        if let Some(set) = registry.find(raw) {
+            split.sets.extend([set.name.as_str()]);
+            continue;
+        }
+        let path = declared_file_path(raw);
+        if path.as_deref() == Some(MODULE_BAZEL) {
+            split.sets.extend(registry.names());
+            continue;
+        }
+        let owners = path.map_or_else(Vec::new, |file| sets_with_file(registry, &file));
+        if owners.is_empty() {
+            split.scopes.push(bazel_scope(raw).to_owned());
+        }
+        split.sets.extend(owners);
+    }
+    Ok(split)
+}
+
+fn bazel_scope(text: &str) -> &str {
+    if text == "..." {
+        return "//...";
+    }
+    if text.starts_with("//") || text.starts_with('@') {
+        return text;
+    }
+    text.strip_suffix("/...").unwrap_or(text)
+}
+
+fn package_selector<'src>(
+    registry: &'src Registry,
+    text: &str,
+) -> Result<Option<(&'src str, String)>, DependencySetsError> {
+    let Some((head, tail)) = text.split_once(':') else {
+        return Ok(None);
+    };
+    let Some(set) = registry.find(head) else {
+        return Ok(None);
+    };
+    let checked = if tail.is_empty() {
+        Err("package identity is empty")
+    } else {
+        validate_package(set.ecosystem, tail)
+    };
+    checked.map_err(|reason| DependencySetsError::InvalidPackage {
+        package: tail.to_owned(),
+        reason,
+        set: set.name.clone(),
+    })?;
+    Ok(Some((&set.name, tail.to_owned())))
 }
 
 fn parse_selector<'src>(
@@ -66,26 +146,10 @@ fn parse_selector<'src>(
     text: &str,
 ) -> Result<ParsedSelector<'src>, DependencySetsError> {
     let names = registry.name_list();
+    if let Some((name, package)) = package_selector(registry, text)? {
+        return Ok(ParsedSelector::Package(name, package));
+    }
     if text.contains(':') {
-        if let Some((head, tail)) = text.split_once(':')
-            && let Some(set) = registry.find(head)
-        {
-            if tail.is_empty() {
-                return Err(DependencySetsError::InvalidPackage {
-                    package: tail.to_owned(),
-                    reason: "package identity is empty",
-                    set: set.name.clone(),
-                });
-            }
-            if let Err(reason) = validate_package(set.ecosystem, tail) {
-                return Err(DependencySetsError::InvalidPackage {
-                    package: tail.to_owned(),
-                    reason,
-                    set: set.name.clone(),
-                });
-            }
-            return Ok(ParsedSelector::Package(&set.name, tail.to_owned()));
-        }
         if text.starts_with("//") || text.starts_with('@') {
             return scope_selector(registry, text, &names);
         }
@@ -185,6 +249,22 @@ fn declared_file_path(target: &str) -> Option<String> {
     (!path.is_empty() && !path.contains(':')).then(|| path.to_owned())
 }
 
+fn sets_with_file<'src>(registry: &'src Registry, path: &str) -> Vec<&'src str> {
+    let mut owners: Vec<&str> = registry
+        .sets
+        .iter()
+        .filter(|set| {
+            set.manifests
+                .iter()
+                .chain(&set.locks)
+                .any(|file| file == path)
+        })
+        .map(|set| set.name.as_str())
+        .collect();
+    owners.sort_unstable();
+    owners
+}
+
 #[must_use]
 #[inline]
 pub fn owning_sets<'src>(registry: &'src Registry, target: &str) -> Vec<&'src str> {
@@ -194,19 +274,8 @@ pub fn owning_sets<'src>(registry: &'src Registry, target: &str) -> Vec<&'src st
     if !target.contains("MODULE.bazel")
         && let Some(path) = declared_file_path(target)
     {
-        let mut owners: Vec<&str> = registry
-            .sets
-            .iter()
-            .filter(|set| {
-                set.manifests
-                    .iter()
-                    .chain(&set.locks)
-                    .any(|file| *file == path)
-            })
-            .map(|set| set.name.as_str())
-            .collect();
+        let owners = sets_with_file(registry, &path);
         if !owners.is_empty() {
-            owners.sort_unstable();
             return owners;
         }
     }

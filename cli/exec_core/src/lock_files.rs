@@ -7,7 +7,7 @@ use dx_adopt::dependency_sets::{
 use dx_module_bazel::RepoImport;
 use dx_path::label::{Label, Repo};
 use dx_plan::resolve::{
-    QueryRunner, ResolveError, UsedRepositoriesError, Visit, used_repositories,
+    QueryRunner, ResolveError, ResolvedScope, UsedRepositoriesError, Visit, used_repositories,
 };
 use std::path::Path;
 
@@ -50,7 +50,7 @@ pub fn lock_files<'registry>(
     runner: &dyn QueryRunner,
     startup_options: &[String],
     registry: &'registry Registry,
-    scopes: &[String],
+    scope: &ResolvedScope,
 ) -> Result<LockFiles<'registry>, LockFilesError> {
     let mapping = RepoMapping::read(workspace, runner, startup_options)?;
     let known = lock_extension_imports(workspace)?;
@@ -98,7 +98,7 @@ pub fn lock_files<'registry>(
             Visit::Pass
         }
     };
-    let repositories = used_repositories(workspace, runner, startup_options, scopes, &visit)?;
+    let repositories = used_repositories(workspace, runner, startup_options, scope, &visit)?;
     let mut proofs: Vec<Option<String>> = vec![None; registry.sets.len()];
     let mut unlocked = Vec::new();
     for (repository, target) in repositories.found {

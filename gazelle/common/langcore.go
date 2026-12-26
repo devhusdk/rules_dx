@@ -1216,6 +1216,9 @@ type ResolveSpec struct {
 	Derived             map[string]bool
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
+	OneProvider         bool
+	OwnPackageFirst     bool
+	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
@@ -1464,9 +1467,17 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	var providers []label.Label
 	for _, imp := range ambiguous {
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
+		if !found && len(chosen) == 0 {
+			var external bool
+			chosen, external = preferred(spec, from, imp)
+			found = len(chosen) == 1
+			if external {
+				locked = append(locked, chosen[0].Rel(from.Repo, from.Pkg).String())
+			}
+		}
 		if !found {
 			placed = false
-			if !optional(imp.ref) {
+			if spec.OneProvider || !optional(imp.ref) {
 				failures = append(failures, failedImport{name: imp.ref.Root, providers: FormatMatches(imp.matches)})
 			}
 			continue
@@ -1539,6 +1550,25 @@ func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches [
 		return written, len(written) <= 1
 	}
 	return written, len(written) == 1
+}
+
+func preferred(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
+	if spec.OwnPackageFirst {
+		for _, m := range imp.matches {
+			if m.Label.Pkg == from.Pkg && !slices.Contains(chosen, m.Label) {
+				chosen = append(chosen, m.Label)
+			}
+		}
+		if len(chosen) == 1 {
+			return chosen, false
+		}
+	}
+	if spec.NearestLocked != nil && !imp.ref.Relative {
+		if locked := spec.NearestLocked(imp.ref.Root); len(locked) == 1 {
+			return locked, true
+		}
+	}
+	return nil, false
 }
 
 func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, lang, name string) (label.Label, bool) {

@@ -218,6 +218,16 @@ func (o *Owners) WithoutHidden(files []string, kind string, targetName func(file
 	})
 }
 
+func (o *Owners) adopts(file string, planned *rule.Rule) bool {
+	kind, conventional := planned.Kind(), planned.Name()
+	written := o.Where(func(owner Owner) bool { return owner.Ours() && owner.Kind == kind && owner.Name == conventional })
+	if len(written) > 0 {
+		return len(written) > 1 || !written[file]
+	}
+	names, _ := o.Names(file, kind)
+	return len(names) > 0 || o.Hidden(file, kind, conventional)
+}
+
 func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, srcs []string, appName func(*rule.Rule) string) []string {
 	var named, holders []string
 	if file != nil {

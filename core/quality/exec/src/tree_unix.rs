@@ -1,3 +1,4 @@
+use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::io;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
@@ -14,8 +15,12 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    pub(crate) fn kill(&self) {
-        let _gone = kill_process_group(self.group, Signal::KILL);
+    // Why: macOS answers PERM for a group that holds only processes that already ended.
+    pub(crate) fn end(&self) -> io::Result<()> {
+        match kill_process_group(self.group, Signal::KILL) {
+            Ok(()) | Err(Errno::SRCH | Errno::PERM) => Ok(()),
+            Err(err) => Err(err.into()),
+        }
     }
 
     pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {

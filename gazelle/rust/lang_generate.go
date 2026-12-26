@@ -204,9 +204,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	if manifest.virtual {
 		return l.finish(args, walked, manifest.edition, language.GenerateResult{})
 	}
-	if manifest.build == nil && common.Excluded(args.Config, path.Join(args.Rel, "build.rs")) {
-		manifest.build = &cargoBuild{path: "build.rs"}
-	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
 	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
 	if withErr := manifest.withImplicitTargets(existsSet, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); withErr != nil {

@@ -1,6 +1,7 @@
 package elixir
 
 import (
+	"cmp"
 	"os"
 	"path"
 	"path/filepath"
@@ -134,9 +135,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				if r.Name() == "" {
 					return fail("unnamed elixir_app; %s", unnamedHint)
 				}
-				if app := r.AttrString("app_name"); app == mix.App || app == "" && r.Name() == mix.App {
-					name = r.Name()
-				}
 			case TestKind:
 				existingTests = append(existingTests, r)
 			}
@@ -145,9 +143,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			testName = existingTests[0].Name()
 		}
 	}
+	names := common.FileOwners(args, kinds).AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
+		return cmp.Or(r.AttrString("app_name"), r.Name())
+	})
 	var claimants []common.Claimant
 	if len(lib) > 0 {
-		claimants = append(claimants, common.Claimant{Name: name, Source: args.Rel, Kind: AppKind})
+		for _, app := range names {
+			claimants = append(claimants, common.Claimant{Name: app, Source: args.Rel, Kind: AppKind})
+		}
 	}
 	if len(tests) > 0 {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -161,20 +164,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
-		r := rule.NewRule(AppKind, name)
-		r.SetAttr("srcs", lib)
-		if name != mix.App {
-			r.SetAttr("app_name", mix.App)
+		for _, app := range names {
+			r := rule.NewRule(AppKind, app)
+			r.SetAttr("srcs", lib)
+			if app != mix.App {
+				r.SetAttr("app_name", mix.App)
+			}
+			if mix.Version != "" {
+				r.SetAttr("app_version", mix.Version)
+			}
+			if mix.Mod != "" {
+				r.SetAttr("app_module", mix.Mod)
+			}
+			common.MarkFixtureTestonly(args, r)
+			result.Gen = append(result.Gen, r)
+			result.Imports = append(result.Imports, common.WrapImportSet(imports))
 		}
-		if mix.Version != "" {
-			r.SetAttr("app_version", mix.Version)
-		}
-		if mix.Mod != "" {
-			r.SetAttr("app_module", mix.Mod)
-		}
-		common.MarkFixtureTestonly(args, r)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	if len(tests) > 0 {
 		imports, externalErr := external(args.Dir, tests)

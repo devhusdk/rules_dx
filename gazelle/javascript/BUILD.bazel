@@ -16,6 +16,7 @@ exports_files(
 go_library(
     name = "javascript",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",

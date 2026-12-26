@@ -19,18 +19,23 @@ var (
 	tsGrammar  = sync.OnceValue(func() *ts.Language { return typescript.Language() })
 )
 
-func Scan(src []byte, add func(string)) {
-	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))
+func parseJS(src []byte) (*treesitter.Tree, *ts.Language) {
 	tree := treesitter.Parse(tsxGrammar(), src)
-	defer tree.Release()
-	lang := tsxGrammar()
 	if tree.HasError {
 		alt := treesitter.Parse(tsGrammar(), src)
-		defer alt.Release()
 		if !alt.HasError {
-			tree, lang = alt, tsGrammar()
+			tree.Release()
+			return alt, tsGrammar()
 		}
+		alt.Release()
 	}
+	return tree, tsxGrammar()
+}
+
+func Scan(src []byte, add func(string)) {
+	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))
+	tree, lang := parseJS(src)
+	defer tree.Release()
 	if tree.Root == nil {
 		return
 	}

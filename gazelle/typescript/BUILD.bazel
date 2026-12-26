@@ -16,6 +16,7 @@ exports_files(
 go_library(
     name = "typescript",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",

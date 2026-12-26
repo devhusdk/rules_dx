@@ -129,6 +129,8 @@ struct IntendedPayload {
     #[serde(default)]
     dep_notices: Vec<IntendedBuildNotice>,
     #[serde(default)]
+    skipped_files: Vec<IntendedBuildNotice>,
+    #[serde(default)]
     missing_mains: Vec<IntendedBuildNotice>,
     mode: String,
     #[serde(default)]
@@ -446,6 +448,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
     let missing_mains = payload.missing_mains.into_iter().map(Into::into).collect();
     let lost_deps = payload.lost_deps.into_iter().map(Into::into).collect();
     let dep_notices = payload.dep_notices.into_iter().map(Into::into).collect();
+    let skipped_files = payload.skipped_files.into_iter().map(Into::into).collect();
     let unchecked_files = payload
         .unchecked_files
         .into_iter()
@@ -506,6 +509,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         missing_mains,
         lost_deps,
         dep_notices,
+        skipped_files,
         unused_directives,
         unchecked_files,
     };

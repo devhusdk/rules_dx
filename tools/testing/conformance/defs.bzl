@@ -69,6 +69,7 @@ _QUALITY_CONFIGS = {
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",
+    "protobuf": {"format": "shared", "typecheck": "shared"},
     "qt": {"format": "tool_overrides"},
     "rego": {"format": "shared"},
     "rst": "shared",
@@ -96,6 +97,7 @@ _core_lint_subject = config_subject_rule([real_lint_aspect, real_biome_lint_aspe
 _JS_QUALITY_SUBJECTS = QUALITY_SUBJECTS["javascript"]
 
 _CORE_QUALITY_SUBJECTS = {
+    "api_spec": _JS_QUALITY_SUBJECTS,
     "asciidoc": {
         "lint": _core_lint_subject,
     },

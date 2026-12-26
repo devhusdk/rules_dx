@@ -1,7 +1,7 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 
-proto_library(
+protobuf_library(
     name = "msg_proto",
     srcs = ["msg.proto"],
     strip_import_prefix = "/",

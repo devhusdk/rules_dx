@@ -147,6 +147,23 @@ the compiler does not.
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:shop
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Elixir target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
 Under `dx coverage`, `elixir_test` writes LCOV. The apps in the test's

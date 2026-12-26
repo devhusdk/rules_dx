@@ -7,7 +7,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -25,12 +25,16 @@ RoslynInfo = provider(
     },
 )
 
+CSharpAnalyzerInfo = provider(
+    doc = "Marks a C# target that is itself a compiler analyzer, which roslyn_aspect leaves out.",
+    fields = {},
+)
+
 def is_csharp_compilation(attrs):
     """Reports whether the attributes are those of a C# rule that compiles."""
     return hasattr(attrs, "additionalfiles") and hasattr(attrs, "analyzer_configs") and hasattr(attrs, "_targeting_pack")
 
-def is_analyzer(attrs):
-    """Reports whether a C# target is itself a compiler analyzer, which roslyn_aspect leaves out."""
+def _is_analyzer(attrs):
     return getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False)
 
 def _analysis_level(csc, tfm):
@@ -56,10 +60,12 @@ def _missing_analyzers(attrs, enabled, paths):
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
     if not is_csharp_compilation(attrs):
+        if forwarded_upstream(attrs, CSharpAnalyzerInfo) != None:
+            return [CSharpAnalyzerInfo()]
         merged = merged_tfm_info(attrs, RoslynInfo)
         return [merged] if merged != None else []
-    if is_analyzer(attrs):
-        return []
+    if _is_analyzer(attrs):
+        return [CSharpAnalyzerInfo()]
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None:

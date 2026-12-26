@@ -386,11 +386,13 @@ rust_test(
     srcs = ["setup_bazel_startup_test.rs"],
     data = [
         "//.github:actions",
+        "//.github:actions/setup-bazel/roots.sh",
         "//.github:actions/setup-bazel/startup.sh",
         "//.github:actions/setup-bazel/windows.sh",
         "//.github:workflows",
     ],
     env = {
+        "DX_SETUP_ROOTS_SH": "$(rootpath //.github:actions/setup-bazel/roots.sh)",
         "DX_SETUP_STARTUP_SH": "$(rootpath //.github:actions/setup-bazel/startup.sh)",
         "DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",

@@ -1,8 +1,8 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:grpc.bzl", "python_grpc_library")
 
-proto_library(
+protobuf_library(
     name = "api_proto",
     srcs = ["greeter.proto"],
     strip_import_prefix = "/",

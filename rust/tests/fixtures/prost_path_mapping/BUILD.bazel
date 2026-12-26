@@ -1,10 +1,10 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 load("@rules_rust//rust:toolchain.bzl", "rustfmt_toolchain")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_proto_exec_pair_test", "prost_rustfmt_libraries_test")
 
 package(
@@ -12,13 +12,13 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-proto_library(
+protobuf_library(
     name = "base_proto",
     srcs = ["proto/dx/prost/base/v1/base.proto"],
     strip_import_prefix = "/rust/tests/fixtures/prost_path_mapping/proto",
 )
 
-proto_library(
+protobuf_library(
     name = "route_proto",
     srcs = ["proto/dx/prost/v1/route.proto"],
     strip_import_prefix = "/rust/tests/fixtures/prost_path_mapping/proto",

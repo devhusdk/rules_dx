@@ -19,7 +19,6 @@ dx_langs *  # generated from the lang.json files, no download
 dx_platforms *  # generated from the host, no download
 dx_workspace *  # generated from the policy of the repo, no download
 llvm *  # every build fetches it
-protobuf docs:api_spec  # an api_spec library can be a proto_library
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 rules_cc *  # every build fetches it
 rules_dart build:flutter docs:flutter  # Flutter is Dart

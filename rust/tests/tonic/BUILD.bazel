@@ -1,11 +1,12 @@
-# gazelle:ignore
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-proto_library(
+# gazelle:ignore
+
+protobuf_library(
     name = "greeter_proto",
     srcs = ["dx/tonic/v1/greeter.proto"],
     data = ["//rust:tonic_runtime"],

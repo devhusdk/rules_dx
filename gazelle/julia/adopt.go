@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -187,7 +186,7 @@ func (a *adopter) adoption() common.Adoption {
 				r.SetAttr(entryAttr, entry)
 			}
 			if joined := a.joins[r.Name()]; len(joined) > 0 {
-				a.addSources(r, joined)
+				common.JoinSources(a.args, a.kinds, r, joined)
 				for _, name := range joined {
 					names = append(names, name)
 					files = append(files, common.SourceFile{Name: name})
@@ -209,16 +208,4 @@ func (a *adopter) adoption() common.Adoption {
 			return out
 		},
 	}
-}
-
-func (a *adopter) addSources(r *rule.Rule, joined []string) {
-	from := label.New(a.args.Config.RepoName, a.args.Rel, r.Name())
-	entries := common.NewEntries(a.args, a.kinds)
-	gone := make(map[label.Label]bool)
-	for _, src := range common.LocalSources(a.args.File, common.ExistingRule(a.args.File, r.Kind(), r.Name()), "srcs") {
-		if entries.Gone(src) {
-			gone[common.CanonicalLabel(from, src)] = true
-		}
-	}
-	r.SetAttr("srcs", common.KeepListedExcept(from, a.args.File, "srcs", rule.ExprFromValue(joined), gone))
 }

@@ -802,6 +802,9 @@ mod tests {
         for (path, family) in [
             ("schema/ping.avdl", "avro"),
             ("schema/ping.avsc", "avro"),
+            ("web/site.css", "css"),
+            ("web/theme.less", "css"),
+            ("web/theme.scss", "css"),
             ("lib/Greet.pm", "perl"),
             ("t/greet.t", "perl"),
         ] {
@@ -944,7 +947,7 @@ mod tests {
             Some(&vec![".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"])
         );
         assert_eq!(marks.get("core"), Some(&vec![".yaml", ".yml"]));
-        assert_eq!(marks.get("css"), Some(&vec![]));
+        assert_eq!(marks.get("css"), Some(&vec![".css", ".less", ".scss"]));
     }
 
     #[test]
@@ -1045,7 +1048,7 @@ mod tests {
             "{defaults:?}"
         );
         assert!(
-            !defaults.contains(&dx_families::tool_mark("ast_grep")),
+            !defaults.contains(&dx_families::tool_mark("taplo")),
             "{defaults:?}"
         );
         let add_tag = |tag: &str| {
@@ -1054,10 +1057,10 @@ mod tests {
             );
             write(dir.path(), MODULE_FILE, &module).unwrap();
         };
-        add_tag("dx.tools(language = \"python\", lint = [\"+ast_grep\"])");
+        add_tag("dx.tools(language = \"toml\", lint = [\"+taplo\"])");
         let opted = marks();
         assert!(
-            opted.contains(&dx_families::tool_mark("ast_grep")),
+            opted.contains(&dx_families::tool_mark("taplo")),
             "{opted:?}"
         );
         for rejected in [

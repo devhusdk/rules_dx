@@ -4,7 +4,7 @@ This page helps you stop lint suppressions, such as `# noqa`, `// NOLINT`, `esli
 
 ## Turn it on
 
-`ast_grep` runs on Python by default. For another family, add it to the lint tools in `MODULE.bazel`:
+Some languages run `ast_grep` by default; [Default tools](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists them. For another language, add it to the lint tools in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")

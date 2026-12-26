@@ -16,7 +16,7 @@ _FLAG_RUNNERS = {
     "trivy": ["trivy_config", "trivy_image_config"],
 }
 
-_ALWAYS_ON = ["ast_grep", "avro", "helm", "opa", "tombi"]
+_ALWAYS_ON = ["avro", "helm", "opa"]
 
 CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
 

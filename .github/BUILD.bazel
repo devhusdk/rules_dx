@@ -70,6 +70,7 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "workflows/dx-update.yml",
+        "workflows/reusable-release.yml",
     ],
 )
 

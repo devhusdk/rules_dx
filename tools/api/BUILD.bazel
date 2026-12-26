@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@dx_public_bzl//:public_bzl.bzl", "PUBLIC_BZL", "WRAPPED_BZL")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -215,13 +215,12 @@ rust_test(
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "bzl_srcs.bzl",
         "public_bzl_repo.bzl",
         "upstream_rules.bzl",
     ],
-    tags = ["corpus"],
 )

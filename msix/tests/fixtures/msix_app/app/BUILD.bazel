@@ -1,6 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
 # gazelle:resolve cc greet.h //msix/tests/fixtures/msix_app/greet:greet
 load("//cc:defs.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 
 package(default_visibility = ["//visibility:public"])
@@ -43,9 +44,7 @@ msix_sign(
     package = ":app",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

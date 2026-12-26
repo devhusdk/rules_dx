@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -9,16 +8,6 @@ exports_files([
     "paket.dependencies",
     "paket.lock",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "extension.bzl",
-        "framework.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -31,4 +20,13 @@ dx_lock_check(
 json_library(
     name = "json_files",
     srcs = ["dotnet-tools.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "extension.bzl",
+        "framework.bzl",
+    ],
 )

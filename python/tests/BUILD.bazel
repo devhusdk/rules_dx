@@ -1,11 +1,11 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//python:defs.bzl", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_test_rejection")
@@ -257,30 +257,6 @@ ide_acquisition_test(
     version_args = ["--version"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "dep_group_files.bzl",
-        "dep_group_tests.bzl",
-        "fuzz_gate_tests.bzl",
-        "runtime_tests.bzl",
-        "sdist_cargo_vendor.bzl",
-        "sdist_cargo_vendor_extension.bzl",
-        "soabi_tests.bzl",
-        "stdlib_bytecode_repo.bzl",
-        "stdlib_bytecode_tests.bzl",
-        "ty_search_tests.bzl",
-        "wheel_platform_tests.bzl",
-        "exec_python_version_tests.bzl",
-        "exec_tools_tests.bzl",
-        "grpc_stubs.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -530,3 +506,24 @@ exec_python_version_test(
 wheel_platform_tests(name = "wheel_platform")
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "dep_group_files.bzl",
+        "dep_group_tests.bzl",
+        "exec_python_version_tests.bzl",
+        "exec_tools_tests.bzl",
+        "fuzz_gate_tests.bzl",
+        "grpc_stubs.bzl",
+        "runtime_tests.bzl",
+        "sdist_cargo_vendor.bzl",
+        "sdist_cargo_vendor_extension.bzl",
+        "soabi_tests.bzl",
+        "stdlib_bytecode_repo.bzl",
+        "stdlib_bytecode_tests.bzl",
+        "ty_search_tests.bzl",
+        "wheel_platform_tests.bzl",
+    ],
+)

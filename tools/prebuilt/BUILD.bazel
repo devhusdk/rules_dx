@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:defs.bzl", "shell_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -246,21 +245,6 @@ source_mode_tests(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "pin.bzl",
-        "pin_tests.bzl",
-        "recipe.bzl",
-        "recipe_tests.bzl",
-        "source_file_set_repo.bzl",
-        "source_files.bzl",
-        "source_files_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 shell_library(
     name = "shell_files",
     srcs = [
@@ -270,6 +254,22 @@ shell_library(
         "release_repo.sh",
         "resolve.sh",
     ],
+    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "pin.bzl",
+        "pin_tests.bzl",
+        "recipe.bzl",
+        "recipe_tests.bzl",
+        "source_file_set_repo.bzl",
+        "source_files.bzl",
+        "source_files_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

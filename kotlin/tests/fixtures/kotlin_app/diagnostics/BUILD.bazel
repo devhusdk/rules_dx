@@ -2,7 +2,8 @@
 # gazelle:exclude TypeError.kt
 # gazelle:exclude UncheckedCast.kt
 # gazelle:exclude Unformatted.kt
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
@@ -79,18 +80,13 @@ dx_diagnostics_test(
     language = "kotlin",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-    ],
-)
-
 kotlin_library(
     name = "diagnostics",
     testonly = True,
     srcs = ["Clean.kt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

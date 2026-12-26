@@ -1,9 +1,11 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "extension.bzl",
         "hub.bzl",
@@ -12,7 +14,5 @@ real_source_target(
         "select.bzl",
         "target.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

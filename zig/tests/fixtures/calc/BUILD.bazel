@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
@@ -32,9 +32,7 @@ coverage_tools_test(
     target = ":calc_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pins.bzl", "CELLS")
 
@@ -33,17 +33,16 @@ build_test(
     targets = ["@dx_erlang_toolchains__windows_x86_64//:otp"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "archives.bzl",
+        "extensions.bzl",
         "otp.bzl",
         "pins.bzl",
         "repos.bzl",
-        "extensions.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

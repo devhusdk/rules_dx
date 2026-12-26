@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":aspect_tests.bzl", "no_docs_test")
@@ -11,18 +11,17 @@ no_docs_test(
     target_under_test = ":module_srcs",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "aspect.bzl",
         "aspect_tests.bzl",
         "shard_files.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
 )

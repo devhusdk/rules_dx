@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -104,16 +103,6 @@ check_results_tests(
     owner = "app",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 kubernetes_schemas(
     name = "dirty_schemas",
     kubernetes_version = "1.31.0",
@@ -158,4 +147,14 @@ json_library(
         "fixtures/uppercase/Deployment-apps-v1.json",
         "fixtures/uppercase/Widget_v1.json",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":rust_clippy.bzl", "dx_clippy_flags")
@@ -30,23 +30,22 @@ rust_lint_config(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "checks.bzl",
         "host.bzl",
         "lint_test.bzl",
-        "target_lint.bzl",
         "rust.bzl",
         "rust_clippy.bzl",
         "rust_rustc.bzl",
         "rust_tools.bzl",
+        "target_lint.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
 )

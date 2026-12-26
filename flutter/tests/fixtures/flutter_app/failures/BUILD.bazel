@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_font_family", "flutter_ios_app", "flutter_library")
 load("@rules_dx//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
@@ -87,9 +87,7 @@ flutter_ios_app(
     visibility = ["//flutter/tests/fixtures/negative:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

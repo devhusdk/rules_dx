@@ -1,7 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":case_overlay.bzl", "case_overlay")
@@ -312,15 +312,14 @@ clang_cl_toolchains(name = "clang_cl_toolchains")
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+foreign_repos_tests(name = "foreign_repos")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "case_overlay.bzl",
         "search_path.bzl",
         "toolchains.bzl",
     ],
-    tags = ["corpus"],
 )
-
-foreign_repos_tests(name = "foreign_repos")

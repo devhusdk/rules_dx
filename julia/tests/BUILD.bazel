@@ -1,11 +1,11 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_julia//julia:julia_sysimage.bzl", "julia_sysimage")
 load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
 load("//julia:defs.bzl", "julia_binary", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
@@ -541,17 +541,14 @@ test_suite(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "precompile_tests.bzl",
-        "other_host.bzl",
         "defs_tests.bzl",
+        "other_host.bzl",
+        "precompile_tests.bzl",
         "resolved_toolchain.bzl",
         "runtime_choice_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )

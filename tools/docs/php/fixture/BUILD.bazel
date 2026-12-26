@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/docs/php:defs.bzl", "php_doc_shard")
@@ -20,8 +20,7 @@ php_doc_shard(
     target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

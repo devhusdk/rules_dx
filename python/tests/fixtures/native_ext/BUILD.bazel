@@ -1,9 +1,9 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
@@ -103,17 +103,6 @@ rejected_compiler_tests(
     target_under_test = ":dxnative",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "rejected_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
 cc_library(
     name = "native_ext",
     testonly = True,
@@ -123,4 +112,12 @@ cc_library(
         "dxnative.cc",
     ],
     deps = ["@rules_python//python/cc:current_py_cc_headers"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "rejected_tests.bzl",
+    ],
 )

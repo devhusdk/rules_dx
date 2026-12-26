@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
@@ -46,13 +46,6 @@ vue_test(
     package_json = "//:package_json",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 vue_library(
     name = "HelloGreeting",
     srcs = ["HelloGreeting.vue"],
@@ -74,4 +67,9 @@ vue_library(
     name = "TypedGreeting",
     srcs = ["TypedGreeting.vue"],
     deps = ["//:node_modules/vue"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

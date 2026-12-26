@@ -1,8 +1,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
@@ -343,24 +343,21 @@ check_results_tests(
     owner = "with_jsonc",
 )
 
-real_source_target(
-    name = "corpus_sources",
+javascript_library(
+    name = "late_rival",
     testonly = True,
-    starlark_srcs = [
+    srcs = ["late_rival.cjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "dev_hub_tests.bzl",
         "defs_tests.bzl",
+        "dev_hub_tests.bzl",
         "launcher_tests.bzl",
         "libc_tests.bzl",
         "platform_store_tests.bzl",
         "runfiles_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-javascript_library(
-    name = "late_rival",
-    testonly = True,
-    srcs = ["late_rival.cjs"],
 )

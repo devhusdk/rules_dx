@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("@rules_dx//terraform:defs.bzl", "terraform_library")
 
 terraform_library(
@@ -9,15 +8,14 @@ terraform_library(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 dx_lock_check(
     name = "dx_terraform_providers_lock_check",
     ecosystem = "terraform",
     set = "dx_terraform_providers",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

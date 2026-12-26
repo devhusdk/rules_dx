@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dotnet//dotnet:defs.bzl", "fsharp_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/docs/dotnet:defs.bzl", "fsharp_doc_shard")
 load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_doc_shard")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
@@ -92,8 +92,7 @@ diff_test(
     target_compatible_with = LINUX_X86_64,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -91,6 +91,8 @@ Each binary that generate deletes prints one line when its `deps` would be lost,
 
 Each target with your own name that has a dependency problem prints one line, and so does each dependency that dx leaves out because it closes a cycle. See [Targets you name yourself](#targets-you-name-yourself).
 
+Each file that dx knows but puts in no target prints one line with the reason, such as `<file> is in no target: ...` for a Dart helper that no test imports.
+
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
 dx creates no target for a file that only a rule of another project lists, such as `go_library` from `@rules_go`. One line gives the count: `Not checked: <count> files in rules of other projects. To check a file, ...`. Use `--output json` to see each file and its target. To let dx check the file, list it in a target loaded from `@rules_dx`. Or delete the other project's target and run `dx generate --apply`.
@@ -113,6 +115,7 @@ With `--output json`:
 - Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each file that dx knows but puts in no target emits an `info` notice `skipped_file` with the `path` of the file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
 - Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.

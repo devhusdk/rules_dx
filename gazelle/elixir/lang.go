@@ -229,5 +229,5 @@ func external(root string, files []string) ([]common.ImportRef, error) {
 
 func init() {
 	common.RegisterLanguage(NewLanguage)
-	common.RegisterDefaultSources(AppKind, IsLibSource)
+	common.RegisterDefaultSources(AppKind, []string{"lib/**/*.ex"})
 }

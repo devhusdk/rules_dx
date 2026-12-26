@@ -11,6 +11,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "erlang",
     srcs = [
+        "adopt.go",
         "appsrc.go",
         "conditions.go",
         "doc.go",

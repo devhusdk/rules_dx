@@ -151,3 +151,24 @@ func TestTestFilesHaveTestOn(t *testing.T) {
 		t.Errorf("the test needs %q, want \"app:a\"", required)
 	}
 }
+
+func TestNamedAppIgnoresTurnedOffCode(t *testing.T) {
+	const build = "erlang_app(\n    name = \"other\",\n    srcs = [\"src/other.erl\"],\n)\nerlang_app(\n    name = \"demo\",\n    srcs = [\"src/demo.erl\"],\n)\n"
+	files := map[string]string{
+		"pkg/demo/src/demo.app.src": "{application, demo, []}.\n",
+		"pkg/demo/src/demo.erl":     "-module(demo).\n",
+		"pkg/demo/src/other.erl":    "-module(other).\n-ifdef(X).\n-include_lib(\"q/include/q.hrl\").\nf() -> a:f().\n-else.\nf() -> b:f().\n-endif.\n-ifdef(TEST).\ng() -> d:f().\n-endif.\n",
+	}
+	args := fixture.Args(t, "pkg/demo", files, nil)
+	args.File = fixture.DirectivesFile(t, build)
+	result := NewLanguage().GenerateRules(args)
+	i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "other" })
+	if i < 0 {
+		t.Fatalf("generated %v, want the app other kept up to date", result.Gen)
+	}
+	refs, _ := common.UnwrapRefImportSet(result.Imports[i])
+	want := []common.ImportRef{{Spec: "b", Root: "b"}, {Spec: "d", Root: "d", Optional: true}}
+	if !slices.Equal(refs, want) {
+		t.Errorf("the app other needs %v, want %v", refs, want)
+	}
+}

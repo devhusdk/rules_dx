@@ -245,6 +245,7 @@ _GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
 
 _JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER, _CC_MEMBER])
 _SHELL_BUNDLE = real_make_bundle_aspect("format", [_SHELL_MEMBER])
+_RUST_CHECK = real_make_bundle_aspect("format", [_RUST_MEMBER], require_tools = True)
 _CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
 _CGO_BUNDLE = real_make_bundle_aspect("lint", [_CC_MEMBER, _GO_MEMBER, _TEXT_MEMBER])
 
@@ -296,6 +297,13 @@ _names_unrecognized_test = target_test(_unrecognized_impl(["attribute_shapes\tco
 _names_web_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.graphql\nattribute_shapes\tcore/quality/testdata/real_clean.html\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
 _names_every_shape_test = target_test(
     _unrecognized_impl(["".join(["attribute_shapes\tcore/quality/testdata/" + name + "\n" for name in ["real_clean.js", "real_clean.jsx", "real_clean.ts", "real_clean.tsx", "real_dirty.js"]])]),
+    extra_target_under_test_aspects = [_JS_BUNDLE],
+)
+_CARRIED = ["rust_library\tcore/quality/testdata/real_clean.js\n"]
+_names_carried_test = target_test(_unrecognized_impl(_CARRIED), extra_target_under_test_aspects = [_JS_BUNDLE])
+_check_names_carried_test = target_test(_unrecognized_impl(_CARRIED), extra_target_under_test_aspects = [_RUST_CHECK])
+_names_attributes_test = target_test(
+    _unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.js\nattribute_shapes\tcore/quality/testdata/real_dirty.js\n"]),
     extra_target_under_test_aspects = [_JS_BUNDLE],
 )
 _names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
@@ -353,6 +361,9 @@ _several_configs_test = target_test(
 
 def _unrecognized_tests(name):
     _names_unrecognized_part_test(name = name + "_part_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_part")
+    for case, test in {"carried": _names_carried_test, "carried_check": _check_names_carried_test}.items():
+        test(name = name + "_" + case + "_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_carried")
+    _names_attributes_test(name = name + "_attributes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js_names")
     _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
@@ -367,7 +378,7 @@ def _unrecognized_tests(name):
     }
     for case, target in silent.items():
         _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["dependency", "named", "part", "shapes", "unselected", "web"] + silent.keys()]
+    return [name + "_" + case + "_test" for case in ["attributes", "carried", "carried_check", "dependency", "named", "part", "shapes", "unselected", "web"] + silent.keys()]
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)

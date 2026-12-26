@@ -3,10 +3,18 @@ use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, ErrorKind, Location};
+use dx_module_bazel::RepoImport;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RepoHub {
+    pub imports: Vec<RepoImport>,
+    pub name: Option<String>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
     pub ecosystem: Ecosystem,
+    pub hub: RepoHub,
     pub locks: Vec<String>,
     pub manifests: Vec<String>,
     pub name: String,

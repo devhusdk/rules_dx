@@ -68,6 +68,7 @@ impl Value {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Call {
     pub binding: Option<String>,
+    pub kwargs: Vec<(String, Value)>,
     pub line: usize,
     pub name: String,
     pub named: Vec<(String, Value)>,
@@ -345,6 +346,12 @@ pub struct UvProject<'life_a> {
 pub struct GoModFile<'life_a> {
     pub go_mod: &'life_a str,
     pub line: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoPin<'life_a> {
+    pub path: &'life_a str,
+    pub version: &'life_a str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

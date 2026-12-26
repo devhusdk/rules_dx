@@ -91,6 +91,7 @@ exports_files(
         "biome_cfg/biome.json",
         "biome_narrow/biome.json",
         "biome_profiles/biome.json",
+        "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -367,6 +368,22 @@ attribute_shapes(
 attribute_shapes(
     name = "fixture_unrecognized_js_data",
     data = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+attribute_shapes(
+    name = "fixture_unrecognized_js_names",
+    inputs = ["real_clean.js"],
+    metadata = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_rust_library(
+    name = "fixture_unrecognized_carried",
+    srcs = ["upstream_clean.rs"],
+    compile_data = ["real_clean.js"],
+    crate_root = "upstream_clean.rs",
+    edition = "2021",
     tags = ["manual"],
 )
 

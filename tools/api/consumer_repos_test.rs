@@ -73,6 +73,15 @@ mod tests {
 
     fn own_labels(path: &str, text: &str) -> BTreeSet<String> {
         fn walk(expr: &AstExpr, resolved_here: bool, out: &mut BTreeSet<String>) {
+            if let ExprP::Dot(ref receiver, ref method) = expr.node
+                && method.node == "format"
+                && let ExprP::Literal(AstLiteral::String(ref template)) = receiver.node
+            {
+                if resolved_here && repo_of(&template.node).is_some_and(|repo| repo != RULES_DX) {
+                    let _new = out.insert(template.node.clone());
+                }
+                return;
+            }
             if resolved_here && let ExprP::Literal(AstLiteral::String(ref literal)) = expr.node {
                 let _new = out.insert(literal.node.clone());
             }
@@ -93,25 +102,20 @@ mod tests {
         labels
     }
 
-    fn language_files(files: &Sources) -> BTreeSet<String> {
-        files
-            .iter()
-            .filter(|entry| entry.0.ends_with("/lang.json"))
-            .flat_map(|(path, text)| {
-                let manifest: Json =
-                    serde_json::from_str(text).unwrap_or_else(|error| panic!("{path}: {error}"));
-                ["docs", "quality"].map(|key| {
-                    Some(
-                        manifest
-                            .get(key)?
-                            .get("bzl")?
-                            .as_str()?
-                            .replacen(':', "/", 1),
-                    )
-                })
-            })
+    fn manifest_labels(path: &str, text: &str) -> BTreeSet<String> {
+        let manifest: Json =
+            serde_json::from_str(text).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let implementations = ["docs", "quality"]
+            .into_iter()
+            .filter_map(|key| manifest.get(key)?.get("bzl")?.as_str())
+            .map(|file| format!("//{file}"));
+        let rule_files = ["rule_files", "shared_rule_files"]
+            .into_iter()
+            .filter_map(|key| manifest.get(key)?.as_array())
             .flatten()
-            .collect()
+            .filter_map(Json::as_str)
+            .map(str::to_owned);
+        implementations.chain(rule_files).collect()
     }
 
     fn repos_a_consumer_lacks(
@@ -136,7 +140,12 @@ mod tests {
                 .get(&file)
                 .unwrap_or_else(|| panic!("{file} is loaded but is not in the snapshot"));
             let chain = reached.get(&file).cloned().unwrap_or_default();
-            for text in own_labels(&file, source) {
+            let labels = if file.ends_with("/lang.json") {
+                manifest_labels(&file, source)
+            } else {
+                own_labels(&file, source)
+            };
+            for text in labels {
                 if let Some(repo) = repo_of(&text).filter(|repo| *repo != RULES_DX) {
                     if lacking.contains(repo) {
                         problems.push(format!("{chain} -> {text}"));
@@ -169,15 +178,24 @@ mod tests {
     #[test]
     fn a_consumer_has_every_repository_a_public_file_names() {
         let files = snapshot("DX_FILES_JSON");
-        let languages = language_files(&files);
-        assert!(!languages.is_empty(), "no <lang>/lang.json names a file");
+        let manifests: Sources = files
+            .iter()
+            .filter(|entry| entry.0.ends_with("/lang.json"))
+            .map(|(path, text)| (path.clone(), text.clone()))
+            .collect();
+        assert!(
+            !manifests.is_empty(),
+            "the snapshot has no <lang>/lang.json"
+        );
         let mut public = api_files(&dx_testing::env_text("DX_API_EXTRACTED"));
-        public.extend(languages);
+        public.extend(manifests.keys().cloned());
+        let mut sources = snapshot("DX_SOURCES_JSON");
+        sources.extend(manifests);
         let module = files
             .get("MODULE.bazel")
             .unwrap_or_else(|| panic!("the snapshot has no MODULE.bazel"));
         assert_eq!(
-            repos_a_consumer_lacks(module, &snapshot("DX_SOURCES_JSON"), public),
+            repos_a_consumer_lacks(module, &sources, public),
             Vec::<String>::new(),
             "Bazel skips a dev_dependency of a module that is not the root: drop dev_dependency from the repository in MODULE.bazel, or stop naming it here"
         );
@@ -201,15 +219,30 @@ mod tests {
                 "load(\"@texts//:t.bzl\", \"t\")\nload(\"@kept//:k.bzl\", \"k\")\n",
             ),
             ("c/unreached.bzl", "load(\"@hub//:x.bzl\", \"x\")\n"),
+            (
+                "d/lang.json",
+                r#"{"docs": {"bzl": "d:docs.bzl"}, "quality": {"bzl": "d:quality.bzl"}, "rule_files": ["@hub//:lib.bzl", "@kept//:lib.bzl", "//d:rules.bzl"], "shared_rule_files": ["@short//:lib.bzl"]}"#,
+            ),
+            ("d/docs.bzl", "load(\"@hub//:docs.bzl\", \"x\")\n"),
+            (
+                "d/quality.bzl",
+                "FILES = [Label(f) for f in [\"//{}:defs.bzl\".format(\"a\"), \"@rules_dx//{}:defs.bzl\".format(\"a\"), \"@hub//{}:defs.bzl\".format(\"a\"), \"@kept//{}:defs.bzl\".format(\"a\")]]\n",
+            ),
+            ("d/rules.bzl", "load(\"@texts//:rules.bzl\", \"x\")\n"),
         ]
         .map(|(path, text)| (path.to_owned(), text.to_owned()))
         .into();
         assert_eq!(
-            repos_a_consumer_lacks(module, &sources, api_files("//a:defs.bzl")),
+            repos_a_consumer_lacks(module, &sources, api_files("//a:defs.bzl //d:lang.json")),
             [
                 "a/defs.bzl -> @renamed//:tool",
                 "a/defs.bzl -> b/sub/x.bzl -> @short//:a",
                 "a/defs.bzl -> b/sub/x.bzl -> b/y.bzl -> @texts//:t.bzl",
+                "d/lang.json -> @hub//:lib.bzl",
+                "d/lang.json -> @short//:lib.bzl",
+                "d/lang.json -> d/docs.bzl -> @hub//:docs.bzl",
+                "d/lang.json -> d/quality.bzl -> @hub//{}:defs.bzl",
+                "d/lang.json -> d/rules.bzl -> @texts//:rules.bzl",
             ]
         );
     }

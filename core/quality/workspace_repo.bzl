@@ -5,7 +5,7 @@ load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
 load("//core/quality:tools.bzl", "TOOLS")
 
-visibility(["//core/..."])
+visibility(["//core/...", "//tools/testing/conformance"])
 
 _CAPABILITIES = ["format", "lint", "typecheck"]
 

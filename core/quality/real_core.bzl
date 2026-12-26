@@ -1319,13 +1319,22 @@ def _run_classes(pairs):
                 classes.setdefault(tool, {})[class_id] = True
     return classes
 
-def _require_tools(run_classes, target, ctx, capability, what):
+def _claimed_paths(recognizers, target, ctx):
+    """Returns the paths of the files that the rule of a plain target takes as its sources, or None when no recognizer knows the rule."""
+    found = [recognize(target, ctx) for recognize in recognizers]
+    known = [sources for sources in found if sources != None and sources.error == ""]
+    return {f.short_path: True for sources in known for f in sources.files} if known else None
+
+def _require_tools(run_classes, recognizers, target, ctx, capability, what):
     """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source."""
     if QualitySourcesInfo in target and target.label.repo_name == "":
         (stages, direct_files, _) = _shared_stages(target, capability)
         paths = {class_id: [f.short_path for f in files] for class_id, files in (direct_files or {}).items()}
     else:
         (stages, paths) = _plain_stages(target, ctx, capability)
+        claimed = _claimed_paths(recognizers, target, ctx) if stages else None
+        if claimed != None:
+            paths = {class_id: [path for path in found if path in claimed] for class_id, found in paths.items()}
     missing = []
     for stage in stages:
         run = run_classes.get(stage["tool"], {})
@@ -1396,7 +1405,7 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
     live = _live_pairs(pairs)
-    tools = _union_unique([shard["tools"] for shard in shards])
+    tools = REAL_ADAPTERS.keys() if require_tools else _union_unique([shard["tools"] for shard in shards])
     run_classes = _run_classes(pairs) if require_tools else {}
     unrecognized_stem = "-real-" + capability + (shards[0]["suffix"] if shards else "")
 
@@ -1406,7 +1415,7 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
         run = _target_pairs(live, target, ctx, capability)
         what = "real_aspect (" + str(target.label) + ")"
         if require_tools:
-            _require_tools(run_classes, target, ctx, capability, what)
+            _require_tools(run_classes, recognizers, target, ctx, capability, what)
         for (cfg, shard_name) in run:
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         for unsafe_fixes in [False, True]:

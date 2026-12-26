@@ -1952,10 +1952,16 @@ rmeta_typecheck_test(
     target_under_test = ":fixture_upstream_rust",
 )
 
+joined_sources(
+    name = "cache_key_javascript",
+    aspect_hints = [":biome_cfg"],
+    targets = [":fixture_real_javascript"],
+)
+
 quality_cache_key_test(
     name = "quality_cache_key_test",
     size = "small",
-    target_under_test = ":fixture_real_javascript",
+    target_under_test = ":cache_key_javascript",
 )
 
 quality_cache_key_shared_test(

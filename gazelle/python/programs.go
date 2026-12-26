@@ -85,30 +85,13 @@ func (w packagePrograms) by(r *rule.Rule) func(src string) bool {
 		if !onDisk {
 			return mayBeProgram(src)
 		}
-		if p.binary != r.Name() || !w.wrote(r) {
+		deps := r.AttrStrings("deps")
+		if !p.runs || p.binary != r.Name() || len(deps) != 1 {
 			return false
 		}
-		return p.runs || r.Attr("imports") != nil && common.UntouchedBinary(w.args, pythonKinds, r)
+		library, local := strings.CutPrefix(deps[0], ":")
+		return local && w.libraryOf(src, library)
 	}
-}
-
-func (w packagePrograms) stale(r *rule.Rule) bool {
-	return w.wrote(r) && common.UntouchedBinary(w.args, pythonKinds, r) && !common.HasOwnMain(w.args, pythonKinds, r, w.by(r))
-}
-
-func (w packagePrograms) wrote(r *rule.Rule) bool {
-	mains, deps := common.BinaryMain(w.args.File, r), r.AttrStrings("deps")
-	if len(mains) != 1 || len(deps) != 1 {
-		return false
-	}
-	src := mains[0]
-	library, local := strings.CutPrefix(deps[0], ":")
-	if !local || !w.libraryOf(src, library) {
-		return false
-	}
-	stem, stemErr := TargetName(src)
-	binary, err := w.binaryName(src, library)
-	return stemErr == nil && r.Name() == common.BinaryName(stem) || err == nil && r.Name() == binary
 }
 
 func (w packagePrograms) libraryOf(src, library string) bool {

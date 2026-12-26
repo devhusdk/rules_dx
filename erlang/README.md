@@ -135,6 +135,10 @@ dx.tools(
 )
 ```
 
+`dx typecheck` checks the modules of each `erlang_app`. For the sources of an
+`erlang_bytecode`, `erlang_test` or `erlang_ct_test`, dx prints a note that names
+the files it did not check. To check a module, put it in an `erlang_app`.
+
 Compiler warnings fail the build. Set `warnings_as_errors = False` on an
 `erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
 For the whole repository, add this line to `.bazelrc`:

@@ -18,7 +18,10 @@ rust_binary(
     name = "capture",
     srcs = ["src/main.rs"],
     visibility = ["//visibility:public"],
-    deps = [":capture_lib"],
+    deps = [
+        ":capture_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_binary(
@@ -49,6 +52,7 @@ crate_allowlist_test(
     allowed = [
         "capture",
         "dx_host",
+        "dx_subcommand",
     ],
     required = ["capture"],
     target_under_test = ":capture",

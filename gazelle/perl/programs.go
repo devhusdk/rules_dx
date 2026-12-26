@@ -30,19 +30,8 @@ func mayBeProgram(rel, src string) bool {
 	return false
 }
 
-type packagePrograms struct {
-	args    language.GenerateArgs
-	runs    []program
-	stopped []string
-}
-
-func binaryName(src string) (string, error) {
-	target, err := common.Normalize(strings.TrimSuffix(path.Base(src), scriptExt))
-	return common.BinaryName(target), err
-}
-
-func findPrograms(args language.GenerateArgs) (packagePrograms, error) {
-	found := packagePrograms{args: args}
+func packagePrograms(args language.GenerateArgs) ([]program, error) {
+	var programs []program
 	for _, src := range slices.Sorted(slices.Values(args.RegularFiles)) {
 		if !mayBeProgram(args.Rel, src) {
 			continue
@@ -50,35 +39,24 @@ func findPrograms(args language.GenerateArgs) (packagePrograms, error) {
 		if path.Ext(src) == "" {
 			content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(src)))
 			if err != nil {
-				return found, err
+				return nil, err
 			}
 			if !perlInterpreter.MatchString(common.Shebang(content)) {
-				found.stopped = append(found.stopped, src)
 				continue
 			}
 		}
-		binary, err := binaryName(src)
+		target, err := common.Normalize(strings.TrimSuffix(path.Base(src), scriptExt))
 		if err != nil {
-			return found, err
+			return nil, err
 		}
-		p := program{src: src, binary: binary}
+		p := program{src: src, binary: common.BinaryName(target)}
 		if existing := common.ExistingRule(args.File, BinaryKind, p.binary); existing != nil && runsOnly(args.File, existing, src) {
-			found.runs = slices.Insert(found.runs, 0, p)
+			programs = slices.Insert(programs, 0, p)
 		} else {
-			found.runs = append(found.runs, p)
+			programs = append(programs, p)
 		}
 	}
-	return found, nil
-}
-
-func (w packagePrograms) stale(r *rule.Rule) bool {
-	srcs := common.LocalSources(w.args.File, r, "srcs")
-	if len(srcs) != 1 || r.Attr("main") != nil || !mayBeProgram(w.args.Rel, srcs[0]) {
-		return false
-	}
-	binary, err := binaryName(srcs[0])
-	return err == nil && r.Name() == binary && common.UntouchedBinary(w.args, perlKinds, r) &&
-		(slices.Contains(w.stopped, srcs[0]) || !common.HasSourceOnDisk(w.args, r))
+	return programs, nil
 }
 
 func runsOnly(file *rule.File, r *rule.Rule, src string) bool {
@@ -95,14 +73,13 @@ func covered(file *rule.File, p program) bool {
 	})
 }
 
-func (w packagePrograms) plan() []common.PlannedRule {
-	args := w.args
+func planPrograms(args language.GenerateArgs, programs []program) []common.PlannedRule {
 	var planned []common.PlannedRule
-	for _, p := range w.runs {
+	for _, p := range programs {
 		existing := common.ExistingRule(args.File, BinaryKind, p.binary)
 		holder, own := common.OwnMain(args, perlKinds, existing, p.src, func(src string) bool {
 			if slices.Contains(args.RegularFiles, src) {
-				return w.stale(existing) || slices.ContainsFunc(w.runs, func(other program) bool {
+				return slices.ContainsFunc(programs, func(other program) bool {
 					return other.src == src && other.binary == p.binary && runsOnly(args.File, existing, src)
 				})
 			}

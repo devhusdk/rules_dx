@@ -1,3 +1,8 @@
+if ccall(:jl_generating_output, Cint, ()) == 1
+    Sys.__init__()
+    Base.reinit_stdio()
+end
+
 mode, common, root = ARGS
 include(common)
 
@@ -37,10 +42,14 @@ elseif mode == "temporary"
 elseif mode == "home"
     fixed_heap_addresses!()
     println(homedir() == joinpath(dirname(dirname(Sys.BINDIR)), "home"))
-elseif mode == "heap"
+elseif mode in ("heap", "ordinary")
     fixed_heap_addresses!()
     foreach(println, sort!(collect(keys(ENV))))
     println(tempdir())
     println(Sys.BINDIR)
-    println(objectid(Ref(1)))
+    println(cglobal(:jl_options))
+    println(unsafe_load(cglobal(:__libc_stack_end, Ptr{Cvoid})))
+    mode == "heap" && println(objectid(Ref(1)))
+    flush(stdout)
+    ccall(:_exit, Cvoid, (Cint,), 0)
 end

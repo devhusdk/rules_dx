@@ -4,7 +4,7 @@ load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
-load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 load("//julia/private:source_specs.bzl", "JULIA_QUALITY_TOOLS", "JULIA_SOURCE_SPECS")
 
@@ -61,7 +61,7 @@ def _quoted(value):
 
 def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     if JuliaInfo not in target:
-        return without(resolved, "jet")
+        return without(resolved, "jet", LISTED_ONLY)
     info = target[JuliaInfo]
     config = ctx.actions.declare_file(target.label.name + "-jet-config.toml")
     settings = ctx.actions.args()

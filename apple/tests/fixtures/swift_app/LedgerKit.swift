@@ -1,7 +1,7 @@
 import Foundation
 
 /// Declares `Ledger`.
-public struct Ledger {
+public struct Ledger: Sendable {
   /// Declares `cents`.
   public private(set) var cents: [Int64] = []
 

@@ -66,7 +66,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
 			if err != nil {
@@ -85,9 +86,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
 		},
-		Programs: func() (common.ProgramPlan, error) {
-			programs, err := findPrograms(args)
-			return common.ProgramPlan{Kind: BinaryKind, Rules: programs.plan(), Stale: programs.stale}, err
+		Programs: func() ([]common.PlannedRule, error) {
+			programs, err := packagePrograms(args)
+			return planPrograms(args, programs), err
 		},
 	})
 }

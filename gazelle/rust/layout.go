@@ -15,11 +15,25 @@ type CrateRoots struct {
 	RootName  string
 	LibRoot   string
 	BinRoot   string
+	FoundBins []cargoRoot
 	TestRoots []string
 }
 
+func (r CrateRoots) all() []string {
+	var roots []string
+	for _, root := range []string{r.LibRoot, r.BinRoot} {
+		if root != "" {
+			roots = append(roots, root)
+		}
+	}
+	for _, bin := range r.FoundBins {
+		roots = append(roots, path.Join(r.Dir, bin.path))
+	}
+	return append(roots, r.TestRoots...)
+}
+
 func DiscoverCrateRoots(dir string, files []string) CrateRoots {
-	roots := CrateRoots{Dir: dir}
+	roots := CrateRoots{Dir: dir, FoundBins: rootsIn(dir, cargoRootDirs[binaryKind], files)}
 	join := func(elem ...string) string {
 		rel := path.Join(elem...)
 		if dir == "" || dir == "." {
@@ -47,7 +61,7 @@ func DiscoverCrateRoots(dir string, files []string) CrateRoots {
 }
 
 func (r CrateRoots) HasRoots() bool {
-	return r.LibRoot != "" || r.BinRoot != "" || len(r.TestRoots) > 0
+	return len(r.all()) > 0
 }
 
 type TestTarget struct {
@@ -55,11 +69,19 @@ type TestTarget struct {
 	Root string
 }
 
+type BinaryTarget struct {
+	Name  string
+	Crate string
+	Test  string
+	Root  string
+	Found bool
+}
+
 type CrateShape struct {
 	Dir       string
 	Name      string
 	LibTarget string
-	BinTarget string
+	Binaries  []BinaryTarget
 	Tests     []TestTarget
 }
 
@@ -73,7 +95,7 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 		nameSource = roots.RootName
 	}
 	name, err := common.Normalize(nameSource)
-	if err != nil {
+	if err != nil && (roots.LibRoot != "" || roots.BinRoot != "" || len(roots.TestRoots) > 0) {
 		if base == "" || base == "." {
 			return nil, fmt.Errorf("rust: crate at the workspace root has no usable name; set module(name) in MODULE.bazel or add %s: %w", common.ManifestName("cargo"), err)
 		}
@@ -89,11 +111,23 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 		claim(name, roots.LibRoot)
 	}
 	if roots.BinRoot != "" {
+		target := name
 		if roots.LibRoot != "" {
-			shape.BinTarget = common.BinaryName(name)
-		} else {
-			shape.BinTarget = name
+			target = common.BinaryName(name)
 		}
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: name, Test: common.UnitTestName(target), Root: roots.BinRoot})
+	}
+	for _, bin := range roots.FoundBins {
+		found := cargoTarget{kind: binaryKind}
+		root := path.Join(roots.Dir, bin.path)
+		if nameErr := found.setName(bin.name); nameErr != nil {
+			return nil, fmt.Errorf("rust: binary root %s: %w", root, nameErr)
+		}
+		target := found.name
+		if target == shape.LibTarget {
+			target = common.BinaryName(target)
+		}
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root, Found: true})
 	}
 	for _, root := range roots.TestRoots {
 		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))

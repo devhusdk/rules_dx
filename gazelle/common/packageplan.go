@@ -30,18 +30,13 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 	return PlanSources(kind, name, src, []string{src}, parse), nil
 }
 
-type ProgramPlan struct {
-	Kind  string
-	Rules []PlannedRule
-	Stale func(*rule.Rule) bool
-}
-
 type PackagePlan struct {
-	Language  string
-	Sources   func() (srcs, tests []string, err error)
-	Libraries func(libName string, srcs []string) []PlannedRule
-	Test      func(src string) (PlannedRule, error)
-	Programs  func() (ProgramPlan, error)
+	Language    string
+	ProgramKind string
+	Sources     func() (srcs, tests []string, err error)
+	Libraries   func(libName string, srcs []string) []PlannedRule
+	Test        func(src string) (PlannedRule, error)
+	Programs    func() ([]PlannedRule, error)
 }
 
 func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter, plan PackagePlan) language.GenerateResult {
@@ -53,18 +48,18 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
-	var written ProgramPlan
+	var programs []PlannedRule
 	if plan.Programs != nil {
-		if written, err = plan.Programs(); err != nil {
+		if programs, err = plan.Programs(); err != nil {
 			return fail(err)
 		}
 	}
-	programs := written.Rules
+	lostProgram := LostProgram(args, kinds)
 	owns := func(libName string) func(*rule.Rule) bool {
 		byName := OwnsByName(args, libName)
 		return func(r *rule.Rule) bool {
-			if written.Stale != nil && r.Kind() == written.Kind {
-				return written.Stale(r)
+			if r.Kind() == plan.ProgramKind {
+				return lostProgram(r)
 			}
 			return byName(r)
 		}

@@ -1,8 +1,6 @@
-# gazelle:ignore
 load("@dx_crates//appimage_packer:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//appimage:__subpackages__"])
@@ -22,19 +20,21 @@ rust_library(
         "//appimage:__subpackages__",
         "//cli/cli:__pkg__",
     ],
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "appimage_packer",
-    entry = "appimage_packer::run",
-    lib = ":appimage_packer_lib",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":appimage_packer_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

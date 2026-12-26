@@ -1,8 +1,7 @@
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//apple:__subpackages__"])
@@ -52,11 +51,15 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "apple_ops",
-    entry = "dx_apple_ops::run",
-    lib = ":ops",
+    srcs = ["src/main.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ops",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 dx_subcommand(

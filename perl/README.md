@@ -45,7 +45,7 @@ A wrong digest fails the fetch.
   `cpan.lock.json`.
 - Each `.pl` file gets one `perl_binary` named `<file>_bin`. So does a file
   without an extension in `bin/` or `script/` whose first line names `perl`.
-  A `perl_binary` you wrote stays as it is.
+  A `perl_binary` stays as long as its file exists.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.

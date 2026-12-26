@@ -155,9 +155,9 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 			},
 		},
 		{
-			name: "lines of a language dx lacks and of rust are not judged",
+			name: "lines of a language dx lacks are not judged",
 			files: files{
-				"BUILD.bazel": "# gazelle:resolve rust gone //x:gone\n# gazelle:resolve cobol gone //x:gone\n# gazelle:resolve_regexp cobol python gone //x:gone\n",
+				"BUILD.bazel": "# gazelle:resolve cobol gone //x:gone\n# gazelle:resolve_regexp cobol python gone //x:gone\n",
 			},
 			want: []unused{},
 		},
@@ -235,6 +235,49 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 				"go.mod":          "module example.com/repo\n",
 			},
 			want: []unused{{Path: "app/BUILD.bazel", Line: 2, Directive: "# gazelle:resolve go example.com/gone //x:gone"}},
+		},
+		{
+			name: "Rust uses the lines for an import, a path, a pattern and a test",
+			run:  directiveRun{lang: "rust"},
+			files: files{
+				"app/BUILD.bazel": "# gazelle:resolve rust imported //x:imported\n# gazelle:resolve rust by_path //x:by_path\n# gazelle:resolve_regexp rust ^match //x:matched\n# gazelle:resolve rust tested //x:tested\n# gazelle:resolve rust gone //x:gone\n# gazelle:resolve_regexp rust ^gone$ //x:gone\n",
+				"app/src/lib.rs":  "use imported::A;\nuse matched::B;\npub fn f() { by_path::f(); }\n#[cfg(test)]\nmod tests {\n    use tested::C;\n    #[test]\n    fn t() {}\n}\n",
+			},
+			want: []unused{
+				{Path: "app/BUILD.bazel", Line: 5, Directive: "# gazelle:resolve rust gone //x:gone"},
+				{Path: "app/BUILD.bazel", Line: 6, Directive: "# gazelle:resolve_regexp rust ^gone$ //x:gone"},
+			},
+		},
+		{
+			name: "a Rust line for a crate that Cargo.toml provides or a module hides does nothing",
+			run:  directiveRun{lang: "rust"},
+			files: files{
+				"Cargo.toml":      "[workspace]\nmembers = [\"app\"]\n",
+				"Cargo.lock":      "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"serde\"]\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+				"MODULE.bazel":    "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//:Cargo.lock\", manifests = [\"//:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n",
+				"app/Cargo.toml":  "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\n",
+				"app/BUILD.bazel": "# gazelle:resolve rust serde //x:serde\n# gazelle:resolve rust hidden //x:hidden\n# gazelle:resolve rust mapped //x:mapped\n",
+				"app/src/lib.rs":  "mod inner { pub mod hidden { pub fn f() {} } }\nuse serde::A;\nuse mapped::B;\nuse inner::*;\npub fn f() { hidden::f(); serde::f(); }\n",
+			},
+			want: []unused{
+				{Path: "app/BUILD.bazel", Line: 1, Directive: "# gazelle:resolve rust serde //x:serde"},
+				{Path: "app/BUILD.bazel", Line: 2, Directive: "# gazelle:resolve rust hidden //x:hidden"},
+			},
+		},
+		{
+			name: "a Rust line counts as used when it gives a listed crate another name and a local crate wins",
+			run:  directiveRun{lang: "rust"},
+			files: files{
+				"util/BUILD.bazel":  "",
+				"util/src/lib.rs":   "",
+				"local/BUILD.bazel": "# gazelle:resolve rust old @tools//util\n\nrust_library(\n    name = \"local\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = [\"//util\", \"@tools//util\"],\n)\n",
+				"local/src/lib.rs":  "use util::f;\n",
+				"regex/BUILD.bazel": "# gazelle:resolve_regexp rust ^old$ @tools//util\n\nrust_library(\n    name = \"regex\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = [\"//util\", \"@tools//util\"],\n)\n",
+				"regex/src/lib.rs":  "use util::f;\n",
+				"alone/BUILD.bazel": "# gazelle:resolve rust old @tools//other\n\nrust_library(\n    name = \"alone\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = [\"@tools//other\"],\n)\n",
+				"alone/src/lib.rs":  "use other::f;\n",
+			},
+			want: []unused{{Path: "alone/BUILD.bazel", Line: 1, Directive: "# gazelle:resolve rust old @tools//other"}},
 		},
 		{
 			name: "Fortran uses the lines for a required and a guarded module",

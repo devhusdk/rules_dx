@@ -870,6 +870,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx-finalize-ignored-");
         let root = dir.path().join("repo");
         fs::create_dir_all(&root).unwrap();
+        dx_test_git::init_main(dir.path(), dir.path());
         dx_test_git::init_main(&root, dir.path());
         fs::write(
             root.join(".gitignore"),

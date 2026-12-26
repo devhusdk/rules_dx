@@ -33,6 +33,8 @@ type DirectiveLine struct {
 
 func (d *DirectiveLine) MarkUsed() { d.used.Store(true) }
 
+func (d *DirectiveLine) Used() bool { return d.used.Load() }
+
 type exactOverride struct {
 	imp  resolve.ImportSpec
 	lang string
@@ -41,6 +43,7 @@ type exactOverride struct {
 type regexpOverride struct {
 	exactOverride
 	pattern *regexp.Regexp
+	target  label.Label
 	line    *DirectiveLine
 }
 
@@ -91,6 +94,16 @@ func FindRuleWithOverride(c *config.Config, imp resolve.ImportSpec, lang string)
 		}
 	}
 	return found, ok
+}
+
+func UseRegexpsTo(c *config.Config, lang string, reaches func(label.Label) bool) {
+	for layer := As[*directiveLayer](c.Exts[directiveUseKey]); layer != nil; layer = layer.parent {
+		for _, o := range layer.regexps {
+			if o.imp.Lang == lang && reaches(o.target) {
+				o.line.MarkUsed()
+			}
+		}
+	}
 }
 
 func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveLayer {
@@ -159,7 +172,8 @@ func (l *directiveLayer) addOverride(line *DirectiveLine) {
 	if len(parts) == 4 {
 		key.lang = parts[1]
 	}
-	if _, err := label.Parse(parts[last]); err != nil {
+	target, err := label.Parse(parts[last])
+	if err != nil {
 		line.MarkUsed()
 		return
 	}
@@ -173,7 +187,7 @@ func (l *directiveLayer) addOverride(line *DirectiveLine) {
 		line.MarkUsed()
 		return
 	}
-	l.regexps = append(l.regexps, regexpOverride{key, pattern, line})
+	l.regexps = append(l.regexps, regexpOverride{key, pattern, target.Abs("", line.pkg), line})
 }
 
 type numberedDirective struct {
@@ -295,7 +309,7 @@ func (r *ManifestRecorder) WholeRepo() bool {
 func (r *ManifestRecorder) unusedDirectives() []UnusedDirective {
 	unused := []UnusedDirective{}
 	for _, line := range r.Directives {
-		if line.Line == 0 || line.used.Load() || r.leavesOutBelow(line.pkg) {
+		if line.Line == 0 || line.Used() || r.leavesOutBelow(line.pkg) {
 			continue
 		}
 		unused = append(unused, UnusedDirective{

@@ -319,7 +319,11 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 		"nuxtmade/tsconfig.json":            `{"extends": "./.nuxt/tsconfig.json"}`,
 		"nuxtmade/.nuxt/tsconfig.json":      `{}`,
 	})
-	if err := os.Symlink(".svelte-kit", filepath.Join(root, "unreadable", ".svelte-kit")); err != nil {
+	unreadable := filepath.Join(root, "unreadable", ".svelte-kit")
+	if err := os.Mkdir(unreadable, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("tsconfig.json", filepath.Join(unreadable, "tsconfig.json")); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ rel, parents, wantErr, hint string }{

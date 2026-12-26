@@ -1,6 +1,7 @@
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//lua:defs.bzl", "lua_bench", "lua_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -16,6 +17,15 @@ lua_test(
     testonly = True,
     srcs = ["report_test.lua"],
     deps = ["//lua/private:bench"],
+)
+
+check_results_tests(
+    name = "sum_bench",
+    config = "tool_overrides",
+    families = {
+        "format": ["lua"],
+        "typecheck": ["lua"],
+    },
 )
 
 real_source_target(

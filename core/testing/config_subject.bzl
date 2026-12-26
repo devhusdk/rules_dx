@@ -31,13 +31,14 @@ SubjectResultsInfo = provider(
     },
 )
 
-def _subject_results(subject):
+def subject_results(subject):
+    """Returns the result files of a target, also when a config subject keeps them out of its output groups."""
     if SubjectResultsInfo in subject:
         return subject[SubjectResultsInfo].results
     return subject[OutputGroupInfo].dx_results
 
 def _config_results_impl(ctx):
-    files = depset(transitive = [_subject_results(subject) for subject in ctx.attr.subject])
+    files = depset(transitive = [subject_results(subject) for subject in ctx.attr.subject])
     if not ctx.attr.allow_empty and not files.to_list():
         fail("%s: no result files" % ctx.label)
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]

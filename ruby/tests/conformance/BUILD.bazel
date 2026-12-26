@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//core:platform_key.bzl", "except_on")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -25,6 +27,14 @@ ruby_library(
     testonly = True,
     srcs = ["lib/format_dirty.rb"],
     tags = ["manual"],
+)
+
+ruby_library(
+    name = "type_dirty",
+    testonly = True,
+    srcs = ["lib/type_dirty.rb"],
+    tags = ["manual"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 ruby_binary(
@@ -204,6 +214,7 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "ruby_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
+        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "lib/format_dirty.rb",
@@ -217,6 +228,39 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        config = "tool_overrides",
+        families = {
+            "format": ["ruby"],
+            "lint": ["ruby"],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+check_results_tests(
+    name = "type_dirty",
+    config = "tool_overrides",
+    families = {
+        "typecheck": ["ruby"],
+    },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "ruby",
+    line = 7,
+    rule = "sorbet/5002",
+    source = "lib/type_dirty.rb",
+    target = ":type_dirty.typecheck",
 )
 
 real_source_target(

@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -103,6 +104,7 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "perl_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
+        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "lib/FormatDirty.pm",
@@ -117,6 +119,23 @@ dx_conformance_suite(
         "expected": "hello runfiles",
     },
 )
+
+[
+    check_results_tests(
+        name = owner,
+        config = "tool_overrides",
+        families = {
+            "format": ["perl"],
+            "lint": ["perl"],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "main_bin",
+        "pass_subject_test",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

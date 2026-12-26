@@ -1,6 +1,7 @@
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//php:defs.bzl", "php_bench")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -10,6 +11,16 @@ package(
 php_bench(
     name = "sum_bench",
     srcs = ["SumBench.php"],
+)
+
+check_results_tests(
+    name = "sum_bench",
+    config = "tool_overrides",
+    families = {
+        "format": ["prettier"],
+        "lint": ["php"],
+        "typecheck": ["php"],
+    },
 )
 
 real_source_target(

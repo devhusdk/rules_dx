@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//core:platform_key.bzl", "except_on")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -109,6 +111,7 @@ dx_conformance_suite(
     },
     passing_test = ":pass_subject_test",
     quality = {
+        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "lib/format_dirty.lua",
@@ -122,6 +125,47 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        config = "tool_overrides",
+        families = {
+            "format": ["lua"],
+            "typecheck": ["lua"],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+[
+    check_results_tests(
+        name = owner,
+        config = "tool_overrides",
+        families = {
+            "lint": ["lua"],
+        },
+        target_compatible_with = except_on(["//core/env:windows_arm64"]),
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "lua",
+    line = 3,
+    rule = "luals/redundant-parameter",
+    source = "lib/lock_type_dirty.lua",
+    target = ":lock_type_dirty.typecheck",
 )
 
 real_source_target(

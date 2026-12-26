@@ -4,7 +4,8 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 # gazelle:resolve python python.runfiles @rules_python//python/runfiles
@@ -224,6 +225,7 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "python_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
+        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "format_dirty.py",
@@ -238,6 +240,34 @@ dx_conformance_suite(
         "expected": "hello runfiles",
         "tree_only": "rules_py venvs need a runfiles directory; a manifest alone cannot expose one",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["py"],
+            "lint": [
+                "py",
+                "text",
+            ],
+            "typecheck": ["py"],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "python",
+    line = 5,
+    rule = "invalid-assignment",
+    source = "lock_type_dirty.py",
+    target = ":lock_type_dirty.typecheck",
 )
 
 real_source_target(

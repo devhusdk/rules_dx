@@ -7,7 +7,14 @@ load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//go/private/quality:checks.bzl", "GO_AND_C_MEMBERS", "GO_MEMBERS")
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
+load("//julia/private/quality:checks.bzl", "JULIA_MEMBERS")
 load("//kubernetes/private/quality:checks.bzl", "KUBERNETES_MEMBERS")
+load("//lua/private/quality:checks.bzl", "LUA_MEMBERS")
+load("//perl/private/quality:checks.bzl", "PERL_MEMBERS")
+load("//php/private/quality:checks.bzl", "PHP_MEMBERS")
+load("//powershell/private/quality:checks.bzl", "POWERSHELL_MEMBERS")
+load("//python/private/quality:checks.bzl", "PYTHON_MEMBERS")
+load("//ruby/private/quality:checks.bzl", "RUBY_MEMBERS")
 load("//sql/private/quality:checks.bzl", "SQL_MEMBERS")
 load("//terraform/private/quality:checks.bzl", "TERRAFORM_MEMBERS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
@@ -57,7 +64,14 @@ _CHECKED = [
     ("cc", GO_AND_C_MEMBERS),
     ("go", GO_AND_C_MEMBERS),
     ("go", GO_MEMBERS),
+    ("julia", JULIA_MEMBERS),
     ("kubernetes", KUBERNETES_MEMBERS),
+    ("lua", LUA_MEMBERS),
+    ("perl", PERL_MEMBERS),
+    ("php", PHP_MEMBERS),
+    ("powershell", POWERSHELL_MEMBERS),
+    ("python", PYTHON_MEMBERS),
+    ("ruby", RUBY_MEMBERS),
     ("sql", SQL_MEMBERS),
     ("terraform", TERRAFORM_MEMBERS),
 ]

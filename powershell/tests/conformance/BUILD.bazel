@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -113,6 +114,7 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "powershell_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
+        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "lib/FormatDirty.psm1",
@@ -127,6 +129,23 @@ dx_conformance_suite(
         "expected": "hello runfiles",
     },
 )
+
+[
+    check_results_tests(
+        name = owner,
+        config = "tool_overrides",
+        families = {
+            "format": ["powershell"],
+            "lint": ["powershell"],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

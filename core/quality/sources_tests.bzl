@@ -388,10 +388,12 @@ _kubernetes_library_test = _schema_library_test({"kubernetes": ["clean.yaml"]})
 
 _toml_library_test = _schema_library_test({"toml": ["real_clean.toml"]})
 
+_tool_config_test = _schema_library_test({"yaml": ["clean.yaml"]})
+
 _yaml_library_test = _schema_library_test({"yaml": ["clean.yaml"]})
 
 def schema_library_analysis_tests(name, size):
-    """Tests that the library targets are checked with their schemas, which are never sources."""
+    """Tests that the library and tool config targets are checked with their schemas, which are never sources."""
     _helm_library_test(
         name = name + "_helm",
         size = size,
@@ -411,6 +413,7 @@ def schema_library_analysis_tests(name, size):
         "json": _json_library_test,
         "kubernetes": _kubernetes_library_test,
         "toml": _toml_library_test,
+        "tool_config": _tool_config_test,
         "yaml": _yaml_library_test,
     }.items():
         test(

@@ -1,5 +1,6 @@
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load(":quality.bzl", "avro_format_subject")
 
@@ -29,12 +30,20 @@ avro_library(
     tags = ["manual"],
 )
 
+check_tools_tests(
+    name = "own_checks",
+    only_families = [
+        "api_spec",
+        "avro",
+    ],
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
     build_tools = {"tool_avro": "the Avro code generation rules run the compiler that also lints"},
-    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",

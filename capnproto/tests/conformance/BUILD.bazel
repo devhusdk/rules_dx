@@ -26,7 +26,6 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     build_tools = {"tool_capnp": "the Cap'n Proto code generation rules run the compiler that also lints"},
-    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",

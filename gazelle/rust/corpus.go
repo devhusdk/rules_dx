@@ -503,6 +503,9 @@ func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
 			if srcs := r.Attr("starlark_srcs"); srcs != nil {
 				owner.add(srcs)
 			}
+			if r.Kind() == "starlark_library" {
+				owner.add(r.Attr("srcs"))
+			}
 		}
 	}
 	return owner

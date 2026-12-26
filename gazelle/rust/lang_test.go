@@ -2765,6 +2765,9 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
+	fixture.Write(t, root, "fixtures/library/BUILD.bazel", "starlark_library(\n    name = \"own\",\n    srcs = [\"owned.bzl\"],\n)\n\nfilegroup(\n    name = \"files\",\n    srcs = [\"grouped.bzl\"],\n)\n")
+	fixture.Write(t, root, "fixtures/library/owned.bzl", "")
+	fixture.Write(t, root, "fixtures/library/grouped.bzl", "")
 	fixture.Write(t, root, "fixtures/app/repo/BUILD.bazel", "")
 	fixture.Write(t, root, "ignored/BUILD.bazel", "")
 	fixture.Write(t, root, "listed/BUILD.bazel", "")
@@ -2792,6 +2795,8 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		"//fixtures/app:sub/owned.bzl",
 		"//fixtures/globbed:fixture.bzl",
 		"//fixtures/globbed:sub/loose.bzl",
+		"//fixtures/library:BUILD.bazel",
+		"//fixtures/library:grouped.bzl",
 		"BUILD.bazel",
 		"fixtures/loose.bzl",
 	}

@@ -29,7 +29,10 @@ java_library(
     name = "dep",
     srcs = ["Dirty.java"],
     tags = ["manual"],
-    visibility = ["//core/quality/tests:__pkg__", "//java/tests:__pkg__"],
+    visibility = [
+        "//core/quality/tests:__pkg__",
+        "//java/tests:__pkg__",
+    ],
 )
 
 java_library(

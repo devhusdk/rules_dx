@@ -64,6 +64,32 @@ fn scratch_copy_places_a_writable_file_and_rejects_escapes() {
 }
 
 #[test]
+fn a_linked_folder_leads_to_the_real_one_and_outlives_the_scratch() {
+    let root = temp("package_link");
+    let package = root.join("store").join("app");
+    fs::create_dir_all(&package).expect("package");
+    fs::write(package.join("index.js"), "kept").expect("package file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    scratch
+        .link("web/node_modules/app", &package)
+        .expect("link");
+    let linked = scratch.root().join("web/node_modules/app");
+    assert_eq!(
+        linked.canonicalize().expect("linked"),
+        package.canonicalize().expect("package")
+    );
+    assert_eq!(
+        scratch.link("../app", &package).expect_err("escape").kind(),
+        ErrorKind::InvalidInput
+    );
+    scratch.close().expect("close");
+    assert_eq!(
+        fs::read_to_string(package.join("index.js")).expect("package file"),
+        "kept"
+    );
+}
+
+#[test]
 fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
     let root = temp("names");
     let canonical = root.canonicalize().expect("canonical parent");

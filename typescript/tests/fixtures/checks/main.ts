@@ -1,3 +1,3 @@
-const started: number = 1;
+const started = 1;
 
 export default started;

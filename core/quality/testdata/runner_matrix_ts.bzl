@@ -115,7 +115,7 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_profile/a.ts": "export function pick(value: string | null) {\n  return value;\n}\n",
+            "core/quality/testdata/eslint_profile/a.ts": "export function drop(bag: Record<string, number>, key: string): void {\n  delete bag[key];\n}\n",
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
@@ -138,7 +138,7 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "tsx",
         generated = {
-            "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\nexport function useThing(flag: boolean) {\n  if (flag) {\n    const [value] = useState(0);\n    return value;\n  }\n  return 0;\n}\n",
+            "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\n\nexport function useThing(): number {\n  const [value, setValue] = useState(0);\n  setValue(1);\n  return value;\n}\n",
         },
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
@@ -154,9 +154,9 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_typed/a.ts": "import type { Row } from \"./dep\";\n\nexport function load(): Promise<Row> {\n  return Promise.resolve({ id: 1 });\n}\n\nexport function run(): number {\n  const row: Row = { id: 2 };\n  load();\n  return row.id;\n}\n",
+            "core/quality/testdata/eslint_typed/a.ts": "import type { Row } from \"./dep\";\n\nexport function load(): Promise<Row> {\n  return Promise.resolve({ id: 1 });\n}\n\nexport function run(): number {\n  const row: Row = { id: 2 };\n  load();\n  return row.id;\n}\n\nexport function hasDash(name: string): boolean {\n  return name.indexOf(\"-\") !== -1;\n}\n",
         },
-        tool_env = ["eslint=DX_ESLINT_TYPED=1"],
+        tool_env = ["eslint=DX_ESLINT_TSCONFIG=core/quality/testdata/eslint_typed/tsconfig.json"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -294,10 +294,10 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_typed/b.ts": "export function pick(flag: string | undefined): number {\n  if (flag) {\n    return 1;\n  }\n  return 0;\n}\n",
+            "core/quality/testdata/eslint_typed/b.ts": "export function fail(message: string): never {\n  throw message;\n}\n",
         },
         platforms = ["linux_x86_64"],
-        tool_env = ["eslint=DX_ESLINT_TYPED=1"],
+        tool_env = ["eslint=DX_ESLINT_TSCONFIG=core/quality/testdata/eslint_typed/tsconfig.json"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",

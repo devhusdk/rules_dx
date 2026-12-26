@@ -1,1 +1,1 @@
-export const started: boolean = true;
+export const started = true;

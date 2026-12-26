@@ -6,6 +6,7 @@ load("@rules_rust//rust:rust_common.bzl", "rust_common")
 visibility("//core/quality/...")
 
 _SHARED_CRATES = [
+    "dx_os_sys_core",
     "dx_portable_name",
     "dx_tool_sys",
     "quality_exec_schema",

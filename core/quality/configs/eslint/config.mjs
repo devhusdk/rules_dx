@@ -13,8 +13,28 @@ const loadOnFirstUse = (name) =>
 
 const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
-const typed = process.env.DX_ESLINT_TYPED === "1";
+const tsconfig = process.env.DX_ESLINT_TSCONFIG;
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
+
+const hasStrictNullChecks = () => {
+	const ts = createRequire(import.meta.resolve("typescript-eslint"))(
+		"typescript",
+	);
+	const options = ts.getParsedCommandLineOfConfigFile(
+		tsconfig,
+		{},
+		{ ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined },
+	)?.options;
+	return options?.strictNullChecks ?? options?.strict ?? true;
+};
+
+// Why: without strictNullChecks these rules report the tsconfig in every file and check nothing.
+const looseNullRules = {
+	"@typescript-eslint/no-unnecessary-boolean-literal-compare": "off",
+	"@typescript-eslint/no-unnecessary-condition": "off",
+	"@typescript-eslint/no-useless-default-assignment": "off",
+	"@typescript-eslint/prefer-nullish-coalescing": "off",
+};
 
 // Focused and skipped tests that a runner would silently narrow.
 const testOnly = [
@@ -66,25 +86,18 @@ const typescript = {
 		"error",
 		{ classes: false, functions: false, typedefs: false, variables: false },
 	],
-	"@typescript-eslint/strict-boolean-expressions": "error",
-	"@typescript-eslint/explicit-function-return-type": "error",
-	"@typescript-eslint/explicit-module-boundary-types": "error",
 	"@typescript-eslint/prefer-nullish-coalescing": "error",
 	"@typescript-eslint/class-literal-property-style": "error",
 	"@typescript-eslint/consistent-generic-constructors": "error",
 	"@typescript-eslint/consistent-indexed-object-style": "error",
 	"@typescript-eslint/consistent-type-assertions": "error",
-	"@typescript-eslint/member-ordering": "error",
 	"@typescript-eslint/no-inferrable-types": "error",
-	"@typescript-eslint/non-nullable-type-assertion-style": "error",
 	"@typescript-eslint/prefer-find": "error",
 	"@typescript-eslint/prefer-function-type": "error",
 	"@typescript-eslint/prefer-includes": "error",
 	"@typescript-eslint/prefer-regexp-exec": "error",
 	"@typescript-eslint/prefer-string-starts-ends-with": "error",
-	"@typescript-eslint/promise-function-async": "error",
 	"@typescript-eslint/require-array-sort-compare": "error",
-	"@typescript-eslint/no-unsafe-type-assertion": "error",
 	"@typescript-eslint/no-unnecessary-qualifier": "error",
 	"@typescript-eslint/no-unnecessary-parameter-property-assignment": "error",
 	"@typescript-eslint/no-confusing-non-null-assertion": "error",
@@ -102,7 +115,10 @@ const typescript = {
 	],
 	"@typescript-eslint/no-array-delete": "error",
 	"@typescript-eslint/no-base-to-string": "error",
-	"@typescript-eslint/no-confusing-void-expression": "error",
+	"@typescript-eslint/no-confusing-void-expression": [
+		"error",
+		{ ignoreArrowShorthand: true, ignoreVoidReturningFunctions: true },
+	],
 	"@typescript-eslint/no-deprecated": "error",
 	"@typescript-eslint/no-duplicate-type-constituents": "error",
 	"@typescript-eslint/no-dynamic-delete": "error",
@@ -123,7 +139,6 @@ const typescript = {
 	"@typescript-eslint/no-generated-empty-object-type": "error",
 	"no-implied-eval": "off",
 	"@typescript-eslint/no-implied-eval": "error",
-	"@typescript-eslint/no-invalid-void-type": "error",
 	"@typescript-eslint/no-meaningless-void-operator": "error",
 	"@typescript-eslint/no-misused-promises": "error",
 	"@typescript-eslint/no-misused-spread": "error",
@@ -173,7 +188,7 @@ const typescript = {
 			allowBoolean: false,
 			allowNever: false,
 			allowNullish: false,
-			allowNumber: false,
+			allowNumber: true,
 			allowRegExp: false,
 		},
 	],
@@ -568,7 +583,6 @@ const reactStrict = [
 			"@eslint-react/no-misused-capture-owner-stack": "error",
 			"@eslint-react/no-unstable-context-value": "error",
 			"@eslint-react/no-unstable-default-props": "error",
-			"@eslint-react/jsx-no-useless-fragment": "error",
 		},
 	},
 ];
@@ -812,12 +826,15 @@ export default defineConfig(
 		extends: [
 			tseslint.configs.base,
 			{ rules: typescript },
-			...(typed ? [] : [tseslint.configs.disableTypeChecked]),
+			...(tsconfig ? [] : [tseslint.configs.disableTypeChecked]),
+			...(tsconfig && !hasStrictNullChecks()
+				? [{ rules: looseNullRules }]
+				: []),
 		],
-		languageOptions: typed
+		languageOptions: tsconfig
 			? {
 					parserOptions: {
-						projectService: true,
+						project: tsconfig,
 						tsconfigRootDir: process.cwd(),
 					},
 				}

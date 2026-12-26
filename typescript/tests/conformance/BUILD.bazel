@@ -3,7 +3,7 @@ load("//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/testing:typescript_rebuilt_identical.bzl", "typescript_rebuilt_identical_test")
 
 # gazelle:ignore
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//typescript/private:defs.bzl", "dx_ts_project")
 
@@ -28,6 +28,13 @@ typescript_library(
 typescript_library(
     name = "format_dirty",
     srcs = ["format_dirty.ts"],
+    tags = ["manual"],
+    tsconfig = "tsconfig.json",
+)
+
+typescript_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.ts"],
     tags = ["manual"],
     tsconfig = "tsconfig.json",
 )
@@ -171,6 +178,24 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+dx_lint_error_test(
+    name = "check_target_ast_grep_error_test",
+    lang = "typescript",
+    line = 1,
+    rule = "eslint_suppression",
+    source = "tools_dirty.ts",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_eslint_error_test",
+    lang = "typescript",
+    line = 5,
+    rule = "@typescript-eslint/only-throw-error",
+    source = "tools_dirty.ts",
+    target = ":tools_dirty.lint",
 )
 
 starlark_library(

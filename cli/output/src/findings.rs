@@ -174,17 +174,15 @@ pub struct NoticeEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct SkippedTarget {
-    pub label: String,
-    pub configuration: Option<String>,
+pub struct SkippedTargets {
+    pub labels: Vec<String>,
     pub reason: Option<String>,
 }
 
-impl SkippedTarget {
+impl SkippedTargets {
     fn value(&self) -> Value {
         let mut map = serde_json::Map::new();
-        opt_str(&mut map, "label", Some(&self.label));
-        opt_str(&mut map, "configuration", self.configuration.as_ref());
+        let _unused35 = map.insert("labels".to_owned(), self.labels.as_slice().into());
         opt_str(&mut map, "reason", self.reason.as_ref());
         Value::Object(map)
     }
@@ -501,13 +499,13 @@ pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
 #[inline]
 pub fn skipped_event(
     notice: &NoticeEvent,
-    targets: &[SkippedTarget],
+    groups: &[SkippedTargets],
 ) -> Result<Value, OutputError> {
     check_notice(notice)?;
     let mut map = notice_map(notice);
     let _unused36 = map.insert(
-        "targets".to_owned(),
-        targets.iter().map(SkippedTarget::value).collect(),
+        "skipped".to_owned(),
+        groups.iter().map(SkippedTargets::value).collect(),
     );
     Ok(Value::Object(map))
 }

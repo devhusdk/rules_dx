@@ -113,19 +113,21 @@ impl BinaryLauncher {
         env: &[(&str, &str)],
         shown: &mut dyn Write,
     ) -> io::Result<ChildStatus> {
-        let held = Held::default();
-        let (kept, stderr) = bazel_prints::print_filtered(argv.to_vec(), Box::new(held.clone()));
+        let stdout = Held::default();
+        let messages = Held::default();
+        let (kept, stderr) =
+            bazel_prints::print_filtered(argv.to_vec(), Box::new(messages.clone()));
         let mut spec = stream_spec(&kept, cwd, env, false, false, Vec::new(), true);
-        spec.stdout = StreamOutput::Forward(Box::new(held.clone()));
+        spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
         spec.stderr = StreamOutput::Forward(stderr);
         let status = self
             .stream(spec)?
             .unwrap_or_else(|| ChildStatus::signalled(None));
-        let output = held.take();
         if status.code == Some(0i32) {
-            bazel_prints::write_print_warnings(&output, shown)?;
+            bazel_prints::write_print_warnings(&messages.take(), shown)?;
         } else {
-            shown.write_all(&output)?;
+            shown.write_all(&stdout.take())?;
+            shown.write_all(&messages.take())?;
         }
         Ok(status)
     }

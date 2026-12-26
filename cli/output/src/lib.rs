@@ -22,7 +22,7 @@ pub use dx_clap_errors::{
 };
 pub use findings::{
     DiagnosticEvent, FindingRecord, NoticeEvent, Origin, PackageRef, Position, RelatedEvent,
-    Resolution, SkippedTarget, Snapshot, Span, diagnostic_event, finding_value, notice_event,
+    Resolution, SkippedTargets, Snapshot, Span, diagnostic_event, finding_value, notice_event,
     notice_value, skipped_event, sort_diagnostics,
 };
 pub use lifecycle::{

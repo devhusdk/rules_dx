@@ -75,11 +75,8 @@ fn a_quiet_run_shows_its_output_only_when_it_matters() {
             .expect("run");
         assert_eq!(status.code, Some(code));
         let text = String::from_utf8(shown).expect("utf-8");
-        let mut lines: Vec<&str> = text.lines().collect();
-        lines.sort_unstable();
-        let mut sorted = want;
-        sorted.sort_unstable();
-        assert_eq!(lines, sorted, "{stderr}: {code}");
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines, want, "{stderr}: {code}");
     }
 }
 

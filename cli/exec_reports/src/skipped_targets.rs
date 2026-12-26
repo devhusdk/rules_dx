@@ -1,11 +1,12 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::emit_built;
-use dx_output::{NoticeEvent, OutputMode, SkippedTarget, skipped_event};
+use dx_output::{NoticeEvent, OutputMode, SkippedTargets, skipped_event};
 use dx_plan::plan::host_platform_key;
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
 use dx_platforms::UNSUPPORTED_HOSTS;
 use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -119,9 +120,10 @@ pub fn skipped_notice(
     err: &mut dyn Write,
     skipped: &[EventGap],
 ) -> Result<(), i32> {
-    let mut labels: Vec<String> = skipped.iter().filter_map(|gap| gap.label.clone()).collect();
-    labels.sort();
-    labels.dedup();
+    let labels: BTreeSet<&str> = skipped
+        .iter()
+        .filter_map(|gap| gap.label.as_deref())
+        .collect();
     if labels.is_empty() {
         return Ok(());
     }
@@ -137,24 +139,27 @@ pub fn skipped_notice(
     );
     match output {
         OutputMode::Json => {
-            let mut notice = NoticeEvent::info(NoticeCode::TargetsSkipped, message);
-            notice.labels = Some(labels);
             let host = host_platform_key().unwrap_or_default();
-            let mut targets: Vec<SkippedTarget> = skipped
-                .iter()
-                .filter_map(|gap| {
-                    Some(SkippedTarget {
-                        label: gap.label.clone()?,
-                        configuration: gap.configuration.clone(),
-                        reason: gap
-                            .detail
-                            .as_ref()
-                            .and_then(|detail| skip_reason(detail, platform.unwrap_or(&host))),
-                    })
+            let mut reasons: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
+            for gap in skipped {
+                let Some(label) = gap.label.clone() else {
+                    continue;
+                };
+                let reason = gap
+                    .detail
+                    .as_ref()
+                    .and_then(|detail| skip_reason(detail, platform.unwrap_or(&host)));
+                let _new = reasons.entry(reason).or_default().insert(label);
+            }
+            let groups: Vec<SkippedTargets> = reasons
+                .into_iter()
+                .map(|(reason, grouped)| SkippedTargets {
+                    labels: grouped.into_iter().collect(),
+                    reason,
                 })
                 .collect();
-            targets.sort();
-            emit_built(out, skipped_event(&notice, &targets))?;
+            let notice = NoticeEvent::info(NoticeCode::TargetsSkipped, message);
+            emit_built(out, skipped_event(&notice, &groups))?;
         }
         OutputMode::Text { quiet: _quiet } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -353,7 +358,10 @@ mod tests {
         assert!(err.is_empty(), "{err:?}");
         let event: Value = serde_json::from_str(out.trim()).unwrap();
         assert_eq!(event["code"], "targets_skipped");
-        assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
+        assert_eq!(
+            event["skipped"],
+            serde_json::json!([{"labels": ["//a:x", "//b:z"]}])
+        );
         assert_eq!(
             event["message"],
             "skipped 2 targets incompatible with this platform; dx status --all lists what it lacks"
@@ -362,7 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn json_notice_gives_the_reason_for_each_label_and_configuration() {
+    fn json_notice_groups_the_labels_by_reason() {
         let chain = |unmet: &str| {
             format!(
                 "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
@@ -373,6 +381,7 @@ mod tests {
             skipped_line("//b:z", "c1", "Target //b:z build was skipped."),
             skipped_line("//a:x", "c2", &chain("constraint @@//:has_gpu")),
             skipped_line("//a:x", "c1", &chain(haskell)),
+            skipped_line("//c:y", "c1", &chain("constraint @@//:has_gpu")),
         ]);
         let mut out = Vec::new();
         skipped_notice(
@@ -384,18 +393,16 @@ mod tests {
         )
         .unwrap();
         let event: Value = serde_json::from_slice(&out).unwrap();
-        assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
         let language = unsupported_on("Haskell", subject_reasons("haskell"), "windows_arm64");
         assert_eq!(
-            event["targets"],
+            event["skipped"],
             serde_json::json!([
-                {"label": "//a:x", "configuration": "c1", "reason": language.unwrap()},
+                {"labels": ["//b:z"]},
+                {"labels": ["//a:x"], "reason": language.unwrap()},
                 {
-                    "label": "//a:x",
-                    "configuration": "c2",
+                    "labels": ["//a:x", "//c:y"],
                     "reason": "target platform (@@//:board) didn't satisfy constraint @@//:has_gpu"
                 },
-                {"label": "//b:z", "configuration": "c1"},
             ])
         );
     }

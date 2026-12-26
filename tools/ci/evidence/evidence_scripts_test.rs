@@ -139,20 +139,15 @@ mod tests {
         assert_eq!(done.status.code(), Some(1i32));
     }
 
-    fn dispatch(harness: &Harness, body: &str, is_pr: &str) -> Output {
+    fn dispatch(harness: &Harness, body: &str) -> Output {
         harness.run(
             "DX_DISPATCH_SH",
             &[],
-            &[
-                ("DX_BODY", body),
-                ("DX_DEFAULT_BRANCH", "main"),
-                ("DX_IS_PR", is_pr),
-                ("DX_NUMBER", "7"),
-            ],
+            &[("DX_BODY", body), ("DX_NUMBER", "7"), ("DX_REF", "feature")],
         )
     }
 
-    const DISPATCHING: &str = "case \"$1 $2 $*\" in\n  'pr view '*) echo \"feature\" ;;\n  'run list '*first*) echo https://github.example/run/1 ;;\n  'run list '*) echo '[1,2]' ;;\nesac\n";
+    const DISPATCHING: &str = "case \"$1 $2 $*\" in\n  'run list '*first*) echo https://github.example/run/1 ;;\n  'run list '*) echo '[1,2]' ;;\nesac\n";
 
     fn dispatched(harness: &Harness) -> String {
         harness
@@ -163,13 +158,12 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_dispatches_its_first_line_on_the_pull_request_branch() {
+    fn a_review_dispatches_its_first_line_on_the_pull_request_branch() {
         let harness = Harness::new("gh", DISPATCHING);
         dx_test_scratch::write_file(harness.work(), "globbed", "");
         let done = dispatch(
             &harness,
             "/evidence platforms=[\"linux_x86_64\"] scope=//a/... * flags=--x --y\r\ntask=build",
-            "true",
         );
         dx_testing::assert_success(&done);
         let call = dispatched(&harness);
@@ -190,24 +184,20 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_on_an_issue_runs_on_the_default_branch() {
-        let harness = Harness::new("gh", DISPATCHING);
-        dx_testing::assert_success(&dispatch(&harness, "/evidence task=test", "false"));
-        assert!(
-            dispatched(&harness).starts_with("workflow run evidence.yml --ref main -f task=test ")
-        );
-    }
-
-    #[test]
-    fn a_comment_that_cannot_run_gets_a_reply_and_no_dispatch() {
+    fn a_command_that_cannot_run_gets_a_reply_that_says_why() {
         let cases = [
-            (PASS, "/evidence task=test", "true", "needs a pull request"),
-            (DISPATCHING, "/evidence task=test nope", "false", "'nope'"),
-            (DISPATCHING, "/evidence secret=x", "false", "'secret=x'"),
+            (DISPATCHING, "/evidence task=test nope", "'nope'", false),
+            (DISPATCHING, "/evidence secret=x", "'secret=x'", false),
+            (
+                "[ \"$1\" != workflow ]\n",
+                "/evidence task=test",
+                "could not dispatch",
+                true,
+            ),
         ];
-        for (answers, body, is_pr, says) in cases {
+        for (answers, body, says, tries) in cases {
             let harness = Harness::new("gh", answers);
-            let done = dispatch(&harness, body, is_pr);
+            let done = dispatch(&harness, body);
             assert_eq!(done.status.code(), Some(1i32), "{body}");
             let calls = harness.calls();
             assert!(
@@ -216,8 +206,9 @@ mod tests {
                     .is_some_and(|call| call.starts_with("issue comment 7") && call.contains(says)),
                 "{calls:?}"
             );
-            assert!(
-                !calls.iter().any(|call| call.starts_with("workflow run")),
+            assert_eq!(
+                calls.iter().any(|call| call.starts_with("workflow run")),
+                tries,
                 "{calls:?}"
             );
         }

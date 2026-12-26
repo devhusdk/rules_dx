@@ -22,6 +22,8 @@ _UPSTREAM_BZL = [
     "@dx_apple_xcode//:version.bzl",
     "@dx_gcc_toolchain//toolchain:defs",
     "@dx_lang_settings//:defs.bzl",
+    "@dx_lang_settings//:families.bzl",
+    "@dx_langs//:cc.bzl",
     "@dx_langs//:langs.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",

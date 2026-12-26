@@ -1,4 +1,5 @@
 load("//ansible:defs.bzl", "ansible_library")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -80,4 +81,23 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "format_dirty.yml",
+        "lint_dirty.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["ansible.stale.lock.json"],
 )

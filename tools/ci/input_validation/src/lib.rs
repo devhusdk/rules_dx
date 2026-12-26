@@ -528,10 +528,6 @@ pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, Vec<String>>
         ];
         return Err(errors.into_iter().flatten().collect());
     };
-    let runners: Vec<String> = hosts()
-        .into_iter()
-        .map(|(name, runner)| format!("\"{name}\":\"{runner}\""))
-        .collect();
     let platform_list: Vec<&str> = platform_labels.iter().map(String::as_str).collect();
     let timeout: u32 =
         MATRIX_CHECKS.iter().map(|check| check.timeout).sum::<u32>() + COVERAGE_TIMEOUT;
@@ -548,7 +544,6 @@ pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, Vec<String>>
     let mut outputs = BTreeMap::new();
     let platform_json = quoted_list(&platform_list);
     let _unused3 = outputs.insert("platforms".to_owned(), platform_json.clone());
-    let _unused4 = outputs.insert("runners".to_owned(), format!("{{{}}}", runners.join(",")));
     let _unused5 = outputs.insert(
         "checks".to_owned(),
         format!(

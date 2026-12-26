@@ -1,10 +1,10 @@
 {
-  "binary": "bazel-bin/cli/cli/dx",
-  "flags": ".cache/dx/shim_flags.json",
-  "options": [
-    "--config=dx_build_dev",
-    "--@rules_dx//config:clippy_output_diagnostics=true",
-    "--@rules_dx//config:rustc_output_diagnostics=true"
-  ],
-  "target": "//cli/cli:dx"
+	"binary": "bazel-bin/cli/cli/dx",
+	"flags": ".cache/dx/shim_flags.json",
+	"options": [
+		"--config=dx_build_dev",
+		"--@rules_dx//config:clippy_output_diagnostics=true",
+		"--@rules_dx//config:rustc_output_diagnostics=true"
+	],
+	"target": "//cli/cli:dx"
 }

@@ -1,3 +1,4 @@
+---
 name: reusable-fixture
 on:
   workflow_call:
@@ -6,8 +7,12 @@ on:
         description: Runner label the caller asks for.
         required: true
         type: string
+permissions: {}
 jobs:
   run:
+    name: run
     runs-on: ${{ inputs.runner }}
     steps:
-      - run: echo "runner ${{ inputs.runner }}"
+      - env:
+          RUNNER_LABEL: ${{ inputs.runner }}
+        run: echo "runner ${RUNNER_LABEL}"

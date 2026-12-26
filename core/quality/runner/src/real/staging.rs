@@ -1,9 +1,11 @@
+use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::config_tools::ZIZMOR_DEFAULTS;
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, execution,
-    missing_base, parent_rel,
+    lines_of, missing_base, parent_rel,
 };
 
 pub(crate) const BASE_TOOLS: &[&str] = &[
@@ -41,6 +43,9 @@ const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n[*]\nsimplify = true\n";
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
+
+pub(super) const ZIZMOR_CONFIG_REL: &str = "dx-zizmor/zizmor.yml";
+
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
 pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
@@ -259,6 +264,7 @@ pub(super) fn written_config<'tool>(
             Some((rel, scalafmt_config(rel, bound?, tool.dialect.as_deref()?)))
         }
         "shfmt" => Some((SHFMT_CONFIG_REL, shfmt_editorconfig(bound))),
+        "zizmor" => Some((ZIZMOR_CONFIG_REL, zizmor_config(bound))),
         _ => None,
     }
 }
@@ -298,6 +304,18 @@ fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
     let mut out = SHFMT_EDITORCONFIG.to_vec();
     out.extend_from_slice(bound.unwrap_or_default());
     out
+}
+
+fn zizmor_config(bound: Option<&[u8]>) -> Vec<u8> {
+    let lines = bound.map_or(Cow::Borrowed(ZIZMOR_DEFAULTS), String::from_utf8_lossy);
+    let rules: serde_json::Map<String, serde_json::Value> = lines_of(&lines)
+        .into_iter()
+        .skip(1)
+        .map(|rule| (rule, serde_json::json!({"disable": true})))
+        .collect();
+    serde_json::json!({ "rules": rules })
+        .to_string()
+        .into_bytes()
 }
 
 fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {

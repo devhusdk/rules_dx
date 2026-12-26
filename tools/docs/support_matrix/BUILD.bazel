@@ -1,4 +1,5 @@
 load("@dx_crates//support_matrix:data.bzl", "all_crate_deps")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -116,3 +117,16 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "consumer_labels.json",
+        "row_labels.json",
+        "row_tests/linux_arm64.json",
+        "row_tests/linux_x86_64.json",
+        "row_tests/macos_arm64.json",
+        "row_tests/windows_arm64.json",
+        "row_tests/windows_x86_64.json",
+    ],
+)

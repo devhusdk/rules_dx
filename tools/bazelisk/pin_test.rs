@@ -87,7 +87,7 @@ mod tests {
     fn the_adopted_update_workflow_pins_the_bazelisk_version_of_pin_env() {
         let text = dx_testing::read(&env_file("DX_ADOPT_UPDATE_WORKFLOW"));
         assert_pinned_once(
-            "cli/adopt/templates/dx-update.yml",
+            "cli/adopt/templates/.github/workflows/dx-update.yml",
             &text,
             &[("BAZELISK_VERSION", "BAZELISK_VERSION")],
         );

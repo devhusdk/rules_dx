@@ -1,5 +1,9 @@
 """A test that fails when the outputs of a target name the directory they were built in."""
 
+load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
+load("//core:rlocation.bzl", "rlocation_path")
+
 visibility(["//d/tests", "//ocaml/tests/fixtures/runtime", "//ruby/tests", "//tools/docs/dotnet/fixture/csharp", "//tools/docs/elixir/fixture", "//tools/docs/python/fixture", "//tools/docs/typescript/fixture"])
 
 def _files(target, groups):
@@ -9,24 +13,17 @@ def _files(target, groups):
 
 def _impl(ctx):
     files = [f for target in ctx.attr.targets for f in _files(target, ctx.attr.output_groups)]
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, """#!/bin/sh
-set -eu
-cd "$TEST_SRCDIR/${{TEST_WORKSPACE:-_main}}"
-test -n "$(find -L {paths} -type f | head -n 1)" || {{ echo "no output files to scan" >&2; exit 1; }}
-base=$(readlink -f "{first}")
-base=${{base%%/execroot/*}}
-bad=$({{
-  grep -RaF -l -e /execroot/ -e /sandbox/linux-sandbox/ -e "$base/" {paths} || true
-  grep -RaE -l '/[0-9a-f]{{64}}/[0-9a-f]{{8}}(-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}}/' {paths} || true
-}} | sort -u)
-if [ -n "$bad" ]; then
-  echo "outputs name the build directory or a repository cache entry:" >&2
-  echo "$bad" >&2
-  exit 1
-fi
-""".format(paths = " ".join([f.short_path for f in files]), first = files[0].short_path), is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = files))]
+    manifest = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(manifest, "\n".join([rlocation_path(ctx, f) for f in files]))
+    executable = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
+    ctx.actions.symlink(output = executable, target_file = ctx.executable._check, is_executable = True)
+    return [
+        DefaultInfo(
+            executable = executable,
+            runfiles = ctx.runfiles(files = files + [manifest]).merge(ctx.attr._check[0][DefaultInfo].default_runfiles),
+        ),
+        RunEnvironmentInfo({"DX_NO_BUILD_PATHS_MANIFEST": rlocation_path(ctx, manifest)}),
+    ]
 
 no_build_paths_test = rule(
     implementation = _impl,
@@ -35,5 +32,12 @@ no_build_paths_test = rule(
     attrs = {
         "output_groups": attr.string_list(doc = "Output groups to scan instead of the default files."),
         "targets": attr.label_list(mandatory = True, doc = "Targets whose outputs must not name the build directory."),
+        "_check": attr.label(
+            default = "//tools/testing:no_build_paths_check",
+            executable = True,
+            cfg = no_coverage_transition,
+            doc = "Scans the outputs.",
+        ),
+        "_windows_os": windows_os_attr(),
     },
 )

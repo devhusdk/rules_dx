@@ -1039,6 +1039,16 @@ func TestResolveAmbiguousPrefersTheModuleOfTheNearestGoMod(t *testing.T) {
 		{name: "one above requires it", files: map[string]string{"go.mod": needs, "app/go.mod": bare}},
 		{name: "an untagged one hides one above", files: map[string]string{"MODULE.bazel": onlyRoot, "go.mod": needs, "app/go.mod": bare}},
 		{name: "another tagged one requires it", files: map[string]string{"MODULE.bazel": tagged, "go.mod": bare, "app/go.mod": bare, "other/go.mod": needs}},
+		{name: "go.work uses the module", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./dup\n)\n", "app/go.mod": needs, "dup/go.mod": "module example.test/dup\n"}},
+		{name: "go.work uses a module below the required one", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./sub\n)\n", "app/go.mod": needs, "sub/go.mod": "module example.test/dup/sub\n"}},
+		{name: "go.work replaces the module with a folder", files: map[string]string{"go.work": "go 1.26\n\nuse ./app\n\nreplace example.test/dup => ./dup\n", "app/go.mod": needs}},
+		{name: "go.work beside go.mod uses the module", files: map[string]string{"app/go.work": "go 1.26\n\nuse (\n\t.\n\t../dup\n)\n", "app/go.mod": needs, "dup/go.mod": "module example.test/dup\n"}},
+		{name: "go.work uses a shorter module", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./all\n)\n", "app/go.mod": needs, "all/go.mod": "module example.test\n"}, want: "@test_example_dup//sub"},
+		{name: "go.work cannot be parsed", files: map[string]string{"go.work": "use (\n", "app/go.mod": needs}},
+		{name: "a longer module is replaced with a folder", files: map[string]string{"app/go.mod": needs + "require example.test/dup/sub v1.0.0\nreplace example.test/dup/sub => ../sub\n"}},
+		{name: "a longer module is required indirectly", files: map[string]string{"app/go.mod": needs + "require example.test/dup/sub v1.0.0 // indirect\n"}},
+		{name: "the module itself is longer", files: map[string]string{"app/go.mod": strings.Replace(needs, "example.test/m", "example.test/dup/sub", 1)}},
+		{name: "a shorter module is replaced with a folder", files: map[string]string{"app/go.mod": needs + "require example.test v1.0.0\nreplace example.test => ../all\n"}, want: "@test_example_dup//sub"},
 		{name: "the target has one already", files: map[string]string{"app/go.mod": needs}, deps: []string{"//lib/one:dup"}, want: "//lib/one:dup"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

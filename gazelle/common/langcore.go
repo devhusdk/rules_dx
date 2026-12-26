@@ -1449,9 +1449,6 @@ func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches [
 }
 
 func preferred(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
-	if imp.ref.Relative {
-		return nil, false
-	}
 	if spec.OwnPackageFirst {
 		for _, m := range imp.matches {
 			if m.Label.Pkg == from.Pkg && !slices.Contains(chosen, m.Label) {
@@ -1462,7 +1459,7 @@ func preferred(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen 
 			return chosen, false
 		}
 	}
-	if spec.NearestLocked != nil {
+	if spec.NearestLocked != nil && !imp.ref.Relative {
 		if locked := spec.NearestLocked(imp.ref.Root); len(locked) == 1 {
 			return locked, true
 		}

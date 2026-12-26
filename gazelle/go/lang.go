@@ -415,11 +415,11 @@ func rulesGoRepo(c *config.Config) string {
 func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.NearestLocked = func(name string) []label.Label {
-		dir, ok := common.NearestDir(c, from.Pkg, goManifestFile)
-		if !ok {
-			return nil
+		labels, err := common.NearestGoModule(c, from.Pkg, name)
+		if err != nil {
+			l.Fail(common.InPackage(from.Pkg), "go: %s: %v", from, err)
 		}
-		return common.ExternalLabelsIn(c, languageName, path.Join(dir, goManifestFile), name)
+		return labels
 	}
 	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
 	if repo := rulesGoRepo(c); repo != "" {

@@ -2,15 +2,23 @@ package common
 
 import (
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"golang.org/x/mod/modfile"
 )
+
+var goModFile = ManifestName("go")
+
+const goWorkFile = "go.work"
 
 type goModManifest struct {
 	direct   []string
 	indirect []string
+	local    []string
 }
 
 func parseGoModManifest(content []byte, file string) (externalManifest, error) {
@@ -18,15 +26,12 @@ func parseGoModManifest(content []byte, file string) (externalManifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	local := map[string]bool{}
-	for _, r := range mf.Replace {
-		if r.New.Version == "" && modfile.IsDirectoryPath(r.New.Path) {
-			local[r.Old.Path] = true
-		}
+	m := &goModManifest{local: replacedByFolder(mf.Replace)}
+	if mf.Module != nil {
+		m.local = append(m.local, mf.Module.Mod.Path)
 	}
-	m := &goModManifest{}
 	for _, r := range mf.Require {
-		if local[r.Mod.Path] {
+		if slices.Contains(m.local, r.Mod.Path) {
 			continue
 		}
 		if r.Indirect {
@@ -36,6 +41,84 @@ func parseGoModManifest(content []byte, file string) (externalManifest, error) {
 		}
 	}
 	return m, nil
+}
+
+func replacedByFolder(replaces []*modfile.Replace) []string {
+	var local []string
+	for _, r := range replaces {
+		if r.New.Version == "" && modfile.IsDirectoryPath(r.New.Path) {
+			local = append(local, r.Old.Path)
+		}
+	}
+	return local
+}
+
+func goWorkModules(c *config.Config, dir string) ([]string, error) {
+	workDir, ok := NearestDir(c, dir, goWorkFile)
+	if !ok {
+		return nil, nil
+	}
+	type goWork struct {
+		modules []string
+		err     error
+	}
+	work := Cached(c, goWorkFile, workDir, func() goWork {
+		file := path.Join(workDir, goWorkFile)
+		content, err := ReadSource(absPath(c, file))
+		if err != nil {
+			return goWork{err: &ManifestError{Path: file, Err: err}}
+		}
+		parsed, err := modfile.ParseWork(file, content, nil)
+		if err != nil {
+			return goWork{err: &ManifestError{Path: file, Err: err}}
+		}
+		modules := replacedByFolder(parsed.Replace)
+		for _, use := range parsed.Use {
+			root := filepath.FromSlash(use.Path)
+			if !filepath.IsAbs(root) {
+				root = filepath.Join(absPath(c, workDir), root)
+			}
+			content, err := ReadSource(filepath.Join(root, goModFile))
+			if err != nil {
+				return goWork{err: &ManifestError{Path: file, Err: err}}
+			}
+			modules = append(modules, modfile.ModulePath(content))
+		}
+		return goWork{modules: modules}
+	})
+	return work.modules, work.err
+}
+
+func NearestGoModule(c *config.Config, pkg, imp string) ([]label.Label, error) {
+	dir, ok := NearestDir(c, pkg, goModFile)
+	if !ok {
+		return nil, nil
+	}
+	if _, problem := sourcesFor(c, "go"); problem != "" {
+		return nil, nil
+	}
+	idx := inheritedExternal(c)
+	if idx == nil {
+		return nil, nil
+	}
+	for _, src := range idx.sources["go"] {
+		if src.Path != path.Join(dir, goModFile) {
+			continue
+		}
+		labels, _ := src.lookup(imp)
+		if len(labels) == 0 {
+			return nil, nil
+		}
+		used, err := goWorkModules(c, dir)
+		if err != nil {
+			return nil, err
+		}
+		if len(longestModule(used, imp)) >= len(longestModule(MustAs[*goModManifest](src.Manifest).direct, imp)) {
+			return nil, nil
+		}
+		return labels, nil
+	}
+	return nil, nil
 }
 
 func longestModule(mods []string, imp string) string {
@@ -49,12 +132,12 @@ func longestModule(mods []string, imp string) string {
 }
 
 func (m *goModManifest) Lookup(_, imp string) ([]label.Label, string) {
-	mod := longestModule(m.direct, imp)
-	if mod == "" {
-		if ind := longestModule(m.indirect, imp); ind != "" {
-			return nil, "module " + ind + " is only an indirect require; require it directly and run go mod tidy"
-		}
+	mod := longestModule(slices.Concat(m.direct, m.indirect, m.local), imp)
+	switch {
+	case mod == "" || slices.Contains(m.local, mod):
 		return nil, ""
+	case !slices.Contains(m.direct, mod):
+		return nil, "module " + mod + " is only an indirect require; require it directly and run go mod tidy"
 	}
 	pkg := strings.TrimPrefix(strings.TrimPrefix(imp, mod), "/")
 	return []label.Label{label.New(label.ImportPathToBazelRepoName(mod), pkg, goLibName(imp))}, ""

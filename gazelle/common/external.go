@@ -477,19 +477,6 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	return nil, hint
 }
 
-func ExternalLabelsIn(c *config.Config, ecosystem, file, name string) []label.Label {
-	if _, problem := sourcesFor(c, ecosystem); problem != "" {
-		return nil
-	}
-	idx := inheritedExternal(c)
-	if idx == nil {
-		return nil
-	}
-	in := slices.DeleteFunc(slices.Clone(idx.sources[ecosystem]), func(src externalSource) bool { return src.Path != file })
-	labels, _ := lookupAll(in, name)
-	return labels
-}
-
 func anyProvides(sources []externalSource, name string) bool {
 	return slices.ContainsFunc(sources, func(src externalSource) bool { return src.provides(name) })
 }

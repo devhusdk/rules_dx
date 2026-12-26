@@ -16,6 +16,8 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+const CC_TOOLCHAIN_REPOS: &str = "llvm++";
+
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
@@ -189,6 +191,47 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         tools.keys().cloned().collect::<Vec<_>>().join(", "),
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")
+    );
+}
+
+#[inline]
+pub fn commands_analyse_without_cc(var: &str) {
+    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let mut composed =
+        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    composed.preset.clear();
+    let _absent = composed
+        .files
+        .insert(dx_preset::PRESET_FILE.to_owned(), guard.dx_preset);
+    let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
+    let key = host().unwrap_or_else(|error| panic!("{error}"));
+    let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
+    let gazelle: BTreeMap<String, String> = GAZELLE_TOOLS
+        .iter()
+        .map(|tool| ((*tool).to_owned(), key.clone()))
+        .collect();
+    let pins = stub_pins(&gazelle, &BTreeMap::new(), &[], platform);
+    let case = Case::composed_consumer_at("without_cc", &rules, &composed, &pins);
+    let external = external_dir(&case);
+    let cc_repos = || -> Vec<String> {
+        fetched_repos(&external)
+            .into_iter()
+            .filter(|repo| repo.starts_with(CC_TOOLCHAIN_REPOS))
+            .collect()
+    };
+    plan_build(&case, None, &["//..."]);
+    assert_eq!(
+        cc_repos(),
+        Vec::<String>::new(),
+        "a build without C fetches a C++ toolchain"
+    );
+    let commands = command_roots("@rules_dx", &guard.commands);
+    let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();
+    plan_build(&case, None, &patterns);
+    assert_ne!(
+        cc_repos(),
+        Vec::<String>::new(),
+        "the dx commands resolved no C++ toolchain"
     );
 }
 

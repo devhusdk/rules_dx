@@ -1,7 +1,8 @@
 """Minimal Go wrappers."""
 
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
-load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_info")
+load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
+load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -30,7 +31,6 @@ _CGO_ATTRS = {
     "warnings_error": attr.string(doc = "Why warnings_as_errors cannot be set on the target, or empty."),
     "_wasm32": attr.label(default = Label("@platforms//cpu:wasm32")),
 }
-_CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)]
 
 def _fail_cgo_on_wasm(ctx):
     fail(str(ctx.label) + ": Go cannot use cgo on WebAssembly; remove cgo = True or build for another platform")
@@ -57,7 +57,7 @@ def _validate_cgo(ctx):
     if err:
         fail(str(ctx.label) + ": " + err)
 
-_GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo, wasm = True)
+_GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = OPTIONAL_CC_TOOLCHAINS, validate = _validate_cgo, wasm = True)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,

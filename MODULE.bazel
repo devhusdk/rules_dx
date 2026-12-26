@@ -450,6 +450,7 @@ single_version_override(
         "//patches/rules_go:registered_toolchains_lazy.patch",
         "//patches/rules_go:stdlib_path_mapping.patch",
         "//patches/rules_go:empty_test_fails.patch",
+        "//patches/rules_go:cgo_toolchain_when_needed.patch",
     ],
     version = "0.66.0",
 )
@@ -698,6 +699,7 @@ single_version_override(
         "//patches/rules_java:registered_toolchains_lazy.patch",
         "//patches/rules_java:jdk25_without_jmods.patch",
         "//patches/rules_java:ijar_path_mapping.patch",
+        "//patches/rules_java:cc_toolchain_when_needed.patch",
     ],
     version = "10.0.0",
 )
@@ -1662,6 +1664,7 @@ dx_pins.archive(
         "//patches/rules_zig:proc_self_cwd.patch",
         "//patches/rules_zig:wasm32_single_threaded.patch",
         "//patches/rules_zig:cache_in_execution_root.patch",
+        "//patches/rules_zig:cc_toolchain_when_needed.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -2782,6 +2785,7 @@ single_version_override(
         "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_dart:fetch_pubspec_reader_inputs_in_parallel.patch",
         "//patches/rules_dart:relative_imports_across_targets.patch",
+        "//patches/rules_dart:cc_toolchain_when_needed.patch",
     ],
     version = "0.12.1",
 )

@@ -450,15 +450,6 @@ fn setup_flags_set_only_rules_dx_settings() {
 }
 
 #[test]
-fn cc_toolchains_follow_the_named_languages() {
-    assert!(!cc_toolchains_off(["python", "cc"]));
-    assert!(!cc_toolchains_off(["rust"]));
-    assert!(cc_toolchains_off(["go", "java", "python", "core"]));
-    assert!(!cc_toolchains_off(["core", "json", "markdown"]));
-    assert!(!cc_toolchains_off([]));
-}
-
-#[test]
 fn build_settings_follow_the_named_languages() {
     assert_eq!(build_settings_off(["python", "rust"]), ["go", "scala"]);
     assert_eq!(

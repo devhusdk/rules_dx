@@ -823,6 +823,7 @@ real_source_target(
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
         "windows_extensions_tests.bzl",
+        "cuda_sdk_version.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

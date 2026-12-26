@@ -34,10 +34,6 @@ python_library(
         "src/mylib/shapes.py",
     ],
     imports = ["src"],
-    tags = [
-        "negative-fixture",
-        "no-lint",
-    ],
 )
 
 python_doc_shard(

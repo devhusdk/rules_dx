@@ -912,6 +912,10 @@ dx_cc_library(
         "real_clean.c",
         "real_clean_cpp.cc",
     ],
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
+    ],
 )
 
 dx_cc_library(
@@ -919,6 +923,10 @@ dx_cc_library(
     srcs = [
         "real_clean.c",
         "real_clean_cpp.cc",
+    ],
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
     ],
 )
 
@@ -2409,6 +2417,7 @@ real_docs_tests(
 dx_cc_library(
     name = "c_clean",
     srcs = ["real_clean.c"],
+    hdrs = ["real_clean.h"],
     tags = [
         "manual",
     ],

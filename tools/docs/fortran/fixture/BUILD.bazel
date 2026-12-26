@@ -12,10 +12,9 @@ exports_files(
 
 fortran_library(
     name = "geom",
-    srcs = ["src/geom.f90"],
-    tags = [
-        "negative-fixture",
-        "no-lint",
+    srcs = [
+        "src/geom.f90",
+        "src/main.f90",
     ],
 )
 

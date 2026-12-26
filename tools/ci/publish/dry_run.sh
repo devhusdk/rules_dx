@@ -89,9 +89,11 @@ bazel run "${release}:publish_dry_run_check" -- \
   echo "- release cells (\`release-cells.yml\`, version \`${version}\`, commit \`${sha}\`):"
   echo '```'
   cat "${stage}/verification.txt"
-  echo '```'
-  echo "- operations (all not-authorized, none executed):"
-  echo '```'
+  cat <<'EOF'
+```
+- operations (all `not-authorized`, none executed):
+```
+EOF
   jq -r '.operations[] | "\(.operation) \(.subject): \(.state)"' "${stage}/dry-run-report.json"
   echo '```'
   echo "- failed steps: \`${failed[*]:-none}\`"

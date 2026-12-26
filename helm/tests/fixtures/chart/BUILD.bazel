@@ -1,7 +1,19 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//helm:defs.bzl", "helm_library")
 
 package(default_visibility = ["//helm/tests:__pkg__"])
+
+pkg_tar(
+    name = "dep",
+    srcs = [
+        "dep/Chart.yaml",
+        "dep/templates/cm.yaml",
+    ],
+    out = "charts/dep-1.0.0.tgz",
+    extension = "tgz",
+    strip_prefix = ".",
+)
 
 helm_library(
     name = "app",
@@ -12,7 +24,7 @@ helm_library(
     ],
     namespace = "prod",
     release_name = "demo",
-    subcharts = ["charts/dep-1.0.0.tgz"],
+    subcharts = [":dep"],
     values = ["values-prod.yaml"],
 )
 
@@ -24,7 +36,7 @@ helm_library(
         "values.yaml",
     ],
     schemas = ["//core/quality/testdata:schema_check/schema.json"],
-    subcharts = ["charts/dep-1.0.0.tgz"],
+    subcharts = [":dep"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
 
@@ -37,7 +49,7 @@ helm_library(
     ],
     namespace = "prod",
     release_name = "my.app",
-    subcharts = ["charts/dep-1.0.0.tgz"],
+    subcharts = [":dep"],
     values = ["values-prod.yaml"],
 )
 
@@ -76,7 +88,7 @@ helm_library(
         "values.yaml",
     ],
     release_name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    subcharts = ["charts/dep-1.0.0.tgz"],
+    subcharts = [":dep"],
 )
 
 helm_library(
@@ -97,7 +109,7 @@ helm_library(
     name = "archive_in_srcs",
     srcs = [
         "Chart.yaml",
-        "charts/dep-1.0.0.tgz",
+        ":dep",
     ],
     tags = ["manual"],
 )

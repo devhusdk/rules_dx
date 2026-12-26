@@ -1,8 +1,9 @@
 package partial
 
 import (
-	"context"
-	"slices"
+	"encoding/json"
+	"fmt"
+	"os"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
 
@@ -10,20 +11,46 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/dispatch"
 )
 
-type dispatchLanguage interface {
-	language.Language
-	language.LifecycleManager
+const envFailures = "PARTIAL_GAZELLE_FAILURES"
+
+type failure struct {
+	Package string `json:"package"`
+	Error   string `json:"error"`
 }
 
-type partialLang struct{ dispatchLanguage }
+func NewLanguage() language.Language { return dispatch.NewFilteredLanguage(recordFailures) }
 
-func NewLanguage() language.Language {
-	return partialLang{common.MustAs[dispatchLanguage](dispatch.NewLanguage())}
+func recordFailures(errs []common.GenerationError) []common.GenerationError {
+	failures := []failure{}
+	var fatal []common.GenerationError
+	for _, err := range errs {
+		if err.Kind == common.KindUnresolvedImport || err.Kind == common.KindAmbiguousImport {
+			continue
+		}
+		pkg := err.Generating
+		if !pkg.Known {
+			pkg = err.Package
+		}
+		if !pkg.Known {
+			fatal = append(fatal, err)
+			continue
+		}
+		failures = append(failures, failure{Package: pkg.Rel, Error: common.Report([]common.GenerationError{err})[0]})
+	}
+	if err := writeFailures(failures); err != nil {
+		fatal = append(fatal, common.GenerationError{Message: err.Error()})
+	}
+	return fatal
 }
 
-func (l partialLang) AfterResolvingDeps(ctx context.Context) {
-	common.Errors.Add(slices.DeleteFunc(common.Errors.Take(), func(err common.GenerationError) bool {
-		return err.Kind == common.KindUnresolvedImport || err.Kind == common.KindAmbiguousImport
-	})...)
-	l.dispatchLanguage.AfterResolvingDeps(ctx)
+func writeFailures(failures []failure) error {
+	path := os.Getenv(envFailures)
+	if path == "" {
+		return fmt.Errorf("%s names no file for the packages that failed", envFailures)
+	}
+	data, err := json.Marshal(failures)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
 }

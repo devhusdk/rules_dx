@@ -84,9 +84,14 @@ type dispatchLang struct {
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
 	deleted  []func()
+	filter   func([]common.GenerationError) []common.GenerationError
 }
 
 func NewLanguage() language.Language { return &dispatchLang{} }
+
+func NewFilteredLanguage(filter func([]common.GenerationError) []common.GenerationError) language.Language {
+	return &dispatchLang{filter: filter}
+}
 
 var (
 	exitProcess           = os.Exit
@@ -255,6 +260,9 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	common.Errors.Add(l.errors...)
+	if l.filter != nil {
+		common.Errors.Add(l.filter(common.Errors.Drain())...)
+	}
 	all := common.Errors.Take()
 	if len(all) == 0 {
 		for _, noticeLostDeps := range l.deleted {
@@ -329,7 +337,10 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 			continue
 		}
 		finished, errs := lang.FinishPackage(args)
-		l.errors = append(l.errors, errs...)
+		for _, err := range errs {
+			err.Generating = common.InPackage(args.Rel)
+			l.errors = append(l.errors, err)
+		}
 		result.Gen = append(result.Gen, finished.Gen...)
 		result.Imports = append(result.Imports, finished.Imports...)
 		result.Empty = append(result.Empty, finished.Empty...)

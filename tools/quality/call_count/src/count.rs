@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use std::ffi::OsString;
@@ -7,10 +7,12 @@ use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
 use dx_process_core::capture;
+use serde_json::{Value, json};
 
 use crate::calls::{self, Call};
 
 const GENERATE_TIMEOUT: Duration = Duration::from_mins(30);
+const FAILURES_ENV: &str = "PARTIAL_GAZELLE_FAILURES";
 const SOURCE_LIST_NAMES: [&str; 2] = ["corpus_sources", "module_srcs"];
 
 pub(crate) struct Generator {
@@ -23,10 +25,36 @@ pub(crate) struct Count {
     pub total: usize,
     pub generated: usize,
     pub source_lists: usize,
+    pub packages: usize,
+    pub not_counted: Failures,
 }
 
+type Failures = BTreeMap<String, BTreeSet<String>>;
+
 impl Count {
+    const fn by_hand(&self) -> usize {
+        self.total.saturating_sub(self.generated)
+    }
+
+    pub(crate) fn to_json(&self) -> Value {
+        let not_counted: Vec<Value> = self
+            .not_counted
+            .iter()
+            .map(|(package, errors)| json!({"package": package, "errors": errors}))
+            .collect();
+        json!({
+            "complete": self.not_counted.is_empty(),
+            "hand_written": self.by_hand(),
+            "total": self.total,
+            "generated": self.generated,
+            "source_lists": self.source_lists,
+            "packages": self.packages,
+            "not_counted": not_counted,
+        })
+    }
+
     fn add(&mut self, written: Vec<Call>, restored: Vec<Call>) {
+        self.packages = self.packages.saturating_add(1);
         let mut left: BTreeMap<Call, usize> = BTreeMap::new();
         for call in restored {
             let count = left.entry(call).or_default();
@@ -57,14 +85,34 @@ impl fmt::Display for Count {
             total,
             generated,
             source_lists,
+            packages,
+            ref not_counted,
         } = self;
-        let by_hand = total.saturating_sub(generated);
-        writeln!(f, "{by_hand} hand-written calls in BUILD files")?;
+        let by_hand = self.by_hand();
+        if not_counted.is_empty() {
+            writeln!(f, "{by_hand} hand-written calls in {packages} packages")?;
+        } else {
+            writeln!(
+                f,
+                "INCOMPLETE: {by_hand} hand-written calls in {packages} packages, {} packages not counted",
+                not_counted.len()
+            )?;
+        }
         writeln!(
             f,
             "{total} calls in total, {generated} generated, {source_lists} of those named {}",
             SOURCE_LIST_NAMES.join(" or ")
-        )
+        )?;
+        if !not_counted.is_empty() {
+            writeln!(f, "not counted:")?;
+        }
+        for (package, errors) in not_counted {
+            writeln!(f, "  //{package}")?;
+            for error in errors {
+                writeln!(f, "    {}", error.replace('\n', "\n    "))?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -80,7 +128,9 @@ impl Generator {
         count
     }
 
-    fn count_in(&self, checkout: &Path, copy: &Path) -> Result<Count, String> {
+    fn count_in(&self, checkout: &Path, scratch: &Path) -> Result<Count, String> {
+        let copy = &scratch.join("checkout");
+        let failures = scratch.join("failures.json");
         let mut written = Vec::new();
         for file in tracked_files(checkout)? {
             let from = checkout.join(&file);
@@ -99,16 +149,22 @@ impl Generator {
                     .map_err(|error| format!("cannot copy {}: {error}", from.display()))?;
             }
         }
-        self.run(copy)?;
-        let mut count = Count::default();
+        self.run(copy, &failures)?;
+        let mut count = Count {
+            not_counted: parse_failures(&read(&failures)?)?,
+            ..Count::default()
+        };
         for (file, calls) in written {
+            if count.not_counted.contains_key(package_of(&file)) {
+                continue;
+            }
             let restored = calls::read(&file, &read(&copy.join(&file))?)?;
             count.add(calls, restored.calls);
         }
         Ok(count)
     }
 
-    fn run(&self, copy: &Path) -> Result<(), String> {
+    fn run(&self, copy: &Path, failures: &Path) -> Result<(), String> {
         let program = path::absolute(&self.program)
             .map_err(|error| format!("cannot find {}: {error}", self.program.display()))?;
         let ran = capture::run_captured(
@@ -116,6 +172,7 @@ impl Generator {
                 .args(&self.args)
                 .current_dir(copy)
                 .env("BUILD_WORKSPACE_DIRECTORY", copy)
+                .env(FAILURES_ENV, failures)
                 .env("BUILD_WORKING_DIRECTORY", copy),
             GENERATE_TIMEOUT,
         )
@@ -137,6 +194,23 @@ fn tracked_files(checkout: &Path) -> Result<Vec<String>, String> {
     let listed = String::from_utf8(listed)
         .map_err(|error| format!("a tracked file has a name that is not UTF-8: {error}"))?;
     Ok(listed.split_terminator('\0').map(str::to_owned).collect())
+}
+
+fn parse_failures(text: &str) -> Result<Failures, String> {
+    let unreadable = || format!("the generator listed its failures in an unknown form: {text}");
+    let listed: Vec<BTreeMap<String, String>> =
+        serde_json::from_str(text).map_err(|error| format!("{}: {error}", unreadable()))?;
+    let mut failures = Failures::new();
+    for mut failure in listed {
+        let package = failure.remove("package").ok_or_else(unreadable)?;
+        let error = failure.remove("error").ok_or_else(unreadable)?;
+        let _new = failures.entry(package).or_default().insert(error);
+    }
+    Ok(failures)
+}
+
+fn package_of(file: &str) -> &str {
+    file.rsplit_once('/').map_or("", |(package, _)| package)
 }
 
 fn is_build_file(file: &str) -> bool {
@@ -194,7 +268,10 @@ mod tests {
     fn script(body: &str) -> impl FnOnce(&std::path::Path) -> PathBuf {
         move |work| {
             let path = work.join("generator");
-            shell_script(&path, body);
+            shell_script(
+                &path,
+                &format!("echo '[]' > \"$PARTIAL_GAZELLE_FAILURES\"\n{body}"),
+            );
             path
         }
     }
@@ -227,6 +304,8 @@ echo 'e([2])' >> sub/BUILD
                 total: 9,
                 generated: 4,
                 source_lists: 2,
+                packages: 2,
+                ..Count::default()
             })
         );
     }
@@ -242,6 +321,11 @@ echo 'e([2])' >> sub/BUILD
                 "BUILD.bazel",
             ),
             ("a(\n", "", "BUILD.bazel"),
+            (
+                "a(name = \"x\")\n",
+                "echo '[{}]' > \"$PARTIAL_GAZELLE_FAILURES\"\n",
+                "unknown form",
+            ),
         ] {
             let error = count(&[("BUILD.bazel", text)], script(generator), &[]).unwrap_err();
             assert!(error.contains(message), "{error}");
@@ -272,35 +356,99 @@ echo 'e([2])' >> sub/BUILD
             Ok(Count {
                 total: 3,
                 generated: 1,
-                source_lists: 0,
+                packages: 2,
+                ..Count::default()
             })
         );
     }
 
     #[test]
-    fn a_language_that_stops_for_more_than_an_import_fails_the_count() {
-        let files = [
-            ("MODULE.bazel", "module(name = \"shop\")\n"),
-            ("cart/cart.ts", "export {};\n"),
-        ];
-        let real = |_: &std::path::Path| dx_testing::env_file("PARTIAL_GAZELLE");
-        let error = count(&files, real, &REAL_ARGS).unwrap_err();
-        assert!(
-            error.contains("typescript: cart: no tsconfig.json"),
-            "{error}"
-        );
+    fn a_package_that_fails_is_not_counted_and_the_one_after_it_is() {
+        let library = |rule: &str, name: &str, src: &str| {
+            format!(
+                "load(\"@rules_dx//{rule}:defs.bzl\", \"{rule}_library\")\n\n{rule}_library(\n    name = \"{name}\",\n    srcs = [\"{src}\"],\n)\n"
+            )
+        };
+        let bad_ts = library("typescript", "cart", "cart.ts");
+        let good_ts = library("typescript", "prices", "prices.ts");
+        let bad_rust = library("rust", "bad", "src/lib.rs");
+        let good_rust = library("rust", "good", "src/lib.rs");
+        let crate_named =
+            |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
+        let broken = format!("{}\n[lib]\npath = \"src/gone.rs\"\n", crate_named("bad"));
+        let whole = crate_named("good");
+        for (files, failed, message) in [
+            (
+                [
+                    ("MODULE.bazel", "module(name = \"shop\")\n"),
+                    ("bad/cart.ts", "export {};\n"),
+                    ("bad/BUILD.bazel", bad_ts.as_str()),
+                    ("good/tsconfig.json", "{}\n"),
+                    ("good/prices.ts", "export {};\n"),
+                    ("good/BUILD.bazel", good_ts.as_str()),
+                ],
+                "bad",
+                "no tsconfig.json",
+            ),
+            (
+                [
+                    ("bad/Cargo.toml", broken.as_str()),
+                    ("bad/src/lib.rs", ""),
+                    ("bad/BUILD.bazel", bad_rust.as_str()),
+                    ("good/Cargo.toml", whole.as_str()),
+                    ("good/src/lib.rs", ""),
+                    ("good/BUILD.bazel", good_rust.as_str()),
+                ],
+                "bad",
+                "src/gone.rs does not exist",
+            ),
+        ] {
+            let real = |_: &std::path::Path| dx_testing::env_file("PARTIAL_GAZELLE");
+            let count = count(&files, real, &REAL_ARGS).expect("a count");
+            assert_eq!(
+                (count.total, count.generated, count.packages),
+                (1, 1, 1),
+                "{count}"
+            );
+            let errors: Vec<_> = count.not_counted.iter().collect();
+            assert!(
+                matches!(errors.as_slice(), [(package, errors)] if *package == failed
+                    && errors.iter().any(|error| error.contains(message))),
+                "{count}"
+            );
+        }
     }
 
     #[test]
-    fn the_hand_written_calls_are_the_first_line() {
-        let count = Count {
+    fn the_output_says_whether_the_count_is_complete() {
+        let mut count = Count {
             total: 9,
             generated: 4,
             source_lists: 2,
+            packages: 3,
+            ..Count::default()
         };
         assert_eq!(
             count.to_string(),
-            "5 hand-written calls in BUILD files\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\n"
+            "5 hand-written calls in 3 packages\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\n"
+        );
+        assert_eq!(count.to_json()["complete"], true);
+        count.not_counted = [("a/b".to_owned(), ["broken\nmore".to_owned()].into())].into();
+        assert_eq!(
+            count.to_string(),
+            "INCOMPLETE: 5 hand-written calls in 3 packages, 1 packages not counted\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nnot counted:\n  //a/b\n    broken\n    more\n"
+        );
+        assert_eq!(
+            count.to_json(),
+            serde_json::json!({
+                "complete": false,
+                "hand_written": 5,
+                "total": 9,
+                "generated": 4,
+                "source_lists": 2,
+                "packages": 3,
+                "not_counted": [{"package": "a/b", "errors": ["broken\nmore"]}],
+            })
         );
     }
 }

@@ -346,7 +346,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	if manifest.build != nil && !manifest.build.disabled {
 		l.emitBuildScript(args, manifestPath, manifest, owned, existsSet, sources, owners, &result)
 	}
-	if len(l.errors) > 0 {
+	if common.FailedIn(l.errors, l.generating) {
 		return language.GenerateResult{}
 	}
 	if len(result.Gen) == 0 {

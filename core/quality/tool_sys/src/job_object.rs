@@ -1,4 +1,6 @@
-use crate::win32::{Access, open, owned_or_last_error, struct_size, wait};
+use crate::win32::{
+    Access, next_process, open, owned_or_last_error, process_id, struct_size, wait,
+};
 use core::ptr::{null, null_mut};
 use core::time::Duration;
 use std::io;
@@ -6,9 +8,7 @@ use std::os::windows::io::{
     AsHandle as _, AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle,
 };
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{
-    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
-};
+use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED,
 };
@@ -78,11 +78,9 @@ impl JobObject {
     // Why: the job counts a process out before its files and mapped images are released. Only the process handle is signaled after that.
     #[inline]
     pub fn end(&self, exit_code: u32, deadline: Instant) -> io::Result<()> {
-        let before = self.members();
         self.terminate(exit_code)?;
-        let after = self.members()?;
         self.wait_empty(deadline)?;
-        for (pid, process) in before?.into_iter().chain(after) {
+        for (pid, process) in self.members()? {
             let left = deadline.saturating_duration_since(Instant::now());
             if !wait(process.as_handle(), Some(left))? {
                 return Err(io::Error::new(
@@ -110,19 +108,14 @@ impl JobObject {
         Ok(inside != 0i32)
     }
 
-    fn members(&self) -> io::Result<Vec<(u32, OwnedHandle)>> {
+    // Why: the job's own list leaves out a process that is ending. The process object keeps its job, and the system keeps the object, until the process has released everything.
+    pub(crate) fn members(&self) -> io::Result<Vec<(u32, OwnedHandle)>> {
         let mut members = Vec::new();
-        for pid in self.process_ids()? {
-            match open(pid, Access::Wait) {
-                Ok(process) => {
-                    if self.contains(&process)? {
-                        members.push((pid, process));
-                    }
-                }
-                // LCOV_EXCL_START - reason: a member that is gone between the list and the open, issue: 8104
-                Err(err) if err.raw_os_error() == Some(ERROR_INVALID_PARAMETER.cast_signed()) => {}
-                Err(err) => return Err(err),
-                // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
+        let mut walked = next_process(None)?;
+        while let Some(process) = walked {
+            walked = next_process(Some(process.as_handle()))?;
+            if self.contains(&process)? {
+                members.push((process_id(process.as_handle())?, process));
             }
         }
         Ok(members)

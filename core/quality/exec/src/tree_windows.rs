@@ -7,6 +7,8 @@ use std::os::windows::process::CommandExt as _;
 use std::process::{Child, Command};
 use std::time::Instant;
 
+const END_LIMIT: Duration = Duration::from_secs(30);
+
 pub(crate) const fn shell_signal(_exit: i32) -> Option<String> {
     None
 }
@@ -16,9 +18,9 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    pub(crate) fn end(&self, limit: Duration) -> io::Result<()> {
+    pub(crate) fn end(&self) -> io::Result<()> {
         let now = Instant::now();
-        self.job.end(1, now.checked_add(limit).unwrap_or(now))
+        self.job.end(1, now.checked_add(END_LIMIT).unwrap_or(now))
     }
 
     pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {

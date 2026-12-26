@@ -71,6 +71,16 @@ pub fn within<T>(finished: &mpsc::Receiver<T>, limit: Duration) -> io::Result<T>
     })
 }
 
+#[inline]
+#[must_use]
+pub fn unended(tool: io::Result<()>, err: &io::Error) -> io::Error {
+    let left = format!("the tool's processes did not end: {err}");
+    match tool {
+        Ok(()) => io::Error::new(err.kind(), left),
+        Err(first) => io::Error::new(first.kind(), format!("{first}; {left}")),
+    }
+}
+
 fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle
         .join()
@@ -115,12 +125,9 @@ pub fn run(
         status
     });
     let ended = within(&finished, timeout);
-    tree.end(timeout).map_err(|err| {
-        io::Error::new(
-            err.kind(),
-            format!("the tool's processes did not end: {err}"),
-        )
-    })?;
+    if let Err(err) = tree.end() {
+        return Err(unended(ended, &err));
+    }
     let status = joined(waiter)?;
     let stdout = joined(stdout_reader)?;
     let stderr = joined(stderr_reader)?;

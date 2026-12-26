@@ -90,6 +90,26 @@ fn termination_posts_zero_and_a_drained_port_still_reads_empty() {
 }
 
 #[test]
+fn a_member_that_left_the_list_of_the_job_is_still_found() {
+    let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
+    let mut outside = suspended_child();
+    let mut inside = suspended_child();
+    job.assign(inside.as_handle()).expect("assign");
+    job.terminate(7).expect("terminate");
+    let _ended = inside.wait().expect("wait");
+    assert_eq!(job.process_ids().expect("ids"), Vec::<u32>::new());
+    let found: Vec<u32> = job
+        .members()
+        .expect("members")
+        .iter()
+        .map(|member| member.0)
+        .collect();
+    outside.kill().expect("kill");
+    let _status = outside.wait().expect("wait");
+    assert_eq!(found, [inside.id()]);
+}
+
+#[test]
 fn an_ended_job_leaves_no_member_running() {
     let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
     let mut children: Vec<Child> = iter::repeat_with(suspended_child).take(16).collect();

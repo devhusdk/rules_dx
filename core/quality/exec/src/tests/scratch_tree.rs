@@ -4,9 +4,11 @@ use crate::scratch::Scratch;
 use core::iter;
 use std::fs;
 use std::io::ErrorKind;
+#[cfg(windows)]
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 #[test]
 fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
@@ -129,6 +131,43 @@ fn scratch_close_names_the_file_and_the_process_that_holds_it() {
     assert!(message.contains(&want), "{message}");
 }
 
+#[cfg(windows)]
+#[test]
+fn scratch_close_names_the_process_that_works_in_an_empty_directory() {
+    let root = temp("cwd");
+    let program = root.join("holder.exe");
+    let probe = fs::read(dx_testing::process_probe()).expect("probe");
+    fs::write(&program, probe).expect("copy the probe");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let busy = scratch.root().join("busy");
+    fs::create_dir_all(&busy).expect("busy");
+    let mut holder = Command::new(&program)
+        .args(["--stdout-text=r", "--hold"])
+        .current_dir(&busy)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("holder");
+    let mut ready = [0u8];
+    holder
+        .stdout
+        .as_mut()
+        .expect("stdout")
+        .read_exact(&mut ready)
+        .expect("the holder runs");
+    let message = scratch
+        .close()
+        .expect_err("a directory is in use")
+        .to_string();
+    holder.kill().expect("kill");
+    let _status = holder.wait().expect("wait");
+    let want = format!(
+        "{} is in use by holder.exe (pid {})",
+        busy.display(),
+        holder.id()
+    );
+    assert!(message.contains(&want), "{message}");
+}
+
 #[cfg(unix)]
 #[test]
 fn scratch_close_names_what_it_cannot_remove() {
@@ -143,7 +182,7 @@ fn scratch_close_names_what_it_cannot_remove() {
     assert_eq!(err.kind(), ErrorKind::PermissionDenied);
     let message = err.to_string();
     assert!(
-        message.contains(&format!("{} is left", tree.display())),
+        message.contains(&format!("still there: {} (1 of 1)", tree.display())),
         "{message}"
     );
 }

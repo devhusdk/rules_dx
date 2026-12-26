@@ -1,4 +1,3 @@
-use core::time::Duration;
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::io;
@@ -17,7 +16,7 @@ pub(crate) struct Tree {
 
 impl Tree {
     // Why: macOS answers PERM for a group that holds only processes that already ended.
-    pub(crate) fn end(&self, _limit: Duration) -> io::Result<()> {
+    pub(crate) fn end(&self) -> io::Result<()> {
         match kill_process_group(self.group, Signal::KILL) {
             Ok(()) | Err(Errno::SRCH | Errno::PERM) => Ok(()),
             Err(err) => Err(err.into()),

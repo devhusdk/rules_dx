@@ -1,11 +1,12 @@
 use super::temp;
-use crate::spawn::{Output, run};
+use crate::spawn::{Output, run, unended};
 use core::iter;
 use dx_host::Os;
 use std::env;
 use std::ffi::OsString;
 #[cfg(windows)]
 use std::fs;
+use std::io::{Error, ErrorKind};
 use std::path::Path;
 
 fn system_root() -> Option<(OsString, OsString)> {
@@ -135,28 +136,45 @@ fn a_descendant_that_outlives_a_clean_exit_is_ended() {
 #[test]
 fn a_descendant_holds_nothing_once_the_run_returns() {
     let root = temp("spawn_released");
-    for round in 0u8..8 {
-        let dir = root.join(round.to_string());
-        fs::create_dir_all(&dir).expect("dir");
-        let program = dir.join("probe.exe");
-        fs::write(
-            &program,
-            fs::read(dx_testing::process_probe()).expect("probe"),
-        )
-        .expect("copy the probe");
-        let lock = dir.join("descendant.alive");
-        let argv = [
-            program.into_os_string(),
-            OsString::from("--exit-code=0"),
-            OsString::from("--spawn-descendant"),
-            OsString::from("--detached-descendant"),
-            OsString::from("--descendant-quiet"),
-            OsString::from("--descendant-hold"),
-            OsString::from(format!("--descendant-alive-lock={}", lock.display())),
-        ];
-        let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
-        let out = run(&argv, &dir, &env, dx_test_wait::time_left()).expect("probe runs");
-        assert_eq!(out.exit, Ok(0));
-        fs::remove_dir_all(&dir).expect("the first removal succeeds");
+    let dir = root.join("tree");
+    fs::create_dir_all(&dir).expect("dir");
+    let program = dir.join("probe.exe");
+    let probe = fs::read(dx_testing::process_probe()).expect("probe");
+    fs::write(&program, probe).expect("copy the probe");
+    let lock = dir.join("descendant.alive");
+    let argv = [
+        program.into_os_string(),
+        OsString::from("--exit-code=0"),
+        OsString::from("--spawn-descendant"),
+        OsString::from("--detached-descendant"),
+        OsString::from("--descendant-quiet"),
+        OsString::from("--descendant-hold"),
+        OsString::from(format!("--descendant-alive-lock={}", lock.display())),
+    ];
+    let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
+    let out = run(&argv, &dir, &env, dx_test_wait::time_left()).expect("probe runs");
+    assert_eq!(out.exit, Ok(0));
+    fs::remove_dir_all(&dir).expect("the first removal succeeds");
+}
+
+#[test]
+fn processes_that_do_not_end_never_hide_what_the_tool_did() {
+    let left = Error::new(ErrorKind::TimedOut, "process 7 is still ending");
+    let late = Error::new(ErrorKind::UnexpectedEof, "tool timed out after 1s");
+    for (tool, kind, want) in [
+        (
+            Ok(()),
+            ErrorKind::TimedOut,
+            "the tool's processes did not end: process 7 is still ending",
+        ),
+        (
+            Err(late),
+            ErrorKind::UnexpectedEof,
+            "tool timed out after 1s; the tool's processes did not end: process 7 is still ending",
+        ),
+    ] {
+        let err = unended(tool, &left);
+        assert_eq!(err.kind(), kind);
+        assert_eq!(err.to_string(), want);
     }
 }

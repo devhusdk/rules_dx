@@ -31,6 +31,7 @@ load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
 # gazelle:lang rust,dx_dispatch
+# gazelle:exclude fixtures
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -824,6 +825,13 @@ real_source_target(
         "path_mapping_tests.bzl",
         "windows_extensions_tests.bzl",
         "cuda_sdk_version.bzl",
+        "//cc/tests/fixtures/bench:BUILD.bazel",
+        "//cc/tests/fixtures/binary_args:BUILD.bazel",
+        "//cc/tests/fixtures/foreign_cmake:failure_tests.bzl",
+        "//cc/tests/fixtures/foreign_cmake:transition.bzl",
+        "//cc/tests/fixtures/fuzz:BUILD.bazel",
+        "//cc/tests/fixtures/msvc_layout:BUILD.bazel",
+        "//cc/tests/fixtures/objc_forward:BUILD.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

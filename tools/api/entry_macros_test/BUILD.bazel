@@ -3,6 +3,8 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":entry_macros_tests.bzl", "ENTRY_MACROS", "entry_macros_tests")
 
+# gazelle:exclude ios/Runner
+
 entry_macros_tests(
     name = "entry_macros_test",
     size = "small",

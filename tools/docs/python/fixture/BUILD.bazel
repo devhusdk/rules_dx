@@ -12,7 +12,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = VIS_TOOLS + ["//:__pkg__"],
+    visibility = VIS_TOOLS + ["//tools/docs/python:__pkg__"],
 )
 
 exports_files(

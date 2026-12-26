@@ -3,6 +3,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp/private:proto.bzl", "pascal_case")
 load("//csharp/private/lock:hub.bzl", "hub_name", "lock_hubs")
+load(":skip_notes_tests.bzl", "csharp_skip_notes_tests")
 
 _PACKAGE = {
     "archives": [{
@@ -104,6 +105,11 @@ starlark_test(
     mode = "unit",
 )
 
+csharp_skip_notes_tests(
+    name = "skip_notes_test",
+    size = "small",
+)
+
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
@@ -173,6 +179,9 @@ test_suite(
 real_source_target(
     name = "corpus_sources",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "skip_notes_tests.bzl",
+    ],
     tags = ["corpus"],
 )

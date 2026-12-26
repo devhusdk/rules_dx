@@ -29,9 +29,9 @@ set_tool CC gcc cc
 set_tool CXX g++ c++
 set_tool AR ar ar
 set_tool RANLIB ranlib ranlib
-[ -n "${CC:-}" ] || fail 'no acceptable C compiler found in $PATH'
+[ -n "${CC:-}" ] || fail 'no acceptable C compiler found in PATH'
 [ -n "${LD:-}" ] || LD=$(run "$CC" -print-prog-name=ld)
-command -v "$LD" >/dev/null || fail 'no acceptable ld found in $PATH'
+command -v "$LD" >/dev/null || fail 'no acceptable ld found in PATH'
 
 echo '#include <stdio.h>
 int main(void) { return puts("c") < 0; }' >conftest.c

@@ -351,12 +351,16 @@ CcHeaderLanguageInfo = provider(
 _CPP_EXTENSIONS = ["C", "H", "c++", "cc", "cpp", "cu", "cuh", "cxx", "h++", "hh", "hpp", "hxx", "ipp", "tcc"]
 _CPP_STD_PREFIXES = ("-std=c++", "-std=gnu++", "--std=c++", "--std=gnu++", "/std:c++", "-std:c++")
 
-def _cpp_std_copts(rule):
-    """Returns the copts of a rule that select a C++ standard."""
+def _literal_copts(rule):
+    """Returns the copts of a rule that need no make variable expansion."""
     copts = getattr(rule.attr, "copts", [])
     if type(copts) != "list":
         return []
-    return [opt for opt in copts if type(opt) == "string" and opt.startswith(_CPP_STD_PREFIXES)]
+    return [opt for opt in copts if type(opt) == "string" and "$" not in opt]
+
+def _cpp_std_copts(rule):
+    """Returns the copts of a rule that select a C++ standard."""
+    return [opt for opt in _literal_copts(rule) if opt.startswith(_CPP_STD_PREFIXES)]
 
 def _holds_cpp(rule):
     for name in ["srcs", "hdrs", "textual_hdrs"]:
@@ -413,7 +417,7 @@ def windows_resource_files(rule_files):
     return rule_files.resources if hasattr(rule_files, "rc_files") and hasattr(rule_files, "resources") else []
 
 def _header_parse_actions(target, ctx, identity):
-    """Synthesizes one header compile per workspace header of a library that compiles nothing, like parse_headers."""
+    """Synthesizes one compile per workspace header of a library in the language of the header, like parse_headers does in C++."""
     cc_toolchain = cc_toolchain_info(ctx)
     if cc_toolchain == None:
         return []
@@ -437,7 +441,7 @@ def _header_parse_actions(target, ctx, identity):
     actions = []
     for hdr in hdrs:
         language = _HEADER_LANGUAGES["cpp" if cpp else upstream_source_class(hdr.extension)]
-        user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
+        user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
         variables = cc_common.create_compile_variables(
             feature_configuration = config,
             cc_toolchain = cc_toolchain,
@@ -484,6 +488,16 @@ _nvcc_aspect = aspect(
     propagation_predicate = quality_helper_admits("cc"),
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
 )
+
+def _c_header_actions(target, ctx, identity, actions):
+    """Returns C compiles by header path for the headers of a C library, which Bazel's parse_headers feature parses as C++."""
+    if not any([_parses_header(action) for action in actions]) or target[CcHeaderLanguageInfo].cpp:
+        return {}
+    return {
+        clang_syntax_source(action.argv): action
+        for action in _header_parse_actions(target, ctx, identity)
+        if clang_syntax_source(action.argv).endswith(".h")
+    }
 
 def _cuda_header_actions(target, ctx):
     """Synthesizes one nvcc command line per CUDA header of a header-only library."""
@@ -588,6 +602,7 @@ def _clang_syntax_impl(target, ctx):
     driver = None
     toolchain_env = _toolchain_compile_env(ctx) if identity.driver == "msvc" else {}
     header_compilers = _header_compilers(ctx)
+    c_headers = _c_header_actions(target, ctx, identity, actions)
     cuda_indices = [i for i in range(len(actions)) if actions[i].mnemonic == "CudaCompile"]
     cuda_keep = [cuda_indices[j] for j in nvcc_syntax_select([actions[i].argv or [] for i in cuda_indices])]
     cuda_headers = depset()
@@ -662,19 +677,20 @@ def _clang_syntax_impl(target, ctx):
             resource_set = dx_syntax_resources,
         )
         if not tidy_error:
-            tidy_argv = clang_tidy_argv(tidy.path, list(argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled)
+            tidy_replay = c_headers.get(src, action) if _parses_header(action) else action
+            tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s.log" % stem)
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
             else:
-                tidy_action_inputs = depset([tidy], transitive = [all_inputs, tidy_closure, tidy_resources.transitive_files])
+                tidy_action_inputs = depset([tidy], transitive = [tidy_replay.inputs, all_inputs, tidy_closure, tidy_resources.transitive_files])
                 tidy_inputs.append(tidy_action_inputs)
                 ctx.actions.run(
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
                     executable = helper_target(ctx.attr._capture).files_to_run,
                     arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
-                        action = action,
+                        action = tidy_replay,
                         src = src,
                         identity = identity,
                         tidy = tidy.path,

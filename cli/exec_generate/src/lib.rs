@@ -38,7 +38,7 @@ use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_gen
 use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
-use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
+use locks::{lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
@@ -317,8 +317,7 @@ fn run_generate_request(
     if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
         run_targets(request, &mut env, &mut wiring);
     }
-    let crate_inputs = at_root || crate_inputs_visited(env.tree, &resolved);
-    if apply || ((at_root || crate_inputs) && !unchanged) {
+    if apply || !unchanged {
         root_lock(request, &mut env, &mut wiring, at_root);
     }
     let mut code = projected.exit_code(match gazelle {

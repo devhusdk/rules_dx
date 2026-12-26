@@ -1,12 +1,13 @@
 """Quality tool rows for the jsonnet family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "row", "severity", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "jsonnet_lint",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["jsonnet"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "jsonnetfmt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["jsonnet"]},
         config = config(kind = "none", ships_config = True),
         support = [

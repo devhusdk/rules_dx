@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load(":root_config.bzl", "BASES_DIR", "root_name", "root_text", "shipped_files")
+load(":suppression_markers.bzl", "GUARDED_TOOLS", "suppression_message", "suppression_rule", "unparsed_suffixes")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//cli/...", "//core/..."])
@@ -61,8 +62,6 @@ pub struct ToolConfig {
     pub ships_config: bool,
     pub stage_native: bool,
     pub suffixes: &'static [&'static str],
-    pub suppression_extensions: &'static [&'static str],
-    pub suppressions: &'static [&'static str],
 }
 """
 
@@ -134,8 +133,6 @@ def _config_row(tool):
         ("root_text", _str(root_text(tool))),
         ("rule_keys", _strs(config.rule_keys)),
         ("shipped", _shipped(tool)),
-        ("suppressions", _strs(config.suppressions)),
-        ("suppression_extensions", _strs(config.suppression_extensions)),
     ]
     return "    ToolConfig {\n" + "".join([_field(name, value) for name, value in sorted(fields)]) + "    },\n"
 
@@ -226,4 +223,27 @@ def severity_gen(name, out):
         name = name,
         out = out,
         content = severity_rust().splitlines() + [""],
+    )
+
+_SUPPRESSION_HEADER = """// Generated from core/quality/tools.bzl.
+
+pub const MARKERS: &[crate::suppression_guard::Markers] = &[
+"""
+
+def _suppression_row(tool):
+    fields = [
+        ("message", _str(suppression_message(tool))),
+        ("rule", _str(suppression_rule(tool))),
+        ("suffixes", unparsed_suffixes(tool.suppressions.suffixes)),
+        ("texts", tool.suppressions.markers),
+    ]
+    return "    crate::suppression_guard::Markers {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
+
+def suppression_guard_gen(name, out):
+    """Declares the generated table of the suppression markers in file types ast-grep does not parse as a build output."""
+    rows = [_suppression_row(tool) for tool in GUARDED_TOOLS if unparsed_suffixes(tool.suppressions.suffixes)]
+    write_file(
+        name = name,
+        out = out,
+        content = (_SUPPRESSION_HEADER + "".join(rows) + "];").splitlines() + [""],
     )

@@ -22,7 +22,7 @@ one_of() {
 }
 
 task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check check_list check_scale_10000 check_scale_50000
+one_of task "${task}" test build coverage build_scripts check check_list check_scale_10000 check_scale_50000 check_scale_go check_scale_mixed
 
 scope=
 if [[ "${task}" == check && "${DX_SCOPE-}" == "--coverage --no-coverage-min //..." ]]; then

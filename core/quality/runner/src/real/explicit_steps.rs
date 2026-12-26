@@ -63,6 +63,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
 
 pub(crate) struct Surroundings<'plan> {
     pub known: &'plan BTreeSet<String>,
+    pub listed: &'plan [String],
     pub resolves: &'plan [String],
     pub siblings: &'plan [String],
     pub sources: &'plan [FileInput],
@@ -351,7 +352,7 @@ pub(super) fn plan(
             input.config,
         )?],
         "schema_check" => {
-            let groups = serde_json::json!({"schemas": around.resolves, "sources": files});
+            let groups = serde_json::json!({"schemas": around.listed, "sources": files});
             vec![listed_files_step(
                 tool_id,
                 input,

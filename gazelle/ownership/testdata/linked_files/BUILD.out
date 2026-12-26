@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = [
+        "//docs:markdown_linked_files",
+        "//named:markdown_linked_files",
+        "//other:markdown_linked_files",
+        "//private:markdown_linked_files",
+        "LICENSE-APACHE",
+        "LICENSE-MIT",
+        "doc/screencast.svg",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = [
+        "LICENSE-MIT",
+        "README.md",
+    ],
+    visibility = ["//visibility:public"],
+)

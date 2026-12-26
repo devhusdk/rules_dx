@@ -40,7 +40,7 @@ Read these in order:
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
 - [Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
 - [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html)
-- [Block lint suppression comments](ast-grep.md)
+- [Block lint suppressions](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Command reference](cli/commands/README.md)
 - [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html)

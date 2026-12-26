@@ -1,7 +1,7 @@
 """Quality tool rows for the core family."""
 
 load("//core/quality:taxonomy.bzl", "TAXONOMY")
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
@@ -9,7 +9,55 @@ _TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
 
 _TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
 
-_AST_GREP_FAMILIES = ["css", "javascript", "json", "python", "ruby", "typescript"]
+_AST_GREP_CLASSES = {
+    family: TAXONOMY[family]
+    for family in [
+        "ansible",
+        "astro",
+        "bicep",
+        "cc",
+        "cloudformation",
+        "cmake",
+        "csharp",
+        "css",
+        "cuda",
+        "d",
+        "dockerfile",
+        "elixir",
+        "erlang",
+        "fortran",
+        "fsharp",
+        "graphql",
+        "haskell",
+        "helm",
+        "html_template",
+        "java",
+        "javascript",
+        "kotlin",
+        "kubernetes",
+        "latex",
+        "lua",
+        "mdx",
+        "nix",
+        "objc",
+        "ocaml",
+        "php",
+        "python",
+        "qml",
+        "rego",
+        "ruby",
+        "scala",
+        "shell",
+        "starlark",
+        "svelte",
+        "swift",
+        "terraform",
+        "toml",
+        "typescript",
+        "vue",
+        "yaml",
+    ]
+} | {"core": ["github_workflow"], "json": ["json", "jsonc"]}
 
 _TYPOS_FAMILY_CLASSES = {
     family: [class_id for class_id in classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
@@ -20,6 +68,7 @@ _TYPOS_FAMILY_CLASSES = {
 TOOLS = [
     tool(
         id = "actionlint",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["github_workflow"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -33,6 +82,7 @@ TOOLS = [
     ),
     tool(
         id = "asciidoctor",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["asciidoc"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -47,7 +97,8 @@ TOOLS = [
     ),
     tool(
         id = "ast_grep",
-        adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family]])},
+        suppressions = NO_MARKERS,
+        adapters = {"lint": sorted([class_id for classes in _AST_GREP_CLASSES.values() for class_id in classes])},
         concerns = {"lint": "suppression"},
         config = config(
             suffixes = [".yml"],
@@ -58,15 +109,16 @@ TOOLS = [
         support = [
             row(
                 capability = "lint",
-                classes = TAXONOMY[family],
+                classes = classes,
                 family = family,
                 fix = "check_only",
             )
-            for family in _AST_GREP_FAMILIES
+            for family, classes in _AST_GREP_CLASSES.items()
         ],
     ),
     tool(
         id = "avro_tools",
+        suppressions = NO_MARKERS,
         adapters = {
             "lint": ["avro"],
             "typecheck": ["avro"],
@@ -88,6 +140,7 @@ TOOLS = [
     ),
     tool(
         id = "buf",
+        suppressions = own_guard("disallow_comment_ignores"),
         adapters = {
             "format": ["protobuf"],
             "lint": ["protobuf"],
@@ -124,6 +177,7 @@ TOOLS = [
     ),
     tool(
         id = "buildifier",
+        suppressions = markers(["buildifier: disable", "buildozer: disable"], [".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"]),
         adapters = {
             "format": ["starlark"],
             "lint": ["starlark"],
@@ -153,6 +207,7 @@ TOOLS = [
     ),
     tool(
         id = "capnp",
+        suppressions = NO_MARKERS,
         adapters = {
             "lint": ["capnp"],
             "typecheck": ["capnp"],
@@ -174,6 +229,7 @@ TOOLS = [
     ),
     tool(
         id = "flatc",
+        suppressions = NO_MARKERS,
         adapters = {
             "lint": ["flatbuffers"],
             "typecheck": ["flatbuffers"],
@@ -195,6 +251,7 @@ TOOLS = [
     ),
     tool(
         id = "gplint",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["gherkin"]},
         config = config(suffixes = [".gplintrc", ".json"], ships_config = True),
         severity = severity(default = "warning"),
@@ -209,6 +266,7 @@ TOOLS = [
     ),
     tool(
         id = "graphql_eslint",
+        suppressions = markers(["eslint-disable"], [".gql", ".graphql"]),
         adapters = {
             "lint": ["graphql"],
             "typecheck": ["graphql"],
@@ -231,6 +289,7 @@ TOOLS = [
     ),
     tool(
         id = "lychee",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["asciidoc", "html", "markdown", "mdx", "rst"]},
         concerns = {"lint": "links"},
         config = config(
@@ -276,6 +335,7 @@ TOOLS = [
     ),
     tool(
         id = "markdown_check",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["markdown"]},
         config = config(suffixes = [".txt"], ships_config = True),
         severity = severity(default = "warning"),
@@ -290,6 +350,7 @@ TOOLS = [
     ),
     tool(
         id = "prettier",
+        suppressions = unguarded(["prettier-ignore"], LAYOUT_ONLY),
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
@@ -395,6 +456,7 @@ TOOLS = [
     ),
     tool(
         id = "qmlformat",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["qml"]},
         config = config(suffixes = [".qmlformat.ini"], ships_config = True),
         support = [
@@ -409,6 +471,7 @@ TOOLS = [
     ),
     tool(
         id = "qmllint",
+        suppressions = markers(["qmllint disable"], [".qml"]),
         adapters = {
             "lint": ["qml"],
             "typecheck": ["qml"],
@@ -431,6 +494,7 @@ TOOLS = [
     ),
     tool(
         id = "redocly",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["api_spec"]},
         config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list"),
         severity = severity(default = "warning"),
@@ -446,6 +510,7 @@ TOOLS = [
     ),
     tool(
         id = "schema_check",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["ansible", "api_spec", "api_spec_ref", "cloudformation", "github_workflow", "helm", "json", "jsonc", "kubernetes", "toml", "yaml"]},
         support = [
             row(
@@ -469,6 +534,7 @@ TOOLS = [
     ),
     tool(
         id = "taplo",
+        suppressions = NO_MARKERS,
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
@@ -496,6 +562,7 @@ TOOLS = [
     ),
     tool(
         id = "thrift",
+        suppressions = NO_MARKERS,
         adapters = {
             "lint": ["thrift"],
             "typecheck": ["thrift"],
@@ -517,6 +584,7 @@ TOOLS = [
     ),
     tool(
         id = "tombi",
+        suppressions = markers(["#:tombi lint", "tombi: lint"], [".toml"]),
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
@@ -545,6 +613,7 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
+        suppressions = markers(["tfsec:ignore", "trivy:ignore"], [".bicep", ".bicepparam", ".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"]),
         adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
@@ -595,6 +664,7 @@ TOOLS = [
     ),
     tool(
         id = "typos",
+        suppressions = NO_MARKERS,
         adapters = {"lint": sorted([c for classes in _TYPOS_FAMILY_CLASSES.values() for c in classes])},
         concerns = {"lint": "spelling"},
         config = config(
@@ -619,6 +689,7 @@ TOOLS = [
     ),
     tool(
         id = "zizmor",
+        suppressions = markers(["zizmor: ignore"], [".yaml", ".yml"]),
         adapters = {"lint": ["github_workflow"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),

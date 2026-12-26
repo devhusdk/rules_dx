@@ -52,7 +52,7 @@ USER_BOOK = [
     _doc("Use your own C/C++ toolchain", "own-cc-toolchain.md"),
     _doc("Set up Windows", "cli/commands/windows.md"),
     _doc("Work offline with a bundle", "cli/commands/offline-bundle.md"),
-    _doc("Block lint suppression comments", "ast-grep.md"),
+    _doc("Block lint suppressions", "ast-grep.md"),
     mdbook_section("Commands"),
     _doc("Overview", "cli/commands/README.md"),
     _command("dx bench", "bench.md"),

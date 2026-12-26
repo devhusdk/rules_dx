@@ -1,13 +1,14 @@
 """Quality tool rows for the fortran family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "flang",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["fortran"]},
         support = [
             row(
@@ -23,6 +24,7 @@ TOOLS = [
     ),
     tool(
         id = "fortitude",
+        suppressions = markers(["! allow("], [".f", ".f03", ".f08", ".f90", ".f95"]),
         adapters = {"lint": ["fortran"]},
         config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(

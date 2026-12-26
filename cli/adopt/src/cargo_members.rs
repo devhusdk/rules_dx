@@ -9,7 +9,7 @@ use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
 use crate::AdoptError;
-use crate::cargo_paths::declared_paths;
+use crate::cargo_paths::{declared_paths, is_vendored};
 use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
 use crate::module_pin::{
@@ -20,7 +20,6 @@ use crate::source_tree::{Listing, SourceTree};
 const DEFAULT_MEMBERS: &str = "default-members";
 const LOCK: &str = "Cargo.lock";
 const MANIFEST: &str = "Cargo.toml";
-const VENDORED: &str = ".cargo-checksum.json";
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct CargoMembers {
@@ -125,12 +124,6 @@ fn workspace_crates(
         let _new = crates.insert(dir, table);
     }
     Ok(crates)
-}
-
-fn is_vendored(root: &Path, dir: &str) -> bool {
-    Path::new(dir)
-        .ancestors()
-        .any(|parent| root.join(parent).join(VENDORED).exists())
 }
 
 fn missing(

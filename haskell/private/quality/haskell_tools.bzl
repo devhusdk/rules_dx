@@ -1,13 +1,14 @@
 """Quality tool rows for the haskell family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "ghc",
+        suppressions = markers([" -Wno-", " -Wwarn", " -fno-warn-", "OPTIONS_GHC -w "], [".hs"]),
         adapters = {"typecheck": ["haskell"]},
         support = [
             row(
@@ -23,6 +24,7 @@ TOOLS = [
     ),
     tool(
         id = "hlint",
+        suppressions = markers(["HLINT ignore", "HLint: ignore"], [".hs"]),
         severity = severity(categories = {"Avoid restricted": "error"}, floor = "info"),
         adapters = {"lint": ["haskell"]},
         config = config(
@@ -45,6 +47,7 @@ TOOLS = [
     ),
     tool(
         id = "ormolu",
+        suppressions = unguarded(["ORMOLU_DISABLE"], LAYOUT_ONLY),
         adapters = {"format": ["haskell"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -60,6 +63,7 @@ TOOLS = [
     ),
     tool(
         id = "weeder",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["haskell"]},
         concerns = {"lint": "unused_code"},
         support = [

@@ -21,13 +21,13 @@ julia_test(
 
 check_results_tests(
     name = "sum_bench_checks",
-    owner = "sum_bench",
     config = "tool_overrides",
     families = {
         "format": ["julia"],
         "lint": ["julia"],
         "typecheck": ["julia"],
     },
+    owner = "sum_bench",
 )
 
 real_source_target(

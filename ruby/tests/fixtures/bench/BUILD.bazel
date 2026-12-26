@@ -15,12 +15,12 @@ ruby_bench(
 
 check_results_tests(
     name = "sum_bench_checks",
-    owner = "sum_bench",
     config = "tool_overrides",
     families = {
         "format": ["ruby"],
         "lint": ["ruby"],
     },
+    owner = "sum_bench",
 )
 
 real_source_target(

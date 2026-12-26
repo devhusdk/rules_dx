@@ -158,14 +158,14 @@ dx_conformance_suite(
         families = {
             "format": ["prettier"],
             "lint": ["php"],
-            "typecheck": ["php"],
+            "typecheck": typecheck,
         },
     )
-    for owner in [
-        "conformance",
-        "hello",
-        "pass_subject_test",
-    ]
+    for owner, typecheck in {
+        "conformance": ["php"],
+        "hello": ["php"],
+        "pass_subject_test": [],
+    }.items()
 ]
 
 real_source_target(

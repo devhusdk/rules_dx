@@ -21,13 +21,13 @@ perl_test(
 
 check_results_tests(
     name = "sum_bench_checks",
-    owner = "sum_bench",
     config = "tool_overrides",
     families = {
         "format": ["perl"],
         "lint": ["perl"],
         "typecheck": [],
     },
+    owner = "sum_bench",
 )
 
 real_source_target(
@@ -41,7 +41,10 @@ dx_runner_attr_test(
     name = "sum_bench_default_size",
     expected = {
         "size": "small",
-        "tags": ["dx-bench"],
+        "tags": [
+            "dx-bench",
+            "dx-has-checks",
+        ],
     },
     runner = "sum_bench",
 )

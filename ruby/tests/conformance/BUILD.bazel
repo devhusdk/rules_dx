@@ -248,11 +248,11 @@ dx_conformance_suite(
 
 check_results_tests(
     name = "type_dirty_checks",
-    owner = "type_dirty",
     config = "tool_overrides",
     families = {
         "typecheck": ["ruby"],
     },
+    owner = "type_dirty",
 )
 
 dx_typecheck_error_test(

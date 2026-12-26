@@ -203,6 +203,22 @@ _without_cuda_test = platform_target_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _shared_header_tool_impl(env, target):
+    """Checks only header parses move to the C++ compiler when the tool that parses headers also compiles C."""
+    tools = {}
+    for action in target.actions:
+        if action.mnemonic == "ClangSyntax":
+            argv = action.argv[action.argv.index("--") + 1:]
+            source = [arg for arg in argv if arg.endswith(("/c_only.c", "/dep.h"))][0]
+            tools[source.rpartition("/")[2]] = argv[0].rpartition("/")[2]
+    asserts.equals(env, {"c_only.c": "generated_cc_tool.sh", "dep.h": "generated_cpp_tool.sh"}, tools)
+
+_shared_header_tool_test = platform_target_test(
+    _shared_header_tool_impl,
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_shared_header_tool"])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 _cuda_note_test = skip_notes_test(real_cc_typecheck_aspect, flags = {"//config:workspace": "//core/quality/testdata/clang_syntax:cc_syntax_policy"})
 
 def _unread_config_impl(ctx):
@@ -346,6 +362,11 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_only",
     )
+    _shared_header_tool_test(
+        name = name + "_shared_header_tool",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:parse_headers_c_only",
+    )
     _cuda_note_test(
         name = name + "_cuda_note",
         size = "small",
@@ -361,4 +382,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_cuda_note"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_cuda_note"])

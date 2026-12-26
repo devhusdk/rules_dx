@@ -59,7 +59,7 @@ rust_test(
     data = [
         "//java/private/quality/tools:jdk",
         "//java/private/quality/tools:jdk_java",
-        "//java/tests/fixtures/maven_lock:golden.json",
+        "//java/tests/fixtures/maven_lock:golden.lock.json",
         "//java/tests/fixtures/maven_lock:maven",
         "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
         "@dx_prebuilt//:maven_resolver_deploy.jar",
@@ -67,7 +67,7 @@ rust_test(
     env = {
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_RESOLVER": "$(rootpath @dx_prebuilt//:maven_resolver_deploy.jar)",
-        "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.json)",
+        "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.lock.json)",
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
     },
     tags = ["block-network"],

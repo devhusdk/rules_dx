@@ -1,3 +1,4 @@
+load("@gazelle//:def.bzl", "gazelle_binary")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
@@ -14,7 +15,10 @@ go_library(
         "lang.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/dispatch",
-    visibility = ["@dx_gazelle//:__pkg__"],
+    visibility = [
+        "//gazelle/dispatch/partial:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
     deps = [
         "//gazelle/common",
         "@com_github_bazelbuild_buildtools//build",
@@ -22,6 +26,14 @@ go_library(
         "@gazelle//language",
         "@gazelle//rule",
     ],
+)
+
+gazelle_binary(
+    name = "partial_gazelle",
+    languages = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + ["//gazelle/dispatch/partial"],
+    tags = ["no-coverage"],
+    version = 1,
+    visibility = ["//tools/quality/call_count:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")

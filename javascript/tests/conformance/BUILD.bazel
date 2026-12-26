@@ -145,7 +145,7 @@ dx_conformance_suite(
         "lockfile": "//:pnpm-lock.yaml",
         "manifest": "//:package.json",
         "package": "clsx",
-        "stale": "pnpm-lock.stale.yaml",
+        "stale": "stale/pnpm-lock.yaml",
     },
     passing_test = ":pass_subject_test",
     quality = {

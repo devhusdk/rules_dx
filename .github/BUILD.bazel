@@ -1,6 +1,6 @@
 """Repository GitHub metadata corpus."""
 
-load("@rules_dx//core:defs.bzl", "shell_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -65,6 +65,11 @@ real_source_target(
     tags = ["corpus"],
 )
 
+json_library(
+    name = "json_files",
+    srcs = ["rulesets/main.json"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = [
@@ -79,6 +84,7 @@ shell_library(
         "actions/free-disk-report/report.sh",
         "actions/ios-simulator/boot.sh",
         "actions/setup-bazel/build_dx.sh",
+        "actions/setup-bazel/free_linux.sh",
         "actions/setup-bazel/free_macos.sh",
         "actions/setup-bazel/roots.sh",
         "actions/setup-bazel/startup.sh",
@@ -89,4 +95,13 @@ shell_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["actionlint.yaml"],
+)
+
+yaml_library(
+    name = "yaml_sources",
+    srcs = [
+        "ISSUE_TEMPLATE/config.yml",
+        ":actions",
+        ":workflows",
+    ],
 )

@@ -1,4 +1,4 @@
 {
-  "require": ["alpha"],
-  "dev": ["gamma"]
+	"require": ["alpha"],
+	"dev": ["gamma"]
 }

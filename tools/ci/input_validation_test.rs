@@ -22,7 +22,7 @@ mod tests {
 
     #[cfg(unix)]
     const AGGREGATE_STEP: &str = "Fail unless every selected check succeeded or was superseded";
-    const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
+    const COMMON_KEYS: [&str; 3] = ["check_lines", "checks", "checks_timeout"];
 
     const CASES: &[Case] = &[
         Case {
@@ -611,15 +611,20 @@ mod tests {
             .collect()
     }
 
-    fn runner_table_matches(literal: &Value) -> bool {
-        let Some(map) = literal.as_object() else {
-            return false;
-        };
-        let table = hosts();
-        map.len() == table.len()
-            && table.iter().all(|&(platform, runner)| {
-                map.get(platform).and_then(Value::as_str) == Some(runner)
-            })
+    fn runs_every_host_on_its_runner(runs_on: &str) -> bool {
+        hosts().iter().all(|&(platform, runner)| {
+            let context = |name: &str| {
+                if name == "matrix.platform" {
+                    ci_workflow::Outcome::Known(Value::from(platform))
+                } else {
+                    ci_workflow::Outcome::Unknown
+                }
+            };
+            matches!(
+                ci_workflow::evaluate(runs_on, &context),
+                Ok(ci_workflow::Outcome::Known(Value::String(label))) if label == runner
+            )
+        })
     }
 
     fn lists_every_host(literal: &Value) -> bool {
@@ -651,11 +656,8 @@ mod tests {
                 problems.push(format!("{path} job {id} copies runner labels"));
             }
             let runs_on = job["runs-on"].as_str().unwrap_or_default();
-            if runs_on.contains("matrix.platform")
-                && !runs_on.contains(".outputs.runners)[matrix.platform]")
-                && !quoted_json(runs_on).iter().any(runner_table_matches)
-            {
-                problems.push(format!("{path} job {id} maps platforms to runners itself"));
+            if runs_on.contains("matrix.platform") && !runs_every_host_on_its_runner(runs_on) {
+                problems.push(format!("{path} job {id} maps a platform to a wrong runner"));
             }
             let quoted = quoted_json(matrix["platform"].as_str().unwrap_or_default());
             if !quoted.is_empty() && !quoted.iter().any(lists_every_host) {
@@ -737,14 +739,18 @@ mod tests {
             edited(&axis, r#"platform: ${{ fromJSON('["linux_x86_64"]') }}"#),
             jobs("lists platforms but not every host")
         );
-        let mut mapped = jobs("maps platforms to runners itself");
-        mapped.insert(
-            1,
-            ".github/workflows/evidence.yml job evidence maps platforms to runners itself"
-                .to_owned(),
+        let mut mapped = jobs("maps a platform to a wrong runner");
+        mapped.extend(
+            [
+                ".github/workflows/evidence.yml job evidence",
+                ".github/workflows/reusable-consumer.yml job checks",
+                ".github/workflows/reusable-release.yml job dry-run",
+            ]
+            .map(|job| format!("{job} maps a platform to a wrong runner")),
         );
+        mapped.sort_unstable();
         assert_eq!(
-            edited(r#""macos_arm64":"macos-15""#, r#""macos_arm64":"x""#),
+            edited("'macos_arm64' && 'macos-15'", "'macos_arm64' && 'x'"),
             mapped
         );
         assert_eq!(

@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const languageName = "php"
@@ -129,12 +130,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
 		return language.GenerateResult{}
 	}
-	var pkg packageSources
-	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
+	pkg := packageSources{autoload: autoloadFiles(args, kinds)}
+	result := common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language: languageName,
 		Sources: func() ([]string, []string, error) {
 			var err error
-			if pkg, err = readPackage(args, kinds); err != nil {
+			if pkg, err = readPackage(args, kinds, pkg.autoload); err != nil {
 				return nil, nil, err
 			}
 			return slices.Concat(pkg.library, pkg.support), pkg.tests, nil
@@ -149,15 +150,51 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
 		},
 	})
+	if rep.Failed() {
+		return result
+	}
+	return pkg.withAutoloadLibraries(args, kinds, result, rep)
+}
+
+func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
+	libName, err := common.PackageTargetName(args)
+	if args.File == nil || err != nil {
+		return result
+	}
+	entries := common.NewEntries(args, kinds)
+	for _, r := range args.File.Rules {
+		name := r.Name()
+		autoload := p.autoload[name]
+		generated := func(other *rule.Rule) bool { return other.Kind() == LibraryKind && other.Name() == name }
+		ours := name == libName || name == libName+supportSuffix
+		hasSources := common.HasComputedSources(r) || !common.AllMatch(common.ExprSources(args.File, r.Attr("srcs")), entries.Gone)
+		stale := autoload.lost || ours && len(autoload.entries) > 0
+		if r.Kind() != LibraryKind || hasSources || !stale || slices.ContainsFunc(result.Gen, generated) {
+			continue
+		}
+		if autoload.gone {
+			result.Empty = append(result.Empty, rule.NewRule(LibraryKind, name))
+			continue
+		}
+		library := p.plan(args, common.LibrarySplit{Name: name}, parseTestImports, nil)
+		result.Gen = append(result.Gen, library.Rule)
+		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, library.Reads, library.Parse, rep)))
+	}
+	return result
 }
 
 type packageSources struct {
 	library, support, tests []string
-	autoload                map[string][]string
+	autoload                map[string]autoloadList
 	dev                     composerDev
 }
 
-func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (packageSources, error) {
+type autoloadList struct {
+	entries, reads []string
+	lost, gone     bool
+}
+
+func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, autoload map[string]autoloadList) (packageSources, error) {
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	inTests := make(map[string]bool)
 	files := filter(args.RegularFiles, isSupported)
@@ -172,22 +209,22 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 		files = append(files, found...)
 	}
 	if len(files) == 0 {
-		return packageSources{}, nil
+		return packageSources{autoload: autoload}, nil
 	}
 	sort.Strings(files)
 	dev, err := nearestComposerDev(args.Config, args.Rel)
 	if err != nil {
 		return packageSources{}, err
 	}
-	pkg := packageSources{autoload: autoloadFiles(args), dev: dev}
+	pkg := packageSources{autoload: autoload, dev: dev}
 	owners := common.FileOwners(args, kinds)
 	claimed := func(name string) bool {
 		names, unnamed := owners.Names(name, TestKind)
 		return unnamed || len(names) > 0
 	}
 	skip := handwrittenSources(owners)
-	for _, autoloaded := range pkg.autoload {
-		for _, name := range autoloaded {
+	for _, autoloaded := range autoload {
+		for _, name := range autoloaded.reads {
 			skip[path.Clean(name)] = true
 		}
 	}
@@ -224,8 +261,9 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 	for _, name := range others {
 		names, unnamed := owners.Names(name, TestKind)
 		handwritten := unnamed || slices.ContainsFunc(names, func(target string) bool { return !generated[target] })
+		autoloaded := len(dev.filesIn(args.Rel, []string{name})) > 0
 		switch {
-		case !inTests[name] && len(dev.filesIn(args.Rel, []string{name})) == 0:
+		case !inTests[name] && (!autoloaded || !handwritten && dev.holdsTests(args.Rel)):
 			pkg.library = append(pkg.library, name)
 		case !handwritten:
 			pkg.support = append(pkg.support, name)
@@ -263,25 +301,21 @@ func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
 }
 
 func (p packageSources) libraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string) []common.PlannedRule {
-	dev := p.dev.covers(args.Rel)
+	autoload := p.dev.filesIn(args.Rel, common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName))
+	dev := p.dev.covers(args.Rel) || len(autoload) > 0
 	parse := parseImports
 	if dev {
 		parse = parseTestImports
 	}
-	libraries := make([]common.PlannedRule, 0, 1)
-	for _, split := range common.LibrarySplits(args, kinds, LibraryKind, libName, srcs) {
-		library := p.plan(args, split, parse)
-		if dev && common.ExistingRule(args.File, LibraryKind, split.Name) == nil {
-			library.Rule.SetAttr("testonly", true)
-		}
-		libraries = append(libraries, library)
+	splits := common.LibrarySplits(args, kinds, LibraryKind, libName, without(srcs, autoload))
+	if len(autoload) > 0 {
+		splits, _ = withSplit(splits, libName)
 	}
-	return libraries
+	return p.planAll(args, splits, libName, parse, autoload, func(string) bool { return dev })
 }
 
 func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string, hasLibrary bool) []common.PlannedRule {
 	name := libName + supportSuffix
-	existing := common.ExistingRule(args.File, LibraryKind, name)
 	packageLibrary := common.ExistingRule(args.File, LibraryKind, libName)
 	owners := common.FileOwners(args, kinds)
 	leavesPackageLibrary := func(src string) bool {
@@ -290,59 +324,76 @@ func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[s
 	}
 	moved := filter(srcs, leavesPackageLibrary)
 	autoload := p.dev.filesIn(args.Rel, slices.Concat(owners.Left(srcs, LibraryKind, name), moved))
-	notAutoloaded := func(src string) bool { return !slices.Contains(autoload, src) }
-	moved = filter(moved, notAutoloaded)
-	splits := common.LibrarySplits(args, kinds, LibraryKind, name, filter(srcs, func(src string) bool {
-		return notAutoloaded(src) && !slices.Contains(moved, src)
-	}))
+	moved = without(moved, autoload)
+	splits := common.LibrarySplits(args, kinds, LibraryKind, name, without(srcs, slices.Concat(autoload, moved)))
 	if len(autoload)+len(moved) > 0 {
-		i := slices.IndexFunc(splits, func(split common.LibrarySplit) bool { return split.Name == name })
-		if i < 0 {
-			i = len(splits)
-			splits = append(splits, common.LibrarySplit{Name: name})
-		}
+		var i int
+		splits, i = withSplit(splits, name)
 		splits[i].Srcs = slices.Sorted(slices.Values(slices.Concat(splits[i].Srcs, moved)))
 	}
+	return p.planAll(args, splits, name, parseTestImports, autoload, func(split string) bool { return split == name })
+}
+
+func without(names, dropped []string) []string {
+	return filter(names, func(name string) bool { return !slices.Contains(dropped, name) })
+}
+
+func withSplit(splits []common.LibrarySplit, name string) ([]common.LibrarySplit, int) {
+	if i := slices.IndexFunc(splits, func(split common.LibrarySplit) bool { return split.Name == name }); i >= 0 {
+		return splits, i
+	}
+	return append(splits, common.LibrarySplit{Name: name}), len(splits)
+}
+
+func (p packageSources) planAll(args language.GenerateArgs, splits []common.LibrarySplit, autoloader string, parse func([]byte) []string, autoload []string, testonly func(name string) bool) []common.PlannedRule {
 	libraries := make([]common.PlannedRule, 0, len(splits))
 	for _, split := range splits {
-		library := p.plan(args, split, parseTestImports)
-		if split.Name == name {
-			p.setAutoload(args, &library, autoload)
-			if existing == nil {
-				library.Rule.SetAttr("testonly", true)
-			}
+		var added []string
+		if split.Name == autoloader {
+			added = autoload
+		}
+		library := p.plan(args, split, parse, added)
+		if testonly(split.Name) && common.ExistingRule(args.File, LibraryKind, split.Name) == nil {
+			library.Rule.SetAttr("testonly", true)
 		}
 		libraries = append(libraries, library)
 	}
 	return libraries
 }
 
-func (p packageSources) plan(args language.GenerateArgs, split common.LibrarySplit, parse func([]byte) []string) common.PlannedRule {
+func (p packageSources) plan(args language.GenerateArgs, split common.LibrarySplit, parse func([]byte) []string, added []string) common.PlannedRule {
 	library := common.PlanSources(LibraryKind, split.Name, args.Rel, split.Srcs, parse)
-	p.setAutoload(args, &library, nil)
+	if len(split.Srcs) == 0 {
+		library.Rule.DelAttr("srcs")
+	}
+	autoload, listed := p.autoload[split.Name]
+	if listed || len(added) > 0 {
+		library.Rule.SetAttr("autoload_files", common.KeepSelects(label.New(args.Config.RepoName, args.Rel, split.Name), slices.Concat(autoload.entries, added)))
+		library.Reads = slices.Concat(split.Srcs, autoload.reads, added)
+	}
 	return library
 }
 
-func (p packageSources) setAutoload(args language.GenerateArgs, library *common.PlannedRule, added []string) {
-	name := library.Rule.Name()
-	files := slices.Concat(p.autoload[name], added)
-	if len(files) == 0 {
-		return
-	}
-	library.Rule.SetAttr("autoload_files", common.KeepSelects(label.New(args.Config.RepoName, args.Rel, name), files))
-	library.Reads = slices.Concat(library.Rule.AttrStrings("srcs"), files)
-}
-
-func autoloadFiles(args language.GenerateArgs) map[string][]string {
-	out := make(map[string][]string)
+func autoloadFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo) map[string]autoloadList {
+	out := make(map[string]autoloadList)
 	if args.File == nil {
 		return out
 	}
+	entries := common.NewEntries(args, kinds)
+	present := func(name string) bool { return !entries.Gone(name) }
 	for _, r := range args.File.Rules {
-		if r.Kind() == LibraryKind {
-			if files := common.ExprSources(args.File, r.Attr("autoload_files")); len(files) > 0 {
-				out[r.Name()] = files
-			}
+		attr := r.Attr("autoload_files")
+		all := common.ExprSources(args.File, attr)
+		if r.Kind() != LibraryKind || len(all) == 0 {
+			continue
+		}
+		list, literal := attr.(*build.ListExpr)
+		kept := filter(all, present)
+		out[r.Name()] = autoloadList{
+			entries: kept,
+			reads:   filter(common.ListedFiles(args, r, "autoload_files"), present),
+			lost:    len(kept) < len(all),
+			gone:    literal && len(kept) == 0 && !slices.ContainsFunc(list.List, rule.ShouldKeep),
 		}
 	}
 	return out

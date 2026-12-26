@@ -81,6 +81,11 @@ func (d composerDev) covers(rel string) bool {
 	})
 }
 
+func (d composerDev) holdsTests(rel string) bool {
+	below, inside := strings.CutPrefix(rel+"/", strings.TrimPrefix(d.dir+"/", "/"))
+	return d.covers(rel) || inside && slices.ContainsFunc(strings.Split(below, "/"), func(dir string) bool { return slices.Contains(testDirs, dir) })
+}
+
 func (d composerDev) files() []string {
 	files := make([]string, 0, len(d.autoload.Files))
 	for _, name := range d.autoload.Files {

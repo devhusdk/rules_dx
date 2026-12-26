@@ -150,9 +150,11 @@ deprecation is missing.
   lists stays there. A test class that another test uses, such as one it
   extends, is in this library and keeps its own `php_test`.
 - Files that `autoload-dev.files` in the nearest `composer.json` names go to
-  the `autoload_files` of that library, after the files you listed there.
-  Composer loads them in every test, so each `php_test` depends on the
-  library that has them.
+  the `autoload_files` of that library, after the files you listed there. In
+  a test directory with its own `BUILD` file they go to the library of that
+  package. An entry whose file no longer exists is removed. Composer loads
+  these files in every test, so each `php_test` depends on the library that
+  has them.
 - A new library in another directory that `autoload-dev` names is also
   `testonly`.
 

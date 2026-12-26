@@ -714,6 +714,14 @@ pub fn repository_name(module: &str) -> String {
 
 #[must_use]
 #[inline]
+pub fn imported_repository_name(module: &str, overrides: &BTreeMap<&str, &str>) -> String {
+    overrides
+        .get(module)
+        .map_or_else(|| repository_name(module), |name| (*name).to_owned())
+}
+
+#[must_use]
+#[inline]
 pub fn proxy_escape(module: &str) -> String {
     let mut out = String::with_capacity(module.len());
     for ch in module.chars() {

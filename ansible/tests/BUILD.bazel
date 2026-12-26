@@ -16,7 +16,10 @@ exports_files(
         "fixtures/collections/ansible.lock.json",
         "fixtures/collections/requirements.yml",
     ],
-    visibility = ["//ansible/tests/conformance:__pkg__"],
+    visibility = [
+        "//ansible/tests/conformance:__pkg__",
+        "//cli/depcheck:__pkg__",
+    ],
 )
 
 dx_tool_config(

@@ -1,6 +1,7 @@
 mod consistency;
 mod fixtures;
 mod javascript;
+mod labels;
 mod manifests_and_locks;
 mod parser_errors;
 mod python;

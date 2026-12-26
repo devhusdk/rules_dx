@@ -501,3 +501,18 @@ fn a_repository_is_named_the_way_gazelle_names_it() {
         assert_eq!(repository_name(module), name, "{module}");
     }
 }
+
+#[test]
+fn an_override_replaces_only_the_name_of_its_own_module() {
+    let overrides = BTreeMap::from([("example.com/lib", "renamed")]);
+    for (module, name) in [
+        ("example.com/lib", "renamed"),
+        ("example.com/lib/v2", "com_example_lib_v2"),
+    ] {
+        assert_eq!(
+            imported_repository_name(module, &overrides),
+            name,
+            "{module}"
+        );
+    }
+}

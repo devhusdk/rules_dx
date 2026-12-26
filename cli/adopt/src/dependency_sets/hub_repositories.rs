@@ -79,12 +79,7 @@ fn go_repositories(
                         .iter()
                         .any(|pin| pin.path == module && is_raised(&file, pin, version))
                 })
-                .map(|(module, _version)| {
-                    names.get(module).map_or_else(
-                        || dx_gomod::repository_name(module),
-                        |name| (*name).to_owned(),
-                    )
-                }),
+                .map(|(module, _version)| dx_gomod::imported_repository_name(module, &names)),
         );
     }
     Ok(found)

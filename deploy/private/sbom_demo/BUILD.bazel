@@ -19,7 +19,10 @@ exports_files(
 
 exports_files(
     ["pnpm-lock.yaml"],
-    visibility = ["//deploy/private/release:__pkg__"],
+    visibility = [
+        "//cli/depcheck:__pkg__",
+        "//deploy/private/release:__pkg__",
+    ],
 )
 
 rust_library(

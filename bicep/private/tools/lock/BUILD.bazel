@@ -3,6 +3,11 @@
 load("@dx_crates//bicep_lock:data.bzl", "all_crate_deps")
 load("//cli/lock:lock_tool.bzl", "lock_tool")
 
+exports_files(
+    ["testdata/golden.lock.json"],
+    visibility = ["//cli/depcheck:__pkg__"],
+)
+
 lock_tool(
     name = "bicep_lock",
     all_crate_deps = all_crate_deps,

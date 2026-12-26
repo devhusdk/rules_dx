@@ -110,6 +110,18 @@ cc_library(
 )
 
 cc_library(
+    name = "parse_headers_c_only",
+    srcs = ["c_only.c"],
+    hdrs = ["dep.h"],
+    aspect_hints = [":tidy_config"],
+    features = ["parse_headers"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
+)
+
+cc_library(
     name = "parse_headers_dirty",
     srcs = ["clean.c"],
     hdrs = ["dirty_header.h"],

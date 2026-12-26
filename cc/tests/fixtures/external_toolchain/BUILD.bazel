@@ -34,12 +34,18 @@ _TOOLCHAINS = {
     for name in _TOOLCHAINS
 ]
 
-genrule(
-    name = "generated_cc_tool",
-    outs = ["generated_cc_tool.sh"],
-    cmd = "touch $@",
-    executable = True,
-)
+[
+    genrule(
+        name = name,
+        outs = [name + ".sh"],
+        cmd = "touch $@",
+        executable = True,
+    )
+    for name in [
+        "generated_cc_tool",
+        "generated_cpp_tool",
+    ]
+]
 
 fake_cc_toolchain(
     name = "generated_tool_cc_toolchain",

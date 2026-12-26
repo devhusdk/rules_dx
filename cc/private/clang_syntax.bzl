@@ -397,6 +397,10 @@ def _compile_actions(target):
         return []
     return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
 
+def _parses_header(action):
+    """Returns whether Bazel's parse_headers feature registered the action, whose output is header.processed."""
+    return any([f.extension == "processed" for f in action.outputs.to_list()])
+
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 
 _HEADER_LANGUAGES = {
@@ -449,7 +453,7 @@ def _header_parse_actions(target, ctx, identity):
         tool = cc_common.get_tool_for_action(feature_configuration = config, action_name = language.action)
         argv = [tool] + cc_common.get_memory_inefficient_command_line(feature_configuration = config, action_name = language.action, variables = variables)
         env = cc_common.get_environment_variables(feature_configuration = config, action_name = language.action, variables = variables)
-        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs))
+        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs, outputs = depset()))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")
@@ -650,7 +654,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, compiler = header_compilers.get(argv[0], argv[0]), src = src, identity = identity))],
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, compiler = header_compilers.get(argv[0], argv[0]) if _parses_header(action) else argv[0], src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,

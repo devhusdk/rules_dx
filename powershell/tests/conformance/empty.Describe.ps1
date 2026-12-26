@@ -1,2 +1,2 @@
-Describe "Get-Greeting" {
+Describe 'Get-Greeting' {
 }

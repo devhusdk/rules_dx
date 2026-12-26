@@ -5,7 +5,8 @@ BeforeAll {
     $script:Work = Join-Path $env:TEST_TMPDIR ([Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Work
 
-    function Invoke-Program([string]$File, [string[]]$Arguments) {
+    function Invoke-Program {
+        param([string]$File, [string[]]$Arguments)
         $start = [Diagnostics.ProcessStartInfo]::new($File)
         foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
         $start.RedirectStandardOutput = $true

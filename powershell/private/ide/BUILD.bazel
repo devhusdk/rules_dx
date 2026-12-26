@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//powershell/private:defs.bzl", "powershell_binary")
+load("//powershell:defs.bzl", "powershell_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])

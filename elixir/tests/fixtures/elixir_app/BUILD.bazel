@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -26,4 +27,9 @@ dx_lock_check(
     name = "elixir_app_deps_lock_check",
     ecosystem = "hex",
     set = "elixir_app_deps",
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
 )

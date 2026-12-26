@@ -1,0 +1,75 @@
+"""Tests that a target without the setup one of its tools needs still builds its checks and names what they skip."""
+
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "output_group_contents", "target_test")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
+load(":all_languages.bzl", "real_kubernetes_lint_aspect", "real_vale_lint_aspect")
+load(":request_args.bzl", "quality_requests")
+
+visibility("private")
+
+def _setup_impl(env, target):
+    notes = [line for text in output_group_contents(target, "dx_skips") for line in text.splitlines()]
+    asserts.equals(env, env.ctx.attr.skipped, [note.split(": skipped, ")[0] for note in notes])
+    for note in notes:
+        asserts.true(env, env.ctx.attr.fix in note, "%s does not name %s" % (note, env.ctx.attr.fix))
+    checked = [
+        path
+        for request in quality_requests(target.actions)
+        for stage in request.doc["stages"]
+        if stage["tool"] == env.ctx.attr.tool
+        for path in stage["sources"]
+    ]
+    asserts.equals(env, env.ctx.attr.checked, checked)
+
+def _setup_test(aspect, flags):
+    return target_test(
+        _setup_impl,
+        attrs = {
+            "checked": attr.string_list(doc = "The files the tool still checks."),
+            "fix": attr.string(doc = "The rule each note tells the user to add."),
+            "skipped": attr.string_list(doc = "The start of each note: the tool and the files it skips."),
+            "tool": attr.string(doc = "The tool whose files are compared.", mandatory = True),
+        },
+        config_settings = {str(Label(flag)): value for flag, value in flags.items()},
+        extra_target_under_test_aspects = [aspect],
+    )
+
+_kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
+_vale_setup_test = _setup_test(real_vale_lint_aspect, {"//config:workspace": str(Label(":vale_policy"))})
+
+_CHART = ["helm/tests/fixtures/dirty/" + name for name in ["Chart.yaml", "templates/configmap.yaml", "values.yaml"]]
+_MANIFEST = "kubernetes/tests/fixtures/manifests/dirty.yaml"
+
+_KUBERNETES_CASES = {
+    "chart_with_schemas": dict(target = "//helm/tests/fixtures/dirty", tool = "helm", checked = _CHART),
+    "chart_without_schemas": dict(target = "//helm/tests/fixtures/dirty:dirty_without_schemas", tool = "helm", checked = _CHART, skipped = ["kubeconform on " + " ".join(_CHART)], fix = "kubernetes_schemas("),
+    "helm_files_without_chart": dict(target = ":helm_files_without_chart", tool = "helm", skipped = ["helm on " + " ".join(_CHART)], fix = "helm_library"),
+    "manifest_with_schemas": dict(target = "//kubernetes/tests:dirty", tool = "kubeconform", checked = [_MANIFEST]),
+    "manifest_without_schemas": dict(target = "//kubernetes/tests:dirty_without_schemas", tool = "kubeconform", skipped = ["kubeconform on " + _MANIFEST], fix = "kubernetes_schemas("),
+}
+
+_ASCIIDOC = "vale on core/quality/testdata/real_clean.adoc"
+
+_VALE_CASES = {
+    "asciidoc_without_converter": dict(target = ":fixture_real_asciidoc_no_converter", tool = "vale", skipped = [_ASCIIDOC], fix = "asciidoc_library"),
+    "markdown_beside_asciidoc": dict(target = ":fixture_real_markdown_asciidoc_no_converter", tool = "vale", checked = ["core/quality/testdata/real_clean.md"], skipped = [_ASCIIDOC], fix = "asciidoc_library"),
+    "rst_without_converter": dict(target = ":fixture_real_rst_no_converter", tool = "vale", skipped = ["vale on core/quality/testdata/real_clean.rst"], fix = "rst_library"),
+}
+
+def setup_skip_notes_tests(name, **kwargs):
+    """Declares one test per target that has or lacks the setup of its tool."""
+    tests = []
+    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_vale_setup_test, _VALE_CASES)]:
+        for case, attrs in cases.items():
+            tests.append(name + "_" + case)
+            rule(
+                name = tests[-1],
+                checked = attrs.get("checked", []),
+                fix = attrs.get("fix", ""),
+                skipped = attrs.get("skipped", []),
+                target_under_test = attrs["target"],
+                tool = attrs["tool"],
+                **kwargs,
+            )
+    native.test_suite(name = name, tests = tests)

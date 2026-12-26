@@ -2,7 +2,7 @@
 
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:sources.bzl", "CAPABILITIES")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("private")
@@ -63,8 +63,7 @@ _WORKSPACE_FAMILY_OVERRIDES = {
 def _expected_workspace_fields():
     fields = {}
     for tool_id in base_dirs():
-        if tool_id not in CONFIG_REQUIRED_TOOLS:
-            fields["config." + tool_id] = "shipped:" + base_dirs()[tool_id]
+        fields["config." + tool_id] = "shipped:" + base_dirs()[tool_id]
     fields.update(_PINNED_SHIPPED_CONFIGS)
     for family_id, entry in CURATED_DEFAULTS.items():
         for capability in CAPABILITIES:

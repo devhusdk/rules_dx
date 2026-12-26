@@ -30,6 +30,7 @@ IAC_CASES = [
     _iac_dirty_case("hadolint", "dockerfile", "dockerfile/tests", "dirty", ["DL4006"]),
     _iac_dirty_case("helm", "helm", "helm/tests/fixtures/dirty", "dirty", ["got number, want string"]),
     _iac_dirty_case("kubeconform", "kubernetes", "kubernetes/tests", "dirty", ["got number, want string"]),
+    split_case("helm", "lint", "helm", "without_schemas_clean", "//helm/tests/fixtures/dirty:dirty_without_schemas", "helm/tests/fixtures/dirty/Chart.yaml", "got number, want string", config = "default"),
     split_case("helm", "lint", "helm", "subchart", "//helm/tests/fixtures/subchart:dirty", "helm/tests/fixtures/subchart/Chart.yaml", "rendered charts/dep/templates/configmap.yaml", config = "default"),
     split_case("trivy_config", "lint", "helm", "subchart", "//helm/tests/fixtures/subchart:dirty", "helm/tests/fixtures/subchart/Chart.yaml", "KSV-0109", config = "default"),
     split_case("cfn_lint", "lint", "cloudformation", "clean", "//cloudformation/tests/conformance:conformance", "cloudformation/tests/conformance/clean.yaml", "E3002", config = "default"),

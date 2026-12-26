@@ -191,6 +191,29 @@ fn a_chart_that_does_not_render_is_reported_without_checking_documents() {
 }
 
 #[test]
+fn helm_without_schemas_lints_and_renders_the_chart() {
+    let planned = Shard {
+        config: None,
+        ..HELM
+    }
+    .planned();
+    assert_eq!(verbs(&planned), ["lint", "template"]);
+    let clean = planned.checked(&[CLEAN, RENDERED]).unwrap();
+    assert_eq!(clean.initial_diagnostics, []);
+    let broken = exit(
+        1,
+        "",
+        "Error: template: renamed/templates/deploy.yaml:3:7: executing \"renamed/templates/deploy.yaml\" at <.Values.a.b>: nil pointer evaluating interface {}.b\n",
+    );
+    let result = planned.checked(&[CLEAN, broken]).unwrap();
+    let [found] = result.initial_diagnostics.as_slice() else {
+        panic!("{result:?}");
+    };
+    assert_eq!(found.path, DEPLOY.0);
+    assert!(found.message.contains("nil pointer"), "{}", found.message);
+}
+
+#[test]
 fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
     let escaping: Texts = &[
         SCHEMA,
@@ -200,13 +223,6 @@ fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
         ),
     ];
     for (shard, wanted) in [
-        (
-            Shard {
-                config: None,
-                ..HELM
-            },
-            "kubernetes_schemas",
-        ),
         (
             Shard {
                 tool_files: &[SCHEMA],

@@ -20,6 +20,17 @@ helm_library(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
+helm_library(
+    name = "dirty_without_schemas",
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

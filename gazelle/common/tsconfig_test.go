@@ -160,6 +160,10 @@ func TestFindJSImportTSPaths(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./*"], "~types": ["./types/api.d.ts"], "util": ["./lib/util.ts"]}}}`,
+		"lib/logo.svg":  "<svg/>",
+		"lib/Card.vue":  "",
+		"lib/loose.ts":  "",
+		"lib/plain":     "",
 	})
 	cfg := resolveConfig(t, root, "# gazelle:resolve js @/mapped //third_party:mapped\n# gazelle:resolve js other/x //third_party:cand\n")
 	if err := ConfigureTSPaths(cfg, ""); err != nil {
@@ -172,6 +176,7 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"types", "api", "types/api"},
 		{"mapped", "mapped", "mapped"},
 		{"pkg", "pkg", "pkg"},
+		{"react", "index", "react/index"},
 	} {
 		r := rule.NewRule("js_library", entry[1])
 		r.SetAttr("imps", []string{entry[2]})
@@ -190,7 +195,16 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"@/mapped", false, "override //third_party:mapped @/mapped"},
 		{"@/other/x", false, "override //third_party:cand other/x"},
 		{"pkg", false, "//pkg pkg"},
+		{"react", false, "none react"},
+		{"@/react", false, "//react:index react/index"},
+		{"react", true, "//react:index react/index"},
 		{"@/missing", false, "none @/missing"},
+		{"@/lib/logo.svg", false, "asset lib/logo.svg"},
+		{"@/lib/logo.svg?url", false, "asset lib/logo.svg?url"},
+		{"@/lib/Card.vue", false, "asset lib/Card.vue"},
+		{"@/lib/gone.svg", false, "none @/lib/gone.svg"},
+		{"@/lib/loose.ts", false, "none @/lib/loose.ts"},
+		{"@/lib/plain", false, "none @/lib/plain"},
 		{"lib/util", true, "//lib:util lib/util"},
 		{"@/lib/util", true, "none @/lib/util"},
 	} {
@@ -201,6 +215,8 @@ func TestFindJSImportTSPaths(t *testing.T) {
 			got = "override " + found.Override.String() + " " + found.Matched
 		case len(found.Matches) == 1:
 			got = found.Matches[0].Label.String() + " " + found.Matched
+		case found.Asset:
+			got = "asset " + found.Matched
 		default:
 			got = "none " + found.Matched
 		}

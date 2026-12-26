@@ -111,6 +111,7 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
     assert_eq!(
         unbuilt(root),
         Ok(dx_testing::cli::strings(&[
+            "rs",
             "rs/crates/a",
             "rs/crates/b",
             "rs/tools/x/cli",
@@ -157,6 +158,24 @@ fn cargo_recursive_member_globs_do_not_follow_directory_links() {
         registry.find("crates").expect("set").manifests,
         ["rs/Cargo.toml", "rs/crates/a/Cargo.toml"]
     );
+}
+
+#[test]
+fn unbuilt_cargo_packages_lists_the_folder_of_a_nested_lock() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-lock-");
+    let root = scratch.path();
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            format!(
+                "{CRATE_EXT}crate.from_cargo(name = \"crates_rs\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"
+            ),
+        ),
+        ("rs/Cargo.toml", "[workspace]\nmembers = []\n".to_owned()),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["rs".to_owned()]));
 }
 
 #[test]
@@ -301,14 +320,14 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
         rel: "rs/a/Cargo.toml",
     },
     Manifest {
-        absent: &[],
+        absent: &["rs"],
         broken: Err("rs/a/Cargo.toml"),
         bytes: b"\xff",
         read: unbuilt,
         rel: "rs/a/Cargo.toml",
     },
     Manifest {
-        absent: &[],
+        absent: &["rs"],
         broken: Err("rs/a/Cargo.toml"),
         bytes: b"[package\n",
         read: unbuilt,

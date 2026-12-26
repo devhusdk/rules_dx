@@ -1,12 +1,13 @@
 """Quality tool rows for the cue family."""
 
-load("//core/quality:tool_defs.bzl", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "row", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "cue",
+        suppressions = NO_MARKERS,
         adapters = {
             "format": ["cue"],
             "typecheck": ["cue"],

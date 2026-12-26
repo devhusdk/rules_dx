@@ -3,7 +3,7 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":curated_defaults.bzl", "CURATED_DEFAULTS")
 load(":overlaps.bzl", "overlap_rows", "owners")
-load(":tool_defs.bzl", "row", "tool")
+load(":tool_defs.bzl", "NO_MARKERS", "row", "tool")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
@@ -31,11 +31,12 @@ def family_problems(tools, defaults):
     ]
 
 def _fake(id, **adapters):
-    return tool(id = id, adapters = adapters)
+    return tool(id = id, adapters = adapters, suppressions = NO_MARKERS)
 
 def _fixer(id, concerns = {}):
     return tool(
         id = id,
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["go"]},
         concerns = concerns,
         support = [row(capability = "lint", classes = ["go"], family = "go", fix = "supported")],
@@ -44,6 +45,7 @@ def _fixer(id, concerns = {}):
 def _checker(id):
     return tool(
         id = id,
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["go"]},
         support = [row(capability = "lint", classes = ["go"], family = "go", fix = "check_only")],
     )

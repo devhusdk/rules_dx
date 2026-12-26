@@ -1,7 +1,7 @@
 """Quality tool rows for the cc family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
@@ -12,6 +12,7 @@ _CUDA_WINDOWS = LANGS["cuda"]["limits"]["cuda_windows"]["platforms"]
 TOOLS = [
     tool(
         id = "clang_format",
+        suppressions = unguarded(["clang-format off"], LAYOUT_ONLY),
         adapters = {"format": ["c", "cpp", "cuda", "objc", "objcpp"]},
         config = config(suffixes = [".clang-format"], files = [".clang-format"], ships_config = True),
         support = [
@@ -37,6 +38,7 @@ TOOLS = [
     ),
     tool(
         id = "clang_syntax",
+        suppressions = markers(["#pragma GCC diagnostic ignored", "#pragma clang diagnostic ignored"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
         support = [
             row(
@@ -59,6 +61,7 @@ TOOLS = [
     ),
     tool(
         id = "clang_tidy",
+        suppressions = markers(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
         config = config(suffixes = [".clang-tidy"], ships_config = True),
         severity = severity(categories = {
@@ -103,6 +106,7 @@ TOOLS = [
     ),
     tool(
         id = "nvcc_syntax",
+        suppressions = markers(["#pragma nv_diag_suppress"], [".cu", ".cuh"]),
         adapters = {"typecheck": ["cuda"]},
         support = [
             row(

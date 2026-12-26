@@ -8,8 +8,9 @@ use serde::Deserialize;
 use super::checks::{Checks, Noted};
 use super::classify::normalize_rel;
 use super::exclude::covered;
-use super::inert::{Inert, query_inert};
+use super::inert::{Inert, RuleFacts, query_inert};
 use super::packages::PackageCache;
+use super::placed::{Holder, Holders, Placed};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_rules_dx_root, packages_expression};
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
@@ -94,6 +95,7 @@ pub struct Widened {
     pub checks: Checks,
     pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
+    pub placed: Option<Placed>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
 }
@@ -136,10 +138,17 @@ fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) 
     }
 }
 
+#[derive(Debug)]
+struct Group {
+    inert: Inert,
+    placed: Placed,
+    scoped: Scoped,
+}
+
 #[derive(Debug, Default)]
 pub struct ScopedSources {
     checks: Checks,
-    patterns: BTreeMap<String, (Scoped, Inert)>,
+    patterns: BTreeMap<String, Group>,
     targets: BTreeMap<String, Scoped>,
 }
 
@@ -157,7 +166,11 @@ impl ScopedSources {
                 .iter()
                 .map(|scope| with_target_name(scope))
                 .partition(|scope| names_one_target(scope));
-            let (inert, mut checks) = query_inert(&patterns, workspace, runner, startup_options)?;
+            let RuleFacts {
+                mut checks,
+                inert,
+                placed,
+            } = query_inert(&patterns, workspace, runner, startup_options)?;
             if !named.is_empty() {
                 checks.add(
                     self.widen(&named, workspace, runner, startup_options)?
@@ -168,6 +181,7 @@ impl ScopedSources {
                 checks,
                 inert,
                 owned_files: None,
+                placed: Some(placed),
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
             });
@@ -183,10 +197,12 @@ impl ScopedSources {
             sources: unique,
         };
         let mut inert = Inert::default();
+        let mut placed = None;
         let unknown = match self.patterns.get(&patterns.join("\n")) {
-            Some((known, known_inert)) => {
-                widened.add(known);
-                inert.clone_from(known_inert);
+            Some(known) => {
+                widened.add(&known.scoped);
+                inert.clone_from(&known.inert);
+                placed = Some(known.placed.clone());
                 Vec::new()
             }
             None => patterns,
@@ -208,6 +224,7 @@ impl ScopedSources {
             widened.add(&found.scoped(|_| true));
             if !unknown.is_empty() {
                 inert.clone_from(&found.inert);
+                placed = Some(found.placed.clone());
             }
             self.record(&unknown, &missing, found);
         }
@@ -221,6 +238,7 @@ impl ScopedSources {
                     .map(|label| label.file_path())
                     .collect()
             }),
+            placed,
             rule_kinds: widened.kinds,
             scopes: widened.sources.into_iter().collect(),
         })
@@ -230,13 +248,14 @@ impl ScopedSources {
         if !found.resolved {
             return;
         }
-        if found.loaded && !patterns.is_empty() {
-            let group =
-                found.scoped(|name| !labels.contains(name) || found.is_listed(patterns, name));
-            drop(
-                self.patterns
-                    .insert(patterns.join("\n"), (group, found.inert.clone())),
-            );
+        if !patterns.is_empty() && found.placed.complete {
+            let group = Group {
+                inert: found.inert.clone(),
+                placed: found.placed.clone(),
+                scoped: found
+                    .scoped(|name| !labels.contains(name) || found.is_listed(patterns, name)),
+            };
+            drop(self.patterns.insert(patterns.join("\n"), group));
         }
         self.targets.extend(found.targets);
     }
@@ -265,6 +284,7 @@ struct Found {
     files: BTreeSet<String>,
     inert: Inert,
     loaded: bool,
+    placed: Placed,
     resolved: bool,
     targets: BTreeMap<String, Scoped>,
 }
@@ -340,8 +360,10 @@ fn scoped_sources(
         graph.push(records);
     }
     let mut checks = Checks::default();
+    let mut holders = Holders::default();
     for records in &mut graph {
         checks.add(mem::take(&mut records.checks));
+        holders.add(mem::take(&mut records.holders));
     }
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
@@ -396,6 +418,7 @@ fn scoped_sources(
         files,
         inert,
         loaded,
+        placed: holders.placed(loaded && resolved),
         resolved,
         targets,
     })
@@ -580,6 +603,7 @@ struct Records {
     data_only: BTreeMap<String, BTreeSet<String>>,
     edges: BTreeMap<String, BTreeSet<String>>,
     forwarding: BTreeSet<String>,
+    holders: Holders,
     inert: Inert,
     names: BTreeSet<String>,
     opaque: BTreeSet<String>,
@@ -712,7 +736,8 @@ impl Records {
                 malformed(format!("query output is not a target record: {error}"))
             })?;
             if let Some(rule) = target.rule {
-                if records.checks.note(&noted(&rule)).map_err(malformed)? {
+                let noted = noted(&rule);
+                if records.checks.note(&noted).map_err(malformed)? {
                     continue;
                 }
                 if FORWARDING_CLASSES.contains(&rule.rule_class.as_str()) {
@@ -736,6 +761,19 @@ impl Records {
                     (&rule.rule_class, &rule.rule_class_key),
                     suite_tests(&rule.attribute),
                     rules_dx_root,
+                );
+                let holder = Holder {
+                    class: &rule.rule_class,
+                    inert: records.inert.contains(&rule.name),
+                    name: &rule.name,
+                    tags: &noted.tags,
+                };
+                records.holders.note(
+                    &holder,
+                    rule.attribute
+                        .iter()
+                        .filter(|attribute| holder.holds(&attribute.name))
+                        .flat_map(Attribute::strings),
                 );
                 let local = rule
                     .rule_input

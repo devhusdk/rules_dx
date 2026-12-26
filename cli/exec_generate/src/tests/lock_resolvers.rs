@@ -294,13 +294,13 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
     let workspace = "[workspace]\nmembers = [\"a\", \"b\"]\n";
     let package = "[package]\nname = \"a\"\n";
     for (name, root, member, blamed, wrote) in [
-        ("root", "[workspace\n", package, "rs/Cargo.toml", None),
+        ("root", "[workspace\n", package, "rs/Cargo.toml", Vec::new()),
         (
             "member",
             workspace,
             "[package\n",
             "rs/a/Cargo.toml",
-            Some("wrote rs/b/BUILD.bazel"),
+            vec!["wrote rs/BUILD.bazel", "wrote rs/b/BUILD.bazel"],
         ),
     ] {
         let (harness, resolver) =
@@ -322,7 +322,7 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
             blaming[0].contains("run dx generate --apply again"),
             "{name}: {err}"
         );
-        assert_eq!(others, Vec::from_iter(wrote), "{name}: {err}");
+        assert_eq!(others, wrote, "{name}: {err}");
         assert_eq!(
             harness.resolver_runs(resolver).len(),
             1,

@@ -1,6 +1,7 @@
 load("@rules_apple//apple:ios.bzl", "ios_application")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//swift:defs.bzl", "swift_library")
 
@@ -8,10 +9,7 @@ package(default_visibility = ["//patches/rules_apple:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//patches/rules_apple:__pkg__",
-    ],
+    visibility = ["//patches/rules_apple:__pkg__"],
 )
 
 swift_library(
@@ -36,4 +34,10 @@ apple_coverage_link_test(
     name = "llvm_coverage_map_test",
     size = "small",
     target_under_test = ":covmap_app",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

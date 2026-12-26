@@ -1,12 +1,8 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//fortran:defs.bzl", "fortran_library")
 
 package(default_testonly = True)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 fortran_library(
     name = "dirty",
@@ -22,4 +18,9 @@ check_target_result_test(
         "undeclared_name",
     ],
     target = ":dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -42,6 +42,10 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		"rust_test(\n    name = \"demo_slow_test\",\n    compile_data = [\"a.txt\"],\n    crate = \":demo\",\n    crate_features = [\"slow\"],\n)\n\n" +
 		"rust_test(\n    name = \"api_test\",\n    srcs = [\"tests/api.rs\"],\n    crate_root = \"tests/api.rs\",\n)\n\n" +
 		"rust_test(\n    name = \"api_slow_test\",\n    srcs = [\"tests/api.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"tests/api.rs\",\n)\n"
+	const typosConfig = "dx_tool_config(\n    name = \"words\",\n    src = \"words.toml\",\n    tool = \"typos\",\n)\n"
+	configs := files{"words.toml": "[default.extend-words]\ndx = \"dx\"\n", "other.toml": "a = 1\n"}
+	ownLibrary := files{"words_file": "toml_library", "words_file.srcs": `["words.toml"]`, "words_file.aspect_hints": `[":words"]`, "toml_files.srcs": `["other.toml"]`}
+	sharedLibrary := files{"words_file": "", "toml_files.srcs": `["other.toml","words.toml"]`}
 	for _, tc := range []struct {
 		name, lang, build string
 		steps             []fixture.Step
@@ -652,7 +656,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary leaves a deleted entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}},
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 				{Remove: []string{"cli.py"}, Want: files{"cli": "", "main_bin.main": `"main.py"`, "main_bin.deps": `[":main"]`}},
 				{Remove: []string{"main.py"}, Want: files{"main": "", "main_bin": ""}},
 			},
@@ -1150,8 +1154,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a written binary that depends on another library stays", lang: "python",
 			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":wrapper\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}},
-				{Want: files{"tool_bin.deps": `[":wrapper"]`}},
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}, Notices: []string{`python_binary "tool_bin" in pkg/demo/BUILD.bazel lists :wrapper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Want: files{"tool_bin.deps": `[":wrapper"]`}, Notices: []string{`python_binary "tool_bin" in pkg/demo/BUILD.bazel lists :wrapper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 			},
 		},
 		{
@@ -1249,8 +1253,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary keeps an entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}},
-				{Replace: `main = "cli.py"`, New: `main = "src/main.py"`, Write: files{"src/main.py": ""}, Want: files{"main_bin.main": `"src/main.py"`, "main_bin.deps": `[":cli",":main"]`}},
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Replace: `main = "cli.py"`, New: `main = "src/main.py"`, Write: files{"src/main.py": ""}, Want: files{"main_bin.main": `"src/main.py"`, "main_bin.deps": `[":cli",":main"]`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :cli, :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 			},
 		},
 		{
@@ -1362,7 +1366,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "rust_library(\n    name = \"demo\",\n    srcs = [\n        \"src/lib.rs\",\n        \"src/util.rs\",\n    ],\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n    rustc_flags = [\"-Cpanic=abort\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"src/lib.rs": "mod util;\n", "src/util.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
-				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}},
+				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}, Notices: uncheckedRust("rust_library", "demo", "the crate root src/lib.rs is missing, or srcs does not list it")},
 			},
 		},
 		{
@@ -1519,6 +1523,24 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"package.json": "{\"name\": \"demo\"}\n", "pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"}, Want: files{"node_modules": "npm_link_all_packages"}},
 				{Remove: []string{"pnpm-lock.yaml"}, Want: files{"node_modules": "npm_link_all_packages"}},
 				{Remove: []string{"package.json"}, Want: files{"node_modules": ""}},
+			},
+		},
+		{
+			name: "a typos config has its own library while it is bound", lang: "ownership", build: "filegroup(name = \"keep\")\n",
+			steps: []fixture.Step{
+				{Write: configs, Want: sharedLibrary},
+				{Replace: "filegroup(name = \"keep\")\n", New: typosConfig, Want: ownLibrary},
+				{Want: ownLibrary},
+				{Replace: "tool = \"typos\"", New: "tool = \"taplo\"", Want: sharedLibrary},
+				{Replace: "tool = \"taplo\"", New: "tool = \"typos\"", Want: ownLibrary},
+				{Remove: []string{"words.toml"}, Want: files{"words_file": "", "toml_files.srcs": `["other.toml"]`}},
+			},
+		},
+		{
+			name: "a changed library of a typos config stays", lang: "ownership", build: typosConfig,
+			steps: []fixture.Step{
+				{Write: configs, Want: ownLibrary},
+				{Replace: "aspect_hints = [\":words\"],", New: "aspect_hints = [\":words\"],\n    tags = [\"manual\"],", Want: files{"words_file.tags": `["manual"]`, "words_file.srcs": `["words.toml"]`, "toml_files.srcs": `["other.toml"]`}},
 			},
 		},
 		{

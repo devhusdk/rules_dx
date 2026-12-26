@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -34,7 +35,8 @@ type conformanceRow struct {
 	oldKind string
 	oldName string
 
-	ownImports bool
+	ownImports      bool
+	skipsUnreadable bool
 }
 
 const webScript = "export const x = 1;\n"
@@ -43,7 +45,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ansible": {
 		files: map[string]string{"site.yml": "- hosts: all\n  tasks: []\n"},
 		kind:  "ansible_library", target: "ansible", defs: "ansible:defs.bzl",
-		oldSrcs: []string{"old.yml"},
+		oldSrcs: []string{"old.yml"}, skipsUnreadable: true,
 	},
 	"astro": {
 		files: map[string]string{"demo.astro": "---\nconst title = \"hello\";\n---\n\n<script>\n" + webScript + "</script>\n\n<div class=\"hello\">hello</div>\n"},
@@ -98,6 +100,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.go": "package demo\n"},
 		inert: []string{"notes.txt"},
 		kind:  "go_library", target: "demo", defs: "go:defs.bzl",
+		oldSrcs: []string{"old.go"},
 	},
 	"haskell": {
 		files: map[string]string{"Demo.hs": "module Demo where\n\nimport Data.List (sort)\n"},
@@ -140,7 +143,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ownership": {
 		files: map[string]string{"Dockerfile": "FROM scratch\n", "CMakeLists.txt": "project(demo)\n", "main.bicep": "targetScope = 'subscription'\n", "guide.adoc": "= Guide\n"},
 		kind:  "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl",
-		oldKind: "sql_library", oldName: "sql",
+		oldKind: "sql_library", oldName: "sql", skipsUnreadable: true,
 	},
 	"perl": {
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
@@ -223,6 +226,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
+		skipsUnreadable: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
@@ -349,6 +353,7 @@ func TestLanguageConformance(t *testing.T) {
 			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang(), empty) })
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
 			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang(), tree) })
+			t.Run("after_error", func(t *testing.T) { checkAfterError(t, row, newLang(), tree) })
 			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
 			t.Run("changed", func(t *testing.T) { checkChangedRules(t, row, newLang) })
 			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang(), tree) })
@@ -547,13 +552,41 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language, t
 	}
 }
 
+func checkAfterError(t *testing.T, row conformanceRow, lang language.Language, tree rowTree) {
+	lm := lifecycle(t, lang)
+	lm.Before(context.Background())
+	bad := row
+	bad.rel = "bad/demo"
+	unreadable := writeRowFiles(t, bad, row.files)
+	for name := range row.files {
+		path := filepath.Join(unreadable.dir, filepath.FromSlash(name))
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("gone", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	generateRow(t, lang, bad, unreadable, nil)
+	result := generateRow(t, lang, row, tree, nil)
+	if !slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == row.kind && r.Name() == row.target }) {
+		t.Errorf("a package after one with an error generated %d rules, want %s %s among them", len(result.Gen), row.kind, row.target)
+	}
+	lm.AfterResolvingDeps(context.Background())
+	if got := common.Errors.Take(); (len(got) == 0) != row.skipsUnreadable {
+		t.Errorf("the unreadable package recorded %#v, want an error: %t", got, !row.skipsUnreadable)
+	}
+}
+
 func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() language.Language) {
 	file := fixture.Rerun(t, newLang, "",
 		fixture.Step{Write: row.files, Want: map[string]string{row.target: row.kind}},
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
 	var left []string
 	for _, r := range file.Rules {
-		left = append(left, r.Name())
+		if !slices.Equal(r.AttrStrings("srcs"), []string{"BUILD.bazel"}) {
+			left = append(left, r.Name())
+		}
 	}
 	if len(left) != 0 {
 		t.Errorf("rules left without their sources = %v, want none, in\n%s", left, file.Format())
@@ -691,4 +724,108 @@ func wantErrorEntry(t *testing.T, name, want string, contains bool) {
 		}
 	}
 	t.Errorf("errors = %#v, want a %s entry matching %q", got, name, want)
+}
+
+func missingImport(t *testing.T, lang language.Language, name, root string) string {
+	t.Helper()
+	lm := lifecycle(t, lang)
+	lm.Before(context.Background())
+	c := fixture.ResolverConfig(t, nil)
+	c.RepoRoot = root
+	lang.Configure(c, "app", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+	lang.Resolve(c, index, nil, rule.NewRule(conformanceRows[name].kind, "app"), common.WrapImportSet([]string{"missing"}), label.New("", "app", "app"))
+	lm.AfterResolvingDeps(context.Background())
+	return strings.Join(common.Messages(common.Errors.Take()), "\n")
+}
+
+func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
+	type lockHint struct {
+		ecosystem, manifest, declares string
+		create, unread                bool
+	}
+	hints := map[string]lockHint{
+		"ansible":    {ecosystem: "ansible"},
+		"csharp":     {ecosystem: "nuget"},
+		"d":          {ecosystem: "dub"},
+		"dart":       {ecosystem: "pub"},
+		"elixir":     {ecosystem: "hex"},
+		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
+		"fortran":    {ecosystem: "fpm"},
+		"fsharp":     {ecosystem: "nuget"},
+		"go":         {ecosystem: "go", declares: "go.mod", create: true},
+		"haskell":    {ecosystem: "cabal", unread: true},
+		"java":       {ecosystem: "maven"},
+		"javascript": {ecosystem: "npm", create: true},
+		"julia":      {ecosystem: "julia", create: true},
+		"kotlin":     {ecosystem: "maven"},
+		"lua":        {ecosystem: "luarocks"},
+		"ocaml":      {ecosystem: "opam", unread: true},
+		"perl":       {ecosystem: "cpan"},
+		"php":        {ecosystem: "composer"},
+		"python":     {ecosystem: "uv", create: true},
+		"ruby":       {ecosystem: "ruby"},
+		"scala":      {ecosystem: "maven"},
+		"swift":      {ecosystem: "swiftpm"},
+		"typescript": {ecosystem: "npm", create: true},
+		"zig":        {ecosystem: "zig"},
+	}
+	for name, newLang := range composedByName() {
+		t.Run(name, func(t *testing.T) {
+			lang := newLang()
+			hint, listed := hints[name]
+			if looksUp := slices.Contains(lang.KnownDirectives(), common.ExternalDirective); looksUp != (listed && !hint.unread) {
+				t.Fatalf("looks up locks: %v, but the table has %+v", looksUp, hint)
+			}
+			if !listed {
+				return
+			}
+			got := missingImport(t, lang, name, t.TempDir())
+			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
+			for text, want := range map[string]bool{
+				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": hint.declares == "",
+				"declare " + lock + " in MODULE.bazel with a ":                                            true,
+				"create " + lock + ", ":   hint.create,
+				"run dx generate --apply": true,
+				"dx does not find modules in that lock yet, so also add a mapping": hint.unread,
+				"go.sum": false,
+			} {
+				if strings.Contains(got, text) != want {
+					t.Errorf("message has %q: %v, want %v\n%s", text, !want, want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestUnresolvedImportSaysWhetherTheUnreadLockIsDeclared(t *testing.T) {
+	const (
+		declare  = "declare %s in MODULE.bazel"
+		declared = "dx does not find modules in %s yet, so a package from it needs a mapping; add "
+	)
+	for _, lang := range []struct{ name, extension, lock string }{
+		{"haskell", "cabal", "cabal.lock.json"},
+		{"ocaml", "opam", "opam.lock.json"},
+	} {
+		use := fmt.Sprintf("bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//%s:extensions.bzl\", %q)\n", lang.name, lang.extension)
+		for _, tc := range []struct{ name, module, want, absent string }{
+			{"no module file", "", declare, declared},
+			{"another lock", "bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nlocks.lock(name = \"gems\", lock = \"//:ruby.lock.json\")\n", declare, declared},
+			{"declared", use + fmt.Sprintf("locks.lock(name = \"hub\", lock = \"//:%s\")\n", lang.lock), declared, declare},
+			{"computed", use + "locks.lock(name = \"hub\", lock = LOCK)\n", "MODULE.bazel:3: cannot read lock of ", declare},
+		} {
+			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				if tc.module != "" {
+					fixture.Write(t, root, "MODULE.bazel", tc.module)
+				}
+				got := missingImport(t, composedByName()[lang.name](), lang.name, root)
+				text := func(format string) string { return strings.ReplaceAll(format, "%s", lang.lock) }
+				if !strings.Contains(got, text(tc.want)) || strings.Contains(got, text(tc.absent)) {
+					t.Errorf("message = %s\nwant %q and not %q", got, text(tc.want), text(tc.absent))
+				}
+			})
+		}
+	}
 }

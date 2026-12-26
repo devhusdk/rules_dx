@@ -128,7 +128,7 @@ impl GitHub {
 
     #[inline]
     pub fn repo_url(&self, path: &str) -> Result<String, Error> {
-        Ok(format!("{}/repos/{}{path}", self.api, self.repo()?))
+        Ok(self.url_of(self.repo()?, path))
     }
 
     #[inline]
@@ -143,6 +143,12 @@ impl GitHub {
         let body = json.map_or(Body::Empty, |text| Body::Bytes(text.as_bytes()));
         self.client()?
             .send(method, url, &headers, body, REPLY_LIMIT)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn url_of(&self, repo: &str, path: &str) -> String {
+        format!("{}/repos/{repo}{path}", self.api)
     }
 
     #[must_use]

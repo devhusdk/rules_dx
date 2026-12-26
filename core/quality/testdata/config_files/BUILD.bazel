@@ -1,0 +1,202 @@
+"""Libraries that own the config files the shipped packages and the test fixtures bind, and the config files a repository writes."""
+
+load("//core:defs.bzl", "json_library", "starlark_library", "toml_library", "xml_library", "yaml_library")
+load("//core:wrapper.bzl", "dx_declare_checked")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_XML", "CONFIG_YAML", "config_labels", "without_owner")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
+load("//elixir:defs.bzl", "elixir_library")
+load("//javascript:defs.bzl", "javascript_library")
+load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS")
+load("//powershell:defs.bzl", "powershell_source_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":config_javascript.bzl", "config_javascript_library")
+
+dx_declare_checked(
+    config_javascript_library,
+    name = "fixture_javascript",
+    testonly = True,
+    srcs = ["//core/quality/testdata/eslint_packages:eslint.config.mjs"],
+    aspect_hints = ["//core/quality/configs/eslint:config"],
+    checks = JAVASCRIPT_CHECKS,
+)
+
+json_library(
+    name = "fixture_json",
+    testonly = True,
+    srcs = ["//core/quality/testdata:biome_cfg/biome.json"],
+    aspect_hints = ["//core/quality/testdata:biome_cfg"],
+)
+
+toml_library(
+    name = "fixture_toml",
+    testonly = True,
+    srcs = [
+        "//core/quality/testdata:ruff.toml",
+        "//core/quality/tests/fixtures/consumer_policy:ruff.toml",
+    ],
+)
+
+elixir_library(
+    name = "shipped_elixir",
+    srcs = config_labels(CONFIG_ELIXIR),
+)
+
+dx_declare_checked(
+    config_javascript_library,
+    name = "shipped_javascript",
+    srcs = config_labels(CONFIG_JAVASCRIPT),
+    aspect_hints = ["//core/quality/configs/eslint:config"],
+    checks = JAVASCRIPT_CHECKS,
+)
+
+json_library(
+    name = "shipped_json",
+    srcs = config_labels(CONFIG_JSON),
+)
+
+powershell_source_library(
+    name = "shipped_powershell",
+    srcs = config_labels(CONFIG_POWERSHELL),
+)
+
+toml_library(
+    name = "shipped_toml",
+    srcs = config_labels(without_owner(CONFIG_TOML)),
+)
+
+xml_library(
+    name = "shipped_xml",
+    srcs = config_labels(CONFIG_XML),
+)
+
+yaml_library(
+    name = "shipped_yaml",
+    srcs = config_labels(without_owner(CONFIG_YAML)),
+)
+
+dx_tool_config(
+    name = "words",
+    src = "words.toml",
+    tool = "typos",
+)
+
+toml_library(
+    name = "words_file",
+    testonly = True,
+    srcs = ["words.toml"],
+    aspect_hints = [":words"],
+)
+
+check_target_result_test(
+    name = "words_file_lint_test",
+    clean = [
+        {
+            "path": "core/quality/testdata/config_files/words.toml",
+            "tool": "taplo",
+        },
+    ],
+    config = "workspace",
+    target = ":words_file.lint",
+)
+
+[check_target_result_test(
+    name = "shipped_%s_%s_test" % (language, capability),
+    clean = [
+        {
+            "path": "core/quality/configs/" + path,
+            "tool": tool,
+        }
+        for path in without_owner(paths)
+    ],
+    config = config,
+    target = ":shipped_%s.%s" % (language, capability),
+) for language, paths, config, tools in [
+    (
+        "elixir",
+        CONFIG_ELIXIR,
+        "shared",
+        {
+            "format": "mix_format",
+            "lint": "credo",
+        },
+    ),
+    (
+        "javascript",
+        CONFIG_JAVASCRIPT,
+        "workspace",
+        {
+            "format": "biome",
+            "lint": "biome",
+        },
+    ),
+    (
+        "json",
+        CONFIG_JSON,
+        "workspace",
+        {
+            "format": "biome",
+            "lint": "biome",
+        },
+    ),
+    (
+        "powershell",
+        CONFIG_POWERSHELL,
+        "workspace",
+        {
+            "format": "psscriptanalyzer",
+            "lint": "psscriptanalyzer",
+        },
+    ),
+    (
+        "toml",
+        CONFIG_TOML,
+        "workspace",
+        {
+            "format": "taplo",
+            "lint": "taplo",
+        },
+    ),
+    (
+        "xml",
+        CONFIG_XML,
+        "workspace",
+        {"lint": "xml_check"},
+    ),
+    (
+        "yaml",
+        CONFIG_YAML,
+        "workspace",
+        {
+            "format": "yamlfmt",
+            "lint": "yamllint",
+        },
+    ),
+] for capability, tool in tools.items()]
+
+javascript_library(
+    name = "extends_base",
+    srcs = ["extends_base.mjs"],
+)
+
+javascript_library(
+    name = "extends_root",
+    srcs = ["extends_root.mjs"],
+    deps = [":extends_base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "config_javascript.bzl",
+    ],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "config_javascript.bzl",
+    ],
+)

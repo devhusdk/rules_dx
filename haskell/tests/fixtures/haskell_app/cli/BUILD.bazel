@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = [
@@ -72,8 +72,7 @@ compile_failures_test(
     cases = {":report_without_split": ("HaskellBuildLibrary", "Could not find module")},
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

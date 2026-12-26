@@ -14,6 +14,7 @@
 				"ecosystem": "go",
 				"manifest": "go.mod",
 				"lock": "go.sum",
+				"declares": "go.mod",
 				"state": null,
 				"extension": "@rules_dx//go:extensions.bzl",
 				"tag": "from_file",
@@ -51,6 +52,7 @@
 		"go_cgo": {
 			"title": "cgo",
 			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"evidence": { "vendor": "https://github.com/golang/go/issues/20982" },
 			"reason": "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI"
 		}
 	},

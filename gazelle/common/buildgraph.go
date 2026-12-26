@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -16,15 +17,18 @@ import (
 const buildGraphKey = "dx_build_graph"
 
 var textAttrs = []string{
-	"args", "copts", "defines", "deprecation", "env", "env_inherit", "include_prefix", "includes", friendsAttr, "local_defines",
-	"main_class", "main_function", "module_name", "name", "strip_include_prefix", "tags", "target_frameworks", "test_class", "visibility",
+	"args", "copts", "crate_features", "crate_name", "defines", "deprecation", "edition", "env", "env_inherit", "include_prefix",
+	"includes", friendsAttr, "local_defines", "main_class", "main_function", "module_name", "name", "rustc_env", "rustc_flags",
+	"strip_include_prefix", "tags", "target_frameworks", "test_class", "version", "visibility",
 }
 
 type buildGraph struct {
 	packages map[string]bool
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
+	kinds    map[label.Label]string
 	pending  []func(ix *resolve.RuleIndex)
+	drops    []func(ix *resolve.RuleIndex)
 	dropping bool
 }
 
@@ -33,6 +37,7 @@ func newBuildGraph() *buildGraph {
 		packages: make(map[string]bool),
 		edges:    make(map[label.Label][]label.Label),
 		aliases:  make(map[label.Label][]label.Label),
+		kinds:    make(map[label.Label]string),
 	}
 }
 
@@ -43,7 +48,7 @@ func buildGraphOf(c *config.Config) *buildGraph {
 	return newBuildGraph()
 }
 
-func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
+func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	g := buildGraphOf(c)
 	c.Exts[buildGraphKey] = g
 	if f == nil || g.packages[rel] {
@@ -53,6 +58,7 @@ func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	defer UnmapKinds(c, f, registeredKinds())()
 	for _, r := range f.Rules {
 		from := label.New(c.RepoName, rel, r.Name())
+		g.kinds[inRepo(from)] = r.Kind()
 		for _, attr := range r.AttrKeys() {
 			g.add(from, attrLabels(f, r, attr))
 		}
@@ -70,11 +76,35 @@ func BeforeResolving(c *config.Config, run func(ix *resolve.RuleIndex)) {
 }
 
 func (g *buildGraph) runPending(ix *resolve.RuleIndex) {
-	pending := g.pending
-	g.pending = nil
+	pending := slices.Concat(g.pending, g.drops)
+	g.pending, g.drops = nil, nil
 	for _, run := range pending {
 		run(ix)
 	}
+}
+
+func resolveAll(args language.GenerateArgs, gen []*rule.Rule, imports []any, resolveRule ResolveFunc) func(ix *resolve.RuleIndex) {
+	kinds := make([]string, len(gen))
+	for i, r := range gen {
+		kinds[i] = r.Kind()
+	}
+	return func(ix *resolve.RuleIndex) {
+		for i, r := range gen {
+			resolveRule(args.Config, ix, nil, withKind(r, kinds[i]), imports[i], label.New(args.Config.RepoName, args.Rel, r.Name()))
+		}
+	}
+}
+
+func ResolveFirst(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, resolveRule ResolveFunc) {
+	if len(result.Gen) == 0 {
+		return
+	}
+	forgetRegenerated(args, kinds, result.Gen)
+	g := buildGraphOf(args.Config)
+	for _, r := range result.Gen {
+		g.kinds[label.New("", args.Rel, r.Name())] = r.Kind()
+	}
+	BeforeResolving(args.Config, resolveAll(args, result.Gen, result.Imports, resolveRule))
 }
 
 func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {
@@ -130,7 +160,7 @@ func forgetRegenerated(args language.GenerateArgs, kinds map[string]rule.KindInf
 	for r, old := range regenerated(args.File, gen) {
 		for attr := range kinds[r.Kind()].ResolveAttrs {
 			list, _, ok := splitSelects(old.Attr(attr))
-			if !ok || slices.ContainsFunc(list.List, computedItem) {
+			if !ok || KeptAttr(old, attr) || slices.ContainsFunc(list.List, computedItem) {
 				continue
 			}
 			var replaced []string
@@ -188,6 +218,24 @@ func (g *buildGraph) reaches(start, end label.Label, passed map[label.Label]bool
 		}
 	}
 	return false
+}
+
+func (g *buildGraph) reachable(starts map[label.Label]bool) []label.Label {
+	var out []label.Label
+	passed := make(map[label.Label]bool)
+	open := slices.SortedFunc(maps.Keys(starts), func(a, b label.Label) int { return strings.Compare(b.String(), a.String()) })
+	for len(open) > 0 {
+		next := inRepo(open[len(open)-1])
+		external := open[len(open)-1].Repo != ""
+		open = open[:len(open)-1]
+		if external || passed[next] {
+			continue
+		}
+		passed[next] = true
+		out = append(out, next)
+		open = append(open, g.edges[next]...)
+	}
+	return out
 }
 
 func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []string) []string {

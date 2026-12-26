@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
@@ -14,7 +15,6 @@ package(
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/all_languages:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
@@ -60,4 +60,9 @@ check_target_result_test(
         "unused variable unused",
     ],
     target = ":dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

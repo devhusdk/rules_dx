@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load(":checks_tests.bzl", "protobuf_checks_tests")
 
 # gazelle:exclude v1
@@ -11,11 +11,10 @@ package(
 
 protobuf_checks_tests(name = "checks")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "checks_tests.bzl",
     ],
-    tags = ["corpus"],
 )

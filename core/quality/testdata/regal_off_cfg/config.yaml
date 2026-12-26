@@ -1,6 +1,7 @@
+---
 rules:
   style:
-    use-assignment-operator:
-      level: ignore
     opa-fmt:
+      level: ignore
+    use-assignment-operator:
       level: ignore

@@ -38,6 +38,7 @@
 		"swift_fuzz": {
 			"title": "swift_fuzz_test",
 			"platforms": ["linux_arm64", "linux_x86_64"],
+			"evidence": { "ours": 20624 },
 			"reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
 		}
 	},

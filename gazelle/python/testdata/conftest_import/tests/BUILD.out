@@ -1,0 +1,35 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "checks",
+    testonly = True,
+    srcs = ["checks.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":conftest"],
+)
+
+python_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "token_test",
+    srcs = ["token_test.py"],
+    imports = ["."],
+    deps = [
+        ":conftest",
+        "@pypi//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

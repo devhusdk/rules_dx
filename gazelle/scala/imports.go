@@ -116,7 +116,7 @@ func locate(tree *treesitter.Tree, declaration *treesitter.Node, index int, path
 			for _, sel := range imp.selectors {
 				if sel.bound == root {
 					full, origin, imported := locate(tree, from, i, member(imp.path, sel.name))
-					origin.Implied = true
+					origin.Through = normalizeImport(strings.Join(full, "."), false)
 					return member(full, path[1:]...), origin, imported, true
 				}
 			}

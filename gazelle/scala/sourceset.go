@@ -24,7 +24,7 @@ func crossProject(pkg string) (project, sources string, ok bool) {
 	return "", "", false
 }
 
-func sourceSets(from label.Label, providers []label.Label) []label.Label {
+func sourceSets(from label.Label, providers, depended []label.Label) []label.Label {
 	_, compiled, _ := crossProject(from.Pkg)
 	if compiled == sharedSources && slices.Contains(providers, from) {
 		return []label.Label{from}
@@ -32,6 +32,18 @@ func sourceSets(from label.Label, providers []label.Label) []label.Label {
 	platform := compiled
 	if platform == "" || platform == sharedSources {
 		platform = jvmSources
+		var platforms []string
+		for _, dep := range depended {
+			if _, sources, ok := crossProject(dep.Pkg); ok && sources != sharedSources && !slices.Contains(platforms, sources) {
+				platforms = append(platforms, sources)
+			}
+		}
+		if len(platforms) > 1 {
+			return nil
+		}
+		if len(platforms) == 1 {
+			platform = platforms[0]
+		}
 	}
 	var project string
 	chosen := make(map[string]label.Label)

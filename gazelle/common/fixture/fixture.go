@@ -576,6 +576,38 @@ func ResolveSet(t testing.TB, lang *common.SingleLang, kind, consumer, directive
 	cfg := ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, consumer, f)
 	lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, filepath.FromSlash(consumer)), Rel: consumer})
+	r := rule.NewRule(kind, path.Base(consumer))
+	lang.Resolve(cfg, indexOf(t, lang, cfg, root, kind, srcs), nil, r, imports, label.New("", consumer, path.Base(consumer)))
+	return r
+}
+
+func ResolveWritten(t testing.TB, lang *common.SingleLang, kind, consumer, build string, sources, srcs map[string]string) *rule.Rule {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(consumer))
+	WriteAll(t, dir, sources)
+	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), consumer, []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lang.Before(context.Background())
+	cfg := ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	lang.Configure(cfg, consumer, f)
+	result := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: consumer, File: f, RegularFiles: slices.Sorted(maps.Keys(sources))})
+	index := indexOf(t, lang, cfg, root, kind, srcs)
+	for i, r := range result.Gen {
+		if r.Kind() == kind {
+			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", consumer, r.Name()))
+			return r
+		}
+	}
+	t.Fatalf("no %s was generated", kind)
+	return nil
+}
+
+func indexOf(t testing.TB, lang *common.SingleLang, cfg *config.Config, root, kind string, srcs map[string]string) *resolve.RuleIndex {
+	t.Helper()
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for file, content := range srcs {
 		Write(t, root, file, content)
@@ -585,9 +617,7 @@ func ResolveSet(t testing.TB, lang *common.SingleLang, kind, consumer, directive
 		index.AddRule(cfg, r, rule.EmptyFile(filepath.Join(root, pkg, "BUILD.bazel"), pkg))
 	}
 	index.Finish()
-	r := rule.NewRule(kind, path.Base(consumer))
-	lang.Resolve(cfg, index, nil, r, imports, label.New("", consumer, path.Base(consumer)))
-	return r
+	return index
 }
 
 func CheckMavenInstall(t *testing.T, newLanguage func() language.Language, kind string) {

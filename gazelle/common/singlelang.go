@@ -25,11 +25,6 @@ type ImportSet struct {
 	Optional bool
 }
 
-func (s ImportSet) implied(name string) bool {
-	origins := s.Origins[name]
-	return len(origins) > 0 && !slices.ContainsFunc(origins, func(o ImportOrigin) bool { return !o.Implied })
-}
-
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
 
 func UnwrapImportSet(raw any) ([]string, bool) {
@@ -84,7 +79,7 @@ type SingleLangSpec struct {
 	ImplicitDeps        []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers []label.Label) []label.Label
+	SourceSets          func(from label.Label, providers, depended []label.Label) []label.Label
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -382,13 +377,8 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
 		spec.Origins = set.Origins
-		spec.Derived = make(map[string]bool)
-		for _, name := range names {
-			if set.implied(name) {
-				spec.Derived[name] = true
-			}
-		}
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
+			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
 				spec.Derived[name] = true
 			}

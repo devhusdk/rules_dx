@@ -35,7 +35,7 @@ type ClassLangSpec struct {
 	Peers          []string
 	CompileDeps    []string
 	DefaultImport  func(name string) string
-	SourceSets     func(from label.Label, providers []label.Label) []label.Label
+	SourceSets     func(from label.Label, providers, depended []label.Label) []label.Label
 	FileClass      func(stem string) string
 }
 
@@ -157,7 +157,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
 			}
 			for _, name := range src.Definitions {
-				ids = append(ids, src.Package+"."+name)
+				ids = append(ids, src.Package+"."+name, src.Package+"."+name+definitionSuffix)
 			}
 			return ids, src.API, nil
 		}

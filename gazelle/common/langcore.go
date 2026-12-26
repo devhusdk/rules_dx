@@ -1199,7 +1199,7 @@ type ResolveSpec struct {
 	CompileDeps         []string
 	Origins             map[string][]ImportOrigin
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers []label.Label) []label.Label
+	SourceSets          func(from label.Label, providers, depended []label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
@@ -1309,13 +1309,15 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	placed := true
 	var locked []string
 	var ambiguous []ambiguousImport
+	var failures []failedImport
+	failed := make(map[string]bool)
 	place := func(ref ImportRef, groups ...[]resolve.FindResult) {
 		for _, matches := range groups {
 			chosen := matchedLabels(matches)
 			if len(matches) > 1 {
 				chosen = nil
 				if spec.SourceSets != nil {
-					chosen = spec.SourceSets(from, matchedLabels(matches))
+					chosen = spec.SourceSets(from, matchedLabels(matches), dependedLabels(r, spec.Attr, from))
 				}
 			}
 			for _, dep := range chosen {
@@ -1397,6 +1399,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		if spec.MarkUsed(name) {
 			placed = false
+			failed[name] = true
 			continue
 		}
 		if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
@@ -1418,7 +1421,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				if spec.Derived[name] {
 					continue
 				}
-				spec.FailAmbiguous(from, name, formatLabels(ext))
+				failures = append(failures, failedImport{name: name, providers: formatLabels(ext)})
 				continue
 			}
 		}
@@ -1449,7 +1452,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if optional(ref) {
 			continue
 		}
-		spec.FailUnresolved(from, name, hint)
+		failures = append(failures, failedImport{name: name, hint: hint})
 	}
 	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
 	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
@@ -1462,7 +1465,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if !found {
 			placed = false
 			if !optional(imp.ref) {
-				spec.FailAmbiguous(from, imp.ref.Root, FormatMatches(imp.matches))
+				failures = append(failures, failedImport{name: imp.ref.Root, providers: FormatMatches(imp.matches)})
 			}
 			continue
 		}
@@ -1470,6 +1473,18 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			settled[imp.ref.Root] = chosen[0]
 		}
 		providers = append(providers, chosen...)
+	}
+	for _, failure := range failures {
+		failed[failure.name] = true
+	}
+	for _, failure := range failures {
+		switch {
+		case explained(c, ix, spec, failure.name, failed):
+		case failure.providers != "":
+			spec.FailAmbiguous(from, failure.name, failure.providers)
+		default:
+			spec.FailUnresolved(from, failure.name, failure.hint)
+		}
 	}
 	r.SetPrivateAttr(settledKey, settled)
 	for _, target := range providers {
@@ -1479,6 +1494,14 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		deps[dep] = true
 	}
 	return importedDeps{deps: UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked: locked, placed: placed}
+}
+
+func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {
+	labels := slices.Collect(maps.Keys(As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[attr]))
+	for _, dep := range r.AttrStrings(attr) {
+		labels = append(labels, CanonicalLabel(from, dep))
+	}
+	return labels
 }
 
 func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches []resolve.FindResult, needed func(label.Label) bool) ([]label.Label, bool) {

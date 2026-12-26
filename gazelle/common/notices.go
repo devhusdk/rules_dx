@@ -41,13 +41,19 @@ func compareBuildNotices(a, b BuildNotice) int {
 	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Message, b.Message))
 }
 
-var missingMains, lostDeps, depNotices noticeQueue[BuildNotice]
+var missingMains, lostDeps, depNotices, skippedSources noticeQueue[BuildNotice]
 
 func TakeMissingMains() []BuildNotice { return missingMains.take(compareBuildNotices) }
 
 func TakeLostDeps() []BuildNotice { return lostDeps.take(compareBuildNotices) }
 
 func TakeDepNotices() []BuildNotice { return depNotices.take(compareBuildNotices) }
+
+func TakeSkippedFiles() []BuildNotice { return skippedSources.take(compareBuildNotices) }
+
+func NoticeSkippedFile(file, cause string) {
+	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause})
+}
 
 func isProgram(kinds map[string]rule.KindInfo, r *rule.Rule) bool {
 	_, registered := kinds[r.Kind()]

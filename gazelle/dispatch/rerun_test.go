@@ -18,6 +18,16 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
+func unresolved(target, file, hint string) string {
+	return "typescript: //pkg/demo:" + target + ": unresolved import \"pkg/demo/" + file + "\"; " + hint +
+		"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); " +
+		"or add \"# gazelle:dx_ignore_import typescript pkg/demo/" + file + "\" to pkg/demo/BUILD.bazel"
+}
+
+func compiledBy(target, file, kind, name string) string {
+	return unresolved(target, file, "the file is in the srcs of "+kind+" //pkg/demo:"+name+", which nothing can import; move the imported code to a typescript_library; ")
+}
+
 func TestRunsAgainAfterFilesChange(t *testing.T) {
 	type files = map[string]string
 	const (
@@ -28,14 +38,6 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		shTest   = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
 	)
-	unresolved := func(target, file, hint string) string {
-		return "typescript: //pkg/demo:" + target + ": unresolved import \"pkg/demo/" + file + "\"; " + hint +
-			"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); " +
-			"or add \"# gazelle:dx_ignore_import typescript pkg/demo/" + file + "\" to pkg/demo/BUILD.bazel"
-	}
-	compiledByBinary := func(target, file, binary string) string {
-		return unresolved(target, file, "the file is in the srcs of typescript_binary //pkg/demo:"+binary+", which nothing can import; move the imported code to a typescript_library; ")
-	}
 	variants := "rust_library(\n    name = \"demo_slow\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_test(\n    name = \"demo_test\",\n    crate = \":demo\",\n)\n\n" +
@@ -718,9 +720,9 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{
 					Write:   files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
 					Want:    files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`},
-					Refused: []string{compiledByBinary("use", "main", "main_bin")},
+					Refused: []string{compiledBy("use", "main", "typescript_binary", "main_bin")},
 				},
-				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}, Refused: []string{compiledByBinary("use", "main", "main_bin")}},
+				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}, Refused: []string{compiledBy("use", "main", "typescript_binary", "main_bin")}},
 			},
 		},
 		{
@@ -755,7 +757,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "serve_bin": ""}},
 				{Write: files{"serve.ts": "export const s = 1;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": ""}},
-				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "serve", "server")}},
+				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}, Refused: []string{compiledBy("use", "serve", "typescript_binary", "server")}},
 				{Remove: []string{"serve.ts"}, Want: files{"server": "", "use": "typescript_library"}, Refused: []string{unresolved("use", "serve", "")}},
 			},
 		},
@@ -764,7 +766,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\", \"util.ts\"],\n    main = \"main.ts\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "main.ts": "import { a } from \"./util\";\nconsole.log(a);\n", "util.ts": "export const a = 1;\n"}, Want: files{"util": ""}},
-				{Write: files{"util_test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledByBinary("util_test", "util", "server")}},
+				{Write: files{"util_test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledBy("util_test", "util", "typescript_binary", "server")}},
 				{
 					Replace: "srcs = [\n        \"main.ts\",\n        \"util.ts\",\n    ],", New: "srcs = [\"main.ts\"],\n    deps = [\":util\"],",
 					Want: files{"util": "typescript_library", "server.srcs": `["main.ts"]`, "server.deps": `[":util"]`},
@@ -775,7 +777,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "an imported program that a binary compiles gets no library", lang: "typescript",
 			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "main", "server")}},
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}, Refused: []string{compiledBy("use", "main", "typescript_binary", "server")}},
 			},
 		},
 		{

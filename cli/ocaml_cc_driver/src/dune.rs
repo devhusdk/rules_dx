@@ -1,6 +1,8 @@
+use crate::msvc;
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
+use dx_path_core::without_verbatim;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use dx_tool_sys::fs::make_writable;
 use std::env;
@@ -166,6 +168,7 @@ pub(crate) fn scratch_in(parent: &Path) -> Result<Scratch, String> {
         .tempdir_in(parent)
         .map_err(|error| io("scratch directory", &error))?;
     let path = fs::canonicalize(dir.path())
+        .map(|path| without_verbatim(&path))
         .map_err(|error| io(&dir.path().display().to_string(), &error))?;
     Ok(Scratch { dir, path })
 }
@@ -211,14 +214,19 @@ pub(crate) fn encode_prefix(path: &Path) -> String {
         .replace(':', "%.")
 }
 
+fn executable(name: &str) -> String {
+    format!("{name}{}", env::consts::EXE_SUFFIX)
+}
+
 pub(crate) fn path_prefixes(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<Vec<(String, PathBuf)>, String> {
-    let compiler = root.join(ocaml_bin).join("ocamlopt.opt");
-    let real =
-        fs::canonicalize(&compiler).map_err(|error| io(&compiler.display().to_string(), &error))?;
+    let compiler = root.join(ocaml_bin).join(executable("ocamlopt.opt"));
+    let real = fs::canonicalize(&compiler)
+        .map(|path| without_verbatim(&path))
+        .map_err(|error| io(&compiler.display().to_string(), &error))?;
     let mut prefixes = vec![
         ("/dx/scratch".to_owned(), scratch.to_owned()),
         ("/dx/root".to_owned(), root.to_owned()),
@@ -239,11 +247,11 @@ pub(crate) fn path_prefix_map(prefixes: &[(String, PathBuf)]) -> String {
         .join(":")
 }
 
-pub(crate) fn c_prefix_flags(prefixes: &[(String, PathBuf)]) -> String {
+pub(crate) fn c_prefix_flags(flag: &str, prefixes: &[(String, PathBuf)]) -> String {
     prefixes
         .iter()
         .fold(String::new(), |mut flags, (to, from)| {
-            write!(flags, " -ffile-prefix-map={}={to}", from.display()).unwrap_or_default();
+            write!(flags, " {flag}={}={to}", from.display()).unwrap_or_default();
             flags
         })
 }
@@ -257,6 +265,37 @@ pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) 
         None if cfg!(target_os = "macos") => mkexe.to_owned(),
         None => format!("{mkexe} -L{}", lib.display()),
     }
+}
+
+fn static_zstd(scratch: &Path, lib: &Path) -> Result<PathBuf, String> {
+    let dir = scratch.join("static");
+    fs::create_dir_all(&dir).map_err(|error| io("static", &error))?;
+    let archive = lib.join("zstd_static.lib");
+    let _bytes = fs::copy(&archive, dir.join("zstd.lib"))
+        .map_err(|error| io(&archive.display().to_string(), &error))?;
+    Ok(dir)
+}
+
+pub(crate) fn msvc_env(
+    env: &mut BTreeMap<String, String>,
+    prefixes: &[(String, PathBuf)],
+    tmp: &Path,
+    shell: &str,
+    static_dir: &Path,
+) {
+    if let Some(compiler) = env.get_mut(msvc::COMPILER) {
+        compiler.push_str(&c_prefix_flags("/clang:-ffile-prefix-map", prefixes));
+    }
+    if let Some(path) = env.get_mut("PATH") {
+        *path = msvc::backslashes(Path::new(path.as_str()));
+    }
+    if let Some(lib) = env.get_mut("LIB") {
+        *lib = format!("{};{lib}", static_dir.display());
+    }
+    for name in ["TEMP", "TMP"] {
+        let _inherited = env.insert(name.to_owned(), tmp.to_string_lossy().into_owned());
+    }
+    let _unset = env.insert("COMSPEC".to_owned(), shell.to_owned());
 }
 
 fn step_env(
@@ -280,7 +319,7 @@ fn step_env(
         path_prefix_map(&prefixes),
     );
     if let Some(cc) = env.get_mut("CONDA_OCAML_CC") {
-        cc.push_str(&c_prefix_flags(&prefixes));
+        cc.push_str(&c_prefix_flags("-ffile-prefix-map", &prefixes));
     }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
@@ -288,7 +327,18 @@ fn step_env(
     set(&mut env, "XDG_DATA_HOME", &home.join(".local"));
     set(&mut env, "TMPDIR", &tmp);
     let lib_dir = root.join(ocaml_bin).join("../lib");
-    let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
+    let lib = fs::canonicalize(&lib_dir).map_or(lib_dir, |path| without_verbatim(&path));
+    if cfg!(windows) {
+        let shell = msvc::command_interpreter()?;
+        msvc_env(
+            &mut env,
+            &prefixes,
+            &tmp,
+            &shell,
+            &static_zstd(scratch, &lib)?,
+        );
+        return Ok(env);
+    }
     let mut static_dir = None;
     let zstd = lib.join("libzstd.a");
     if zstd.is_file() {
@@ -424,7 +474,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             let dir = scratch.path().join("dune");
             copy_tree(&root.join(source), &dir)?;
             run(
-                &ocaml_bin.join("ocaml"),
+                &ocaml_bin.join(executable("ocaml")),
                 &["boot/bootstrap.ml", "-j", jobs],
                 &dir,
                 &env,

@@ -12,6 +12,7 @@
 	"missing_mains": [],
 	"lost_deps": [],
 	"dep_notices": [],
+	"skipped_files": [],
 	"unused_directives": [],
 	"unchecked_files": [],
 	"errors": [

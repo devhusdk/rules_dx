@@ -125,6 +125,7 @@ func NewLanguage() language.Language {
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 			return generateRules(args, kinds, l.files, rep)
 		},
+		Resolve: l.Resolve,
 	})
 	return l
 }

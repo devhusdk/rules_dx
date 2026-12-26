@@ -39,6 +39,7 @@ func NewLanguage() language.Language {
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
 		External:       "swiftpm",
+		CompileDeps:    []string{"private_deps"},
 		UnresolvedHint: "add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping",
 		Generate:       generateRules,
 	})}

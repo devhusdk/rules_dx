@@ -107,13 +107,36 @@ func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.R
 	if generated == nil {
 		generated = &build.ListExpr{}
 	}
-	needed, complete := l.labels(c, ix, r, written.needs, from)
-	var dropped map[label.Label]bool
-	if complete {
-		dropped, _ = l.labels(c, ix, r, written.left, from)
-		maps.DeleteFunc(dropped, func(dep label.Label, _ bool) bool { return needed[dep] })
+	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, l.dropped(c, ix, r, written, from)))
+}
+
+func (l *erlangLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	result := l.SingleLang.GenerateRules(args)
+	for _, r := range result.Gen {
+		written, ok := r.PrivateAttr(writtenDepsKey).(writtenDeps)
+		if !ok {
+			continue
+		}
+		from := label.New(args.Config.RepoName, args.Rel, r.Name())
+		common.BeforeResolving(args.Config, func(ix *resolve.RuleIndex) {
+			kept := common.ExprLabels(from, common.ExistingRule(written.file, TestKind, r.Name()).Attr("deps"))
+			for dep := range l.dropped(args.Config, ix, r, written, from) {
+				delete(kept, dep)
+			}
+			common.RecordDeps(args.Config, from, slices.Collect(maps.Keys(kept)))
+		})
 	}
-	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, dropped))
+	return result
+}
+
+func (l *erlangLang) dropped(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, written writtenDeps, from label.Label) map[label.Label]bool {
+	needed, complete := l.labels(c, ix, r, written.needs, from)
+	if !complete {
+		return nil
+	}
+	left, _ := l.labels(c, ix, r, written.left, from)
+	maps.DeleteFunc(left, func(dep label.Label, _ bool) bool { return needed[dep] })
+	return left
 }
 
 func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []common.ImportRef, from label.Label) (found map[label.Label]bool, complete bool) {
@@ -123,8 +146,8 @@ func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rul
 	spec.MarkUsed = func(string) bool { return false }
 	spec.FailUnresolved = func(label.Label, string, string) { complete = false }
 	spec.FailAmbiguous = func(label.Label, string, string) { complete = false }
-	common.ResolveSingle(c, ix, resolved, common.WrapRefImportSet(refs), from, spec)
-	return common.ExprLabels(from, resolved.Attr("deps")), complete
+	found = common.ImportedDeps(c, ix, resolved, refs, from, spec)
+	return found, complete
 }
 
 func matching(files []string, keep func(string) bool) []string {

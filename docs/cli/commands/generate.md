@@ -241,8 +241,8 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - A new file that no target lists goes to the library with the name dx would choose. dx creates that library when you have none.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
-- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files.
-- An import that another attribute already covers, such as `exports`, `private_deps` or `implementation_deps`, is not added to `deps`. An `alias` of a target counts as that target.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`.
+- An import that another attribute gives to the compiler is not added to `deps`: `implementation_deps` in C and C++, `associates` in Kotlin, `private_deps` in Swift, `exports` and `narrowed_deps` in Haskell. `runtime_deps` and `data` never count. An `alias` of a target counts as that target.
 - dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
 - An import that dx cannot place prints a line that says how to fix it, and the run goes on. In a target that dx named, the same import stops the run.
 - `srcs` and `deps` can use `glob()` and `select()`. dx adds a dependency next to a `select()` and never changes what is in it. When dx cannot read part of `deps`, it changes nothing in it.

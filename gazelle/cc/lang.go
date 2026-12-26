@@ -128,6 +128,7 @@ func NewLanguage() language.Language {
 		IsIndexSource:  isCudaLibraryHeader,
 		IsTestSource:   IsTestSource,
 		Places:         isPlaced,
+		CompileDeps:    []string{"implementation_deps"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}

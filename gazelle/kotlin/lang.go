@@ -34,6 +34,7 @@ func NewLanguage() language.Language {
 		Candidates:     common.JVMCandidates,
 		Android:        true,
 		External:       "maven",
+		CompileDeps:    []string{"associates"},
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

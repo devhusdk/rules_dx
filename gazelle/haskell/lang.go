@@ -35,6 +35,7 @@ func NewLanguage() language.Language {
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
 		ImplicitDeps:   []string{preludeDep},
+		CompileDeps:    []string{"exports", "narrowed_deps"},
 		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping",
 		Generate:       generateRules,
 	})}

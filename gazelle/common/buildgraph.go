@@ -9,17 +9,23 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
 )
 
 const buildGraphKey = "dx_build_graph"
 
-var textAttrs = []string{"args", friendsAttr, "name", "tags", "visibility"}
+var textAttrs = []string{
+	"args", "copts", "defines", "deprecation", "env", "env_inherit", "include_prefix", "includes", friendsAttr, "local_defines",
+	"main_class", "main_function", "module_name", "name", "strip_include_prefix", "tags", "target_frameworks", "test_class", "visibility",
+}
 
 type buildGraph struct {
 	packages map[string]bool
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
+	pending  []func(ix *resolve.RuleIndex)
+	dropping bool
 }
 
 func newBuildGraph() *buildGraph {
@@ -55,6 +61,24 @@ func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
 			}
 		}
 	}
+}
+
+func BeforeResolving(c *config.Config, run func(ix *resolve.RuleIndex)) {
+	g := buildGraphOf(c)
+	g.pending = append(g.pending, run)
+}
+
+func (g *buildGraph) runPending(ix *resolve.RuleIndex) {
+	pending := g.pending
+	g.pending = nil
+	for _, run := range pending {
+		run(ix)
+	}
+}
+
+func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {
+	g := buildGraphOf(c)
+	g.edges[inRepo(from)] = append(g.edges[inRepo(from)], deps...)
 }
 
 func inRepo(from label.Label) label.Label { return label.New("", from.Pkg, from.Name) }

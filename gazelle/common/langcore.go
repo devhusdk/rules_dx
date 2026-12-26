@@ -1164,6 +1164,7 @@ type ResolveSpec struct {
 	LanguageName        string
 	WantKind            string
 	Attr                string
+	CompileDeps         []string
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
@@ -1194,13 +1195,43 @@ type ambiguousImport struct {
 
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
 	refs, ok := unwrapRefs(raw, spec)
-	if !ok {
+	if !ok || r.Kind() != spec.WantKind {
 		return
 	}
-	if r.Kind() != spec.WantKind {
-		return
+	graph := buildGraphOf(c)
+	graph.runPending(ix)
+	if graph.dropping {
+		spec.FailConflict = func(label.Label, string) {}
+		spec.FailUnresolved = func(label.Label, string, string) {}
+		spec.FailAmbiguous = func(label.Label, string, string) {}
 	}
 	defer KeepComputed(r, from)
+	imported := lookupImports(c, ix, r, refs, from, spec)
+	if adopted, isAdopted := adoptionOf(r); isAdopted {
+		resolveAdopted(c, r, adopted, from, spec, imported)
+		return
+	}
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), imported.deps)
+	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, kept))
+	}
+}
+
+type importedDeps struct {
+	deps   []string
+	locked []string
+	placed bool
+}
+
+func ImportedDeps(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []ImportRef, from label.Label, spec ResolveSpec) map[label.Label]bool {
+	found := make(map[label.Label]bool)
+	for _, dep := range lookupImports(c, ix, r, refs, from, spec).deps {
+		found[CanonicalLabel(from, dep)] = true
+	}
+	return found
+}
+
+func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []ImportRef, from label.Label, spec ResolveSpec) importedDeps {
 	deps := make(map[string]bool)
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
@@ -1334,14 +1365,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	if adopted, isAdopted := adoptionOf(r); isAdopted {
-		resolveAdopted(c, r, adopted, from, spec, UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked, placed)
-		return
-	}
-	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps)))
-	if kept := buildGraphOf(c).withoutCycles(c, from, union); len(kept) > 0 {
-		r.SetAttr(spec.Attr, KeepSelects(from, kept))
-	}
+	return importedDeps{deps: UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked: locked, placed: placed}
 }
 
 func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches []resolve.FindResult, needed func(label.Label) bool) ([]label.Label, bool) {

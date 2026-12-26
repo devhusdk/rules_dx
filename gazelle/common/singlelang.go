@@ -52,6 +52,8 @@ func (s RefImportSet) Roots() []string { return RefRoots(s.Refs) }
 
 type GenerateFunc func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
 
+type ResolveFunc func(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label)
+
 type SingleLangSpec struct {
 	LanguageName        string
 	DisplayName         string
@@ -74,10 +76,12 @@ type SingleLangSpec struct {
 	Fallback            []string
 	Peers               []string
 	ImplicitDeps        []string
+	CompileDeps         []string
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
+	Resolve             ResolveFunc
 
 	KindDefs      map[string]string
 	IndexKinds    []string
@@ -404,6 +408,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		LanguageName:        l.spec.LanguageName,
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
+		CompileDeps:         l.spec.CompileDeps,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,

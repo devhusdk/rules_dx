@@ -333,34 +333,93 @@ java_library(
 	}
 }
 
-func TestADepInAnotherAttributeIsEnough(t *testing.T) {
+func TestOnlyAnAttributeTheCompileReadsReplacesADep(t *testing.T) {
 	type files = map[string]string
-	const build = "load(\"@rules_dx//%[1]s:defs.bzl\", \"%[1]s_library\")\n\n%[1]s_library(\n    name = \"Core\",\n    srcs = [\"Core.%[2]s\"],\n)\n\n" +
-		"%[1]s_library(\n    name = \"ui\",\n    srcs = [\"App.%[2]s\"],\n%[3]s)\n"
-	for _, lang := range []struct{ name, ext, core, app string }{
-		{"java", "java", "package demo.core;\n\npublic class Core {}\n", "package demo.ui;\n\nimport demo.core.Core;\n\nclass App { Core core; }\n"},
-		{"kotlin", "kt", "package demo.core\n\nclass Core\n", "package demo.ui\n\nimport demo.core.Core\n\nclass App(val core: Core)\n"},
-		{"scala", "scala", "package demo.core\n\nclass Core\n", "package demo.ui\n\nimport demo.core.Core\n\nclass App(core: Core)\n"},
-		{"swift", "swift", "public struct Core {}\n", "import Core\n\nlet core = Core()\n"},
+	const build = "load(\"@rules_dx//%[1]s:defs.bzl\", \"%[1]s_library\")\n\n%[1]s_library(\n    name = \"Core\",\n    %[3]s = [\"Core.%[2]s\"],\n%[6]s)\n\n" +
+		"%[1]s_library(\n    name = \"ui\",\n    srcs = [\"App.%[4]s\"],\n%[5]s)\n"
+	attrs := []string{"data", "associates", "exports", "implementation_deps", "internals_visible_to", "narrowed_deps", "private_deps", "runtime_deps"}
+	for _, lang := range []struct {
+		name, provided, attr, ext, core, app string
+		implicit                             string
+		compiled                             []string
+	}{
+		{name: "java", provided: "java", attr: "srcs", ext: "java", core: "package demo.core;\n\npublic class Core {}\n", app: "package demo.ui;\n\nimport demo.core.Core;\n\nclass App { Core core; }\n"},
+		{name: "kotlin", provided: "kt", attr: "srcs", ext: "kt", core: "package demo.core\n\nclass Core\n", app: "package demo.ui\n\nimport demo.core.Core\n\nclass App(val core: Core)\n", compiled: []string{"associates"}},
+		{name: "scala", provided: "scala", attr: "srcs", ext: "scala", core: "package demo.core\n\nclass Core\n", app: "package demo.ui\n\nimport demo.core.Core\n\nclass App(core: Core)\n"},
+		{name: "swift", provided: "swift", attr: "srcs", ext: "swift", core: "public struct Core {}\n", app: "import Core\n\nlet core = Core()\n", compiled: []string{"private_deps"}},
+		{name: "haskell", provided: "hs", attr: "srcs", ext: "hs", core: "module Core where\n", app: "module App where\n\nimport Core\n", implicit: "@dx_haskell_toolchains//lib:base", compiled: []string{"exports", "narrowed_deps"}},
+		{name: "cc", provided: "h", attr: "hdrs", ext: "cc", core: "int core();\n", app: "#include \"Core.h\"\n", compiled: []string{"implementation_deps"}},
 	} {
-		for _, tc := range []struct{ name, written, added string }{
-			{"no attribute", "", "    deps = [\":Core\"],\n"},
-			{"data", "    data = [\":Core\"],\n", "    deps = [\":Core\"],\n"},
-			{"exports", "    exports = [\":Core\"],\n", ""},
-			{"implementation_deps", "    implementation_deps = [\":Core\"],\n", ""},
-			{"private_deps", "    private_deps = [\":Core\"],\n", ""},
-			{"a name without a colon", "    private_deps = [\"Core\"],\n", ""},
-			{"an assembly name", "    internals_visible_to = [\"Core\"],\n", "    deps = [\":Core\"],\n"},
-			{"runtime_deps", "    runtime_deps = [\":Core\"],\n", ""},
-			{"a select", "    private_deps = select({\n        \"//conditions:default\": [\":Core\"],\n    }),\n", ""},
-		} {
-			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
-				fixture.Rerun(t, composedByName()[lang.name], fmt.Sprintf(build, lang.name, lang.ext, tc.written), fixture.Step{
-					Write:    files{"Core." + lang.ext: lang.core, "App." + lang.ext: lang.app},
-					Resolved: fmt.Sprintf(build, lang.name, lang.ext, tc.written+tc.added),
+		deps := func(items ...string) string {
+			if lang.implicit != "" {
+				items = append(items, lang.implicit)
+			}
+			switch len(items) {
+			case 0:
+				return ""
+			case 1:
+				return fmt.Sprintf("    deps = [%q],\n", items[0])
+			}
+			return fmt.Sprintf("    deps = [\n        %q,\n        %q,\n    ],\n", items[0], items[1])
+		}
+		check := func(name, written, added string) {
+			t.Run(lang.name+", "+name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[lang.name], fmt.Sprintf(build, lang.name, lang.provided, lang.attr, lang.ext, written, deps()), fixture.Step{
+					Write:    files{"Core." + lang.provided: lang.core, "App." + lang.ext: lang.app},
+					Resolved: fmt.Sprintf(build, lang.name, lang.provided, lang.attr, lang.ext, written+added, deps()),
 				})
 			})
 		}
+		check("no attribute", "", deps(":Core"))
+		for _, attr := range attrs {
+			added := deps(":Core")
+			if slices.Contains(lang.compiled, attr) {
+				added = deps()
+				check(attr+" in a select", "    "+attr+" = select({\n        \"//conditions:default\": [\":Core\"],\n    }),\n", added)
+				check(attr+" without a colon", "    "+attr+" = [\"Core\"],\n", added)
+			}
+			check(attr, "    "+attr+" = [\":Core\"],\n", added)
+		}
+	}
+}
+
+func TestAnAttributeDxDoesNotReadKeepsTheDeps(t *testing.T) {
+	const build = `load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "base",
+    hdrs = ["base.h"],
+)
+
+cc_library(
+    name = "ui",
+    srcs = ["ui.cc"],
+%s)
+`
+	const dep = "    deps = [\":base\"],\n"
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct{ name, attr, want string }{
+		{name: "no other attribute"},
+		{"a textual header", "    textual_hdrs = [\"ui.inc\"],\n", dep},
+		{"textual headers from a glob", "    textual_hdrs = glob([\"*.inc\"]),\n", dep},
+		{"a generated file", "    textual_hdrs = [\"made.inc\"],\n", dep},
+		{"a target", "    textual_hdrs = [\":ui_inc\"],\n", dep},
+		{"an attribute dx does not know", "    later_srcs = [\"ui.inc\"],\n", dep},
+		{name: "flags", attr: "    copts = [\"-DBASE=1.0\"],\n"},
+		{name: "a switch", attr: "    alwayslink = True,\n"},
+		{name: "a folder", attr: "    includes = [\".\"],\n"},
+		{name: "a platform", attr: "    target_compatible_with = [\"@platforms//os:linux\"],\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["cc"], fmt.Sprintf(build, tc.attr+dep), fixture.Step{
+				Write: map[string]string{
+					"base.h": "int base();\n",
+					"ui.cc":  "int ui() { return 1; }\n",
+					"ui.inc": "#include \"base.h\"\n",
+				},
+				Resolved: fmt.Sprintf(build, tc.attr+tc.want),
+			})
+		})
 	}
 }
 
@@ -439,21 +498,90 @@ svelte_library(
 		{name: "both ways", one: importTwo, two: importOne, wantOne: onTwo, notices: []string{cycle}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			common.TakeDepNotices()
 			files := map[string]string{"one.svelte": tc.one, "two.svelte": tc.two}
-			got := fixture.MergeDeps(t, composedByName()["svelte"], files, fmt.Sprintf(build, tc.first, tc.second))
-			if want := fmt.Sprintf(build, tc.wantOne, tc.wantTwo); got != want {
-				t.Errorf("resolved\n%s\nwant\n%s", got, want)
-			}
-			var notices []string
-			for _, notice := range common.TakeDepNotices() {
-				notices = append(notices, notice.Message)
-			}
-			if got := slices.Compact(notices); !slices.Equal(got, tc.notices) {
-				t.Errorf("dep notices = %q, want %q", got, tc.notices)
-			}
+			checkOneRun(t, "svelte", files, fmt.Sprintf(build, tc.first, tc.second), fmt.Sprintf(build, tc.wantOne, tc.wantTwo), tc.notices...)
 		})
 	}
+}
+
+func checkOneRun(t *testing.T, lang string, files map[string]string, build, want string, wantNotices ...string) {
+	t.Helper()
+	common.TakeDepNotices()
+	if got := fixture.MergeDeps(t, composedByName()[lang], files, build); got != want {
+		t.Errorf("resolved\n%s\nwant\n%s", got, want)
+	}
+	var notices []string
+	for _, notice := range common.TakeDepNotices() {
+		notices = append(notices, notice.Message)
+	}
+	if got := slices.Compact(notices); !slices.Equal(got, wantNotices) {
+		t.Errorf("dep notices = %q, want %q", got, wantNotices)
+	}
+}
+
+func TestWrittenTargetsFollowATurnedImport(t *testing.T) {
+	const build = `load("@rules_dx//%[1]s:defs.bzl", "%[1]s_library")
+
+%[1]s_library(
+    name = "one",
+    srcs = ["a.%[2]s"],
+%[3]s)
+
+%[1]s_library(
+    name = "two",
+    srcs = ["b.%[2]s"],
+%[4]s)
+`
+	const (
+		onOne = "    deps = [\":one\"],\n"
+		onTwo = "    deps = [\":two\"],\n"
+	)
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, lang := range []struct{ name, ext, a, b, aNeedsB, bNeedsA string }{
+		{"ruby", "rb", "A = 1\n", "B = 1\n", "require_relative \"b\"\n", "require_relative \"a\"\n"},
+		{"protobuf", "proto", "syntax = \"proto3\";\n", "syntax = \"proto3\";\n", "syntax = \"proto3\";\nimport \"app/b.proto\";\n", "syntax = \"proto3\";\nimport \"app/a.proto\";\n"},
+	} {
+		for _, tc := range []struct{ name, a, b, one, two, wantOne, wantTwo string }{
+			{name: "from two to one", a: lang.a, b: lang.bNeedsA, one: onTwo, wantTwo: onOne},
+			{name: "from one to two", a: lang.aNeedsB, b: lang.b, two: onOne, wantOne: onTwo},
+		} {
+			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
+				checkOneRun(t, lang.name, map[string]string{"a." + lang.ext: tc.a, "b." + lang.ext: tc.b},
+					fmt.Sprintf(build, lang.name, lang.ext, tc.one, tc.two), fmt.Sprintf(build, lang.name, lang.ext, tc.wantOne, tc.wantTwo))
+			})
+		}
+	}
+}
+
+func TestADroppedErlangDepClosesNoCycle(t *testing.T) {
+	const build = `load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+erlang_app(
+    name = "demo",
+    srcs = ["src/demo.erl"],
+    visibility = ["//visibility:public"],
+)
+
+erlang_app(
+    name = "other",
+    srcs = ["lib/other.erl"],
+    data = [":demo_test"],
+)
+
+erlang_test(
+    name = "demo_test",
+    srcs = [%s],
+    app = ":demo",
+%s)
+`
+	checkOneRun(t, "erlang", map[string]string{
+		"src/demo.app.src":    "{application, demo, []}.\n",
+		"src/demo.erl":        "-module(demo).\n",
+		"lib/other.erl":       "-module(other).\n",
+		"test/demo_tests.erl": "-module(demo_tests).\n-include_lib(\"eunit/include/eunit.hrl\").\n",
+		"test/old.hrl":        "-include_lib(\"other/include/other.hrl\").\n",
+	}, fmt.Sprintf(build, "\n        \"test/demo_tests.erl\",\n        \"test/old.hrl\",\n    ", "    deps = [\":other\"],\n"),
+		fmt.Sprintf(build, "\"test/demo_tests.erl\"", ""))
 }
 
 func TestAnAliasOfTheProviderIsTheProvider(t *testing.T) {

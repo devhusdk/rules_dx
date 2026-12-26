@@ -101,6 +101,9 @@ same run gives the directory rules of its own. A `# keep` comment on an entry
 in `srcs` keeps its directory in the module. A library you wrote under another
 name keeps the `srcs` you gave it, and no directory joins it.
 
+When the root file of the library gains `pub fn main`, a `zig_binary` replaces
+the library. A library you edited stays beside the binary.
+
 Generation fails when a file import or `@embedFile` points outside the module,
 is missing, or names a `*_test.zig` or `build.zig` file.
 

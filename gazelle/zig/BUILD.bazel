@@ -30,6 +30,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/zig",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//merger",
         "@gazelle//resolve",
         "@gazelle//v2/rule",
     ],
@@ -55,7 +56,6 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@gazelle//merger",
         "@gazelle//v2/label",
     ],
 )

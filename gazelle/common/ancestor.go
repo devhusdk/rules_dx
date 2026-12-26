@@ -38,7 +38,7 @@ func inRun(c *config.Config, rel string) bool {
 	return !limited || scope(rel)
 }
 
-type HeldEntries func(attr string, item build.Expr) bool
+type HeldEntries func(entry string) bool
 
 var heldEntries []func(args language.GenerateArgs) map[string]HeldEntries
 
@@ -110,7 +110,7 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
 				switch x := x.(type) {
 				case *build.StringExpr:
-					if held == nil || held(key, x) {
+					if held == nil || held(x.Value) {
 						claim(x.Value)
 					}
 				case *build.CallExpr:

@@ -91,7 +91,7 @@ func (m moduleFiles) reach(from ...string) map[string]bool {
 
 func (m moduleFiles) hasRoot(args language.GenerateArgs, rules writtenRules, name string) bool {
 	existing := common.ExistingRule(args.File, LibraryKind, name)
-	return existing != nil && (!rules.lost(existing) || spanOf(args.Config, args.Rel).rooted) ||
+	return existing != nil && !rules.runs(existing) && (!rules.lost(existing) || spanOf(args.Config, args.Rel).rooted) ||
 		slices.ContainsFunc(RootCandidates(name), func(root string) bool {
 			facts, present := m[root]
 			return present && !facts.main

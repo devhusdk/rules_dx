@@ -255,6 +255,9 @@ func generateTree(t *testing.T, root string, files map[string]string) (map[strin
 	common.TakeMissingMains()
 	cfg := &config.Config{RepoRoot: root, RepoName: "demo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}
 	common.CacheDirs(cfg)
+	if top := common.BuildFile(cfg, ""); top != nil {
+		common.ConfigureExcludes(cfg, "", top)
+	}
 	builds := make(map[string]string)
 	var refusals []string
 	for _, rel := range foldersOf(files) {
@@ -265,12 +268,15 @@ func generateTree(t *testing.T, root string, files map[string]string) (map[strin
 		}
 		args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: common.BuildFile(cfg, rel)}
 		for _, entry := range entries {
-			if !entry.IsDir() {
+			if !entry.IsDir() && !common.Excluded(cfg, path.Join(rel, entry.Name())) {
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
 		lang := NewLanguage()
-		result := lang.GenerateRules(args)
+		var result language.GenerateResult
+		if args.File == nil || !slices.ContainsFunc(args.File.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
+			result = lang.GenerateRules(args)
+		}
 		refusals = append(refusals, fixture.Refusals(t, lang)...)
 		if len(result.Gen) > 0 {
 			common.MarkPackage(cfg, rel)
@@ -308,6 +314,8 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		mine     = "zig_library(\n    name = \"mine\",\n    srcs = [\"sub/args.zig\"],\n    main = \"demo.zig\",\n)\n"
 		embedded = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    extra_srcs = [\"sub/t.txt\"],\n    main = \"demo.zig\",\n)\n"
 	)
+	flat := strings.ReplaceAll(demo, "sub/", "")
+	edited := strings.Replace(demo, "    main", "    import_name = \"d\",\n    main", 1)
 	type files = map[string]string
 	own := files{"sub:sub": LibraryKind, "sub:sub main": "args.zig"}
 	with := func(more files) files {
@@ -373,6 +381,47 @@ func TestModuleChangesInOneRun(t *testing.T) {
 			name: "a test written by hand beside a generated library", files: files{"BUILD.bazel": demo + "\nzig_test(\n    name = \"t\",\n    main = \"sub/args_test.zig\",\n)\n", "demo.zig": imports, "sub/args.zig": "", "sub/args_test.zig": ""},
 			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":t": TestKind, ":t main": "sub/args_test.zig"},
 		},
+		{
+			name: "the library root is excluded", files: files{"BUILD.bazel": "# gazelle:exclude demo.zig\n\n" + demo, "demo.zig": imports, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "an excluded library root becomes a main", files: files{"BUILD.bazel": "# gazelle:exclude demo.zig\n\n" + demo, "demo.zig": mainSource, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "the run ignores the module", files: files{"BUILD.bazel": "# gazelle:ignore\n\n" + demo, "demo.zig": "", "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "the library root becomes a main and stops importing", files: files{"BUILD.bazel": demo, "demo.zig": mainSource, "sub/args.zig": ""},
+			want: with(files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"}),
+		},
+		{
+			name: "the library root becomes a main and keeps importing", files: files{"BUILD.bazel": demo, "demo.zig": imports + mainSource, "sub/args.zig": ""},
+			want: files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+		},
+		{
+			name: "the root of an edited library becomes a main and stops importing", files: files{"BUILD.bazel": edited, "demo.zig": mainSource, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"},
+		},
+		{
+			name: "the root of an edited library becomes a main and keeps importing", files: files{"BUILD.bazel": edited, "demo.zig": imports + mainSource, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+		},
+		{
+			name: "the library root of one folder becomes a main and stops importing", files: files{"BUILD.bazel": flat, "demo.zig": mainSource},
+			want: files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"},
+		},
+		{
+			name: "the library root of one folder becomes a main and keeps importing", files: files{"BUILD.bazel": flat, "demo.zig": strings.ReplaceAll(imports, "sub/", "") + mainSource, "args.zig": ""},
+			want: files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "args.zig"},
+		},
+		{
+			name: "the module is refused after its library root is deleted", files: files{"BUILD.bazel": demo, "a.zig": "", "b.zig": "", "sub/args.zig": ""},
+			want:     files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+			refusals: []string{"no module root among a.zig, b.zig"},
+		},
 		{name: "the library root is deleted", files: files{"BUILD.bazel": demo, "sub/args.zig": ""}, want: own},
 		{name: "the binary root is deleted", files: files{"BUILD.bazel": tool, "sub/args.zig": ""}, want: own},
 		{
@@ -384,7 +433,7 @@ func TestModuleChangesInOneRun(t *testing.T) {
 			want: files{":demo": LibraryKind, ":demo main": "other.zig", ":demo srcs": "sub/args.zig"},
 		},
 		{
-			name: "the root of an edited library is deleted", files: files{"BUILD.bazel": strings.Replace(demo, "    main", "    import_name = \"d\",\n    main", 1), "sub/args.zig": ""},
+			name: "the root of an edited library is deleted", files: files{"BUILD.bazel": edited, "sub/args.zig": ""},
 			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
 			notice: []string{"zig_library \"demo\" in BUILD.bazel is broken: main file demo.zig does not exist; fix or delete the target"},
 		},
@@ -396,7 +445,10 @@ func TestModuleChangesInOneRun(t *testing.T) {
 				got, refusals, notices := generateTree(t, root, tc.files)
 				if len(tc.refusals) > 0 {
 					fixture.WantMessages(t, refusals, tc.refusals)
-					return
+					if tc.want != nil && !maps.Equal(got, tc.want) {
+						t.Errorf("run %d: rules %q, want %q", run+1, got, tc.want)
+					}
+					continue
 				}
 				if len(refusals) > 0 || !maps.Equal(got, tc.want) || !slices.Equal(notices, tc.notice) {
 					t.Errorf("run %d: rules %q, refusals %q, notices %q; want rules %q, notices %q", run+1, got, refusals, notices, tc.want, tc.notice)

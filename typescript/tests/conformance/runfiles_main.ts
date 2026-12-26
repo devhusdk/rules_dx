@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 
 declare const process: {
-	argv: string[];
-	env: Record<string, string | undefined>;
+	argv: [string, string, string];
+	env: { JS_BINARY__RUNFILES: string };
 	stdout: { write: (text: string) => void };
 };
 

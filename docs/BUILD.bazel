@@ -167,6 +167,7 @@ markdown_library(
         "cli/commands/worktree.md",
         "design/consumer-setup.md",
         "design/host-tools.md",
+        "design/import.md",
         "design/language-skeleton.md",
         "design/layout.md",
         "design/locks.md",

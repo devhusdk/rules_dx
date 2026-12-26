@@ -162,8 +162,15 @@ One build generates one style. It cannot mix the two.
 
 ### Format, lint and typecheck
 
-`biome` formats and lints TypeScript, and `tsc` checks types. Biome reads
-`biome.json` at the workspace root.
+| Check | Tools |
+| --- | --- |
+| Format | `biome` |
+| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc` |
+
+`biome` reads `biome.json` at the workspace root, and `eslint` reads
+`eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
+see [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 
 ```sh
 dx format --apply
@@ -171,12 +178,11 @@ dx lint
 dx typecheck
 ```
 
-To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
-`eslint.config.mjs` at the workspace root:
+To turn a tool off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "typescript", lint = ["+eslint"])
+dx.tools(language = "typescript", lint = ["-eslint"])
 ```
 
 ### Checks

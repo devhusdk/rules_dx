@@ -60,7 +60,7 @@ export function parseRegistry(text: string): Entry[] {
 			if (typeof version !== "string" || semver.valid(version) !== version) {
 				throw new RegistryError(
 					"bad_version",
-					`package ${entry.name} has an invalid version ${String(version)}`,
+					`package ${entry.name} has an invalid version ${version}`,
 				);
 			}
 		}

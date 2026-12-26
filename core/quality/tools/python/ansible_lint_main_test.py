@@ -83,7 +83,7 @@ class TestAnsibleLintMain:
             assert multiprocessing.get_context("fork") == "spawn"
             assert os.environ["USERNAME"] == "dx"
             assert os.environ["PYTHONUTF8"] == "1"
-            assert os.register_at_fork(before=os.getuid) is None
+            assert not hasattr(os, "register_at_fork")
             assert locale.getlocale() == ansible_windows.UTF8_LOCALE
             with tempfile.NamedTemporaryFile("w", encoding="utf-8") as file:
                 file.write("play")

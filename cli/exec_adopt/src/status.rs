@@ -1149,40 +1149,55 @@ mod tests {
         );
     }
 
+    fn python_tools(tags: &str) -> BTreeMap<String, Vec<String>> {
+        let module = module_with(tags);
+        let files = [("a.py", "x = 1\n"), ("MODULE.bazel", module.as_str())];
+        let out = status_with(&files, &["status", "--all"]);
+        let text: BTreeMap<String, String> = text_lines(&out)
+            .into_iter()
+            .filter_map(|(key, value)| {
+                let capability = key.strip_prefix("tools python ")?;
+                Some((capability.to_owned(), value.to_owned()))
+            })
+            .collect();
+        let json = json_events(&status_with(&files, &["status", "--all", "--output=json"]));
+        let tools: BTreeMap<String, Vec<String>> = json
+            .iter()
+            .filter(|event| event["event"] == "tools" && event["family"] == "python")
+            .map(|event| {
+                let capability = event["capability"].as_str().expect("capability");
+                let tools = serde_json::from_value(event["tools"].clone()).expect("tools");
+                (capability.to_owned(), tools)
+            })
+            .collect();
+        let joined: BTreeMap<String, String> = tools
+            .iter()
+            .map(|(capability, tools)| (capability.clone(), tools.join(", ")))
+            .collect();
+        assert_eq!(text, joined, "{out}");
+        tools
+    }
+
     #[test]
     fn status_lists_the_effective_tools_per_family() {
-        let files = [
-            ("a.py", "x = 1\n"),
-            (
-                "MODULE.bazel",
-                &module_with(
-                    "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [\"-ruff\"])",
-                ),
-            ),
-        ];
-        let out = status_with(&files, &["status", "--all"]);
-        let python: Vec<(&str, &str)> = text_lines(&out)
-            .into_iter()
-            .filter(|line| line.0.starts_with("tools python "))
-            .collect();
+        let mut want = python_tools("");
+        let lint = want.get_mut("lint").expect("default lint tools");
+        assert!(lint.contains(&"typos".to_owned()), "{lint:?}");
+        lint.retain(|tool| tool != "typos");
+        assert!(!lint.is_empty(), "typos is the only default lint tool");
+        let first = lint.remove(0);
+        assert!(!want["format"].is_empty(), "{want:?}");
+        want.extend([
+            ("format".to_owned(), Vec::new()),
+            ("typecheck".to_owned(), vec!["ty".to_owned()]),
+        ]);
+        want.retain(|_, tools| !tools.is_empty());
         assert_eq!(
-            python,
-            [
-                ("tools python lint", "ruff"),
-                ("tools python typecheck", "ty")
-            ],
-            "{out}"
+            python_tools(&format!(
+                "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [], lint = [\"-{first}\"], typecheck = [\"ty\"])"
+            )),
+            want
         );
-        let json = json_events(&status_with(&files, &["status", "--all", "--output=json"]));
-        let lint = json
-            .iter()
-            .find(|event| {
-                event["event"] == "tools"
-                    && event["family"] == "python"
-                    && event["capability"] == "lint"
-            })
-            .expect("python lint tools event");
-        assert_eq!(lint["tools"], serde_json::json!(["ruff"]));
     }
 
     fn module_with(tags: &str) -> String {

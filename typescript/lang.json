@@ -41,7 +41,7 @@
 		"classes": ["tsx", "typescript"],
 		"defaults": {
 			"format": ["biome"],
-			"lint": ["biome", "typos"],
+			"lint": ["ast_grep", "biome", "eslint", "typos"],
 			"typecheck": ["tsc"]
 		},
 		"file_extensions": [".cts", ".mts", ".ts", ".tsx"]

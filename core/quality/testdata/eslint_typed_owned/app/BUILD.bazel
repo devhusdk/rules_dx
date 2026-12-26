@@ -48,7 +48,10 @@ typescript_library(
     srcs = ["app.ts"],
     aspect_hints = [":eslint"],
     isolated_typecheck = False,
-    tags = ["corpus"],
+    tags = [
+        "corpus",
+        "manual",
+    ],
     transpiler = "tsc",
     tsconfig = ":tsconfig",
     deps = [

@@ -1,0 +1,58 @@
+# Import design
+
+This page fixes how `dx init` moves the packages of an existing project into the one manifest of `locks.md`.
+
+## Terms
+
+- An old format is a file that lists packages and is not the manifest of its ecosystem, such as `pom.xml`, `requirements.txt` or `yarn.lock`.
+- An adapter is the program that turns the old formats of one ecosystem into its manifest.
+
+## Flow
+
+- `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root.
+- Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
+- With `--apply` it writes its own files, runs the adapters, writes the manifests, and then runs `dx generate --apply`, which makes the locks.
+- An adapter reads all projects of the repository in one run, so they share one manifest.
+- The import happens once. Afterwards no dx command reads, compares or mentions the old file, and dx never changes or deletes it.
+- A failed adapter writes no manifest. Other ecosystems still import, and `dx init` exits non-zero with the reason of the tool.
+
+## Registry
+
+- An adapter is the `import` field of a hub in `<lang>/lang.json`: `files`, the names of the old formats, and `tool`, a runnable rules_dx target.
+- `files` lists files in order of preference. In one folder dx passes only the first match to the adapter.
+- The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
+- Nothing else names an adapter. `dx init` and the docs read the field.
+
+## Adapter
+
+- dx runs `bazel run <tool> -- --root <workspace> --file <path>...`, with one `--file` for each old file, sorted, relative to the workspace.
+- The adapter prints one JSON object on stdout: `manifest`, the full text of the new file, and `unmoved`, a sorted list of `file`, optional `line`, `what` and `next`. It writes nothing in the workspace.
+- `extra`, an optional map from name to text, holds further files that belong to the manifest, such as a lock with the old versions. dx writes them beside the manifest and never over an existing file.
+- The crate `dx_import` holds the flags, the output and the errors. An adapter is one function from the found files to that result.
+- Every adapter runs with stdin closed. Its log goes to stderr, and dx shows it only when the adapter fails.
+
+## What moves
+
+- Every direct package moves, test and build-time packages included. Packages that only the old tool brings in, and packages of the repository itself, do not.
+- A version stays what the old tool chose. When two projects ask for different versions, the newest one moves, and `unmoved` names each project that had another.
+- A list of versions the project imports, such as a Maven BOM, moves as that ecosystem writes it.
+- Private registries move without their credentials.
+- What the manifest can't hold is in `unmoved`: plugins, local files, build steps, a package without a version.
+- An adapter never guesses. A package it can't place is in `unmoved`, and a project the tool can't read fails the import.
+
+## Tool
+
+- An adapter asks the old format's own tool, because only the tool knows what parents, properties and scripts add up to. It parses the old file itself only when that file is plain data without inheritance, variables or includes.
+- The tool is the one rules_dx pins. When its result depends on the version that the project chose, the adapter uses the project's own wrapper, such as `gradlew`.
+- The tool runs project code. Therefore it runs only with `--apply`.
+- The tool keeps its home and cache in a scratch directory, and gets the user's proxy and registry settings.
+
+## Build scripts
+
+- A project with a Makefile, CMake or its own scripts is not converted. `dx init` leaves those files and names the guide for them.
+
+## Tests
+
+- Each adapter has fixture projects under `<lang>/tests/fixtures/`. A table test compares the manifest and `unmoved` for each. It reads a recorded output of the tool, or runs the pinned tool against a registry fixture.
+- One table test in `cli/exec_adopt` runs `dx init` with a fake adapter: it covers the plan, the written files, `unmoved` and a failure.
+- Every parser has a test with broken input.

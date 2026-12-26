@@ -41,7 +41,7 @@ def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
             if module_file.path not in owned_paths and module not in seen_modules:
                 seen_modules[module] = True
                 stage(tool_files, inputs, "dx-luals/mod/" + module.replace(".", "/") + ".lua", module_file)
-    return real_context(tool_files = tool_files, transitive_inputs = [depset(inputs)] if inputs else [])
+    return real_context(tool_files = tool_files, inputs = inputs)
 
 def _selene_hook(_target, ctx, _resolved, _capability, _what, _shared):
     tool_files = []

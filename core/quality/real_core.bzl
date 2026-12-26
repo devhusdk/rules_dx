@@ -271,17 +271,33 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, splits):
-    """Runs split shards as one plan, exec and parse per toolchain and kind of input; a multi-shard batch writes under its shard names.
+def _split_groups(shards):
+    """Returns lists of the indexes of the shards that share a plan and a parse.
 
-    Shards that read files of dependencies run apart from those that read only files of the target,
-    which an edit of a dependency then does not rerun. Shards whose tools run in the JVM host get
-    their own exec. Only the exec launches the tools. The plan names a tool's binary and runtime
-    files and the parse reads the tool's captured output, so both leave out the source files among
-    them and declare no tool: Bazel keys a worker on its action's tools, and one plan worker and one
-    parse worker then serve every tool. The actions of a group share every generated file but the
-    runfiles trees of the tools, so Bazel's path mapping, which looks at no source file, takes the
-    same decision for each and the paths one writes are the paths the next one sees.
+    Shards of one toolchain share them. An edit of a dependency then reruns every exec of the group,
+    so when only the hosted or only the spawned shards read dependencies, the others get a group of
+    their own. That saves their exec. Within one exec a split saves nothing, so there is none.
+    """
+    readers = {}
+    for shard in shards:
+        if shard.reads_dependencies:
+            readers.setdefault(str(shard.toolchain), {})[bool(shard.hosted)] = True
+    groups = {}
+    for (index, shard) in enumerate(shards):
+        toolchain = str(shard.toolchain)
+        apart = len(readers.get(toolchain, {})) == 1
+        groups.setdefault((toolchain, bool(shard.hosted) if apart else None), []).append(index)
+    return groups.values()
+
+def _split_actions(ctx, splits):
+    """Runs the split shards of each _split_groups group as one plan, exec and parse; a multi-shard batch writes under its shard names.
+
+    Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
+    names a tool's binary and runtime files and the parse reads the tool's captured output, so both leave
+    out the source files among them and declare no tool: Bazel keys a worker on its action's tools, and
+    one plan worker and one parse worker then serve every tool. The actions of a group share every
+    generated file but the runfiles trees of the tools, so Bazel's path mapping, which looks at no
+    source file, takes the same decision for each and the paths one writes are the paths the next one sees.
     """
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -289,10 +305,7 @@ def _split_actions(ctx, splits):
     parse_plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-parse-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
     outs = [ctx.actions.declare_file(batch + split.shard.prefix + ".pb") for split in splits]
-    groups = {}
-    for (index, split) in enumerate(splits):
-        groups.setdefault((str(split.shard.toolchain), split.shard.reads_dependencies), []).append(index)
-    for indexes in groups.values():
+    for indexes in _split_groups([split.shard for split in splits]):
         shards = [splits[index].shard for index in indexes]
         names = ", ".join([shard.name for shard in shards])
         hosted = {}
@@ -432,7 +445,7 @@ def real_context(
         delegated = False,
         notes = [],
         note_files = []):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets of dependencies' files, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes. A tool that takes dependencies' files by one of these rather than by inputs runs apart from the tools that read only the target's own files."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes. A tool that takes files by one of these depsets or by resolve_pairs, rather than by inputs, counts as a reader of dependencies in _split_groups."""
     return struct(
         classpath = classpath,
         resolved = resolved,

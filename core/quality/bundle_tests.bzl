@@ -15,6 +15,7 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":adapters.bzl", "REAL_ADAPTERS")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
+load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
@@ -234,15 +235,15 @@ _one_producer_test = analysistest.make(
 )
 
 _QUALITY_STEPS = ["DxQualityParse", "DxQualityPlan", "DxRealQualityLint"]
-_DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _TEXT_MEMBER])
+_DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _PROTOBUF_MEMBER, _TEXT_MEMBER])
 
 def _dependency_reads_impl(env, target):
-    dependency = env.ctx.files.dependency
+    dependency = env.ctx.attr.dependency.label
     readers = {}
     for action in target.actions:
         if action.mnemonic not in _QUALITY_STEPS:
             continue
-        reads = any([f in dependency for f in action.inputs.to_list()])
+        reads = any([f.owner == dependency for f in action.inputs.to_list()])
         for f in action.outputs.to_list():
             for shard in env.ctx.attr.shards:
                 if f.basename.startswith("%s-real-lint-%s" % (target.label.name, shard)):
@@ -253,8 +254,8 @@ def _dependency_reads_impl(env, target):
 _dependency_reads_test = target_test(
     _dependency_reads_impl,
     attrs = {
-        "dependency": attr.label(doc = "A dependency of the target under test."),
-        "readers": attr.string_list(doc = "The shards whose tools read the dependency."),
+        "dependency": attr.label(doc = "A dependency of the target under test, which makes the files its dependents read."),
+        "readers": attr.string_list(doc = "The shards whose steps take files that the dependency makes."),
         "shards": attr.string_list(doc = "All shards of the bundle that run on the target."),
     },
     extra_target_under_test_aspects = [_DEPENDENCY_BUNDLE],
@@ -483,7 +484,13 @@ def bundle_analysis_tests(name):
     _bundle_lint_test(name = name + "_bundle_lint", size = "small", target_under_test = target)
     _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
     _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
-    _dependency_reads_test(name = name + "_dependency_reads", size = "small", dependency = "//core/quality/tests/testdata/spotbugs_owned:dep", readers = ["spotbugs"], shards = ["jvm", "spotbugs", "text"], target_under_test = "//core/quality/tests/testdata/spotbugs_owned:app")
+    dependency_reads = []
+    for language, dependency, readers, shards, subject in [
+        ("java", "//core/quality/tests/testdata/spotbugs_owned:dep", ["jvm"], ["jvm", "text"], "//core/quality/tests/testdata/spotbugs_owned:app"),
+        ("protobuf", "//rust/tests/fixtures/prost_path_mapping:base_proto", ["protobuf", "text"], ["protobuf", "text"], "//rust/tests/fixtures/prost_path_mapping:route_proto"),
+    ]:
+        dependency_reads.append(name + "_dependency_reads_" + language)
+        _dependency_reads_test(name = dependency_reads[-1], size = "small", dependency = dependency, readers = readers, shards = shards, target_under_test = subject)
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
@@ -502,4 +509,4 @@ def bundle_analysis_tests(name):
     for subject in ["several_configs", "several_configs_plain"]:
         several.append(name + "_" + subject)
         _several_configs_test(name = several[-1], size = "small", target_under_test = "//javascript/tests/fixtures/typecheck:" + subject)
-    native.test_suite(name = name, tests = guard_tests + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_dependency_reads", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    native.test_suite(name = name, tests = guard_tests + dependency_reads + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

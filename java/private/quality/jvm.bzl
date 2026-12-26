@@ -33,12 +33,11 @@ TOOLS = {
         "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "spotbugs",
     },
 }
 
 SHARD_SPECS = {
-    "real_spotbugs_lint": {
+    "real_jvm_lint": {
         "extra_attrs": {
             "_android_os": attr.label(
                 default = "@platforms//os:android",
@@ -135,5 +134,3 @@ real_jvm_format_aspect = real_make_aspect(_CFG, "real_jvm_format")
 real_jvm_lint_aspect = real_make_aspect(_CFG, "real_jvm_lint")
 
 real_jvm_typecheck_aspect = real_make_aspect(_CFG, "real_jvm_typecheck")
-
-real_spotbugs_lint_aspect = real_make_aspect(_CFG, "real_spotbugs_lint")

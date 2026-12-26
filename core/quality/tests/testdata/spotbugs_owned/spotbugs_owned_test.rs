@@ -5,7 +5,7 @@ mod tests {
     const DIR: &str = "core/quality/tests/testdata/spotbugs_owned";
 
     fn result(name: &str) -> Vec<u8> {
-        read_runfile(&format!("{DIR}/{name}-real-lint-spotbugs.pb"))
+        read_runfile(&format!("{DIR}/{name}-real-lint-jvm.pb"))
     }
 
     fn has(bytes: &[u8], text: &[u8]) -> bool {

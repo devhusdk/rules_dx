@@ -102,13 +102,6 @@ func ruleNames(file *rule.File, kind string) []string {
 	return names
 }
 
-func notHeld(owners *common.Owners, kind string, files, names []string) []string {
-	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
-		holders, _ := owners.Names(file, kind)
-		return len(holders) > 0 && !slices.ContainsFunc(holders, func(holder string) bool { return slices.Contains(names, holder) })
-	})
-}
-
 func withoutHeld(owners *common.Owners, files, names []string) []string {
 	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
 		holders, _ := owners.Names(file, NifKind)

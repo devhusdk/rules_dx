@@ -59,11 +59,13 @@ joined_sources(
 joined_sources(
     name = "haskell_dirty",
     srcs = {"Dirty.hs": "haskell"},
+    tags = ["manual"],
 )
 
 joined_sources(
     name = "haskell_unformatted",
     srcs = {"Unformatted.hs": "haskell"},
+    tags = ["manual"],
 )
 
 html_template_library(

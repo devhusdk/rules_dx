@@ -69,9 +69,12 @@ dx_sized_bench_test(
 check_results_tests(
     name = "sum_bench_bin_checks",
     families = {
-        "format": [],
-        "lint": ["text"],
-        "typecheck": [],
+        "format": ["haskell"],
+        "lint": [
+            "haskell",
+            "text",
+        ],
+        "typecheck": ["haskell"],
     },
     owner = "sum_bench_bin",
 )

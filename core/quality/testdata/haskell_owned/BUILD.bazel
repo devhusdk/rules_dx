@@ -45,6 +45,7 @@ haskell_library(
     name = "dirty",
     srcs = ["Dirty.hs"],
     ghcopts = ["-Wall"],
+    tags = ["manual"],
     warnings_as_errors = False,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
@@ -52,6 +53,7 @@ haskell_library(
 haskell_library(
     name = "redundant",
     srcs = ["Redundant.hs"],
+    tags = ["manual"],
     warnings_as_errors = False,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
@@ -92,6 +94,7 @@ haskell_library(
 haskell_library(
     name = "partial",
     srcs = ["Partial.hs"],
+    tags = ["manual"],
     warnings_as_errors = False,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
@@ -99,11 +102,13 @@ haskell_library(
 haskell_library(
     name = "unformatted",
     srcs = ["Unformatted.hs"],
+    tags = ["manual"],
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 check_target_result_test(
     name = "hlint_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/haskell_owned/Partial.hs",
         "Avoid restricted function",
@@ -113,6 +118,7 @@ check_target_result_test(
 
 check_target_result_test(
     name = "ormolu_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/haskell_owned/Unformatted.hs",
         "file is not formatted",

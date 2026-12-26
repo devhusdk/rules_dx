@@ -1216,6 +1216,7 @@ type ResolveSpec struct {
 	Derived             map[string]bool
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
+	OneProvider         bool
 	OwnPackageFirst     bool
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
@@ -1476,7 +1477,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		if !found {
 			placed = false
-			if !optional(imp.ref) {
+			if spec.OneProvider || !optional(imp.ref) {
 				failures = append(failures, failedImport{name: imp.ref.Root, providers: FormatMatches(imp.matches)})
 			}
 			continue

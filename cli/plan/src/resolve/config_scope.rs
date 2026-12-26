@@ -15,7 +15,7 @@ use super::query::run_partial_query_file;
 use super::rule_graph::{is_rules_dx_root, packages_expression};
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
-const EVERYTHING: &str = "//...";
+pub(super) const EVERYTHING: &str = "//...";
 
 const SOURCES_LABEL: &str = "scoped sources";
 

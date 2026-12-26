@@ -173,7 +173,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
-	rep.Adopt(adoption(args))
+	rep.Adopt(adoption(args, rep))
 	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
 		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
@@ -221,8 +221,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == AppKind && r.Name() == "" }) {
 		return fail("unnamed erlang_app; %s", unnamedHint)
 	}
-	allFiles := slices.Concat(erls, hdrs)
-	refs, err := scan(args.Dir, allFiles, ownHeaders(allFiles))
+	appFiles := slices.Concat(erls, hdrs)
+	options, err := buildMacros(args)
+	if err != nil {
+		return fail("%v", err)
+	}
+	sources := newReader(args.Dir)
+	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -244,8 +249,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.ContainsFunc(erls, IsErlSource) {
 		names, testable = nil, ruleNames(args.File, AppKind)
 	}
-	appFiles := slices.Concat(erls, hdrs)
-	if refs, err = scan(args.Dir, appFiles, ownHeaders(appFiles)); err != nil {
+	appFiles = slices.Concat(erls, hdrs)
+	if refs, testOnly, err = sources.scanApp(appFiles, ownHeaders(appFiles), options); err != nil {
 		return fail("%v", err)
 	}
 	ownNifs := writtenNifs(args, nifSrcs, len(names) > 0)
@@ -274,17 +279,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
-	testHeaders := ownHeaders(slices.Concat(allFiles, listed[TestDir]))
-	tests, err = withTestHeaders(args.Dir, tests, testHeaders)
+	testHeaders := ownHeaders(slices.Concat(appFiles, listed[TestDir]))
+	testOptions := options.with(testMacro, on)
+	tests, err = sources.withTestHeaders(tests, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
-	testRefs, err := scan(args.Dir, tests, testHeaders)
+	testRefs, err := sources.scan(tests, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
 	left = slices.DeleteFunc(left, func(header string) bool { return slices.Contains(tests, header) })
-	leftRefs, err := scan(args.Dir, left, testHeaders)
+	leftRefs, err := sources.scan(left, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -308,7 +314,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			apps[app] = true
 			continue
 		}
-		imports = append(imports, common.ImportRef{Spec: m, Root: m})
+		imports = append(imports, common.ImportRef{Spec: m, Root: m, Optional: testOnly[m]})
 	}
 	appIncludes := includedApps(refs.IncludeLibs)
 	for _, a := range appIncludes {
@@ -555,14 +561,13 @@ func ownHeaders(files []string) headerLookup {
 	}
 }
 
-func withTestHeaders(root string, tests []string, own headerLookup) ([]string, error) {
+func (r *reader) withTestHeaders(tests []string, own headerLookup, options macros) ([]string, error) {
 	srcs := slices.Clone(tests)
 	for i := 0; i < len(srcs); i++ {
-		content, err := common.ReadSource(filepath.Join(root, srcs[i]))
+		refs, err := r.refs(srcs[i], own, options)
 		if err != nil {
 			return nil, err
 		}
-		refs := ParseRefs(content)
 		for _, include := range slices.Concat(refs.Includes, refs.IncludeLibs) {
 			for _, header := range own(srcs[i], include) {
 				if IsTestHeader(header) && !slices.Contains(srcs, header) {
@@ -573,29 +578,6 @@ func withTestHeaders(root string, tests []string, own headerLookup) ([]string, e
 	}
 	slices.Sort(srcs)
 	return srcs, nil
-}
-
-func scan(root string, files []string, own headerLookup) (Refs, error) {
-	var out Refs
-	for _, file := range files {
-		content, err := common.ReadSource(filepath.Join(root, file))
-		if err != nil {
-			return Refs{}, err
-		}
-		refs := ParseRefs(content)
-		out.Modules = append(out.Modules, refs.Modules...)
-		for _, lib := range refs.IncludeLibs {
-			if len(own(file, lib)) == 0 {
-				out.IncludeLibs = append(out.IncludeLibs, lib)
-			}
-		}
-		out.NifNames = append(out.NifNames, refs.NifNames...)
-	}
-	for _, list := range []*[]string{&out.Modules, &out.IncludeLibs, &out.NifNames} {
-		sort.Strings(*list)
-		*list = slices.Compact(*list)
-	}
-	return out, nil
 }
 
 func init() {

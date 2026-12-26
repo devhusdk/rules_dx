@@ -13,9 +13,11 @@ go_library(
     srcs = [
         "adopt.go",
         "appsrc.go",
+        "conditions.go",
         "doc.go",
         "lang.go",
         "naming.go",
+        "options.go",
         "parser.go",
         "stdlib.go",
     ],
@@ -64,6 +66,7 @@ go_test(
     name = "erlang_test",
     size = "small",
     srcs = [
+        "conditions_test.go",
         "lang_test.go",
         "parser_test.go",
     ],

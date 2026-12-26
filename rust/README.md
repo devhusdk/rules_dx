@@ -65,7 +65,9 @@ rust_test(
 ```
 
 `all_crate_deps` takes `normal`, `normal_dev` and `build`. Proc macros come
-with the other dependencies. To name one crate, use `@crates//<crate>`, such as
+with the other dependencies, and so do the path dependencies of the workspace.
+To list those in `deps` yourself, as `dx generate` does, add
+`cargo_only = True`. To name one crate, use `@crates//<crate>`, such as
 `@crates//serde`.
 
 To change a dependency, edit `Cargo.toml`, then update `Cargo.lock`:

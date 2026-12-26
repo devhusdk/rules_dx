@@ -84,7 +84,7 @@ func (l *rustLang) manifestFor(args language.GenerateArgs) (writtenManifest, err
 	if err != nil || manifest.virtual {
 		return writtenManifest{}, err
 	}
-	if renameErr := l.resolveRenamedProviders(args, manifest); renameErr != nil {
+	if renameErr := l.resolveProviderCrates(args, manifest); renameErr != nil {
 		return writtenManifest{}, renameErr
 	}
 	locked, err := l.lockedCratesOf(args.Config.RepoRoot, args.Rel, manifest)

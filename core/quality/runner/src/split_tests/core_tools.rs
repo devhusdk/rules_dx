@@ -523,6 +523,24 @@ fn schema_check_reads_every_listed_schema_and_reports_one_position() {
 }
 
 #[test]
+fn schema_check_lists_a_schema_that_is_also_a_source() {
+    let made = batched_request(
+        &SCHEMA_CHECK,
+        "typecheck",
+        &[("a.json", "{}"), ("s.json", "{}")],
+    );
+    let listed = format!("s.json\t{}\n", made.1.join("s.json").display());
+    edited(&made.2, |doc| {
+        doc["lists"] = json!({"list-0": listed});
+        doc["resolve_lists"] = json!([{"extensions": [], "list": "list-0"}]);
+    });
+    let (_fixture, planned) = plan_fixture(made);
+    let list = file_list(&planned);
+    assert_eq!(list["sources"], json!(["a.json", "s.json"]));
+    assert_eq!(list["schemas"], json!(["s.json"]));
+}
+
+#[test]
 fn markdown_check_fails_the_action_on_any_other_exit() {
     let made = markdown_request(&[("doc/guide.md", "# Guide\n")], &[], &[]);
     let error = diagnosed(made, 2, "", "markdown_check: bad usage").unwrap_err();

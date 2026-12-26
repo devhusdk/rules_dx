@@ -1,12 +1,13 @@
 """Quality tool rows for the yaml family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "yamlfmt",
+        suppressions = unguarded(["!yamlfmt!:ignore"], LAYOUT_ONLY),
         adapters = {"format": ["ansible", "github_workflow", "kubernetes", "yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamlfmt"],
@@ -43,6 +44,7 @@ TOOLS = [
     ),
     tool(
         id = "yamllint",
+        suppressions = markers(["yamllint disable"], [".yaml", ".yml"]),
         adapters = {"lint": ["yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamllint"],

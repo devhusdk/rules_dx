@@ -111,6 +111,16 @@ def language_source_class(extension):
     """Returns a class of the language the extension names, or "" when the extension does not name one."""
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
 
+_CONFIG_CLASS_BY_EXTENSION = {
+    extension: family
+    for family in ["json", "toml", "yaml"]
+    for extension in _bare(CORE_FAMILIES[family]["file_extensions"])
+}
+
+def config_source_class(extension):
+    """Returns the semantic file class of a tool's config file with the extension, or "". Extensions that languages share, such as .json, name the data format here."""
+    return _CONFIG_CLASS_BY_EXTENSION.get(extension) or language_source_class(extension)
+
 def spec_extensions(spec):
     """Returns the extensions that a (class, extension or extensions, optional excluded suffixes) spec names."""
     return spec[1] if type(spec[1]) == "list" else [spec[1]]

@@ -1038,6 +1038,7 @@ dx_tool_config(
     name = "renamed_biome_config_with_data",
     src = "config_source/strict.json",
     data = ["config_source/biome.json"],
+    tags = ["manual"],
     tool = "biome",
 )
 

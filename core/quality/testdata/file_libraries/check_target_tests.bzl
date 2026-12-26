@@ -76,7 +76,8 @@ def check_target_tests(name):
     for language, row in _LIBRARIES.items():
         owner = language + "_unformatted"
         every_class = language + "_every_class"
-        row.library(name = owner, testonly = True, srcs = [row.dirty], tags = ["manual"])
+        if native.existing_rule(owner) == None:
+            row.library(name = owner, testonly = True, srcs = [row.dirty], tags = ["manual"])
         row.library(name = every_class, testonly = True, srcs = getattr(row, "classes", [row.dirty]), tags = ["manual"])
         kinds[language] = declared_check_kinds(owner)
         check_tools_tests(name = every_class, only_classes = source_library_classes(language), owner = every_class)

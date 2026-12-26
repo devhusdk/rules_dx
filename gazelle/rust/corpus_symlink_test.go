@@ -50,7 +50,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			build := "# gazelle:exclude fixtures\n# gazelle:exclude data\n" + tc.rules
-			args := fixture.Args(t, "", map[string]string{"BUILD.bazel": build, "fixtures/a/BUILD.bazel": "", "fixtures/a/defs.bzl": ""}, []string{"BUILD.bazel"})
+			args := fixture.Args(t, "", map[string]string{"BUILD.bazel": build, "fixtures/a/BUILD.bazel": "exports_files([\"defs.bzl\"])\n", "fixtures/a/defs.bzl": ""}, []string{"BUILD.bazel"})
 			for _, dir := range []string{"data", "fixtures/a/shut"} {
 				if err := os.Mkdir(filepath.Join(args.Dir, dir), 0o755); err != nil {
 					t.Fatal(err)

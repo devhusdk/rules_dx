@@ -27,6 +27,7 @@ use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_adopt::ModuleEdit;
 use dx_adopt::NeededLicense;
+use dx_adopt::scaffold::Deployments;
 use dx_adopt::user_patches;
 use dx_adopt::user_patches::{Module, UserPatches};
 use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
@@ -129,6 +130,7 @@ impl Target {
             self.blocker.is_none() || !self.root.join("MODULE.bazel").exists(),
             &self.agents,
             self.ci,
+            Deployments::InBuildFiles,
         )
     }
 

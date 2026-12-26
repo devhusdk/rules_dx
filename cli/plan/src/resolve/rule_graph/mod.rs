@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 mod direct_inputs;
+mod kinds;
 mod languages;
 mod load;
 mod ownership;
@@ -23,11 +24,14 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
-pub use direct_inputs::direct_inputs;
+pub use direct_inputs::{
+    UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
+};
 pub use languages::languages_in_scope;
 pub use platform_rounds::{PlatformRound, platform_rounds};
 pub(crate) use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
+pub(crate) use unloaded::{broken_packages, plain_stderr};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 

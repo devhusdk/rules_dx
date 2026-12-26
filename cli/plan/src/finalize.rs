@@ -1,8 +1,8 @@
 use dx_error::stdio::counted;
 use dx_process_core::capture::git_ignores_none;
 use generation_result::proto::{
-    AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
-    Modification, NameTaken, Scope, UnusedDirective, WriteOutcome, file_result,
+    AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport,
+    MissingMain, Mode, Modification, NameTaken, Scope, UnusedDirective, WriteOutcome, file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -123,6 +123,8 @@ struct IntendedPayload {
     files: Vec<IntendedFile>,
     #[serde(default)]
     ignored_imports: Vec<IntendedIgnored>,
+    #[serde(default)]
+    missing_mains: Vec<IntendedMissingMain>,
     mode: String,
     #[serde(default)]
     names_taken: Vec<IntendedNameTaken>,
@@ -131,6 +133,13 @@ struct IntendedPayload {
     scopes: Vec<IntendedScope>,
     #[serde(default)]
     unused_directives: Vec<IntendedUnusedDirective>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedMissingMain {
+    message: String,
+    path: String,
 }
 
 #[derive(Deserialize)]
@@ -385,6 +394,15 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         })
         .collect();
 
+    let missing_mains = payload
+        .missing_mains
+        .into_iter()
+        .map(|item| MissingMain {
+            path: item.path,
+            message: item.message,
+        })
+        .collect();
+
     let unused_directives = payload
         .unused_directives
         .into_iter()
@@ -436,6 +454,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         errors,
         ancestor_owned,
         names_taken,
+        missing_mains,
         unused_directives,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;
@@ -870,6 +889,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx-finalize-ignored-");
         let root = dir.path().join("repo");
         fs::create_dir_all(&root).unwrap();
+        dx_test_git::init_main(dir.path(), dir.path());
         dx_test_git::init_main(&root, dir.path());
         fs::write(
             root.join(".gitignore"),

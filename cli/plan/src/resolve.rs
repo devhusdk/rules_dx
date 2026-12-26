@@ -13,6 +13,7 @@ pub mod graph_memo;
 pub mod graph_query;
 pub mod inert;
 pub mod info_cache;
+pub mod no_targets;
 pub mod packages;
 pub mod query;
 pub mod repository_query;
@@ -38,13 +39,15 @@ pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
 pub use inert::{Inert, exclude_inert};
 pub use info_cache::CachedInfo;
+pub use no_targets::no_targets;
 pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
-    PlatformRound, RuleGraph, direct_inputs, languages_in_scope, platform_rounds,
+    PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit, direct_inputs,
+    languages_in_scope, platform_rounds, used_repositories,
 };
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,

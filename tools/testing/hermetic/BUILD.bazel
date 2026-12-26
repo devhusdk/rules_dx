@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
+load("//tools/testing/hermetic:compile_log_tests.bzl", "compile_log_tests")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
 load("//tools/testing/hermetic:defs.bzl", "MSVC_C_PRODUCER")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
@@ -72,6 +73,11 @@ rust_binary(
     testonly = True,
     srcs = ["compile_capture.rs"],
     deps = ["//tools/testing:dx_testing"],
+)
+
+compile_log_tests(
+    name = "compile_log",
+    objc = "//core/quality/testdata/clang_syntax:clean_objc",
 )
 
 starter_sources(
@@ -154,6 +160,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "compile_log.bzl",
+        "compile_log_tests.bzl",
         "compilers.bzl",
         "defs.bzl",
     ],

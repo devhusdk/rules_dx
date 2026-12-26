@@ -9,6 +9,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
+load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -1137,12 +1138,13 @@ pypi_deploy(
     wheel = ":pypi_demo_wheel",
 )
 
-filegroup(
+python_library(
     name = "pypi_probe_srcs",
     srcs = [
         "pypi_probe/dx_pypi_probe/__init__.py",
         "pypi_probe/dx_pypi_probe/__main__.py",
     ],
+    imports = ["pypi_probe"],
 )
 
 py_wheel_rule(
@@ -2020,15 +2022,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-real_source_target(
-    name = "corpus_python",
-    python_srcs = [
-        "pypi_probe/dx_pypi_probe/__init__.py",
-        "pypi_probe/dx_pypi_probe/__main__.py",
-    ],
-    tags = ["corpus"],
 )
 
 module_srcs(name = "module_srcs")

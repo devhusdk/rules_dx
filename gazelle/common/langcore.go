@@ -101,23 +101,12 @@ type NameTakenNotice struct {
 	Message  string `json:"message"`
 }
 
-var (
-	nameTakenMu      sync.Mutex
-	nameTakenNotices []NameTakenNotice
-)
+var namesTaken noticeQueue[NameTakenNotice]
 
 func TakeNamesTaken() []NameTakenNotice {
-	nameTakenMu.Lock()
-	out := nameTakenNotices
-	nameTakenNotices = nil
-	nameTakenMu.Unlock()
-	if out == nil {
-		out = []NameTakenNotice{}
-	}
-	slices.SortFunc(out, func(a, b NameTakenNotice) int {
+	return namesTaken.take(func(a, b NameTakenNotice) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
 	})
-	return slices.Compact(out)
 }
 
 func YieldClaims(args language.GenerateArgs, languageName string, claimants []Claimant) []Claimant {
@@ -131,9 +120,7 @@ func YieldClaims(args language.GenerateArgs, languageName string, claimants []Cl
 	for _, c := range claimants {
 		if c.Yield != nil {
 			if holder := nameHolder(args, c, planned); holder != "" {
-				nameTakenMu.Lock()
-				nameTakenNotices = append(nameTakenNotices, NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
-				nameTakenMu.Unlock()
+				namesTaken.add(NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
 				c.Yield()
 				continue
 			}

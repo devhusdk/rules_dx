@@ -1,3 +1,4 @@
+use super::plan::RELEASE_CALLER;
 use super::with_header;
 use crate::Ownership;
 use dx_generate::GITLAB_CI;
@@ -155,7 +156,7 @@ pub(crate) fn render_release_caller(repo: &str) -> String {
     let body = format!(
         "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n{repo_line}    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
     );
-    with_header(Ownership::Pin, ".github/workflows/release.yml", &body)
+    with_header(Ownership::Pin, RELEASE_CALLER, &body)
 }
 
 pub(super) fn repin_gitlab_line(line: &str, pin: &str) -> String {

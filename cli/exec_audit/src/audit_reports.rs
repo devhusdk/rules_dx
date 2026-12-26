@@ -385,6 +385,8 @@ pub(crate) fn text_summary(
             FamilyStatus::Clean => {
                 if summary.verbose {
                     check_stdout_write(writeln!(out, "audit {family_name}: {message}"))?;
+                } else if summary.run.unchecked.is_some() {
+                    dx_output::write_stderr(err, format_args!("audit {family_name}: {message}\n"));
                 }
             }
             FamilyStatus::Findings | FamilyStatus::Incomplete => {

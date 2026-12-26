@@ -248,7 +248,7 @@ mod tests {
     use super::*;
     use crate::test_env::NoBazel;
     use core::cell::RefCell;
-    use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
+    use dx_adopt::dependency_sets::{DependencySet, RepoHub, ResolvedSet};
     use dx_test_scratch::write_file;
 
     fn target(set: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> ResolvedTarget {
@@ -261,6 +261,7 @@ mod tests {
                 scopes: Vec::new(),
                 repository: None,
                 unread: None,
+                hub: RepoHub::default(),
             }),
             request: Selection::Full,
         }

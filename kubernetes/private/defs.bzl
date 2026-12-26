@@ -1,9 +1,13 @@
 """Kubernetes manifest ownership and schema staging for dx lint."""
 
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_quality_sources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load(":library.bzl", _kubernetes_library = "kubernetes_library")
 
 visibility(["//kubernetes"])
+
+def kubernetes_library(name, **kwargs):
+    """Owns the Kubernetes manifests of one package for dx lint (kubeconform)."""
+    _kubernetes_library(name = name, **kwargs)
 
 def _version_error(version):
     parts = version.split(".")
@@ -13,27 +17,6 @@ def _version_error(version):
         if part == "" or not part.isdigit():
             return "kubernetes_version '" + version + "' must look like X.Y.Z"
     return ""
-
-def _kubernetes_library_impl(ctx):
-    return [
-        DefaultInfo(files = depset(
-            ctx.files.srcs,
-            transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
-        )),
-        dx_quality_sources(ctx.files.srcs, [("kubernetes", ["yaml", "yml", "json"])], str(ctx.label)),
-    ]
-
-kubernetes_library = rule(
-    implementation = _kubernetes_library_impl,
-    doc = "Owns the Kubernetes manifests of one package for dx lint (kubeconform).",
-    attrs = SCHEMAS_ATTRS | {
-        "srcs": attr.label_list(
-            allow_files = [".yaml", ".yml", ".json"],
-            doc = "Kubernetes manifest files of this package; every document needs apiVersion and kind.",
-        ),
-        "deps": attr.label_list(providers = [DefaultInfo], doc = "Other manifest libraries this package depends on."),
-    },
-)
 
 def _lowercase_error(what, basename):
     """kubeconform lowercases the kind in schema paths, so a capital letter matches only on case-insensitive filesystems."""

@@ -93,6 +93,9 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		CheckUnedited(t, lang, args, result.Gen)
+		after := args
+		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
+		common.NoticeMissingMains(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 		return file
 	}
@@ -189,6 +192,7 @@ type Step struct {
 	Remove       []string
 	Replace, New string
 	Want         map[string]string
+	Broken       []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -236,7 +240,15 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
+		common.TakeMissingMains()
 		merged = Merge(t, newLanguage, args, build)
+		var broken []string
+		for _, notice := range common.TakeMissingMains() {
+			broken = append(broken, notice.Message)
+		}
+		if !slices.Equal(broken, step.Broken) {
+			t.Errorf("step %d: broken targets = %q, want %q", i, broken, step.Broken)
+		}
 		build = string(merged.Format())
 		got := map[string]string{}
 		for _, r := range merged.Rules {

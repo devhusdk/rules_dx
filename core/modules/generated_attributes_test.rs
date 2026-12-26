@@ -13,12 +13,17 @@ mod tests {
 
     fn scaffolded() -> String {
         let scratch = dx_test_scratch::tempdir("dx-attributes-plan-");
-        dx_adopt::plan_init_files_at(scratch.path(), "demo", Some(CiProvider::Github))
-            .expect("plan")
-            .into_iter()
-            .find(|file| file.path == ATTRIBUTES)
-            .expect(ATTRIBUTES)
-            .content
+        dx_adopt::plan_init_files_at(
+            scratch.path(),
+            "demo",
+            Some(CiProvider::Github),
+            dx_adopt::scaffold::Deployments::Absent,
+        )
+        .expect("plan")
+        .into_iter()
+        .find(|file| file.path == ATTRIBUTES)
+        .expect(ATTRIBUTES)
+        .content
     }
 
     fn queried(var: &str) -> BTreeSet<String> {

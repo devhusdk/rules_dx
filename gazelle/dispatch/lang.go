@@ -96,6 +96,7 @@ func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
 	common.TakeNamesTaken()
+	common.TakeMissingMains()
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -169,12 +170,12 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-var judgedLanguages = sync.OnceValue(func() map[string]bool {
-	judged := map[string]bool{}
+var languageNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
 	for _, lang := range composedLanguages() {
-		judged[lang.Name()] = lang.Name() != "rust"
+		names[lang.Name()] = true
 	}
-	return judged
+	return names
 })
 
 func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
@@ -183,7 +184,7 @@ func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.Fil
 	}
 	own, visible := common.TrackDirectives(c, rel, f)
 	for _, line := range own {
-		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !judgedLanguages()[lang] }) {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !languageNames()[lang] }) {
 			line.MarkUsed()
 		}
 	}
@@ -269,6 +270,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
 		}
+		for _, missing := range common.TakeMissingMains() {
+			log.New(stderr, "", 0).Print(missing.Message)
+		}
 	}
 }
 
@@ -316,6 +320,7 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	common.NoticeMissingMains(args)
 	if len(args.OtherGen) > 0 {
 		common.MarkPackage(args.Config, args.Rel)
 	}

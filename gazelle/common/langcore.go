@@ -299,10 +299,10 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	return nil
 }
 
-func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner string) map[string]bool {
+func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind string, generated ...string) map[string]bool {
 	names := make(map[string]bool)
 	check := func(r *rule.Rule) {
-		if runner := r.AttrString("runner"); r.Kind() == kind && runner != "" && runner != defaultRunner {
+		if runner := r.AttrString("runner"); r.Kind() == kind && runner != "" && !slices.Contains(generated, runner) {
 			names[r.Name()] = true
 		}
 	}

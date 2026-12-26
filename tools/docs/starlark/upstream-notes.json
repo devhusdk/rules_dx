@@ -220,7 +220,7 @@
 			},
 			{
 				"attribute": "chdir",
-				"note": "With the jest runner, the default is the package of `package_json`.",
+				"note": "With the jest and vitest runners, the default is the package of `package_json`.",
 				"rules": ["javascript_test"]
 			},
 			{
@@ -232,7 +232,7 @@
 		"//typescript:defs.bzl": [
 			{
 				"attribute": "chdir",
-				"note": "With the jest runner, the default is the package of `package_json`.",
+				"note": "With the jest and vitest runners, the default is the package of `package_json`.",
 				"rules": ["typescript_test"]
 			},
 			{

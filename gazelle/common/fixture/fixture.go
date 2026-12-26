@@ -282,6 +282,7 @@ type Step struct {
 	Broken       []string
 	Lost         []string
 	Notices      []string
+	Skipped      []string
 	Refused      []string
 	Resolved     string
 	Unchecked    []common.UncheckedFile
@@ -336,12 +337,13 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 		common.TakeLostDeps()
 		common.TakeUncheckedFiles()
 		before := build
+		common.TakeSkippedFiles()
 		merged = Merge(t, newLanguage, args, build)
 		for _, check := range []struct {
 			name    string
 			notices []common.BuildNotice
 			want    []string
-		}{{"broken targets", common.TakeMissingMains(), step.Broken}, {"lost deps", common.TakeLostDeps(), step.Lost}} {
+		}{{"broken targets", common.TakeMissingMains(), step.Broken}, {"lost deps", common.TakeLostDeps(), step.Lost}, {"skipped files", common.TakeSkippedFiles(), step.Skipped}} {
 			var got []string
 			for _, notice := range check.notices {
 				got = append(got, notice.Message)

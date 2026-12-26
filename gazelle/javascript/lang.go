@@ -190,7 +190,14 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) {
+	vitest := false
+	if locked || member {
+		if vitest, err = common.DeclaresVitest(args.Config, args.Rel); err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest {
 		pj := rule.NewRule(libraryKind, packageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
@@ -208,7 +215,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		if member {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)
 		}
-		return mergeStale(args, result)
+		return mergeStale(args, result, nil)
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
@@ -250,12 +257,16 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			if p.Held || tests.HasCustomRunner(p) {
 				continue
 			}
-			r, generated := tests.Rule(p, rep)
-			if !generated {
+			r, refs, ruleErr := tests.Rule(p)
+			if ruleErr != nil {
+				common.FailManifest(rep, ruleErr)
 				return language.GenerateResult{}
 			}
+			if r == nil {
+				continue
+			}
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
 			continue
 		}
 		libraries = append(libraries, p.Libraries...)
@@ -283,7 +294,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
 		return r.Kind() == linkKind
 	})...)
-	return mergeStale(args, result)
+	return mergeStale(args, result, tests.Left())
 }
 
 func hasTypeScript(files []string) bool {
@@ -305,9 +316,10 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 	}
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
-	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args))
+	stale := staleRules(args)
+	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })
 }
 
 func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {

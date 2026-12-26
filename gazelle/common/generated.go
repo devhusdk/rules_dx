@@ -190,9 +190,9 @@ var writtenAttrs = map[string]attrCheck{
 	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
 	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
-	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
-	}),
+	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
 	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
 	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
@@ -209,12 +209,12 @@ var writtenAttrs = map[string]attrCheck{
 	"module_name": textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
 		return strings.TrimPrefix(value, "_") == strings.TrimPrefix(r.Name(), "_")
 	}),
-	"node_modules": onlyValue(RootNodeModules),
+	"node_modules": anyOf(onlyValue(RootNodeModules), vitestSuffix("node_modules")),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
-	"package_json": onlyValue(RootPackageJSON),
+	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
-	"runner":       anyOf(onlyValue("plain"), ofKinds(onlyValue(nodeRunner), "javascript_test", "typescript_test")),
+	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
 	"size":         onlyValue("small"),
 	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]
@@ -238,8 +238,8 @@ var omittedDefaults = map[string]attrCheck{
 	"crate_features": writtenAttrs["crate_features"],
 	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
 	"emit_warnings":  writtenAttrs["emit_warnings"],
-	"node_modules":   ofKinds(writtenAttrs["node_modules"], "javascript_test", "typescript_test"),
-	"package_json":   ofKinds(writtenAttrs["package_json"], "javascript_test", "typescript_test"),
+	"node_modules":   ofKinds(onlyValue(RootNodeModules), "javascript_test", "typescript_test"),
+	"package_json":   ofKinds(onlyValue(RootPackageJSON), "javascript_test", "typescript_test"),
 	"size":           writtenAttrs["size"],
 	"tsconfig":       ofKinds(onlyValue(RootTSConfig), typescriptKinds...),
 }

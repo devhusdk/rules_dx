@@ -1,0 +1,290 @@
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const CONFIG = /[\\/]vite(?:st)?\.config\.[^\\/]+$/;
+const DECLARATION = /\.d\.[cm]?ts$/;
+const MODULE = /\.[cm]?[jt]sx?$/;
+const TEST_MODULE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
+const COMPILED = {
+	".ts": [".js"],
+	".tsx": [".js", ".jsx"],
+	".mts": [".mjs"],
+	".cts": [".cjs"],
+};
+
+const {
+	COVERAGE_DIR,
+	COVERAGE_OUTPUT_FILE,
+	DX_VITEST_CONFIG,
+	DX_VITEST_SRCS,
+	JS_BINARY__RUNFILES,
+	JS_BINARY__WORKSPACE,
+	NODE_V8_COVERAGE,
+	SPLIT_COVERAGE_POST_PROCESSING,
+	TESTBRIDGE_TEST_ONLY,
+	TEST_SHARD_INDEX,
+	TEST_SHARD_STATUS_FILE,
+	TEST_TARGET,
+	TEST_TMPDIR,
+	TEST_TOTAL_SHARDS,
+	XML_OUTPUT_FILE,
+} = process.env;
+
+const WRITABLE = 0o755;
+const SOURCE_MAP = /^\/\/# sourceMappingURL=(\S+)\s*$/m;
+const INLINE_MAP = /^data:[^,]*;base64,(.+)$/;
+
+function stop(message) {
+	process.stderr.write(`${TEST_TARGET}: ${message}\n`);
+	process.exit(1);
+}
+
+function sourceMapOf(file) {
+	const url = SOURCE_MAP.exec(fs.readFileSync(file, "utf8"))?.[1];
+	if (!url) {
+		return undefined;
+	}
+	const inline = INLINE_MAP.exec(url)?.[1];
+	if (inline) {
+		return JSON.parse(Buffer.from(inline, "base64").toString("utf8"));
+	}
+	const written = path.resolve(path.dirname(file), url);
+	return fs.existsSync(written)
+		? JSON.parse(fs.readFileSync(written, "utf8"))
+		: undefined;
+}
+
+function writeSourcesOf(file) {
+	const {
+		sources = [],
+		sourcesContent = [],
+		sourceRoot,
+	} = sourceMapOf(file) ?? {};
+	for (const [index, source] of sources.entries()) {
+		const text = sourcesContent[index];
+		const url = new URL(
+			sourceRoot ? `${sourceRoot}/${source}` : source,
+			pathToFileURL(file),
+		);
+		if (typeof text !== "string" || url.protocol !== "file:") {
+			continue;
+		}
+		const original = fileURLToPath(url);
+		if (original.startsWith(copy + path.sep) && !fs.existsSync(original)) {
+			fs.mkdirSync(path.dirname(original), { recursive: true });
+			fs.writeFileSync(original, text);
+		}
+	}
+}
+
+function writeSources(dir) {
+	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+		const file = path.join(dir, entry.name);
+		if (entry.isDirectory() && entry.name !== "node_modules") {
+			writeSources(file);
+		} else if (entry.isFile() && MODULE.test(entry.name)) {
+			writeSourcesOf(file);
+		}
+	}
+}
+
+function copyWithLinkedPackages(source, target) {
+	fs.mkdirSync(target, { recursive: true });
+	const linked = path.basename(source) === "node_modules";
+	for (const name of fs.readdirSync(source)) {
+		const from = path.join(source, name);
+		const to = path.join(target, name);
+		if (linked) {
+			fs.symlinkSync(from, to, "junction");
+		} else if (!fs.statSync(from).isDirectory()) {
+			fs.copyFileSync(from, to);
+			fs.chmodSync(to, WRITABLE);
+		} else if (!name.endsWith(".runfiles")) {
+			copyWithLinkedPackages(from, to);
+		}
+	}
+}
+
+function modulesOf(list) {
+	return list
+		.split(" ")
+		.map((file) => path.resolve(tree, file))
+		.filter((file) => MODULE.test(file) && !DECLARATION.test(file));
+}
+
+function configFile() {
+	if (!DX_VITEST_CONFIG) {
+		return undefined;
+	}
+	const modules = modulesOf(DX_VITEST_CONFIG);
+	const named = modules.filter((file) => CONFIG.test(file));
+	const [config, ...others] = named.length > 0 ? named : modules;
+	if (!config || others.length > 0) {
+		stop(
+			`config must give one JavaScript or TypeScript file, got ${DX_VITEST_CONFIG}`,
+		);
+	}
+	return config;
+}
+
+function testFiles() {
+	const modules = modulesOf(DX_VITEST_SRCS);
+	const named = modules.filter((file) => TEST_MODULE.test(file));
+	const files = named.length > 0 ? named : modules;
+	if (files.length === 0) {
+		stop("srcs hold no JavaScript or TypeScript test file");
+	}
+	return files.sort();
+}
+
+function selected(files) {
+	const wanted = TESTBRIDGE_TEST_ONLY
+		? files.filter((file) => new RegExp(TESTBRIDGE_TEST_ONLY).test(file))
+		: files;
+	if (wanted.length === 0) {
+		stop(`no test file matches the test filter ${TESTBRIDGE_TEST_ONLY}`);
+	}
+	if (!TEST_SHARD_STATUS_FILE) {
+		return wanted;
+	}
+	fs.writeFileSync(TEST_SHARD_STATUS_FILE, "");
+	return wanted.filter(
+		(_, index) =>
+			index % Number(TEST_TOTAL_SHARDS) === Number(TEST_SHARD_INDEX),
+	);
+}
+
+function resolvePackage(root, specifier) {
+	try {
+		return createRequire(path.join(root, "package.json")).resolve(specifier);
+	} catch (error) {
+		return stop(
+			`cannot load ${specifier} from ${root}; add its package to package.json and to the data of the test (${error.code})`,
+		);
+	}
+}
+
+function compiledSources() {
+	return {
+		name: "dx:compiled-sources",
+		enforce: "pre",
+		resolveId(source, importer) {
+			const [file, query = ""] = source.split(/(?=[?#])/, 2);
+			const extensions = COMPILED[path.extname(file)];
+			if (
+				!extensions ||
+				!(path.isAbsolute(file) || (file.startsWith(".") && importer))
+			) {
+				return null;
+			}
+			const absolute = path.resolve(path.dirname(importer ?? file), file);
+			const stem = absolute.slice(0, -path.extname(file).length);
+			const compiled = extensions
+				.map((ext) => stem + ext)
+				.find((candidate) => fs.existsSync(candidate));
+			return compiled ? compiled + query : null;
+		},
+	};
+}
+
+function snapshotPath(testPath, extension) {
+	const dir = path.join(path.dirname(testPath), "__snapshots__");
+	const name = path.basename(testPath);
+	const own = path.join(dir, name + extension);
+	const module = path.extname(name);
+	const sources = Object.keys(COMPILED)
+		.filter((source) => COMPILED[source].includes(module))
+		.map((source) =>
+			path.join(dir, name.slice(0, -module.length) + source + extension),
+		);
+	return [own, ...sources].find((candidate) => fs.existsSync(candidate)) ?? own;
+}
+
+function globOf(root, file) {
+	return path
+		.relative(root, file)
+		.split(path.sep)
+		.join("/")
+		.replace(/[\\$^*+?()[\]{}!@|]/g, "\\$&");
+}
+
+function checkRan(runner, files) {
+	const ran = runner.state.getFiles().map(({ filepath }) => filepath);
+	const missed = files.filter(
+		(file) => !ran.some((other) => path.resolve(other) === file),
+	);
+	if (missed.length > 0 && !process.exitCode) {
+		stop(
+			`vitest did not run ${missed.map((file) => path.relative(testRoot, file)).join(", ")}; check the include, exclude and projects of its config`,
+		);
+	}
+}
+
+const workspace = path.join(JS_BINARY__RUNFILES, JS_BINARY__WORKSPACE);
+const tree = fs.realpathSync(fs.mkdtempSync(path.join(TEST_TMPDIR, "vitest-")));
+const copy = path.join(tree, JS_BINARY__WORKSPACE);
+const covered = Boolean(COVERAGE_OUTPUT_FILE && NODE_V8_COVERAGE);
+const configPath = configFile();
+const testRoot = configPath
+	? path.dirname(configPath)
+	: path.join(copy, path.relative(workspace, process.cwd()));
+const chosen = selected(testFiles());
+if (chosen.length === 0) {
+	process.exit(0);
+}
+copyWithLinkedPackages(workspace, copy);
+if (covered) {
+	writeSources(copy);
+}
+process.chdir(testRoot);
+process.env.CI ??= "true";
+const { parseCLI, startVitest } = await import(
+	pathToFileURL(resolvePackage(testRoot, "vitest/node")).href
+);
+const { filter, options } = parseCLI([
+	"vitest",
+	"run",
+	...process.argv.slice(2),
+]);
+const reportsDirectory = path.join(tree, "coverage");
+
+const vitest = await startVitest(
+	"test",
+	filter,
+	{
+		...options,
+		config: configPath ?? false,
+		coverage: covered
+			? {
+					enabled: true,
+					reporter: [["lcovonly", { file: "coverage.dat", projectRoot: copy }]],
+					reportsDirectory,
+				}
+			: { enabled: false },
+		include: chosen.map((file) => globOf(testRoot, file)),
+		outputFile: { junit: XML_OUTPUT_FILE },
+		passWithNoTests: false,
+		reporters: ["default", "junit"],
+		root: testRoot,
+		watch: false,
+	},
+	{
+		cacheDir: path.join(tree, "cache"),
+		plugins: [compiledSources()],
+		test: { resolveSnapshotPath: snapshotPath },
+	},
+);
+await vitest.close();
+checkRan(vitest, chosen);
+if (covered && !process.exitCode) {
+	const report = path.join(reportsDirectory, "coverage.dat");
+	if (SPLIT_COVERAGE_POST_PROCESSING === "1") {
+		process.on("exit", () =>
+			fs.copyFileSync(report, path.join(COVERAGE_DIR, "_rules_js_report.dat")),
+		);
+	} else {
+		fs.copyFileSync(report, COVERAGE_OUTPUT_FILE);
+	}
+}

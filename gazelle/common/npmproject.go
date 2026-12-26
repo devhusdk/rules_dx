@@ -79,9 +79,7 @@ func RootDeclares(c *config.Config, names ...string) (bool, error) {
 		return false, err
 	}
 	for _, name := range names {
-		_, dep := p.Dependencies[name]
-		_, dev := p.DevDependencies[name]
-		if !dep && !dev {
+		if !p.declares(name) {
 			return false, nil
 		}
 	}

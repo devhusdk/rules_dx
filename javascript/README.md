@@ -16,10 +16,20 @@ named after the target, such as `<name>.js`, or its only source.
 
 `javascript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
-`package_json` to use those of another package. To run the
-file with Node instead, set `runner = "node"` and a `main`. `dx generate` does
-that for a test file that imports `node:test`. On Windows, Jest
-coverage uses the v8 provider.
+`package_json` to use those of another package. On Windows, Jest coverage uses
+the v8 provider.
+
+Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
+of the library that holds the Vitest or Vite configuration file. For coverage,
+add `@vitest/coverage-v8` to `package.json` and to `data`.
+
+Set `runner = "node"` and a `main` to run the file with Node.
+
+`dx generate` picks the runner. A file that imports `node:test`, `vitest` or
+`@jest/globals` gets that one. Any other test file gets the runner that the
+nearest `package.json` lists. When it lists both Jest and Vitest, the nearest
+`jest.config` or `vitest.config` file decides, and without one the test runs
+with Jest.
 
 ## Quality
 

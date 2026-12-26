@@ -344,13 +344,16 @@ func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
 	const gated = cli + "required-features = [\"http\"]\n"
 	const cdylib = manifest + "[lib]\ncrate-type = [\"cdylib\"]\n"
 	const both = manifest + "[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n"
+	const libraryOnly = "pkg/demo/src/lib.rs is built only as a rust_library: pkg/demo/Cargo.toml also asks for crate-type \"cdylib\"; write a rust_shared_library by hand if you need it"
+	const needsFeatures = "pkg/demo/src/cli.rs is in no target: Cargo builds cli only with the features http, and dx turns on no features; write the target by hand with crate_features"
+	first := map[string][]string{both: {libraryOnly}, gated: {needsFeatures}}
 	const shared = `rust_shared_library(name = "tok_shared", srcs = ["src/lib.rs"])` + "\n"
 	files := map[string]string{"src/lib.rs": "pub fn tok() {}\n", "src/cli.rs": "mod args;\nfn main() {}\n#[test]\nfn runs() {}\n", "src/args.rs": ""}
 	for _, tc := range []struct {
 		name, build, before, after string
 		add                        string
 		want                       map[string]string
-		notices                    []string
+		skipped                    []string
 	}{
 		{
 			name: "a shared library by hand", before: both, after: both, add: shared,
@@ -365,17 +368,17 @@ func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
 			name: "a static library nobody asks for", before: both, after: both,
 			add:     `rust_static_library(name = "tok_static", srcs = ["src/lib.rs"])` + "\n",
 			want:    map[string]string{"tok": "rust_library", "tok_static": ""},
-			notices: []string{"src/lib.rs"},
+			skipped: []string{libraryOnly},
 		},
 		{
 			name: "a shared library that dx wrote", before: cdylib, after: both,
 			want:    map[string]string{"tok": "rust_library"},
-			notices: []string{"src/lib.rs"},
+			skipped: []string{libraryOnly},
 		},
 		{
 			name: "a binary that dx wrote", before: cli, after: gated,
 			want:    map[string]string{"tok": "rust_library", "cli": "", "cli_test": ""},
-			notices: []string{"src/cli.rs"},
+			skipped: []string{needsFeatures},
 		},
 		{
 			name: "a binary by hand", before: gated, after: gated,
@@ -392,19 +395,9 @@ func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
 			write := maps.Clone(files)
 			write["Cargo.toml"] = tc.before
 			newLanguage := func() language.Language { return NewLanguage() }
-			build := string(fixture.Rerun(t, newLanguage, "", fixture.Step{Write: write}).Format())
+			build := string(fixture.Rerun(t, newLanguage, "", fixture.Step{Write: write, Skipped: first[tc.before]}).Format())
 			write["Cargo.toml"] = tc.after
-			common.TakeSkippedFiles()
-			fixture.Rerun(t, newLanguage, build+tc.add, fixture.Step{Write: write, Want: tc.want}, fixture.Step{Want: tc.want})
-			var got []string
-			for _, notice := range common.TakeSkippedFiles() {
-				if name := strings.TrimPrefix(notice.Path, "pkg/demo/"); !slices.Contains(got, name) {
-					got = append(got, name)
-				}
-			}
-			if !slices.Equal(got, tc.notices) {
-				t.Errorf("left out %v, want %v", got, tc.notices)
-			}
+			fixture.Rerun(t, newLanguage, build+tc.add, fixture.Step{Write: write, Want: tc.want, Skipped: tc.skipped}, fixture.Step{Want: tc.want, Skipped: tc.skipped})
 		})
 	}
 }

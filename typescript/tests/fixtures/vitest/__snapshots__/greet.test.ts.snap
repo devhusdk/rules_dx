@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reads the snapshot of the TypeScript file 1`] = `
+{
+  "greeting": "hello snapshot",
+}
+`;

@@ -1,4 +1,4 @@
-"""Bench and fuzz driver forwarders that reach the private driver scripts."""
+"""Bench, fuzz and vitest driver forwarders that reach the private driver scripts."""
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:wrapper.bzl", "dx_private_dep_rule", "dx_upstream_tags")
@@ -17,9 +17,15 @@ _fuzz_driver = dx_private_dep_rule(
     "Provides the script that runs a Jazzer.js fuzz target.",
 )
 
+_vitest_driver = dx_private_dep_rule(
+    Label("//javascript/private:vitest_driver"),
+    [DefaultInfo, JsInfo],
+    "Provides the script that runs the test files of one target with vitest.",
+)
+
 def javascript_driver(name, kind, tags = None):
-    """Declares the bench or fuzz driver for one target and returns its label."""
-    rule = {"bench": _bench_driver, "fuzz": _fuzz_driver}[kind]
+    """Declares the bench, fuzz or vitest driver for one target and returns its label."""
+    rule = {"bench": _bench_driver, "fuzz": _fuzz_driver, "vitest": _vitest_driver}[kind]
     driver = name + "_dx_" + kind + "_driver"
     rule(
         name = driver,

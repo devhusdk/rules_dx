@@ -1,0 +1,1 @@
+globalThis.greeting = "hello";

@@ -1,6 +1,6 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -13,7 +13,9 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "span.go",
         "stdlib.go",
+        "written.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/zig",
     visibility = [
@@ -23,16 +25,23 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/zig",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//merger",
         "@gazelle//resolve",
         "@gazelle//v2/rule",
     ],
 )
 
 language_generation_test(name = "generation_test")
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
 
 go_test(
     name = "zig_test",
@@ -41,18 +50,19 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "span_test.go",
     ],
     embed = [":zig"],
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//v2/label",
     ],
 )
 
 real_source_target(
     name = "corpus_sources",
+    markdown_srcs = ["testdata/module_folders/clap/parsers/README.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

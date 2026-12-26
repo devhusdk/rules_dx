@@ -666,6 +666,7 @@ type SingleDirSpec struct {
 	Binaries     *BinarySpec
 	Parsed       map[string]ParsedSource
 	Friends      bool
+	Stale        func(r *rule.Rule) bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -816,7 +817,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			byName := owns
 			owns = func(r *rule.Rule) bool { return testOwns(r) && byName(r) }
 		}
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -854,7 +855,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner(r)
 		}
 	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
+	owns = withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	remaining := WithoutStale(args, kinds, func(r *rule.Rule) bool {
 		return !binaries.named(r.Name()) && owns(r)
 	})
@@ -867,7 +868,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
 			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
-			names = spec.unresolvedImports(args, main.parsed.Imports, nil)
+			names = spec.unresolvedImports(args, spec.Binaries.imports(main.src, main.parsed), nil)
 		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)
@@ -1012,8 +1013,11 @@ func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, lib
 	return left
 }
 
-func withoutNestedSources(args language.GenerateArgs, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func withoutNestedSources(args language.GenerateArgs, stale, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
+		if stale != nil && stale(r) {
+			return true
+		}
 		for _, src := range ruleSources(args.File, r) {
 			name, local := LocalSource(args.Rel, src)
 			if local && strings.Contains(name, "/") && sourceOnDisk(args.Dir, name) {
@@ -1077,9 +1081,11 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		return dirLibrary{}, false
 	}
 	var mains []mainSource
-	owned := owners.Where(func(o Owner) bool {
-		return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "srcs" || o.Attr == "main")
-	})
+	owned := func(file string) bool {
+		return slices.ContainsFunc(owners.Of(file), func(o Owner) bool {
+			return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "main" || o.Attr == "srcs" && !spec.Binaries.drops(o.Name, file))
+		})
+	}
 	skipped := make(map[string]bool)
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
@@ -1096,7 +1102,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		}
 		parsed := spec.parseFile(file, content)
 		if parsed.Main {
-			if owned[file] && binaries[file].Rule == nil {
+			if owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}

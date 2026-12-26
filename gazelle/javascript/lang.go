@@ -299,9 +299,8 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, jestErr := jest.Rule(p)
-			if jestErr != nil {
-				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, jestErr)
+			r, ok := jest.Rule(p, languageName, rep)
+			if !ok {
 				return language.GenerateResult{}
 			}
 			result.Gen = append(result.Gen, r)

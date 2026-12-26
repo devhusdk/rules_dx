@@ -324,9 +324,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, err := jest.Rule(p)
-			if err != nil {
-				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+			r, ok := jest.Rule(p, languageName, rep)
+			if !ok {
 				return language.GenerateResult{}
 			}
 			setTSConfig(args.File, r, tsconfig)

@@ -1,7 +1,7 @@
 package common
 
 import (
-	"fmt"
+	"errors"
 	"path"
 	"path/filepath"
 
@@ -67,18 +67,23 @@ func NewJestTests(args language.GenerateArgs, kind string) *JestTests {
 
 func (t *JestTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
 
-func (t *JestTests) Rule(source JSSource) (*rule.Rule, error) {
+func (t *JestTests) Rule(source JSSource, languageName string, rep Reporter) (*rule.Rule, bool) {
 	if t.setup == nil {
 		setup, err := NewJestSetup(t.args.Config, t.args.Rel)
 		if err != nil {
-			return nil, fmt.Errorf("%s generates a jest test; %w", source.Src, err)
+			if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
+				FailManifest(rep, manifest)
+			} else {
+				rep.Fail(InPackage(t.args.Rel), "%s: %s: %s generates a jest test; %v", languageName, t.args.Rel, source.Src, err)
+			}
+			return nil, false
 		}
 		t.setup = setup
 	}
 	r := rule.NewRule(t.kind, source.Name)
 	r.SetAttr("srcs", []string{source.Src})
 	t.setup.Apply(r)
-	return r, nil
+	return r, true
 }
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {

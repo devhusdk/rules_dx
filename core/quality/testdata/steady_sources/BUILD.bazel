@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//core:defs.bzl", "starlark_library", "typst_library")
+load("//core:defs.bzl", "json_library", "starlark_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load(":families.bzl", "steady_families")
 
@@ -52,4 +52,10 @@ dx_tool_config(
     src = "graphql.json",
     data = ["dirty.graphql"],
     tool = "graphql_eslint",
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["graphql.json"],
 )

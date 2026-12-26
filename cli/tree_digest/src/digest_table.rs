@@ -20,6 +20,8 @@ const FLAG_LINK: u8 = 2;
 pub enum DigestTableError {
     #[error("cannot read {path}: {source}")]
     Read { path: PathBuf, source: io::Error },
+    #[error(transparent)]
+    Walk(#[from] dx_atomic_fs::path_io::PathIoError),
     #[error("digest table is not version {FORMAT_VERSION} or is truncated")]
     Malformed,
 }
@@ -355,7 +357,7 @@ pub fn scan_with(
     let scanned = nanos(now);
     let mut files = Vec::new();
     let mut entries = Vec::new();
-    for (rel, probe) in probe_all(root, crate::tree_paths(root), workers())? {
+    for (rel, probe) in probe_all(root, crate::tree_paths(root)?, workers())? {
         match probe {
             Probe::Link(target) => {
                 let digest = combine(&[0; DIGEST_LEN], false, Some(&target));

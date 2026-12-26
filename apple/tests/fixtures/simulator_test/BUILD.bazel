@@ -4,7 +4,7 @@ load("//swift:defs.bzl", "swift_test")
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
+    visibility = ["//apple/tests:__pkg__"],
 )
 
 rust_test(

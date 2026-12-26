@@ -23,6 +23,15 @@ typescript_playwright_test(
     package_json = "//:package_json",
 )
 
+typescript_playwright_test(
+    name = "unpatched_fs_test",
+    srcs = ["hello.spec.ts"],
+    app = ":server",
+    config = "playwright.config.ts",
+    env = {"JS_BINARY__PATCH_NODE_FS": "0"},
+    package_json = "//:package_json",
+)
+
 check_results_tests(
     name = "hello_checks",
     families = {

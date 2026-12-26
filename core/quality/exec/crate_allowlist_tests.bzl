@@ -39,6 +39,7 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
 
 QUALITY_PLAN_CRATES = [
     "dx_host",
+    "dx_os_sys_core",
     "dx_path_core",
     "dx_subcommand",
     "dx_tool_sys",

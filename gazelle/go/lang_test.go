@@ -1020,3 +1020,52 @@ func TestEveryPackageReportsAnUnreadableGoMod(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveAmbiguousPrefersTheModuleOfTheNearestGoMod(t *testing.T) {
+	const module = "bazel_dep(name = \"gazelle\", version = \"0\")\ngo_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n"
+	const needs = "module example.test/m\n\nrequire example.test/dup v1.0.0\n"
+	const bare = "module example.test/m\n"
+	tagged := module + "go_deps.from_file(go_mod = \"//:go.mod\")\ngo_deps.from_file(go_mod = \"//app:go.mod\")\ngo_deps.from_file(go_mod = \"//other:go.mod\")\nuse_repo(go_deps, \"test_example_dup\")\n"
+	onlyRoot := module + "go_deps.from_file(go_mod = \"//:go.mod\")\nuse_repo(go_deps, \"test_example_dup\")\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		deps  []string
+		want  string
+	}{
+		{name: "the nearest requires it", files: map[string]string{"app/go.mod": needs}, want: "@test_example_dup//sub"},
+		{name: "the only one requires it", files: map[string]string{"go.mod": needs}, want: "@test_example_dup//sub"},
+		{name: "the nearest requires it indirectly", files: map[string]string{"app/go.mod": strings.TrimSuffix(needs, "\n") + " // indirect\n"}},
+		{name: "one above requires it", files: map[string]string{"go.mod": needs, "app/go.mod": bare}},
+		{name: "an untagged one hides one above", files: map[string]string{"MODULE.bazel": onlyRoot, "go.mod": needs, "app/go.mod": bare}},
+		{name: "another tagged one requires it", files: map[string]string{"MODULE.bazel": tagged, "go.mod": bare, "app/go.mod": bare, "other/go.mod": needs}},
+		{name: "the target has one already", files: map[string]string{"app/go.mod": needs}, deps: []string{"//lib/one:dup"}, want: "//lib/one:dup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newLang()
+			index := resolverIndex(l,
+				indexEntry{"lib/one", "dup", "example.test/dup/sub"},
+				indexEntry{"lib/two", "dup", "example.test/dup/sub"},
+			)
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = t.TempDir()
+			fixture.WriteAll(t, cfg.RepoRoot, tc.files)
+			for _, rel := range []string{"", "app"} {
+				if errs := common.ConfigureExternal(cfg, rel, nil); len(errs) > 0 {
+					t.Fatal(errs)
+				}
+			}
+			app := rule.NewRule(LibraryKind, "app")
+			if len(tc.deps) > 0 {
+				app.SetAttr("deps", tc.deps)
+			}
+			l.Resolve(cfg, index, nil, app, common.WrapImportSet([]string{"example.test/dup/sub"}), label.New("", "app", "app"))
+			if got := strings.Join(app.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if failed := len(l.Errors()) > 0; failed != (tc.want == "") {
+				t.Errorf("errors = %v", l.Errors())
+			}
+		})
+	}
+}

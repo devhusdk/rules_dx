@@ -47,6 +47,7 @@ exports_files(
 go_library(
     name = "common",
     srcs = [
+        "adopt.go",
         "ancestor.go",
         "android.go",
         "api.go",

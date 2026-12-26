@@ -271,19 +271,9 @@ ruby_binary(
 	if got := common.Errors.Take(); len(got) != 0 {
 		t.Fatalf("errors = %#v, want none", got)
 	}
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want 0 for a handwritten library", len(result.Gen))
+	if created := fixture.Created(t, lang, file, result); len(created) != 0 {
+		t.Fatalf("generated %d rules, want 0 for a handwritten library", len(created))
 	}
-	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, rubyKinds, nil)
-	for _, r := range file.Rules {
-		if r.Kind() == LibraryKind && r.Name() == "greet_lib" {
-			if got := strings.Join(r.AttrStrings("srcs"), ","); got != "greet.rb" {
-				t.Errorf("srcs = %q, want greet.rb", got)
-			}
-			return
-		}
-	}
-	t.Fatal("greet_lib rule missing")
 }
 
 func TestGenerateRootPackage(t *testing.T) {

@@ -44,7 +44,7 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
 	}
@@ -52,7 +52,7 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 	if name == "" {
 		name = ModuleName(r.Name())
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: name}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: name}})
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
@@ -71,7 +71,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsEntryFile: IsEntryFile,
 		IsMainFile:  func(file string) bool { return !entries[file] },
 		Parse:       parsed.get,
-		OwnsByName:  true,
 		MainRule:    BinaryKind,
 		Binaries:    &common.BinarySpec{},
 		IsStdLib:    IsStdLib,

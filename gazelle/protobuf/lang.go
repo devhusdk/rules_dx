@@ -262,7 +262,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 			file := Parse(content)
 			return common.ParsedSource{Imports: file.Imports, Facts: file}
 		},
-		Parsed: parsed,
+		Mentions: func(content []byte) []string { return Parse(content).OptionImports },
+		Parsed:   parsed,
 		MakeRule: func(name string, srcs []string, _ []string) *rule.Rule {
 			if !strings.HasSuffix(name, suffix) {
 				name += suffix

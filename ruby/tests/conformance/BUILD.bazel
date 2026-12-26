@@ -77,6 +77,7 @@ ruby_test(
     srcs = ["empty_minitest_test.rb"],
     main = "empty_minitest_test.rb",
     tags = ["manual"],
+    deps = ["@gems//minitest"],
 )
 
 dx_conformance_fail_test(
@@ -90,6 +91,7 @@ ruby_test(
     srcs = ["empty_benchmark_test.rb"],
     main = "empty_benchmark_test.rb",
     tags = ["manual"],
+    deps = ["@gems//minitest"],
 )
 
 dx_conformance_fail_test(
@@ -118,6 +120,7 @@ ruby_test(
     name = "benchmark_test",
     srcs = ["benchmark_test.rb"],
     main = "benchmark_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
@@ -136,6 +139,7 @@ ruby_test(
     name = "skipped_minitest_test",
     srcs = ["skipped_minitest_test.rb"],
     main = "skipped_minitest_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
@@ -157,12 +161,14 @@ ruby_test(
     name = "minitest_spec_test",
     srcs = ["minitest_spec_test.rb"],
     main = "minitest_spec_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "own_methods_test",
     srcs = ["own_methods_test.rb"],
     main = "own_methods_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 dx_conformance_suite(

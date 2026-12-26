@@ -17,7 +17,6 @@ type ClassLangSpec struct {
 	Exts           []string
 	TestSuffixes   []string
 	ClassIDs       bool
-	OwnsByName     bool
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
@@ -95,7 +94,6 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				OrderSrcs:    s.OrderSrcs,
 				MakeRule:     s.MakeRule,
 				Android:      s.Android,
-				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
 				Binaries:     binaries,

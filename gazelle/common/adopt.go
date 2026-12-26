@@ -1,0 +1,323 @@
+package common
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+const (
+	EnvDropDeps = "DX_GENERATE_DROP_DEPS"
+
+	adoptedKey = "dx_adopted_rule"
+)
+
+type SourceFile struct {
+	Name    string
+	Content []byte
+}
+
+type SourceImports struct {
+	Imports   any
+	Mentioned []string
+	Linked    string
+	Partial   bool
+}
+
+type Adoption struct {
+	Kinds map[string]rule.KindInfo
+	Read  func(r *rule.Rule, files []SourceFile) SourceImports
+}
+
+type adoptedRule struct {
+	file      *rule.File
+	dir       string
+	files     []string
+	text      string
+	mentioned []string
+	linked    string
+	partial   bool
+}
+
+type writtenExpr struct{ written build.Expr }
+
+func (w writtenExpr) BzlExpr() build.Expr { return w.written }
+
+func (w writtenExpr) Merge(old build.Expr) build.Expr { return old }
+
+func adoptionOf(r *rule.Rule) (adoptedRule, bool) {
+	adopted, ok := r.PrivateAttr(adoptedKey).(adoptedRule)
+	return adopted, ok
+}
+
+func (l *SingleLang) Adopt(adoption Adoption) { l.adoptions = append(l.adoptions, adoption) }
+
+func (d *discardReporter) Adopt(Adoption) {}
+
+func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	if args.File == nil || len(l.adoptions) == 0 {
+		return result
+	}
+	taken := make(map[*rule.Rule]bool)
+	for _, r := range slices.Concat(result.Gen, result.Empty) {
+		if old, err := merger.Match(args.File.Rules, r, l.spec.Kinds[r.Kind()], args.Config.AliasMap); err == nil && old != nil {
+			taken[old] = true
+		}
+	}
+	owners := FileOwners(args, l.spec.Kinds)
+	var adopted []*rule.Rule
+	for _, old := range args.File.Rules {
+		i := slices.IndexFunc(l.adoptions, func(a Adoption) bool { _, ok := a.Kinds[old.Kind()]; return ok })
+		if i < 0 || taken[old] || old.ShouldKeep() {
+			continue
+		}
+		listed := slices.Sorted(maps.Keys(owners.Where(func(o Owner) bool {
+			return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name()
+		})))
+		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
+		var files []SourceFile
+		for _, name := range listed {
+			if !sourceOnDisk(args.Dir, name) {
+				state.partial = true
+				continue
+			}
+			content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(name)))
+			if err != nil {
+				l.FailRead(args.Rel, name, err)
+				continue
+			}
+			files = append(files, SourceFile{Name: name, Content: content})
+			state.files = append(state.files, name)
+			state.text += plainText(string(content)) + "\n"
+		}
+		if len(files) == 0 {
+			continue
+		}
+		r := rule.NewRule(old.Kind(), old.Name())
+		for _, attr := range old.AttrKeys() {
+			if attr != "name" {
+				r.SetAttr(attr, writtenExpr{old.Attr(attr)})
+			}
+		}
+		read := l.adoptions[i].Read(r, files)
+		state.mentioned, state.linked, state.partial = read.Mentioned, read.Linked, state.partial || read.Partial
+		r.SetPrivateAttr(adoptedKey, state)
+		adopted = append(adopted, r)
+		result.Gen = append(result.Gen, r)
+		result.Imports = append(result.Imports, read.Imports)
+	}
+	rememberDepended(args, l.spec.Kinds, adopted)
+	return result
+}
+
+func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo) Adoption {
+	libraries := sync.OnceValue(func() map[string]bool {
+		return FileOwners(args, kinds).Where(func(o Owner) bool { return o.Ours() && o.Kind == spec.LibraryKind })
+	})
+	return Adoption{Kinds: kinds, Read: func(r *rule.Rule, files []SourceFile) SourceImports {
+		test := spec.Tests != nil && spec.Tests.generatedKind(r.Kind())
+		var out SourceImports
+		if test || spec.binaryKind(r.Kind()) {
+			if name, err := dirLibraryName(args, spec); err == nil {
+				out.Linked = name
+			}
+		}
+		var raw, names []string
+		for _, file := range files {
+			known := spec.IsSource(file.Name) || spec.IsHeader != nil && spec.IsHeader(file.Name) ||
+				spec.Tests != nil && spec.Tests.IsSource(file.Name)
+			if !known {
+				out.Partial = true
+				continue
+			}
+			parsed := spec.parseSource(file.Content, false)
+			out.Partial = out.Partial || parsed.PackageErr != nil
+			raw = append(raw, parsed.Imports...)
+			if spec.Siblings != nil {
+				for sibling, id := range spec.Siblings(file.Content) {
+					out.Mentioned = append(out.Mentioned, id)
+					if libraries()[sibling] {
+						raw = append(raw, id)
+					}
+				}
+			}
+			if spec.Mentions != nil {
+				out.Mentioned = append(out.Mentioned, spec.Mentions(file.Content)...)
+			}
+			names = append(names, file.Name)
+		}
+		out.Mentioned = append(out.Mentioned, raw...)
+		raw = slices.DeleteFunc(raw, func(name string) bool {
+			return slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
+		})
+		if test {
+			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit))
+			return out
+		}
+		imports, _ := spec.libraryImports(args, raw)
+		out.Imports = spec.wrap(names, imports)
+		return out
+	}}
+}
+
+func (l *SingleLang) Indexed(r *rule.Rule, f *rule.File, specs []resolve.ImportSpec) []resolve.ImportSpec {
+	if f == nil || len(specs) == 0 {
+		return specs
+	}
+	if l.provided == nil {
+		l.provided = make(map[label.Label][]string)
+	}
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		names = append(names, spec.Imp)
+	}
+	l.provided[label.New("", f.Pkg, r.Name())] = names
+	return specs
+}
+
+func (l *SingleLang) sourceIDs(file string) ([]string, error) {
+	if l.spec.Source != nil {
+		ids, _, err := l.spec.Source(file)
+		return ids, err
+	}
+	if l.spec.QualifiedIDs != nil {
+		return l.spec.QualifiedIDs(file)
+	}
+	return nil, nil
+}
+
+func plainText(text string) string {
+	return strings.ToLower(strings.ReplaceAll(text, "_", ""))
+}
+
+func containsWord(text, word string) bool {
+	if word == "" {
+		return false
+	}
+	inWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for {
+		before, after, found := strings.Cut(text, word)
+		if !found {
+			return false
+		}
+		last, _ := utf8.DecodeLastRuneInString(before)
+		next, _ := utf8.DecodeRuneInString(after)
+		if !inWord(last) && !inWord(next) {
+			return true
+		}
+		text = after
+	}
+}
+
+func (l *SingleLang) reachable(adopted adoptedRule, pkg string) func(dep label.Label) bool {
+	names := sync.OnceValue(func() []string {
+		reached := slices.Clone(adopted.mentioned)
+		for _, file := range adopted.files {
+			ids, err := l.sourceIDs(filepath.Join(adopted.dir, filepath.FromSlash(file)))
+			if err != nil {
+				l.FailRead(pkg, file, err)
+			}
+			reached = append(reached, ids...)
+		}
+		return reached
+	})
+	return func(dep label.Label) bool {
+		provided := l.provided[dep]
+		return len(provided) == 0 || slices.ContainsFunc(provided, func(id string) bool {
+			return slices.ContainsFunc(names(), func(name string) bool {
+				return name == id || strings.HasPrefix(name, id+".") || strings.HasSuffix(name, "/"+id) || strings.HasSuffix(id, "/"+name)
+			}) || containsWord(adopted.text, plainText(id))
+		})
+	}
+}
+
+func noticeUnplaced(err GenerationError) {
+	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message})
+}
+
+func withoutListedPackages(from label.Label, needed, locked, listed []string) []string {
+	return slices.DeleteFunc(slices.Clone(needed), func(need string) bool {
+		whole := CanonicalLabel(from, need)
+		return slices.Contains(locked, need) && whole.Pkg != "" && whole.Name == path.Base(whole.Pkg) &&
+			slices.ContainsFunc(listed, func(item string) bool {
+				dep := CanonicalLabel(from, item)
+				return dep.Repo == whole.Repo && (dep.Pkg == whole.Pkg || dep.Pkg == "" && dep.Name == whole.Repo)
+			})
+	})
+}
+
+func resolveAdopted(r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, needed, locked []string, placed bool) {
+	drop := make(map[label.Label]bool)
+	old := r.Attr(spec.Attr)
+	needed = withoutListedPackages(from, needed, locked, ExprSources(adopted.file, old))
+	_, unread := ReadItems(adopted.file, old)
+	if placed && !adopted.partial && len(unread) == 0 && spec.Reachable != nil {
+		have := make(map[label.Label]bool, len(needed))
+		for _, dep := range needed {
+			have[CanonicalLabel(from, dep)] = true
+		}
+		linked := label.New(from.Repo, from.Pkg, adopted.linked)
+		var unneeded []string
+		for _, part := range Addends(old) {
+			list, ok := part.(*build.ListExpr)
+			if !ok {
+				continue
+			}
+			for _, item := range list.List {
+				s, literal := item.(*build.StringExpr)
+				if !literal || rule.ShouldKeep(s) {
+					continue
+				}
+				if dep := CanonicalLabel(from, s.Value); !have[dep] && dep != linked && !spec.Reachable(dep) {
+					drop[dep] = true
+					unneeded = append(unneeded, s.Value)
+				}
+			}
+		}
+		if len(unneeded) > 0 && os.Getenv(EnvDropDeps) == "" {
+			clear(drop)
+			buildFile := fileBuildPath(adopted.file)
+			depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+				"%s %q in %s lists %s in %s, and none of its sources imports it; \"dx check --apply %s\" removes it, a \"# keep\" comment on the line keeps it",
+				r.Kind(), r.Name(), buildFile, strings.Join(unneeded, ", "), spec.Attr, path.Join(".", from.Pkg),
+			)})
+		}
+	}
+	if old == nil && len(needed) == 0 {
+		return
+	}
+	r.SetAttr(spec.Attr, KeepListedExcept(from, adopted.file, spec.Attr, rule.ExprFromValue(needed), drop))
+}
+
+func (spec SingleFileSpec) adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo) Adoption {
+	return Adoption{Kinds: kinds, Read: func(_ *rule.Rule, files []SourceFile) SourceImports {
+		var out SourceImports
+		var refs []ImportRef
+		for _, file := range files {
+			if !spec.IsSource(file.Name) {
+				out.Partial = true
+				continue
+			}
+			refs = append(refs, spec.parseRefs(args, file.Name, file.Content)...)
+		}
+		for _, ref := range refs {
+			out.Mentioned = append(out.Mentioned, ref.Root)
+		}
+		out.Imports = spec.Wrap(spec.unresolvedRefs(args, refs))
+		return out
+	}}
+}

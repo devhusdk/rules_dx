@@ -53,7 +53,7 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
 	}
@@ -61,7 +61,7 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolv
 	if name == "" {
 		name = r.Name()
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: name}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: name}})
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
@@ -82,7 +82,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource: func(file string) bool {
 			return isModuleSource(file) && !inBinaries[file]
 		},

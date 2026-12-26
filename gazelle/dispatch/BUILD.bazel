@@ -37,6 +37,7 @@ go_test(
     name = "dispatch_test",
     size = "small",
     srcs = [
+        "adopt_test.go",
         "broken_links_test.go",
         "build_loads_test.go",
         "conformance_test.go",

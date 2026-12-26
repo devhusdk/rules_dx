@@ -79,6 +79,39 @@ func CheckUnedited(t testing.TB, lang language.Language, args language.GenerateA
 	}
 }
 
+func Created(t testing.TB, lang language.Language, file *rule.File, result language.GenerateResult) []*rule.Rule {
+	t.Helper()
+	text := func(r *rule.Rule) string {
+		var out strings.Builder
+		for _, attr := range r.AttrKeys() {
+			out.WriteString(attr + " = " + bzl.FormatString(r.Attr(attr)) + "\n")
+		}
+		return out.String()
+	}
+	written := make(map[string]string)
+	for _, r := range file.Rules {
+		written[r.Name()] = text(r)
+	}
+	created := slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
+		_, old := written[r.Name()]
+		return old
+	})
+	for _, r := range result.Empty {
+		delete(written, r.Name())
+	}
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+	merged := make(map[string]string)
+	for _, r := range file.Rules {
+		merged[r.Name()] = text(r)
+	}
+	for name, want := range written {
+		if merged[name] != want {
+			t.Errorf("%s became\n%s\nwant\n%s", name, merged[name], want)
+		}
+	}
+	return created
+}
+
 func Merge(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build string) *rule.File {
 	t.Helper()
 	run := func(build string) *rule.File {
@@ -203,7 +236,9 @@ type Step struct {
 	Want         map[string]string
 	Broken       []string
 	Lost         []string
+	Notices      []string
 	Refused      []string
+	Resolved     string
 	Unchecked    []common.UncheckedFile
 }
 
@@ -273,8 +308,20 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 			t.Errorf("step %d: unchecked files = %q, want %q", i, unchecked, step.Unchecked)
 		}
 		build = string(merged.Format())
-		if _, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs); !slices.Equal(refusals, step.Refused) {
+		common.TakeDepNotices()
+		resolved, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs)
+		if !slices.Equal(refusals, step.Refused) {
 			t.Errorf("step %d: refusals = %q, want %q", i, refusals, step.Refused)
+		}
+		var notices []string
+		for _, notice := range common.TakeDepNotices() {
+			notices = append(notices, notice.Message)
+		}
+		if !slices.Equal(notices, step.Notices) {
+			t.Errorf("step %d: dep notices = %q, want %q", i, notices, step.Notices)
+		}
+		if step.Resolved != "" && resolved != step.Resolved {
+			t.Errorf("step %d: resolved\n%s\nwant\n%s", i, resolved, step.Resolved)
 		}
 		got := map[string]string{}
 		for _, r := range merged.Rules {

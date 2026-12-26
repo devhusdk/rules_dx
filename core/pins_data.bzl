@@ -1194,6 +1194,14 @@ ARCHIVES = {
         ],
         "version": "2.0.0",
     },
+    "dx_d_ldc": {
+        "sha256": "d655aad0daf0ce9a17b2ffffb947bb79ec6968bc7fb88bc918316dbe78c616e7",
+        "strip_prefix": "ldc-1.43.0-src",
+        "urls": [
+            "https://github.com/ldc-developers/ldc/releases/download/v1.43.0/ldc-1.43.0-src.tar.gz",
+        ],
+        "version": "1.43.0",
+    },
     "dx_d_libddoc": {
         "sha256": "9e5657de8aea225f622a00b5cb5ca9f1dac091dd98970152d65876a92669e18e",
         "strip_prefix": "libddoc-0.8.0",

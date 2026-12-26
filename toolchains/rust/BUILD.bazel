@@ -89,6 +89,150 @@ toolchain(
 )
 
 toolchain(
+    name = "r96_exec_clippy_no_std_linux_arm64_bpf",
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_linux_arm64_uefi",
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_linux_x86_64_bpf",
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_linux_x86_64_uefi",
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_macos_arm64_bpf",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_macos_arm64_uefi",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_macos_x86_64_bpf",
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_macos_x86_64_uefi",
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_windows_arm64_bpf",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_windows_arm64_uefi",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_windows_x86_64_bpf",
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_clippy_toolchain_bpf",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r96_exec_clippy_no_std_windows_x86_64_uefi",
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_clippy_toolchain_uefi",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
     name = "r96_exec_no_std_linux_arm64_bpf",
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
@@ -404,6 +548,72 @@ toolchain(
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_cargo_toolchain",
     toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
+)
+
+toolchain(
+    name = "r97_exec_clippy_linux_arm64",
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r97_exec_clippy_linux_x86_64",
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r97_exec_clippy_macos_arm64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r97_exec_clippy_macos_x86_64",
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r97_exec_clippy_windows_arm64",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
+)
+
+toolchain(
+    name = "r97_exec_clippy_windows_x86_64",
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+    ],
+    toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_clippy_toolchain",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:clippy",
 )
 
 toolchain(

@@ -71,6 +71,15 @@
         "linux_x86_64": "9e01c7b5e58405cdd6390e2eef56cee025dfe1bccdd2264bdbe16be8865b749f"
       }
     },
+    "ldc2": {
+      "release": "prebuilt-ldc2-c9c7988f022a",
+      "sha256": {
+        "linux_arm64": "6e0a50d1ccb0929df41663e3fd52c7c26244dfc1fbc0fa038cf3c414a1e66130",
+        "linux_x86_64": "34bfa6234f61dc063cc802fbd5994c4ecd3d7f80ff1d72674ce9ce38a1c4fa6f",
+        "macos_arm64": "6426d1c8bf4ca26eb678910194536de0f60751d600d1ba8b8b037ac23b719893",
+        "windows_x86_64": "6ca061db219e02654a6f667626e5f133597aab5988f0e0e41a43554877fc45ab"
+      }
+    },
     "llvm_runtimes": {
       "inputs_sha256": "7bc43ff474b17f073f1ecd4ec03a788ed58d7935427b26b61226692e0d9951a0",
       "release": "prebuilt-llvm_runtimes-de83af124766",

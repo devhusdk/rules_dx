@@ -40,6 +40,7 @@
     "//core/tests:wrapper_forward_fixture.bzl",
     "//cuda/private/toolchain:static_runtime.bzl",
     "//cuda/private:components.bzl",
+    "//dart/private:dart_config.bzl",
     "//deploy/private:image_quality.bzl",
     "//elixir/private:compile.bzl",
     "//erlang/private:app.bzl",

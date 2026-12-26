@@ -198,6 +198,7 @@ QUALITY_CARRIERS = [
     "//cuda/private:components.bzl",
     "//cuda/private:defs.bzl",
     "//d/private:defs.bzl",
+    "//dart/private:dart_config.bzl",
     "//dart/private:defs.bzl",
     "//deploy/private:image_quality.bzl",
     "//dockerfile/private:defs.bzl",

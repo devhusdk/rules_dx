@@ -114,7 +114,7 @@ fn arg(value: &Value) -> Arg {
 pub(super) fn expand(template: &str) -> &'static str {
     let mut text = template.to_owned();
     for eco in [
-        "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
+        "cargo", "npm", "uv", "composer", "dub", "hex", "luarocks", "maven", "pub",
     ] {
         let manifest = manifest_of(eco).expect("hub").replace('*', "app-1.0-1");
         text = text.replace(&format!("<{eco}:manifest>"), &manifest);

@@ -1,0 +1,15 @@
+classMemberSpacing: formatter conflict, Fantomas owns layout
+indentation: formatter conflict, Fantomas owns layout
+maxCharactersOnLine: formatter conflict, Fantomas owns layout
+moduleDeclSpacing: formatter conflict, Fantomas owns layout
+patternMatchClauseIndentation: formatter conflict, Fantomas owns layout
+patternMatchClausesOnNewLine: formatter conflict, Fantomas owns layout
+patternMatchExpressionIndentation: formatter conflict, Fantomas owns layout
+patternMatchOrClausesOnNewLine: formatter conflict, Fantomas owns layout
+trailingNewLineInFile: formatter conflict, Fantomas owns layout
+trailingWhitespaceOnLine: formatter conflict, Fantomas owns layout
+tupleCommaSpacing: formatter conflict, Fantomas owns layout
+tupleIndentation: formatter conflict, Fantomas owns layout
+tupleParentheses: formatter conflict, Fantomas owns layout
+typedItemSpacing: formatter conflict, Fantomas owns layout
+unionDefinitionIndentation: formatter conflict, Fantomas owns layout

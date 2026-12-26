@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -59,6 +60,30 @@ ide_acquisition_test(
     binary = "//javascript/private/ide:node_tool",
     expected = NODE_VERSION_PREFIX,
     version_args = ["--version"],
+)
+
+copy_file(
+    name = "shipped_eslint_config",
+    src = "//core/quality/configs/eslint:config.mjs",
+    out = "shipped_eslint/config.mjs",
+)
+
+copy_file(
+    name = "shipped_eslint_excluded",
+    src = "//core/quality/configs/eslint:excluded.txt",
+    out = "shipped_eslint/excluded.txt",
+)
+
+javascript_test(
+    name = "eslint_excluded_test",
+    data = [
+        ":shipped_eslint_config",
+        ":shipped_eslint_excluded",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_excluded_test.mjs",
+    runner = "node",
 )
 
 javascript_test(

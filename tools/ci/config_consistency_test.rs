@@ -11,7 +11,6 @@ mod tests {
     use starlark_syntax as _;
     use std::path::Path;
     use toml as _;
-    use yaml_serde as _;
 
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
@@ -734,23 +733,177 @@ mod tests {
             .collect()
     }
 
+    type DisabledRules<T> = fn(&str) -> T;
+
+    fn shipped(path: &str) -> String {
+        read_runfiles(&format!("core/quality/configs/{path}"))
+    }
+
+    fn checkmake_disabled(text: &str) -> Vec<String> {
+        ini(text)
+            .into_iter()
+            .filter(|(_, entries)| entries.get("disabled").is_some_and(|value| value == "true"))
+            .map(|(rule, _)| rule)
+            .collect()
+    }
+
+    fn cmakelint_disabled(text: &str) -> Vec<String> {
+        ini_value(text, INI_GLOBAL, "filter")
+            .split(',')
+            .filter_map(|entry| entry.strip_prefix('-'))
+            .filter_map(|rule| rule.rsplit('/').next())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn detekt_disabled(text: &str) -> Vec<String> {
+        let sets: BTreeMap<String, BTreeMap<String, yaml_serde::Value>> =
+            yaml_serde::from_str(text).unwrap();
+        sets.into_values()
+            .flatten()
+            .filter(|(_, rule)| {
+                rule.get("active").and_then(yaml_serde::Value::as_bool) == Some(false)
+            })
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    fn tflint_disabled(text: &str) -> Vec<String> {
+        let mut rule = "";
+        let mut disabled = Vec::new();
+        for line in text.lines() {
+            match line.split_whitespace().collect::<Vec<_>>().as_slice() {
+                ["rule", name, "{"] => rule = name.trim_matches('"'),
+                ["enabled", "=", "false"] => disabled.push(rule.to_owned()),
+                [key @ "call_module_type", "=", "\"none\""] => disabled.push((*key).to_owned()),
+                _ => {}
+            }
+        }
+        disabled
+    }
+
+    fn fsharplint_disabled(text: &str) -> BTreeSet<String> {
+        let rules: BTreeMap<String, serde_json::Value> = serde_json::from_str(text).unwrap();
+        rules
+            .into_iter()
+            .filter(|(_, rule)| {
+                rule.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
+            })
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    fn stylelint_disabled(text: &str) -> BTreeSet<String> {
+        let config: serde_json::Value = serde_json::from_str(text).unwrap();
+        config["overrides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|block| {
+                let files = block["files"][0].as_str().unwrap();
+                block["rules"]
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .filter(|(_, value)| value.is_null())
+                    .map(move |(rule, _)| format!("{files} {rule}"))
+            })
+            .collect()
+    }
+
+    fn recorded(text: &str) -> Result<BTreeSet<String>, String> {
+        text.lines()
+            .map(|line| match line.split_once(": ") {
+                Some((rule, reason))
+                    if REASON_CLASSES
+                        .iter()
+                        .any(|class| reason.starts_with(&format!("{class}, "))) =>
+                {
+                    Ok(rule.to_owned())
+                }
+                _ => Err(line.to_owned()),
+            })
+            .collect()
+    }
+
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
-        let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
-        let cases = [(
-            "qmllint",
-            config("qmllint/config.qmllint.ini"),
-            ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),
-        )];
-        for (tool, text, rules) in cases {
-            assert!(!rules.is_empty(), "{tool} config disables nothing");
+        let cases: [(&str, DisabledRules<Vec<String>>); 5] = [
+            ("checkmake/config.ini", checkmake_disabled),
+            ("cmakelint/config.cmakelintrc", cmakelint_disabled),
+            ("detekt/config.yml", detekt_disabled),
+            ("qmllint/config.qmllint.ini", |text| {
+                ini_keys_set_to(text, "disable")
+            }),
+            ("tflint/config.hcl", tflint_disabled),
+        ];
+        for (path, disabled) in cases {
+            let text = shipped(path);
+            let rules = disabled(&text);
+            assert!(!rules.is_empty(), "{path} disables nothing");
             let missing = undocumented(&text, &rules);
             assert!(
                 missing.is_empty(),
-                "{tool} disables {missing:?} without a reason class from \
+                "{path} disables {missing:?} without a reason class from \
                  docs/design/quality-config.md: {REASON_CLASSES:?}"
             );
         }
+    }
+
+    #[test]
+    fn every_disabled_rule_in_a_shipped_json_config_is_recorded_with_its_reason_class() {
+        let cases: [(&str, DisabledRules<BTreeSet<String>>); 2] = [
+            ("fsharplint", fsharplint_disabled),
+            ("stylelint", stylelint_disabled),
+        ];
+        for (tool, disabled) in cases {
+            assert_eq!(
+                disabled(&shipped(&format!("{tool}/config.json"))),
+                recorded(&shipped(&format!("{tool}/excluded.txt"))).unwrap(),
+                "{tool}/excluded.txt lists exactly the rules config.json disables"
+            );
+        }
+    }
+
+    #[test]
+    fn sqlfluff_records_no_rule_it_also_selects() {
+        let selected: BTreeSet<String> =
+            ini_value(&shipped("sqlfluff/config.cfg"), "sqlfluff", "rules")
+                .split(',')
+                .map(str::to_owned)
+                .collect();
+        let excluded = recorded(&shipped("sqlfluff/excluded.txt")).unwrap();
+        let both: Vec<_> = selected.intersection(&excluded).collect();
+        assert!(both.is_empty(), "selected and excluded: {both:?}");
+    }
+
+    #[test]
+    fn a_recorded_rule_without_a_reason_class_is_found() {
+        assert_eq!(
+            recorded("A1: project input, needs a list\nB2: too noisy\n"),
+            Err("B2: too noisy".to_owned())
+        );
+        assert_eq!(recorded("C3\n"), Err("C3".to_owned()));
+    }
+
+    #[test]
+    fn disabled_rules_are_read_from_each_syntax() {
+        assert_eq!(
+            checkmake_disabled("[a]\ndisabled=true\n[b]\ndisabled=false\n"),
+            ["a"]
+        );
+        assert_eq!(cmakelint_disabled("filter=-a,+b,-c/d\n"), ["a", "d"]);
+        assert_eq!(
+            detekt_disabled("set:\n  A:\n    active: false\n  B:\n    active: true\n"),
+            ["A"]
+        );
+        assert_eq!(
+            tflint_disabled(
+                "config {\n  call_module_type = \"none\"\n}\nrule \"a\" {\n  enabled = true\n}\n\
+                 rule \"b\" {\n  enabled = false\n}\n"
+            ),
+            ["call_module_type", "b"]
+        );
     }
 
     #[test]

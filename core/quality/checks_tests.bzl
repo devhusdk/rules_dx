@@ -3,16 +3,13 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//ansible:defs.bzl", "ansible_library")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
 load("//core/testing:defs.bzl", "target_test")
-load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
-load("//terraform:defs.bzl", "terraform_library")
 load("//terraform/private/quality:terraform.bzl", _TERRAFORM_MEMBER = "MEMBER")
 load(":checks.bzl", "dx_check_aspect", "dx_check_rule")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER")
@@ -149,10 +146,8 @@ def checks_analysis_tests(name):
     files = {class_id: ":" + name + "_" + class_id + "_file" for class_id in _SPLIT_FILES}
     paths = {class_id: native.package_name() + "/" + name + "_files/" + file for class_id, file in _SPLIT_FILES.items()}
     paths["terraform"] = _TERRAFORM_FILE.package + "/" + _TERRAFORM_FILE.name
-    ansible_library(name = _YAMLFMT, srcs = [files["ansible"], files["yaml"]], playbooks = [files["ansible"]], tags = ["manual"])
-    dockerfile_library(name = name + "_dockerfiles", srcs = [files["dockerfile"]], tags = ["manual"])
-    terraform_library(name = name + "_terraform_files", srcs = [_TERRAFORM_FILE], tags = ["manual"])
-    joined_sources(name = name + "_trivy_config", tags = ["manual"], targets = [":" + name + "_dockerfiles", ":" + name + "_terraform_files"])
+    joined_sources(name = _YAMLFMT, srcs = {files["ansible"]: "ansible", files["yaml"]: "yaml"}, tags = ["manual"])
+    joined_sources(name = name + "_trivy_config", srcs = {files["dockerfile"]: "dockerfile", _TERRAFORM_FILE: "terraform"}, tags = ["manual"])
     for kind, tool, checks in _SPLIT_CASES:
         owner = name + "_" + tool
         for class_id, (check, fails) in checks.items():

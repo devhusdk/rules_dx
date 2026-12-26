@@ -1,15 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@dx_npm_tools//javascript/private/quality:@bufbuild/protoc-gen-es/package_json.bzl", protoc_gen_es_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:@microsoft/api-extractor/package_json.bzl", api_extractor_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:@redocly/cli/package_json.bzl", redocly_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:esbuild/package_json.bzl", esbuild_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:gplint/package_json.bzl", gplint_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:typedoc/package_json.bzl", typedoc_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wrangler_bin = "bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":package_binary.bzl", "package_binary")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -171,7 +165,11 @@ js_binary(
     entry_point = "openapi_ts_client.mjs",
 )
 
-redocly_bin.redocly_binary(name = "redocly")
+package_binary(
+    name = "redocly",
+    entry_point = "bin/cli.js",
+    package = "@redocly/cli",
+)
 
 js_binary(
     name = "remark",
@@ -187,7 +185,11 @@ js_binary(
     entry_point = "remark.mjs",
 )
 
-gplint_bin.gplint_binary(name = "gplint")
+package_binary(
+    name = "gplint",
+    entry_point = "bin/gplint.js",
+    package = "gplint",
+)
 
 js_library(
     name = "stylelint_packages",
@@ -265,35 +267,46 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-typedoc_bin.typedoc_binary(
+package_binary(
     name = "typedoc_stock",
     testonly = True,
+    entry_point = "bin/typedoc",
+    package = "typedoc",
 )
 
-wrangler_bin.wrangler_binary(
+package_binary(
     name = "wrangler",
+    entry_point = "bin/wrangler.js",
+    package = "wrangler",
     visibility = ["//visibility:public"],
 )
 
-api_extractor_bin.api_extractor_binary(
+package_binary(
     name = "api_extractor",
+    entry_point = "bin/api-extractor",
+    package = "@microsoft/api-extractor",
     visibility = ["//visibility:public"],
 )
 
-protoc_gen_es_bin.protoc_gen_es_binary(
+package_binary(
     name = "protoc_gen_es",
+    entry_point = "bin/protoc-gen-es",
+    package = "@bufbuild/protoc-gen-es",
     visibility = ["//visibility:public"],
 )
 
-esbuild_bin.esbuild_binary(
+package_binary(
     name = "esbuild",
+    entry_point = "bin/esbuild",
     env = {"BAZEL_BINDIR": "."},
+    package = "esbuild",
 )
 
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "package_binary.bzl",
     ],
     tags = ["corpus"],
 )

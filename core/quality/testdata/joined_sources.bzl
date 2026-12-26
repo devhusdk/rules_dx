@@ -22,7 +22,7 @@ joined_sources = rule(
     attrs = {
         "srcs": attr.label_keyed_string_dict(
             allow_files = True,
-            doc = "Files that no public rule can own on every platform, with their file class.",
+            doc = "Files that the test cannot give to the public rule of their language, with their file class.",
         ),
         "targets": attr.label_list(
             doc = "The targets whose sources this target owns.",

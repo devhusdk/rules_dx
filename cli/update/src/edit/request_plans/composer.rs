@@ -1,45 +1,5 @@
 use crate::edit::request::EditError;
 use crate::edit::request::WidenVersion;
-use dx_gomod::GoEditError;
-
-pub(crate) fn plan_go_mod(
-    manifest: &str,
-    content: &str,
-    package: &str,
-    version: &WidenVersion,
-) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => format!("v{semver}"),
-        WidenVersion::GitTag(_)
-        | WidenVersion::GitCommit(_)
-        | WidenVersion::Gem(_)
-        | WidenVersion::Cpan(_)
-        | WidenVersion::Opam(_)
-        | WidenVersion::Release(_)
-        | WidenVersion::Digest(_) => {
-            return Err(EditError::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: "expected exact semver".to_owned(),
-            });
-        }
-    };
-    let manifest_owned = manifest.to_owned();
-    dx_gomod::set_require_version(content, package, &new).map_err(|error| match error {
-        GoEditError::NotFound => EditError::NotFound {
-            manifest: manifest_owned,
-            package: package.to_owned(),
-        },
-        GoEditError::Ambiguous(count) => EditError::Ambiguous {
-            manifest: manifest_owned,
-            package: package.to_owned(),
-            count,
-        },
-        GoEditError::Invalid(reason) => EditError::UnsupportedManifest {
-            manifest: manifest_owned,
-            reason,
-        },
-    })
-}
 
 pub(crate) fn plan_composer_json(
     manifest: &str,

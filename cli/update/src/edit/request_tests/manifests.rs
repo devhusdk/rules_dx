@@ -222,25 +222,26 @@ fn cargo_toml_preserves_format_and_fails_closed() {
             "[dev-dependencies]\nanyhow = \"1\"\n",
             "[dev-dependencies]\nanyhow = \"1.2.3\"\n",
         ),
+        (
+            "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n",
+            "[dependencies]\nanyhow = \"1.2.3\"\n[dev-dependencies]\nanyhow = \"1.2.3\"\n",
+        ),
     ] {
         assert_eq!(update.plan_edit(before).expect(before), after);
     }
 
-    let cargo_4 = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
-    assert!(matches!(
-        update.plan_edit(cargo_4),
-        Err(EditError::Ambiguous { count: 2, .. })
-    ));
-
     for (keys, want) in [
         (
             "version = \"1\"|git = \"https://example.com/repo\"",
-            "is git/path-shaped",
+            "is a git or path dependency",
         ),
-        ("version = \"1\"|path = \"../anyhow\"", "is git/path-shaped"),
-        ("workspace = true", "inherits workspace version"),
-        ("optional = true", "has no version to widen"),
-        ("version = 1", "has no version to widen"),
+        (
+            "version = \"1\"|path = \"../anyhow\"",
+            "is a git or path dependency",
+        ),
+        ("workspace = true", "inherits the workspace version"),
+        ("optional = true", "has no version to change"),
+        ("version = 1", "has no version to change"),
     ] {
         let inline = format!(
             "[dependencies]\nanyhow = {{ {} }}\n",
@@ -372,17 +373,14 @@ fn npm_layouts_change_only_the_selected_requirement() {
 }
 
 #[test]
-fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
+fn npm_updates_every_section_and_rejects_malformed_and_unselected_shapes() {
     let update = UpdateRequest::parse_grammar("npm:lodash", "4.17.21").expect("npm");
-    for source in [
-        r#"{"dependencies":{"lodash":"1","lodash":"2"}}"#,
-        r#"{"dependencies":{"lodash":"1"},"devDependencies":{"lodash":"2"}}"#,
-    ] {
-        assert!(
-            matches!(update.plan_edit(source), Err(EditError::Ambiguous { .. })),
-            "{source}"
-        );
-    }
+    assert_eq!(
+        update
+            .plan_edit(r#"{"dependencies":{"lodash":"1"},"devDependencies":{"lodash":"2"}}"#)
+            .expect("two sections"),
+        r#"{"dependencies":{"lodash":"4.17.21"},"devDependencies":{"lodash":"4.17.21"}}"#
+    );
     for source in [
         r#"{"dependencies":{"lodash":"1"},"dependencies":{"x":"1"}}"#,
         r#"{"dependencies":{"lodash":1}}"#,
@@ -505,6 +503,6 @@ fn go_update_ignores_replace_and_exclude_and_rejects_malformed_files() {
     let both = "module example.com/app\nrequire example.com/pkg v1.0.0\nrequire (\n\texample.com/pkg v1.1.0\n)\n";
     assert!(matches!(
         update.plan_edit(both),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::UnsupportedManifest { .. })
     ));
 }

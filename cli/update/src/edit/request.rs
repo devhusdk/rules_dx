@@ -1,27 +1,25 @@
-#[path = "request_cargo.rs"]
-mod cargo;
+#[path = "request_format.rs"]
+mod format;
 #[path = "request_opam.rs"]
 mod opam;
 #[path = "request_plans/mod.rs"]
 pub(crate) mod plans;
-#[path = "request_pyproject.rs"]
-pub(crate) mod pyproject;
 
 use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
-use cargo::plan_cargo_toml;
 use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
+use dx_manifest::{CargoToml, GoMod, PackageJson, Pyproject};
+use format::plan_requirement;
 use opam::plan_opam;
 use plans::{
     is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
-    plan_gemfile, plan_github_workflow, plan_go_mod, plan_julia_project, plan_maven_module_bazel,
-    plan_mix_exs, plan_module_bazel, plan_oci_pull, plan_package_json, plan_package_swift,
-    plan_paket_dependencies, plan_pubspec, validate_package,
+    plan_gemfile, plan_github_workflow, plan_julia_project, plan_maven_module_bazel, plan_mix_exs,
+    plan_module_bazel, plan_oci_pull, plan_package_swift, plan_paket_dependencies, plan_pubspec,
+    validate_package,
 };
-use pyproject::plan_pyproject_toml;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UpdateRequest {
@@ -428,7 +426,7 @@ impl UpdateRequest {
     #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
         if matches!(self.configured.as_ref(), Some(set) if set.kind == ConfiguredKind::Uv) {
-            return plan_pyproject_toml(content, &self.package, &self.version);
+            return plan_requirement(&Pyproject, manifest, content, &self.package, &self.version);
         }
         match self.set {
             UpdateSet::Bazel => {
@@ -446,9 +444,19 @@ impl UpdateRequest {
                 .ok_or_else(|| EditError::PinsUnresolved {
                     package: self.package.clone(),
                 }),
-            UpdateSet::Cargo => plan_cargo_toml(manifest, content, &self.package, &self.version),
-            UpdateSet::Npm => plan_package_json(content, &self.package, &self.version),
-            UpdateSet::Go => plan_go_mod(manifest, content, &self.package, &self.version),
+            UpdateSet::Cargo => {
+                plan_requirement(&CargoToml, manifest, content, &self.package, &self.version)
+            }
+            UpdateSet::Npm => plan_requirement(
+                &PackageJson,
+                manifest,
+                content,
+                &self.package,
+                &self.version,
+            ),
+            UpdateSet::Go => {
+                plan_requirement(&GoMod, manifest, content, &self.package, &self.version)
+            }
             UpdateSet::Maven => plan_maven_module_bazel(
                 manifest,
                 content,
@@ -579,18 +587,6 @@ impl UpdateRequest {
         let mut resolved = Self::parse(&self.selector, sha)?;
         resolved.resolved_tag = Some(tag.clone());
         Ok(resolved)
-    }
-}
-
-impl EditError {
-    pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
-        match lock_hubs::manifest_of(hub) {
-            Ok(manifest) => Self::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: reason.into(),
-            },
-            Err(error) => error.into(),
-        }
     }
 }
 

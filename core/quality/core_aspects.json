@@ -561,11 +561,19 @@
       ]
     },
     {
-      "bzl": "core/quality:families/core.bzl",
+      "bzl": "core/quality:families/web.bzl",
       "family": "gherkin",
       "classes": [
         "gherkin"
-      ]
+      ],
+      "aspect_file_extensions": [
+        ".feature"
+      ],
+      "aspects": {
+        "lint": [
+          "real_js_gplint_lint_aspect"
+        ]
+      }
     },
     {
       "bzl": "core/quality:families/core.bzl",

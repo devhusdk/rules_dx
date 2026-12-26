@@ -122,10 +122,11 @@ type adopter struct {
 	joins   map[string][]string
 	placed  map[string]bool
 	shared  map[string]bool
+	written map[string]string
 }
 
 func newAdopter(args language.GenerateArgs, kinds map[string]rule.KindInfo) *adopter {
-	return &adopter{args: args, kinds: kinds, owners: common.FileOwners(args, kinds), joins: make(map[string][]string), placed: make(map[string]bool), shared: make(map[string]bool)}
+	return &adopter{args: args, kinds: kinds, owners: common.FileOwners(args, kinds), joins: make(map[string][]string), placed: make(map[string]bool), shared: make(map[string]bool), written: make(map[string]string)}
 }
 
 func (a *adopter) inOwnLibrary(file string) bool {
@@ -145,10 +146,13 @@ func (a *adopter) join(library string) {
 	if a.args.File == nil {
 		return
 	}
-	var libraries, programs []*rule.Rule
+	var libraries, programs, kept []*rule.Rule
 	for _, r := range a.args.File.Rules {
 		switch {
-		case r.ShouldKeep() || common.KeptAttr(r, "srcs"):
+		case common.KeptAttr(r, "srcs"):
+			if isLibrary(r.Kind()) || isProgram(r.Kind()) {
+				kept = append(kept, r)
+			}
 		case isLibrary(r.Kind()) && r.Name() != library:
 			libraries = append(libraries, r)
 		case isProgram(r.Kind()) && !generatedProgram(a.args, r):
@@ -158,11 +162,19 @@ func (a *adopter) join(library string) {
 	for _, r := range slices.Concat(libraries, programs) {
 		a.joins[r.Name()] = a.reached(r)
 		if _, unread := common.ReadItems(a.args.File, r.Attr("srcs")); r.Attr("srcs") != nil && len(unread) > 0 {
+			kept = append(kept, r)
 			continue
 		}
 		for _, file := range a.joins[r.Name()] {
 			a.placed[file] = true
 			a.shared[file] = a.shared[file] || isLibrary(r.Kind())
+		}
+	}
+	for _, r := range kept {
+		for _, file := range a.reached(r) {
+			if a.written[file] == "" {
+				a.written[file] = r.Name()
+			}
 		}
 	}
 }

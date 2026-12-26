@@ -101,14 +101,14 @@ func TestDartTargetsWithTheirOwnNames(t *testing.T) {
 			name:  "a target marked keep gets no helper",
 			build: build + "# keep\n" + dartTarget("dart_test", "suite", `main = "test/a_test.dart"`) + "dart_test(\n    name = \"listed\",\n    # keep\n    srcs = [\"test/b_test.dart\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": "", "listed.srcs": `["test/b_test.dart"]`}},
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": "", "listed.srcs": `["test/b_test.dart"]`}, Skipped: []string{"pkg/demo/test/help.dart is in no target: suite imports it, but dx leaves the srcs of that target as written; add it there"}},
 			},
 		},
 		{
 			name:  "a glob stays as written",
 			build: build + dartTarget("dart_test", "suite", `srcs = glob(["test/support/*.dart"])`, `main = "test/a_test.dart"`),
 			steps: []fixture.Step{
-				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'support/one.dart';\nimport 'help.dart';\n", "test/support/one.dart": "", "test/help.dart": ""}, Want: files{"suite.main": `"test/a_test.dart"`, "a_test": "", "suite.srcs": `glob(["test/support/*.dart"])`}},
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'support/one.dart';\nimport 'help.dart';\n", "test/support/one.dart": "", "test/help.dart": ""}, Want: files{"suite.main": `"test/a_test.dart"`, "a_test": "", "suite.srcs": `glob(["test/support/*.dart"])`}, Skipped: []string{"pkg/demo/test/help.dart is in no target: suite imports it, but dx leaves the srcs of that target as written; add it there"}},
 			},
 		},
 		{

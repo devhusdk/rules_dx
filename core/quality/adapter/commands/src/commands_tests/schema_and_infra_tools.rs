@@ -531,6 +531,7 @@ fn each_schema_and_infra_tool_runs_its_exact_argv() {
                 "--color=never",
                 "--no-error-sections",
                 "--silence-dev-message",
+                "--max-threads=1",
                 "--",
                 "/s/a.rb",
                 "/s/dx-sorbet/dep/b.rb",

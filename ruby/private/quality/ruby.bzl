@@ -28,7 +28,7 @@ def _sorbet_dep_line(f):
 def _sorbet_gem_lines(bundle, expander):
     lines = []
     for f in expander.expand(bundle):
-        (_, _, gem_path) = f.tree_relative_path.partition("/gems/")
+        (_, _, gem_path) = f.short_path.removeprefix(bundle.short_path).partition("/gems/")
         parts = gem_path.split("/")
         if len(parts) > 2 and (parts[1], f.extension) in _GEM_SOURCES:
             lines.append("dx-sorbet/gem/" + parts[0] + "/" + external_path(f.short_path) + "\t" + f.path)

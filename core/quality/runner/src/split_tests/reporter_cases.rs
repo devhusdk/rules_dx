@@ -122,6 +122,7 @@ const SORBET: ToolCase = ToolCase {
         "--color=never",
         "--no-error-sections",
         "--silence-dev-message",
+        "--max-threads=1",
         "--",
         "${files}",
         "${scratch}/dx-sorbet/dep/lib/dep.rb",

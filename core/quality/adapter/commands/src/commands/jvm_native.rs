@@ -49,6 +49,7 @@ const SORBET_ARGS: &[&str] = &[
     "--color=never",
     "--no-error-sections",
     "--silence-dev-message",
+    "--max-threads=1",
 ];
 
 const PHPSTAN_ARGS: &[&str] = &[

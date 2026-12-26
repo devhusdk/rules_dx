@@ -26,17 +26,18 @@ func parseGoModManifest(content []byte, file string) (externalManifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &goModManifest{local: replacedByFolder(mf.Replace)}
+	m := &goModManifest{}
 	if mf.Module != nil {
 		m.local = append(m.local, mf.Module.Mod.Path)
 	}
+	replaced := replacedByFolder(mf.Replace)
 	for _, r := range mf.Require {
-		if slices.Contains(m.local, r.Mod.Path) {
-			continue
-		}
-		if r.Indirect {
+		switch {
+		case slices.Contains(replaced, r.Mod.Path):
+			m.local = append(m.local, r.Mod.Path)
+		case r.Indirect:
 			m.indirect = append(m.indirect, r.Mod.Path)
-		} else {
+		default:
 			m.direct = append(m.direct, r.Mod.Path)
 		}
 	}
@@ -72,7 +73,8 @@ func goWorkModules(c *config.Config, dir string) ([]string, error) {
 		if err != nil {
 			return goWork{err: &ManifestError{Path: file, Err: err}}
 		}
-		modules := replacedByFolder(parsed.Replace)
+		var modules, required []string
+		replaced := replacedByFolder(parsed.Replace)
 		for _, use := range parsed.Use {
 			root := filepath.FromSlash(use.Path)
 			if !filepath.IsAbs(root) {
@@ -83,7 +85,23 @@ func goWorkModules(c *config.Config, dir string) ([]string, error) {
 			if err != nil {
 				return goWork{err: &ManifestError{Path: file, Err: err}}
 			}
-			modules = append(modules, modfile.ModulePath(used))
+			var mod *modfile.File
+			mod, err = modfile.Parse(goModFile, used, nil)
+			if err != nil {
+				return goWork{err: &ManifestError{Path: file, Err: err}}
+			}
+			if mod.Module != nil {
+				modules = append(modules, mod.Module.Mod.Path)
+			}
+			for _, r := range mod.Require {
+				required = append(required, r.Mod.Path)
+			}
+			replaced = append(replaced, replacedByFolder(mod.Replace)...)
+		}
+		for _, name := range replaced {
+			if slices.Contains(required, name) {
+				modules = append(modules, name)
+			}
 		}
 		return goWork{modules: modules}
 	})

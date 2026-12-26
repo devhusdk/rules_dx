@@ -1,0 +1,27 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":patch_tests.bzl", "applied_patch_passes_test", "binary_entry_fails_test", "deletion_without_hunk_fails_test")
+
+applied_patch_passes_test(
+    name = "applied_patch_passes_test",
+    size = "small",
+)
+
+binary_entry_fails_test(
+    name = "binary_entry_fails_test",
+    size = "small",
+)
+
+deletion_without_hunk_fails_test(
+    name = "deletion_without_hunk_fails_test",
+    size = "small",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "patch_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

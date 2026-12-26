@@ -143,11 +143,11 @@ lua_library(
         ),
         (
             "failed_validation/invalid.lua",
-            "local unused_in_invalid = 1\nbreak\n",
+            concat!("print(\"rec", "ieve\")\nbreak\n"),
         ),
         (
             "failed_validation/dependent.lua",
-            "local unused_in_dependent = 1\n",
+            concat!("print(\"rec", "ieve\")\n"),
         ),
     ];
 
@@ -465,6 +465,7 @@ lua_library(
         let events = json_events(&linted.stdout);
         let found: BTreeSet<&str> = events_of_kind(&events, "diagnostic")
             .into_iter()
+            .filter(|event| event["tool"] == "typos")
             .filter_map(|event| event["path"].as_str())
             .collect();
         assert_eq!(

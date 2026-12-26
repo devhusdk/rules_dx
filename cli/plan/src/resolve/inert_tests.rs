@@ -361,11 +361,16 @@ fn a_file_that_no_target_checks_is_unplaced() {
     write_file(root, "ign/BUILD.bazel", "# gazelle:ignore\n");
     write_file(root, "lib/BUILD.bazel", "");
     let rows = [
+        (".devcontainer/devcontainer.json", "{}", false),
+        (".github/workflows/ci.yml", "a: 1\n", true),
+        (".own/BUILD.bazel", "", true),
+        (".own/a.json", "{}", true),
         ("docs/api/BUILD.bazel", "", false),
         ("ign/notes.md", "# Notes\n", true),
         ("lib/bundle.json", "{}", false),
         ("lib/dart_config.yaml", "a: 1\n", true),
         ("lib/data.bin", "", false),
+        ("lib/.vscode/settings.json", "{}", false),
         ("lib/held.yaml", "a: 1\n", false),
         ("lib/LICENSE", "All rights reserved\n", false),
         ("lib/listed.json", "{}", true),
@@ -380,6 +385,13 @@ fn a_file_that_no_target_checks_is_unplaced() {
         ("new/a.toml", "a = 1\n", true),
         ("no_build/a.toml", "a = 1\n", true),
         ("skipped/a.yaml", "a: 1\n", true),
+        ("third_party/other/BUILD.bazel", "", true),
+        (
+            "third_party/rules_dx/BUILD.bazel",
+            "# gazelle:ignore\n",
+            false,
+        ),
+        ("third_party/rules_dx/rules_dx.MODULE.bazel", "", false),
         ("vendor/a.yaml", "a: 1\n", false),
     ];
     for (path, text, _) in rows {

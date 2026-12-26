@@ -3,6 +3,7 @@ use crate::families::{owning_package, package_dirs};
 use crate::lock_hubs::sets_refused;
 use crate::module_deps::{is_rules_dx_root, rules_dx_repo};
 use crate::source_tree::{Listing, SourceTree};
+use crate::user_patches;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use dx_atomic_fs::path_io::{PathIoError, if_exists};
@@ -27,12 +28,14 @@ pub fn placeable_files(
         .flat_map(|found| &found.sets)
         .flat_map(|set| &set.locks)
         .collect();
+    let packages = package_dirs(&listing.files);
     let mut files = Vec::new();
     for path in &listing.files {
         let name = base_name(path);
         let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
         if has_kind
             && !is_left_alone(path)
+            && !is_in_dot_folder(path, owning_package(path, &packages))
             && !locks.contains(path)
             && is_wanted(path)
             && is_source(tree.root(), path)?
@@ -104,6 +107,16 @@ fn base_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+fn is_in_dot_folder(path: &str, package: &str) -> bool {
+    path.strip_prefix(package)
+        .and_then(|below| below.rsplit_once('/'))
+        .is_some_and(|(folders, _)| {
+            folders
+                .split('/')
+                .any(|folder| folder.starts_with('.') && folder != ".github")
+        })
+}
+
 fn is_left_alone(path: &str) -> bool {
     let name = base_name(path);
     let ends_in = |wanted: &str| {
@@ -111,7 +124,8 @@ fn is_left_alone(path: &str) -> bool {
             .extension()
             .is_some_and(|extension| extension == wanted)
     };
-    (path.starts_with("paket.") && ends_in("bzl"))
+    Path::new(path).starts_with(user_patches::DIR)
+        || (path.starts_with("paket.") && ends_in("bzl"))
         || ends_in("lock")
         || name.contains(".local.")
         || dx_ecosystems::lock_files()

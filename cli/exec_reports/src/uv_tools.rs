@@ -1,5 +1,4 @@
 use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
-use dx_process::PinnedVar;
 use dx_update::backend::UvClosure;
 use std::fmt;
 use std::path::Path;
@@ -73,11 +72,11 @@ impl<'input> UvTools<'input> {
     }
 
     #[inline]
-    pub fn cargo_closure(&mut self, startup: &[String]) -> UvClosure {
+    pub fn cargo_closure(&mut self) -> UvClosure {
         if let Some(done) = &self.cargo {
             return done.clone();
         }
-        let done = self.resolve_cargo(startup);
+        let done = self.resolve_cargo();
         self.cargo = Some(done.clone());
         done
     }
@@ -100,7 +99,7 @@ impl<'input> UvTools<'input> {
         }
     }
 
-    fn resolve_cargo(&self, startup: &[String]) -> UvClosure {
+    fn resolve_cargo(&self) -> UvClosure {
         use dx_update::backend as be;
         let workspace = self.workspace;
         let failed = |detail: String| UvClosure {
@@ -111,29 +110,6 @@ impl<'input> UvTools<'input> {
             Ok(labels) => labels,
             Err(error) => return failed(error.to_string()),
         };
-        if !matches!(
-            self.runner.pinned_tool(be::RUSTC_BIN_VAR),
-            PinnedVar::Path(_)
-        ) {
-            let mut argv = dx_process::BazelHead::default()
-                .with_startup(startup.to_vec())
-                .argv("build");
-            argv.push(rustc_label.clone());
-            match self.runner.run(&argv, workspace, &[]) {
-                Ok(status) if status.code == Some(0i32) => {}
-                Ok(status) => {
-                    return failed(format!(
-                        "`bazel build {rustc_label}` exited {:?}",
-                        status.code
-                    ));
-                }
-                Err(error) => {
-                    return failed(format!(
-                        "could not run `bazel build {rustc_label}`: {error}"
-                    ));
-                }
-            }
-        }
         let tool = |label: &str, var: &str| {
             resolve_pinned(
                 self.runner,
@@ -199,7 +175,7 @@ pub fn configured_cargo_closure(
         startup,
         workspace,
     };
-    UvTools::new(runner, &bazel, workspace, false).cargo_closure(startup)
+    UvTools::new(runner, &bazel, workspace, false).cargo_closure()
 }
 
 #[cfg(test)]
@@ -289,7 +265,7 @@ mod tests {
     #[test]
     fn uv_and_python_share_one_info_process() {
         let calls = calls_in("");
-        assert_eq!(calls.queries.borrow().len(), 2);
+        assert_eq!(calls.queries.borrow().len(), 4);
         assert_eq!(calls.infos.borrow().len(), 1);
     }
 

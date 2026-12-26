@@ -409,7 +409,7 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 				return
 			}
 			got := map[string]string{}
-			for _, r := range result.Gen {
+			for _, r := range conventional(result) {
 				got[r.Name()] = effectiveCrateRoot(r)
 			}
 			if len(l.errors) != 0 || !reflect.DeepEqual(got, tc.want) {
@@ -725,9 +725,11 @@ rust_build_script(name = "generate", srcs = ["build.rs"])`,
 				t.Fatalf("errors = %v", l.errors)
 			}
 			index := fileIndex(l, args.File, load("other", tc.other))
-			got := map[string][]string{}
 			for i, r := range result.Gen {
 				l.Resolve(args.Config, index, nil, r, result.Imports[i], label.New("", "demo", r.Name()))
+			}
+			got := map[string][]string{}
+			for _, r := range conventional(result) {
 				got[r.Name()] = r.AttrStrings("deps")
 			}
 			want := map[string][]string{"tool": tc.want, "tool_bin_test": tc.want, "api_test": tc.want}
@@ -1129,13 +1131,14 @@ func TestGenerateAdoptsOneOfSeveralLibraries(t *testing.T) {
 				}
 				return
 			}
-			if len(l.errors) != 0 || len(result.Empty) != 0 || len(result.Gen) != 2 {
-				t.Fatalf("generated %d rules, removed %d (errors %v), want a library and its unit test", len(result.Gen), len(result.Empty), l.errors)
+			gen := conventional(result)
+			if len(l.errors) != 0 || len(result.Empty) != 0 || len(gen) != 2 {
+				t.Fatalf("generated %d rules, removed %d (errors %v), want a library and its unit test", len(gen), len(result.Empty), l.errors)
 			}
-			if got := result.Gen[0].Name(); got != tc.lib {
+			if got := gen[0].Name(); got != tc.lib {
 				t.Errorf("library = %q, want %q", got, tc.lib)
 			}
-			if got := result.Gen[1].AttrString("crate"); got != ":"+tc.lib {
+			if got := gen[1].AttrString("crate"); got != ":"+tc.lib {
 				t.Errorf("unit test crate = %q, want %q", got, ":"+tc.lib)
 			}
 		})
@@ -1255,6 +1258,16 @@ func TestEffectiveCrateRoot(t *testing.T) {
 			t.Errorf("%s: effectiveCrateRoot = %q, want %q", tc.name, got, tc.want)
 		}
 	}
+}
+
+func conventional(result language.GenerateResult) []*rule.Rule {
+	var rules []*rule.Rule
+	for i, r := range result.Gen {
+		if _, adopted := result.Imports[i].(writtenImports); !adopted {
+			rules = append(rules, r)
+		}
+	}
+	return rules
 }
 
 func generateExisting(t *testing.T, files map[string]string, existing []*rule.Rule) language.GenerateResult {

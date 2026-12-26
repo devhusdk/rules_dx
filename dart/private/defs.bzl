@@ -9,13 +9,11 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
-load("//dart/private/quality:checks.bzl", "DART_CHECKS")
+load("//dart/private/quality:checks.bzl", "DART_CHECKS", "DART_SOURCE_SPECS")
 
 visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
 
 dart_config = _dart_config
-
-DART_SOURCE_SPECS = [("dart", "dart")]
 
 DART_SOURCE_EXTS = [".dart"]
 

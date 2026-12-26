@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "page",
+    srcs = ["ui.rs"],
+    crate_name = "shop_page",
+    visibility = ["//visibility:public"],
+    deps = ["//rust_model"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

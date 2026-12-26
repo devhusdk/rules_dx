@@ -1,8 +1,8 @@
 """Erlang and Elixir real quality aspects."""
 
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "not_planned", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
@@ -49,6 +49,12 @@ TOOLS = {
 
 _APPS_ONLY = "it checks only the modules of an erlang_app or elixir_app; put the code to check in one"
 
+def _without_app(ctx, resolved, tool):
+    """Context that drops a tool that checks compiled modules, with a note unless the target is an elixir_library, which compiles nothing."""
+    if ctx.rule.kind == "elixir_library":
+        return not_planned(resolved, tool)
+    return without(resolved, tool, _APPS_ONLY)
+
 def _stage_beams(target, prefix, tool_files, inputs):
     """Stages the owned beams, the compiler's own beams and the other dependency beams."""
     code = sorted(target[BeamInfo].code, key = lambda f: f.basename)
@@ -68,7 +74,7 @@ def _stage_beams(target, prefix, tool_files, inputs):
 
 def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     if BeamInfo not in target or len(target[BeamInfo].owned.to_list()) == 0:
-        return without(resolved, "dialyzer", _APPS_ONLY)
+        return _without_app(ctx, resolved, "dialyzer")
     tool_target = quality_tool_binary(ctx.attr._dialyzer, "dialyzer")
     if DialyzerToolInfo not in tool_target:
         fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//config:tool_dialyzer_default")
@@ -91,9 +97,9 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
 def _compiler_log_hook(tool, info):
     """Returns the context hook that hands `tool` the compiler logs and exit codes `info` recorded."""
 
-    def hook(target, _ctx, resolved, _capability, _what, _shared):
+    def hook(target, ctx, resolved, _capability, _what, _shared):
         if info not in target:
-            return without(resolved, tool, _APPS_ONLY)
+            return _without_app(ctx, resolved, tool)
         recorded = target[info]
         tool_files = []
         inputs = []
@@ -112,33 +118,22 @@ HOOKS = {
     "elixirc": _compiler_log_hook("elixirc", ElixircInfo),
 }
 
-_REPLAYS = {
-    "erlc": (ERLC_KINDS, erlc_aspect),
-    "elixirc": (ELIXIRC_KINDS, elixirc_aspect),
+SHARD_SPECS = {
+    "real_erlang_typecheck": {
+        "replayed_kinds": ERLC_KINDS + ELIXIRC_KINDS,
+        "tool_requires": {"elixirc": [elixirc_aspect], "erlc": [erlc_aspect]},
+    },
 }
 
-def _config(tools):
-    replays = [replay for tool, replay in _REPLAYS.items() if tool in tools]
-    return real_config(
-        tools = tools,
-        shard_specs = {
-            "real_erlang_typecheck": {
-                "replayed_kinds": [kind for kinds, _ in replays for kind in kinds],
-                "requires": [compile_aspect for _, compile_aspect in replays],
-            },
-        },
-        shard = "erlang",
-        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
-        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
-    )
-
-_CFG = _config(TOOLS)
+_CFG = real_config(
+    tools = TOOLS,
+    shard_specs = SHARD_SPECS,
+    shard = "erlang",
+    hook_order = HOOK_ORDER,
+    context_hooks = HOOKS,
+)
 
 MEMBER = real_member(_CFG)
-
-ELIXIR_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["elixir"])))
-
-ERLANG_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["erlang"])))
 
 real_elixir_format_aspect = real_make_aspect(_CFG, "real_elixir_format")
 

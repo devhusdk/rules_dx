@@ -1362,7 +1362,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "rust_library(\n    name = \"demo\",\n    srcs = [\n        \"src/lib.rs\",\n        \"src/util.rs\",\n    ],\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n    rustc_flags = [\"-Cpanic=abort\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"src/lib.rs": "mod util;\n", "src/util.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
-				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}},
+				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}, Notices: uncheckedRust("rust_library", "demo", "the crate root src/lib.rs is missing, or srcs does not list it")},
 			},
 		},
 		{
@@ -1485,6 +1485,20 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n", "Private.ps1": "function f {}\n"}, Want: files{"demo.srcs": `["Demo.psm1","Private.ps1"]`}},
 				{Remove: []string{"Demo.psm1"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "the target of loose scripts is no module", lang: "powershell",
+			build: "powershell_source_library(\n    name = \"powershell_files\",\n    srcs = [\n        \"Private.ps1\",\n        \"Settings.psd1\",\n    ],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"Private.ps1": "function f {}\n", "Settings.psd1": "@{}\n"},
+					Want:  files{"powershell_files.srcs": `["Private.ps1","Settings.psd1"]`, "demo": ""},
+				},
+				{
+					Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n"},
+					Want:  files{"powershell_files": "powershell_source_library", "demo.srcs": `["Demo.psm1","Private.ps1"]`},
+				},
 			},
 		},
 		{

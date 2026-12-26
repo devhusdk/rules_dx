@@ -536,7 +536,7 @@ def _expand_shard(tools_table, spec):
     } | spec | _shard_of_tools(tools_table, spec, tools)
 
 def _shard_of_tools(tools_table, spec, tools):
-    """Returns the parts of a shard that depend on its tools. An attr that only one tool needs belongs in tool_attrs of the spec, so a shard without the tool lacks it."""
+    """Returns the parts of a shard that depend on its tools. An attr or a required aspect that only one tool needs belongs in tool_attrs or tool_requires of the spec, so a shard without the tool lacks it."""
     attrs = _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {})
     for tool in tools:
         attrs |= spec.get("tool_attrs", {}).get(tool, {})
@@ -545,6 +545,10 @@ def _shard_of_tools(tools_table, spec, tools):
         "has_toolchain": len([tool for tool in tools if tools_table[tool]["kind"] == "toolchain"]) > 0,
         "tools": tools,
     }
+
+def real_shard_requires(shard):
+    """Lists the aspects that the tools of the shard read."""
+    return shard.get("requires", []) + [tool_aspect for tool in shard["tools"] for tool_aspect in shard.get("tool_requires", {}).get(tool, [])]
 
 def _shard_specs(tools, specs, defaults):
     """Returns the specs and a `real_<shard>_<capability>` shard for each tool capability that no spec names."""
@@ -556,14 +560,6 @@ def _shard_specs(tools, specs, defaults):
         if (spec["shard"], capability) not in named
     }
     return {name: defaults | derived.get(name, {}) | specs.get(name, {}) for name in sorted((derived | specs).keys())}
-
-def real_tools_of_classes(tools, classes):
-    """Returns the rows of the tools that run on one of the classes, for a rule that takes no other sources and so must not load the other tools."""
-    return {
-        tool: spec
-        for tool, spec in tools.items()
-        if any([class_id in classes for found in REAL_ADAPTERS[tool].values() for class_id in found])
-    }
 
 def real_config(tools, shard_specs = {}, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False, every_language = False):
     """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none, `shard_specs` holds what a shard has beyond its tools, and `every_language` says the tools check the sources of all languages, so a bundle gives them the recognizers of all its members."""
@@ -1486,7 +1482,7 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
         propagation_predicate = _untagged_bundle_admits if skip_tagged else _bundle_admits,
         attrs = attrs,
         toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),
-        requires = _union_unique([[real_classify_aspect] + ([guard] if guard != None else [])] + [shard.get("requires", []) for shard in shards]),
+        requires = _union_unique([[real_classify_aspect] + ([guard] if guard != None else [])] + [real_shard_requires(shard) for shard in shards]),
         required_aspect_providers = _union_unique([shard.get("required_aspect_providers", []) for shard in shards]),
     )
 

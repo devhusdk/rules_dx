@@ -1,6 +1,8 @@
 package swift
 
 import (
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -21,6 +23,8 @@ var swiftKinds = map[string]rule.KindInfo{
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }
+
+var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
 
 type swiftLang struct {
 	*common.SingleLang
@@ -62,11 +66,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
 	appMain := appMainFiles(args, parsed, rep)
+	manifests := packageManifests(args, parsed, rep)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isSupported(file) && !IsTestSource(file) && !appMain[file]
+			return isSupported(file) && !IsTestSource(file) && !appMain[file] && !manifests[file]
 		},
 		DirName:     DirTargetName,
 		IsEntryFile: IsEntryFile,
@@ -105,6 +110,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		library, generated := strings.CutSuffix(r.Name(), appSuffix)
 		return generated && libraries[library] && common.SameAttrs(args.File, r, appRule(r.Kind(), library))
 	})
+}
+
+func packageManifests(args language.GenerateArgs, parsed parseCache, rep common.Reporter) map[string]bool {
+	manifests := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if !manifestName.MatchString(path.Base(file)) {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		manifests[file] = ok && slices.Contains(parsed.get(content).Imports, "PackageDescription")
+	}
+	return manifests
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

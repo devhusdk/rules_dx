@@ -5,7 +5,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
-load("//cc/private/quality:checks.bzl", "CC_CHECKS")
+load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:cc_driver.bzl", "on_cl")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
@@ -18,7 +18,7 @@ load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
 
@@ -29,9 +29,7 @@ _DX_CC_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_CC_SOURCE_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
-
-_CC = dx_language_spec(what = "cc_*", quality_specs = _DX_CC_SOURCE_SPECS, allow_files = True, wasm = True)
+_CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, wasm = True)
 
 _cc_library_forward = dx_library_forward_rule(
     _CC,

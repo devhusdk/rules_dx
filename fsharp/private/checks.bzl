@@ -2,15 +2,17 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//dotnet/private/quality:dotnet.bzl", "FSHARP_MEMBER")
+load("//dotnet/private/quality:dotnet.bzl", _DOTNET_MEMBER = "MEMBER")
 
 visibility(["//fsharp/private"])
 
-_FSHARP_MEMBERS = [FSHARP_MEMBER, _TEXT_MEMBER]
+FSHARP_SOURCE_SPECS = [("fsharp", ["fs", "fsi"])]
 
-_fsharp_format_aspect = dx_check_aspect("format", _FSHARP_MEMBERS)
-_fsharp_lint_aspect = dx_check_aspect("lint", _FSHARP_MEMBERS)
-_fsharp_typecheck_aspect = dx_check_aspect("typecheck", _FSHARP_MEMBERS)
+_FSHARP_MEMBERS = [_DOTNET_MEMBER, _TEXT_MEMBER]
+
+_fsharp_format_aspect = dx_check_aspect("format", _FSHARP_MEMBERS, FSHARP_SOURCE_SPECS)
+_fsharp_lint_aspect = dx_check_aspect("lint", _FSHARP_MEMBERS, FSHARP_SOURCE_SPECS)
+_fsharp_typecheck_aspect = dx_check_aspect("typecheck", _FSHARP_MEMBERS, FSHARP_SOURCE_SPECS)
 
 _fsharp_format_check = dx_check_rule("format", _fsharp_format_aspect)
 _fsharp_lint_check = dx_check_rule("lint", _fsharp_lint_aspect)

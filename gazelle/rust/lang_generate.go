@@ -196,25 +196,13 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 
 func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []string) language.GenerateResult {
 	manifestPath := path.Join(args.Rel, cargoManifestFile)
-	content, err := os.ReadFile(filepath.Join(args.Dir, cargoManifestFile))
-	if err != nil {
-		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
-		return language.GenerateResult{}
-	}
-	manifest, err := parseCargoManifest(manifestPath, content)
+	manifest, err := l.readManifest(args)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
 	if manifest.virtual {
 		return l.finish(args, walked, manifest.edition, language.GenerateResult{})
-	}
-	if manifest.build == nil && common.Excluded(args.Config, path.Join(args.Rel, "build.rs")) {
-		manifest.build = &cargoBuild{path: "build.rs"}
-	}
-	if inheritErr := l.inheritWorkspace(args, manifestPath, manifest); inheritErr != nil {
-		l.fail(common.InPackage(args.Rel), "%v", inheritErr)
-		return language.GenerateResult{}
 	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
 	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
@@ -1525,7 +1513,7 @@ func useRoot(raw string) string {
 }
 
 func builtinRoot(root string) bool {
-	return root == "" || root == "crate" || root == "self" || root == "super" || root == "std" || root == "core" || root == "alloc"
+	return slices.Contains([]string{"", "crate", "self", "super", "std", "core", "alloc", "proc_macro"}, root)
 }
 
 func addImport(sets [2]map[string]bool, root string, test bool) {

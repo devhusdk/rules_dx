@@ -8,11 +8,13 @@ load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_MEMBER = "MEMBER
 
 visibility("private")
 
+_HELM_SPECS = [("helm",)]
+
 _HELM_MEMBERS = [_KUBERNETES_MEMBER, PRETTIER_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 
-_helm_format_aspect = dx_check_aspect("format", _HELM_MEMBERS)
-_helm_lint_aspect = dx_check_aspect("lint", _HELM_MEMBERS)
-_helm_typecheck_aspect = dx_check_aspect("typecheck", _HELM_MEMBERS)
+_helm_format_aspect = dx_check_aspect("format", _HELM_MEMBERS, _HELM_SPECS)
+_helm_lint_aspect = dx_check_aspect("lint", _HELM_MEMBERS, _HELM_SPECS)
+_helm_typecheck_aspect = dx_check_aspect("typecheck", _HELM_MEMBERS, _HELM_SPECS)
 
 _helm_format_check = dx_check_rule("format", _helm_format_aspect)
 _helm_lint_check = dx_check_rule("lint", _helm_lint_aspect)

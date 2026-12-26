@@ -6,11 +6,13 @@ load(":sql.bzl", _SQL_MEMBER = "MEMBER")
 
 visibility(["//sql/private"])
 
+SQL_SOURCE_SPECS = [("sql", ["sql"])]
+
 _SQL_MEMBERS = [_SQL_MEMBER, _TEXT_MEMBER]
 
-_sql_format_aspect = dx_check_aspect("format", _SQL_MEMBERS)
-_sql_lint_aspect = dx_check_aspect("lint", _SQL_MEMBERS)
-_sql_typecheck_aspect = dx_check_aspect("typecheck", _SQL_MEMBERS)
+_sql_format_aspect = dx_check_aspect("format", _SQL_MEMBERS, SQL_SOURCE_SPECS)
+_sql_lint_aspect = dx_check_aspect("lint", _SQL_MEMBERS, SQL_SOURCE_SPECS)
+_sql_typecheck_aspect = dx_check_aspect("typecheck", _SQL_MEMBERS, SQL_SOURCE_SPECS)
 
 _sql_format_check = dx_check_rule("format", _sql_format_aspect)
 _sql_lint_check = dx_check_rule("lint", _sql_lint_aspect)

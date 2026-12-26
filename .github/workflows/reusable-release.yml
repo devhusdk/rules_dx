@@ -28,6 +28,57 @@ on:
         required: false
         default: "rules_dx"
         type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CONAN_LOGIN_USERNAME:
+        required: false
+      CONAN_PASSWORD:
+        required: false
+      CPAN_API_TOKEN:
+        required: false
+      CPAN_API_USER:
+        required: false
+      CRATES_API_TOKEN:
+        required: false
+      HACKAGE_API_TOKEN:
+        required: false
+      HELM_API_TOKEN:
+        required: false
+      HELM_API_USER:
+        required: false
+      HEX_API_TOKEN:
+        required: false
+      HOMEBREW_TAP_API_TOKEN:
+        required: false
+      LUAROCKS_API_TOKEN:
+        required: false
+      MAVEN_PASSWORD:
+        required: false
+      MAVEN_USERNAME:
+        required: false
+      NPM_API_TOKEN:
+        required: false
+      NUGET_API_TOKEN:
+        required: false
+      OCI_API_TOKEN:
+        required: false
+      OCI_API_USER:
+        required: false
+      OCTOPUS_API_TOKEN:
+        required: false
+      OPAM_API_TOKEN:
+        required: false
+      PACKAGIST_API_TOKEN:
+        required: false
+      PACKAGIST_USERNAME:
+        required: false
+      PUB_API_TOKEN:
+        required: false
+      PYPI_API_TOKEN:
+        required: false
+      RUBYGEMS_API_TOKEN:
+        required: false
 
 permissions:
   contents: read

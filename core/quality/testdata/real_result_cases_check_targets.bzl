@@ -19,6 +19,12 @@ CHECK_TARGET_CASES = [
     _check_target_case("asciidoctor", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc", config = "shared"),
     _check_target_case("lychee", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc"),
     _check_target_case("lychee", "lint", "rst", "rst_clean", "core/quality/testdata/real_clean.rst"),
+    _check_target_case("mix_format", "format", "elixir", "//elixir/tests/conformance:loose_dirty_format", "elixir/tests/conformance/loose/mix.exs", config = "shared") | {
+        "reported": [
+            {"tool": "mix_format", "path": "elixir/tests/conformance/loose/" + name}
+            for name in [".formatter.exs", "config/config.exs", "mix.exs"]
+        ],
+    },
     _check_target_case("opa", "typecheck", "rego", "rego_checks", "rego/tests/conformance/type_dirty.rego", finding = ["unsafe"], config = "shared"),
     _check_target_case("prettier", "format", "cloudformation", "cloudformation_schema_subject", "core/quality/testdata/schema_check/clean.yaml"),
     _check_target_case("prettier", "format", "dockerfile", "dockerfile_checks", "dockerfile/tests/conformance/clean.Dockerfile"),
@@ -27,5 +33,11 @@ CHECK_TARGET_CASES = [
     },
     _check_target_case("prettier", "format", "html", "//javascript/tests/fixtures/web_app:app_unformatted_format", "javascript/tests/fixtures/web_app/unformatted.html", config = "default") | {
         "reported": [{"tool": "prettier", "path": "javascript/tests/fixtures/web_app/unformatted.html"}],
+    },
+    _check_target_case("psscriptanalyzer", "format", "powershell", "//powershell/tests/conformance:loose_dirty_format", "powershell/tests/conformance/loose/Start.ps1", config = "shared") | {
+        "reported": [
+            {"tool": "psscriptanalyzer", "path": "powershell/tests/conformance/loose/" + name}
+            for name in ["Settings.psd1", "Start.ps1"]
+        ],
     },
 ]

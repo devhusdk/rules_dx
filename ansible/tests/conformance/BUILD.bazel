@@ -30,7 +30,7 @@ ansible_library(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = [
+    only_classes = [
         "ansible",
         "yaml",
     ],

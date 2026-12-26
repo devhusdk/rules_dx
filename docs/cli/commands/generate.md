@@ -253,7 +253,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Go: a new source file joins the `go_library` that already lists the other files of the folder. A new test file joins the `<directory>_test` target.
 - To stop dx from changing a target at all, put `# keep` above it.
 
-In Ansible, Dart, Elixir, Erlang, JavaScript, Julia, Lua, OCaml, Perl, PHP, PowerShell, Rust and TypeScript, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
+In Ansible, Dart, Elixir, Erlang, JavaScript, Julia, Lua, OCaml, Perl, PHP, PowerShell and TypeScript, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 
@@ -479,7 +479,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 
 ## Files that are only checked
 
-`dx check`, `dx lint` and `dx format` only read files that a target lists. For the files below, `dx generate` writes a rule from `@rules_dx//core:defs.bzl` whose one job is to list them:
+`dx check`, `dx lint` and `dx format` only read files that a target lists. For the files below, `dx generate` writes a rule whose one job is to list them:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "yaml_library")
@@ -494,6 +494,7 @@ yaml_library(
 | --- | --- | --- |
 | `css_library` | `css_files` | `*.css`, `*.scss`, `*.less` |
 | `cue_library` | `cue` | `*.cue` |
+| `elixir_library` | `elixir_files` | `*.ex`, `*.exs`, such as `mix.exs`, `.formatter.exs` and `config/*.exs` |
 | `gherkin_library` | `gherkin` | `*.feature` |
 | `go_module_library` | `go_module_files` | `go.mod` |
 | `graphql_library` | `graphql_files` | `*.graphql`, `*.gql` |
@@ -506,12 +507,15 @@ yaml_library(
 | `markdown_library` | `markdown_files` | `*.md` |
 | `nix_library` | `nix` | `*.nix` |
 | `pkl_library` | `pkl` | `*.pkl` |
+| `powershell_source_library` | `powershell_files` | `*.ps1`, `*.psd1`, `*.psm1` |
 | `shell_library` | `shell_files` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
 | `starlark_library` | `starlark_files` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
 | `toml_library` | `toml_files` | `*.toml` |
 | `typst_library` | `typst` | `*.typ` |
 | `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
 | `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
+
+`elixir_library` comes from `@rules_dx//elixir:defs.bzl` and `powershell_source_library` from `@rules_dx//powershell:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.
 
 The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data`, `embedsrcs` or `string_srcs`, or that only a deployment lists, is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 
@@ -522,6 +526,7 @@ These targets leave out:
 - symbolic links
 - directories that start with a dot, except `.github`
 - `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
+- Elixir files in `deps` and `_build` next to a `mix.exs`
 
 When a JSON, TOML or YAML file names a schema in the same package, the target lists the schema in `schemas`, with every file the schema refers to. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
 

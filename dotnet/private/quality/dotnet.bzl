@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
@@ -123,31 +123,25 @@ def _dotnet_sources(_target, ctx):
 
 RECOGNIZER = _dotnet_sources
 
-_COMPILE_ASPECTS = {
-    "real_dotnet_lint": {"roslyn": roslyn_aspect},
-    "real_dotnet_typecheck": {"csc": roslyn_aspect, "fsc": fsc_aspect},
+SHARD_SPECS = {
+    "real_dotnet_lint": {
+        "tool_requires": {"roslyn": [roslyn_aspect]},
+    },
+    "real_dotnet_typecheck": {
+        "tool_requires": {"csc": [roslyn_aspect], "fsc": [fsc_aspect]},
+    },
 }
 
-def _config(tools):
-    return real_config(
-        tools = tools,
-        shard_specs = {
-            shard: {"requires": [compile_aspect for tool, compile_aspect in aspects.items() if tool in tools]}
-            for shard, aspects in _COMPILE_ASPECTS.items()
-        },
-        shard = "dotnet",
-        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
-        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
-        source_recognizers = [RECOGNIZER],
-    )
-
-_CFG = _config(TOOLS)
+_CFG = real_config(
+    tools = TOOLS,
+    shard_specs = SHARD_SPECS,
+    shard = "dotnet",
+    hook_order = HOOK_ORDER,
+    context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
+)
 
 MEMBER = real_member(_CFG)
-
-CSHARP_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["csharp"])))
-
-FSHARP_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["fsharp"])))
 
 real_dotnet_format_aspect = real_make_aspect(_CFG, "real_dotnet_format")
 

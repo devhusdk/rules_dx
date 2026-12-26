@@ -1,0 +1,10 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "left_module",
+    srcs = [
+        "Gone.psm1",
+        "Greeting.ps1",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -14,6 +14,7 @@
 				"ecosystem": "go",
 				"manifest": "go.mod",
 				"lock": "go.sum",
+				"declares": "go.mod",
 				"state": null,
 				"extension": "@rules_dx//go:extensions.bzl",
 				"tag": "from_file",

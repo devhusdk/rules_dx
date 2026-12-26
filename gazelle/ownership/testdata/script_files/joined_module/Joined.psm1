@@ -1,0 +1,1 @@
+. $PSScriptRoot/Greeting.ps1

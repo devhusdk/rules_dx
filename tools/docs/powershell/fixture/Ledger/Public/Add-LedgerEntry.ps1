@@ -51,6 +51,8 @@ function Add-LedgerEntry {
         [string]$Account
     )
     process {
-        [pscustomobject]@{ Amount = $Amount; Memo = $Memo; Account = $Account }
+        $entry = [pscustomobject]@{ Amount = $Amount; Memo = $Memo; Account = $Account; Transfer = [bool]$Transfer }
+        $null = $Ledger.Entries.Add($entry)
+        $entry
     }
 }

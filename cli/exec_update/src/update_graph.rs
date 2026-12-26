@@ -23,7 +23,9 @@ pub(super) struct Graph<'q> {
 }
 
 pub(super) struct Links<'graph> {
+    bundled: BTreeSet<&'graph str>,
     known: BTreeSet<&'graph str>,
+    reached: BTreeSet<&'graph str>,
     used: BTreeSet<&'graph str>,
 }
 
@@ -39,6 +41,19 @@ impl Links<'_> {
 
     pub(super) fn uses(&self, label: &str) -> bool {
         self.used.contains(label)
+    }
+
+    // Why: a package the lock lacks has no link rule, so only the labels around it show its use.
+    pub(super) fn may_use(&self, dir: &str, name: &str) -> bool {
+        let label = package_link(dir, name);
+        if self.knows(&label) {
+            return self.uses(&label);
+        }
+        self.bundled.contains(dir)
+            || self
+                .reached
+                .iter()
+                .any(|found| is_at_or_below(found, &label) || is_at_or_below(&label, found))
     }
 }
 
@@ -157,10 +172,13 @@ impl<'q> Graph<'q> {
                 queue.extend(labels);
             }
         }
+        let mut bundled = BTreeSet::new();
         let mut walked = BTreeSet::new();
         while let Some(store) = stores.pop() {
             let labels = inputs.get(store).map_or(&[][..], Vec::as_slice);
-            if walked.insert(store) && labels.iter().any(|label| is_workspace_source(label)) {
+            let sources = || labels.iter().filter(|label| is_workspace_source(label));
+            if walked.insert(store) && sources().next().is_some() {
+                bundled.extend(sources().filter_map(|label| main_package(label)));
                 for label in labels.iter().filter(|label| is_store(label)) {
                     let _new = reached.insert(label);
                     stores.push(label);
@@ -178,7 +196,12 @@ impl<'q> Graph<'q> {
             })
             .map(|(rule, _)| rule.as_str())
             .collect();
-        Ok(Links { known, used })
+        Ok(Links {
+            bundled,
+            known,
+            reached,
+            used,
+        })
     }
 
     pub(super) fn labels(&self, expression: &str) -> Result<Vec<String>, DxError> {
@@ -199,6 +222,16 @@ impl<'q> Graph<'q> {
             .insert(expression.to_owned(), labels.clone());
         labels
     }
+}
+
+pub(super) fn package_link(dir: &str, name: &str) -> String {
+    format!("//{dir}:{LINKS}/{name}")
+}
+
+fn is_at_or_below(label: &str, top: &str) -> bool {
+    label
+        .strip_prefix(top)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 fn main_package(label: &str) -> Option<&str> {

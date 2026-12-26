@@ -90,9 +90,16 @@ of their own:
 
 A module can span directories. When `clap.zig` imports `clap/args.zig`, all
 `.zig` files in `clap/` go to the `srcs` of the library beside `clap.zig`, and
-`clap/` gets no BUILD file. Files there can import `../clap.zig`. A directory
-cannot join when it has a BUILD file, a `*_test.zig` file or a file with
-`pub fn main`. Import its library by name instead, or move those files.
+`clap/` gets no BUILD file. Files there can import `../clap.zig`. The
+directories between a module and an imported file join too. A directory
+cannot join when it has a BUILD file, or a `*_test.zig` file or a file with
+`pub fn main` that no rule lists. Import its library by name instead, or move
+those files.
+
+When the module stops importing a directory, or you delete its root file, the
+same run gives the directory rules of its own. A `# keep` comment on an entry
+in `srcs` keeps its directory in the module. A library you wrote under another
+name keeps the `srcs` you gave it, and no directory joins it.
 
 Generation fails when a file import or `@embedFile` points outside the module,
 is missing, or names a `*_test.zig` or `build.zig` file.

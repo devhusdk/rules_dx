@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
+load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
 
 visibility("private")
 
@@ -19,7 +19,7 @@ _mode = transition(
 
 def _map_impl(ctx):
     copy = ctx.actions.declare_file(ctx.label.name + ".jsonl")
-    ctx.actions.symlink(output = copy, target_file = ctx.attr.target[0][JvmCheckInfo].unused_deps[0])
+    ctx.actions.symlink(output = copy, target_file = ctx.attr.target[0][JavacCheckInfo].unused_deps[0])
     return [DefaultInfo(files = depset([copy]))]
 
 _map = rule(

@@ -99,11 +99,11 @@ message NameTaken {
   string message = 3;
 }
 
-// A binary target that stays although its main file does not exist.
-message MissingMain {
-  // Workspace-relative path of the BUILD file that holds the target.
+// Something to look at in one BUILD file.
+message BuildNotice {
+  // Workspace-relative path of the BUILD file.
   string path = 1;
-  // Human-readable text that names the target and the file.
+  // Human-readable text that names the target and what to do.
   string message = 2;
 }
 
@@ -162,5 +162,7 @@ message GenerationManifest {
   // Targets not created because their name is taken, sorted by path.
   repeated NameTaken names_taken = 8;
   // Binary targets whose main file does not exist, sorted by path.
-  repeated MissingMain missing_mains = 9;
+  repeated BuildNotice missing_mains = 9;
+  // Deleted binary targets whose deps no generated program has, sorted by path.
+  repeated BuildNotice lost_deps = 10;
 }

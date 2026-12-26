@@ -75,6 +75,12 @@ pub(crate) fn compare(before: &Report, after: &Report) -> Result<String, String>
             before.setup, after.setup
         ));
     }
+    if (&before.leaf, &before.hub) != (&after.leaf, &after.hub) {
+        return Err(format!(
+            "the reports edited different files, so their numbers do not compare: {:?}, {:?} and {:?}, {:?}",
+            before.leaf, before.hub, after.leaf, after.hub
+        ));
+    }
     let mut table = format!(
         "| | {} | {} | Change |\n| --- | --- | --- | --- |\n",
         before.commit, after.commit
@@ -227,6 +233,34 @@ mod tests {
                 ..before.clone()
             };
             let _refused = compare(&before, &after).unwrap_err();
+        }
+    }
+
+    #[test]
+    fn reports_of_different_edits_do_not_compare() {
+        let before = report("a", 100);
+        for edited in [
+            Edited {
+                dependents: 7,
+                file: before.hub.file.clone(),
+            },
+            Edited {
+                dependents: before.hub.dependents,
+                file: "c/value.go".to_owned(),
+            },
+        ] {
+            for after in [
+                Report {
+                    hub: edited.clone(),
+                    ..before.clone()
+                },
+                Report {
+                    leaf: edited.clone(),
+                    ..before.clone()
+                },
+            ] {
+                let _refused = compare(&before, &after).unwrap_err();
+            }
         }
     }
 }

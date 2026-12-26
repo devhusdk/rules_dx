@@ -228,8 +228,9 @@ fn commit(rules_dx: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::Runner;
-    use crate::generate::{Mix, edits};
+    use crate::generate::{Mix, edits, sources};
     use crate::report::{Numbers, Report, Setup};
+    use alloc::collections::BTreeMap;
     use dx_testing::{shell_script, write};
     use std::fs;
     use std::path::Path;
@@ -291,7 +292,7 @@ exit "$(cat "$dir/code")"
         commit: String,
         left: usize,
         result: Result<Report, String>,
-        seen: Vec<Vec<String>>,
+        seen: Vec<String>,
     }
 
     fn setup() -> Setup {
@@ -343,14 +344,16 @@ exit "$(cat "$dir/code")"
             result,
             seen: (1..=4)
                 .map_while(|build| fs::read_to_string(tools.join(format!("seen{build}"))).ok())
-                .map(|text| text.lines().map(str::to_owned).collect())
                 .collect(),
         }
     }
 
-    fn changed(before: &[String], after: &[String]) -> usize {
-        assert_eq!(before.len(), after.len());
-        before.iter().zip(after).filter(|(a, b)| a != b).count()
+    fn values(files: &BTreeMap<String, String>) -> String {
+        files
+            .iter()
+            .filter(|(path, _)| path.ends_with("/value.go"))
+            .map(|(_, text)| text.as_str())
+            .collect()
     }
 
     #[test]
@@ -364,20 +367,18 @@ exit "$(cat "$dir/code")"
         assert_eq!(report.phases.leaf_edit, numbers(0, 3, 0));
         assert_eq!(report.phases.hub_edit, numbers(0, 6, 1));
         let edits = edits(setup().targets, setup().mix).expect("edits");
+        let mut files = sources(setup().targets, setup().mix);
+        let mut seen = vec![values(&files), values(&files)];
         for (edited, edit) in [(report.leaf, edits.leaf), (report.hub, edits.hub)] {
             assert_eq!(
-                (edited.file, edited.dependents),
-                (edit.file, edit.dependents)
+                (&edited.file, edited.dependents),
+                (&edit.file, edit.dependents)
             );
+            let _before = files.insert(edit.file, edit.text).expect("a known file");
+            seen.push(values(&files));
         }
+        assert_eq!(outcome.seen, seen);
         assert_eq!(outcome.left, 0);
-        let [cold, warm, leaf, hub] = outcome.seen.as_slice() else {
-            panic!("{:?}", outcome.seen);
-        };
-        assert_eq!(cold, warm);
-        assert_eq!(changed(warm, leaf), 1);
-        assert_eq!(changed(leaf, hub), 1);
-        assert_eq!(changed(warm, hub), 2);
         let [query, build, again @ .., shutdown] = outcome.calls.as_slice() else {
             panic!("{:?}", outcome.calls);
         };

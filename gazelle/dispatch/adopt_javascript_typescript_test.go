@@ -197,29 +197,35 @@ typescript_library(
 		{name: "unneeded", lang: "typescript", build: tsLibrary, files: tsFiles, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded}},
 	}
 	for name, source := range map[string]string{
-		"a reference path":              "/// <reference path=\"./core.ts\" />\n",
-		"a reference path without ./":   "/// <reference path=\"core.ts\" />\n",
-		"a template literal import":     "import(`./core.js`);\n",
-		"a URL":                         "new URL(\"./core.js\", import.meta.url);\n",
-		"a URL with a query":            "new URL(\"./core.js?worker\", import.meta.url);\n",
-		"require.resolve":               "require.resolve(\"./core.js\");\n",
-		"a JSDoc type":                  "/** @type {import(\"./core.js\").Core} */\nlet core;\n",
-		"a path alias in a JSDoc type":  "/** @type {import(\"@demo/core\").Core} */\nlet core;\n",
-		"a path in a variable":          "const file = \"../demo/core.js\";\n",
+		"a reference path":             "/// <reference path=\"./core.ts\" />\n",
+		"a reference path without ./":  "/// <reference path=\"core.ts\" />\n",
+		"a template literal import":    "import(`./core.js`);\n",
+		"a URL":                        "new URL(\"./core.js\", import.meta.url);\n",
+		"a URL with a query":           "new URL(\"./core.js?worker\", import.meta.url);\n",
+		"require.resolve":              "require.resolve(\"./core.js\");\n",
+		"a JSDoc type":                 "/** @type {import(\"./core.js\").Core} */\nlet core;\n",
+		"a path alias in a JSDoc type": "/** @type {import(\"@demo/core\").Core} */\nlet core;\n",
+		"a path in a variable":         "const file = \"../demo/core.js\";\n",
 	} {
-		aliases := `{"compilerOptions": {"paths": {"@demo/*": ["./pkg/demo/*"]}}}`
+		aliases := `{"compilerOptions": {"paths": {"@demo/*": ["./*"]}}}`
 		cases = append(cases,
-			depsCase{name: "named by " + name, lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"javascript" + unneeded},
-				files: map[string]string{"../../tsconfig.json": aliases, "core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"}},
-			depsCase{name: "named by " + name, lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded},
-				files: map[string]string{"../../tsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"}})
+			depsCase{
+				name: "named by " + name, lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"javascript" + unneeded},
+				files: map[string]string{"../../tsconfig.json": "{}\n", "jsconfig.json": aliases, "core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"},
+			},
+			depsCase{
+				name: "named by " + name, lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded},
+				files: map[string]string{"../../tsconfig.json": "{}\n", "jsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+			})
 	}
 	for _, source := range []string{
 		"import(name);\n", "require(name);\n", "require.resolve(name);\n", "import.meta.resolve(name);\n", "new URL(name, import.meta.url);\n",
 		"import(`${name}.js`);\n", "import(\"./\" + name);\n", "import.meta.glob(\"./*.js\");\n",
 	} {
-		cases = append(cases, depsCase{name: "computed by " + strings.TrimSpace(source), lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
-			files: map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"}})
+		cases = append(cases, depsCase{
+			name: "computed by " + strings.TrimSpace(source), lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
+			files: map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"},
+		})
 	}
 	for _, tc := range cases {
 		for _, drop := range []bool{false, true} {

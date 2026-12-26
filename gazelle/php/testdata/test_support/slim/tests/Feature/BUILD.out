@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "feature_test",
+    srcs = ["FeatureTest.php"],
+    deps = ["//slim:slim_test_support"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

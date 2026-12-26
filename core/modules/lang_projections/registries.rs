@@ -1,6 +1,6 @@
 use crate::aspects::splice;
 use crate::manifests::{pretty, str_at};
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
@@ -10,46 +10,10 @@ pub(super) const LOCK_FILES_BEGIN: &str = "  # BEGIN GENERATED LOCK FILES\n";
 
 pub(super) const LOCK_FILES_END: &str = "  # END GENERATED LOCK FILES\n";
 
-pub(super) fn lock_files(manifests: &BTreeMap<String, Value>) -> Result<BTreeSet<&str>, String> {
-    let mut found = BTreeSet::new();
-    for manifest in manifests.values() {
-        let hubs = manifest
-            .get("setup")
-            .and_then(|setup| setup.get("hubs"))
-            .and_then(Value::as_array);
-        for lock in hubs
-            .into_iter()
-            .flatten()
-            .flat_map(|hub| [&hub["lock"], &hub["state"]])
-            .filter(|lock| !lock.is_null())
-        {
-            let _new = found.insert(str_at(lock, "setup.hubs lock")?);
-        }
-        for lock in manifest["lockfiles"].as_array().into_iter().flatten() {
-            let _new = found.insert(str_at(lock, "lockfiles")?);
-        }
-        let unmanaged = manifest["unmanaged_lockfiles"].as_object();
-        found.extend(
-            unmanaged
-                .into_iter()
-                .flat_map(Map::keys)
-                .map(String::as_str),
-        );
-    }
-    Ok(found)
-}
-
-pub(super) fn lock_files_json(manifests: &BTreeMap<String, Value>) -> Result<String, String> {
-    pretty(&serde_json::json!(lock_files(manifests)?))
-}
-
-pub(super) fn typos_config_toml(
-    manifests: &BTreeMap<String, Value>,
-    current: &str,
-) -> Result<String, String> {
+pub(super) fn typos_config_toml(lock_files: &Value, current: &str) -> Result<String, String> {
     let mut names = String::new();
-    for name in lock_files(manifests)? {
-        writeln!(names, "  {},", Value::from(name)).map_err(|error| error.to_string())?;
+    for name in lock_files.as_array().ok_or("lock files: not a list")? {
+        writeln!(names, "  {name},").map_err(|error| error.to_string())?;
     }
     splice(current, LOCK_FILES_BEGIN, LOCK_FILES_END, &names)
 }

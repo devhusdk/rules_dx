@@ -12,6 +12,18 @@
         "https://raw.githubusercontent.com/unicode-org/icu/release-73-2/icu4c/LICENSE"
       ]
     },
+    "pcre2-10.40/LICENCE": {
+      "sha256": "87d884eceb7fc54611470ce9f74280d28612b0c877adfc767e9676892a638987",
+      "urls": [
+        "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.40/LICENCE"
+      ]
+    },
+    "pcre2-10.44/LICENCE": {
+      "sha256": "030087e2e8dd7c1bdd26057d25d4ded8f45bbf01ad458d68665ad04b8b0fbedf",
+      "urls": [
+        "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.44/LICENCE"
+      ]
+    },
     "qt/GPL-2.0-only.txt": {
       "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
       "urls": [
@@ -25,15 +37,23 @@
       ]
     },
     "qt/LicenseRef-Qt-Commercial.txt": {
+      "redistributable": false,
       "sha256": "9b1f50aae6267f9d5e0ceb6775ee86450262c25ec7c0573e151fe5d3f18a4700",
       "urls": [
         "https://raw.githubusercontent.com/qt/qtbase/5a1194b2d368e2d72c230205c464b04a2f23eccd/LICENSES/LicenseRef-Qt-Commercial.txt"
       ]
     },
     "qt/Qt-GPL-exception-1.0.txt": {
+      "redistributable": false,
       "sha256": "40678d338ce53cd93f8b22b281a2ecbcaa3ee65ce60b25ffb0c462b0530846b2",
       "urls": [
         "https://raw.githubusercontent.com/qt/qtbase/5a1194b2d368e2d72c230205c464b04a2f23eccd/LICENSES/Qt-GPL-exception-1.0.txt"
+      ]
+    },
+    "zlib-ng-2.2.3/LICENSE.md": {
+      "sha256": "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee",
+      "urls": [
+        "https://raw.githubusercontent.com/zlib-ng/zlib-ng/2.2.3/LICENSE.md"
       ]
     }
   },

@@ -1,1 +1,8 @@
-{"name": "shop", "bin": {"shop": "./bin/shop.js", "stock": "stock.js", "built": "dist/built.js"}}
+{
+	"name": "shop",
+	"bin": {
+		"shop": "./bin/shop.js",
+		"stock": "stock.js",
+		"built": "dist/built.js"
+	}
+}

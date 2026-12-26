@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,15 +20,28 @@ import (
 )
 
 type generatedTree struct {
-	attrs    map[string]string
-	refusals []string
+	rules, builds, imports map[string]string
+	refusals, notices      []string
 }
 
-func generateFolders(t *testing.T, root string, folders ...string) generatedTree {
+func generateTwice(t *testing.T, root string, folders ...string) generatedTree {
 	t.Helper()
+	first := generateTree(t, root, folders)
+	if second := generateTree(t, root, folders); !reflect.DeepEqual(second, first) {
+		t.Errorf("a second run changed\n%+v\nto\n%+v", first, second)
+	}
+	return first
+}
+
+func generateTree(t *testing.T, root string, folders []string) generatedTree {
+	t.Helper()
+	common.TakeMissingMains()
 	cfg := &config.Config{RepoRoot: root, RepoName: "demo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}
 	common.CacheDirs(cfg)
-	tree := generatedTree{attrs: make(map[string]string)}
+	if top := common.BuildFile(cfg, ""); top != nil {
+		common.ConfigureExcludes(cfg, "", top)
+	}
+	tree := generatedTree{rules: make(map[string]string), builds: make(map[string]string), imports: make(map[string]string)}
 	for _, rel := range folders {
 		dir := filepath.Join(root, filepath.FromSlash(rel))
 		entries, err := os.ReadDir(dir)
@@ -36,30 +50,56 @@ func generateFolders(t *testing.T, root string, folders ...string) generatedTree
 		}
 		args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: common.BuildFile(cfg, rel)}
 		for _, entry := range entries {
-			if entry.IsDir() {
-				args.Subdirs = append(args.Subdirs, entry.Name())
-			} else {
+			if !entry.IsDir() && !common.Excluded(cfg, path.Join(rel, entry.Name())) {
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
 		lang := NewLanguage()
-		result := lang.GenerateRules(args)
+		var result language.GenerateResult
+		if args.File == nil || !slices.ContainsFunc(args.File.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
+			result = lang.GenerateRules(args)
+		}
 		tree.refusals = append(tree.refusals, fixture.Refusals(t, lang)...)
 		if len(result.Gen) > 0 {
 			common.MarkPackage(cfg, rel)
 		}
 		for i, r := range result.Gen {
-			label := rel + ":" + r.Name()
-			tree.attrs[label] = r.Kind()
-			for _, attr := range []string{"main", "srcs", "extra_srcs"} {
-				if values := append(r.AttrStrings(attr), r.AttrString(attr)); values[0] != "" {
-					tree.attrs[label+" "+attr] = strings.Trim(strings.Join(values, " "), " ")
-				}
-			}
 			if names := common.MustAs[common.ImportSet](result.Imports[i]).Names; len(names) > 0 {
-				tree.attrs[label+" imports"] = strings.Join(names, " ")
+				tree.imports[rel+":"+r.Name()] = strings.Join(names, " ")
 			}
 		}
+		file := args.File
+		if file == nil {
+			file = rule.EmptyFile(filepath.Join(dir, "BUILD.bazel"), rel)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		text := string(file.Format())
+		written, err := rule.LoadData("BUILD.bazel", rel, []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range written.Rules {
+			label := rel + ":" + r.Name()
+			tree.rules[label] = r.Kind()
+			for _, attr := range []string{"main", "srcs", "extra_srcs"} {
+				if values := append(r.AttrStrings(attr), r.AttrString(attr)); values[0] != "" {
+					tree.rules[label+" "+attr] = strings.Trim(strings.Join(values, " "), " ")
+				}
+			}
+		}
+		if args.File != nil || len(file.Rules) > 0 {
+			tree.builds[rel] = text
+		}
+	}
+	for rel, build := range tree.builds {
+		name := "BUILD.bazel"
+		if old := common.BuildFile(cfg, rel); old != nil {
+			name = filepath.Base(old.Path)
+		}
+		fixture.Write(t, filepath.Join(root, filepath.FromSlash(rel)), name, build)
+	}
+	for _, notice := range common.TakeMissingMains() {
+		tree.notices = append(tree.notices, notice.Message)
 	}
 	slices.Sort(tree.refusals)
 	tree.refusals = slices.Compact(tree.refusals)
@@ -86,9 +126,8 @@ const mainSource = "pub fn main() void {}\n"
 
 func TestModuleSpansFolders(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		files map[string]string
-		want  map[string]string
+		name                 string
+		files, want, imports map[string]string
 	}{
 		{
 			"library",
@@ -106,14 +145,12 @@ func TestModuleSpansFolders(t *testing.T) {
 				":demo":                   LibraryKind,
 				":demo main":              "clap.zig",
 				":demo srcs":              "clap/args.zig clap/streaming.zig clap/unused.zig",
-				":demo imports":           "dep",
 				"example:command":         BinaryKind,
 				"example:command main":    "command.zig",
-				"example:command imports": "clap",
 				"example:simple":          BinaryKind,
 				"example:simple main":     "simple.zig",
-				"example:simple imports":  "clap",
 			},
+			map[string]string{":demo": "dep", "example:command": "clap", "example:simple": "clap"},
 		},
 		{
 			"through other folders",
@@ -131,6 +168,7 @@ func TestModuleSpansFolders(t *testing.T) {
 				"lib:lib srcs":       "a/a.zig b/deep/b.zig",
 				"lib:lib extra_srcs": "a/a.zon b/deep/b.txt",
 			},
+			map[string]string{},
 		},
 		{
 			"binary",
@@ -144,8 +182,8 @@ func TestModuleSpansFolders(t *testing.T) {
 				"app:tool main":       "tool.zig",
 				"app:tool srcs":       "cmd/run.zig",
 				"app:tool extra_srcs": "cmd/usage.txt",
-				"app:tool imports":    "dep",
 			},
+			map[string]string{"app:tool": "dep"},
 		},
 		{
 			"package below",
@@ -162,14 +200,15 @@ func TestModuleSpansFolders(t *testing.T) {
 				"lib/sub:sub main": "root.zig",
 				"lib/sub:sub srcs": "x/x.zig",
 			},
+			map[string]string{},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			fixture.WriteAll(t, root, tc.files)
-			tree := generateFolders(t, root, foldersOf(tc.files)...)
-			if len(tree.refusals) > 0 || !maps.Equal(tree.attrs, tc.want) {
-				t.Errorf("generated %q with refusals %q, want %q", tree.attrs, tree.refusals, tc.want)
+			tree := generateTwice(t, root, foldersOf(tc.files)...)
+			if len(tree.refusals) > 0 || !maps.Equal(tree.rules, tc.want) || !maps.Equal(tree.imports, tc.imports) {
+				t.Errorf("generated %q with imports %q and refusals %q, want %q with imports %q", tree.rules, tree.imports, tree.refusals, tc.want, tc.imports)
 			}
 		})
 	}
@@ -196,7 +235,7 @@ func TestModuleCannotSpanFolders(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			fixture.WriteAll(t, dir, tc.files)
-			fixture.WantMessages(t, generateFolders(t, dir, foldersOf(tc.files)...).refusals, []string{tc.want})
+			fixture.WantMessages(t, generateTwice(t, dir, foldersOf(tc.files)...).refusals, []string{tc.want})
 		})
 	}
 }
@@ -221,89 +260,44 @@ func TestModuleWithAnUnreadableSource(t *testing.T) {
 			if err := os.Chmod(filepath.Join(root, filepath.FromSlash(tc.unreadable)), 0); err != nil {
 				t.Fatal(err)
 			}
-			tree := generateFolders(t, root, tc.folder)
+			tree := generateTwice(t, root, tc.folder)
 			fixture.WantMessages(t, tree.refusals, []string{tc.want})
-			if len(tree.attrs) > 0 {
-				t.Errorf("generated %q, want nothing", tree.attrs)
+			if len(tree.rules) > 0 {
+				t.Errorf("generated %q, want nothing", tree.rules)
 			}
 		})
 	}
 }
 
+func rerunTwice(t *testing.T, build string, steps ...fixture.Step) {
+	t.Helper()
+	for i := range steps {
+		first := fixture.Rerun(t, NewLanguage, build, steps[:i+1]...)
+		second := fixture.Rerun(t, NewLanguage, build, append(slices.Clone(steps[:i+1]), fixture.Step{Want: steps[i].Want})...)
+		if once, twice := string(first.Format()), string(second.Format()); once != twice {
+			t.Errorf("step %d: a second run changed\n%s\nto\n%s", i, once, twice)
+		}
+	}
+}
+
 func TestModuleSpanningFoldersRerun(t *testing.T) {
 	const importsArgs = "const a = @import(\"sub/args.zig\");\n"
-	fixture.Rerun(t, NewLanguage, "",
+	rerunTwice(t, "",
 		fixture.Step{Write: map[string]string{"demo.zig": importsArgs, "sub/args.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["sub/args.zig"]`}},
 		fixture.Step{Write: map[string]string{"sub/args.zig": "const n = @import(\"new/n.zig\");\nconst t = @embedFile(\"t.txt\");\n", "sub/new/n.zig": "", "sub/t.txt": ""}, Want: map[string]string{"demo.srcs": `["sub/args.zig","sub/new/n.zig"]`, "demo.extra_srcs": `["sub/t.txt"]`}},
 		fixture.Step{Write: map[string]string{"sub/args.zig": ""}, Remove: []string{"sub/new/n.zig", "sub/t.txt"}, Want: map[string]string{"demo.srcs": `["sub/args.zig"]`, "demo.extra_srcs": ""}},
 		fixture.Step{Write: map[string]string{"demo.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": ""}},
 	)
-	fixture.Rerun(t, NewLanguage, "",
+	rerunTwice(t, "",
 		fixture.Step{Write: map[string]string{"cli.zig": importsArgs + mainSource, "sub/args.zig": ""}, Want: map[string]string{"cli.srcs": `["sub/args.zig"]`, "demo": ""}},
 	)
 }
 
 func TestModuleKeepsHandWrittenExtraSrcs(t *testing.T) {
 	const written = "zig_library(\n    name = \"demo\",\n    extra_srcs = [\"//pkg/demo/sub:a.zig\"],  # keep\n    main = \"demo.zig\",\n)\n"
-	fixture.Rerun(t, NewLanguage, written,
+	rerunTwice(t, written,
 		fixture.Step{Write: map[string]string{"demo.zig": "const a = @import(\"sub/a.zig\");\n", "sub/a.zig": "", "sub/BUILD.bazel": ""}, Want: map[string]string{"demo.extra_srcs": `["//pkg/demo/sub:a.zig"]`}},
 	)
-}
-
-func generateTree(t *testing.T, root string, files map[string]string) (map[string]string, []string, []string) {
-	t.Helper()
-	common.TakeMissingMains()
-	cfg := &config.Config{RepoRoot: root, RepoName: "demo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}
-	common.CacheDirs(cfg)
-	if top := common.BuildFile(cfg, ""); top != nil {
-		common.ConfigureExcludes(cfg, "", top)
-	}
-	builds := make(map[string]string)
-	var refusals []string
-	for _, rel := range foldersOf(files) {
-		dir := filepath.Join(root, filepath.FromSlash(rel))
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: common.BuildFile(cfg, rel)}
-		for _, entry := range entries {
-			if !entry.IsDir() && !common.Excluded(cfg, path.Join(rel, entry.Name())) {
-				args.RegularFiles = append(args.RegularFiles, entry.Name())
-			}
-		}
-		lang := NewLanguage()
-		var result language.GenerateResult
-		if args.File == nil || !slices.ContainsFunc(args.File.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
-			result = lang.GenerateRules(args)
-		}
-		refusals = append(refusals, fixture.Refusals(t, lang)...)
-		if len(result.Gen) > 0 {
-			common.MarkPackage(cfg, rel)
-		}
-		file := args.File
-		if file == nil {
-			file = rule.EmptyFile(filepath.Join(dir, "BUILD.bazel"), rel)
-		}
-		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
-		for _, r := range file.Rules {
-			label := rel + ":" + r.Name()
-			builds[label] = r.Kind()
-			for _, attr := range []string{"main", "srcs", "extra_srcs"} {
-				if values := append(r.AttrStrings(attr), r.AttrString(attr)); values[0] != "" {
-					builds[label+" "+attr] = strings.Trim(strings.Join(values, " "), " ")
-				}
-			}
-		}
-		if args.File != nil || len(file.Rules) > 0 {
-			defer func() { fixture.Write(t, dir, "BUILD.bazel", string(file.Format())) }()
-		}
-	}
-	var notices []string
-	for _, notice := range common.TakeMissingMains() {
-		notices = append(notices, notice.Message)
-	}
-	return builds, refusals, notices
 }
 
 func TestModuleChangesInOneRun(t *testing.T) {
@@ -312,10 +306,16 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		demo     = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    main = \"demo.zig\",\n    visibility = [\"//visibility:public\"],\n)\n"
 		tool     = "zig_binary(\n    name = \"tool\",\n    srcs = [\"sub/args.zig\"],\n    main = \"tool.zig\",\n)\n"
 		mine     = "zig_library(\n    name = \"mine\",\n    srcs = [\"sub/args.zig\"],\n    main = \"demo.zig\",\n)\n"
-		embedded = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    extra_srcs = [\"sub/t.txt\"],\n    main = \"demo.zig\",\n)\n"
+		embedded = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    extra_srcs = [\"sub/t.txt\"],\n    main = \"demo.zig\",\n    visibility = [\"//visibility:public\"],\n)\n"
 	)
 	flat := strings.ReplaceAll(demo, "sub/", "")
 	edited := strings.Replace(demo, "    main", "    import_name = \"d\",\n    main", 1)
+	withDeps := strings.Replace(demo, "    main", "    deps = [\"//x:y\"],\n    main", 1)
+	lone := strings.Replace(withDeps, "    srcs = [\"sub/args.zig\"],\n", "", 1)
+	const (
+		goneNotice = "zig_library \"demo\" in BUILD.bazel is broken: main file demo.zig does not exist; fix or delete the target"
+		keptNotice = "zig_library \"demo\" in BUILD.bazel stays: main file demo.zig is now a program, and dx did not write the target as it is; delete the target if nothing needs it"
+	)
 	type files = map[string]string
 	own := files{"sub:sub": LibraryKind, "sub:sub main": "args.zig"}
 	with := func(more files) files {
@@ -344,6 +344,14 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		{
 			name: "binary stops importing", files: files{"BUILD.bazel": tool, "tool.zig": mainSource, "sub/args.zig": ""},
 			want: with(files{":tool": BinaryKind, ":tool main": "tool.zig"}),
+		},
+		{
+			name: "a source of a binary becomes a main", files: files{"BUILD.bazel": strings.ReplaceAll(tool, "sub/", ""), "tool.zig": mainSource, "args.zig": mainSource},
+			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":args": BinaryKind, ":args main": "args.zig"},
+		},
+		{
+			name: "a source of a deleted binary becomes a main", files: files{"BUILD.bazel": strings.ReplaceAll(tool, "sub/", ""), "args.zig": mainSource},
+			want: files{":args": BinaryKind, ":args main": "args.zig"},
 		},
 		{
 			name: "a kept entry holds the folder", files: files{"BUILD.bazel": strings.Replace(demo, "\"sub/args.zig\"", "\n        \"sub/args.zig\",  # keep\n    ", 1), "demo.zig": "", "sub/args.zig": ""},
@@ -403,11 +411,13 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		},
 		{
 			name: "the root of an edited library becomes a main and stops importing", files: files{"BUILD.bazel": edited, "demo.zig": mainSource, "sub/args.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"},
+			notice: []string{keptNotice},
 		},
 		{
 			name: "the root of an edited library becomes a main and keeps importing", files: files{"BUILD.bazel": edited, "demo.zig": imports + mainSource, "sub/args.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+			notice: []string{keptNotice},
 		},
 		{
 			name: "the library root of one folder becomes a main and stops importing", files: files{"BUILD.bazel": flat, "demo.zig": mainSource},
@@ -435,24 +445,65 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		{
 			name: "the root of an edited library is deleted", files: files{"BUILD.bazel": edited, "sub/args.zig": ""},
 			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
-			notice: []string{"zig_library \"demo\" in BUILD.bazel is broken: main file demo.zig does not exist; fix or delete the target"},
+			notice: []string{goneNotice},
+		},
+		{
+			name: "the root of a library with deps becomes a main", files: files{"BUILD.bazel": withDeps, "demo.zig": imports + mainSource, "sub/args.zig": ""},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+			notice: []string{keptNotice},
+		},
+		{
+			name: "the root of a library marked keep becomes a main", files: files{"BUILD.bazel": "# keep\n" + demo, "demo.zig": imports + mainSource, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "the root of a library with deps and no other source becomes a main", files: files{"BUILD.bazel": lone, "demo.zig": mainSource},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig"},
+			notice: []string{keptNotice},
+		},
+		{
+			name: "the root of a library that leaves out a file becomes a main", files: files{"BUILD.bazel": demo, "demo.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig sub/b.zig"},
+			notice: []string{keptNotice},
+		},
+		{
+			name: "the root of a library with another data file becomes a main", files: files{"BUILD.bazel": embedded, "demo.zig": imports + mainSource, "sub/args.zig": "", "sub/t.txt": ""},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":demo extra_srcs": "sub/t.txt", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig"},
+			notice: []string{keptNotice},
+		},
+		{
+			name: "the root of a library with data files becomes a main", files: files{"BUILD.bazel": embedded, "demo.zig": imports + mainSource, "sub/args.zig": "const t = @embedFile(\"t.txt\");\n", "sub/t.txt": ""},
+			want: files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "sub/args.zig", ":demo_bin extra_srcs": "sub/t.txt"},
+		},
+		{
+			name: "the root of a library with deps is deleted", files: files{"BUILD.bazel": withDeps, "sub/args.zig": ""},
+			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+			notice: []string{goneNotice},
+		},
+		{
+			name: "the root of a binary with deps is deleted", files: files{"BUILD.bazel": strings.Replace(tool, "    main", "    deps = [\"//x:y\"],\n    main", 1), "sub/args.zig": ""},
+			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig"},
+		},
+		{
+			name: "a new main leaves one file out", files: files{"BUILD.bazel": strings.Replace(flat, "\"args.zig\"", "\"args.zig\", \"util.zig\"", 1), "demo.zig": strings.ReplaceAll(imports, "sub/", "") + mainSource, "args.zig": "", "util.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "util.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "args.zig"},
+		},
+		{
+			name: "a main leaves one file out of a new package", files: files{"tool.zig": strings.ReplaceAll(imports, "sub/", "") + mainSource, "args.zig": "", "util.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "util.zig", ":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "args.zig"},
+		},
+		{
+			name: "a binary of one folder stops importing", files: files{"BUILD.bazel": strings.ReplaceAll(tool, "sub/", ""), "tool.zig": mainSource, "args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "args.zig", ":tool": BinaryKind, ":tool main": "tool.zig"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			fixture.WriteAll(t, root, tc.files)
-			for run := range 2 {
-				got, refusals, notices := generateTree(t, root, tc.files)
-				if len(tc.refusals) > 0 {
-					fixture.WantMessages(t, refusals, tc.refusals)
-					if tc.want != nil && !maps.Equal(got, tc.want) {
-						t.Errorf("run %d: rules %q, want %q", run+1, got, tc.want)
-					}
-					continue
-				}
-				if len(refusals) > 0 || !maps.Equal(got, tc.want) || !slices.Equal(notices, tc.notice) {
-					t.Errorf("run %d: rules %q, refusals %q, notices %q; want rules %q, notices %q", run+1, got, refusals, notices, tc.want, tc.notice)
-				}
+			got := generateTwice(t, root, foldersOf(tc.files)...)
+			fixture.WantMessages(t, got.refusals, tc.refusals)
+			if (len(tc.refusals) == 0 || tc.want != nil) && !maps.Equal(got.rules, tc.want) || !slices.Equal(got.notices, tc.notice) {
+				t.Errorf("rules %q, notices %q; want rules %q, notices %q", got.rules, got.notices, tc.want, tc.notice)
 			}
 		})
 	}

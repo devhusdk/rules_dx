@@ -25,6 +25,7 @@ type BinarySpec struct {
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
 	Imports   func(src string, parsed ParsedSource) []string
+	Drops     func(binary, src string) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
@@ -83,6 +84,10 @@ func (b BinarySpec) imports(src string, parsed ParsedSource) []string {
 		return parsed.Imports
 	}
 	return b.Imports(src, parsed)
+}
+
+func (b *BinarySpec) drops(binary, src string) bool {
+	return b != nil && b.Drops != nil && b.Drops(binary, src)
 }
 
 func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {

@@ -89,13 +89,23 @@ func (m moduleFiles) reach(from ...string) map[string]bool {
 	return reached
 }
 
-func (m moduleFiles) hasRoot(args language.GenerateArgs, rules writtenRules, name string) bool {
+func (m moduleFiles) inExisting(args language.GenerateArgs, rules writtenRules, name string) (listed []string, all bool) {
+	if slices.ContainsFunc(RootCandidates(name), func(root string) bool { return m.has(root) && !m[root].main }) {
+		return nil, true
+	}
 	existing := common.ExistingRule(args.File, LibraryKind, name)
-	return existing != nil && !rules.runs(existing) && (!rules.lost(existing) || spanOf(args.Config, args.Rel).rooted) ||
-		slices.ContainsFunc(RootCandidates(name), func(root string) bool {
-			facts, present := m[root]
-			return present && !facts.main
-		})
+	if existing == nil || rules.runs(existing) || rules.lost(existing) && !spanOf(args.Config, args.Rel).rooted {
+		return nil, false
+	}
+	if !m.has(existing.AttrString("main")) {
+		return nil, true
+	}
+	for file := range m {
+		if !m[file].main && slices.ContainsFunc(rules.owners.Of(file), func(o common.Owner) bool { return o.Ours() && o.Kind == LibraryKind && o.Name == name }) {
+			listed = append(listed, file)
+		}
+	}
+	return listed, false
 }
 
 func (m moduleFiles) onlyInBinaries(args language.GenerateArgs, rules writtenRules, rep common.Reporter) binaryFiles {
@@ -109,15 +119,18 @@ func (m moduleFiles) onlyInBinaries(args language.GenerateArgs, rules writtenRul
 		return binaryFiles{}
 	}
 	name, err := libraryName(args, rep.Fail)
-	if err != nil || m.hasRoot(args, rules, name) {
+	if err != nil {
+		return binaryFiles{}
+	}
+	others, all := m.inExisting(args, rules, name)
+	if all {
 		return binaryFiles{}
 	}
 	imported := m.reach(mains...)
 	mains = slices.AppendSeq(mains, maps.Keys(common.FileOwners(args, zigKinds).Where(func(o common.Owner) bool {
-		return o.Ours() && o.Kind == BinaryKind && o.Attr == "srcs"
+		return o.Ours() && o.Kind == BinaryKind && o.Attr == "srcs" && !rules.renews(o.Name)
 	})))
 	only := m.reach(mains...)
-	var others []string
 	for file := range m {
 		if !only[file] {
 			others = append(others, file)

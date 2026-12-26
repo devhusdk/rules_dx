@@ -280,6 +280,8 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
+func (e *Entries) EditedProgram(r *rule.Rule) bool { return e.editedAttrs(r, nil) }
+
 func programFiles(file *rule.File, r *rule.Rule) []string {
 	main := r.Attr("main")
 	if main == nil {
@@ -304,13 +306,9 @@ func (e *Entries) goneMains(r *rule.Rule, made func(name string) bool) []string 
 }
 
 func LostProgram(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
-	entries, byHand := NewEntries(args, kinds), WrittenByHand(args, kinds)
+	entries := NewEntries(args, kinds)
 	compiled := func(name string) bool { return compiledHere(args, name) }
-	return func(r *rule.Rule) bool { return len(entries.goneMains(r, compiled)) > 0 && !byHand(r) }
-}
-
-func WrittenByHand(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
-	return NewEntries(args, kinds).writtenByHand
+	return func(r *rule.Rule) bool { return len(entries.goneMains(r, compiled)) > 0 && !entries.writtenByHand(r) }
 }
 
 func (e *Entries) writtenByHand(r *rule.Rule) bool {

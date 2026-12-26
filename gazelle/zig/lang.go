@@ -107,6 +107,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			MainAttr: true,
 			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
 			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src, inBinaries.loose) },
+			Drops: func(binary, src string) bool {
+				r := common.ExistingRule(args.File, BinaryKind, binary)
+				return rules.renews(binary) && (rules.lost(r) || !files.program(r.AttrString("main"), inBinaries.loose)[src])
+			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
 				return files.setSources(args, joined, r, existing, src, inBinaries.loose)
 			},
@@ -117,12 +121,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return OrderRootFirst(name, sources)
 		},
 		MakeRule: func(ruleName string, srcs []string, _ []string) *rule.Rule {
-			r := rule.NewRule(LibraryKind, ruleName)
-			r.SetAttr("main", srcs[0])
-			if len(srcs) > 1 {
-				r.SetAttr("srcs", srcs[1:])
-			}
-			return r
+			return makeRule(LibraryKind, ruleName, srcs[0], srcs[1:])
 		},
 		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			refs := make(map[string][]string, len(contents))
@@ -147,7 +146,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 	}, rep)
 	if !rep.Failed() {
-		rules.noticeWithoutMain(result)
+		rules.noticeKept(result)
 	}
 	return result
 }

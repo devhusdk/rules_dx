@@ -48,7 +48,9 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
-MEMBER = real_member(_CFG)
+MEMBER = real_member(_CFG, ["real_pkl_format", "real_pkl_typecheck"])
+
+PKL_LSP_MEMBER = real_member(_CFG, ["real_pkl_lint"])
 
 real_pkl_format_aspect = real_make_aspect(_CFG, "real_pkl_format")
 

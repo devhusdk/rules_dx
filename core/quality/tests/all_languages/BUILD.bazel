@@ -326,6 +326,7 @@ consumer_policy_tests(
                 "clean_jupyter-real-format-jupyter.pb",
                 "clean_jupyter-real-lint-jupyter.pb",
                 "clean_jupyter-real-lint.pb",
+                "clean_jupyter-real-typecheck-jupyter.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_jupyter",

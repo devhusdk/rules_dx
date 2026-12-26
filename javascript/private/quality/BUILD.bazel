@@ -19,7 +19,6 @@ real_source_target(
         "checks.bzl",
         "js.bzl",
         "js_tools.bzl",
-        "prettier_redocly.bzl",
         "tsc.bzl",
     ],
     tags = ["corpus"],

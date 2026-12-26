@@ -24,6 +24,10 @@ _CFG = real_config(
 
 MEMBER = real_member(_CFG)
 
+RUFF_MEMBER = real_member(_CFG, ["real_jupyter_format", "real_jupyter_lint"])
+
+TY_MEMBER = real_member(_CFG, ["real_jupyter_typecheck"])
+
 real_jupyter_format_aspect = real_make_aspect(_CFG, "real_jupyter_format")
 
 real_jupyter_lint_aspect = real_make_aspect(_CFG, "real_jupyter_lint")

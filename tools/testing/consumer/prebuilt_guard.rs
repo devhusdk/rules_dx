@@ -1074,16 +1074,16 @@ mod tests {
             ]
         );
         let plain = [
-            (".mod", "go_module", "format"),
-            (".ipynb", "jupyter", "lint"),
-            (".pkl", "pkl", "lint"),
+            (&[".mod", "tool:modfmt"], "go_module", "format"),
+            (&[".ipynb", "tool:ruff"], "jupyter", "lint"),
+            (&[".pkl", "tool:pkl_lsp"], "pkl", "lint"),
         ];
-        for (mark, member, capability) in plain {
-            let (check, _) = guard_aspects(&table, &BTreeSet::from([mark.to_owned()]), &[])
-                .expect("guard inputs table");
+        for (marks, member, capability) in plain {
+            let present = marks.iter().map(|mark| (*mark).to_owned()).collect();
+            let (check, _) = guard_aspects(&table, &present, &[]).expect("guard inputs table");
             let aspect =
                 format!("core/quality:families/{member}.bzl%real_{member}_{capability}_aspect");
-            assert!(check.contains(&aspect), "{mark}: {check:?}");
+            assert!(check.contains(&aspect), "{marks:?}: {check:?}");
         }
     }
 

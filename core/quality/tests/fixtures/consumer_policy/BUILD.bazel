@@ -636,13 +636,13 @@ filegroup(
 
 quality_family(
     name = "jupyter_family",
-    disabled = ["typecheck"],
     family_id = "jupyter",
     format = ["ruff"],
     lint = [
         "ruff",
         "notebook_outputs",
     ],
+    typecheck = ["ty"],
 )
 
 filegroup(

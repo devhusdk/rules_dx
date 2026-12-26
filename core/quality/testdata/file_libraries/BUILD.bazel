@@ -35,6 +35,12 @@ jupyter_library(
     tags = ["manual"],
 )
 
+jupyter_library(
+    name = "jupyter_type_dirty",
+    srcs = ["//core/quality/testdata:jupyter/typecheck_dirty.ipynb"],
+    tags = ["manual"],
+)
+
 markdown_library(
     name = "markdown_clean",
     srcs = ["//core/quality/testdata:sibling_clean.md"],

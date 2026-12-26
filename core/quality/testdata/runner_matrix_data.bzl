@@ -33,7 +33,7 @@ SCHEMA_CASES = [
         _schema_case(source_class, "pass", "schema.json", value = "1", resolves = ["schema.json"]),
         _schema_case(source_class, "fail", "schema.json", resolves = ["schema.json"]),
         _schema_case(source_class, "missing_schema_fail", "./never-staged.json"),
-        _schema_case(source_class, "remote_schema_fail", "https://schemas.invalid/never-fetched.json"),
+        _schema_case(source_class, "remote_schema_warning", "https://schemas.invalid/never-fetched.json"),
         _schema_case(source_class, "outer_ref_pass", "outer_ref.schema.json", value = "1", resolves = ["inner_ref.schema.json", "outer_ref.schema.json"]),
         _schema_case(source_class, "outer_ref_fail", "outer_ref.schema.json", resolves = ["inner_ref.schema.json", "outer_ref.schema.json"]),
         _schema_case(source_class, "unlisted_ref_fail", "outer_ref.schema.json", value = "1", resolves = ["outer_ref.schema.json"]),

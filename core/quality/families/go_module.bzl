@@ -19,4 +19,6 @@ _CFG = real_config(
 
 MEMBER = real_member(_CFG)
 
+MODFMT_MEMBER = real_member(_CFG, ["real_go_module_format"])
+
 real_go_module_format_aspect = real_make_aspect(_CFG, "real_go_module_format")

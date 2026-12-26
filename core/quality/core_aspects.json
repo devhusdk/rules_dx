@@ -273,21 +273,11 @@
     },
     {
       "bzl": "core/quality:families/go_module.bzl",
-      "family": "go_module",
-      "classes": [
-        "go_module"
-      ],
-      "defaults": {
-        "format": [
-          "modfmt"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "aspect_file_extensions": [
+      "file_extensions": [
         ".mod"
+      ],
+      "tools": [
+        "modfmt"
       ],
       "aspects": {
         "format": [
@@ -342,19 +332,11 @@
     },
     {
       "bzl": "core/quality:families/jupyter.bzl",
-      "family": "jupyter",
-      "classes": [
-        "jupyter"
-      ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "notebook_outputs"
-        ],
-        "typecheck": []
-      },
-      "aspect_file_extensions": [
+      "file_extensions": [
         ".ipynb"
+      ],
+      "tools": [
+        "ruff"
       ],
       "aspects": {
         "format": [
@@ -362,7 +344,18 @@
         ],
         "lint": [
           "real_jupyter_lint_aspect"
-        ],
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/jupyter.bzl",
+      "file_extensions": [
+        ".ipynb"
+      ],
+      "tools": [
+        "ty"
+      ],
+      "aspects": {
         "typecheck": [
           "real_jupyter_typecheck_aspect"
         ]
@@ -457,11 +450,22 @@
         "format": [
           "real_pkl_format_aspect"
         ],
-        "lint": [
-          "real_pkl_lint_aspect"
-        ],
         "typecheck": [
           "real_pkl_typecheck_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/pkl.bzl",
+      "file_extensions": [
+        ".pkl"
+      ],
+      "tools": [
+        "pkl_lsp"
+      ],
+      "aspects": {
+        "lint": [
+          "real_pkl_lint_aspect"
         ]
       }
     },
@@ -616,11 +620,35 @@
       ]
     },
     {
-      "bzl": "core/quality:families/core.bzl",
+      "bzl": "core/quality:families/web.bzl",
       "family": "gherkin",
       "classes": [
         "gherkin"
-      ]
+      ],
+      "aspect_file_extensions": [
+        ".feature"
+      ],
+      "aspects": {
+        "lint": [
+          "real_js_gplint_lint_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/core.bzl",
+      "family": "go_module",
+      "classes": [
+        "go_module"
+      ],
+      "defaults": {
+        "format": [
+          "modfmt"
+        ],
+        "lint": [
+          "typos"
+        ],
+        "typecheck": []
+      }
     },
     {
       "bzl": "core/quality:families/core.bzl",
@@ -684,6 +712,20 @@
       "file_extensions": [
         ".json"
       ]
+    },
+    {
+      "bzl": "core/quality:families/core.bzl",
+      "family": "jupyter",
+      "classes": [
+        "jupyter"
+      ],
+      "defaults": {
+        "format": [],
+        "lint": [
+          "notebook_outputs"
+        ],
+        "typecheck": []
+      }
     },
     {
       "bzl": "core/quality:families/core.bzl",

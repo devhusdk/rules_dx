@@ -3,7 +3,7 @@
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//javascript/private/quality:prettier_redocly.bzl", "PRETTIER_MEMBER")
+load("//core/quality:families/web.bzl", "PRETTIER_MEMBER")
 load(":cloudformation.bzl", _CLOUDFORMATION_MEMBER = "MEMBER")
 
 visibility(["//cloudformation/private"])

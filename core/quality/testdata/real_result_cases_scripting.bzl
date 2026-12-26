@@ -38,6 +38,8 @@ SCRIPTING_CASES = [
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
     _ruff_shipped_case("unused_argument_test", ["ruff_shipped/unused_argument_test.py", "ARG001"], []),
     typecheck_case("ty", "python", "clean", "//core/quality/testdata/ty_typecheck:clean", ["ty_typecheck/clean.py"], ["Fatal error", "invalid-assignment"]),
+    typecheck_case("ty", "jupyter", "notebook_clean", "//core/quality/tests/fixtures/consumer_policy:clean_jupyter", ["clean.ipynb"], ["Fatal error", "invalid-assignment"]),
+    typecheck_case("ty", "jupyter", "notebook_dirty", "//core/quality/testdata/file_libraries:jupyter_type_dirty", ["jupyter/typecheck_dirty.ipynb", "invalid-assignment"], ["Fatal error"]),
     typecheck_case("ty", "python", "dirty", "//core/quality/testdata/ty_typecheck:mismatch", ["ty_typecheck/mismatch.py", "invalid-assignment"], ["Fatal error"]),
     {
         "name": "real_result_eslint_typed",

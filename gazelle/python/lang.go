@@ -301,6 +301,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, ruffRule(ruff))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
+	if len(sources) == 0 {
+		return mergeStale(args, result)
+	}
 
 	depth := packageDepth(args.Config, args.Rel)
 	if d, ok := existingDepth(args.File, args.Rel); ok {
@@ -312,9 +315,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
 	writes := packagePrograms{args: args, inPackage: inPackage, files: make(map[string]program, len(sources))}
-	if len(sources) == 0 {
-		return mergeStale(args, result, writes)
-	}
 
 	type plan struct {
 		name     string
@@ -435,7 +435,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			return false
 		})
 	}
-	left := common.WithoutStale(args, pythonKinds, staleRules(args, writes))
+	left := common.WithoutStale(args, pythonKinds, staleRules(args))
 	if err := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -503,7 +503,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
-	return mergeStale(args, result, writes)
+	return mergeStale(args, result)
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {
@@ -649,16 +649,17 @@ func ownerName(file *rule.File, kind, src string) string {
 	return ""
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult, writes packagePrograms) language.GenerateResult {
-	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args, writes))
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args))
 }
 
-func staleRules(args language.GenerateArgs, writes packagePrograms) func(*rule.Rule) bool {
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
 		return err == nil && name == r.Name() && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
+	lostProgram := common.LostProgram(args, pythonKinds)
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
@@ -666,7 +667,7 @@ func staleRules(args language.GenerateArgs, writes packagePrograms) func(*rule.R
 		case testKind:
 			return r.AttrString("runner") == "" || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case binaryKind:
-			return writes.stale(r)
+			return lostProgram(r)
 		case ruffKind:
 			return generatedRuffRule(r)
 		}

@@ -291,20 +291,6 @@ starlark_test(
     mode = "load",
 )
 
-starlark_test(
-    name = "loose_checks",
-    size = "small",
-    checks = [expect_equal(
-        "files that are only checked have no type check",
-        declared_check_kinds("loose"),
-        [
-            "format",
-            "lint",
-        ],
-    )],
-    mode = "load",
-)
-
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",
     lang = "elixir",

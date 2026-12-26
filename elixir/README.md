@@ -148,7 +148,7 @@ the compiler does not.
 - Each finding is a warning named `dialyzer/<rule>`.
 - The sources of an `elixir_test` are not checked. dx prints a note that names
   them.
-- An `elixir_library` has no type check, because it compiles nothing.
+- `dx typecheck` checks nothing in an `elixir_library`, because it compiles nothing.
 - Silence one with `@dialyzer {:nowarn_function, name: arity}`.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
@@ -167,7 +167,7 @@ Use `dx format` or `dx typecheck` for the other checks.
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
 Each Elixir target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. An `elixir_library` has no `<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
 target with one of them, Bazel stops with an error that the name is already used.
 Rename your target, or turn that check off with its tag.
 

@@ -1,4 +1,3 @@
-load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -17,8 +16,3 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
-
-powershell_source_library(
-    name = "powershell_files",
-    srcs = ["Version.ps1"],
-)

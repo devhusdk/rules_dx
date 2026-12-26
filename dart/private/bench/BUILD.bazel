@@ -10,11 +10,6 @@ dart_package_metadata(
     package_name = "dx_bench",
 )
 
-exports_files([
-    "pubspec.lock",
-    "pubspec.yaml",
-])
-
 dart_library(
     name = "bench",
     srcs = ["lib/dx_bench.dart"],

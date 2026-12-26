@@ -5,8 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["Cargo.toml"])
-
 rust_library(
     name = "qt_rust_bridge",
     srcs = ["src/lib.rs"],
@@ -41,10 +39,3 @@ rust_test(
 )
 
 module_srcs(name = "module_srcs")
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)

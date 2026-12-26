@@ -1,0 +1,7 @@
+load("@rules_dx//julia:defs.bzl", "julia_binary")
+
+julia_binary(
+    name = "app_bin",
+    srcs = ["cli.jl"],
+    args = ["--fast"],
+)

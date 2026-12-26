@@ -17,6 +17,7 @@ const FOO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "fix.patch",
+        runtimes: false,
         text: "Upstream: o/foo#1\n--- a/x\n+++ b/x\n",
     }],
 };
@@ -28,6 +29,7 @@ const BAR: Module = Module {
     opt_in: true,
     patches: &[Patch {
         file: "bar.patch",
+        runtimes: false,
         text: "Upstream: o/bar#2\n",
     }],
 };
@@ -39,6 +41,7 @@ const GO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "root_sdk_toolchains.patch",
+        runtimes: false,
         text: "Upstream: bazel-contrib/rules_go#4810\n",
     }],
 };
@@ -51,11 +54,18 @@ const LLVM: Module = Module {
     patches: &[
         Patch {
             file: "first.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#1\n",
         },
         Patch {
             file: "prebuilt_runtimes.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#2\n",
+        },
+        Patch {
+            file: "tools.patch",
+            runtimes: false,
+            text: "Upstream: o/llvm#3\n",
         },
     ],
 };
@@ -137,6 +147,7 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
         opt_in: false,
         patches: &[Patch {
             file: "rooted.patch",
+            runtimes: false,
             text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n+    actual = \"@@//rust/toolchain:cargo\",\n",
         }],
     };
@@ -510,7 +521,7 @@ fn every_shipped_patch_reaches_a_consumer_of_its_module() {
 
 #[test]
 fn no_shipped_patch_is_marked_for_the_root_module() {
-    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+    for Patch { file, text, .. } in MODULES.iter().flat_map(|shipped| shipped.patches) {
         assert!(
             !text.lines().any(|line| line.starts_with("Scope:")),
             "{file} is only for rules_dx itself"
@@ -532,7 +543,7 @@ fn runtimes_tags(include: &ModuleFile) -> Vec<&Call> {
 }
 
 #[test]
-fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
+fn keys_the_llvm_runtimes_on_the_patches_they_are_built_from() {
     let include = llvm_include(CONSUMER);
     let applied = include
         .single_version_override("llvm")
@@ -543,7 +554,13 @@ fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
     let [tag] = tags.as_slice() else {
         panic!("want one prebuilt_runtimes tag: {tags:?}");
     };
-    assert_eq!(tag.str_list("patches"), applied);
+    assert_eq!(
+        tag.str_list("patches"),
+        [
+            "//third_party/rules_dx:llvm.first.patch",
+            "//third_party/rules_dx:llvm.prebuilt_runtimes.patch",
+        ]
+    );
     assert_eq!(
         tag.str("index"),
         Some("@rules_dx//cli/prebuilt:prebuilt.json")

@@ -3,8 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//helm:__subpackages__"])
 
-exports_files(["defs.bzl"])
-
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],

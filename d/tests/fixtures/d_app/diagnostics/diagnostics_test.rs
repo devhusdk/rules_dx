@@ -8,6 +8,25 @@ mod tests {
         dx_testing::run(&dx_testing::env_file("DX_LDC"), &all, &[]).expect("ldc runs")
     }
 
+    fn ldc_and_frontend_version(compiler_env: &str) -> String {
+        let run = dx_testing::run(&dx_testing::env_file(compiler_env), &["--version"], &[])
+            .expect("ldc runs");
+        assert!(run.status.success(), "{}", run.combined());
+        let output = run.combined();
+        let (versions, _llvm) = output
+            .split_once(" and LLVM ")
+            .expect("the version names the frontend before LLVM");
+        versions.to_owned()
+    }
+
+    #[test]
+    fn our_compiler_reports_the_official_ldc_and_frontend_version() {
+        assert_eq!(
+            ldc_and_frontend_version("DX_LDC"),
+            ldc_and_frontend_version("DX_OFFICIAL_LDC")
+        );
+    }
+
     #[test]
     fn compile_error_names_file_and_line() {
         let run = ldc(&["-c", "-o-"], "DX_COMPILE_ERROR");

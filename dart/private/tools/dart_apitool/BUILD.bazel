@@ -6,11 +6,6 @@ load(":flutter_kernel.bzl", "flutter_dart_kernel")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "pubspec.lock",
-    "pubspec.yaml",
-])
-
 _DEPS = [
     "@dart_apitool_deps//:args",
     "@dart_apitool_deps//:colorize_lumberdash",

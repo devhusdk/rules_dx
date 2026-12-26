@@ -1,0 +1,12 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
+
+fsharp_library(
+    name = "both",
+    # do not sort: F# compile order, dependencies first
+    srcs = ["Both.fs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//split/a",
+        "//split/b",
+    ],
+)

@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -92,3 +93,9 @@ build_test(
 )
 
 module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["testdata/shared_source/MODULE.bazel"],
+    tags = ["corpus"],
+)

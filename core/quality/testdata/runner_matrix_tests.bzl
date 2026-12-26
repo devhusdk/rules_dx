@@ -7,7 +7,7 @@ load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
-load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_file", "rust_toolchain_runtime_files", "rust_toolchain_toolchains")
 
 visibility(["//core/..."])
 
@@ -86,8 +86,7 @@ def _runner_matrix_test_impl(ctx):
     if ctx.attr.rustfmt_from_toolchain:
         if "rustfmt" in tools:
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
-        _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
-        tools["rustfmt"] = rustfmt
+        tools["rustfmt"] = rust_toolchain_file(ctx, "rustfmt")
         tool_runtime = rust_toolchain_runtime_files(ctx, "rustfmt")
 
     tool_files = []
@@ -294,7 +293,7 @@ def _runner_matrix_test_impl(ctx):
 _runner_matrix_test = rule(
     implementation = _runner_matrix_test_impl,
     test = True,
-    toolchains = rust_toolchain_toolchains(),
+    toolchains = rust_toolchain_toolchains(["rustfmt"]),
     attrs = {
         "srcs": attr.label_list(
             allow_files = True,

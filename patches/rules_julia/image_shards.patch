@@ -1,0 +1,304 @@
+Upstream: held (periareon/rules_julia)
+Why: compiles a system image on Linux in eight parts, one after another. Compiled at once, the image needed 6.1 GB on aarch64 and 4.3 GB on x86_64; in parts it needs 3.4 GB on aarch64 and 3.5 GB on x86_64 and takes as long. Julia itself starts the threads for all parts together, which needs all their memory at once and writes other machine code in every build, so a preloaded library orders them. The driver re-runs itself with that library, now also where the host refuses to fix addresses (the default Docker seccomp profile), and fails if the library is not loaded. Other systems compile the image at once as before.
+--- a/julia/private/BUILD.bazel
++++ b/julia/private/BUILD.bazel
+@@ -1,4 +1,5 @@
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
++load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+ load(":binary_wrapper.bzl", "julia_binary_wrapper")
+ load(":julia.bzl", "julia_library")
+ 
+@@ -46,6 +47,24 @@ julia_library(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_binary(
++    name = "image_parts_library",
++    srcs = ["image_parts.c"],
++    linkopts = ["-ldl"],
++    linkshared = True,
++    target_compatible_with = ["@platforms//os:linux"],
++)
++
++# Preloading is how the parts are ordered, so other systems build one part.
++filegroup(
++    name = "image_parts",
++    srcs = select({
++        "@platforms//os:linux": [":image_parts_library"],
++        "//conditions:default": [],
++    }),
++    visibility = ["//visibility:public"],
++)
++
+ julia_binary_wrapper(
+     name = "binary_wrapper.tpl",
+     template = select({
+--- /dev/null
++++ b/julia/private/image_parts.c
+@@ -0,0 +1,58 @@
++/* Makes Julia compile the parts of an image one after another.
++ *
++ * With `JULIA_IMAGE_THREADS` above 1, `add_output` in Julia's `aotcompile.cpp`
++ * splits an image into that many parts and starts a thread for each of them at
++ * once. Each thread then holds its part in memory at the same time, and their
++ * allocations interleave differently in every run, which changes the machine
++ * code. Preloaded, this library lets every one of those threads end before the
++ * next one starts. All other threads of Julia run as they would without it.
++ */
++#define _GNU_SOURCE
++#include <dlfcn.h>
++#include <malloc.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++typedef int (*create_fn)(pthread_t *, void (*)(void *), void *);
++typedef int (*join_fn)(pthread_t *);
++
++static void *next_symbol(const char *name) {
++    void *symbol = dlsym(RTLD_NEXT, name);
++    if (!symbol) {
++        fprintf(stderr, "image_parts: Julia has no %s\n", name);
++        abort();
++    }
++    return symbol;
++}
++
++/* Only the threads of `add_output` are created and joined in this library. */
++static int is_codegen(void *caller) {
++    Dl_info info;
++    return dladdr(caller, &info) && info.dli_fname &&
++           strstr(info.dli_fname, "libjulia-codegen");
++}
++
++int uv_thread_create(pthread_t *thread, void (*entry)(void *), void *arg) {
++    create_fn create = (create_fn)next_symbol("uv_thread_create");
++    if (!is_codegen(__builtin_return_address(0)))
++        return create(thread, entry, arg);
++    /* The thread gets its own heap, so memory freed in this one would stay. */
++    malloc_trim(0);
++    int failed = create(thread, entry, arg);
++    if (!failed)
++        failed = ((join_fn)next_symbol("uv_thread_join"))(thread);
++    if (failed) {
++        fprintf(stderr, "image_parts: a thread failed with error %d\n", failed);
++        abort();
++    }
++    return 0;
++}
++
++int uv_thread_join(pthread_t *thread) {
++    /* `uv_thread_create` has joined these. */
++    if (is_codegen(__builtin_return_address(0)))
++        return 0;
++    return ((join_fn)next_symbol("uv_thread_join"))(thread);
++}
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -414,6 +414,45 @@ function number_configurations(args::Vector{String}, launcher::String)
+     return args
+ end
+ 
++"""
++    image_parts_env(args, cwd) -> Dict{String,String}
++
++Return the variables that make a run in `cwd` compile its image in the number of
++parts `args` asks for, one after another. Without `--image-parts` there are none.
++
++The library's path is one that `number_configurations` made the same in every
++configuration.
++"""
++function image_parts_env(args::Vector{String}, cwd::String)
++    env = Dict{String,String}()
++    i = findfirst(==("--image-parts"), args)
++    i === nothing && return env
++    library = args[findfirst(==("--image-parts-library"), args)+1]
++    env["JULIA_IMAGE_THREADS"] = args[i+1]
++    env["LD_PRELOAD"] = joinpath(cwd, library)
++    return env
++end
++
++"""
++    require_image_parts()
++
++Fail if this run is to compile its image in parts and nothing orders them.
++
++The dynamic linker only warns about a library it cannot preload. Julia would then
++compile all parts at once, in more memory and to other bytes in every build.
++"""
++function require_image_parts()
++    "--image-parts" in ARGS || return
++    library = ENV["LD_PRELOAD"]
++    loaded = Libc.Libdl.RTLD_NOLOAD | Libc.Libdl.RTLD_NOW
++    # `dllist` would put the paths of the host on the heap, which moves the objects.
++    Libc.Libdl.dlopen(library, loaded; throw_error = false) === nothing || return
++    error(
++        "A Julia system image is compiled in parts, one after another, which needs the " *
++        "library $library, and the dynamic linker could not preload it. Its message is above.",
++    )
++end
++
+ """
+     fixed_stack_limit!()
+ 
+@@ -429,6 +468,14 @@ function fixed_stack_limit!()
+     return
+ end
+ 
++# Set the attributes of this process and return the old ones, or -1 if the system
++# refuses. `typemax(UInt32)` only reads them.
++personality(persona::Integer) = ccall(:personality, Cint, (Culong,), persona)
++
++# Whether this process runs from a directory of `make_launcher`: only those have a
++# lock file next to them.
++in_launcher() = isfile(lock_path(dirname(dirname(Sys.BINDIR))))
++
+ """
+     fixed_heap_addresses!()
+ 
+@@ -456,28 +503,26 @@ is another one in the launcher, which the drivers change to first
+ The collector picks its next heap target from allocation and collection rates
+ it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
+ each time the heap has grown by a fixed number of bytes. Where Julia lacks
+-those flags, or the process was started with randomization off without the
+-flags, the run does not collect, and building the system image of a
++those flags, the run does not collect, and building the system image of a
+ one-package app peaks at 8 to 15 GB.
+ 
+ The current process waits for the run, removes the launcher and exits with the
+ run's status. It skips its own exit hooks, which under `--output-o` would write
+ an image over the one the run wrote. Where `personality` is not allowed (the
+-default Docker seccomp profile rejects `ADDR_NO_RANDOMIZE`), the build goes on
+-with randomized addresses. Where the launcher cannot be made, the build fails,
++default Docker seccomp profile rejects `ADDR_NO_RANDOMIZE`), the run is the same
++but has randomized addresses. Where the launcher cannot be made, the build fails,
+ because a run from another path would write another image.
+ """
+ function fixed_heap_addresses!()
+     Sys.islinux() || return
+-    current = ccall(:personality, Cint, (Culong,), typemax(UInt32))
+-    current == -1 && return
+-    if Culong(current) & ADDR_NO_RANDOMIZE != 0
+-        collects_by_allocation() || GC.enable(false)
+-        return
+-    end
+-    if ccall(:personality, Cint, (Culong,), Culong(current) | ADDR_NO_RANDOMIZE) == -1
++    current = personality(typemax(UInt32))
++    if in_launcher()
++        fixed = current != -1 && current & ADDR_NO_RANDOMIZE != 0
++        fixed && !collects_by_allocation() && GC.enable(false)
++        require_image_parts()
+         return
+     end
++    current == -1 || personality(current | ADDR_NO_RANDOMIZE)
+     # Every argument in /proc/self/cmdline ends in a NUL, so the last split
+     # element is the empty string after the final one.
+     argv = String.(split(read("/proc/self/cmdline", String), '\0'))
+@@ -505,6 +550,7 @@ function fixed_heap_addresses!()
+         env = Dict(String(name) => ENV[name] for name in split(ENV["RULES_JULIA_ENV"]))
+         env["HOME"] = joinpath(launcher, "home")
+         env["TMPDIR"] = dirname(launcher)
++        merge!(env, image_parts_env(args, cmd.dir))
+         cmd = setenv(cmd, env; dir = cmd.dir)
+         fixed_stack_limit!()
+         process = run(ignorestatus(cmd))
+--- a/julia/private/standalone.bzl
++++ b/julia/private/standalone.bzl
+@@ -7,25 +7,26 @@ load(":julia_common.bzl", "julia_common")
+ load(":providers.bzl", "JuliaInfo")
+ load(":toolchain.bzl", "TOOLCHAIN_TYPE")
+ 
+-# Resources declared for `JuliaSysimage`. Emitting the system image object
+-# (`julia --output-o`) regenerates native code for the whole image and is the
+-# irreducible step. It runs on one thread: with `JULIA_IMAGE_THREADS` above 1
+-# the threads' allocations interleave differently in every run, and LLVM lays
+-# out stack slots by those addresses, so the same function compiles to
+-# different machine code. The thread count and the declared CPUs are kept in
+-# sync. Memory was measured on Julia 1.13.4 / Linux, with headroom added. The
+-# peaks are 7.6 GB for the three default x86_64 targets, 4.4 GB for `generic`
+-# on x86_64 and 6.3 GB for `generic` on aarch64.
+-_IMAGE_THREADS = 1
+-
+-def _several_targets_resources(_os_name, _inputs_size):
+-    return {"cpu": _IMAGE_THREADS, "memory": 8192}
+-
+-def _one_x86_64_target_resources(_os_name, _inputs_size):
+-    return {"cpu": _IMAGE_THREADS, "memory": 4864}
+-
+-def _one_target_resources(_os_name, _inputs_size):
+-    return {"cpu": _IMAGE_THREADS, "memory": 6912}
++# Emitting the system image object (`julia --output-o`) regenerates native code
++# for the whole image and is the irreducible step. On Linux the image is
++# compiled in this many parts, one after another (`image_parts.c`), so that only
++# one part is in memory at a time. 4 parts need more memory, 16 need as much.
++_IMAGE_PARTS = 8
++
++# Memory of `JuliaSysimage` with headroom added, for an app of one package. The
++# peaks on Linux, with 0.3 GB for the process that waits for the run, are 4.0 GB
++# for three targets and 3.7 GB for `generic`. In one part, as other systems build
++# it, they are 7.6 GB for the three default x86_64 targets, and for `generic`
++# 4.4 GB on x86_64 and 6.3 GB on aarch64. An app of five large packages peaks at
++# 10.1 GB for `generic` and 10.8 GB for three targets.
++def _several_targets_resources(os_name, _inputs_size):
++    return {"cpu": 1, "memory": 4480 if os_name == "linux" else 8192}
++
++def _one_x86_64_target_resources(os_name, _inputs_size):
++    return {"cpu": 1, "memory": 4224 if os_name == "linux" else 4864}
++
++def _one_target_resources(os_name, _inputs_size):
++    return {"cpu": 1, "memory": 4224 if os_name == "linux" else 6912}
+ 
+ def _sysimage_resource_set(ctx, cpu_target):
+     if ";" in cpu_target:
+@@ -98,6 +99,9 @@ def _emit_sysimage_object(ctx, *, contents, toolchain_info):
+     args.add("--manifest", manifest)
+     args.add_all(contents.packages, before_each = "--package")
+     args.add_all(ctx.files.precompile_statements, before_each = "--precompile-statements")
++    if ctx.files._image_parts:
++        args.add("--image-parts", _IMAGE_PARTS)
++        args.add("--image-parts-library", ctx.files._image_parts[0])
+ 
+     cpu_target = ctx.attr.cpu_target or toolchain_info.cpu_target
+     julia_flags = [
+@@ -115,14 +119,15 @@ def _emit_sysimage_object(ctx, *, contents, toolchain_info):
+         driver = ctx.file._sysimage_driver,
+         arguments = [args],
+         inputs = depset(
+-            [config, manifest] + ctx.files.precompile_statements,
++            [config, manifest] + ctx.files.precompile_statements + ctx.files._image_parts,
+             transitive = [contents.runfiles.files],
+         ),
+         outputs = [archive],
+         mnemonic = "JuliaSysimage",
+         julia_flags = julia_flags,
+         env = {
+-            "JULIA_IMAGE_THREADS": str(_IMAGE_THREADS),
++            # The driver raises it for the run in which it orders the threads.
++            "JULIA_IMAGE_THREADS": "1",
+             "OPENBLAS_NUM_THREADS": "1",
+         },
+         resource_set = _sysimage_resource_set(ctx, cpu_target),
+@@ -271,6 +276,10 @@ _SYSIMAGE_ATTRS = {
+         ),
+         allow_files = True,
+     ),
++    "_image_parts": attr.label(
++        default = Label("//julia/private:image_parts"),
++        cfg = "exec",
++    ),
+     "_link_driver": attr.label(
+         default = Label("//julia/private:link.jl"),
+         allow_single_file = True,
+--- a/julia/private/sysimage.jl
++++ b/julia/private/sysimage.jl
+@@ -80,7 +80,8 @@ function main()
+     fixed_heap_addresses!()
+     flags = parse_flags(
+         ARGS;
+-        scalars = ["--config", "--manifest"],
++        # `fixed_heap_addresses!` reads the two flags for parts.
++        scalars = ["--config", "--manifest", "--image-parts", "--image-parts-library"],
+         lists = ["--package", "--precompile-statements"],
+     )
+     config = require_flag(flags, "--config")

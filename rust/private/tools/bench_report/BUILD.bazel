@@ -23,11 +23,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
 module_srcs(name = "module_srcs")

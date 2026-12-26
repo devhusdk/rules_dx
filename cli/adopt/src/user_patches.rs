@@ -60,10 +60,6 @@ const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
 const LLVM_MODULE: &str = "llvm";
 
-const LLVM_RUNTIMES_PATCH: &str = "prebuilt_runtimes.patch";
-
-const LLVM_PATCHES: &str = "_DX_LLVM_PATCHES";
-
 const LLVM_BINDING: &str = "dx_llvm";
 
 const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
@@ -217,23 +213,13 @@ pub fn plan_over<'src>(
             }
             Decision::Include => {
                 let args = [("version".to_owned(), version)];
-                let listed = if module.name == LLVM_MODULE
-                    && module
-                        .patches
-                        .iter()
-                        .any(|patch| patch.file == LLVM_RUNTIMES_PATCH)
-                {
-                    llvm = Some(module.version);
-                    writeln!(body, "{LLVM_PATCHES} = {}\n", string_list(&refs(&ours), 0))
-                        .unwrap_or_default();
-                    Some(LLVM_PATCHES.to_owned())
-                } else {
-                    patch_list(&ours)
-                };
+                if module.patches.iter().any(|patch| patch.runtimes) {
+                    llvm = Some(module);
+                }
                 body.push_str(&override_text(
                     module.name,
                     module.patch_strip,
-                    listed.as_deref(),
+                    patch_list(&ours).as_deref(),
                     &args,
                 ));
                 body.push_str("\n\n");
@@ -295,8 +281,8 @@ pub fn plan_over<'src>(
     if let Some(version) = go {
         body.push_str(&go_sdk_text(&user, &included_next, version));
     }
-    if let Some(version) = llvm {
-        let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, version);
+    if let Some(module) = llvm {
+        let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, module);
         if !runtimes.is_empty() && !body.ends_with("\n\n") {
             body.push('\n');
         }
@@ -464,11 +450,15 @@ fn file_name(module: &Module, patch: &str) -> String {
     format!("{}.{patch}", module.name)
 }
 
+fn label(module: &Module, patch: &Patch) -> String {
+    format!("{PACKAGE}{}", file_name(module, patch.file))
+}
+
 fn labels(module: &Module) -> Vec<String> {
     module
         .patches
         .iter()
-        .map(|patch| format!("{PACKAGE}{}", file_name(module, patch.file)))
+        .map(|patch| label(module, patch))
         .collect()
 }
 
@@ -651,7 +641,7 @@ fn llvm_runtimes_text(
     user: &[&Call],
     included: &[&Call],
     rules_dx: &Call,
-    version: &str,
+    module: &Module,
 ) -> String {
     let all: Vec<&Call> = user.iter().chain(included).copied().collect();
     let (dep, repo) = dependency(&all, LLVM_MODULE);
@@ -663,17 +653,25 @@ fn llvm_runtimes_text(
     if dep.is_none() {
         writeln!(
             text,
-            "bazel_dep(name = \"{LLVM_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
+            "bazel_dep(name = \"{LLVM_MODULE}\", version = \"{}\", dev_dependency = True)\n",
+            module.version
         )
         .unwrap_or_default();
     }
+    let keyed: Vec<String> = module
+        .patches
+        .iter()
+        .filter(|patch| patch.runtimes)
+        .map(|patch| label(module, patch))
+        .collect();
     let index_repo = rules_dx
         .str("repo_name")
         .or_else(|| rules_dx.str("name"))
         .unwrap_or_default();
     writeln!(
         text,
-        "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
+        "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {},\n)",
+        string_list(&refs(&keyed), 4)
     )
     .unwrap_or_default();
     // Why: the extension asks the root module for this repository, so `bazel mod tidy` would add

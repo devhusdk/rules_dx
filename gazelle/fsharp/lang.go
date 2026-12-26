@@ -32,6 +32,7 @@ func NewLanguage() language.Language {
 		MainRule:       BinaryKind,
 		Binaries:       &common.BinarySpec{Clashes: strings.EqualFold},
 		Friends:        true,
+		SharedNames:    true,
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,

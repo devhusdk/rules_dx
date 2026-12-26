@@ -8,11 +8,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    ["ledger/Ledger.fs"],
-    visibility = VIS_TOOLS,
-)
-
 fsharp_library(
     name = "ledger",
     srcs = ["ledger/Ledger.fs"],

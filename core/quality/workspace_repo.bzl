@@ -28,8 +28,6 @@ _JS_IMPORTS = ["from", "import", "import(", "require("]
 
 _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
 
-_ESLINT_PACKAGES = Label("//javascript/private/quality/bin:eslint_packages.json")
-
 _MAX_ENTRIES = 1000000
 
 _BASES = {
@@ -344,9 +342,7 @@ def _package_label(rctx, package, folder):
 
 def _package_labels(rctx, text, folder):
     """Lists the labels of the user's own packages that a config in folder imports; eslint.mjs reports the ones without a label."""
-    packages = imported_packages(text)
-    shipped = json.decode(rctx.read(_ESLINT_PACKAGES)) if packages else []
-    labels = [_package_label(rctx, package, folder) for package in packages if package not in shipped]
+    labels = [_package_label(rctx, package, folder) for package in imported_packages(text)]
     return [label for label in labels if label]
 
 def _binding(rctx, tool, file, given):

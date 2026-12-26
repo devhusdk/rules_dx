@@ -7,10 +7,9 @@ use crate::{DepInfo, DepcheckError};
 use super::{normalize_lower, put};
 
 #[inline]
-pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_php_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
-    for requirement in composer::requirements(&text).map_err(DepcheckError::ManifestFile)? {
+    for requirement in composer::requirements(text).map_err(DepcheckError::ManifestFile)? {
         let name = requirement.name;
         if name == "php" || name.starts_with("ext-") || name.starts_with("lib-") {
             continue;

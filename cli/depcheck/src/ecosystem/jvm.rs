@@ -11,9 +11,8 @@ use crate::{DepInfo, DepcheckError};
 use super::{keyed_strings, lock_json, normalize_lower};
 
 #[inline]
-pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
+pub fn parse_jvm_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::manifest_toml(text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")
@@ -78,7 +77,7 @@ pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
         .get("libraries")
         .and_then(TomlValue::as_table)
         .is_some_and(|libraries| !libraries.is_empty());
-    Ok(has_library || !parse_jvm_manifest(path)?.is_empty())
+    Ok(has_library || !parse_jvm_manifest(&text)?.is_empty())
 }
 
 #[inline]

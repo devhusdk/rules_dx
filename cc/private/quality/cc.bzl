@@ -8,7 +8,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 

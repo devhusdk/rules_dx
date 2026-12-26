@@ -80,6 +80,8 @@ type IntendedManifest struct {
 	IgnoredImports   []IntendedIgnoredImport `json:"ignored_imports"`
 	AncestorOwned    []AncestorOwnedNotice   `json:"ancestor_owned"`
 	NamesTaken       []NameTakenNotice       `json:"names_taken"`
+	MissingMains     []BuildNotice           `json:"missing_mains"`
+	LostDeps         []BuildNotice           `json:"lost_deps"`
 	UnusedDirectives []UnusedDirective       `json:"unused_directives"`
 	Errors           []IntendedError         `json:"errors,omitempty"`
 }
@@ -216,6 +218,8 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 		IgnoredImports:   []IntendedIgnoredImport{},
 		AncestorOwned:    TakeAncestorOwned(),
 		NamesTaken:       TakeNamesTaken(),
+		MissingMains:     TakeMissingMains(),
+		LostDeps:         TakeLostDeps(),
 		UnusedDirectives: r.unusedDirectives(),
 	}
 	for _, scope := range r.Scopes {
@@ -307,6 +311,8 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		IgnoredImports:   []IntendedIgnoredImport{},
 		AncestorOwned:    []AncestorOwnedNotice{},
 		NamesTaken:       []NameTakenNotice{},
+		MissingMains:     []BuildNotice{},
+		LostDeps:         []BuildNotice{},
 		UnusedDirectives: []UnusedDirective{},
 	}
 	for _, scope := range r.Scopes {

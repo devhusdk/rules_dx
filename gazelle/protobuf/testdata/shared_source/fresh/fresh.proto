@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package fresh;
+
+option go_package = "example.com/gen/fresh";
+
+import "a/a.proto";
+
+message App {
+  a.A owner = 1;
+}

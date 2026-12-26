@@ -450,8 +450,6 @@ toolchain(
     toolchain_type = ":toolchain_type",
 )
 
-exports_files(["local_machine.BUILD.bazel"])
-
 module_srcs(
     name = "module_srcs",
     srcs = [

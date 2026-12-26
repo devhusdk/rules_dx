@@ -364,7 +364,7 @@ def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, i
 def ocaml_fuzz_test(name, *, main = None, visibility = None, tags = None, **kwargs):
     """A Crowbar test plus a `<name>_run` runner for `dx fuzz`."""
     _test_shape("ocaml_fuzz_test", name, _ocaml_forward_test, main, visibility = visibility, tags = merge_tags(tags, "dx-fuzz"), **with_default_size(kwargs))
-    dx_fuzz_runner(name, ":" + name, engine = "crowbar", args = kwargs.get("args"), env = kwargs.get("env"), data = kwargs.get("data"), toolchains = kwargs.get("toolchains"), visibility = visibility)
+    dx_fuzz_runner(name, ":" + name, engine = "crowbar", args = kwargs.get("args"), env = kwargs.get("env"), data = kwargs.get("data"), toolchains = kwargs.get("toolchains"), tags = tags, visibility = visibility)
 
 _ocaml_benchmark_lib = dx_private_dep_rule(
     Label("//ocaml/private/bench:dx_bench"),

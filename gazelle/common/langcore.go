@@ -101,23 +101,12 @@ type NameTakenNotice struct {
 	Message  string `json:"message"`
 }
 
-var (
-	nameTakenMu      sync.Mutex
-	nameTakenNotices []NameTakenNotice
-)
+var namesTaken noticeQueue[NameTakenNotice]
 
 func TakeNamesTaken() []NameTakenNotice {
-	nameTakenMu.Lock()
-	out := nameTakenNotices
-	nameTakenNotices = nil
-	nameTakenMu.Unlock()
-	if out == nil {
-		out = []NameTakenNotice{}
-	}
-	slices.SortFunc(out, func(a, b NameTakenNotice) int {
+	return namesTaken.take(func(a, b NameTakenNotice) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
 	})
-	return slices.Compact(out)
 }
 
 func YieldClaims(args language.GenerateArgs, languageName string, claimants []Claimant) []Claimant {
@@ -130,10 +119,8 @@ func YieldClaims(args language.GenerateArgs, languageName string, claimants []Cl
 	kept := make([]Claimant, 0, len(claimants))
 	for _, c := range claimants {
 		if c.Yield != nil {
-			if holder := nameHolder(args, c, planned); holder != "" {
-				nameTakenMu.Lock()
-				nameTakenNotices = append(nameTakenNotices, NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
-				nameTakenMu.Unlock()
+			if holder := cmp.Or(c.Blocked, nameHolder(args, c, planned)); holder != "" {
+				namesTaken.add(NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
 				c.Yield()
 				continue
 			}
@@ -202,14 +189,18 @@ func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
 	return hold(existing)
 }
 
+func BinaryMain(file *rule.File, r *rule.Rule) []string {
+	if main := LocalSources(file, r, "main"); len(main) > 0 {
+		return main
+	}
+	return LocalSources(file, r, "srcs")
+}
+
 func OwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, src string, isEntry func(name string) bool) (holder *rule.Rule, covered bool) {
 	if !HasOwnMain(args, kinds, r, isEntry) {
 		return nil, false
 	}
-	srcs := LocalSources(args.File, r, "main")
-	if len(srcs) == 0 {
-		srcs = LocalSources(args.File, r, "srcs")
-	}
+	srcs := BinaryMain(args.File, r)
 	if len(srcs) == 0 || slices.Contains(srcs, src) {
 		return nil, true
 	}
@@ -357,14 +348,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func GeneratedBinary(r *rule.Rule, attr string) bool {
-	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
-	main := path.Base(r.AttrString("main"))
-	return ok && target != "" && slices.ContainsFunc(r.AttrStrings(attr), func(library string) bool {
-		return library == ":"+target || library == ":"+strings.TrimSuffix(main, path.Ext(main))
-	})
-}
-
 func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
 	if file == nil {
 		return false
@@ -397,12 +380,16 @@ func ExportedFiles(file *rule.File) map[string]bool {
 }
 
 func FormatMatches(matches []resolve.FindResult) string {
+	return "[" + JoinMatches(matches) + "]"
+}
+
+func JoinMatches(matches []resolve.FindResult) string {
 	labels := make([]string, 0, len(matches))
 	for _, match := range matches {
 		labels = append(labels, match.Label.String())
 	}
 	sort.Strings(labels)
-	return fmt.Sprintf("[%s]", strings.Join(labels, ", "))
+	return strings.Join(labels, ", ")
 }
 
 type SingleFileSpec struct {
@@ -896,6 +883,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	result := language.GenerateResult{}
 	if hasLib {
 		MarkFixtureTestonly(args, lib.rule)
+		if spec.Binaries != nil {
+			MarkProgramLibrary(lib.rule)
+		}
 		result.Gen = append(result.Gen, lib.rule)
 		result.Imports = append(result.Imports, spec.Wrap(lib.imports))
 	}
@@ -1266,11 +1256,17 @@ type ResolveSpec struct {
 	SkipDep             func(dep label.Label) bool
 	Optional            func(name string) bool
 	Derived             map[string]bool
+	SharedNames         bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
 	FailUnresolved      func(from label.Label, name string, hint string)
 	FailAmbiguous       func(from label.Label, name string, matches string)
+}
+
+type ambiguousImport struct {
+	ref     ImportRef
+	matches []resolve.FindResult
 }
 
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
@@ -1295,13 +1291,11 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || spec.Derived[ref.Root] || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
-	dependsOn := func(target label.Label) bool {
-		target = CanonicalLabel(from, target.String())
-		return slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
-	}
+	var ambiguous []ambiguousImport
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
+		found := ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1315,7 +1309,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches = lk.Matches
+			matches, found = lk.Matches, lk.Hint
 		} else {
 			var done bool
 			matches, done = lookupOwn(c, ix, spec, ref, from, add)
@@ -1369,6 +1363,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					continue
 				}
 			}
+			hint = cmp.Or(found, hint)
 			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
 				hint = spec.MissingExternalHint(from.Pkg, name)
 			}
@@ -1377,14 +1372,31 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || dependsOn(m.Label) }) {
-				continue
-			}
-			if optional(ref) {
-				continue
-			}
-			spec.FailAmbiguous(from, name, FormatMatches(matches))
+			ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
 		}
+	}
+	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
+	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
+	if settled == nil {
+		settled = make(map[string]label.Label)
+	}
+	var providers []label.Label
+	for _, imp := range ambiguous {
+		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
+		if !found {
+			if !optional(imp.ref) {
+				spec.FailAmbiguous(from, imp.ref.Root, FormatMatches(imp.matches))
+			}
+			continue
+		}
+		if len(chosen) == 1 {
+			settled[imp.ref.Root] = chosen[0]
+		}
+		providers = append(providers, chosen...)
+	}
+	r.SetPrivateAttr(settledKey, settled)
+	for _, target := range providers {
+		add(target)
 	}
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
@@ -1392,6 +1404,48 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
+}
+
+func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches []resolve.FindResult, needed func(label.Label) bool) ([]label.Label, bool) {
+	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[spec.Attr]
+	var generated, written []label.Label
+	for _, m := range matches {
+		if m.Label == from {
+			return []label.Label{from}, true
+		}
+		target := CanonicalLabel(from, m.Label.String())
+		switch {
+		case slices.Contains(generated, m.Label) || slices.Contains(written, m.Label):
+		case slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target }):
+			generated = append(generated, m.Label)
+		case depended[target]:
+			written = append(written, m.Label)
+		}
+	}
+	if spec.SharedNames {
+		chosen := slices.Concat(generated, written)
+		return chosen, len(chosen) > 0
+	}
+	if len(generated) > 0 {
+		return generated, true
+	}
+	if len(written) > 1 {
+		written = slices.DeleteFunc(written, needed)
+		return written, len(written) <= 1
+	}
+	return written, len(written) == 1
+}
+
+func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, lang, name string) (label.Label, bool) {
+	imp := resolve.ImportSpec{Lang: lang, Imp: name}
+	if override, found := FindRuleWithOverride(c, imp, lang); found {
+		return override.Abs(from.Repo, from.Pkg), true
+	}
+	if matches := ix.FindRulesByImportWithConfig(c, imp, lang); len(matches) == 1 {
+		return matches[0].Label, true
+	}
+	settled, found := As[map[string]label.Label](r.PrivateAttr(settledKey))[name]
+	return settled, found
 }
 
 func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {

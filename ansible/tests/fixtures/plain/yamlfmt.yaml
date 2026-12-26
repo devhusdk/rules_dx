@@ -1,6 +1,7 @@
-line_ending: lf
+---
 formatter:
-  type: basic
+  include_document_start: true
   indent: 2
   retain_line_breaks: false
-  include_document_start: true
+  type: basic
+line_ending: lf

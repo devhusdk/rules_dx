@@ -10,12 +10,6 @@ package(default_visibility = [
     "//javascript:__subpackages__",
 ])
 
-exports_files([
-    "defs.bzl",
-    "vite_tool.mjs",
-    "web.bzl",
-])
-
 javascript_library(
     name = "bench_driver",
     srcs = ["bench_driver.mjs"],

@@ -197,6 +197,7 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
     let mut applied = BTreeSet::new();
     let mut archives = Vec::new();
     let mut overrides = Vec::new();
+    let mut runtimes = BTreeSet::new();
     let mut tags = Vec::new();
     for call in module.calls() {
         if let Some(value) = call.arg("patches") {
@@ -221,12 +222,15 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
                 .and_then(|host| deps.get(host))
                 .and_then(|host| host.version);
             tags.extend(row(call, name, version, false)?);
+        } else if call.name.ends_with(".prebuilt_runtimes") {
+            runtimes.extend(patches(call, &call.name)?);
         }
     }
     Ok(json!({
         "applied": applied,
         "overrides": overrides,
         "pruned": archives,
+        "runtimes": runtimes,
         "tags": tags,
     }))
 }
@@ -317,6 +321,9 @@ fn user_patches_rs(
     texts: &BTreeMap<String, String>,
 ) -> Result<String, String> {
     let root = root_only_patches(found, texts)?;
+    let runtimes: BTreeSet<&str> = items(found, "runtimes")
+        .filter_map(serde_json::Value::as_str)
+        .collect();
     let mut modules = Vec::new();
     for entry in items(found, "overrides") {
         let mut listed = items(entry, "patches")
@@ -333,8 +340,9 @@ fn user_patches_rs(
             if !root.contains(patch) {
                 let file = patch.rsplit_once('/').map_or(patch, |path| path.1);
                 shipped.push(format!(
-                    "Patch {{ file: {}, text: {} }}",
+                    "Patch {{ file: {}, runtimes: {}, text: {} }}",
                     quoted(file),
+                    runtimes.contains(patch),
                     quoted(content)
                 ));
             }
@@ -372,6 +380,7 @@ pub const GO_SDKS: &[(&str, &str, &str)] = &[{}];
 #[derive(Clone, Copy, Debug)]
 pub struct Patch {{
     pub file: &'static str,
+    pub runtimes: bool,
     pub text: &'static str,
 }}
 
@@ -508,6 +517,7 @@ single_version_override(
                     {"name": "baz", "opt_in": true, "patches": [], "version": "1.0"},
                 ],
                 "pruned": [],
+                "runtimes": [],
                 "tags": [],
             })
         );
@@ -542,12 +552,31 @@ single_version_override(
         let (constants, _types) = source.split_once("\n\n#[derive").expect("types");
         assert_eq!(
             constants,
-            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", text: "c\r\n" }], version: "3.0" }];
+            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];
 
 pub const GO_SDK_VERSION: &str = "1.2";
 
 pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")];"#
         );
+    }
+
+    #[test]
+    fn a_patch_of_the_prebuilt_runtimes_tag_is_marked() {
+        let tagged = format!(
+            "{MODULE}\nfoo = use_extension(\"@foo//:foo.bzl\", \"foo\")\nfoo.prebuilt_runtimes(patches = [\"//patches/foo:a.patch\"])\n"
+        );
+        let texts = ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
+            .map(|patch| (patch.to_owned(), String::new()));
+        let source = user_patches_rs(
+            &good(&tagged),
+            &("1.2".to_owned(), BTreeMap::new()),
+            &BTreeMap::from(texts),
+        )
+        .expect("source");
+        for (file, marked) in [("a.patch", true), ("b.patch", false), ("c.patch", false)] {
+            let patch = format!("Patch {{ file: \"{file}\", runtimes: {marked}, text: \"\" }}");
+            assert!(source.contains(&patch), "no {patch} in {source}");
+        }
     }
 
     #[test]

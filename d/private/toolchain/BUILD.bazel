@@ -1,16 +1,26 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core:cells.bzl", "cell_settings")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":ldc_source.bzl", "ldc_source")
 load(":pins.bzl", "LDC_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["extensions.bzl"])
-
 cell_settings(
     name = "cell",
     cells = LDC_CELLS,
+)
+
+ldc_source(
+    name = "ldc2_source",
+    src = "@dx_d_ldc//:ldc2",
+    built_for = select({
+        ":cell_" + key: EMULATED_BY[key]
+        for key in EMULATED_BY
+    } | {"//conditions:default": ""}),
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -18,6 +28,8 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "archives.bzl",
+        "ldc_imports.bzl",
+        "ldc_source.bzl",
         "ldmd2.bzl",
         "pins.bzl",
         "repos.bzl",

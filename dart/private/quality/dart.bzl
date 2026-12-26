@@ -119,7 +119,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     config_packages = []
     config_files = []
     if capability != "format":
-        dart_config = real_config_targets(ctx, ["dart"], what).get("dart")
+        dart_config = real_config_targets(target, ctx, ["dart"], what).get("dart")
         if dart_config and DartConfigInfo in dart_config:
             config_packages.extend(dart_config[DartConfigInfo].packages.to_list())
             config_files.extend(dart_config[DartConfigInfo].srcs.to_list())

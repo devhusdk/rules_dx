@@ -7,9 +7,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "Manifest.bazel.json",
-    "Manifest.toml",
-    "Project.toml",
     "main.jl",
 ])
 

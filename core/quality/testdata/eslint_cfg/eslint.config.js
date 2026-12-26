@@ -1,7 +1,7 @@
 export default [
-  {
-    rules: {
-      "no-unused-vars": "error",
-    },
-  },
+	{
+		rules: {
+			"no-unused-vars": "error",
+		},
+	},
 ];

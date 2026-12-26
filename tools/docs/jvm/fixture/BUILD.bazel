@@ -14,14 +14,10 @@ package(
 
 exports_files(
     [
-        "kotlin/dx/fixture/paint/Square.kt",
         "kotlin/dx/fixture/shapes/Circle.kt",
         "kotlin/dx/fixture/shapes/Shape.kt",
-        "java/dx/fixture/paint/Square.java",
         "java/dx/fixture/shapes/Circle.java",
         "java/dx/fixture/shapes/Shape.java",
-        "java/dx/fixture/shapes/package-info.java",
-        "scala/dx/fixture/paint/Square.scala",
         "scala/dx/fixture/shapes/Circle.scala",
         "scala/dx/fixture/shapes/Shape.scala",
     ],

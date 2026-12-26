@@ -132,6 +132,7 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 					continue
 				}
 				r.SetAttr("proto", ":"+lib.Name())
+				r.SetPrivateAttr(protoKey, lib)
 				r.SetAttr("importpath", proto.GoImportPath)
 				if proto.HasService {
 					r.SetAttr("compilers", goGRPCCompilers)
@@ -207,6 +208,7 @@ const (
 	keyGo      = "go"
 	keyGoProto = "go_proto"
 	keyCSProto = "cs_proto"
+	keyLibrary = "proto_library"
 	keyPython  = "python"
 	keyJava    = "java"
 	keyCC      = "cc"

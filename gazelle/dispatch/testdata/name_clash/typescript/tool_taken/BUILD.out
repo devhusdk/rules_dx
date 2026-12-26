@@ -1,0 +1,13 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "tool",
+    srcs = ["tool.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "tool_bin",
+    srcs = ["tool_bin.ts"],
+    visibility = ["//visibility:public"],
+)

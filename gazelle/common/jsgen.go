@@ -22,6 +22,7 @@ type JSNaming struct {
 	TargetName func(src string) (string, error)
 	IsTest     func(src string) bool
 	IsEntry    func(src string) bool
+	CanRun     func(src string) bool
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
@@ -37,11 +38,16 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		entry, err := naming.isProgram(args, src, content)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
 		sources = append(sources, JSSource{
 			Name:  name,
 			Src:   src,
 			Test:  naming.IsTest(src),
-			Entry: naming.IsEntry(src),
+			Entry: entry,
 			Refs:  JSImportRefs(ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))),
 		})
 	}

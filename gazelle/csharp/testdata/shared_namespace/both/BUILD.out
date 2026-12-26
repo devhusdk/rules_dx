@@ -1,0 +1,11 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "both",
+    srcs = ["Both.cs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//split/a",
+        "//split/b",
+    ],
+)

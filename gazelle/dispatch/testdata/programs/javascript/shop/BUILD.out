@@ -1,0 +1,19 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_library(
+    name = "built",
+    srcs = ["built.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "stock",
+    srcs = ["stock.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "stock_bin",
+    data = [":stock"],
+    main = "stock.js",
+)

@@ -1,23 +1,10 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
-load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
-)
-
-typescript_library(
-    name = "hello_lib",
-    srcs = ["hello.ts"],
-    tsconfig = "tsconfig.json",
-)
-
-typescript_binary(
-    name = "hello",
-    srcs = ["main.ts"],
-    tsconfig = "tsconfig.json",
-    deps = [":hello_lib"],
 )
 
 typescript_test(
@@ -28,7 +15,7 @@ typescript_test(
     runner = "node",
     tsconfig = "tsconfig.json",
     deps = [
-        ":hello_lib",
+        ":hello",
         "//:node_modules/@types/node",
     ],
 )
@@ -48,7 +35,7 @@ typescript_test(
     runner = "node",
     tsconfig = "tsconfig.json",
     deps = [
-        ":hello_lib",
+        ":hello",
         "//:node_modules/@types/node",
     ],
 )
@@ -64,4 +51,24 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "hello",
+    srcs = ["hello.ts"],
+    tsconfig = ":tsconfig",
+)
+
+typescript_binary(
+    name = "main_bin",
+    srcs = ["main.ts"],
+    main = "main.ts",
+    tsconfig = ":tsconfig",
+    deps = [":hello"],
 )

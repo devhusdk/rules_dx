@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import shlex
+import subprocess
 import sys
 import tempfile
 import types
@@ -110,7 +111,9 @@ def shim_main(name: str, args: Sequence[str]) -> int:
 
 
 def write_shims(directory: str, script: str) -> str:
-    """Write one executable shell shim per ansible CLI and return the directory.
+    """Write one executable shim per ansible CLI and return the directory.
+
+    Windows finds a program only by an ending in PATHEXT, so it gets `.cmd` files.
 
     Parameters
     ----------
@@ -128,11 +131,13 @@ def write_shims(directory: str, script: str) -> str:
     root = pathlib.Path(directory)
     root.mkdir(parents=True, exist_ok=True)
     for name in SHIM_MODULES:
-        path = root / name
-        body = (
-            f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(script)} "
-            f'--ansible-shim {shlex.quote(name)} "$@"\n'
-        )
+        command = [sys.executable, script, "--ansible-shim", name]
+        if IS_WINDOWS:
+            path = root / f"{name}.cmd"
+            body = f"@{subprocess.list2cmdline(command)} %*\n"
+        else:
+            path = root / name
+            body = f'#!/bin/sh\nexec {shlex.join(command)} "$@"\n'
         path.write_text(body, encoding="utf-8")
         path.chmod(SHIM_MODE)
     return directory
@@ -140,6 +145,9 @@ def write_shims(directory: str, script: str) -> str:
 
 def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str:
     """Export import roots, shim PATH, cache dirs and the collections path into environ.
+
+    Windows also gets a home directory, which a quality action does not pass and
+    without which `~` in a path is an error.
 
     Parameters
     ----------
@@ -165,7 +173,10 @@ def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str
         environ["PYTHONPATH"] = os.pathsep.join(sites)
     shims = write_shims(str(tmp / "ansible-bin"), SCRIPT)
     environ["PATH"] = shims
-    environ.setdefault("ANSIBLE_HOME", str(tmp / "ansible-home"))
+    home = str(tmp / "ansible-home")
+    environ.setdefault("ANSIBLE_HOME", home)
+    if IS_WINDOWS:
+        environ["USERPROFILE"] = home
     environ.setdefault("ANSIBLE_LOCAL_TEMP", str(tmp / "ansible-local"))
     environ.setdefault("XDG_CACHE_HOME", str(tmp / "ansible-cache"))
     environ["ANSIBLE_COLLECTIONS_SCAN_SYS_PATH"] = "False"
@@ -623,8 +634,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return USAGE_ERROR
         collections = args[1]
         args = args[2:]
-    prepare_env(os.environ, collections)
-    sys.argv = ["ansible-lint", *args]
+    shims = prepare_env(os.environ, collections)
+    sys.argv = [str(pathlib.Path(shims, "ansible-lint")), *args]
     take_defaults_unparsed()
     entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
     name_modules_like_ansible()

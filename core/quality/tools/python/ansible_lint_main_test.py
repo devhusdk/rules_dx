@@ -2,11 +2,12 @@
 
 import ctypes
 import importlib
+import locale
 import multiprocessing
 import os
 import pathlib
 import py_compile
-import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,9 @@ class TestAnsibleLintMain:
             mock.patch.dict(sys.modules),
             mock.patch.dict(os.environ, {}, clear=True),
             mock.patch.dict(os.__dict__),
+            mock.patch.dict(locale.__dict__),
+            mock.patch.dict(tempfile.__dict__),
+            mock.patch.object(sys, "meta_path", [*sys.meta_path]),
             mock.patch.dict(ctypes.cdll.__dict__),
             mock.patch.object(subprocess, "Popen", RecordingPopen),
             mock.patch.object(
@@ -49,6 +53,7 @@ class TestAnsibleLintMain:
             for name in ("fcntl", "termios", "pwd", "grp"):
                 sys.modules.pop(name, None)
             os.__dict__.pop("getuid", None)
+            os.__dict__.pop("register_at_fork", None)
             ansible_windows.install(
                 "/x/ansible_lint_main.py", ansible_lint_main.SHIM_MODULES
             )
@@ -77,6 +82,13 @@ class TestAnsibleLintMain:
             assert os.getuid() == ansible_windows.POSIX_ID
             assert multiprocessing.get_context("fork") == "spawn"
             assert os.environ["USERNAME"] == "dx"
+            assert os.environ["PYTHONUTF8"] == "1"
+            assert os.register_at_fork(before=os.getuid) is None
+            assert locale.getlocale() == ansible_windows.UTF8_LOCALE
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8") as file:
+                file.write("play")
+                file.close()
+                assert pathlib.Path(file.name).read_text(encoding="utf-8") == "play"
             popen = subprocess.Popen
             popen(["ansible-playbook", "--syntax-check", "site.yml"])
             popen(["/usr/bin/git", "status"])
@@ -134,12 +146,32 @@ class TestAnsibleLintMain:
             shims = ansible_lint_main.prepare_env(env)
             assert env["PATH"] == shims
             for name in ansible_lint_main.SHIM_MODULES:
-                path = pathlib.Path(shims, name)
-                assert path.is_file(), name
-                if os.name != "nt":
-                    assert path.stat().st_mode & stat.S_IXUSR, name
+                program = shutil.which(name, path=env["PATH"])
+                assert program is not None, name
+                assert pathlib.Path(program).parent == pathlib.Path(shims), name
             assert env["ANSIBLE_LINT_SKIP_SCHEMA_UPDATE"] == "1"
             assert env["ANSIBLE_HOME"].startswith(tmp)
+
+    def test_windows_shims_are_found_by_their_ending(self) -> None:
+        """Windows gets a `.cmd` file for every ansible CLI."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(ansible_lint_main, "IS_WINDOWS", new=True),
+        ):
+            shims = ansible_lint_main.prepare_env({"TMPDIR": tmp})
+            found = {path.name for path in pathlib.Path(shims).iterdir()}
+        assert found == {f"{name}.cmd" for name in ansible_lint_main.SHIM_MODULES}
+
+    def test_paths_in_a_config_file_are_split_as_on_linux(self) -> None:
+        """A path list may use `;`, or `:` next to drives and leading slashes."""
+        split = ansible_windows.split_paths
+        assert split("roles:shared") == ["roles", "shared"]
+        assert split(r"C:\a;D:\b") == [r"C:\a", r"D:\b"]
+        assert split("C:/a:D:/b") == ["C:/a", "D:/b"]
+        assert split(r"C:\home\roles:/usr/share/roles") == [
+            r"C:\home\roles",
+            "/usr/share/roles",
+        ]
 
     def run_main(
         self, argv: Sequence[str], inherited: Mapping[str, str]
@@ -172,7 +204,7 @@ class TestAnsibleLintMain:
             ["--dx-collections-path", "/a:/b", "--offline", "site.yml"],
             {"ANSIBLE_COLLECTIONS_PATH": "/host"},
         )
-        assert argv == ["ansible-lint", "--offline", "site.yml"]
+        assert argv[1:] == ["--offline", "site.yml"]
         assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a:/b"
 
     def test_inherited_collections_path_is_cleared_without_the_flag(self) -> None:
@@ -181,7 +213,7 @@ class TestAnsibleLintMain:
             ["--offline", "site.yml"],
             {"ANSIBLE_COLLECTIONS_PATH": "/host", "ANSIBLE_COLLECTIONS_PATHS": "/host"},
         )
-        assert argv == ["ansible-lint", "--offline", "site.yml"]
+        assert argv[1:] == ["--offline", "site.yml"]
         assert "ANSIBLE_COLLECTIONS_PATH" not in env
         assert "ANSIBLE_COLLECTIONS_PATHS" not in env
 
@@ -191,8 +223,13 @@ class TestAnsibleLintMain:
             mock.patch.object(ansible_lint_main, "IS_WINDOWS", new=True),
             mock.patch.object(ansible_windows, "install") as install,
         ):
-            argv, env = self.run_main(["--dx-collections-path", "/a", "site.yml"], {})
+            argv, env = self.run_main(
+                ["--dx-collections-path", "/a", "site.yml"],
+                {"USERPROFILE": "/users/someone"},
+            )
         assert install.call_count == 1
         assert install.call_args.args[1] == ansible_lint_main.SHIM_MODULES
-        assert argv == ["ansible-lint", "site.yml"]
+        assert argv[1:] == ["site.yml"]
+        assert env["USERPROFILE"] == env["ANSIBLE_HOME"]
+        assert env["USERPROFILE"].startswith(env["TMPDIR"])
         assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a"

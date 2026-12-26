@@ -604,12 +604,11 @@ def _quality_error_tests(name, lang, quality, not_applicable, size, kwargs):
             kwargs,
         )
 
-def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
-    """Checks that the results of a typecheck check target report the rule at the line of source."""
+def _check_target_error_test(name, kind, lang, target, source, rule, line, size, kwargs):
     _quality_case(
         name,
         lang,
-        "typecheck",
+        kind,
         "lint_error",
         target,
         source,
@@ -619,6 +618,14 @@ def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "smal
         [],
         kwargs,
     )
+
+def dx_lint_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
+    """Checks that the results of a lint check target report the rule at the line of source."""
+    _check_target_error_test(name, "lint", lang, target, source, rule, line, size, kwargs)
+
+def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
+    """Checks that the results of a typecheck check target report the rule at the line of source."""
+    _check_target_error_test(name, "typecheck", lang, target, source, rule, line, size, kwargs)
 
 def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
     """Checks that the test subject, run with args, fails and prints text."""

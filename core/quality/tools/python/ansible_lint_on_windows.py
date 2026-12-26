@@ -10,6 +10,7 @@ import concurrent.futures
 import contextlib
 import ctypes.util
 import functools
+import gc
 import getpass
 import importlib.machinery
 import importlib.util
@@ -27,6 +28,7 @@ import socket
 import subprocess
 import sys
 import sysconfig
+import threading
 import types
 import uuid
 from collections.abc import Callable, Iterator, Sequence
@@ -323,6 +325,15 @@ def change_imports(functions: dict[str, Dynamic]) -> None:
     sys.path_importer_cache.clear()
 
 
+def change_locks() -> None:
+    """Take the method from locks that only a Python with fork has."""
+    for lock in (threading.Lock(), threading.RLock()):
+        kind = type(lock)
+        methods: Dynamic = gc.get_referents(vars(kind))[0]
+        del methods["_at_fork_reinit"]
+        ctypes.pythonapi.PyType_Modified(ctypes.py_object(kind))
+
+
 def change_libraries() -> None:
     """Let ctypes find no C library by name."""
     vars(ctypes)["_os"] = types.SimpleNamespace(name="posix", fspath=os.fspath)
@@ -430,6 +441,7 @@ def main() -> Never:
     change_os(functions)
     change_open()
     change_imports(functions)
+    change_locks()
     change_libraries()
     change_processes()
     change_library()

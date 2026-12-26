@@ -41,6 +41,9 @@ SOURCE_FIXES = {
         ("path.split('/')", "path.split(os.sep)"),
         ("os.path.join('/', *path_parts", "os.sep.join(path_parts"),
     ),
+    "ansible.utils.display": (
+        ("os.register_at_fork(after_in_child=disable_lock)", "pass"),
+    ),
     "ansiblelint.file_utils": (
         (
             """            self._content or "",
@@ -299,8 +302,6 @@ def install(script: str, names: Mapping[str, str]) -> None:
     for name in ("getuid", "geteuid", "getgid", "getegid"):
         if not hasattr(os, name):
             setattr(os, name, lambda: POSIX_ID)
-    if not hasattr(os, "register_at_fork"):
-        os.__dict__.update(register_at_fork=lambda **_hooks: None)
     locale.__dict__.update(getlocale=lambda _category=None: UTF8_LOCALE)
     sys.meta_path.insert(0, SourceFixFinder())
     ctypes.cdll.__dict__.update(LoadLibrary=_library_loader(ctypes.cdll.LoadLibrary))

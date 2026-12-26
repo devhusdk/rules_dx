@@ -114,6 +114,7 @@ def rust_checks_tests(name):
             expect_equal("a no-lint library has the other check targets", declared_check_kinds(name + "_no_lint"), ["format", "typecheck"]),
             expect_equal("a no-lint build script has the other check targets", declared_check_kinds(name + "_manual_script"), ["format", "typecheck"]),
             expect_equal("a no-lint target has no lint tests", [_lint_tests(name + owner) for owner in ["_no_lint", "_manual_script_"]], [[]] * 2),
+            expect_equal("the lint tests of a library read it built for its min_os", [_lint_tests(name + owner) for owner in ["_old_os", "_old_os_min_os"]], [[], ["_lint_test", "_cross_lint_test"]]),
             expect_equal("the checks and the lint test of a build script are limited as it is", [_limits(name + "_other_os_script" + check) for check in ["." + kind for kind in _KINDS] + ["__lint_test"]], [_NOWHERE] * 4),
             expect_equal("a browser test of a crate has every check target", declared_check_kinds(name + "_web_crate"), _KINDS),
             expect_equal("a check target copies the tags of its owner", _tagged(library, "requires-network"), [True] * 3),

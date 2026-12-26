@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_adopt::dependency_sets::DependencySet;
 use dx_error::stdio::counted;
 
 const SHOWN: usize = 5;
@@ -11,9 +12,13 @@ pub(crate) enum FileKind {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
+    empty_scopes: BTreeSet<String>,
     npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
+    unmapped: BTreeSet<String>,
     unowned: BTreeSet<String>,
+    unread: BTreeSet<String>,
+    unselected: BTreeSet<String>,
     unused: BTreeMap<String, (FileKind, usize)>,
 }
 
@@ -22,7 +27,23 @@ fn listed<'item>(title: &str, items: impl Iterator<Item = &'item String>) -> Opt
     (!names.is_empty()).then(|| format!("{title}: {}", names.join(", ")))
 }
 
+fn capped<'item>(
+    title: &str,
+    items: impl ExactSizeIterator<Item = &'item String>,
+    shown: usize,
+) -> Option<String> {
+    let hidden = items.len().saturating_sub(shown);
+    listed(title, items.take(shown)).map(|text| match hidden {
+        0 => text,
+        more => format!("{text} and {more} more (-v lists all)"),
+    })
+}
+
 impl Unchecked {
+    pub(crate) fn add_empty_scope(&mut self, scope: &str) {
+        self.empty_scopes.extend([scope.to_owned()]);
+    }
+
     pub(crate) fn add_packages(&mut self, owner: &'static str, packages: usize) {
         let count = self.packages.entry(owner).or_default();
         *count = count.saturating_add(packages);
@@ -30,6 +51,23 @@ impl Unchecked {
 
     pub(crate) fn add_unowned(&mut self, path: &str, owner: &str) {
         self.unowned.extend([format!("{path} ({owner})")]);
+    }
+
+    pub(crate) fn add_unmapped(&mut self, set: &str) {
+        self.unmapped.extend([set.to_owned()]);
+    }
+
+    pub(crate) fn add_unread(&mut self, repository: &str, target: &str) {
+        self.unread
+            .extend([format!("{repository} (used by {target})")]);
+    }
+
+    pub(crate) fn add_unselected(&mut self, set: &DependencySet, target: &str) {
+        self.unselected.extend([format!(
+            "{} (set {}, used by {target})",
+            set.locks.join(", "),
+            set.name
+        )]);
     }
 
     pub(crate) fn set_npm_step(&mut self, path: &str, step: &str) {
@@ -69,17 +107,30 @@ impl Unchecked {
             .map(|(name, rank)| (rank, name))
             .collect();
         ranked.sort_unstable();
-        let hidden = ranked.len().saturating_sub(shown);
-        let unused = listed(
+        let unused = capped(
             "not used by MODULE.bazel",
-            ranked.iter().take(shown).map(|entry| entry.1),
-        )
-        .map(|text| match hidden {
-            0 => text,
-            more => format!("{text} and {more} more (-v lists all)"),
-        });
-        let parts: Vec<String> = packages
+            ranked.iter().map(|entry| entry.1),
+            shown,
+        );
+        let parts: Vec<String> = listed("scopes that match no target", self.empty_scopes.iter())
+            .into_iter()
+            .chain(packages)
+            .chain(capped(
+                "used but not selected (add the set name as a scope)",
+                self.unselected.iter(),
+                shown,
+            ))
             .chain(listed("no dependency set", self.unowned.iter()))
+            .chain(capped(
+                "sets the scope may use (MODULE.bazel has no use_repo for them)",
+                self.unmapped.iter(),
+                shown,
+            ))
+            .chain(capped(
+                "repositories Bazel has not downloaded",
+                self.unread.iter(),
+                shown,
+            ))
             .chain(unused)
             .collect();
         let step = self.npm_step.as_deref().unwrap_or_default();

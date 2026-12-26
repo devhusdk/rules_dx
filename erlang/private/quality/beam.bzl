@@ -7,7 +7,7 @@ load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
 
-visibility(["//core/quality", "//core/quality/testdata", "//elixir/tests", "//erlang/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//elixir/private", "//elixir/tests", "//erlang/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "credo": {

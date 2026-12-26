@@ -7,7 +7,7 @@ load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOU
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_HOOKS = "HOOKS", _PRETTIER_REDOCLY_HOOK_ORDER = "HOOK_ORDER", _PRETTIER_REDOCLY_SHARD_SPECS = "SHARD_SPECS", _PRETTIER_REDOCLY_TOOLS = "TOOLS")
 load("//javascript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
 
-visibility(["//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//astro/private", "//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//mdx/private", "//php/tests/conformance", "//svelte/private", "//tools/testing/conformance", "//typescript/private/quality", "//vue/private", "@dx_quality//..."])
 
 TOOLS = _PRETTIER_REDOCLY_TOOLS | {
     "eslint": {

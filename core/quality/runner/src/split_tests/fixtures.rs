@@ -153,10 +153,6 @@ pub(super) fn slashed(text: &str) -> String {
     text.replace(MAIN_SEPARATOR, "/")
 }
 
-pub(super) fn joined(rel: &str) -> String {
-    Path::new(SCRATCH).join(rel).to_str().unwrap().to_owned()
-}
-
 pub(super) fn check_argv(planned: &Plan) -> Vec<String> {
     planned.stages[0]
         .checks

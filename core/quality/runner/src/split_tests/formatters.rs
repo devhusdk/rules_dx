@@ -1,12 +1,12 @@
 use super::analyzers::{bound, found, json_file, seen};
 use super::core_tools::{checked, refused, staged};
 use super::fixtures::{
-    Request, Tool, batched_request, edited, joined, parsed, plan_fixture, slashed, stable,
+    Request, Tool, batched_request, edited, parsed, plan_fixture, scratch_path, slashed, stable,
     stage_tool_files, tool_request,
 };
 use super::shard::{env_value, made_file};
 use super::tool_case::arguments;
-use quality_exec::schema::{EXECROOT, Run};
+use quality_exec::schema::{EXECROOT, Run, SCRATCH};
 use quality_result::proto::{Diagnostic, Severity};
 use serde_json::json;
 
@@ -69,7 +69,7 @@ fn with_report(
     let run = Run {
         files: report
             .1
-            .map(|text| (joined(report.0), text.as_bytes().to_vec()))
+            .map(|text| (scratch_path(SCRATCH, report.0), text.as_bytes().to_vec()))
             .into_iter()
             .collect(),
         ..checked(&planned, code, "", stderr)

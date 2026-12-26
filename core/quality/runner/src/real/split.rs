@@ -428,8 +428,14 @@ fn split_stage_in(
     let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
-        .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))
-        .collect();
+        .map(|written| {
+            let path = explicit_steps::staged_path(Path::new(SCRATCH), &written.0);
+            Ok((
+                text(tool_id, path.as_os_str())?.to_owned(),
+                written.1.clone(),
+            ))
+        })
+        .collect::<Result<_, RunnerError>>()?;
     let fix_input = FixInput {
         check: &input,
         unsafe_fixes: backend.unsafe_fixes,

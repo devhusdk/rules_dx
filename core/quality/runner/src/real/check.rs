@@ -3,6 +3,7 @@ use quality_plan_types::cue::cue_module_root;
 
 use std::path::{Path, PathBuf};
 
+use super::explicit_steps::staged_path;
 use super::{RealTool, TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV};
 
 pub(super) type DirGroups = BTreeMap<String, Vec<(String, String, String)>>;
@@ -101,7 +102,10 @@ pub(super) fn terraform_mirrors(
         .map(|entry| anchor.join(entry))
         .collect();
     if mirrors.is_empty() {
-        (vec![scratch_root.join(TERRAFORM_EMPTY_MIRROR_REL)], true)
+        (
+            vec![staged_path(scratch_root, TERRAFORM_EMPTY_MIRROR_REL)],
+            true,
+        )
     } else {
         (mirrors, false)
     }

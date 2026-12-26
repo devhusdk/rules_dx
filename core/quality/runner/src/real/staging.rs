@@ -3,6 +3,7 @@ use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::config_tools::ZIZMOR_DEFAULTS;
+use super::explicit_steps::staged_path;
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, execution,
     lines_of, missing_base, parent_rel,
@@ -202,7 +203,7 @@ impl RealBackend {
         }
         let refs = strings("refs")?
             .iter()
-            .map(|rel| scratch.root().join(rel))
+            .map(|rel| staged_path(scratch.root(), rel))
             .collect();
         let assembly = doc
             .get("assembly")
@@ -233,7 +234,7 @@ impl RealBackend {
     }
 
     pub(super) fn latexindent_cruft(root: &Path) -> PathBuf {
-        root.join(super::tool_env::LATEXINDENT_CRUFT_REL)
+        staged_path(root, super::tool_env::LATEXINDENT_CRUFT_REL)
     }
 
     pub(super) fn rustfmt_edition(tool: &RealTool) -> Result<&str, RunnerError> {
@@ -372,7 +373,7 @@ fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
         let _unused = object.insert(
             "cacheRootDirectory".to_owned(),
             serde_json::Value::String(
-                root.join(BICEP_HOME_REL)
+                staged_path(root, BICEP_HOME_REL)
                     .join(".bicep")
                     .to_string_lossy()
                     .into_owned(),
@@ -486,7 +487,7 @@ pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClassp
         staged
             .iter()
             .filter(move |name| name.starts_with(prefix) && super::has_extension(name, "jar"))
-            .map(|name| root.join(name))
+            .map(|name| staged_path(root, name))
     };
     let semanticdb = root.join("dx-scalafix").join("semanticdb");
     let mut classpath = Vec::new();

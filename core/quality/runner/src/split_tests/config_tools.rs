@@ -1,6 +1,6 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
-    parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, parsed, plan,
+    planned_from, run, scratch_path, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
@@ -197,8 +197,9 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
     let check = check_argv(&planned).join(" ");
     let fix = stage.fix.as_ref().expect("scalafix plans a fixer");
     let fixer = fix.command.argv.join(" ");
-    assert!(check.contains("dx-scalafix/owned/a.jar"), "{check}");
-    assert!(fixer.contains("dx-scalafix/owned/a.jar"), "{fixer}");
+    let staged = scratch_path(SCRATCH, "dx-scalafix/owned/a.jar");
+    assert!(check.contains(&staged), "{check}");
+    assert!(fixer.contains(&staged), "{fixer}");
     assert!(
         !fix.command.make_extracts.is_empty(),
         "the fixer extracts the semanticdb it reads"
@@ -243,7 +244,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
         assert!(scan.results.crash(1i32, &[b""], &[]).is_some(), "{steps:?}");
         let kept = StdoutTo {
             arm_template: true,
-            path: format!("{SCRATCH}/{template}"),
+            path: scratch_path(SCRATCH, &template),
         };
         assert_eq!(build.stdout_to, Some(kept));
         assert_eq!(
@@ -492,7 +493,10 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     let (plan_path, planned) = planned_from(&root, &request);
     let command = &planned.stages[0].checks[0].command;
     assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
-    assert_eq!(command.make_dirs, vec![joined(".dx-pkl-lsp/home")]);
+    assert_eq!(
+        command.make_dirs,
+        vec![scratch_path(SCRATCH, ".dx-pkl-lsp/home")]
+    );
     let java = Path::new(EXECROOT)
         .join("external/java/java")
         .to_str()
@@ -502,7 +506,7 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(
         command.argv[6],
-        format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
+        format!("-Duser.home={}", scratch_path(SCRATCH, ".dx-pkl-lsp/home"))
     );
     let fixture = Fixture {
         _dir: dir,
@@ -562,7 +566,10 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     let wanted = [
         ("--assembly", "a_test".to_owned()),
         ("--compile", source.clone()),
-        ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
+        (
+            "--ref",
+            scratch_path(SCRATCH, "dx-fsharplint/ref/0-lib.dll"),
+        ),
         ("--define", "DEBUG".to_owned()),
         ("--langversion", "8.0".to_owned()),
     ];

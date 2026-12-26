@@ -80,6 +80,29 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+[
+    rust_test(
+        name = name,
+        srcs = ["bisect_tools_test.rs"],
+        crate_root = "bisect_tools_test.rs",
+        data = [
+            driver,
+            report,
+        ],
+        env = {
+            "BISECT_DRIVER": "$(rootpath {})".format(driver),
+            "BISECT_REPORT": "$(rootpath {})".format(report),
+        },
+        tags = ["no-coverage"],
+        target_compatible_with = OCAML_COMPATIBLE_WITH,
+        deps = ["//tools/testing:dx_testing"],
+    )
+    for name, driver, report in [
+        ("bisect_tools_test", "//ocaml/coverage:bisect_driver", "//ocaml/private/coverage:bisect_report_tool"),
+        ("bisect_bytecode_tools_test", "//ocaml/coverage:bisect_driver_bytecode", "//ocaml/private/coverage:bisect_report_bytecode"),
+    ]
+]
+
 rust_test(
     name = "elf_needed_test",
     srcs = ["elf_needed_test.rs"],

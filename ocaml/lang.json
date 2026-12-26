@@ -36,7 +36,7 @@
 	],
 	"limits": {
 		"ocaml_native": {
-			"title": "Native code, dune packages and coverage",
+			"title": "Native code and dune packages",
 			"platforms": [
 				"linux_arm64",
 				"linux_x86_64",
@@ -44,7 +44,7 @@
 				"windows_x86_64"
 			],
 			"evidence": { "ours": 20528 },
-			"reason": "conda-forge builds win-arm64 OCaml 5.5.2 to assemble and link with zig, which rules_dx does not wire yet, so only bytecode builds"
+			"reason": "OCaml 5.5 has no native-code backend for Windows arm64, so there is no ocamlopt there and only bytecode builds"
 		}
 	},
 	"toolchains": {

@@ -214,13 +214,13 @@ add its `-no` form to `opts`, for example `-no-short-paths`.
 ## Coverage
 
 `bazel coverage` runs the bisect_ppx instrumenter on your hand-written `.ml`
-files. On Windows arm64 it runs the tests but collects nothing, see
-[Native code](#native-code).
+files.
 
 A target that sets its own `ppx` is left alone. To cover such a target:
 
 1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
-   `ocaml_binary` that `ppx` names.
+   `ocaml_binary` that `ppx` names. Dune builds this library, so it is not
+   available on Windows arm64.
 2. Set `coverage_ppx = True` on the target.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`
@@ -301,9 +301,11 @@ bazel build //app/... --@rules_dx//ocaml:emitter=sys
 
 `ocaml_binary` and `ocaml_test` then run the native executable directly.
 
-Windows arm64 builds bytecode only. Targets built with `emitter=sys`,
-`ocaml_bench`, `ocaml_dune_library` and opam packages that build with dune are
-incompatible there.
+Windows arm64 builds bytecode only, because OCaml 5.5 has no native-code
+backend for it. Targets built with `emitter=sys`, `ocaml_bench`,
+`ocaml_dune_library` and opam packages that build with dune are incompatible
+there. The pinned `opam` there is the x86_64 program, which Windows runs under
+emulation.
 
 `ocamlopt` assembles and links with the rules_dx LLVM C toolchain (clang,
 LLD, `llvm-ar`), the same one `cc_library` uses. No host `as`, `cc` or `ld`

@@ -6,7 +6,10 @@ julia_library(
     testonly = True,
     srcs = ["src/Floor.jl"],
     data = ["Project.toml"],
-    visibility = ["//julia/tests/fixtures/extension:__pkg__"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//julia/tests/fixtures/extension:__pkg__",
+    ],
     deps = [
         "//julia/tests/fixtures/extension/shapes:Shapes",
         "//julia/tests/fixtures/extension/units:Units",

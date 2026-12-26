@@ -41,10 +41,6 @@ _SCHEMA_FAMILIES = [
 ]
 
 exports_files([
-    "clean.c",
-    "clean.js",
-    "clean.json",
-    "clean.toml",
     "ruff.toml",
 ])
 

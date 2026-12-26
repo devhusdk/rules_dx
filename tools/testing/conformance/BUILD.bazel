@@ -1,12 +1,13 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":build_tools.bzl", "build_tools_test", "tool_carrier")
-load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues", "pending_langs", "suite_langs")
+load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues")
 load(":defs_tests.bzl", "conformance_defs_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -96,8 +97,7 @@ conformance_defs_tests(
 dx_conformance_manifest(
     name = "manifest",
     testonly = True,
-    manifests = ["//%s/tests/conformance:manifest" % lang for lang in suite_langs()],
-    pending_langs = pending_langs(),
+    manifests = ["//%s/tests/conformance:manifest" % lang for lang in LANGS],
 )
 
 write_file(

@@ -47,9 +47,12 @@ fn an_incomplete_graph_never_names_only_some_users_of_a_file() {
         write(workspace.path(), file, "").unwrap();
     }
     write(workspace.path(), "data/shared.json", "{}").unwrap();
-    let users = [graph_rule("//a:x", &["//data:shared.json"], &[])];
+    let users = [
+        graph_rule("//a:x", &["//data:shared.json"], &[]),
+        graph_rule("//data:own", &["//data:shared.json"], &[]),
+    ];
     let load = |main: QueryResult| {
-        let fake = FakeQuery::new(vec![FakeQuery::graph(&[]), main]);
+        let fake = FakeQuery::new(vec![main]);
         resolve_offline(
             &strings(&["data/shared.json"]),
             &tree(workspace.path()),
@@ -64,7 +67,7 @@ fn an_incomplete_graph_never_names_only_some_users_of_a_file() {
     };
     assert_eq!(
         load(FakeQuery::graph(&users)).map(|resolved| resolved.targets),
-        Ok(strings(&["//a:x"]))
+        Ok(strings(&["//a:x", "//data:own"]))
     );
     assert_eq!(
         load(partial(

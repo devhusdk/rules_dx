@@ -101,21 +101,37 @@ pub fn split_selectors<'src>(
         }
         let owners = path.map_or_else(Vec::new, |file| sets_with_file(registry, &file));
         if owners.is_empty() {
-            split.scopes.push(bazel_scope(raw).to_owned());
+            split.scopes.push(bazel_scope(raw));
         }
         split.sets.extend(owners);
     }
     Ok(split)
 }
 
-fn bazel_scope(text: &str) -> &str {
-    if text == "..." {
-        return "//...";
-    }
+fn bazel_scope(text: &str) -> String {
     if text.starts_with("//") || text.starts_with('@') {
-        return text;
+        return text.to_owned();
     }
-    text.strip_suffix("/...").unwrap_or(text)
+    let path = workspace_path(text);
+    if path == "..." {
+        return "//...".to_owned();
+    }
+    path.strip_suffix("/...").unwrap_or(&path).to_owned()
+}
+
+fn workspace_path(text: &str) -> String {
+    if text.is_empty() || text.starts_with(['/', '\\']) {
+        return text.to_owned();
+    }
+    let parts: Vec<&str> = text
+        .split(['/', '\\'])
+        .filter(|part| !matches!(*part, "" | "."))
+        .collect();
+    if parts.is_empty() {
+        ".".to_owned()
+    } else {
+        parts.join("/")
+    }
 }
 
 fn package_selector<'src>(
@@ -242,11 +258,7 @@ fn declared_file_path(target: &str) -> Option<String> {
             format!("{package}/{name}")
         });
     }
-    let mut path = target;
-    while let Some(rest) = path.strip_prefix("./") {
-        path = rest;
-    }
-    (!path.is_empty() && !path.contains(':')).then(|| path.to_owned())
+    (!target.is_empty() && !target.contains(':')).then(|| workspace_path(target))
 }
 
 fn sets_with_file<'src>(registry: &'src Registry, path: &str) -> Vec<&'src str> {

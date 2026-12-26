@@ -177,13 +177,23 @@ fn overlapping_scopes_resolve_to_every_owner() {
 fn selectors_split_into_packages_sets_and_bazel_scopes() {
     let registry = two_uv();
     let everything: &[&str] = &["frontend", "worker"];
-    let cases: [(&str, &[&str], &[&str]); 12] = [
+    let cases: [(&str, &[&str], &[&str]); 22] = [
         ("frontend", &["frontend"], &[]),
         ("MODULE.bazel", everything, &[]),
         ("//:MODULE.bazel", everything, &[]),
         ("apps/frontend/uv.lock", &["frontend"], &[]),
         ("//apps/frontend:pyproject.toml", &["frontend"], &[]),
+        (r"apps\frontend\uv.lock", &["frontend"], &[]),
+        (r".\apps\frontend\uv.lock", &["frontend"], &[]),
+        ("apps//frontend/uv.lock", &["frontend"], &[]),
+        ("./apps/./frontend//uv.lock", &["frontend"], &[]),
+        (r".\MODULE.bazel", everything, &[]),
         ("apps/frontend", &[], &["apps/frontend"]),
+        (r"apps\frontend\...", &[], &["apps/frontend"]),
+        ("apps//frontend/", &[], &["apps/frontend"]),
+        (r".\...", &[], &["//..."]),
+        (".", &[], &["."]),
+        ("/apps/frontend/uv.lock", &[], &["/apps/frontend/uv.lock"]),
         ("apps/frontend/...", &[], &["apps/frontend"]),
         ("//apps/frontend/...", &[], &["//apps/frontend/..."]),
         ("//apps/frontend:app", &[], &["//apps/frontend:app"]),

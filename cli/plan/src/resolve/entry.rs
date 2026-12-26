@@ -6,6 +6,7 @@ use dx_process::Scope;
 use super::{
     PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
     classify_scopes, exclude, files_graph, run_label_query_file, tests_for_owners,
+    whole_files_graph,
 };
 
 #[derive(Clone, Copy)]
@@ -168,12 +169,17 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let (graph, file_owners) =
-            files_graph(&classified.files, workspace, runner, startup_options)?;
+        let load = if matches!(wanted, FileTargets::CompleteOwners) {
+            whole_files_graph
+        } else {
+            files_graph
+        };
+        let (graph, file_owners) = load(&classified.files, workspace, runner, startup_options)?;
         targets.extend(match wanted {
             FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
-            FileTargets::CompleteOwners => graph.require_complete()?.without_forwarded(file_owners),
-            FileTargets::Owners => graph.without_forwarded(file_owners),
+            FileTargets::CompleteOwners | FileTargets::Owners => {
+                graph.without_forwarded(file_owners)
+            }
             FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
         });
     }

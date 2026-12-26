@@ -88,6 +88,10 @@ pub fn lock_scope<'registry>(
                     sets: known(),
                 }
             }
+            failure @ UsedRepositoriesError::DownloadNeeded { .. } => LockScopeError::Locks {
+                error: Box::new(failure.into()),
+                scopes: vec![DEFAULT_SCOPE.to_owned()],
+            },
             failure => locks(failure.into()),
         })?;
     if resolved

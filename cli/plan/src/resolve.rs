@@ -24,7 +24,9 @@ pub mod types;
 
 pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub use classify::first_line;
-pub(crate) use classify::{classify_generate_scopes, classify_scopes, files_graph, parse_owners};
+pub(crate) use classify::{
+    classify_generate_scopes, classify_scopes, files_graph, parse_owners, whole_files_graph,
+};
 pub use codegen_expand::expand_codegen_roots;
 pub use config_scope::{ScopedSources, Widened, bound_config_files, unchecked_files};
 pub use dx_tree_digest::digest_table::Table;

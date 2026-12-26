@@ -24,6 +24,7 @@ const MAPPING: &str = r#"{"idle": "rules_jvm_external++maven+idle", "maven": "ru
 
 struct Bazel {
     code: i32,
+    mapping: &'static str,
     seen: RefCell<Vec<Vec<String>>>,
     stderr: &'static str,
 }
@@ -32,6 +33,7 @@ impl Bazel {
     const fn answering(code: i32, stderr: &'static str) -> Self {
         Self {
             code,
+            mapping: MAPPING,
             seen: RefCell::new(Vec::new()),
             stderr,
         }
@@ -45,7 +47,7 @@ impl QueryRunner for Bazel {
             return Ok(QueryResult {
                 code: Some(0),
                 stderr: Vec::new(),
-                stdout: MAPPING.as_bytes().to_vec(),
+                stdout: self.mapping.as_bytes().to_vec(),
             });
         }
         let stdout = graph_stdout(&[
@@ -291,7 +293,7 @@ fn a_scope_that_cannot_be_answered_is_a_failure_with_a_next_step() {
             blocked,
             ErrorCode::QueryFailed,
             "@@rules_x+",
-            Some("run `dx fetch apps/web/web.kt`, then try again"),
+            Some("run `dx fetch //...`, then try again"),
         ),
     ];
     for (scope, code, stderr, expected, named, next) in cases {
@@ -304,6 +306,36 @@ fn a_scope_that_cannot_be_answered_is_a_failure_with_a_next_step() {
         assert_eq!(failure.exit, 2, "{error}");
         assert!(failure.message.contains(named), "{error}");
     }
+}
+
+#[test]
+fn an_unreadable_mapping_keeps_the_reason_and_names_no_next_step() {
+    let repo = Repo::new();
+    let bazel = Bazel {
+        mapping: "boom",
+        ..Bazel::answering(0, "")
+    };
+    let error = repo
+        .choose(&bazel, &["//docs"])
+        .expect_err("the mapping is not JSON");
+    let LockScopeError::Locks { error: cause, .. } = &error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        matches!(
+            cause.as_ref(),
+            LockFilesError::Mapping(ResolveError::QueryFailed {
+                failure: QueryFailure::Output { .. },
+                ..
+            })
+        ),
+        "{cause:?}"
+    );
+    let failure = Failure::lock_scope(&error);
+    assert_eq!(failure.code, ErrorCode::QueryFailed, "{error}");
+    assert_eq!(failure.next, None, "{error}");
+    assert_eq!(failure.exit, 1, "{error}");
+    assert!(failure.message.contains(&cause.to_string()), "{error}");
 }
 
 #[test]

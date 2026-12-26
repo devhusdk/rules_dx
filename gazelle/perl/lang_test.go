@@ -327,3 +327,84 @@ func TestGenerateFollowsSymlinkedLibDirectoriesOnce(t *testing.T) {
 		t.Errorf("library srcs = %q, want lib/Acme/Widget.pm,lib/Top.pm", got)
 	}
 }
+
+func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
+	type files = map[string]string
+	library := func(attrs string) string {
+		return "perl_library(\n    name = \"demo\",\n    srcs = [\"lib/Demo.pm\"],\n" + attrs + ")\n"
+	}
+	for _, tc := range []struct {
+		name, rel, build string
+		steps            []fixture.Step
+	}{
+		{
+			name: "files below lib come and go", rel: "demo",
+			steps: []fixture.Step{
+				{
+					Write: files{"lib/Demo.pm": "1;\n", "lib/Demo/words.txt": "a\n", "lib/unicore/Name.pl": "1;\n", "lib/.hidden": "", "lib/.cache/a": "", "notes.txt": "", "share/a.txt": ""},
+					Want:  files{"demo.srcs": `["lib/Demo.pm"]`, "demo.data": `["lib/Demo/words.txt","lib/unicore/Name.pl"]`},
+				},
+				{Write: files{"lib/Demo/more.txt": ""}, Remove: []string{"lib/Demo/words.txt"}, Want: files{"demo.data": `["lib/Demo/more.txt","lib/unicore/Name.pl"]`}},
+				{Remove: []string{"lib/Demo.pm"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "written entries stay", rel: "demo",
+			build: library("    data = [\n        \"share/a.txt\",\n        \"//other:files\",\n    ],\n"),
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "lib/b.txt": "", "share/a.txt": ""},
+				Want:  files{"demo.data": `["lib/b.txt","share/a.txt","//other:files"]`},
+			}},
+		},
+		{
+			name: "a written glob stays", rel: "demo",
+			build: library("    data = glob([\"lib/**/*.txt\"]),\n"),
+			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/b.txt": ""}, Want: files{"demo.data": `glob(["lib/**/*.txt"])`}}},
+		},
+		{
+			name: "files of a filegroup or another library stay out", rel: "demo",
+			build: "filegroup(\n    name = \"words\",\n    srcs = [\"lib/words.txt\"],\n)\n\nperl_library(\n    name = \"extra\",\n    srcs = [\"lib/Extra.pm\"],\n    data = [\"lib/extra.txt\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "lib/Extra.pm": "1;\n", "lib/words.txt": "", "lib/extra.txt": "", "lib/own.txt": ""},
+				Want:  files{"demo.data": `["lib/own.txt"]`, "extra.data": `["lib/extra.txt"]`},
+			}},
+		},
+		{
+			name: "files of a test stay in the library too", rel: "demo",
+			build: "perl_test(\n    name = \"a_test\",\n    srcs = [\"t/a.t\"],\n    data = [\"lib/words.txt\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/words.txt": "", "t/a.t": "1;\n"}, Want: files{"demo.data": `["lib/words.txt"]`}}},
+		},
+		{
+			name: "files leave when their folder becomes a package", rel: "demo",
+			steps: []fixture.Step{
+				{Write: files{"lib/Demo.pm": "1;\n", "lib/res/a.txt": "", "lib/b.txt": ""}, Want: files{"demo.data": `["lib/b.txt","lib/res/a.txt"]`}},
+				{Write: files{"lib/res/BUILD.bazel": ""}, Want: files{"demo.data": `["lib/b.txt"]`}},
+			},
+		},
+		{
+			name: "ignored files stay out", rel: "demo",
+			steps: []fixture.Step{{Write: files{".gitignore": "*.so\n", "lib/Demo.pm": "1;\n", "lib/auto/demo.so": ""}, Want: files{"demo.srcs": `["lib/Demo.pm"]`, "demo.data": ""}}},
+		},
+		{
+			name: "a package below lib lists its own files", rel: "lib/demo",
+			steps: []fixture.Step{{
+				Write: files{"Demo.pm": "1;\n", "words.txt": "", "res/a.txt": "", "run.pl": "1;\n"},
+				Want:  files{"demo.srcs": `["Demo.pm"]`, "demo.data": `["res/a.txt","words.txt"]`, "run_bin.srcs": `["run.pl"]`},
+			}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestLibraryLeavesOutFilesBazelCannotName(t *testing.T) {
+	common.TakeSkippedFiles()
+	result := fixture.GenerateAt(t, NewLanguage(), "lib/demo", map[string]string{"lib/demo/BUILD.bazel": "", "lib/demo/Demo.pm": "1;\n", "lib/demo/@a.txt": "", "lib/demo/ok.txt": ""}, []string{"@a.txt", "Demo.pm", "ok.txt"})
+	if got := result.Gen[0].AttrStrings("data"); !slices.Equal(got, []string{"ok.txt"}) {
+		t.Errorf("data = %q, want only ok.txt", got)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "lib/demo/@a.txt" {
+		t.Errorf("notices = %v, want one for lib/demo/@a.txt", notices)
+	}
+}

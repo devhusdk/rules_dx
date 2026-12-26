@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -26,4 +26,9 @@ dx_lock_check(
     name = "dx_nuget_lock_check",
     ecosystem = "nuget",
     set = "dx_nuget",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["dotnet-tools.json"],
 )

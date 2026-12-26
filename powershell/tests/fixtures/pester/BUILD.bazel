@@ -102,3 +102,13 @@ powershell_source_library(
         "Greeter.Describe.ps1",
     ],
 )
+
+powershell_source_library(
+    name = "powershell_sources",
+    srcs = [
+        "DescribeCommand.ps1",
+        "DescribeMain.ps1",
+        "DescribeNested.ps1",
+        "DescribeSourced.ps1",
+    ],
+)

@@ -19,7 +19,10 @@ mod tests {
 
     const WORKFLOWS: &str = ".github/workflows";
 
-    const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
+    const CALLERS: [&str; 2] = [
+        "examples/consumer-ci/.github/workflows/ci.yml",
+        "examples/docs-ci/.github/workflows/docs.yml",
+    ];
 
     const PINNED_CALL: &str = "uses: devhusdk/rules_dx/.github/workflows/";
 

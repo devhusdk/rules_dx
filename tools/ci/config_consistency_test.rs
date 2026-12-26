@@ -900,6 +900,16 @@ mod tests {
     }
 
     #[test]
+    fn every_rule_the_shipped_zizmor_config_turns_off_is_recorded_with_its_reason_class() {
+        let off: BTreeSet<String> = shipped("zizmor/config.txt")
+            .lines()
+            .skip(1)
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(off, recorded(&shipped("zizmor/excluded.txt")).unwrap());
+    }
+
+    #[test]
     fn sqlfluff_records_no_rule_it_also_selects() {
         let selected: BTreeSet<String> =
             ini_value(&shipped("sqlfluff/config.cfg"), "sqlfluff", "rules")

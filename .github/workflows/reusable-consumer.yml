@@ -1,5 +1,5 @@
+---
 name: rules-dx-consumer
-
 on:
   workflow_call:
     inputs:
@@ -65,10 +65,8 @@ on:
       BUILDBUDDY_API_KEY:
         description: "BuildBuddy API key enabling the shared remote cache. Optional; jobs skip remote-cache configuration when absent."
         required: false
-
 permissions:
   contents: read
-
 env:
   BAZEL_CONFIG: ${{ (inputs.remote_cache != '' || secrets.BUILDBUDDY_API_KEY != '') && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   DX_REMOTE_CACHE_ARG: ${{ inputs.remote_cache != '' && format('--remote_cache={0}', inputs.remote_cache) || '' }}
@@ -80,11 +78,9 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-
 concurrency:
   group: dx-ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('run-{0}', github.run_id) || github.event.pull_request.number || github.ref }}-${{ inputs.invocation_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   validate:
     name: validate (inputs)
@@ -97,16 +93,15 @@ jobs:
       check_lines: ${{ steps.validate.outputs.check_lines }}
       checks_timeout: ${{ steps.validate.outputs.checks_timeout }}
       platforms: ${{ steps.validate.outputs.platforms }}
-      runners: ${{ steps.validate.outputs.runners }}
       artifact_suffix: ${{ steps.validate.outputs.artifact_suffix }}
       checks: ${{ steps.validate.outputs.checks }}
     steps:
       - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - &setup-bazel
-        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
@@ -115,7 +110,7 @@ jobs:
           external-cache: false
       - &remote-cache-helper
         name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
       - name: Validate workflow inputs
         id: validate
         env:
@@ -140,10 +135,10 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.validate.outputs.runners)[matrix.platform] }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: write  # Why: the job comments its report on the pull request.
     env:
       DX_LINK_CHECK_ONLINE: ${{ github.event_name != 'pull_request' && inputs.link_check_online }}
       DX_BUF_BREAKING: ${{ github.event_name == 'pull_request' && inputs.buf_breaking_on_pr }}
@@ -211,7 +206,7 @@ jobs:
           git update-ref "refs/remotes/origin/$branch" "$base"
           git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$branch"
           echo '/bazel-*' >> "$(git rev-parse --git-path info/exclude)"
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: ${{ env.BAZEL_CONFIG == '' }}
@@ -229,7 +224,7 @@ jobs:
       - &free-disk-report
         name: Wait for the macOS disk cleanup
         if: ${{ runner.os == 'macOS' }}
-        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -337,12 +332,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-reports/lint
       - name: Upload the lint reports
         if: ${{ always() && steps.scan-lint.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-reports-lint-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-reports/lint
@@ -351,12 +346,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-check
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"check"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-reports/check
       - name: Upload the check reports
         if: ${{ always() && steps.scan-check.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-reports-check-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-reports/check
@@ -365,12 +360,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-build
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"build"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-reports/build
       - name: Upload the build reports
         if: ${{ always() && steps.scan-build.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-reports-build-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-reports/build
@@ -387,12 +382,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-reports/coverage
       - name: Upload the coverage reports
         if: ${{ always() && steps.scan-coverage.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-reports-coverage-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-reports/coverage
@@ -417,12 +412,12 @@ jobs:
         name: Check the Bazel profiles hold no secret
         id: scan-profiles
         if: ${{ always() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-profiles
       - name: Upload the Bazel profiles
         if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-profiles-checks-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-profiles
@@ -510,13 +505,13 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.validate.outputs.runners)[matrix.platform] }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
     steps:
       - *parallel-checkout
       - *free-macos-disk
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: ${{ env.BAZEL_CONFIG == '' }}
@@ -578,7 +573,7 @@ jobs:
       - *scan-profiles
       - name: Upload the Bazel profiles
         if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-profiles-security-audit-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-profiles
@@ -593,7 +588,7 @@ jobs:
     timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      actions: read  # Why: the job reads runs and artifacts of the workflow.
       contents: read
     steps:
       - *checkout
@@ -616,7 +611,7 @@ jobs:
           gh api "repos/$REPO/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == env.DEFAULT_BRANCH and .workflow_run.head_repository_id == .workflow_run.repository_id)] | max_by(.created_at) // empty | "id=\(.id)\nrun=\(.workflow_run.id)"' >> "$GITHUB_OUTPUT"
       - name: Restore the fuzz corpus
         if: ${{ steps.corpus.outputs.id != '' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           artifact-ids: ${{ steps.corpus.outputs.id }}
           run-id: ${{ steps.corpus.outputs.run }}
@@ -635,12 +630,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-corpus
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: .cache/dx/fuzz
       - name: Upload the fuzz corpus
         if: ${{ always() && steps.scan-corpus.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ steps.corpus.outputs.name }}
           path: .cache/dx/fuzz
@@ -650,12 +645,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-crashes
         if: ${{ failure() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: .cache/dx/fuzz
       - name: Upload the crashes
         if: ${{ always() && steps.scan-crashes.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-fuzz-crashes
           path: .cache/dx/fuzz/**/crash-*
@@ -672,7 +667,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -696,7 +691,7 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      actions: read  # Why: the job reads runs and artifacts of the workflow.
       contents: read
     steps:
       - *checkout
@@ -728,12 +723,12 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-bench
         if: ${{ github.event_name == 'push' && !cancelled() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: .cache/dx/bench/last.json
       - name: Upload the results
         if: ${{ always() && steps.scan-bench.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-bench-linux_x86_64
           path: .cache/dx/bench/last.json
@@ -746,7 +741,7 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      actions: read  # Why: the job reads runs and artifacts of the workflow.
       contents: read
     steps:
       - name: Fail when input validation failed

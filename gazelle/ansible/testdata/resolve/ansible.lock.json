@@ -1,1 +1,23 @@
-{"ecosystem": "ansible", "packages": [{"name": "ansible.posix", "provides": ["ansible.posix"]}, {"name": "community.general", "provides": ["community.general"]}, {"name": "community.docker", "provides": ["community.docker"]}]}
+{
+  "ecosystem": "ansible",
+  "packages": [
+    {
+      "name": "ansible.posix",
+      "provides": [
+        "ansible.posix"
+      ]
+    },
+    {
+      "name": "community.general",
+      "provides": [
+        "community.general"
+      ]
+    },
+    {
+      "name": "community.docker",
+      "provides": [
+        "community.docker"
+      ]
+    }
+  ]
+}

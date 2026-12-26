@@ -72,13 +72,13 @@ gh workflow run ci.yml --ref <branch>
 
 ## Run tests on another platform
 
-You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, comment on the issue or pull request:
+You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, submit a review on the pull request. Its first line is the command:
 
 ```text
 /evidence platforms=["macos_arm64"] task=test scope=//pkg/...
 ```
 
-It dispatches the run and replies with its URL. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Watch it with:
+It dispatches the run and replies with its URL. The pull request must come from a branch of this repository and have no merge conflict. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Watch it with:
 
 ```sh
 gh pr checks <n> --watch

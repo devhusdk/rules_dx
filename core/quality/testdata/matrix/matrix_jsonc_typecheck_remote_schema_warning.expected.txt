@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_jsonc_typecheck_remote_schema_warning
+capability TYPECHECK
+stages 1
+stage schema_check classes=jsonc sources=matrix/jsonc_schema_remote_schema_warning.jsonc
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING schema_check schema-remote matrix/jsonc_schema_remote_schema_warning.jsonc 14 14 fixable=false "not validated: https://schemas.invalid/never-fetched.json is not a file of this repository, and dx downloads no schema; save a copy as `matrix/never-fetched.schema.json`, name it with `\"$schema\": \"./never-fetched.schema.json\"` and add it to the schemas of the target that owns matrix/jsonc_schema_remote_schema_warning.jsonc, or put the tag no-typecheck on that target"
+terminal 1
+terminal WARNING schema_check schema-remote matrix/jsonc_schema_remote_schema_warning.jsonc 14 14 fixable=false "not validated: https://schemas.invalid/never-fetched.json is not a file of this repository, and dx downloads no schema; save a copy as `matrix/never-fetched.schema.json`, name it with `\"$schema\": \"./never-fetched.schema.json\"` and add it to the schemas of the target that owns matrix/jsonc_schema_remote_schema_warning.jsonc, or put the tag no-typecheck on that target"
+replacements 0

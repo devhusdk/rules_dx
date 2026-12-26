@@ -1,11 +1,14 @@
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
+use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use dx_module_bazel::{ModuleFile, load_with_includes};
 
 use super::AdoptError;
 use crate::includes::include_text;
+
+const MODULE_FILE: &str = "MODULE.bazel";
 
 pub const DX_VERSION: &str = "0.0.3";
 pub const MODULE_VERSION: &str = "0.0.3";
@@ -73,12 +76,11 @@ pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> boo
 
 #[inline]
 pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
-    let declared = read_module_dependency(root)
-        .ok()
-        .and_then(|dependency| dependency.resolved_version().map(str::to_owned));
-    declared.ok_or_else(|| AdoptError::MissingVersionPin {
-        command: "dx init --apply".to_owned(),
-    })
+    module_dependency_if_exists(root)?
+        .and_then(|dependency| dependency.resolved_version().map(str::to_owned))
+        .ok_or_else(|| AdoptError::MissingVersionPin {
+            command: "dx init --apply".to_owned(),
+        })
 }
 
 #[inline]
@@ -135,18 +137,33 @@ pub fn parse_module_dependency(
 
 #[inline]
 pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptError> {
-    let text = fs::read_to_string(root.join("MODULE.bazel")).map_err(|err| {
-        AdoptError::ReadModuleFile {
-            detail: err.to_string(),
-        }
-    })?;
-    parse_module_dependency(&text, &|label: &str| include_text(root, label))
+    let text = fs::read_to_string(root.join(MODULE_FILE)).map_err(|error| unread(&error))?;
+    dependency_in(root, &text)
+}
+
+fn module_dependency_if_exists(root: &Path) -> Result<Option<ModuleDependency>, AdoptError> {
+    if_exists(fs::read_to_string(root.join(MODULE_FILE)))
+        .map_err(|error| unread(&error))?
+        .map(|text| dependency_in(root, &text))
+        .transpose()
+}
+
+fn dependency_in(root: &Path, text: &str) -> Result<ModuleDependency, AdoptError> {
+    parse_module_dependency(text, &|label: &str| include_text(root, label))
         .map_err(|detail| AdoptError::LoadModuleFile { detail })
 }
 
+fn unread(error: &io::Error) -> AdoptError {
+    AdoptError::ReadModuleFile {
+        detail: error.to_string(),
+    }
+}
+
 #[inline]
-pub fn module_rules_dx_version(root: &Path) -> Option<String> {
-    let dependency = read_module_dependency(root).ok()?;
+pub fn module_rules_dx_version(root: &Path) -> Result<Option<String>, AdoptError> {
+    let Some(dependency) = module_dependency_if_exists(root)? else {
+        return Ok(None);
+    };
     let resolved = dependency
         .resolved_version()
         .filter(|ver| pin_is_valid(ver));
@@ -154,7 +171,7 @@ pub fn module_rules_dx_version(root: &Path) -> Option<String> {
         .declared
         .as_deref()
         .filter(|ver| pin_is_valid(ver));
-    resolved.or(declared).map(str::to_owned)
+    Ok(resolved.or(declared).map(str::to_owned))
 }
 
 #[must_use]
@@ -526,6 +543,11 @@ mod tests {
         assert!(matches!(
             read_module_dependency(root),
             Err(AdoptError::ReadModuleFile { detail: _detail })
+        ));
+        assert_eq!(module_rules_dx_version(root), Ok(None));
+        assert!(matches!(
+            read_version_pin(root),
+            Err(AdoptError::MissingVersionPin { command: _command })
         ));
         fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(

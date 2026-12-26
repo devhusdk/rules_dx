@@ -60,8 +60,8 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
-use dx_error::EXIT_FAILURE;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, EXIT_FAILURE};
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::Env;
 use dx_exec_core::common::check_stdout_write;
@@ -132,12 +132,21 @@ fn load_audit(
         .map(|target| target.set)
         .collect();
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
+    let mut broken = Vec::new();
     let mut members = Vec::new();
     for set in &registry.sets {
         match dependency_sets::locked_members(workspace, set) {
             Ok(paths) => members.extend(paths),
             Err(error) if !is_in_run(set) => return Err(Failure::dependency_sets(&error)),
-            Err(_) => {}
+            Err(error) => {
+                let problem = DxError::from(&error);
+                let is_lock = problem
+                    .location()
+                    .is_some_and(|place| set.locks.iter().any(|lock| lock == place.file()));
+                if !is_lock {
+                    broken.push(problem);
+                }
+            }
         }
     }
     let owned: BTreeSet<&str> = registry
@@ -154,6 +163,7 @@ fn load_audit(
     if registry.sets.is_empty() && !accepting {
         check_found(&found)?;
     }
+    found.broken.extend(broken);
     note_gaps(&chosen, &mut found.unchecked);
     Ok(LoadedAudit {
         configured_sets,

@@ -166,9 +166,12 @@ fn missing(
             && !listing.in_nested_module(file)
             && !is_vendored(tree.root(), dir)
             && !excludes.covers(dir)?
-            && joins_root_workspace(tree.root(), &listing, dir)?
         {
-            found.push(dir.to_owned());
+            match joins_root_workspace(tree.root(), &listing, dir) {
+                Ok(true) => found.push(dir.to_owned()),
+                Ok(false) | Err(AdoptError::ParseFile { .. }) => {}
+                Err(error) => return Err(error),
+            }
         }
     }
     Ok(found)
@@ -458,6 +461,7 @@ mod tests {
     use dx_test_scratch::{tempdir, write};
 
     const CRATE: &str = "[package]\nname = \"a\"\n";
+    const TEMPLATE: &str = "[package]\n{% if lib %}\nname = \"a\"\n{% endif %}\n";
 
     fn plan(files: &[(&str, &str)]) -> Result<Option<CargoMembers>, AdoptError> {
         let dir = tempdir("cargo_members");
@@ -577,6 +581,8 @@ mod tests {
                 None,
             ),
             ("a/Cargo.toml", "[workspace.dependencies]\n", None),
+            ("a/Cargo.toml", TEMPLATE, None),
+            ("a/b/Cargo.toml", CRATE, Some(("a/Cargo.toml", TEMPLATE))),
             (
                 "a/b/Cargo.toml",
                 CRATE,
@@ -761,21 +767,14 @@ mod tests {
 
     #[test]
     fn a_manifest_that_is_not_toml_is_named_with_its_line() {
-        let root = "[workspace]\nmembers = []\n";
-        let nested = "[package]\nname = \"b\"\n";
+        let member = ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n");
+        let path = "[package]\nname = \"a\"\n[dependencies]\nb = { path = \"../b\" }\n";
         for (rel, files) in [
             ("Cargo.toml", vec![("Cargo.toml", "[a]\n[workspace\n")]),
+            ("a/Cargo.toml", vec![member, ("a/Cargo.toml", TEMPLATE)]),
             (
-                "a/Cargo.toml",
-                vec![("Cargo.toml", root), ("a/Cargo.toml", "[a]\n[package\n")],
-            ),
-            (
-                "a/Cargo.toml",
-                vec![
-                    ("Cargo.toml", root),
-                    ("a/Cargo.toml", "[a]\n[package\n"),
-                    ("a/b/Cargo.toml", nested),
-                ],
+                "b/Cargo.toml",
+                vec![member, ("a/Cargo.toml", path), ("b/Cargo.toml", TEMPLATE)],
             ),
         ] {
             let error = plan(&files).expect_err(rel);

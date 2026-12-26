@@ -37,7 +37,8 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 				module, pkg := ParseModule(file.Content), packageOf(file.Name, pkgDotted)
 				found, err := importRefs(module.Imports, pkg)
 				mentioned, mentionErr := importRefs(module.Mentioned, pkg)
-				if err != nil || mentionErr != nil {
+				out.Partial = out.Partial || mentionErr != nil
+				if err != nil {
 					out.Partial = true
 					continue
 				}

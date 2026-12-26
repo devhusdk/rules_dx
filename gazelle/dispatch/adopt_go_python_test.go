@@ -163,6 +163,7 @@ go_test(
 		},
 		{name: "type checking", lang: "python", build: packagedPython, files: pythonFiles("from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.demo import extra\n"), deps: extraDep, want: extraDep, dropped: extraDep},
 		{name: "type checking, not listed", lang: "python", build: packagedPython, files: pythonFiles("from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.demo import extra\n")},
+		{name: "type checking beyond the top-level package", lang: "python", build: python, files: pythonFiles("import core\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from .extra import X\n"), deps: extraDep, want: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n", dropped: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"},
 		{name: "relative import_module", lang: "python", build: packagedPython, files: pythonFiles("from importlib import import_module\n\nimport_module(\".extra\", __package__)\n"), deps: extraDep, want: extraDep, dropped: extraDep},
 		{name: "missing", lang: "go", build: goBuild, files: goFiles("", "\t_ \"example.test/helper\"\n"), want: "    deps = [\":helper\"],\n", dropped: "    deps = [\":helper\"],\n"},
 		{name: "unneeded", lang: "go", build: goBuild, files: goFiles("", ""), deps: "    deps = [\":helper\"],\n", want: "    deps = [\":helper\"],\n", notices: []string{goUnneeded}},

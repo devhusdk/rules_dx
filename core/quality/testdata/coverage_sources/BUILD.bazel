@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture", "executable_fixture")
@@ -20,10 +21,7 @@ package(default_visibility = ["//core/quality:__subpackages__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality:__subpackages__",
-    ],
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 rust_library(
@@ -211,4 +209,10 @@ dx_rust_test(
     coverage_lib = ":self_contained",
     crate_root = "self_contained.rs",
     visibility = ["//core/quality/tests:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

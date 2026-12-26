@@ -224,7 +224,6 @@ real_source_target(
         "locale_tests.bzl",
         "resolution_tests.bzl",
         "cabal_cc_flags_tests.bzl",
-        "//haskell/tests/fixtures/coverage:BUILD.bazel",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

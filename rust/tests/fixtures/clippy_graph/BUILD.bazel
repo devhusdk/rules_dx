@@ -1,16 +1,12 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core:defs.bzl", "starlark_library")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "clippy_lint_flags_test", "lint_shares_clippy_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:private"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//rust/tests:__pkg__"],
 )
 
 rust_library(
@@ -142,4 +138,9 @@ build_test(
         ":linted_test_diagnostics",
         ":mixed_diagnostics",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

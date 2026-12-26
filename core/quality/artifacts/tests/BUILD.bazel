@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality/artifacts:corpus_tests.bzl", "corpus_coverage_test")
 load("//core/quality/artifacts:metadata_tests.bzl", "metadata_tests")
 
@@ -9,16 +9,11 @@ metadata_tests(name = "metadata")
 corpus_coverage_test(
     name = "corpus_coverage",
     owned = ["//core/quality/artifacts:module_srcs"],
-    subject = "//core/quality/artifacts:corpus_sources",
+    subject = "//core/quality/artifacts:starlark_files",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//core/quality/artifacts:__pkg__",
-        "//tools/ci:__pkg__",
-    ],
+    srcs = ["BUILD.bazel"],
 )

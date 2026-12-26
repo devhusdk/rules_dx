@@ -636,15 +636,89 @@ func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 }
 
 func TestImportsIndexesDottedModules(t *testing.T) {
-	lib := rule.NewRule(libraryKind, "click")
-	lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "test_x.py"})
-	lib.SetAttr("imports", []string{".."})
-	var got []string
-	for _, spec := range newLang().Imports(&config.Config{}, lib, rule.EmptyFile("src/click/BUILD.bazel", "src/click")) {
-		got = append(got, spec.Imp)
+	for name, tc := range map[string]struct {
+		files   map[string]string
+		imports []string
+		want    string
+	}{
+		"package":           {map[string]string{"src/click/__init__.py": ""}, []string{".."}, "click,click.core,click.conftest"},
+		"plain directory":   {nil, []string{"."}, "core,//src/click:conftest"},
+		"no import root":    {nil, nil, "src.click,src.click.core,//src/click:conftest,src.click.conftest"},
+		"package on a path": {map[string]string{"src/click/__init__.py": ""}, []string{"."}, "core"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, tc.files)
+			lib := rule.NewRule(libraryKind, "click")
+			lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "test_x.py"})
+			if tc.imports != nil {
+				lib.SetAttr("imports", tc.imports)
+			}
+			var got []string
+			for _, spec := range newLang().Imports(&config.Config{RepoRoot: root}, lib, rule.EmptyFile("src/click/BUILD.bazel", "src/click")) {
+				got = append(got, spec.Imp)
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("imports = %v, want %s", got, tc.want)
+			}
+		})
 	}
-	if strings.Join(got, ",") != "click,click.core" {
-		t.Errorf("imports = %v", got)
+}
+
+func TestResolveConftest(t *testing.T) {
+	const token, use = "def token():\n    return 1\n", "from conftest import token\n"
+	for name, tc := range map[string]struct {
+		files     map[string]string
+		pkg, name string
+		want      string
+	}{
+		"nested conftest":              {map[string]string{"tests/conftest.py": token, "tests/unit/conftest.py": use}, "tests/unit", "conftest", ""},
+		"conftest of a nested package": {map[string]string{"tests/conftest.py": token, "tests/unit/__init__.py": "", "tests/unit/conftest.py": use}, "tests/unit", "conftest", "//tests:conftest"},
+		"beside a package's conftest":  {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": use}, "tests", "tests", ""},
+		"above a package's conftest":   {map[string]string{"conftest.py": token, "tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": use}, "tests", "tests", "//:conftest"},
+		"dotted":                       {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": "from tests.conftest import token\n"}, "tests", "tests", ":conftest"},
+		"relative":                     {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": "from .conftest import token\n"}, "tests", "tests", ":conftest"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = root
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+			sources := map[string][]string{}
+			for file := range tc.files {
+				dir := strings.TrimSuffix(filepath.Dir(file), ".")
+				sources[dir] = append(sources[dir], filepath.Base(file))
+			}
+			var importer *rule.Rule
+			var imports any
+			for dir, regular := range sources {
+				file := rule.EmptyFile(filepath.Join(root, dir, "BUILD.bazel"), dir)
+				result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, dir), Rel: dir, File: file, RegularFiles: regular})
+				for i, r := range result.Gen {
+					index.AddRule(cfg, r, file)
+					if dir == tc.pkg && r.Name() == tc.name {
+						importer, imports = r, result.Imports[i]
+					}
+				}
+			}
+			index.Finish()
+			if importer == nil {
+				t.Fatalf("no target %s in %s", tc.name, tc.pkg)
+			}
+			l.Resolve(cfg, index, nil, importer, imports, label.New("", tc.pkg, tc.name))
+			if got := strings.Join(importer.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			errs := l.Errors()
+			if tc.want == "" && (len(errs) != 1 || !strings.Contains(errs[0], `unresolved import "conftest"`)) || tc.want != "" && len(errs) != 0 {
+				t.Errorf("errors = %v", errs)
+			}
+			if tc.want != "" && !importer.AttrBool("testonly") {
+				t.Error("testonly is not set")
+			}
+		})
 	}
 }
 

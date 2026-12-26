@@ -1,5 +1,5 @@
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 
 load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED")
@@ -137,13 +137,14 @@ alias(
     ]
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -23,7 +23,7 @@ const MODULE_FILE: &str = "MODULE.bazel";
 
 pub const PNPM_SETTINGS: &str = "---\npackages:\n  - .\nallowBuilds: {}\n";
 
-pub const RESOLVER_LOCKS: [&str; 5] = ["composer", "dub", "luarocks", "maven", "pub"];
+pub const RESOLVER_LOCKS: [&str; 6] = ["composer", "dub", "hex", "luarocks", "maven", "pub"];
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct LockHubs {

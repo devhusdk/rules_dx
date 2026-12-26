@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_library", "go_test")
 
 package(
@@ -20,11 +20,8 @@ go_test(
     deps = ["@com_github_google_go_cmp//cmp"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

@@ -1,10 +1,10 @@
 # gazelle:ignore
 
 load("//cc:defs.bzl", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
@@ -126,10 +126,12 @@ thrift_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no thrift_rust_library in deps",
-    target = ":shapes_rs_nodep_generated",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no thrift_rust_library in deps"),
+        "rust_crate_name_clash_test": ("//thrift/tests/fixtures/ids:clash_rs_generated", "are both crate identifiers; name one of them in aliases"),
+    },
 )
 
 codegen_shard_argv_test(
@@ -150,19 +152,6 @@ thrift_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
     target_under_test = "//thrift/tests/fixtures/lost:lost_rs_generated",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
 )
 
 rust_test(
@@ -195,12 +184,6 @@ rust_test(
         "//thrift/tests/fixtures/ids:tagged_rs",
         "@dx_thrift//:rust_runtime",
     ],
-)
-
-failure_test(
-    name = "rust_crate_name_clash_test",
-    expected_failure_substring = "are both crate identifiers; name one of them in aliases",
-    target = "//thrift/tests/fixtures/ids:clash_rs_generated",
 )
 
 thrift_library(
@@ -243,3 +226,19 @@ java_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

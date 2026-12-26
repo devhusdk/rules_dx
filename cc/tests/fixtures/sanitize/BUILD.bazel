@@ -1,7 +1,7 @@
 load("//cc:defs.bzl", "cc_test")
 load("//cc/tests:defs_tests.bzl", "cc_gcc_asan_env_tests")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -68,9 +68,8 @@ cc_test(
     target_compatible_with = _LINUX_MACOS,
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

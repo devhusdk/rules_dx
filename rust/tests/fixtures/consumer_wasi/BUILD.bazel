@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
@@ -103,16 +103,6 @@ rust_test(
     deps = [":consumer_wasi_lib"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "acquisition.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 consumer_wasi_acquisition_tests(
     name = "acquisition",
     binary = ":consumer_wasi",
@@ -124,4 +114,13 @@ no_coverage_options_test(
     name = "consumer_wasi_module_coverage_options_test",
     size = "small",
     target_under_test = ":consumer_wasi_module",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "acquisition.bzl",
+    ],
 )

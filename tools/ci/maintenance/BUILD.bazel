@@ -80,6 +80,7 @@ rust_test(
         "DX_UNLABELLED_ISSUES_SH": "$(rootpath unlabelled_issues.sh)",
         "DX_ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     },
+    shard_count = 4,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/adopt:dx_adopt",

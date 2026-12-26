@@ -21,6 +21,12 @@ impl Harness {
         harness
     }
 
+    pub(crate) fn copy(&self, name: &str) -> Self {
+        let scratch = dx_test_scratch::tempdir(name);
+        dx_testing::copy_tree(self.work(), scratch.path());
+        Self { scratch }
+    }
+
     pub(crate) fn work(&self) -> &Path {
         self.scratch.path()
     }

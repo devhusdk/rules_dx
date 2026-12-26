@@ -1,9 +1,7 @@
-load("//core:defs.bzl", "markdown_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//helm:defs.bzl", "helm_library")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files(["dep-0.1.0.tgz"])
 
 helm_library(
     name = "unformatted",
@@ -42,10 +40,4 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
-)
-
-markdown_library(
-    name = "markdown_files",
-    testonly = True,
-    srcs = ["README.md"],
 )

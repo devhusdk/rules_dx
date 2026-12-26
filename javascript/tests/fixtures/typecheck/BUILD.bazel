@@ -134,6 +134,49 @@ javascript_library(
     deps = [":typed"],
 )
 
+javascript_library(
+    name = "dirty_dep",
+    srcs = ["use_implicit_any.js"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [":default_config"],
+)
+
+js_library(
+    name = "unchecked",
+    srcs = ["implicit_any.js"],
+)
+
+javascript_library(
+    name = "unchecked_dep",
+    srcs = ["use_implicit_any.js"],
+    deps = [":unchecked"],
+)
+
+[
+    tsc_report(
+        name = "%s_dep_sources_report" % case,
+        kind = "dep_sources",
+        target = ":" + case,
+    )
+    for case in [
+        "dirty_dep",
+        "unchecked_dep",
+    ]
+]
+
+[
+    diff_test(
+        name = "%s_dep_sources_test" % case,
+        size = "small",
+        file1 = "%s.dep_sources.expected" % case,
+        file2 = ":%s_dep_sources_report" % case,
+    )
+    for case in [
+        "dirty_dep",
+        "unchecked_dep",
+    ]
+]
+
 typescript_config(
     name = "jsx_config",
     src = "jsx.tsconfig.json",

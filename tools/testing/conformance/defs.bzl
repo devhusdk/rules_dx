@@ -268,35 +268,32 @@ def _differences(line, issue, fields):
         fail("pending.bzl: want 'intermittent <difference>... because <reason>', got %r" % line)
     return struct(expected = fields[:start], intermittent = {difference: reason for difference in fields[start + 1:end]}, issue = issue)
 
+def pending_error(line):
+    """Returns why a line of pending.bzl is wrong, or empty when it is right."""
+    fields = line.split(" ")
+    if len(fields) < 5 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
+        return "pending.bzl: want '<lang> identical_test <platform> #<issue> <difference>...', got %r" % line
+    if fields[1] != "identical_test":
+        return "pending.bzl: only identical_test may be pending; a pending %s would be skipped, so fix it or give the reason in not_applicable: %r" % (fields[1], line)
+    return ""
+
 def _pending():
+    """Returns the identical_test lines, by language and platform."""
     result = {}
     for line in PENDING.splitlines():
         if not line.strip():
             continue
+        error = pending_error(line)
+        if error:
+            fail(error)
         fields = line.split(" ")
-        if len(fields) < 4 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
-            fail("pending.bzl: want '<lang> <test> <platform> #<issue>', got %r" % line)
-        lang, test, platform, issue = fields[:4]
-        if bool(fields[4:]) != (test == "identical_test"):
-            fail("pending.bzl: a line of identical_test, and no other, names the differences: %r" % line)
-        result.setdefault(lang, {}).setdefault(test, {})[platform] = _differences(line, issue, fields[4:])
+        lang, _, platform, issue = fields[:4]
+        result.setdefault(lang, {})[platform] = _differences(line, issue, fields[4:])
     return result
-
-def _all_pending(lang):
-    tests = _pending().get(lang, {})
-    return all([test in tests and "*" in tests[test] for test in TESTS])
-
-def pending_langs():
-    """Returns the languages whose every suite test is pending on every platform."""
-    return [lang for lang in LANGS if _all_pending(lang)]
 
 def pending_issues():
     """Returns the numbers of the issues that the pending lines name."""
-    return sorted({int(line.issue[1:]): None for tests in _pending().values() for platforms in tests.values() for line in platforms.values()})
-
-def suite_langs():
-    """Returns the languages that declare a conformance suite."""
-    return [lang for lang in LANGS if not _all_pending(lang)]
+    return sorted({int(line.issue[1:]): None for platforms in _pending().values() for line in platforms.values()})
 
 def _skipped(lang, test, not_applicable):
     skipped = {}
@@ -317,17 +314,14 @@ def _compatible_with(lang, test, not_applicable):
     skipped = _skipped(lang, test, not_applicable)
     if "" in skipped:
         return ["@platforms//:incompatible"]
-    pending = {} if test == "identical_test" else _pending().get(lang, {}).get(test, {})
-    if "*" in pending:
-        return ["@platforms//:incompatible"]
-    allowed = [p for p in platforms if p not in skipped and p not in pending]
+    allowed = [p for p in platforms if p not in skipped]
     if not allowed:
         return ["@platforms//:incompatible"]
     return only_on([Label("//tools/testing/conformance:" + p) for p in allowed])
 
 def _identical_pending(lang):
     """Returns the arguments of rebuilt_identical_test from the pending line on the target platform."""
-    pending = _pending().get(lang, {}).get("identical_test", {})
+    pending = _pending().get(lang, {})
     lines = {Label("//tools/testing/conformance:" + platform): line for platform, line in pending.items() if platform != "*"}
     lines["//conditions:default"] = pending.get("*", struct(expected = [], intermittent = {}, issue = ""))
     return {
@@ -341,7 +335,7 @@ def _entries(lang, labels, not_applicable):
     pending = _pending().get(lang, {})
     for test in TESTS:
         skipped = _skipped(lang, test, not_applicable)
-        for platform in LANGS[lang]["platforms"] or ["*"]:
+        for platform in LANGS[lang]["platforms"]:
             reason = ""
             if "" in skipped:
                 status = "n/a"
@@ -349,7 +343,7 @@ def _entries(lang, labels, not_applicable):
             elif platform in skipped:
                 status = "n/a"
                 reason = skipped[platform]
-            elif "*" in pending.get(test, {}) or platform in pending.get(test, {}):
+            elif test == "identical_test" and ("*" in pending or platform in pending):
                 status = "pending"
                 reason = "pending"
             else:
@@ -384,8 +378,6 @@ def _aggregate_impl(ctx):
     entries = []
     for dep in ctx.attr.manifests:
         entries.extend(dep[ConformanceManifestInfo].entries)
-    for lang in ctx.attr.pending_langs:
-        entries.extend(_entries(lang, {}, {}))
     entries = sorted(entries, key = lambda e: (e["lang"], e["capability"], e["platform"]))
     platforms = {lang: LANGS[lang]["platforms"] for lang in LANGS}
     out = ctx.actions.declare_file(ctx.label.name + ".json")
@@ -396,7 +388,6 @@ dx_conformance_manifest = rule(
     implementation = _aggregate_impl,
     attrs = {
         "manifests": attr.label_list(providers = [ConformanceManifestInfo]),
-        "pending_langs": attr.string_list(),
     },
     doc = "Writes one JSON with the entries of every language and the platforms of each.",
 )
@@ -451,7 +442,7 @@ def _quality_kinds(lang, quality, not_applicable):
         if not any(runs):
             continue
         if kind not in _CORE_QUALITY_SUBJECTS.get(lang, QUALITY_SUBJECTS.get(lang, {})) and kind + "_subject" not in quality:
-            fail("%s: %s tests need a lang.json quality.aspects %s entry, a quality %s_subject rule, or a pending or not_applicable entry" % (lang, kind, kind, kind))
+            fail("%s: %s tests need a lang.json quality.aspects %s entry, a quality %s_subject rule, or a not_applicable entry" % (lang, kind, kind, kind))
         for key in _QUALITY_KEYS[kind]:
             if key not in quality:
                 fail("%s: quality needs %r" % (lang, key))
@@ -658,9 +649,9 @@ def empty_error(empty, runs):
     if unknown:
         return "empty has unknown key %r" % unknown[0]
     if runs and not empty.get("subject"):
-        return "empty_test needs an empty subject, or a pending or not_applicable entry"
+        return "empty_test needs an empty subject, or a not_applicable entry"
     if empty and not runs:
-        return "empty is set but empty_test is pending or not applicable"
+        return "empty is set but empty_test is not applicable"
     return ""
 
 def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
@@ -675,8 +666,6 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     """
     if lang not in LANGS:
         fail("unknown lang %r" % lang)
-    if _all_pending(lang):
-        fail("%s: every test is pending on every platform; remove the `*` lines" % lang)
     if not covered_source and "coverage_test" not in not_applicable:
         fail("%s: covered_source is required unless coverage_test is not applicable" % lang)
     for tool, reason in build_tools.items():
@@ -689,9 +678,9 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         if ("binary" in lock) != ("expected" in lock):
             fail("%s: lock needs both 'binary' and 'expected', or neither" % lang)
         if _compatible_with(lang, "lock_test", not_applicable) == ["@platforms//:incompatible"]:
-            fail("%s: lock is set but lock_test is pending or not applicable" % lang)
+            fail("%s: lock is set but lock_test is not applicable" % lang)
     elif _compatible_with(lang, "lock_test", not_applicable) != ["@platforms//:incompatible"]:
-        fail("%s: lock_test needs lock, or a pending or not_applicable entry" % lang)
+        fail("%s: lock_test needs lock, or a not_applicable entry" % lang)
     if runfiles:
         for key in ["binary", "data", "expected"]:
             if key not in runfiles:
@@ -699,9 +688,9 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         if "tree_only" in runfiles and not runfiles["tree_only"]:
             fail("%s: runfiles tree_only needs a reason" % lang)
         if _compatible_with(lang, "runfiles_test", not_applicable) == ["@platforms//:incompatible"]:
-            fail("%s: runfiles is set but runfiles_test is pending or not applicable" % lang)
+            fail("%s: runfiles is set but runfiles_test is not applicable" % lang)
     elif _compatible_with(lang, "runfiles_test", not_applicable) != ["@platforms//:incompatible"]:
-        fail("%s: runfiles_test needs runfiles, or a pending or not_applicable entry" % lang)
+        fail("%s: runfiles_test needs runfiles, or a not_applicable entry" % lang)
     twice = identical_targets(binary, identical, not_applicable)
     identical_compatible = _compatible_with(lang, "identical_test", not_applicable)
     error = identical_error(identical, twice, identical_compatible != ["@platforms//:incompatible"])

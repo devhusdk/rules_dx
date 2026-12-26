@@ -22,6 +22,7 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
+    "_phpstan_autoload": helper_attr("phpstan_autoload"),
     "_phpstan_deprecation_rules": helper_attr("phpstan_deprecation_rules"),
     "_phpstan_strict_rules": helper_attr("phpstan_strict_rules"),
 }
@@ -47,6 +48,7 @@ def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     info = target[PhpInfo]
     tool_files = []
     inputs = []
+    stage(tool_files, inputs, "dx-phpstan/ext/autoload.php", helper_target(ctx.attr._phpstan_autoload).files.to_list()[0])
     for f in helper_target(ctx.attr._phpstan_deprecation_rules).files.to_list():
         stage(tool_files, inputs, "vendor/phpstan/phpstan-deprecation-rules/" + f.short_path.split("/", 2)[2], f)
     for f in helper_target(ctx.attr._phpstan_strict_rules).files.to_list():

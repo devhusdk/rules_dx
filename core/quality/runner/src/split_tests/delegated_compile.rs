@@ -193,6 +193,19 @@ fn tsc_never_reports_a_failing_project_clean() {
 }
 
 #[test]
+fn tsc_leaves_the_error_of_a_checked_dependency_to_its_own_target() {
+    let dep = "lib/dep.ts(3,1): error TS2322: Type 'string' is not assignable to type 'number'.\n";
+    let other = "lib/other.ts(1,1): error TS2304: Cannot find name 'x'.\n";
+    let files = [
+        (TSC_EXIT, "2\n"),
+        ("dx-tsc/dep_sources", "lib/dep.ts\nlib/more.ts\n"),
+    ];
+    assert_eq!(TSC.found(&[("up.log", dep)], &files), []);
+    let error = TSC.refused(&[("up.log", &format!("{dep}{other}"))], &files);
+    assert!(error.contains("lib/other.ts(1,1)"), "{error}");
+}
+
+#[test]
 fn tsc_needs_its_exit_status_and_its_log() {
     let cases: [&[(&str, &str)]; 2] = [&[], &[(TSC_EXIT, "oops")]];
     for files in cases {

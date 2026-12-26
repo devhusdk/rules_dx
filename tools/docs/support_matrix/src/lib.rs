@@ -51,7 +51,7 @@ pub enum SupportMatrixError {
         source: serde_json::Error,
     },
     #[error(
-        "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
+        "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a not_applicable entry"
     )]
     ManifestEntries {
         row: String,
@@ -66,7 +66,7 @@ pub enum SupportMatrixError {
     #[error("cannot open runfiles: {0}")]
     Runfiles(#[source] std::io::Error),
     #[error(
-        "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
+        "{row} {test} on {platform} runs but its suite declares no test; add a not_applicable entry"
     )]
     UndeclaredSuiteTest {
         row: String,

@@ -1,9 +1,13 @@
 using Runfiles: rlocation
 using Test: @test, @testset
 
-module Common
-include(Main.rlocation(ENV["DX_RULES_JULIA_COMMON"]))
+function load_common()
+    loaded = Module()
+    Base.include(loaded, something(rlocation(ENV["DX_RULES_JULIA_COMMON"])))
+    return loaded
 end
+
+common = load_common()
 
 function may_link(dir)
     try
@@ -31,7 +35,7 @@ end
         """,
     )
     root = joinpath(work, "tree")
-    installed = Common.install_tree(manifest, root; keep = !=("r/src/Other.jl"))
+    installed = common.install_tree(manifest, root; keep = !=("r/src/Other.jl"))
     @test installed ==
           Dict("r/src/Foo.jl" => abspath(file), "r/stdlib" => abspath(dirname(dir)))
     @test readdir(joinpath(root, "r", "src")) == ["Foo.jl"]

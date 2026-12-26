@@ -12,11 +12,6 @@ rust_library(
     deps = all_crate_deps(normal = True),
 )
 
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
-
 rust_test(
     name = "quality_file_list_test",
     crate = ":quality_file_list",

@@ -33,6 +33,10 @@ func inLibrary(owners *common.Owners, file string) bool {
 	return slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return o.Ours() && isLibrary(o.Kind) })
 }
 
+func inOwnLibrary(owners *common.Owners, file, conventional string) bool {
+	return slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return o.Ours() && isLibrary(o.Kind) && o.Name != conventional })
+}
+
 func leftForLibrary(owners *common.Owners, files []string, name string) []string {
 	return owners.Left(owners.Left(files, LibraryKind, name), FlutterLibraryKind, name)
 }

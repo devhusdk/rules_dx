@@ -1,12 +1,15 @@
 """Rules that run the quality checks of one target, for the languages to declare next to it."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_merged_output_groups")
+load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_member_of_classes", "real_merged_output_groups")
 
 visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
-def dx_check_aspect(kind, members):
-    """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack."""
+def dx_check_aspect(kind, members, specs = None):
+    """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack. specs, the source specs of the checked rules, leaves out each tool that runs on none of their classes, so a check neither fetches nor builds it."""
+    if specs != None:
+        classes = [spec[0] for spec in specs]
+        members = [real_member_of_classes(member, kind, classes) for member in members]
     return real_make_bundle_aspect(kind, members, require_tools = True)
 
 def _check_impl(ctx):

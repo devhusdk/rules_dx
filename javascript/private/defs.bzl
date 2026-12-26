@@ -13,7 +13,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_SPECS")
-load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
+load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS")
 
 visibility(["//..."])
 
@@ -52,7 +52,7 @@ _javascript_binary_forward = dx_executable_forward_rule(
 )
 
 def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, **kwargs):
-    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = WEB_CHECKS, extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = JAVASCRIPT_CHECKS, extra_forward_kwargs = {"schemas": schemas}, **kwargs)
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""
@@ -157,7 +157,7 @@ def _javascript_wrap_binary(name, checks, srcs = None, main = None, visibility =
 
 def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
     """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
-    _javascript_wrap_binary(name, WEB_CHECKS, srcs = srcs, main = main, visibility = visibility, schemas = schemas, **kwargs)
+    _javascript_wrap_binary(name, JAVASCRIPT_CHECKS, srcs = srcs, main = main, visibility = visibility, schemas = schemas, **kwargs)
 
 def javascript_fuzz_binary(name, **kwargs):
     """Declares the program of a fuzz test, without check targets because the library it loads has them."""
@@ -185,7 +185,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     quality_srcs = dx_entry_quality_srcs(main, srcs)
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
 
 def _source_label(source):
     src = str(source)

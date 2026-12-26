@@ -1,12 +1,14 @@
 """Tests that every public JavaScript macro declares check targets that run the tools of its sources."""
 
-load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test")
 
 visibility(["//javascript/tests/fixtures/checks"])
 
 _SHARDS = {"format": ["biome"], "lint": ["biome", "text"], "typecheck": []}
+
+_CLASSES = ["css", "graphql", "html", "javascript", "json5", "jsonc", "jsx", "less", "scss"]
 
 def javascript_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
@@ -29,6 +31,8 @@ def javascript_checks_tests(name):
         (name + "_bench", name + "_bench", _SHARDS),
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)
+    for owner in [library, name + "_binary", name + "_unit"]:
+        tests += check_tools_tests(name = owner, owner = owner, only_classes = _CLASSES)
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

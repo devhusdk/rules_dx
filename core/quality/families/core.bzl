@@ -82,9 +82,13 @@ TOOLS = {
     },
 }
 
-_LINT_ATTRS = {
-    "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", doc = "The pinned shellcheck actionlint runs on run: blocks."),
-    "_taplo_lint_schema": attr.label(default = "//core/quality/schema:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
+_LINT_TOOL_ATTRS = {
+    "actionlint": {
+        "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", doc = "The pinned shellcheck actionlint runs on run: blocks."),
+    },
+    "taplo": {
+        "_taplo_lint_schema": attr.label(default = "//core/quality/schema:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
+    },
 }
 
 asciidoc_carried_tools_aspect = carried_tools_aspect([Label("//asciidoc/private:library.bzl")], TOOLS)
@@ -102,9 +106,9 @@ SHARD_SPECS = {
     },
     "real_lint": {
         "capability": "lint",
-        "extra_attrs": _LINT_ATTRS,
         "shard": "core",
         "suffix": "",
+        "tool_attrs": _LINT_TOOL_ATTRS,
     },
     "real_typecheck": {
         "capability": "typecheck",

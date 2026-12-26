@@ -6,11 +6,10 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
 load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
+load("//lua/private:source_specs.bzl", "LUA_SOURCE_SPECS")
 load("//lua/private/quality:checks.bzl", "LUA_CHECKS")
 
 visibility(["//lua", "//lua/tests"])
-
-LUA_SOURCE_SPECS = [("lua", ["lua"])]
 
 def _entry_runfiles(ctx):
     upstream = dx_upstream(ctx)

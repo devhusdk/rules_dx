@@ -1,0 +1,168 @@
+"""One clean and one dirty target for each rule that only lists files."""
+
+load("//core:defs.bzl", "go_module_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//core:failure_test.bzl", "failure_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//core/quality:__subpackages__"])
+
+go_module_library(
+    name = "go_module_clean",
+    srcs = ["//core/quality/testdata/split_sources:mod_clean/go.mod"],
+)
+
+go_module_library(
+    name = "go_module_dirty",
+    srcs = ["//core/quality/testdata/split_sources:mod_dirty/go.mod"],
+    tags = ["manual"],
+)
+
+go_module_library(
+    name = "go_module_misnamed",
+    srcs = [":generated_page"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "go_module_misnamed_test",
+    expected_failure_substring = "'generated.md' is not a go_module file name; accepted names: go.mod",
+    target = ":go_module_misnamed",
+)
+
+markdown_library(
+    name = "markdown_clean",
+    srcs = ["//core/quality/testdata:sibling_clean.md"],
+    links = ["//core/quality/testdata:sibling_license.txt"],
+)
+
+markdown_library(
+    name = "markdown_dirty",
+    srcs = ["//core/quality/testdata:real_dirty.md"],
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_unlinked",
+    srcs = ["//core/quality/testdata:sibling_clean.md"],
+    tags = ["manual"],
+)
+
+genrule(
+    name = "generated_page",
+    outs = ["generated.md"],
+    cmd = "echo '# Generated' > $@",
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_generated_link",
+    links = [":generated_page"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "markdown_generated_link_test",
+    expected_failure_substring = "links holds generated files",
+    target = ":markdown_generated_link",
+)
+
+markdown_library(
+    name = "markdown_links_only",
+    links = ["//core/quality/testdata:sibling_license.txt"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "markdown_links_only_test",
+    expected_failure_substring = "links needs srcs",
+    target = ":markdown_links_only",
+)
+
+shell_library(
+    name = "shell_clean",
+    srcs = ["//core/quality/testdata:real_clean.sh"],
+)
+
+shell_library(
+    name = "shell_dirty",
+    testonly = True,
+    srcs = ["//tools/coverage/conformance:lint_dirty.sh"],
+    tags = ["manual"],
+)
+
+shell_library(
+    name = "shell_extensionless_dirty",
+    testonly = True,
+    srcs = ["//tools/coverage/conformance:extensionless_dirty"],
+    tags = ["manual"],
+)
+
+shell_library(
+    name = "shell_misnamed",
+    srcs = [":generated_page"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "shell_misnamed_test",
+    expected_failure_substring = "'generated.md' is not a shell file name; accepted names: *.bash, *.sh, a name without an extension",
+    target = ":shell_misnamed",
+)
+
+starlark_library(
+    name = "starlark_clean",
+    srcs = [
+        "BUILD.bazel",
+        "//core/quality/testdata:real_clean.bzl",
+    ],
+)
+
+starlark_library(
+    name = "starlark_dirty",
+    srcs = ["//core/quality/testdata/steady_sources:dirty.bzl"],
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_misnamed",
+    srcs = [":generated_page"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "starlark_misnamed_test",
+    expected_failure_substring = "'generated.md' is not a starlark file name",
+    target = ":starlark_misnamed",
+)
+
+text_library(
+    name = "text_clean",
+    srcs = ["//core/quality/testdata:real_clean.txt"],
+)
+
+text_library(
+    name = "text_dirty",
+    srcs = ["//core/quality/testdata:real_dirty.txt"],
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "workflows",
+    srcs = [
+        ".github/workflows/nested.yaml",
+        "//.github:actions/setup-check/action.yml",
+        "//.github:workflows/dx-update.yml",
+    ],
+    tags = [
+        "manual",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

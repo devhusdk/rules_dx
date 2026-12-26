@@ -15,7 +15,7 @@ _STARLARK_KEYS = [
     "unsupported",
 ]
 
-_CORE_FAMILY_KEYS = ["classes", "defaults", "file_extensions"]
+_CORE_FAMILY_KEYS = ["classes", "defaults", "file_extensions", "file_names"]
 
 _LANGS_VISIBILITY = [
     "@rules_dx//ansible/...",

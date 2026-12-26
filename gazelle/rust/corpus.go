@@ -39,19 +39,19 @@ func corpusKinds() map[string]rule.KindInfo {
 		corpusKind: {
 			MatchAttrs: []string{"name"},
 			NonEmptyAttrs: map[string]bool{
-				"markdown_srcs":     true,
-				"starlark_srcs":     true,
-				"toml_srcs":         true,
-				"json_srcs":         true,
-				"markdown_siblings": true,
+				"markdown_srcs": true,
+				"starlark_srcs": true,
+				"toml_srcs":     true,
+				"json_srcs":     true,
+				"links":         true,
 			},
 			MergeableAttrs: map[string]bool{
-				"markdown_srcs":     true,
-				"starlark_srcs":     true,
-				"toml_srcs":         true,
-				"json_srcs":         true,
-				"markdown_siblings": true,
-				"tags":              true,
+				"markdown_srcs": true,
+				"starlark_srcs": true,
+				"toml_srcs":     true,
+				"json_srcs":     true,
+				"links":         true,
+				"tags":          true,
 			},
 		},
 	}
@@ -198,7 +198,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		current = rule.NewRule(corpusKind, corpusName)
 	}
 	siblingSet := map[string]bool{}
-	for _, s := range current.AttrStrings("markdown_siblings") {
+	for _, s := range current.AttrStrings("links") {
 		siblingSet[s] = true
 	}
 	localSiblings := map[string]bool{}
@@ -302,7 +302,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		}
 	}
 	if len(siblings) > 0 {
-		r.SetAttr("markdown_siblings", siblings)
+		r.SetAttr("links", siblings)
 	}
 	if r.IsEmpty(corpusKinds()[corpusKind]) {
 		return plan

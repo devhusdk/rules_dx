@@ -77,7 +77,9 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 }
 
 func TestGenerateLeavesBinarySourcesOut(t *testing.T) {
-	build := `lua_binary(
+	build := `load("@rules_dx//lua:defs.bzl", "lua_binary")
+
+lua_binary(
     name = "app_bin",
     srcs = ["main.lua", "extra.lua"],
     main = "main.lua",
@@ -98,7 +100,7 @@ func TestGenerateLeavesBinarySourcesOut(t *testing.T) {
 
 func TestGenerateLeavesDefaultMainOut(t *testing.T) {
 	for _, kind := range []string{BinaryKind, benchKind} {
-		result := generate(t, "app", kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
+		result := generate(t, "app", `load("@rules_dx//lua:defs.bzl", "`+kind+`")`+"\n"+``+kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
 			"app/hello.lua": "return {}\n",
 			"app/tool.lua":  "return {}\n",
 			"app/extra.lua": "return {}\n",

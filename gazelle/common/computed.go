@@ -158,6 +158,15 @@ func globFiles(file *rule.File, call *build.CallExpr, g globCall) []string {
 	if found, ok := globs.Load(key); ok {
 		return MustAs[[]string](found)
 	}
+	out := walkGlob(file, g)
+	globs.Store(key, out)
+	return out
+}
+
+func walkGlob(file *rule.File, g globCall) []string {
+	if file == nil || file.Path == "" {
+		return nil
+	}
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
@@ -177,7 +186,6 @@ func globFiles(file *rule.File, call *build.CallExpr, g globCall) []string {
 	if err != nil {
 		FailRead(Errors.failFor("glob"), "glob", file.Pkg, strings.Join(g.include, ", "), err)
 	}
-	globs.Store(key, out)
 	return out
 }
 

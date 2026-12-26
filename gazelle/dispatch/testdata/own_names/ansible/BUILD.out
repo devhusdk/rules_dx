@@ -1,14 +1,19 @@
 load("@rules_dx//ansible:defs.bzl", "ansible_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 ansible_library(
     name = "site",
-    srcs = [
-        "gone.yml",
-        "site.yml",
-    ],
+    srcs = ["site.yml"],
+    deps = [":database"],
 )
 
 ansible_library(
     name = "database",
     srcs = ["db.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

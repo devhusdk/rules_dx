@@ -3,6 +3,8 @@ load("@rules_dx//elixir:defs.bzl", "elixir_app")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/tests/fixtures/negative:negative_tests.bzl", "elixir_compile_test")
 
+# gazelle:dx_ignore_import elixir BaseDep
+
 elixir_app(
     name = "base_dep",
     srcs = ["lib/base_dep.ex"],

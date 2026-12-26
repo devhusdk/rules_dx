@@ -3,7 +3,7 @@
 load("@dx_prebuilt//:downloads.bzl", "DOWNLOADED")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cli/prebuilt:tools.bzl", "TOOLS")
+load("//cli/prebuilt:tools.bzl", "TOOLS", "release_parts")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy", "coreutils_copy_tree")
@@ -34,8 +34,9 @@ SOURCE_PLATFORMS = [
 SOURCE_COMPATIBLE_WITH = only_on([Label("//core/platforms:" + platform) for platform in SOURCE_PLATFORMS])
 
 def source_exec_compatible_with(platform, downloaded, source_constraints):
-    """Returns the exec constraints of a platform's source toolchain: none when @dx_prebuilt downloads both libraries for it, else source_constraints."""
-    if all([platform in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
+    """Returns the exec constraints of a platform's source toolchain: none when downloaded, the DOWNLOADED of @dx_prebuilt, has both libraries for it, else source_constraints."""
+    key = "_".join(release_parts(platform))
+    if all([key in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
         return []
     return source_constraints
 

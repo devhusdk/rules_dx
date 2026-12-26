@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 # A user-owned rule must survive generation unchanged.
 filegroup(
@@ -20,4 +21,10 @@ cc_test(
     name = "helper_test",
     srcs = ["helper_test.cc"],
     deps = [":demo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

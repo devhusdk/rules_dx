@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["notes.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

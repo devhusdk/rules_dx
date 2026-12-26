@@ -1,5 +1,6 @@
 # gazelle:dx_rust_corpus false
 
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_library")
@@ -69,3 +70,8 @@ cuda_library(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

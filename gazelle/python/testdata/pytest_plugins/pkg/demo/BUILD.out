@@ -1,6 +1,7 @@
 # gazelle:resolve python mapped_plugin //pkg/vendor:mapped
 # gazelle:dx_ignore_import python ignored_plugin
 
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 
 python_test(
@@ -73,4 +74,10 @@ python_test(
         ":conftest",
         "@pypi//pytest",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

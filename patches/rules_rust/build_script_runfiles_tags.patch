@@ -1,0 +1,14 @@
+Upstream: none (rules_dx only: `dx-has-checks` marks the targets whose checks dx runs through check targets)
+Why: The `<name>-` runfiles target of `cargo_build_script` has no sources, so it does not get the tags of its caller. `rust_build_script` tags its targets `dx-has-checks`, and dx fails for a target with that tag that no check target covers
+diff --git a/cargo/private/cargo_build_script_wrapper.bzl b/cargo/private/cargo_build_script_wrapper.bzl
+--- a/cargo/private/cargo_build_script_wrapper.bzl
++++ b/cargo/private/cargo_build_script_wrapper.bzl
+@@ -241,7 +241,7 @@
+     cargo_build_script_runfiles(
+         name = name + "-",
+         data = data,
+-        tags = binary_tags,
++        tags = ["manual"],
+         **wrapper_kwargs
+     )
+ 

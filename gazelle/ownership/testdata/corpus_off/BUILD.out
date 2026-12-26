@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["notes.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["sub/conf.toml"],
+    visibility = ["//visibility:public"],
+)

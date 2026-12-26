@@ -2,6 +2,7 @@
 
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:pipeline.bzl", "restrict_pipeline_classes")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
@@ -120,28 +121,30 @@ _VALE_CONVERTERS = {
     "rst": ("rst2html", "rst_library", "@rules_dx//rst:defs.bzl"),
 }
 
-def _vale_converters(target, stage_classes, what):
-    """Returns (name, run tool) for each converter the stage's classes need."""
-    found = []
-    for cls in sorted(_VALE_CONVERTERS.keys()):
-        if cls not in stage_classes:
-            continue
-        name, owner, defs = _VALE_CONVERTERS[cls]
-        if QualityToolsInfo not in target or name not in target[QualityToolsInfo].tools:
-            fail(what + ": vale: " + cls + " files need " + name + "; own them with " + owner + " from " + defs)
-        found.append((name, real_run_tool(target[QualityToolsInfo].tools[name], target[QualityToolsInfo].files[name])))
-    return found
-
-def _vale_hook(target, _ctx, resolved, _capability, what, _shared):
+def _vale_hook(target, _ctx, resolved, _capability, _what, shared):
+    tools = target[QualityToolsInfo] if QualityToolsInfo in target else None
+    classes = [class_id for stage in resolved if stage["tool"] == "vale" for class_id in stage["classes"]]
     converters = []
-    for stage in resolved:
-        if stage["tool"] == "vale":
-            for converter in _vale_converters(target, stage["classes"], what):
-                if converter[0] not in [c[0] for c in converters]:
-                    converters.append(converter)
+    missing = []
+    notes = []
+    for class_id, (name, owner, defs) in _VALE_CONVERTERS.items():
+        if class_id not in classes:
+            continue
+        if tools != None and name in tools.tools:
+            converters.append((name, real_run_tool(tools.tools[name], tools.files[name])))
+            continue
+        missing.append(class_id)
+        paths = [f.short_path for f in shared.direct_files[class_id]]
+        notes.append("vale on " + " ".join(paths) + ": skipped, " + class_id + " files need " + name + "; own them with " + owner + " from " + defs)
     return real_context(
+        resolved = restrict_pipeline_classes(
+            resolved,
+            {"vale": [class_id for class_id in classes if class_id not in missing]},
+            {class_id: [f.short_path for f in files] for class_id, files in shared.direct_files.items()},
+        ) if missing else None,
         run_tools = [converter for (_, converter) in converters],
         options = {"path_tools": [(name, converter.files_to_run.executable) for (name, converter) in converters]},
+        notes = notes,
     )
 
 def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):

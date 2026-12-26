@@ -11,7 +11,7 @@ load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality
 load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "lists_findings", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "lists_findings", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
 
 visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/...", "@dx_quality//..."])
 
@@ -428,8 +428,9 @@ def real_context(
         run_tools = [],
         options = {},
         delegated = False,
-        notes = []):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, and notes the lines dx prints about files the tool skips."""
+        notes = [],
+        note_files = []):
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -452,6 +453,7 @@ def real_context(
         options = options,
         delegated = delegated,
         notes = notes,
+        note_files = note_files,
     )
 
 def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = []):
@@ -844,13 +846,14 @@ def _config_files(tool, hint, known, what):
             fail("native_config (%s): %s would read %s instead of the bound %s; rename one or move the config to a directory of its own" % (tool, what, preferred.path, hint.config.path))
     return (config_rel, closure.items())
 
-def _skip_groups(ctx, target, stem, notes):
-    """Writes the skip notes of one shard, if any, as its dx_skips group."""
-    if len(notes) == 0:
-        return {}
-    note_file = ctx.actions.declare_file(target.label.name + stem + "-skips.txt")
-    ctx.actions.write(note_file, "\n".join(notes) + "\n")
-    return {"dx_skips": depset([note_file])}
+def _skip_groups(ctx, target, stem, notes, note_files):
+    """Returns the skip notes of one shard, if any, as its dx_skips group: the lines in notes, which it writes, and note_files."""
+    files = list(note_files)
+    if len(notes) > 0:
+        written = ctx.actions.declare_file(target.label.name + stem + "-skips.txt")
+        ctx.actions.write(written, "\n".join(notes) + "\n")
+        files.append(written)
+    return {"dx_skips": depset(files)} if files else {}
 
 def _shard_stages(cfg, target, ctx, capability, allowed_tools, what):
     """Resolves the stages that one shard runs on the target."""
@@ -872,11 +875,13 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
     notes = []
+    note_files = []
     for tool in cfg.hook_order:
         if tool not in [stage["tool"] for stage in resolved]:
             continue
         found = cfg.context_hooks[tool](target, ctx, resolved, capability, what, shared)
         notes += found.notes
+        note_files += found.note_files
         if found.resolved != None:
             resolved = found.resolved
         contexts[tool] = found
@@ -905,15 +910,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolved = _without_own_config(resolved, configs_by_tool, path_to_file)
     stage_tools = [stage["tool"] for stage in resolved]
 
-    skip_groups = _skip_groups(ctx, target, "-real-" + capability + output_suffix, notes)
+    skip_groups = _skip_groups(ctx, target, "-real-" + capability + output_suffix, notes, note_files)
     if len(resolved) == 0:
         return [OutputGroupInfo(**skip_groups)]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
-
-    for stage in resolved:
-        config_error = missing_required_config_error(stage["tool"], configs_by_tool)
-        if config_error != "":
-            fail(config_error)
 
     launch = _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, what)
     tool_binaries = launch.binaries

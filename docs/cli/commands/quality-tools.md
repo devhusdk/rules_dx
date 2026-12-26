@@ -325,7 +325,9 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
 
-The schema is a file of your repo, named by its path relative to the file. List both in one library target:
+A file that names a schema by a web address gets a warning, because dx downloads no schema.
+
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
@@ -353,7 +355,7 @@ yaml_library(
 
 `dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
 
-List every file the schema refers to with `$ref` as well.
+It lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
 | Rule | Fix |
 | --- | --- |
@@ -389,6 +391,10 @@ The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` 
 ### Kubernetes
 
 The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.
+
+Manifests and rendered charts are checked against schemas once the target names a `kubernetes_schemas` target in `aspect_hints`. Without one, `helm` still lints and renders the chart, and `dx lint` prints which files `kubeconform` skipped.
+
+`helm` and `trivy_config` check chart files only in a `helm_library`. In any other target `dx lint` prints which chart files they skipped.
 
 ### Terraform modules
 
@@ -447,5 +453,7 @@ flatbuffers_conform_test(
 | `tinymist` | Lint Typst | |
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
+
+`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

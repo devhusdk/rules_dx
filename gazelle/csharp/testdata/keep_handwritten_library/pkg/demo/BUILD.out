@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
 
 csharp_library(
@@ -14,4 +15,10 @@ csharp_test(
     name = "demo_test",
     srcs = ["DemoTest.cs"],
     deps = [":lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

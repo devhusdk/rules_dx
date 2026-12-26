@@ -1,5 +1,6 @@
 # gazelle:resolve php Monolog\Logger @vendor//monolog/monolog
 
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_library", "php_test")
 
 php_library(
@@ -19,4 +20,10 @@ php_test(
     name = "main_test",
     srcs = ["tests/MainTest.php"],
     deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

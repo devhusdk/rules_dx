@@ -1,1 +1,9 @@
 # gazelle:dx_cuda_gpu_archs sm_89
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

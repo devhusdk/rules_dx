@@ -1,0 +1,1 @@
+BUILD.bazel: dx cannot read which sources real_source_target "corpus_sources" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly

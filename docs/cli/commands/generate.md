@@ -99,6 +99,8 @@ When several of your targets build the same file, dx keeps them all. If a new ta
 
 When dx cannot read which files a target builds, it prints `<path>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`. The path is a source that the target names, or the `BUILD` file when dx knows no source. dx creates no target for such a source. To let dx read the target, write its sources as a list, a constant, a `glob` or a `select`. If the target is a macro dx cannot read, call its rule directly.
 
+When a file names a JSON Schema in another package, dx puts the file in no target and prints `<path> names the schema <label>, which is in another package; ...`. To let dx check the file, list it in a target with that label in `schemas`, and export the schema in its package with `exports_files`.
+
 A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
 
 With `--output json`:
@@ -113,6 +115,7 @@ With `--output json`:
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
+- Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
@@ -467,7 +470,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Rust: with or without a `Cargo.toml`, each `src/bin/<name>.rs` and `src/bin/<name>/main.rs` gets a `rust_binary` named `<name>`. In a package without `Cargo.toml` whose library has that name, the binary is `<name>_bin`. Unit tests in the source get a `rust_test` named `<name>_bin_test`. A binary you wrote for the file keeps its name and attributes. Put a module that several binaries share in a folder, such as `src/bin/shared/mod.rs`, or list the file in `# gazelle:exclude` so it gets no binary.
-- Rust: in a package without `Cargo.toml`, each `*_test.rs` directly in the package gets a `rust_test` named after the file. It gets none when another source declares it as a module, when another rule or macro call in the BUILD file names it, or when a `rust_test_suite` globs it into `srcs`. A `tests/` directory without a BUILD file belongs to its parent package. When the parent has `# gazelle:ignore`, generate prints a notice that names the test files. An existing `rust_test` for the file keeps its name and attributes, and Gazelle updates its `srcs` and `deps`. A written dependency that the source uses only by path, as in `tar::Archive`, stays when its name matches. When no name matches, generate stops and names the dependency, unless the path starts at a name the crate itself declares or a `# gazelle:resolve` directive already maps the dependency.
+- Rust: in a package without `Cargo.toml`, each `*_test.rs` directly in the package gets a `rust_test` named after the file. It gets none when another source declares it as a module, when another rule or macro call in the BUILD file names it, when it is the crate root of a `testonly` `rust_library` that tests share through `crate`, or when a `rust_test_suite` globs it into `srcs`. A `tests/` directory without a BUILD file belongs to its parent package. When the parent has `# gazelle:ignore`, generate prints a notice that names the test files. An existing `rust_test` for the file keeps its name and attributes, and Gazelle updates its `srcs` and `deps`. A written dependency that the source uses only by path, as in `tar::Archive`, stays when its name matches. When no name matches, generate stops and names the dependency, unless the path starts at a name the crate itself declares or a `# gazelle:resolve` directive already maps the dependency.
 - Perl: each `.pl` file gets a `perl_binary` named `<file>_bin`. So does a file without an extension in a `bin` or `script` directory when its first line names `perl`, as in `#!/usr/bin/env perl`. A `perl_binary`, `perl_test`, `perl_bench` or `perl_library` you wrote that lists the file stops generate from adding one. When the main file no longer exists, Gazelle removes the `perl_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. `deps` you added do not keep it. Generate then prints a line with the `deps` that no generated program in the package has, so you can add them to the new target. To get no binary for a file, add `# gazelle:exclude <file>`.
 - Python: each program gets its own `python_binary` that depends on the library of the file. A program is a file named `main.py` or `__main__.py`, a file that compares `__name__` in a top-level `if`, or a file that calls `main()` at the top level. The binary is named `<file>_bin`. In a directory without an `__init__.py`, a library you renamed gives its name to the binary: the program of a library `server` gets `server_bin`. In a directory with an `__init__.py`, the binary of `main.py` is `<directory>_bin`. A test, a `conftest.py` and an `__init__.py` get no binary. A file with a relative import runs only with `python -m`, so it gets none either, unless it is `main.py`. When the main file no longer exists, Gazelle removes the `python_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. `deps` you added do not keep it. Generate then prints a line with the `deps` that no generated program in the package has, so you can add them to the new target. A binary you wrote for the file, or one with other `deps`, stays as it is and stops generate from adding a second one.
 - JavaScript and TypeScript: each program gets a binary named `<file>_bin`. A program is a file named `main`, such as `main.js` or `main.ts`, a file that starts with `#!/usr/bin/env node`, or a file that `bin` in the nearest `package.json` names. For a `.ts` file, `bin` can also name the `.js` file beside it that the compiler writes. A path into another output folder, such as `dist/cli.js`, matches no source, so start that program with `#!/usr/bin/env node`. A test, a `.tsx` file and a file without an extension get no binary. A TypeScript program that is not named `main`, or that another file in the directory imports, also gets a `typescript_library`, and the binary runs it through `library`. Gazelle removes a `javascript_binary` or `typescript_binary` only when its main file no longer exists, so delete the binary by hand when the file stops being a program. It keeps the binary even then if you added an attribute such as `args`, or if `srcs` is a `glob`, and prints a line that names the missing file. A binary you wrote for the file, or one that you changed to run another file, stays as it is and stops generate from adding a second one. A `.ts` file in the `srcs` of a `typescript_binary` you wrote gets no `typescript_library`, so another file cannot import it. Generate then stops and names the binary: move the imported code to a `typescript_library`. A binary with its own `tsconfig`, `extends`, `transpiler` or `declaration` keeps the file in `srcs`.
@@ -490,19 +493,37 @@ yaml_library(
 | --- | --- | --- |
 | `cue_library` | `cue` | `*.cue` |
 | `gherkin_library` | `gherkin` | `*.feature` |
+| `go_module_library` | `go_module_files` | `go.mod` |
 | `html_template_library` | `html_template_files` | `*.html`, `*.htm`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |
+| `json_library` | `json_files` | `*.json`, `*.jsonc` |
 | `jsonnet_library` | `jsonnet` | `*.jsonnet`, `*.libsonnet` |
 | `jupyter_library` | `jupyter` | `*.ipynb` |
 | `latex_library` | `latex` | `*.tex`, `*.sty`, `*.cls` |
+| `markdown_library` | `markdown_files` | `*.md` |
 | `nix_library` | `nix` | `*.nix` |
 | `pkl_library` | `pkl` | `*.pkl` |
+| `shell_library` | `shell_files` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
+| `starlark_library` | `starlark_files` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
+| `toml_library` | `toml_files` | `*.toml` |
 | `typst_library` | `typst` | `*.typ` |
 | `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
-| `yaml_library` | `yaml_files` | `*.yaml`, `*.yml`, except `pnpm-lock.yaml` |
+| `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
 
-HTML template, XML and YAML files get a rule only in a directory that has a `BUILD` file or gets one for another reason. A file that another rule there lists is left out, unless the rule lists it only in `data`. To check such files in another directory, add an empty `BUILD.bazel` there and run `dx generate --apply`.
+The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data` or `embedsrcs` is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 
-A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label or a file in a subdirectory.
+These targets leave out:
+
+- lockfiles, such as `package-lock.json` and `pnpm-lock.yaml`, and files with `.local.` in the name
+- files that a `.gitignore` in the repository matches
+- symbolic links
+- directories that start with a dot, except `.github`
+- `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
+
+When a JSON, TOML or YAML file names a schema in the same package, the target lists the schema in `schemas`, with every file the schema refers to. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+
+When you run `dx generate` on one directory, a file that a `_files` target in a parent directory outside the run lists stays there. Run it on the parent directory too to move the file.
+
+A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.
 
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
 
@@ -510,31 +531,17 @@ For a template with another name, such as `base.jinja`, write the `html_template
 
 ### Rules you write yourself
 
-`dx generate` does not write these rules. Add one when you want dx to check files that no other target lists:
+`dx generate` does not write a `text_library`. Add one when you want dx to check `*.txt` files that no other target lists:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "markdown_library", "shell_library")
+load("@rules_dx//core:defs.bzl", "text_library")
 
-markdown_library(
-    name = "docs",
-    srcs = ["README.md"],
-    links = ["LICENSE"],
-)
-
-shell_library(
-    name = "scripts",
-    srcs = ["install.sh"],
+text_library(
+    name = "notes",
+    srcs = ["notes.txt"],
 )
 ```
 
-| Rule | Files |
-| --- | --- |
-| `go_module_library` | `go.mod` |
-| `markdown_library` | `*.md` |
-| `shell_library` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
-| `starlark_library` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
-| `text_library` | `*.txt` |
-
-In `links`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
+In the `links` of a `markdown_library`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
 A `yaml_library` that lists files directly in the `.github/workflows` folder of your repository checks them as GitHub workflows. Other YAML files, such as an `action.yml`, are checked as plain YAML.

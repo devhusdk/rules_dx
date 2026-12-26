@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 load("//:defs.bzl", "my_rust_test")
 
@@ -23,4 +24,10 @@ my_rust_test(
     coverage_lib = ":mapped_coverage",
     crate_name = "mapped_coverage",
     crate_root = "src/lib.rs",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

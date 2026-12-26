@@ -129,6 +129,9 @@ func (*dispatchLang) KnownDirectives() []string { return []string{common.Fixture
 
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.trackDirectives(c, rel, f)
+	if l.manifest != nil && rel == "" {
+		common.SetRunScope(c, func(dir string) bool { return l.manifest.ScopeIndex(dir) >= 0 })
+	}
 	if f == nil {
 		return
 	}

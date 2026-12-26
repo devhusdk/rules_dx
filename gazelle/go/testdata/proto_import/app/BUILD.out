@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library")
 
 go_library(
@@ -6,4 +7,10 @@ go_library(
     importpath = "example.com/proto_import/app",
     visibility = ["//visibility:public"],
     deps = ["//api:api_go_proto"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -242,11 +242,11 @@ func TestUnmarshalJSONC(t *testing.T) {
 		B []int  `json:"b"`
 		C string `json:"c"`
 	}
-	if err := unmarshalJSONC([]byte(in), &got); err != nil {
+	if err := UnmarshalJSONC([]byte(in), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got.A != "// not a comment" || len(got.B) != 2 || got.C != "x,]" {
-		t.Errorf("unmarshalJSONC = %+v", got)
+		t.Errorf("UnmarshalJSONC = %+v", got)
 	}
 }
 

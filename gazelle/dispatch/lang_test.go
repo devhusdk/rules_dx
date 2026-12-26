@@ -51,6 +51,7 @@ func TestGenerateRulesRecordsOtherGenUnion(t *testing.T) {
 	l := &dispatchLang{}
 	l.Before(context.Background())
 	cfg := testConfig()
+	cfg.Langs = []string{languageName}
 	other := rule.NewRule("python_library", "handlers")
 	res := l.GenerateRules(language.GenerateArgs{
 		Config:   cfg,
@@ -599,7 +600,9 @@ func androidCheck(t *testing.T, build string, files map[string]string) (*dispatc
 	f := mustLoad(t, filepath.Join(dir, "BUILD.bazel"), "app", build)
 	l := &dispatchLang{}
 	l.Before(context.Background())
-	res := l.GenerateRules(language.GenerateArgs{Config: testConfig(), Dir: dir, Rel: "app", File: f})
+	cfg := testConfig()
+	cfg.Langs = []string{languageName}
+	res := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "app", File: f})
 	if len(res.Gen) != 0 || len(res.Empty) != 0 || len(res.Imports) != 0 {
 		t.Fatalf("android check must generate nothing, got %+v", res)
 	}

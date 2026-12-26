@@ -151,6 +151,8 @@ enum UncheckedReason {
   UNCHECKED_REASON_THIRD_PARTY = 1;
   // dx cannot read which sources the target lists.
   UNCHECKED_REASON_UNREADABLE = 2;
+  // The file names a JSON Schema that is in another package.
+  UNCHECKED_REASON_FOREIGN_SCHEMA = 3;
 }
 
 // A file that no target dx manages lists, as far as dx can tell.
@@ -159,7 +161,7 @@ message UncheckedFile {
   string path = 1;
   // Why dx leaves the file.
   UncheckedReason reason = 2;
-  // Kind and name of the target that has the file.
+  // Kind and name of the target that has the file, or the label of the schema for FOREIGN_SCHEMA.
   string rule = 3;
 }
 

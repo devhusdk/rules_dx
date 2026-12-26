@@ -1,8 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
     name = "kv_probe",
     srcs = ["src/kv_probe.erl"],
     hdrs = ["include/kv_probe.hrl"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

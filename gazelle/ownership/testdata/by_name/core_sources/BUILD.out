@@ -1,5 +1,5 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "cue_library", "gherkin_library", "html_template_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "typst_library", "xml_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "cue_library", "gherkin_library", "html_template_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "starlark_library", "typst_library", "xml_library", "yaml_library")
 
 npm_link_all_packages(name = "node_modules")
 
@@ -51,6 +51,12 @@ pkl_library(
 typst_library(
     name = "typst",
     srcs = ["notes.typ"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
 

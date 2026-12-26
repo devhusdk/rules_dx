@@ -1,7 +1,14 @@
 load("@rules_dx//astro:defs.bzl", "astro_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 astro_library(
     name = "Button",
     srcs = ["Button.astro"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

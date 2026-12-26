@@ -1,6 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//checks:defs.bzl", "wrapper_test")
 
 wrapper_test(
     name = "case",
     srcs = ["cases/case_test.rs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

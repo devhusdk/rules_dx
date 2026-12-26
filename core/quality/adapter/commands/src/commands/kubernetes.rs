@@ -113,17 +113,15 @@ pub fn helm_lint(
     binary: &Path,
     chart_dir: &Path,
     values: &[&Path],
-    kube_version: &str,
+    kube_version: Option<&str>,
 ) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
         OsString::from("lint"),
         chart_dir.as_os_str().to_owned(),
         OsString::from("--quiet"),
-        OsString::from("--kube-version"),
-        OsString::from(kube_version),
     ];
-    helm_values(&mut head, values);
+    helm_inputs(&mut head, values, kube_version);
     assemble(binary, head, &[], "")
 }
 
@@ -134,7 +132,7 @@ pub fn helm_template(
     namespace: &str,
     chart_dir: &Path,
     values: &[&Path],
-    kube_version: &str,
+    kube_version: Option<&str>,
 ) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
@@ -143,14 +141,16 @@ pub fn helm_template(
         chart_dir.as_os_str().to_owned(),
         OsString::from("--namespace"),
         OsString::from(namespace),
-        OsString::from("--kube-version"),
-        OsString::from(kube_version),
     ];
-    helm_values(&mut head, values);
+    helm_inputs(&mut head, values, kube_version);
     assemble(binary, head, &[], "")
 }
 
-fn helm_values(head: &mut Vec<OsString>, values: &[&Path]) {
+fn helm_inputs(head: &mut Vec<OsString>, values: &[&Path], kube_version: Option<&str>) {
+    if let Some(version) = kube_version {
+        head.push(OsString::from("--kube-version"));
+        head.push(OsString::from(version));
+    }
     for path in values {
         head.push(OsString::from("-f"));
         head.push(path.as_os_str().to_owned());

@@ -1,7 +1,14 @@
 load("@rules_dx//cloudformation:defs.bzl", "cloudformation_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cloudformation_library(
     name = "cloudformation",
     srcs = ["template.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

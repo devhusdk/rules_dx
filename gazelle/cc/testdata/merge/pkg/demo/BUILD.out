@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 filegroup(
     name = "assets",
@@ -28,4 +29,10 @@ cc_test(
     name = "demo_test",
     srcs = ["demo_test.cc"],
     deps = [":demo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -132,6 +132,19 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 		"a macro that dx cannot read": {
 			files: map[string]string{"a_test.rs": "mod absent;\n"}, build: "load(\":defs.bzl\", \"wrapper_test\")\nwrapper_test(name = \"a\", srcs = [\":a_test.rs\"])",
 		},
+		"a testonly library shares the test": {
+			files: crate, build: `rust_library(name = "shared", testonly = True, srcs = ["foo_test.rs"])`, want: alone,
+		},
+		"a testonly library beside the test of its root": {
+			files: map[string]string{"foo_test.rs": "#[test]\nfn t() {}\n"},
+			build: "rust_library(name = \"shared\", testonly = True, srcs = [\"foo_test.rs\"])\nrust_test(name = \"foo\", srcs = [\"foo_test.rs\"])",
+			want:  []string{"foo=foo_test.rs"},
+		},
+		"a testonly library with another root": {
+			files: map[string]string{"helpers.rs": "", "foo_test.rs": "#[test]\nfn t() {}\n"},
+			build: `rust_library(name = "helpers", testonly = True, srcs = ["foo_test.rs", "helpers.rs"], crate_root = "helpers.rs")`,
+			want:  []string{"foo_test=foo_test.rs"},
+		},
 		"a suite of all tests":        {files: crate, build: suite + `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
 		"a suite of a constant":       {files: crate, build: suite + "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
 		"a loop over all tests":       {files: crate, build: `[rust_test(name = f, srcs = [f]) for f in glob(["*_test.rs"])]`},

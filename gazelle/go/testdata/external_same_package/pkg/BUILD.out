@@ -1,6 +1,7 @@
 # gazelle:resolve go example.test/ext/helper @other//pkg:helper
 # gazelle:resolve go example.test/ext/other @other//different:helper
 
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 
 go_library(
@@ -18,4 +19,10 @@ go_test(
         "@other//different:helper",
         "@other//pkg:helper",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

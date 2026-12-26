@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
 
 qt_cc_binary(
     name = "window",
     srcs = ["main.cc"],
     moc_hdrs = ["window.h"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

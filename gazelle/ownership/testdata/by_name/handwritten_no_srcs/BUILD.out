@@ -1,4 +1,5 @@
 load("@rules_dx//api_spec:defs.bzl", "api_spec_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//terraform:defs.bzl", "terraform_library")
 
 terraform_library(name = "bare")
@@ -11,4 +12,10 @@ terraform_library(
 api_spec_library(
     name = "shared",
     refs = ["error.yaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

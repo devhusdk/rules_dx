@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//d:defs.bzl", "d_binary")
 
 d_binary(
@@ -7,4 +8,10 @@ d_binary(
         "//source/mylib",
         "@dub//silly",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

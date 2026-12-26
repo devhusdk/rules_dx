@@ -23,19 +23,6 @@ DxClangTidyProfileInfo = provider(
     },
 )
 
-CONFIG_REQUIRED_TOOLS = {
-    "kubeconform": struct(
-        name = "kubeconform",
-        src = "kubernetes.kubeconform.json",
-        hint = "Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint.",
-    ),
-    "helm": struct(
-        name = "helm",
-        src = "kubernetes.kubeconform.json",
-        hint = "Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint. helm validates its rendered manifests with the same schemas.",
-    ),
-}
-
 CONFIG_TOOL_ALIASES = {"helm": "kubeconform"}
 
 _NATIVE_CONFIG_SUFFIXES = {tool.id: tool.config.suffixes for tool in TOOLS if tool.config.suffixes}
@@ -157,10 +144,3 @@ def bound_config_targets(rule_attr, policy_configs, what):
                  "for tool '" + tool_id + "'")
         hinted[tool_id] = hint_target
     return policy_configs | hinted
-
-def missing_required_config_error(tool, configs_by_tool):
-    """Returns the error for a required tool with no bound config, or ""."""
-    if tool not in CONFIG_REQUIRED_TOOLS or tool in configs_by_tool:
-        return ""
-    info = CONFIG_REQUIRED_TOOLS[tool]
-    return info.name + " needs a config. " + info.hint

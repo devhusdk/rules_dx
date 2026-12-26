@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library")
 
 julia_library(
@@ -14,4 +15,16 @@ julia_binary(
     name = "stale_bin",
     srcs = ["main.jl"],
     deps = [":Stale"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Project.toml"],
+    visibility = ["//visibility:public"],
 )

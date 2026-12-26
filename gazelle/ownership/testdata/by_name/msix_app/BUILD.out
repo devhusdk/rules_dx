@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_binary")
 load("@rules_dx//msix:defs.bzl", "msix_package")
 
@@ -15,4 +16,10 @@ msix_package(
     notice = ["NOTICE.txt"],
     publisher = "CN=Example",
     version = "1.0.0.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

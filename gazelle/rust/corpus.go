@@ -32,8 +32,6 @@ const corpusName = "corpus_sources"
 
 const corpusTag = "corpus"
 
-var errComputedIgnore = errors.New("ignore_directories needs one list of string literals")
-
 func corpusKinds() map[string]rule.KindInfo {
 	return map[string]rule.KindInfo{
 		corpusKind: {
@@ -92,12 +90,12 @@ func (l *rustLang) planModuleSrcs(args language.GenerateArgs) ([]*rule.Rule, err
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
 		return nil, nil
 	}
-	if globMatchesAny(unshippedPackages(), args.Rel) {
+	if common.MatchesAnyGlob(unshippedPackages(), args.Rel) {
 		root, err := l.cargoManifestAt(args.Config.RepoRoot, "")
 		if err != nil {
 			return nil, err
 		}
-		if root == nil || !globMatchesAny(root.workspaceMembers, args.Rel) {
+		if root == nil || !common.MatchesAnyGlob(root.workspaceMembers, args.Rel) {
 			return nil, nil
 		}
 	}
@@ -116,8 +114,10 @@ func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...any) {
 func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
 	defer common.OriginalKinds(args, l.Kinds())()
 	plan := &corpusPlan{}
-	if corpusEnabled(args.Config) {
+	var stale []*rule.Rule
+	if common.CorpusEnabled(args.Config) {
 		plan = planCorpus(args)
+		stale = staleCorpus(args, plan.gen)
 	}
 	common.MarkFixtureTestonly(args, plan.gen...)
 	if moduleSrcsEnabled(args.Config) {
@@ -135,7 +135,7 @@ func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateR
 	return language.GenerateResult{
 		Gen:     plan.gen,
 		Imports: make([]any, len(plan.gen)),
-		Empty:   staleCorpus(args, plan.gen),
+		Empty:   stale,
 	}, plan.errs
 }
 
@@ -321,11 +321,7 @@ func corpusTags(existing *rule.Rule) []string {
 }
 
 func skipCorpusFile(slash string) bool {
-	base := path.Base(slash)
-	return (strings.HasPrefix(slash, "paket.") && strings.HasSuffix(slash, ".bzl")) ||
-		strings.HasSuffix(slash, ".lock") ||
-		strings.HasPrefix(base, ".") ||
-		strings.Contains(slash, ".local.")
+	return common.LeftAlone(slash) || strings.HasPrefix(path.Base(slash), ".")
 }
 
 func madeByDx(root string, fail common.FailFunc) []string {
@@ -379,65 +375,6 @@ func relativeTo(base, rel string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }
 
-type ignoredDirs struct {
-	paths    map[string]bool
-	patterns []string
-}
-
-func (i *ignoredDirs) has(dir string) bool {
-	return i.paths[dir] || globMatchesAny(i.patterns, dir)
-}
-
-func bazelIgnored(root string, fail common.FailFunc) *ignoredDirs {
-	ignored := &ignoredDirs{paths: map[string]bool{}}
-	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") {
-			ignored.paths[path.Clean(line)] = true
-		}
-	}
-	data, _ = common.ReadReported(fail, languageName, root, "", "REPO.bazel")
-	patterns, err := ignorePatterns(data)
-	if err != nil {
-		common.FailRead(fail, languageName, "", "REPO.bazel", err)
-	}
-	ignored.patterns = patterns
-	return ignored
-}
-
-func ignorePatterns(data []byte) ([]string, error) {
-	file, err := bzl.ParseDefault("REPO.bazel", data)
-	if err != nil {
-		return nil, err
-	}
-	var patterns []string
-	for _, stmt := range file.Stmt {
-		call, isCall := stmt.(*bzl.CallExpr)
-		if !isCall {
-			continue
-		}
-		if name, isName := call.X.(*bzl.Ident); !isName || name.Name != "ignore_directories" {
-			continue
-		}
-		if len(call.List) != 1 {
-			return nil, errComputedIgnore
-		}
-		list, isList := call.List[0].(*bzl.ListExpr)
-		if !isList {
-			return nil, errComputedIgnore
-		}
-		for _, item := range list.List {
-			pattern, isString := item.(*bzl.StringExpr)
-			if !isString {
-				return nil, errComputedIgnore
-			}
-			patterns = append(patterns, pattern.Value)
-		}
-	}
-	return patterns, nil
-}
-
 type starlarkOwner struct {
 	files map[string]bool
 	globs []rule.GlobValue
@@ -468,16 +405,7 @@ func (o *starlarkOwner) owns(target string) bool {
 		return true
 	}
 	for _, glob := range o.globs {
-		if globMatchesAny(glob.Patterns, target) && !globMatchesAny(glob.Excludes, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func globMatchesAny(patterns []string, target string) bool {
-	for _, pattern := range patterns {
-		if common.MatchGlob(pattern, target) {
+		if common.MatchesAnyGlob(glob.Patterns, target) && !common.MatchesAnyGlob(glob.Excludes, target) {
 			return true
 		}
 	}
@@ -513,7 +441,7 @@ func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
 
 func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string {
 	var labels []string
-	var ignored *ignoredDirs
+	var ignored *common.IgnoredDirs
 	packages := map[string]string{".": "."}
 	var packageOf func(dir string) string
 	packageOf = func(dir string) string {
@@ -542,7 +470,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 		}
 		top := path.Join(args.Rel, directive.Value)
 		if ignored == nil {
-			ignored = bazelIgnored(args.Config.RepoRoot, fail)
+			ignored = common.BazelIgnored(args.Config, languageName, fail)
 		}
 		walkErr := common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
@@ -552,7 +480,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 			slash := path.Join(filepath.ToSlash(topLocal), relativeTo(top, name))
 			if entry.IsDir() {
 				base := entry.Name()
-				if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules" || ignored.has(path.Join(args.Rel, slash)) {
+				if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules" || ignored.Has(path.Join(args.Rel, slash)) {
 					return fs.SkipDir
 				}
 				return nil

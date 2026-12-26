@@ -3,6 +3,7 @@ package common
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -99,6 +100,7 @@ type externalSource struct {
 	Manifest externalManifest
 	Tag      *ModuleTag
 	Problem  string
+	Unread   string
 }
 
 func (p externalParser) inDefaultHub(src externalSource) bool {
@@ -159,10 +161,11 @@ func readTaggedSources(c *config.Config, eco string) taggedSources {
 	})
 }
 
-type unreadableManifest struct{ err error }
-
-func (m unreadableManifest) Lookup(_, _ string) ([]label.Label, string) {
-	return nil, "cannot read the manifest: " + m.err.Error()
+func pathCause(err error) error {
+	if failed := (*fs.PathError)(nil); errors.As(err, &failed) {
+		return failed.Err
+	}
+	return err
 }
 
 type externalIndex struct {
@@ -202,7 +205,7 @@ func inheritedExternal(c *config.Config) *externalIndex {
 	return idx
 }
 
-func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
+func ConfigureExternal(c *config.Config, rel string, f *rule.File) []GenerationError {
 	parent := inheritedExternal(c)
 	if parent != nil && parent.rel == rel {
 		return nil
@@ -233,16 +236,20 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		sources[eco] = list
 	}
+	unread := map[string]*ManifestError{}
 	ecos := slices.Sorted(maps.Keys(externalParsers))
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
-		unreadable := func(file string, err error) {
-			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{err}}), directed[eco])
+		unreadable := func(err error) {
+			failed := &ManifestError{Path: path.Join(rel, parser.Discover), Err: err}
+			errors.As(err, &failed)
+			unread[eco] = failed
+			set(eco, []externalSource{{Path: failed.Path, Unread: failed.Error()}}, false)
 		}
 		if rel != "" && parser.Below != nil {
 			below, err := parser.Below(c, rel)
-			if failed := (*ManifestError)(nil); errors.As(err, &failed) {
-				unreadable(failed.Path, failed.Err)
+			if err != nil {
+				unreadable(err)
 			}
 			if !below {
 				continue
@@ -262,19 +269,25 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			set(eco, here, false)
 		}
 		relPath := path.Join(rel, parser.Discover)
-		if len(here) > 0 || !IsFile(c, relPath) {
+		inModule := len(tagged.sources)+len(tagged.problems) > 0
+		if len(here) > 0 || inModule && parser.Tag.Hub == "" {
 			continue
 		}
-		if len(tagged.sources)+len(tagged.problems) > 0 {
-			if parser.Tag.Hub != "" {
-				problem := fmt.Sprintf("%s is not the lock of any tag in MODULE.bazel; name it in a tag, or choose a lock with \"# gazelle:%s %s <lock>\" in %s", relPath, ExternalDirective, eco, BuildFilePath(c, rel))
-				set(eco, []externalSource{{Path: relPath, Problem: problem}}, false)
-			}
+		found, err := HasManifest(c, relPath)
+		if err != nil {
+			unreadable(err)
+		}
+		if !found {
+			continue
+		}
+		if inModule {
+			problem := fmt.Sprintf("%s is not the lock of any tag in MODULE.bazel; name it in a tag, or choose a lock with \"# gazelle:%s %s <lock>\" in %s", relPath, ExternalDirective, eco, BuildFilePath(c, rel))
+			set(eco, []externalSource{{Path: relPath, Problem: problem}}, false)
 			continue
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
 		if err != nil {
-			unreadable(relPath, err)
+			unreadable(err)
 			continue
 		}
 		if parser.Place != nil {
@@ -284,28 +297,31 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		known.add(eco, src)
 		set(eco, []externalSource{src}, false)
 	}
-	var errs []string
+	var errs []GenerationError
+	fail := func(format string, args ...any) {
+		errs = append(errs, GenerationError{Package: InPackage(rel), Message: fmt.Sprintf("dx_external: //%s: ", rel) + fmt.Sprintf(format, args...)})
+	}
+	declared := map[string]bool{}
 	if f != nil {
-		declared := map[string]bool{}
 		for _, d := range f.Directives {
 			if d.Key != ExternalDirective {
 				continue
 			}
 			fields := strings.Fields(d.Value)
 			if len(fields) < 2 || len(fields) > 3 {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: malformed # gazelle:dx_external %s; want <ecosystem> <path|off> [<repo>]", rel, d.Value))
+				fail("malformed # gazelle:dx_external %s; want <ecosystem> <path|off> [<repo>]", d.Value)
 				continue
 			}
 			eco, file := fields[0], fields[1]
 			parser, ok := externalParsers[eco]
 			if !ok {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: unsupported ecosystem %q; supported: %s", rel, eco, strings.Join(ecos, ", ")))
+				fail("unsupported ecosystem %q; supported: %s", eco, strings.Join(ecos, ", "))
 				continue
 			}
 			repo := parser.DefaultRepo
 			if len(fields) == 3 {
 				if parser.DefaultRepo == "" {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: ecosystem %s takes no repo; its repos are named from module paths", rel, eco))
+					fail("ecosystem %s takes no repo; its repos are named from module paths", eco)
 					continue
 				}
 				repo = fields[2]
@@ -317,7 +333,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			declared[eco] = true
 			if file == "off" {
 				if len(fields) == 3 {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: malformed # gazelle:dx_external %s; off takes no repo", rel, d.Value))
+					fail("malformed # gazelle:dx_external %s; off takes no repo", d.Value)
 				}
 				set(eco, list, true)
 				continue
@@ -326,7 +342,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			abs := filepath.Join(c.RepoRoot, filepath.FromSlash(relPath))
 			manifest, err := loadExternal(parser, abs, relPath)
 			if err != nil {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: %s %s: %v", rel, eco, relPath, err))
+				fail("%s %s: %v", eco, relPath, err)
 				set(eco, list, true)
 				continue
 			}
@@ -334,7 +350,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			if len(fields) == 2 {
 				tagged, problem := taggedAt(c, eco, relPath)
 				if problem != "" {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", rel, relPath, problem))
+					fail("cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", relPath, problem)
 					set(eco, list, true)
 					continue
 				}
@@ -343,6 +359,11 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 				}
 			}
 			set(eco, append(slices.Clone(list), named...), true)
+		}
+	}
+	for _, eco := range ecos {
+		if failed := unread[eco]; failed != nil && !declared[eco] {
+			errs = append(errs, GenerationError{Package: failed.Package(), Message: failed.Error()})
 		}
 	}
 	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, directed: directed, known: known}
@@ -403,6 +424,9 @@ func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 		if src.Problem != "" {
 			addModuleProblems([]lockProblem{{src.Path, src.Problem}})
 			return sourceOrder{}, src.Problem
+		}
+		if src.Unread != "" {
+			return sourceOrder{}, src.Unread
 		}
 	}
 	order := sourceOrder{defaultUnknown: tagged.defaultUnknown}
@@ -565,10 +589,10 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 		if os.IsNotExist(err) {
 			return nil, errNoSuchFile
 		}
-		return nil, err
+		return nil, pathCause(err)
 	}
 	if info.IsDir() {
-		return nil, fmt.Errorf("is a directory")
+		return nil, errDirectory
 	}
 	key := externalCacheKey{eco: parser.Discover, path: abs, size: info.Size(), mod: info.ModTime()}
 	externalCacheMu.Lock()
@@ -578,11 +602,10 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 		return entry.manifest, entry.err
 	}
 	content, err := os.ReadFile(abs)
-	if err == nil {
-		entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
-	} else {
-		entry.err = err
+	if err != nil {
+		return nil, pathCause(err)
 	}
+	entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
 	externalCacheMu.Lock()
 	externalCache[key] = entry
 	externalCacheMu.Unlock()

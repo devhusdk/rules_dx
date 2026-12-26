@@ -3,12 +3,12 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_quality_srcs")
 load("//d/private:kwargs.bzl", "D_CELLS", "d_dopts_rejection", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load(":compiler_tests.bzl", "d_compiler_tests")
 load(":dscanner_tests.bzl", "dscanner_tests")
 load(":hub_tests.bzl", "dub_hub_tests")
 load(":macos_minimum_tests.bzl", "macos_minimum_tests")
@@ -165,6 +165,11 @@ d_metadata_tests(
     size = "small",
 )
 
+d_compiler_tests(
+    name = "compiler",
+    size = "small",
+)
+
 macos_minimum_tests(
     name = "macos_minimum",
     size = "small",
@@ -180,26 +185,18 @@ no_build_paths_test(
     ],
 )
 
-d_library(
-    name = "one_module",
-    testonly = True,
-    srcs = ["@dx_d_libdparse//:src/dparse/ast.d"],
-    tags = ["manual"],
-    target_compatible_with = D_COMPATIBLE_WITH,
-    deps = ["@dx_d_libdparse//:dparse"],
-)
-
 rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
     compiles = ["Dcompile"],
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
-    targets = [":one_module"],
+    targets = ["@dx_d_libdparse//:dparse"],
 )
 
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
+        "compiler_tests.bzl",
         "dscanner_tests.bzl",
         "BUILD.bazel",
         "hub_tests.bzl",

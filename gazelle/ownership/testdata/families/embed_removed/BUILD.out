@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "yaml_library")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_dx//go:defs.bzl", "go_library")
 
 go_library(
     name = "embed_removed",

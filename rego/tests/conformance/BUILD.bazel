@@ -65,6 +65,8 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
+    build_tools = {"tool_opa": "rego_test runs it"},
+    checks_pending = True,
     covered_source = "",
     empty = {
         "subject": ":empty_subject_test",

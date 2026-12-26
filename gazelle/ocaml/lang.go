@@ -60,6 +60,7 @@ func NewLanguage() language.Language {
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
+		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
 		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @opam//cmdliner",
@@ -167,7 +168,7 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 	written := common.As[writtenRule](r.PrivateAttr(writtenKey))
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
-		if override, found := resolve.FindRuleWithOverride(c, moduleSpec(ref.Root), languageName); found {
+		if override, found := common.FindRuleWithOverride(c, moduleSpec(ref.Root), languageName); found {
 			return common.JSLookup{Override: override, HasOverride: true}
 		}
 		return common.JSLookup{Matches: chooseProviders(providers(c, ix, ref.Root, from), ref.Root, from, written.deps)}

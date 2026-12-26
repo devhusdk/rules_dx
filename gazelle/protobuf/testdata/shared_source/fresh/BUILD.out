@@ -1,0 +1,29 @@
+load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_go//proto:def.bzl", "go_proto_library")
+
+protobuf_library(
+    name = "fresh_proto",
+    srcs = ["fresh.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+    deps = ["//a:a_proto"],
+)
+
+csharp_proto_library(
+    name = "fresh_proto_cs",
+    proto = ":fresh_proto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//a:a_proto_cs",
+        "@nuget//google.protobuf",
+    ],
+)
+
+go_proto_library(
+    name = "fresh_go_proto",
+    importpath = "example.com/gen/fresh",
+    proto = ":fresh_proto",
+    visibility = ["//visibility:public"],
+    deps = ["//a:a_go_proto"],
+)

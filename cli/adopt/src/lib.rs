@@ -37,11 +37,11 @@ pub use avro_cpp::plan_avro_cpp;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
 pub use configs::{detected, selected_tools};
 pub use error::AdoptError;
-pub use exclude::excluded_scopes;
+pub use exclude::{excluded_scopes, packages_in};
 pub use families::{
-    FileSnapshot, QualityMarks, SnapshotHandle, consumer_file_extensions, consumer_quality_marks,
-    content_marks, detected_families, families_of, file_extensions, owned_quality_marks,
-    project_quality_marks, quality_marks,
+    FileSnapshot, QualityMarks, SnapshotHandle, consumer_quality_marks, content_marks,
+    detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,
+    quality_marks,
 };
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
@@ -75,7 +75,7 @@ pub use preset::{
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, owned_file_drift,
     plan_init_files, plan_init_files_at, preflight_destinations, refresh_scaffold,
-    render_consumer_caller, render_gitlab_caller,
+    render_consumer_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

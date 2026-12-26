@@ -146,7 +146,7 @@ fn a_lock_replaced_by_an_escaping_link_is_restored_without_touching_the_target()
 }
 
 #[test]
-fn restore_all_leaves_a_manifest_that_other_sets_share() {
+fn restore_all_puts_back_a_manifest_that_sets_share() {
     let sets = [
         ("maven", Ecosystem::Maven, "MODULE.bazel", "maven.json"),
         (
@@ -171,7 +171,7 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
     let scratch = tempdir("apply-guard-");
     let root = scratch.path();
     let files = [
-        ("MODULE.bazel", "new"),
+        ("MODULE.bazel", "old"),
         ("MODULE.bazel.lock", "old"),
         ("maven.json", "old"),
         ("web/package.json", "old"),
@@ -186,13 +186,54 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
     }
     assert_eq!(
         guard.changed_in(root, "maven"),
-        ["maven.json", "MODULE.bazel.lock"]
+        ["maven.json", "MODULE.bazel", "MODULE.bazel.lock"]
     );
     assert_eq!(
         guard.restore_all(root).summary().as_deref(),
-        Some("maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel.lock (restored)")
+        Some(
+            "maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel, MODULE.bazel.lock (restored)"
+        )
     );
     for (rel, want) in files {
         assert_eq!(read_file(root, rel), want, "{rel}");
+    }
+}
+
+#[test]
+fn restore_installs_undoes_one_set_and_reports_a_manifest_it_cannot_split() {
+    const HEAD: &str =
+        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+    let module = |app: &str, tool: &str| {
+        format!(
+            "{HEAD}maven.install(name = \"app\", artifacts = [{app}])\nmaven.install(name = \"tool\", artifacts = [{tool}])\n"
+        )
+    };
+    let before = module("\"a:a:1\"", "\"b:b:1\"");
+    let targets = ["app", "tool"].map(|name| ResolvedTarget {
+        request: Selection::Full,
+        set: ResolvedSet {
+            dir: ".".to_owned(),
+            ecosystem: Ecosystem::Maven,
+            locks: vec![format!("{name}.json")],
+            manifests: vec!["MODULE.bazel".to_owned()],
+            name: name.to_owned(),
+            repository: Some(name.to_owned()),
+            unread: None,
+        },
+    });
+    let undone = "MODULE.bazel (this set's edits undone)";
+    let unsplit = "MODULE.bazel (not restored: cannot insert into MODULE.bazel: 0 maven.install tags feed the @app repository, there were 1; check it with `git diff`)";
+    for (now, note, want) in [
+        (module("", ""), Some(undone), module("\"a:a:1\"", "")),
+        (module("\"a:a:1\"", ""), None, module("\"a:a:1\"", "")),
+        (HEAD.to_owned(), Some(unsplit), HEAD.to_owned()),
+    ] {
+        let scratch = tempdir("restore-installs-");
+        let root = scratch.path();
+        write_file(root, "MODULE.bazel", &before);
+        let guard = ApplyGuard::take(root, &targets);
+        write_file(root, "MODULE.bazel", &now);
+        assert_eq!(guard.restore_installs(root, "app").as_deref(), note);
+        assert_eq!(read_file(root, "MODULE.bazel"), want);
     }
 }

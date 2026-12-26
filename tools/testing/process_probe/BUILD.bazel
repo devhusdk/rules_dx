@@ -9,11 +9,6 @@ package(
     default_visibility = VIS_TOOLS_CLI_TEST + ["@dx_consumer_completion//:__pkg__"],
 )
 
-exports_files(
-    ["src/main.rs"],
-    visibility = VIS_TOOLS_CLI_TEST,
-)
-
 rust_binary(
     name = "process_probe",
     srcs = ["src/main.rs"],

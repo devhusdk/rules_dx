@@ -1,6 +1,6 @@
-load("//cli:rust.bzl", "rust_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
@@ -469,11 +471,12 @@ func TestGenerateEntryCollision(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"main.js", "main_bin.js"},
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin collision", l.Errors())
+	if want := []string{libraryKind + " main", libraryKind + " main_bin"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -965,6 +968,7 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
 		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
 		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"unsupported bin", nil, map[string]string{"pkg/demo/package.json": `{"bin": ["app.js"]}`}, "app.js", []string{`"bin" is neither a path nor an object`}},
 		{"valid jest setup", jest, nil, "app.test.js", nil},
 		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
 		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},
@@ -984,6 +988,35 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 			fixture.WantErrors(t, l.Errors(), tc.want...)
 			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}
+
+func TestLockThatCannotBeReadIsNotAbsent(t *testing.T) {
+	const lock = "pnpm-lock.yaml"
+	for name, place := range map[string]func(t *testing.T, path string){
+		"dangling link":  func(t *testing.T, path string) { linktest.Link(t, "missing", path) },
+		"link to itself": func(t *testing.T, path string) { linktest.Link(t, lock, path) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			place(t, filepath.Join(root, lock))
+			cfg := config.New()
+			cfg.RepoRoot = root
+			configured := newLang()
+			configured.Configure(cfg, "", nil)
+			fixture.WantErrors(t, configured.Errors(), "("+lock+")")
+			generated := newLang()
+			result := generated.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root})
+			fixture.WantErrors(t, generated.Errors(), "("+lock+")")
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %v beside a lock that cannot be read", result.Gen)
 			}
 		})
 	}

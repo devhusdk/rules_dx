@@ -1,0 +1,720 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: `xcode_swift_toolchain` has a `swift_tools` attribute and ignores it, so the compiler is always the one in the installed Xcode. With this patch it runs the given tools, links their libraries and takes only the SDKs from Xcode. Compiler features then follow the version of the tools. `swift_test` for macOS uses the Swift Testing of the tools; other Apple platforms use the library and the macros of Xcode, because swift.org ships Swift Testing for macOS only. Not posted upstream yet; drop when a rules_swift release has it
+
+diff --git a/swift/internal/extensions/toolchain.BUILD b/swift/internal/extensions/toolchain.BUILD
+index fafa136..663b13c 100644
+--- a/swift/internal/extensions/toolchain.BUILD
++++ b/swift/internal/extensions/toolchain.BUILD
+@@ -33,6 +33,7 @@ exports_files([
+     "usr/bin/swiftc",
+     "usr/bin/swift-autolink-extract",
+     "usr/bin/swift-symbolgraph-extract",
++    "usr/bin/swift-synthesize-interface",
+ ])
+ 
+ filegroup(
+@@ -53,6 +54,25 @@ filegroup(
+     ),
+ )
+ 
++# What the compiler reads when it builds for the platforms of Apple's SDKs.
++filegroup(
++    name = "swift_apple_compiler_inputs",
++    srcs = [":swift_sdk_compiler_inputs"] + glob(
++        [
++            "usr/lib/swift/*.modulemap",
++            "usr/lib/swift/_InternalSwift*/**",
++            "usr/lib/swift/apinotes/**",
++            "usr/lib/swift/appletv*/**",
++            "usr/lib/swift/clang/**",
++            "usr/lib/swift/iphone*/**",
++            "usr/lib/swift/shims/**",
++            "usr/lib/swift/watch*/**",
++            "usr/lib/swift/xr*/**",
++        ],
++        allow_empty = True,
++    ),
++)
++
+ # The subset of the toolchain that link actions driven by this toolchain's
+ # clang need (used by the WebAssembly SDK's cc toolchain).
+ filegroup(
+diff --git a/swift/providers.bzl b/swift/providers.bzl
+index 2263d46..79f7549 100644
+--- a/swift/providers.bzl
++++ b/swift/providers.bzl
+@@ -495,6 +495,10 @@ containing the fields described above, even if those lists are empty.
+ *   `objc_test_discovery`: A Boolean value indicating whether test targets
+     should discover tests dynamically using the Objective-C runtime.
+ 
++*   `runtime_libraries`: A list of `File`s, the dynamic libraries that tests may
++    need when they run. `swift_test` puts them in the `Frameworks` directory
++    next to that of the binary.
++
+ *   `test_linking_contexts`: A list of `CcLinkingContext`s that provide
+     additional flags to use when linking test binaries.
+ 
+@@ -544,6 +548,12 @@ toolchain.
+ `File`. The executable that extracts symbol graph information from Swift
+ modules. This tool generates structured data about APIs, which can be used
+ for documentation generation and other tooling purposes.
++""",
++        "swift_synthesize_interface": """\
++`File` or `None`. The executable that prints the Swift interface of a module.
++""",
++        "version": """\
++`String`. The Swift version of the tools, or an empty string if it is unknown.
+ """,
+     },
+ )
+diff --git a/swift/swift_test.bzl b/swift/swift_test.bzl
+index 2aff340..a611ec8 100644
+--- a/swift/swift_test.bzl
++++ b/swift/swift_test.bzl
+@@ -526,6 +526,19 @@ def _swift_test_impl(ctx):
+         "{name}",
+         ctx.label.name,
+     )
++
++    # The toolchain links tests with an rpath to this directory.
++    runtime_libraries = []
++    for library in toolchains.swift.test_configuration.runtime_libraries:
++        runtime_library = ctx.actions.declare_file(
++            "{}/Frameworks/{}".format(
++                paths.dirname(paths.dirname(binary_name)),
++                library.basename,
++            ),
++        )
++        ctx.actions.symlink(output = runtime_library, target_file = library)
++        runtime_libraries.append(runtime_library)
++
+     linking_outputs = register_link_binary_action(
+         actions = ctx.actions,
+         additional_inputs = ctx.files.swiftc_inputs,
+@@ -564,7 +577,7 @@ def _swift_test_impl(ctx):
+             runfiles = ctx.runfiles(
+                 collect_data = True,
+                 collect_default = True,
+-                files = ctx.files.data,
++                files = ctx.files.data + runtime_libraries,
+                 transitive_files = linking_outputs.runtime_dynamic_libraries,
+             ),
+         ),
+diff --git a/swift/toolchains/swift_toolchain.bzl b/swift/toolchains/swift_toolchain.bzl
+index 8325cb1..a30fd0b 100644
+--- a/swift/toolchains/swift_toolchain.bzl
++++ b/swift/toolchains/swift_toolchain.bzl
+@@ -1019,6 +1019,7 @@ def _swift_toolchain_impl(ctx):
+             env = env,
+             execution_requirements = {},
+             objc_test_discovery = False,
++            runtime_libraries = [],
+             test_linking_contexts = [],
+         ),
+         tool_configs = all_tool_configs,
+diff --git a/swift/toolchains/swift_tools.bzl b/swift/toolchains/swift_tools.bzl
+index 8ca23b2..fa50d05 100644
+--- a/swift/toolchains/swift_tools.bzl
++++ b/swift/toolchains/swift_tools.bzl
+@@ -23,6 +23,8 @@ def _swift_tools_impl(ctx):
+             swift_driver = ctx.file.swift_driver,
+             swift_autolink_extract = ctx.file.swift_autolink_extract,
+             swift_symbolgraph_extract = ctx.file.swift_symbolgraph_extract,
++            swift_synthesize_interface = ctx.file.swift_synthesize_interface,
++            version = ctx.attr.version,
+             additional_inputs = ctx.files.additional_inputs,
+         ),
+     ]
+@@ -66,6 +68,13 @@ Example:
+             doc = "Label of the swift-symbolgraph-extract executable.",
+             mandatory = True,
+         ),
++        "swift_synthesize_interface": attr.label(
++            allow_single_file = True,
++            doc = "Label of the swift-synthesize-interface executable.",
++        ),
++        "version": attr.string(
++            doc = "The Swift version of the tools. `xcode_swift_toolchain` needs it.",
++        ),
+     },
+     provides = [SwiftToolsInfo],
+ )
+diff --git a/swift/toolchains/xcode_swift_toolchain.bzl b/swift/toolchains/xcode_swift_toolchain.bzl
+index 989d8c3..43e3bae 100644
+--- a/swift/toolchains/xcode_swift_toolchain.bzl
++++ b/swift/toolchains/xcode_swift_toolchain.bzl
+@@ -31,6 +31,7 @@ load(
+     "SwiftInfo",
+     "SwiftPackageConfigurationInfo",
+     "SwiftToolchainInfo",
++    "SwiftToolsInfo",
+ )
+ load(
+     "//swift/internal:action_names.bzl",
+@@ -124,6 +125,43 @@ _DEVELOPER_DIR_SYMLINKS = [
+     "/var/db/xcode_select_link",
+ ]
+ 
++def _swift_tools_root(swift_tools):
++    """Returns the directory that contains the `usr` directory of `swift_tools`."""
++    return paths.dirname(paths.dirname(paths.dirname(swift_tools.swift_driver.path)))
++
++def _swift_tools_platform_libraries(swift_tools, target_triple, subdirectory = ""):
++    """Returns the libraries `swift_tools` has for a platform.
++
++    Args:
++        swift_tools: The `SwiftToolsInfo` provider.
++        target_triple: The target triple `struct`.
++        subdirectory: The directory inside that of the platform to look in.
++
++    Returns:
++        A list of `File`s.
++    """
++    directory = paths.join(
++        _swift_tools_root(swift_tools),
++        "usr/lib/swift",
++        target_triples.platform_name_for_swift(target_triple),
++        subdirectory,
++    ).rstrip("/")
++    return [
++        file
++        for file in swift_tools.additional_inputs
++        if file.dirname == directory and
++           file.extension in ("a", "dylib") and
++           not file.basename.startswith("._")
++    ]
++
++def _uses_swift_tools_testing(swift_tools, target_triple):
++    """Returns True if tests use the Swift Testing of `swift_tools`.
++
++    The toolchains of swift.org have Swift Testing only for macOS. Tests for
++    other platforms use the one in Xcode.
++    """
++    return bool(swift_tools) and target_triples.unversioned_os(target_triple) == "macos"
++
+ def _developer_dir_symlinks_for_target(target_triple):
+     """Returns the developer directory symlinks that are valid for a target."""
+     if target_triples.unversioned_os(target_triple) == "macos":
+@@ -206,6 +244,7 @@ def _sdk_developer_framework_dir(apple_toolchain, target_triple):
+ 
+ def _swift_linkopts_cc_info(
+         apple_toolchain,
++        swift_tools,
+         target_triple,
+         toolchain_label,
+         toolchain_root,
+@@ -218,6 +257,8 @@ def _swift_linkopts_cc_info(
+ 
+     Args:
+         apple_toolchain: The `apple_common.apple_toolchain()` object.
++        swift_tools: The `SwiftToolsInfo` of the toolchain whose libraries to
++            link instead of those in Xcode, or `None`.
+         target_triple: The target triple `struct`.
+         toolchain_label: The label of the Swift toolchain that will act as the
+             owner of the linker input propagating the flags.
+@@ -239,6 +280,19 @@ def _swift_linkopts_cc_info(
+     )
+ 
+     linkopts = []
++    additional_inputs = []
++    if swift_tools:
++        toolchain_root = _swift_tools_root(swift_tools)
++        additional_inputs.extend(
++            _swift_tools_platform_libraries(swift_tools, target_triple),
++        )
++    if _uses_swift_tools_testing(swift_tools, target_triple):
++        linkopts.append(
++            "-L{}/usr/lib/swift/macosx/testing".format(toolchain_root),
++        )
++        additional_inputs.extend(
++            _swift_tools_platform_libraries(swift_tools, target_triple, "testing"),
++        )
+     if toolchain_root:
+         # This -L has to come before Xcode's to make sure libraries are
+         # overridden when applicable
+@@ -259,10 +313,10 @@ def _swift_linkopts_cc_info(
+             platform_developer_framework_dir,
+             sdk_developer_framework_dir,
+         ])
+-    ] + [
+-        "-L{}".format(swift_lib_dir),
+-        "-L/usr/lib/swift",
+     ])
++    if not swift_tools:
++        linkopts.append("-L{}".format(swift_lib_dir))
++    linkopts.append("-L/usr/lib/swift")
+ 
+     # Compute the necessary rpaths for back-deployed compatibility libraries.
+     # Note that this implies that a `swift_{binary,compiler_plugin,test}` isn't
+@@ -306,6 +360,7 @@ def _swift_linkopts_cc_info(
+         linking_context = cc_common.create_linking_context(
+             linker_inputs = depset([
+                 cc_common.create_linker_input(
++                    additional_inputs = depset(additional_inputs),
+                     owner = toolchain_label,
+                     user_link_flags = linkopts,
+                 ),
+@@ -313,10 +368,11 @@ def _swift_linkopts_cc_info(
+         ),
+     )
+ 
+-def _test_linking_context(target_triple, toolchain_label):
++def _test_linking_context(swift_tools, target_triple, toolchain_label):
+     """Returns a `CcLinkingContext` containing linker flags for test binaries.
+ 
+     Args:
++        swift_tools: The `SwiftToolsInfo` of the toolchain, or `None`.
+         target_triple: The target triple `struct`.
+         toolchain_label: The label of the Swift toolchain that will act as the
+             owner of the linker input propagating the flags.
+@@ -330,6 +386,9 @@ def _test_linking_context(target_triple, toolchain_label):
+     # libraries are found if Xcode is installed in a different location on the
+     # machine that runs the tests than the machine used to link them.
+     linkopts = []
++    if _uses_swift_tools_testing(swift_tools, target_triple):
++        # `swift_test` puts `test_configuration.runtime_libraries` there.
++        linkopts.append("-Wl,-rpath,@loader_path/../Frameworks")
+     for developer_dir in _developer_dir_symlinks_for_target(target_triple):
+         platform_developer_framework_dir = _platform_developer_framework_dir(
+             developer_dir,
+@@ -365,31 +424,84 @@ def _test_linking_context(target_triple, toolchain_label):
+         ]),
+     )
+ 
+-def _resource_dir_path(apple_toolchain):
++def _resource_dir_path(apple_toolchain, swift_tools):
+     """Returns the path to the resource directory for the Swift toolchain.
+ 
+-    The developer directory used by this function is actually a placeholder
++    Without `swift_tools`, the developer directory used by this function is actually a placeholder
+     string, which will be replaced at execution time by the actual developer
+     directory for the currently selected Xcode.
+ 
+     Args:
+         apple_toolchain: The `apple_common.apple_toolchain()` object.
++        swift_tools: The `SwiftToolsInfo` of the toolchain, or `None`.
+ 
+     Returns:
+         The path to the resource directory for the Swift toolchain.
+     """
++    if swift_tools:
++        return _swift_tools_root(swift_tools) + "/usr/lib/swift"
+     return (
+         "{developer_dir}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+     ).format(
+         developer_dir = apple_toolchain.developer_dir(),
+     )
+ 
++def _swift_testing_import_configurator(swift_tools):
++    """Returns a configurator that finds the Swift Testing of `swift_tools`."""
++    path = _swift_tools_root(swift_tools) + "/usr/lib/swift/macosx/testing"
++
++    def _configurator(prerequisites, args):
++        if prerequisites.include_dev_srch_paths:
++            args.add(path, format = "-I%s")
++
++    return _configurator
++
++def _swift_testing_plugin_configurators(
++        apple_toolchain,
++        swift_tools,
++        target_triple):
++    """Returns the configurators that find the macros of Swift Testing.
++
++    The macros must come from the same toolchain as the Swift Testing library,
++    because they expand to code that uses its internal interface. The compiler
++    uses the first path that has a macro.
++    """
++    if not swift_tools or _uses_swift_tools_testing(swift_tools, target_triple):
++        return [
++            add_arg(
++                "-plugin-path",
++                "{resource_dir}/host/plugins/testing".format(
++                    resource_dir = _resource_dir_path(apple_toolchain, swift_tools),
++                ),
++            ),
++        ]
++
++    # The compiler cannot load libraries built for another compiler, so the
++    # plugin server of Xcode loads those of Xcode. Before Xcode 26 the macros
++    # are in the directory with all others, which must not win over the
++    # compiler's own.
++    xcode_usr = "{}/Toolchains/XcodeDefault.xctoolchain/usr".format(
++        apple_toolchain.developer_dir(),
++    )
++    xcode_plugins = "{usr}/lib/swift/host/plugins{{}}#{usr}/bin/swift-plugin-server".format(
++        usr = xcode_usr,
++    )
++    return [
++        add_arg("-external-plugin-path", xcode_plugins.format("/testing")),
++        add_arg(
++            "-plugin-path",
++            _resource_dir_path(apple_toolchain, swift_tools) + "/host/plugins",
++        ),
++        add_arg("-external-plugin-path", xcode_plugins.format("")),
++    ]
++
+ def _all_action_configs(
+         additional_objc_copts,
+         additional_swiftc_copts,
+         apple_toolchain,
+         generated_header_rewriter,
+         needs_resource_directory,
++        swift_tools,
+         target_triple,
+         xcode_config):
+     """Returns the action configurations for the Swift toolchain.
+@@ -406,6 +518,7 @@ def _all_action_configs(
+             desired.
+         needs_resource_directory: If True, the toolchain needs the resource
+             directory passed explicitly to the compiler.
++        swift_tools: The `SwiftToolsInfo` of the toolchain, or `None`.
+         target_triple: The triple of the platform being targeted.
+         xcode_config: The Xcode configuration.
+ 
+@@ -548,7 +661,8 @@ def _all_action_configs(
+     if needs_resource_directory:
+         # If the user is using a custom driver but not a complete custom
+         # toolchain, provide the original toolchain's resources as the resource
+-        # directory so that modules are found correctly.
++        # directory so that modules are found correctly. With `swift_tools`,
++        # this keeps the absolute path of the tools out of the outputs.
+         action_configs.append(
+             ActionConfigInfo(
+                 actions = all_compile_action_names() + [
+@@ -560,7 +674,7 @@ def _all_action_configs(
+                 configurators = [
+                     add_arg(
+                         "-resource-dir",
+-                        _resource_dir_path(apple_toolchain),
++                        _resource_dir_path(apple_toolchain, swift_tools),
+                     ),
+                 ],
+             ),
+@@ -577,7 +691,7 @@ def _all_action_configs(
+             configurators = [
+                 add_arg(
+                     "-resource-dir",
+-                    _resource_dir_path(apple_toolchain),
++                    _resource_dir_path(apple_toolchain, swift_tools),
+                 ),
+                 add_arg(
+                     "-target-sdk-version",
+@@ -593,29 +707,30 @@ def _all_action_configs(
+     # prebuilt module directory. Instead, we pass the versioned prebuilt module
+     # directory directly as an import search path so that the serialized module
+     # loader finds the prebuilt SDK `.swiftmodule`s instead of compiling their
+-    # `.swiftinterface`s from scratch.
+-    action_configs.append(
+-        ActionConfigInfo(
+-            actions = [
+-                SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
+-                SWIFT_ACTION_SYNTHESIZE_INTERFACE,
+-            ],
+-            configurators = [
+-                add_arg(
+-                    "{resource_dir}/{platform}/prebuilt-modules/{sdk_version}".format(
+-                        platform = target_triples.platform_name_for_swift(
+-                            target_triple,
+-                        ),
+-                        resource_dir = _resource_dir_path(apple_toolchain),
+-                        sdk_version = xcode_config.sdk_version_for_platform(
+-                            target_triples.bazel_apple_platform(target_triple),
++    # `.swiftinterface`s from scratch. `swift_tools` have no prebuilt modules.
++    if not swift_tools:
++        action_configs.append(
++            ActionConfigInfo(
++                actions = [
++                    SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
++                    SWIFT_ACTION_SYNTHESIZE_INTERFACE,
++                ],
++                configurators = [
++                    add_arg(
++                        "{resource_dir}/{platform}/prebuilt-modules/{sdk_version}".format(
++                            platform = target_triples.platform_name_for_swift(
++                                target_triple,
++                            ),
++                            resource_dir = _resource_dir_path(apple_toolchain, swift_tools),
++                            sdk_version = xcode_config.sdk_version_for_platform(
++                                target_triples.bazel_apple_platform(target_triple),
++                            ),
+                         ),
++                        format = "-I%s",
+                     ),
+-                    format = "-I%s",
+-                ),
+-            ],
+-        ),
+-    )
++                ],
++            ),
++        )
+ 
+     # Starting with Xcode 26.0 beta 5, the implementation of Swift Testing's
+     # macros is in a separate subdirectory that the build system manually passes
+@@ -629,17 +744,27 @@ def _all_action_configs(
+                 SWIFT_ACTION_COMPILE_MODULE_INTERFACE,
+                 SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
+             ],
+-            configurators = [
+-                add_arg(
+-                    "-plugin-path",
+-                    "{resource_dir}/host/plugins/testing".format(
+-                        resource_dir = _resource_dir_path(apple_toolchain),
+-                    ),
+-                ),
+-            ],
++            configurators = _swift_testing_plugin_configurators(
++                apple_toolchain = apple_toolchain,
++                swift_tools = swift_tools,
++                target_triple = target_triple,
++            ),
+         ),
+     )
+ 
++    if _uses_swift_tools_testing(swift_tools, target_triple):
++        # This has to come before the search paths of Xcode, which has a Swift
++        # Testing of its own.
++        action_configs.append(
++            ActionConfigInfo(
++                actions = all_compile_action_names() + [
++                    SWIFT_ACTION_DUMP_AST,
++                    SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
++                ],
++                configurators = [_swift_testing_import_configurator(swift_tools)],
++            ),
++        )
++
+     action_configs.extend(all_actions_action_configs())
+     action_configs.extend(compile_action_configs(
+         additional_objc_copts = additional_objc_copts,
+@@ -662,6 +787,7 @@ def _all_tool_configs(
+         env,
+         execution_requirements,
+         swift_executable,
++        swift_tools,
+         toolchain_root,
+         xcode_config):
+     """Returns the tool configurations for the Swift toolchain.
+@@ -673,6 +799,8 @@ def _all_tool_configs(
+         execution_requirements: The execution requirements for tools.
+         swift_executable: A custom Swift driver executable to be used during the
+             build, if provided.
++        swift_tools: The `SwiftToolsInfo` of the tools to use instead of those
++            in Xcode, or `None`.
+         toolchain_root: The root directory of the toolchain, if provided.
+         xcode_config: The Xcode configuration.
+ 
+@@ -687,20 +815,36 @@ def _all_tool_configs(
+         env = dict(env)
+         env["TOOLCHAINS"] = custom_toolchain
+ 
+-    def _driver_config(*, mode):
++    if swift_tools:
++        env = dict(env)
++        env["TOOLCHAIN_PATH"] = _swift_tools_root(swift_tools)
++
++    def _tool(*, mode, executable):
++        if swift_tools:
++            return {
++                "additional_tools": swift_tools.additional_inputs,
++                "executable": executable,
++            }
+         return {
+-            "mode": mode,
+-            "swift_executable": swift_executable,
+-            "toolchain_root": toolchain_root,
++            "driver_config": {
++                "mode": mode,
++                "swift_executable": swift_executable,
++                "toolchain_root": toolchain_root,
++            },
+         }
+ 
++    swiftc = _tool(
++        executable = swift_tools.swift_driver if swift_tools else None,
++        mode = "swiftc",
++    )
++
+     tool_config = ToolConfigInfo(
+-        driver_config = _driver_config(mode = "swiftc"),
+         env = env,
+         execution_requirements = execution_requirements,
+         resource_set = _swift_compile_resource_set,
+         use_param_file = True,
+         worker_mode = "persistent",
++        **swiftc
+     )
+ 
+     tool_configs = {
+@@ -709,45 +853,52 @@ def _all_tool_configs(
+         SWIFT_ACTION_DUMP_AST: tool_config,
+         SWIFT_ACTION_PRECOMPILE_C_MODULE: (
+             ToolConfigInfo(
+-                driver_config = _driver_config(mode = "swiftc"),
+                 env = env,
+                 execution_requirements = execution_requirements,
+                 use_param_file = True,
+                 worker_mode = "wrap",
++                **swiftc
+             )
+         ),
+         SWIFT_ACTION_COMPILE_MODULE_INTERFACE: (
+             ToolConfigInfo(
+-                driver_config = _driver_config(mode = "swiftc"),
+                 args = ["-frontend"],
+                 env = env,
+                 execution_requirements = execution_requirements,
+                 resource_set = _swift_compile_resource_set,
+                 use_param_file = True,
+                 worker_mode = "wrap",
++                **swiftc
+             )
+         ),
+         SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT: (
+             ToolConfigInfo(
+-                driver_config = _driver_config(
+-                    mode = "swift-symbolgraph-extract",
+-                ),
+                 env = env,
+                 execution_requirements = execution_requirements,
+                 use_param_file = True,
+                 worker_mode = "wrap",
++                **_tool(
++                    executable = swift_tools.swift_symbolgraph_extract if swift_tools else None,
++                    mode = "swift-symbolgraph-extract",
++                )
+             )
+         ),
+     }
+ 
+     # swift-synthesize-interface is only available in Xcode 16.3 and later.
+-    if _is_xcode_at_least_version(xcode_config, "16.3"):
++    synthesize_interface = swift_tools.swift_synthesize_interface if swift_tools else None
++    if synthesize_interface or (
++        not swift_tools and _is_xcode_at_least_version(xcode_config, "16.3")
++    ):
+         tool_configs[SWIFT_ACTION_SYNTHESIZE_INTERFACE] = ToolConfigInfo(
+-            driver_config = _driver_config(mode = "swift-synthesize-interface"),
+             env = env,
+             execution_requirements = execution_requirements,
+             use_param_file = True,
+             worker_mode = "wrap",
++            **_tool(
++                executable = synthesize_interface,
++                mode = "swift-synthesize-interface",
++            )
+         )
+ 
+     return tool_configs
+@@ -777,6 +928,23 @@ def _is_xcode_at_least_version(xcode_config, desired_version):
+     desired_version_value = apple_common.dotted_version(desired_version)
+     return current_version >= desired_version_value
+ 
++def _is_swift_at_least_version(swift_tools, xcode_config, *, swift, xcode):
++    """Returns True if the compiler has at least the given Swift version.
++
++    Args:
++        swift_tools: The `SwiftToolsInfo` of the toolchain, or `None`.
++        xcode_config: The `apple_common.XcodeVersionConfig` provider.
++        swift: The minimum desired Swift version, as a dotted version string.
++        xcode: The first Xcode version with that compiler, which counts when
++            the compiler is the one in Xcode.
++
++    Returns:
++        True if the compiler is at least as new as the given version.
++    """
++    if swift_tools:
++        return apple_common.dotted_version(swift_tools.version) >= apple_common.dotted_version(swift)
++    return _is_xcode_at_least_version(xcode_config, xcode)
++
+ def _xcode_env(target_triple, xcode_config):
+     """Returns a dictionary containing Xcode-related environment variables.
+ 
+@@ -833,6 +1001,10 @@ def _xcode_swift_toolchain_impl(ctx):
+ 
+     xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
+ 
++    swift_tools = ctx.attr.swift_tools[SwiftToolsInfo] if ctx.attr.swift_tools else None
++    if swift_tools and not swift_tools.version:
++        fail("The 'swift_tools' of an Xcode toolchain need a 'version'.")
++
+     swiftcopts = []
+ 
+     if is_exec_config(ctx):
+@@ -841,6 +1013,7 @@ def _xcode_swift_toolchain_impl(ctx):
+         swiftcopts.extend(ctx.attr._copts[BuildSettingInfo].value)
+ 
+     test_linking_context = _test_linking_context(
++        swift_tools = swift_tools,
+         target_triple = target_triple,
+         toolchain_label = ctx.label,
+     )
+@@ -862,6 +1035,9 @@ def _xcode_swift_toolchain_impl(ctx):
+ 
+     custom_toolchain = ctx.configuration.default_shell_env.get("TOOLCHAINS")
+     custom_xcode_linker_toolchain_root = None
++    if swift_tools and (swift_executable or toolchain_root or custom_toolchain):
++        fail("Do not use a custom Swift driver, SWIFT_USE_TOOLCHAIN_ROOT or " +
++             "TOOLCHAINS with a toolchain that sets 'swift_tools'.")
+     if toolchain_root and custom_toolchain:
+         fail("Do not use SWIFT_USE_TOOLCHAIN_ROOT and TOOLCHAINS" +
+              "in the same build.")
+@@ -870,6 +1046,7 @@ def _xcode_swift_toolchain_impl(ctx):
+ 
+     swift_linkopts_cc_info = _swift_linkopts_cc_info(
+         apple_toolchain = apple_toolchain,
++        swift_tools = swift_tools,
+         target_triple = target_triple,
+         toolchain_label = ctx.label,
+         toolchain_root = toolchain_root or custom_xcode_linker_toolchain_root,
+@@ -895,10 +1072,10 @@ def _xcode_swift_toolchain_impl(ctx):
+         SWIFT_FEATURE_MODULE_HOME_IS_CWD,
+     ])
+ 
+-    if _is_xcode_at_least_version(xcode_config, "26.4"):
++    if _is_swift_at_least_version(swift_tools, xcode_config, swift = "6.3", xcode = "26.4"):
+         requested_features.append(SWIFT_FEATURE__SUPPORTS_HERMETIC_SWIFTMODULE)
+ 
+-    if _is_xcode_at_least_version(xcode_config, "27.0"):
++    if _is_swift_at_least_version(swift_tools, xcode_config, swift = "6.4", xcode = "27.0"):
+         requested_features.append(SWIFT_FEATURE_DEBUG_MODULE_PATH)
+         requested_features.append(SWIFT_FEATURE_INCREMENTAL_FILE_HASHING)
+         requested_features.append(SWIFT_FEATURE_INDEX_STORE_COMPRESS)
+@@ -924,7 +1101,7 @@ def _xcode_swift_toolchain_impl(ctx):
+     # We set a private environment variable when using a version older than Xcode 16.3
+     # which comes with Swift 6.1 which changes the hash algorithm for the index-import tool.
+     # When using an older version we switch to the older version of index-import.
+-    if not _is_xcode_at_least_version(xcode_config, "16.3"):
++    if not _is_swift_at_least_version(swift_tools, xcode_config, swift = "6.1", xcode = "16.3"):
+         env["__RULES_SWIFT_USE_LEGACY_INDEX_IMPORT"] = "1"
+ 
+     execution_requirements = xcode_config.execution_info()
+@@ -935,6 +1112,7 @@ def _xcode_swift_toolchain_impl(ctx):
+         env = env,
+         execution_requirements = execution_requirements,
+         swift_executable = swift_executable,
++        swift_tools = swift_tools,
+         toolchain_root = toolchain_root,
+         xcode_config = xcode_config,
+     )
+@@ -947,7 +1125,8 @@ def _xcode_swift_toolchain_impl(ctx):
+         additional_swiftc_copts = ctx.attr.copts + swiftcopts,
+         apple_toolchain = apple_toolchain,
+         generated_header_rewriter = generated_header_rewriter,
+-        needs_resource_directory = swift_executable or toolchain_root,
++        needs_resource_directory = swift_executable or toolchain_root or swift_tools,
++        swift_tools = swift_tools,
+         target_triple = target_triple,
+         xcode_config = xcode_config,
+     )
+@@ -1027,6 +1206,9 @@ def _xcode_swift_toolchain_impl(ctx):
+             env = env,
+             execution_requirements = execution_requirements,
+             objc_test_discovery = True,
++            runtime_libraries = (
++                _swift_tools_platform_libraries(swift_tools, target_triple, "testing") if _uses_swift_tools_testing(swift_tools, target_triple) else []
++            ),
+             test_linking_contexts = [test_linking_context],
+         ),
+         tool_configs = all_tool_configs,

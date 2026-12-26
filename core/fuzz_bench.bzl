@@ -2,7 +2,7 @@
 
 load("//core:wrapper.bzl", "dx_testonly_rejection", "dx_upstream_tags")
 
-visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
+visibility(["//apple/...", "//cc/...", "//core/...", "//csharp/...", "//cuda/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
 DEFAULT_SIZE = "small"
 
@@ -34,6 +34,10 @@ def merge_tags(tags, *extra):
         if tag not in out:
             out.append(tag)
     return out
+
+def dx_public_tags(name, tags):
+    """Returns the tags of a private binary whose check targets dx also selects by the public name."""
+    return merge_tags(tags, "dx-public-" + name)
 
 def dx_bench_lib(name, lib_rule, tags):
     """Declares the private <name>_dx_bench harness library with `lib_rule` and returns its label."""
@@ -82,7 +86,7 @@ def dx_bench_test(
         name = binary,
         visibility = ["//visibility:private"],
         testonly = True,
-        tags = tags,
+        tags = dx_public_tags(name, tags),
         **build,
     )
     args = (["$(rootpath :" + binary + ")"] if pass_binary else []) + (argv or []) + run.pop("args", [])

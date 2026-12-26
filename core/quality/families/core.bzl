@@ -1,5 +1,6 @@
 """Core real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
@@ -85,7 +86,14 @@ _LINT_ATTRS = {
     "_taplo_lint_schema": attr.label(default = "//core/quality/schema:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
 }
 
+asciidoc_carried_tools_aspect = carried_tools_aspect([Label("//asciidoc/private:defs.bzl")], TOOLS)
+
+rst_carried_tools_aspect = carried_tools_aspect([Label("//rst/private:defs.bzl")], {}, helpers = ["rst2html"])
+
 SHARD_SPECS = {
+    "real_asciidoctor_lint": {
+        "requires": [asciidoc_carried_tools_aspect],
+    },
     "real_format": {
         "capability": "format",
         "shard": "core",
@@ -101,6 +109,9 @@ SHARD_SPECS = {
         "capability": "typecheck",
         "shard": "core",
         "suffix": "",
+    },
+    "real_vale_lint": {
+        "requires": [asciidoc_carried_tools_aspect, rst_carried_tools_aspect],
     },
 }
 
@@ -198,6 +209,8 @@ ASCIIDOCTOR_MEMBER = _group_member("asciidoctor")
 BIOME_MEMBER = _group_member("biome")
 
 DOCSTRFMT_MEMBER = _group_member("docstrfmt")
+
+SCHEMA_CHECK_MEMBER = real_member(_CFG, ["real_typecheck"])
 
 VALE_MEMBER = _group_member("vale")
 

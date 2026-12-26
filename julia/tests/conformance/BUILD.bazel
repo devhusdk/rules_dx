@@ -78,6 +78,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,
@@ -92,7 +93,7 @@ dx_conformance_suite(
     },
     lang = "julia",
     lock = {
-        "binary": "//julia/tests/conformance/lock:lock_hello",
+        "binary": "//julia/tests/conformance/lock:lock_hello_bin",
         "ecosystem": "julia",
         "expected": "hello lock",
         "lockfile": "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",

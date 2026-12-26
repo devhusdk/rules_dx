@@ -1,8 +1,7 @@
 load("@dx_crates//starlark_api:data.bzl", "all_crate_deps")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -35,10 +34,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "starlark_api",
-    entry = "dx_starlark_api::run_process",
-    lib = ":dx_starlark_api",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_starlark_api",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

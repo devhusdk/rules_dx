@@ -1,0 +1,48 @@
+load("//cli/prebuilt:tools.bzl", "SUBCOMMAND_PACKAGES", "SUBCOMMAND_TARGETS")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
+
+package(default_visibility = ["//:__subpackages__"])
+
+rust_library(
+    name = "dx_subcommand",
+    srcs = ["src/lib.rs"],
+    rustc_env = {"DX_SUBCOMMANDS": " ".join(SUBCOMMAND_TARGETS)},
+    visibility = SUBCOMMAND_PACKAGES,
+)
+
+rust_test(
+    name = "dx_subcommand_test",
+    size = "small",
+    crate = ":dx_subcommand",
+)
+
+rust_binary(
+    name = "copied_hasher",
+    testonly = True,
+    srcs = ["testdata/copied_hasher.rs"],
+    tags = [
+        "manual",
+        "no-lint",
+        "no-typecheck",
+    ],
+    deps = [":dx_subcommand"],
+)
+
+compile_failures_test(
+    name = "wrong_target_test",
+    cases = {":copied_hasher": (
+        "Rustc",
+        "list the target and its subcommand",
+    )},
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

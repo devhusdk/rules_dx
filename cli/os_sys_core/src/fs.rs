@@ -7,7 +7,7 @@ use rustix::fs;
 use std::fs::File;
 use std::io;
 #[cfg(unix)]
-use std::os::fd::{AsFd, AsRawFd as _};
+use std::os::fd::{AsFd, AsRawFd as _, FromRawFd as _, RawFd};
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION;
@@ -338,6 +338,18 @@ pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
         Some(libc::EAGAIN | libc::EACCES) => Ok(false),
         _ => Err(error),
     }
+}
+
+#[cfg(unix)]
+#[inline]
+pub fn inherited(number: RawFd) -> io::Result<File> {
+    // SAFETY: the call takes no pointer and reports EBADF for a number that is not open.
+    let copy = unsafe { libc::fcntl(number, libc::F_DUPFD_CLOEXEC, 3i32) };
+    if copy < 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `fcntl` just opened `copy`, so nothing else owns it.
+    Ok(unsafe { File::from_raw_fd(copy) })
 }
 
 #[cfg(windows)]

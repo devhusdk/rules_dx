@@ -114,17 +114,6 @@ real_source_target(
     visibility = ["//:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_cpp",
-    testonly = True,
-    cpp_srcs = [
-        "dxhelper.cc",
-        "dxlinked.cc",
-        "dxnative.cc",
-    ],
-    tags = ["corpus"],
-)
-
 cc_library(
     name = "native_ext",
     testonly = True,

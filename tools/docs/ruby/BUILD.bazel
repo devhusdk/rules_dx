@@ -8,8 +8,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
-        "extensions.bzl",
         "yard_dump.rb",
     ],
     visibility = VIS_TOOLS,

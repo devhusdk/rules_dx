@@ -187,3 +187,84 @@ fn consumer_maven_failing_pin_fails_only_its_own_set() {
     assert!(out.contains("updated tool_maven"), "{out}{err}");
     assert_eq!(runner.launches.borrow().len(), 2);
 }
+
+#[test]
+fn consumer_maven_keeps_only_the_edits_of_the_sets_that_updated() {
+    let edit = |module: &str, set: &str| {
+        let name = format!("name = \"{set}\", ");
+        module.replace(&name, &format!("{name}artifacts = [], "))
+    };
+    let failed = |set: &str, tail: &str| {
+        (
+            "update_failed",
+            format!("failed to update {set}: `bazel run @{set}//:pin` exited 1; {tail}"),
+        )
+    };
+    let cases = [
+        (
+            &["maven"][..],
+            &["maven"][..],
+            None,
+            vec![failed("maven", "MODULE.bazel (restored)")],
+        ),
+        (
+            &["maven", "tool_maven"],
+            &["maven", "tool_maven"],
+            None,
+            vec![
+                failed("maven", "MODULE.bazel (restored)"),
+                failed("tool_maven", "MODULE.bazel (restored)"),
+            ],
+        ),
+        (
+            &["maven", "tool_maven"],
+            &["maven"],
+            Some("tool_maven"),
+            vec![failed("maven", "MODULE.bazel (this set's edits undone)")],
+        ),
+        (
+            &["maven", "tool_maven"],
+            &["tool_maven"],
+            Some("maven"),
+            vec![failed(
+                "tool_maven",
+                "MODULE.bazel (this set's edits undone)",
+            )],
+        ),
+    ];
+    for (sets, failing, updated, want) in cases {
+        let harness = maven_harness("maven-shared");
+        let before = maven_bytes(&harness);
+        let module = String::from_utf8(before[0].clone()).expect("MODULE.bazel is text");
+        let edited = sets
+            .iter()
+            .fold(module.clone(), |text, set| edit(&text, set));
+        let keys: Vec<String> = failing
+            .iter()
+            .map(|set| ScriptRunner::key_for(&maven_pin_call(set)))
+            .collect();
+        let codes: Vec<(&str, Option<i32>)> =
+            keys.iter().map(|key| (key.as_str(), Some(1i32))).collect();
+        let runner = ScriptRunner::new(&codes);
+        runner
+            .writes
+            .borrow_mut()
+            .push((harness.workspace.join("MODULE.bazel"), edited.into_bytes()));
+        let argv = [&["update", "--apply"], sets].concat();
+        let (code, out, err) = run_with(&argv, &runner, &harness);
+        assert_eq!(code, 1i32, "{sets:?} {failing:?}: {out}{err}");
+        let failures: Vec<(&str, String)> = dx_testing::cli::stderr_diagnostics(&err)
+            .into_iter()
+            .filter(|&(name, _)| name == "update_failed")
+            .map(|(name, text)| (name, text.to_owned()))
+            .collect();
+        assert_eq!(failures, want, "{sets:?} {failing:?}: {err}");
+        assert_eq!(
+            read_bytes(&harness, "MODULE.bazel"),
+            updated
+                .map_or_else(|| module.clone(), |set| edit(&module, set))
+                .into_bytes(),
+            "{sets:?} {failing:?}"
+        );
+    }
+}

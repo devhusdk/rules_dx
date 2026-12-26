@@ -1,0 +1,9 @@
+bazel_dep(name = "rules_go", version = "0.0.0")
+bazel_dep(name = "rules_dx", version = "0.0.0")
+
+nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+nuget.lock(
+    name = "nuget",
+    lock = "//:nuget.lock.json",
+)
+use_repo(nuget, "nuget")

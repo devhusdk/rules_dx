@@ -10,6 +10,14 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    [
+        "extensionless_dirty",
+        "lint_dirty.sh",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
+)
+
 sh_test(
     name = "conformance",
     srcs = ["clean.sh"],
@@ -36,6 +44,12 @@ upstream_sh_binary(
 upstream_sh_library(
     name = "upstream_library",
     srcs = ["clean.sh"],
+    tags = ["manual"],
+)
+
+upstream_sh_library(
+    name = "upstream_library_extensionless_dirty",
+    srcs = ["extensionless_dirty"],
     tags = ["manual"],
 )
 

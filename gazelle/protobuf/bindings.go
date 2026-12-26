@@ -132,6 +132,7 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 					continue
 				}
 				r.SetAttr("proto", ":"+lib.Name())
+				r.SetPrivateAttr(protoKey, lib)
 				r.SetAttr("importpath", proto.GoImportPath)
 				if proto.HasService {
 					r.SetAttr("compilers", goGRPCCompilers)
@@ -207,6 +208,7 @@ const (
 	keyGo      = "go"
 	keyGoProto = "go_proto"
 	keyCSProto = "cs_proto"
+	keyLibrary = "library"
 	keyPython  = "python"
 	keyJava    = "java"
 	keyCC      = "cc"
@@ -228,6 +230,9 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 		wrapped = strings.TrimPrefix(deps[0], ":")
 	}
 	lib := common.ExistingRule(f, LibraryKind, wrapped)
+	if lib == nil {
+		lib = common.ExistingRule(f, upstreamKind, wrapped)
+	}
 	if lib == nil {
 		return nil
 	}

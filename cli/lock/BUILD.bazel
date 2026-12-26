@@ -1,8 +1,6 @@
 load("@dx_crates//dx_lock:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_binary", "rust_library")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
@@ -34,10 +32,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "lock_check",
-    entry = "dx_lock::check::run_check_process",
-    lib = ":dx_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_lock",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(
@@ -102,10 +104,7 @@ rust_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "lock_tool.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load(":defs_tests.bzl", "schemas_config_test")
@@ -36,23 +37,24 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "bad_version_fails",
-    expected_failure_substring = "kubernetes_version '1.32' must look like X.Y.Z",
-    target = ":bad_version",
-)
+[failure_test(
+    name = target + "_fails",
+    expected_failure_substring = substring,
+    target = target,
+) for target, substring in {
+    "bad_crd_name": "CRD schema 'badname.json' must be named <kind>_<version>.json",
+    "bad_version": "kubernetes_version '1.32' must look like X.Y.Z",
+    "duplicate_schema": "duplicate schema basename 'deployment-apps-v1.json'",
+    "multi_file_crd": "two_crd_schemas must be exactly one file, got 2",
+    "uppercase_crd": "CRD schema 'Widget_v1.json' must be lowercase",
+    "uppercase_schema": "schema 'Deployment-apps-v1.json' must be lowercase",
+}.items()]
 
 kubernetes_schemas(
     name = "bad_crd_name",
     crd_schemas = {"fixtures/schemas/badname.json": "example.com"},
     kubernetes_version = "1.32.0",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "bad_crd_name_fails",
-    expected_failure_substring = "CRD schema 'badname.json' must be named <kind>_<version>.json",
-    target = ":bad_crd_name",
 )
 
 kubernetes_schemas(
@@ -63,12 +65,6 @@ kubernetes_schemas(
         "fixtures/dup/deployment-apps-v1.json",
     ],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "duplicate_schema_fails",
-    expected_failure_substring = "duplicate schema basename 'deployment-apps-v1.json'",
-    target = ":duplicate_schema",
 )
 
 filegroup(
@@ -86,23 +82,11 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "multi_file_crd_fails",
-    expected_failure_substring = "two_crd_schemas must be exactly one file, got 2",
-    target = ":multi_file_crd",
-)
-
 kubernetes_schemas(
     name = "uppercase_schema",
     kubernetes_version = "1.32.0",
     schemas = ["fixtures/uppercase/Deployment-apps-v1.json"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "uppercase_schema_fails",
-    expected_failure_substring = "schema 'Deployment-apps-v1.json' must be lowercase",
-    target = ":uppercase_schema",
 )
 
 kubernetes_schemas(
@@ -112,10 +96,13 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "uppercase_crd_fails",
-    expected_failure_substring = "CRD schema 'Widget_v1.json' must be lowercase",
-    target = ":uppercase_crd",
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "typecheck": ["core"],
+    },
+    owner = "app",
 )
 
 real_source_target(

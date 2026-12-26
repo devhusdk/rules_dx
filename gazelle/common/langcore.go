@@ -2,6 +2,7 @@ package common
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -55,10 +56,7 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 	if args.File == nil || args.Config == nil {
 		return func() {}
 	}
-	original := make(map[string]string)
-	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
-		original[mappedKind(args.Config.KindMap, kind)] = kind
-	}
+	original := writtenKinds(args.Config, kinds)
 	written := args.File.Rules
 	args.File.Rules = slices.Clone(written)
 	for i, r := range written {
@@ -66,7 +64,11 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 		if !aliased {
 			wrapped = r.Kind()
 		}
-		if kind, ok := original[wrapped]; ok && kind != r.Kind() {
+		kind, ok := original[wrapped]
+		if foreign, taken := foreignKind(args.Config, args.File, r.Kind()); ok && taken {
+			kind = foreign
+		}
+		if ok && kind != r.Kind() {
 			unmapped := *r
 			unmapped.SetKind(kind)
 			args.File.Rules[i] = &unmapped
@@ -85,6 +87,148 @@ func mappedKind(kindMap map[string]config.MappedKind, kind string) string {
 	return kind
 }
 
+const heldNameAttr = "dx_held_name"
+
+func HeldName(r *rule.Rule) bool { return r.PrivateAttr(heldNameAttr) != nil }
+
+func hold(r *rule.Rule) *rule.Rule {
+	r.SetPrivateAttr(heldNameAttr, true)
+	return r
+}
+
+type NameTakenNotice struct {
+	Path     string `json:"path"`
+	Language string `json:"language"`
+	Message  string `json:"message"`
+}
+
+var namesTaken noticeQueue[NameTakenNotice]
+
+func TakeNamesTaken() []NameTakenNotice {
+	return namesTaken.take(func(a, b NameTakenNotice) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
+	})
+}
+
+func YieldClaims(args language.GenerateArgs, languageName string, claimants []Claimant) []Claimant {
+	planned := make(map[string]Claimant, len(claimants))
+	for _, c := range claimants {
+		if c.Yield == nil {
+			planned[c.Name] = c
+		}
+	}
+	kept := make([]Claimant, 0, len(claimants))
+	for _, c := range claimants {
+		if c.Yield != nil {
+			if holder := cmp.Or(c.Blocked, nameHolder(args, c, planned)); holder != "" {
+				namesTaken.add(NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
+				c.Yield()
+				continue
+			}
+			planned[c.Name] = c
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+func (c Claimant) lost() string {
+	text := fmt.Sprintf("%s gets no %s %q", c.Source, c.Kind, c.Name)
+	if c.Test != nil {
+		text += fmt.Sprintf(" and no %s %q", c.Test.Kind(), c.Test.Name())
+	}
+	if c.Sole {
+		text += " and is in no other target"
+	}
+	return text
+}
+
+func nameHolder(args language.GenerateArgs, c Claimant, planned map[string]Claimant) string {
+	named := func(r *rule.Rule) bool { return r.Name() == c.Name }
+	var written []*rule.Rule
+	if args.File != nil {
+		written = args.File.Rules
+	}
+	holder := c.Holder
+	if i := slices.IndexFunc(args.OtherGen, named); holder == nil && i >= 0 {
+		holder = args.OtherGen[i]
+	}
+	if other, taken := planned[c.Name]; taken && !slices.Contains(written, holder) {
+		return fmt.Sprintf("generated %s %q (%s) has that name; rename one of the files", other.Kind, other.Name, other.Source)
+	}
+	if i := slices.IndexFunc(written, named); holder == nil && i >= 0 {
+		if kind := written[i].Kind(); kind != c.Kind && !slices.Contains(c.Kinds, kind) {
+			holder = written[i]
+		}
+	}
+	if holder == nil {
+		return ""
+	}
+	if !slices.Contains(written, holder) {
+		return fmt.Sprintf("generated %s %q has that name; rename one of the files", holder.Kind(), holder.Name())
+	}
+	if !lostSources(args, holder) {
+		hold(holder)
+	}
+	return fmt.Sprintf("existing %s %q in %s has that name; rename or delete it to get the target", holder.Kind(), holder.Name(), fileBuildPath(args.File))
+}
+
+func lostSources(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ruleSources(args.File, r)
+	return len(srcs) > 0 && AllMatch(srcs, NewEntries(args, nil).Gone)
+}
+
+func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
+	existing := ExistingRule(args.File, kind, name)
+	if existing == nil || existing.ShouldKeep() {
+		return nil
+	}
+	srcs := LocalSources(args.File, existing, "main")
+	if len(srcs) == 0 || slices.Contains(srcs, src) || lostSources(args, existing) {
+		return nil
+	}
+	return hold(existing)
+}
+
+func BinaryMain(file *rule.File, r *rule.Rule) []string {
+	if main := LocalSources(file, r, "main"); len(main) > 0 {
+		return main
+	}
+	return LocalSources(file, r, "srcs")
+}
+
+func OwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, src string, isEntry func(name string) bool) (holder *rule.Rule, covered bool) {
+	if !HasOwnMain(args, kinds, r, isEntry) {
+		return nil, false
+	}
+	srcs := BinaryMain(args.File, r)
+	if len(srcs) == 0 || slices.Contains(srcs, src) {
+		return nil, true
+	}
+	return hold(r), false
+}
+
+func WithoutRules(args language.GenerateArgs, goes func(*rule.Rule) bool) language.GenerateArgs {
+	if args.File == nil {
+		return args
+	}
+	removed := RemovedRules(args)
+	file := *args.File
+	file.Rules = slices.DeleteFunc(slices.Clone(file.Rules), func(r *rule.Rule) bool {
+		return ExistingRule(&rule.File{Rules: removed}, r.Kind(), r.Name()) != nil || !r.ShouldKeep() && !HeldName(r) && goes(r)
+	})
+	args.File = &file
+	return args
+}
+
+func WithoutStale(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateArgs {
+	if args.File == nil {
+		return args
+	}
+	stale := staleOwned(args, kinds, owns)
+	return WithoutRules(args, func(r *rule.Rule) bool { return stale(r, false) && !survivesEmpty(r, kinds[r.Kind()]) })
+}
+
 func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	byName := make(map[string][]Claimant, len(claimants))
 	order := make([]string, 0, len(claimants))
@@ -95,7 +239,7 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 		byName[c.Name] = append(byName[c.Name], c)
 	}
 	existing := make(map[string]string)
-	fromOther := make(map[string]bool)
+	fromOther := make(map[string]*rule.Rule)
 	if file != nil {
 		for _, r := range file.Rules {
 			existing[r.Name()] = r.Kind()
@@ -103,7 +247,7 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	}
 	for _, r := range other {
 		existing[r.Name()] = r.Kind()
-		fromOther[r.Name()] = true
+		fromOther[r.Name()] = r
 	}
 	for _, name := range order {
 		claims := byName[name]
@@ -124,7 +268,11 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 		c := claims[0]
 		if have != c.Kind && !slices.Contains(c.Kinds, have) {
 			buildFile := ""
-			if !fromOther[name] && file != nil {
+			if by := fromOther[name]; by != nil {
+				if srcs := slices.Compact(ruleSources(nil, by)); len(srcs) == 1 {
+					have += "(" + srcs[0] + ")"
+				}
+			} else if file != nil {
 				buildFile = fileBuildPath(file)
 			}
 			return fmt.Errorf("%s", ClaimError(name, c.Kind, c.Source, have, buildFile))
@@ -159,21 +307,27 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 	if args.File == nil {
 		return result
 	}
-	entries := NewEntries(args, kinds)
-	consumesGenerated, consumesUndeclared := ConsumesGenerated(args), consumesUndeclared(args, kinds)
+	stale := staleOwned(args, kinds, owns)
 	for _, existing := range args.File.Rules {
-		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
-			continue
+		if !desired[existing.Kind()+"\x00"+existing.Name()] && stale(existing, renewed[existing.Name()]) {
+			result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 		}
-		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) || consumesUndeclared(existing) {
-			continue
-		}
-		if owns != nil && !owns(existing) || !renewed[existing.Name()] && entries.outlivesSources(existing) {
-			continue
-		}
-		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 	}
 	return dropOrphans(args, result, kinds, written)
+}
+
+func staleOwned(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) func(r *rule.Rule, renewed bool) bool {
+	entries := NewEntries(args, kinds)
+	consumesGenerated, consumesUndeclared := ConsumesGenerated(args), consumesUndeclared(args, kinds)
+	return func(r *rule.Rule, renewed bool) bool {
+		if _, owned := kinds[r.Kind()]; !owned || HeldName(r) {
+			return false
+		}
+		if hasExcludedSource(args, r) || HasComputedSources(r) || consumesGenerated(r) || consumesUndeclared(r) {
+			return false
+		}
+		return (owns == nil || owns(r)) && (renewed || !entries.outlivesSources(r))
+	}
 }
 
 func HasComputedSources(r *rule.Rule) bool {
@@ -192,23 +346,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 		name, local := LocalSource(args.Rel, src)
 		return local && Excluded(args.Config, path.Join(args.Rel, name))
-	})
-}
-
-func GeneratedBinary(r *rule.Rule, attr string) bool {
-	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
-	main := path.Base(r.AttrString("main"))
-	return ok && target != "" && slices.ContainsFunc(r.AttrStrings(attr), func(library string) bool {
-		return library == ":"+target || library == ":"+strings.TrimSuffix(main, path.Ext(main))
-	})
-}
-
-func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
-	if file == nil {
-		return false
-	}
-	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == kind && r.Name() != want && covers(r)
 	})
 }
 
@@ -235,12 +372,16 @@ func ExportedFiles(file *rule.File) map[string]bool {
 }
 
 func FormatMatches(matches []resolve.FindResult) string {
+	return "[" + JoinMatches(matches) + "]"
+}
+
+func JoinMatches(matches []resolve.FindResult) string {
 	labels := make([]string, 0, len(matches))
 	for _, match := range matches {
 		labels = append(labels, match.Label.String())
 	}
 	sort.Strings(labels)
-	return fmt.Sprintf("[%s]", strings.Join(labels, ", "))
+	return strings.Join(labels, ", ")
 }
 
 type SingleFileSpec struct {
@@ -268,7 +409,7 @@ func mappedByOverride(c *config.Config, lang string, candidates func(string) []s
 		names = append(names, candidates(name)...)
 	}
 	for _, n := range names {
-		if _, found := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: n}, lang); found {
+		if _, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: n}, lang); found {
 			return true
 		}
 	}
@@ -410,18 +551,19 @@ type ManifestError struct {
 }
 
 func (e *ManifestError) Error() string {
-	return "cannot read the manifest: " + e.Err.Error() + " (" + e.Path + ")"
+	return fmt.Sprintf("cannot read the manifest: %v; make this file readable or correct it, then run Gazelle again (%s)", pathCause(e.Err), e.Path)
 }
 
 func (e *ManifestError) Unwrap() error { return e.Err }
 
-func FailManifest(rep Reporter, languageName string, err error) {
+func (e *ManifestError) Package() PackageRef { return InPackage(packageDir(e.Path)) }
+
+func FailManifest(rep Reporter, err error) {
 	pkg := UnknownPackage
 	if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
-		dir, _ := path.Split(manifest.Path)
-		pkg = InPackage(strings.TrimSuffix(dir, "/"))
+		pkg = manifest.Package()
 	}
-	rep.Fail(pkg, "%s: %v", languageName, err)
+	rep.Fail(pkg, "%v", err)
 }
 
 func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error {
@@ -523,6 +665,9 @@ type plannedRule struct {
 	rule    *rule.Rule
 	kinds   []string
 	imports any
+	holder  *rule.Rule
+
+	inLibrary bool
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
@@ -546,23 +691,35 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 		return name
 	})
+	owners := FileOwners(args, kinds)
 	binaries := make(generatedBinaries)
 	if spec.Binaries != nil {
 		binaries = spec.generatedBinaries(args, kinds)
 	}
 	if len(sources) > 0 || len(headers) > 0 || len(binaries) > 0 {
-		claimed := handwrittenSources(args.File, kinds, spec.binaryKind, func(kind, name string) bool {
-			if spec.binaryKind(kind) {
-				return binaries.named(name)
+		tests := generatedTestNames(args.File, spec.Tests)
+		elsewhere := func(o Owner) bool {
+			_, managed := kinds[o.Kind]
+			switch {
+			case !o.Ours():
+				return false
+			case !managed:
+				return true
+			case o.Attr == "main" && !spec.binaryKind(o.Kind):
+				return false
+			case spec.Tests != nil && spec.Tests.generatedKind(o.Kind) && !tests[o.Name]:
+				return true
+			case spec.binaryKind(o.Kind):
+				return !binaries.named(o.Name)
 			}
-			return !spec.OwnsByName || name == libName()
-		})
-		for src := range handwrittenTestSources(args.File, spec.Tests) {
-			claimed[src] = true
+			return spec.OwnsByName && o.Name != libName()
 		}
-		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed[src] })
-		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
-		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
+		claimed := func(file string) bool {
+			return !owners.placeable(file) || slices.ContainsFunc(owners.Of(file), elsewhere)
+		}
+		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed(src) })
+		sources = slices.DeleteFunc(sources, claimed)
+		headers = slices.DeleteFunc(headers, claimed)
 	}
 	sort.Strings(sources)
 	sort.Strings(headers)
@@ -594,22 +751,56 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	var lib dirLibrary
 	if hasLib {
 		var ok bool
-		lib, ok = generateDirLibrary(args, spec, sources, headers, binaries, rep)
+		lib, ok = generateDirLibrary(args, spec, owners, sources, headers, binaries, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
 		hasLib = !lib.empty
 	}
-	var plans []plannedRule
+	owned := make(map[string]bool)
+	var named []*rule.Rule
+	if spec.Tests != nil {
+		owned = testOwners(args, owners, spec.Tests, tests)
+		for _, src := range tests {
+			if name, err := spec.Tests.Name(src); err == nil && !owned[src] {
+				named = append(named, rule.NewRule(spec.Tests.Kind, name))
+			}
+		}
+	}
 	entries := NewEntries(args, kinds)
+	var owns func(*rule.Rule) bool
+	if spec.OwnsByName {
+		libName := ""
+		if hasLib {
+			libName = lib.name
+		}
+		owns = OwnsByName(args, libName)
+	}
+	if testOwns != nil {
+		byName := owns
+		owns = func(r *rule.Rule) bool {
+			return testOwns(r) && (byName == nil || byName(r))
+		}
+	}
+	if lib.empty {
+		inner := owns
+		owns = func(r *rule.Rule) bool {
+			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner == nil || inner(r)
+		}
+	}
+	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
+	remaining := WithoutStale(args, kinds, func(r *rule.Rule) bool {
+		return !binaries.named(r.Name()) && (owns == nil || owns(r))
+	})
+	var plans []plannedRule
 	for _, main := range lib.mains {
-		var r *rule.Rule
+		var r, holder *rule.Rule
 		var err error
 		var names []string
 		if spec.Binaries.MainClass {
-			r, err = spec.makeClassBinary(args, entries, lib, main)
+			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
-			r, err = spec.makeBinary(args, lib, main, binaries)
+			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
 			names = spec.unresolvedImports(args, main.parsed.Imports, nil)
 		}
 		if err != nil {
@@ -619,6 +810,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		if r == nil {
 			continue
 		}
+		named = append(named, r)
 		imports := spec.Wrap(names)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
@@ -630,11 +822,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			rule:    r,
 			kinds:   append([]string{spec.MainRule}, spec.Binaries.AltKinds...),
 			imports: imports,
+			holder:  holder,
+
+			inLibrary: spec.Binaries.staysInLibrary(main.src, main.parsed),
 		})
 	}
 	planned := len(plans)
 	if spec.Tests != nil {
-		owned := testOwners(args.File, args.OtherGen, spec.Tests, tests)
 		for _, src := range tests {
 			if owned[src] {
 				continue
@@ -674,16 +868,28 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	if hasLib {
 		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: []string{spec.LibraryKind}})
 	}
-	for _, p := range plans {
-		claimants = append(claimants, Claimant{Name: p.name, Source: path.Join(args.Rel, p.src), Kind: p.rule.Kind(), Kinds: p.kinds})
+	yielded := make(map[*rule.Rule]bool)
+	for i, p := range plans {
+		c := Claimant{Name: p.name, Source: path.Join(args.Rel, p.src), Kind: p.rule.Kind(), Kinds: p.kinds, Holder: p.holder}
+		if i < planned && binaries[p.src].Rule == nil {
+			c.Yield = func() { yielded[p.rule] = true }
+			c.Sole = !p.inLibrary
+		}
+		claimants = append(claimants, c)
 	}
-	if err := CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+	claimants = YieldClaims(remaining, spec.LanguageName, claimants)
+	plans = slices.DeleteFunc(plans, func(p plannedRule) bool { return yielded[p.rule] })
+	planned -= len(yielded)
+	if err := CheckClaims(remaining.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
 	if hasLib {
 		MarkFixtureTestonly(args, lib.rule)
+		if spec.Binaries != nil {
+			MarkProgramLibrary(lib.rule)
+		}
 		result.Gen = append(result.Gen, lib.rule)
 		result.Imports = append(result.Imports, spec.Wrap(lib.imports))
 	}
@@ -699,27 +905,6 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		result.Gen = append(result.Gen, p.rule)
 		result.Imports = append(result.Imports, p.imports)
 	}
-	var owns func(*rule.Rule) bool
-	if spec.OwnsByName {
-		libName := ""
-		if hasLib {
-			libName = lib.name
-		}
-		owns = OwnsByName(args, libName)
-	}
-	if testOwns != nil {
-		byName := owns
-		owns = func(r *rule.Rule) bool {
-			return testOwns(r) && (byName == nil || byName(r))
-		}
-	}
-	if lib.empty {
-		inner := owns
-		owns = func(r *rule.Rule) bool {
-			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner == nil || inner(r)
-		}
-	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))
 		for _, c := range claimants {
@@ -790,63 +975,6 @@ type dirLibrary struct {
 	launchable map[string]bool
 }
 
-func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, binary func(kind string) bool, regenerated func(kind, name string) bool) map[string]bool {
-	named := make(map[string]bool)
-	if file == nil || file.File == nil {
-		return named
-	}
-	build.Walk(file.File, func(x build.Expr, _ []build.Expr) {
-		call, ok := x.(*build.CallExpr)
-		if !ok {
-			return
-		}
-		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main"}
-		if fn, fnOK := call.X.(*build.Ident); fnOK {
-			if _, owned := kinds[fn.Name]; owned {
-				if regenerated(fn.Name, ruleName(call)) {
-					return
-				}
-				if !binary(fn.Name) {
-					attrs = []string{"srcs", "hdrs", "moc_hdrs"}
-				}
-			} else if fn.Name == "filegroup" {
-				return
-			}
-		}
-		for _, arg := range call.List {
-			assign, assignOK := arg.(*build.AssignExpr)
-			if !assignOK {
-				continue
-			}
-			key, assignOK := assign.LHS.(*build.Ident)
-			if !assignOK || !slices.Contains(attrs, key.Name) {
-				continue
-			}
-			for _, src := range ExprSources(file, assign.RHS) {
-				if name, local := LocalSource(file.Pkg, src); local {
-					named[name] = true
-				}
-			}
-		}
-	})
-	return named
-}
-
-func ruleName(call *build.CallExpr) string {
-	for _, arg := range call.List {
-		assign, ok := arg.(*build.AssignExpr)
-		if !ok {
-			continue
-		}
-		if key, keyOK := assign.LHS.(*build.Ident); keyOK && key.Name == "name" {
-			if s, sOK := assign.RHS.(*build.StringExpr); sOK {
-				return s.Value
-			}
-		}
-	}
-	return ""
-}
-
 func exportedFiles(file *rule.File) map[string]bool {
 	exported := make(map[string]bool)
 	if file == nil {
@@ -867,54 +995,6 @@ func exportedFiles(file *rule.File) map[string]bool {
 	return exported
 }
 
-func mainOwners(file *rule.File, kind string) map[string]bool {
-	owned := exportedFiles(file)
-	if file == nil || kind == "" {
-		return owned
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != kind {
-			continue
-		}
-		for _, src := range LocalSources(file, r, "srcs") {
-			owned[src] = true
-		}
-		if main := r.AttrString("main"); main != "" {
-			owned[strings.TrimPrefix(main, ":")] = true
-		}
-	}
-	return owned
-}
-
-func ExistingLibraryName(file *rule.File, kind string, sources []string) (string, bool) {
-	if file == nil {
-		return "", false
-	}
-	have := make(map[string]bool, len(sources))
-	for _, src := range sources {
-		have[src] = true
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != kind {
-			continue
-		}
-		named := false
-		for _, src := range ExprSources(file, r.Attr("srcs")) {
-			name, _ := LocalSource(file.Pkg, src)
-			if have[path.Clean(name)] {
-				named = true
-			} else if name == src {
-				named = false
-				break
-			}
-		}
-		if named {
-			return r.Name(), true
-		}
-	}
-	return "", false
-}
-
 func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
 	if args.Rel != "" {
 		name, err := spec.DirName(args.Rel)
@@ -928,14 +1008,16 @@ func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, err
 	return name + spec.NameSuffix, err
 }
 
-func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
+func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
 	name, err := dirLibraryName(args, spec)
 	if err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return dirLibrary{}, false
 	}
 	var mains []mainSource
-	owned := mainOwners(args.File, spec.MainRule)
+	owned := owners.Where(func(o Owner) bool {
+		return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "srcs" || o.Attr == "main")
+	})
 	skipped := make(map[string]bool)
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
@@ -1075,11 +1157,17 @@ type ResolveSpec struct {
 	SkipDep             func(dep label.Label) bool
 	Optional            func(name string) bool
 	Derived             map[string]bool
+	SharedNames         bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
 	FailUnresolved      func(from label.Label, name string, hint string)
 	FailAmbiguous       func(from label.Label, name string, matches string)
+}
+
+type ambiguousImport struct {
+	ref     ImportRef
+	matches []resolve.FindResult
 }
 
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
@@ -1104,13 +1192,11 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || spec.Derived[ref.Root] || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
-	dependsOn := func(target label.Label) bool {
-		target = CanonicalLabel(from, target.String())
-		return slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
-	}
+	var ambiguous []ambiguousImport
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
+		found := ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1124,7 +1210,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches = lk.Matches
+			matches, found = lk.Matches, lk.Hint
 		} else {
 			var done bool
 			matches, done = lookupOwn(c, ix, spec, ref, from, add)
@@ -1178,6 +1264,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					continue
 				}
 			}
+			hint = cmp.Or(found, hint)
 			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
 				hint = spec.MissingExternalHint(from.Pkg, name)
 			}
@@ -1186,14 +1273,31 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || dependsOn(m.Label) }) {
-				continue
-			}
-			if optional(ref) {
-				continue
-			}
-			spec.FailAmbiguous(from, name, FormatMatches(matches))
+			ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
 		}
+	}
+	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
+	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
+	if settled == nil {
+		settled = make(map[string]label.Label)
+	}
+	var providers []label.Label
+	for _, imp := range ambiguous {
+		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
+		if !found {
+			if !optional(imp.ref) {
+				spec.FailAmbiguous(from, imp.ref.Root, FormatMatches(imp.matches))
+			}
+			continue
+		}
+		if len(chosen) == 1 {
+			settled[imp.ref.Root] = chosen[0]
+		}
+		providers = append(providers, chosen...)
+	}
+	r.SetPrivateAttr(settledKey, settled)
+	for _, target := range providers {
+		add(target)
 	}
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
@@ -1203,10 +1307,52 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 }
 
+func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches []resolve.FindResult, needed func(label.Label) bool) ([]label.Label, bool) {
+	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[spec.Attr]
+	var generated, written []label.Label
+	for _, m := range matches {
+		if m.Label == from {
+			return []label.Label{from}, true
+		}
+		target := CanonicalLabel(from, m.Label.String())
+		switch {
+		case slices.Contains(generated, m.Label) || slices.Contains(written, m.Label):
+		case slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target }):
+			generated = append(generated, m.Label)
+		case depended[target]:
+			written = append(written, m.Label)
+		}
+	}
+	if spec.SharedNames {
+		chosen := slices.Concat(generated, written)
+		return chosen, len(chosen) > 0
+	}
+	if len(generated) > 0 {
+		return generated, true
+	}
+	if len(written) > 1 {
+		written = slices.DeleteFunc(written, needed)
+		return written, len(written) <= 1
+	}
+	return written, len(written) == 1
+}
+
+func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, lang, name string) (label.Label, bool) {
+	imp := resolve.ImportSpec{Lang: lang, Imp: name}
+	if override, found := FindRuleWithOverride(c, imp, lang); found {
+		return override.Abs(from.Repo, from.Pkg), true
+	}
+	if matches := ix.FindRulesByImportWithConfig(c, imp, lang); len(matches) == 1 {
+		return matches[0].Label, true
+	}
+	settled, found := As[map[string]label.Label](r.PrivateAttr(settledKey))[name]
+	return settled, found
+}
+
 func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {
 	name := ref.Root
 	imp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: name}
-	override, found := resolve.FindRuleWithOverride(c, imp, spec.LanguageName)
+	override, found := FindRuleWithOverride(c, imp, spec.LanguageName)
 	if !found && !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 		return nil, true
 	}
@@ -1230,7 +1376,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 		kimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}
 		if key != name {
-			if mapping, mappingFound := resolve.FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
+			if mapping, mappingFound := FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
 				add(mapping)
 				mappedKey = true
 				break
@@ -1251,7 +1397,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		mapped := false
 		for _, cand := range cands {
 			cimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: cand}
-			if mapping, mappingFound := resolve.FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
+			if mapping, mappingFound := FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
 				add(mapping)
 				mapped = true
 				break

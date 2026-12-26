@@ -1,0 +1,7 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "twin",
+    srcs = ["Shared.kt"],
+    visibility = ["//visibility:public"],
+)

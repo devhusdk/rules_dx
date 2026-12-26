@@ -28,7 +28,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 You can change a tool's config in four ways:
 
 - **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
-- **Subfolder.** For ruff and biome, put the config file in a folder. It applies to the files below it. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
+- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -50,7 +50,7 @@ Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
-- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
+- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
@@ -79,6 +79,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
+- Bazel downloads a tool the first time a check needs it.
+- `bazel query 'deps(//...)'` downloads only the tools that your own rules depend on, such as OPA for `rego_test`, `flatc` for FlatBuffers code and Helm for `helm_chart_deploy`.
 
 ## Native languages
 
@@ -117,7 +119,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 - `clippy` turns warnings into errors. Tests skip some lints, such as `unwrap_used`.
 - `#[allow]` is a finding. Use `#[expect(<lint>, reason = "...")]`.
-- A `clippy.toml` or `.clippy.toml` at the workspace root applies to every crate.
+- A crate uses the nearest `clippy.toml` or `.clippy.toml`, in the folder of its root source file, such as `src/lib.rs`, or one above it. Your editor uses the same file. Files do not merge, and `.clippy.toml` wins in a folder with both. Test targets use only the file at the workspace root.
+- To give one target another file, set `clippy_config` on it.
 - `unsafe` code is a finding. Set `allow_unsafe_code = True` on the target that needs it, and write a `// SAFETY:` comment on each `unsafe` block. It can't be combined with `lint_config`.
 
 ### Go
@@ -299,7 +302,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI | |
+| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |
@@ -347,6 +350,8 @@ yaml_library(
 ```
 
 `ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.jsonc` files in their `srcs`. Put `*.json` files in a `json_library`, because the JavaScript targets do not check them.
+
+`dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
 
 List every file the schema refers to with `$ref` as well.
 

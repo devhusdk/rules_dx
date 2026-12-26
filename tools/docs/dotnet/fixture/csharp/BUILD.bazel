@@ -7,17 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    [
-        "core/Currency.cs",
-        "ledger/Account.cs",
-        "ledger/Aliases.cs",
-        "ledger/Nullable.cs",
-        "ledger/Types.cs",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 csharp_library(
     name = "core",
     srcs = ["core/Currency.cs"],

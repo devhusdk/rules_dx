@@ -1,6 +1,7 @@
 """Clippy as a test: fails when clippy reports a finding on a Rust target, on this host or, cross-built from it, on other hosts in CLIPPY_HOSTS."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform_key.bzl", "target_has")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_symlink_executable_name")
@@ -113,9 +114,9 @@ def _host_lint_impl(ctx):
 def _cross_lint_impl(ctx):
     return _lint(ctx, ctx.split_attr.targets)
 
-def _lint_hosts_transition_impl(_settings, attr):
+def _lint_hosts_transition_impl(settings, attr):
     return {
-        host: {
+        host: coverage_settings(settings) | {
             "//command_line_option:platforms": str(CLIPPY_HOSTS[host].platform),
             _CROSS_LINT: True,
         }
@@ -125,8 +126,8 @@ def _lint_hosts_transition_impl(_settings, attr):
 
 _lint_hosts_transition = transition(
     implementation = _lint_hosts_transition_impl,
-    inputs = [],
-    outputs = ["//command_line_option:platforms", _CROSS_LINT],
+    inputs = COVERAGE_SETTINGS,
+    outputs = ["//command_line_option:platforms", _CROSS_LINT] + COVERAGE_SETTINGS,
 )
 
 _CONSTRAINTS_ATTRS = {

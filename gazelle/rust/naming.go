@@ -5,9 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -18,16 +16,6 @@ func IntegrationTestName(stem string) string {
 		return stem
 	}
 	return common.UnitTestName(stem)
-}
-
-func siblingName(c *config.Config, pkg, value string) (string, bool) {
-	target := common.CanonicalLabel(label.New(c.RepoName, pkg, ""), value)
-	return target.Name, target == label.New("", pkg, target.Name)
-}
-
-func isSiblingLabel(c *config.Config, pkg, value, name string) bool {
-	sibling, ok := siblingName(c, pkg, value)
-	return ok && sibling == name
 }
 
 func separateTestNames(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) {
@@ -47,7 +35,7 @@ func separateTestNames(args language.GenerateArgs, files []string, edition strin
 	stays := remainingRules(args, files, edition, names, gen, settled)
 	mayBeOutput := common.MayBeOutput(args, rustKinds)
 	dangling := func(old *rule.Rule) bool {
-		crate, sibling := siblingName(args.Config, args.Rel, old.AttrString("crate"))
+		crate, sibling := common.SiblingName(args.Config, args.Rel, old.AttrString("crate"))
 		return sibling && !used[crate] && existingRule(args.File, crate) == nil && !mayBeOutput(crate)
 	}
 	free := func(name string, reportKind bool) bool {

@@ -3,7 +3,7 @@ use alloc::collections::BTreeSet;
 use crate::includes::label_path;
 use crate::parse::{extension_arg, required};
 use crate::types::{Call, ModuleError, Str, Value};
-use crate::{DART_MODULE, JS_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE};
+use crate::{ModuleFile, RUBY_MODULE, UPSTREAM_HUBS};
 
 fn collect_strings<'value>(value: &'value Value, found: &mut Vec<&'value str>) {
     match *value {
@@ -217,16 +217,12 @@ impl ModuleFile {
         let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
         let mut found = self.extension_bindings(&format!("@{dx}//{lang}:extensions.bzl"), name);
         found.extend(self.extension_bindings(&format!("//{lang}:extensions.bzl"), name));
-        let upstream = match (lang, name) {
-            ("rust", "cargo") => Some((RS_MODULE, "rs:extensions.bzl", "crate")),
-            ("python", "uv") => Some((PY_MODULE, "uv:extensions.bzl", "uv")),
-            ("javascript", "npm" | "pnpm") => Some((JS_MODULE, "npm:extensions.bzl", name)),
-            ("dart", "pub") => Some((DART_MODULE, "dart/pub:extensions.bzl", "pub")),
-            _ => None,
-        };
-        if let Some((module, file, ext)) = upstream {
-            let repo = self.repo_name(module).unwrap_or(module);
-            found.extend(self.extension_bindings(&format!("@{repo}//{file}"), ext));
+        let upstream = UPSTREAM_HUBS
+            .iter()
+            .find(|hub| (hub.language, hub.name) == (lang, name));
+        if let Some(hub) = upstream {
+            let repo = self.repo_name(hub.module).unwrap_or(hub.module);
+            found.extend(self.extension_bindings(&format!("@{repo}//{}", hub.file), hub.extension));
         }
         found
     }
@@ -278,9 +274,7 @@ impl ModuleFile {
     #[must_use]
     #[inline]
     pub fn repo_name(&self, name: &str) -> Option<&str> {
-        self.calls_named("bazel_dep")
-            .find(|call| call.str("name") == Some(name))
-            .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
+        self.repos.get(name)
     }
 
     #[inline]

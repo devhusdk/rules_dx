@@ -1,12 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_binary")
+load("//rust:defs.bzl", "rust_binary")
 
 package(default_testonly = True)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 rust_binary(
     name = "fake_gitleaks",

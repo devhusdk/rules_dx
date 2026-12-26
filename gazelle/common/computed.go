@@ -18,6 +18,11 @@ import (
 
 const computedKey = "dx_computed_attrs"
 
+const (
+	dependedKey = "dx_depended_labels"
+	settledKey  = "dx_settled_imports"
+)
+
 var globs sync.Map
 
 func callsNamed(call *build.CallExpr, names ...string) bool {
@@ -136,14 +141,23 @@ func matchesAny(patterns []string, name string) bool {
 	return slices.ContainsFunc(patterns, func(pattern string) bool { return MatchGlob(pattern, name) })
 }
 
+type globKey struct {
+	call                  *build.CallExpr
+	dir, include, exclude string
+}
+
 func globSources(file *rule.File, call *build.CallExpr) []string {
+	return globFiles(file, call, parseGlob(call))
+}
+
+func globFiles(file *rule.File, call *build.CallExpr, g globCall) []string {
 	if file == nil || file.Path == "" {
 		return nil
 	}
-	if found, ok := globs.Load(call); ok {
+	key := globKey{call, filepath.Dir(file.Path), strings.Join(g.include, "\x00"), strings.Join(g.exclude, "\x00")}
+	if found, ok := globs.Load(key); ok {
 		return MustAs[[]string](found)
 	}
-	g := parseGlob(call)
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
@@ -163,7 +177,7 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 	if err != nil {
 		FailRead(Errors.failFor("glob"), "glob", file.Pkg, strings.Join(g.include, ", "), err)
 	}
-	globs.Store(call, out)
+	globs.Store(key, out)
 	return out
 }
 
@@ -389,6 +403,20 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 		if deps, ok := r.Attr("deps").(*build.ListExpr); ok {
 			r.SetAttr("deps", listMerger{from: label.New(args.Config.RepoName, args.Rel, r.Name()), generated: deps})
 		}
+	}
+}
+
+func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	for r, old := range regenerated(args.File, gen) {
+		from := label.New(args.Config.RepoName, args.Rel, r.Name())
+		depended := make(map[string]map[label.Label]bool)
+		for attr := range kinds[r.Kind()].ResolveAttrs {
+			depended[attr] = make(map[label.Label]bool)
+			for _, dep := range ExprSources(args.File, old.Attr(attr)) {
+				depended[attr][CanonicalLabel(from, dep)] = true
+			}
+		}
+		r.SetPrivateAttr(dependedKey, depended)
 	}
 }
 

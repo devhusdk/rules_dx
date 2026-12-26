@@ -18,11 +18,6 @@ cell_settings(
     cells = CUDA_CELLS,
 )
 
-config_setting(
-    name = "static_runtime_enabled",
-    flag_values = {"//cuda/private/settings:static_runtime": "True"},
-)
-
 selects.config_setting_group(
     name = "windows_toolchain_without_msvc",
     match_all = [

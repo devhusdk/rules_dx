@@ -9,7 +9,7 @@ Format your QML files with the pinned `qmlformat`. `dx format` runs
 `@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
 
 ```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat_tool
+dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
 ```
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
@@ -17,6 +17,21 @@ The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
 `readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
 replaces the profile.
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Qt target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Packaging
 

@@ -67,12 +67,27 @@ impl RepoOwners {
             .then(|| langs.first().map(String::as_str))
             .flatten()
     }
+
+    #[inline]
+    #[must_use]
+    pub fn owned_by<'repo>(
+        &self,
+        lang: &str,
+        canonical: &'repo BTreeSet<String>,
+    ) -> Vec<&'repo str> {
+        canonical
+            .iter()
+            .map(String::as_str)
+            .filter(|repo| repo.split('+').any(|part| self.owner(part) == Some(lang)))
+            .collect()
+    }
 }
 
 fn file_extensions(manifest: &Value) -> impl Iterator<Item = &str> {
-    ["quality", "docs"]
+    manifest
+        .get("quality")
+        .and_then(|quality| quality.get("file_extensions")?.as_array())
         .into_iter()
-        .filter_map(move |key| manifest.get(key)?.get("file_extensions")?.as_array())
         .flatten()
         .filter_map(|extension| extension.as_str()?.strip_prefix('.'))
 }
@@ -109,7 +124,7 @@ mod tests {
             ),
             (
                 "javascript".to_owned(),
-                json!({"docs": {"file_extensions": [".js"]}}),
+                json!({"quality": {"file_extensions": [".js"]}}),
             ),
         ]);
         RepoOwners::new(MODULE, &manifests).expect("the module file parses")
@@ -135,6 +150,32 @@ mod tests {
         assert_eq!(owners.owner("aspect_rules_js"), Some("javascript"));
         assert_eq!(owners.owner("rules_h"), None);
         assert_eq!(owners.owner("bazel_skylib"), None);
+    }
+
+    #[test]
+    fn a_canonical_repo_is_owned_through_its_module_extension_or_name() {
+        let fetched = [
+            "aspect_rules_js++npm+hub",
+            "bazel_skylib+",
+            "rules_cc+",
+            "rules_dx++cuda+toolchains",
+            "rules_dx++dx_pins+rules_native",
+            "rules_dx++dx_pins+sources",
+        ]
+        .map(str::to_owned)
+        .into();
+        assert_eq!(
+            owners().owned_by("cuda", &fetched),
+            [
+                "rules_dx++cuda+toolchains",
+                "rules_dx++dx_pins+rules_native"
+            ]
+        );
+        assert_eq!(
+            owners().owned_by("javascript", &fetched),
+            ["aspect_rules_js++npm+hub"]
+        );
+        assert_eq!(owners().owned_by("cc", &fetched), ["rules_cc+"]);
     }
 
     #[test]

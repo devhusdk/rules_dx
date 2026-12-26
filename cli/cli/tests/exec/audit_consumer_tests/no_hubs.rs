@@ -581,6 +581,17 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             "{\"dependencies\": {\"local\": \"workspace:*\"}}",
             false,
         ),
+        ("vcpkg.json", "{\"dependencies\": [\"fmt\"]}", true),
+        (
+            "vcpkg.json",
+            "{\"features\": {\"gui\": {\"dependencies\": [\"sdl2\"]}}}",
+            true,
+        ),
+        (
+            "vcpkg.json",
+            "{\"name\": \"x\", \"dependencies\": []}",
+            false,
+        ),
     ] {
         let harness = hubless("manifest");
         let path = format!("app/{manifest}");
@@ -602,6 +613,7 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             ("main.bicep", "bicep"),
             ("PSGallery.requirements.psd1", "powershell"),
             ("requirements.yml", "ansible"),
+            ("vcpkg.json", "vcpkg"),
         ]
         .into_iter()
         .find(|&(name, _)| name == manifest);
@@ -625,6 +637,13 @@ fn a_used_manifest_dx_cannot_parse_is_an_error_at_its_line() {
     );
     use_file(&harness, "app/package.json");
     assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
+}
+
+#[test]
+fn a_vcpkg_manifest_of_the_wrong_shape_is_named() {
+    let harness = hubless("vcpkg-shape");
+    harness.write_source("app/vcpkg.json", "{\"dependencies\": {\"fmt\": \"1\"}}");
+    assert_not_checked(&harness, "not used by MODULE.bazel: app/vcpkg.json (vcpkg)");
 }
 
 #[cfg(unix)]
@@ -758,14 +777,27 @@ fn accept_takes_no_file() {
 }
 
 #[test]
-fn a_named_scope_is_an_error() {
+fn a_scope_in_a_workspace_without_sets_is_never_clean() {
     let harness = hubless("scope");
     for family in ["security", "license"] {
-        let (code, out) = audit(&harness, &clean_runner(), &[family, "//app/..."]);
+        let (code, out) = audit(&harness, &clean_runner(), &[family, "crates"]);
+        let (name, message) = error_event(&out);
         assert_eq!(
-            (code, error_event(&out).0.as_str()),
+            (code, name.as_str()),
             (2i32, ErrorCode::InvalidArguments.name()),
             "{family}: {out}"
+        );
+        assert!(message.starts_with("no dependency sets: "), "{message}");
+        let (target_code, target_out) = audit(&harness, &clean_runner(), &[family, "//app:app"]);
+        assert_eq!(target_code, 0i32, "{family}: {target_out}");
+        assert_eq!(
+            notices(&target_out),
+            [(
+                "audit_not_checked".to_owned(),
+                "no findings; not checked: targets that use no lock file of a dependency set: //app:app"
+                    .to_owned()
+            )],
+            "{family}: {target_out}"
         );
     }
 }

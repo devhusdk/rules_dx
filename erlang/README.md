@@ -135,6 +135,10 @@ dx.tools(
 )
 ```
 
+`dx typecheck` checks the modules of each `erlang_app`. For the sources of an
+`erlang_bytecode`, `erlang_test` or `erlang_ct_test`, dx prints a note that names
+the files it did not check. To check a module, put it in an `erlang_app`.
+
 Compiler warnings fail the build. Set `warnings_as_errors = False` on an
 `erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
 For the whole repository, add this line to `.bazelrc`:
@@ -142,6 +146,23 @@ For the whole repository, add this line to `.bazelrc`:
 ```text
 common --@rules_dx//config:warnings_as_errors=false
 ```
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:kv
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Erlang target that takes `srcs`, except `erlang_nif`, also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Bench and fuzz
 

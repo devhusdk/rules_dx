@@ -286,12 +286,22 @@ func (library *testedLibrary) depsDroppedInThisRun(left handDeps, stale func(str
 }
 
 func resolvesTo(c *config.Config, name string, target label.Label) bool {
-	override, found := lookupOverride(c, name)
+	override, found := peekOverride(c, name)
 	return found && crateTarget(label.NoLabel, override.String()) == target
 }
 
 func namesInUse(c *config.Config, target label.Label) []string {
 	return slices.DeleteFunc(slices.Clone(mappedImports(c)[target]), func(name string) bool { return name != "" && !resolvesTo(c, name, target) })
+}
+
+func useLinesTo(c *config.Config, target label.Label) {
+	for _, name := range namesInUse(c, target) {
+		if name != "" {
+			useOverride(c, name)
+			continue
+		}
+		common.UseRegexpsTo(c, languageName, func(dep label.Label) bool { return crateTarget(label.NoLabel, dep.String()) == target })
+	}
 }
 
 func neverTaken(label.Label) bool { return false }
@@ -308,7 +318,11 @@ func (imports *targetImports) takenByAnotherName(c *config.Config, test bool) fu
 	names := slices.Concat(imports.names(test), imports.libraryUses, imports.libraryRefs)
 	return func(target label.Label) bool {
 		return slices.ContainsFunc(names, func(name string) bool {
-			return !labelNamesCrate(label.NoLabel, target.String(), name) && resolvesTo(c, name, target)
+			if labelNamesCrate(label.NoLabel, target.String(), name) || !resolvesTo(c, name, target) {
+				return false
+			}
+			useOverride(c, name)
+			return true
 		})
 	}
 }
@@ -322,7 +336,7 @@ func mappedToAnotherName(c *config.Config) func(label.Label) bool {
 func (imports *targetImports) mappedCrates(c *config.Config, test bool) []string {
 	var crates []string
 	for _, name := range imports.names(test) {
-		if target, found := lookupOverride(c, name); found && target.Repo != "" {
+		if target, found := useOverride(c, name); found && target.Repo != "" {
 			crates = append(crates, target.String())
 		}
 	}
@@ -341,7 +355,7 @@ func linesForMappedCrate(c *config.Config, name string) []string {
 }
 
 func provides(c *config.Config, target label.Label, name string, taken func(label.Label) bool) bool {
-	if _, found := lookupOverride(c, name); found {
+	if _, found := useOverride(c, name); found {
 		return resolvesTo(c, name, target)
 	}
 	return labelNamesCrate(label.NoLabel, target.String(), name) && !taken(target)
@@ -367,16 +381,27 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 		if old == successor {
 			return common.CanonicalLabel(from, dep) != common.CanonicalLabel(from, other)
 		}
+		if cratePackage(old.Name) != cratePackage(successor.Name) {
+			return false
+		}
 		names := mappedImports(c)[old]
+		useLinesTo(c, old)
 		if len(names) == 0 {
 			names = []string{crateOf(old)}
 		}
 		shadowed := slices.DeleteFunc(slices.Concat(test.shadowedRefs, test.shadowedTest), func(name string) bool {
-			_, found := lookupOverride(c, name)
+			_, found := peekOverride(c, name)
 			return !found
 		})
-		taken, mapped := test.takenByAnotherName(c, true), mappedToAnotherName(c)
-		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true), shadowed), func(name string) bool {
+		taken, mappedAway := test.takenByAnotherName(c, true), mappedToAnotherName(c)
+		mapped := func(target label.Label) bool {
+			if !mappedAway(target) {
+				return false
+			}
+			useLinesTo(c, target)
+			return true
+		}
+		return !slices.ContainsFunc(slices.Concat(names, test.names(true), shadowed), func(name string) bool {
 			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, mapped)
 		})
 	}

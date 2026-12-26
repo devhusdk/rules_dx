@@ -8,6 +8,7 @@ package(default_visibility = VIS_TOOLS)
 rust_binary(
     name = "check_coverage",
     srcs = [
+        "src/finder.rs",
         "src/list.rs",
         "src/main.rs",
         "src/results.rs",
@@ -16,6 +17,7 @@ rust_binary(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
         "//cli/exec_core:dx_exec_core",
         "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
@@ -34,18 +36,28 @@ rust_test(
     deps = [
         "//cli/bep/testing:dx_bep_testing",
         "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
+        "@dx_crates//serde_json",
     ],
 )
 
-exports_files(
-    [
-        "src/list.rs",
-        "src/main.rs",
-        "src/results.rs",
+rust_test(
+    name = "record_test",
+    srcs = ["tests/record_test.rs"],
+    data = [
+        ":check_coverage",
+        "//tools/testing/stub_tool",
     ],
-    visibility = ["//core/quality:__pkg__"],
+    env = {
+        "DX_CHECK_COVERAGE": "$(rootpath :check_coverage)",
+        "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(

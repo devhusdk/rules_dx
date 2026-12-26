@@ -65,12 +65,9 @@ pub const RENDERED_E0308: &str =
 
 \u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
 ";
-pub const FORMAT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
-pub const LINT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
-pub const TYPECHECK_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
+pub const FORMAT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%format";
+pub const LINT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%lint";
+pub const TYPECHECK_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%typecheck";
 
 pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
@@ -125,6 +122,7 @@ pub struct Harness<C> {
 #[derive(Debug, Default)]
 pub struct ScriptQuery {
     pub calls: RefCell<Vec<Vec<String>>>,
+    pub cannot_start: Cell<bool>,
     pub checkout_git_outputs: RefCell<Vec<QueryResult>>,
     pub expressions: RefCell<Vec<String>>,
     pub free_disk_bytes: Cell<Option<u64>>,
@@ -135,6 +133,10 @@ pub struct ScriptQuery {
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
+    pub repo_mapping: RefCell<BTreeMap<String, String>>,
+    pub rules: RefCell<Vec<u8>>,
+    pub standing_inputs: RefCell<BTreeMap<String, Vec<String>>>,
+    pub standing_rules: RefCell<Option<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
     pub test_support_outputs: RefCell<Vec<QueryResult>>,
@@ -199,6 +201,30 @@ impl ScriptQuery {
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
         });
+    }
+
+    pub fn stand_inputs(&self, target: &str, inputs: &[&str]) {
+        let labels = inputs.iter().map(|input| (*input).to_owned()).collect();
+        drop(
+            self.standing_inputs
+                .borrow_mut()
+                .insert(target.to_owned(), labels),
+        );
+    }
+
+    pub fn stand_rules(&self, code: i32, rules: &[String]) {
+        *self.standing_rules.borrow_mut() = Some(QueryResult {
+            code: Some(code),
+            stderr: Vec::new(),
+            stdout: cli::graph_stdout(rules).into_bytes(),
+        });
+    }
+
+    pub fn stand_repo_mapping(&self, entries: &[(&str, &str)]) {
+        *self.repo_mapping.borrow_mut() = entries
+            .iter()
+            .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
+            .collect();
     }
 
     pub fn stand_sources(&self, code: i32, labels: &[&str]) {
@@ -270,12 +296,12 @@ impl QueryRunner for ScriptQuery {
         };
         if argv
             .iter()
-            .any(|arg| arg == "--proto:output_rule_attrs=tests")
+            .any(|arg| arg == "--proto:output_rule_attrs=owner,tags,target,tests")
         {
             return Ok(QueryResult {
                 code: Some(0),
                 stderr: Vec::new(),
-                stdout: Vec::new(),
+                stdout: self.rules.borrow().clone(),
             });
         }
         if expression.contains("attr(testonly, 1, $s)") {
@@ -325,6 +351,21 @@ impl QueryRunner for ScriptQuery {
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
+            if expression.starts_with("kind('rule', ") && !self.cannot_start.get() {
+                return Ok(self.standing_rules.borrow().clone().unwrap_or(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: Vec::new(),
+                }));
+            }
+            if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
+                        .map_err(io::Error::other)?,
+                });
+            }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
             }) {
@@ -334,10 +375,52 @@ impl QueryRunner for ScriptQuery {
                     stdout: Vec::new(),
                 });
             }
+            if let Some(scopes) = offline_graph_scopes(argv) {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: cli::graph_stdout(&standing_targets(
+                        scopes,
+                        &self.standing_inputs.borrow(),
+                    ))
+                    .into_bytes(),
+                });
+            }
             return Err(io::Error::other("unscripted query"));
         }
         Ok(outputs.remove(0))
     }
+}
+
+fn offline_graph_scopes(argv: &[String]) -> Option<&str> {
+    let has = |flag: &str| argv.iter().any(|arg| arg == flag);
+    if !has("--repository_disable_download") || !has("--output=streamed_jsonproto") {
+        return None;
+    }
+    argv.last()?.strip_prefix("deps(set(")?.strip_suffix("))")
+}
+
+fn standing_targets(scopes: &str, standing: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    scopes
+        .split_whitespace()
+        .map(|quoted| {
+            let scope = quoted.trim_matches(['"', '\'']);
+            let package = scope.strip_suffix("/...").unwrap_or(scope);
+            let label = if package.contains(':') {
+                package.to_owned()
+            } else {
+                let name = package.rsplit('/').next().unwrap_or(package);
+                format!("{package}:{name}")
+            };
+            let inputs: Vec<&str> = standing
+                .get(&label)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            graph_rule(&label, &inputs, &[])
+        })
+        .collect()
 }
 
 impl<C: Cli> Harness<C> {
@@ -474,6 +557,7 @@ impl<C: Cli> Harness<C> {
             proc_root: PathBuf::from("/proc"),
             query: ScriptQuery {
                 calls: RefCell::new(Vec::new()),
+                cannot_start: Cell::new(false),
                 checkout_git_outputs: RefCell::new(Vec::new()),
                 expressions: RefCell::new(Vec::new()),
                 free_disk_bytes: Cell::new(None),
@@ -484,6 +568,10 @@ impl<C: Cli> Harness<C> {
                 info_calls: RefCell::new(Vec::new()),
                 output_base,
                 outputs: RefCell::new(Vec::new()),
+                rules: RefCell::new(Vec::new()),
+                standing_inputs: RefCell::new(BTreeMap::new()),
+                standing_rules: RefCell::new(None),
+                repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),
@@ -680,7 +768,7 @@ impl<C: Cli> Harness<C> {
             lines.push(
                 serde_json::json!({
                     "id": {"targetCompleted": {"label": "//test:corpus"}},
-                    "completed": {"success": !self.fail_target, "outputGroup": [{"name": "dx_results", "fileSets": []}]},
+                    "completed": {"success": !self.fail_target, "outputGroup": result_groups(&[])},
                 })
                 .to_string(),
             );
@@ -701,7 +789,7 @@ impl<C: Cli> Harness<C> {
                     "id": {"targetCompleted": {"label": label}},
                     "completed": {
                         "success": !self.fail_target && !self.failed_labels.contains(label),
-                        "outputGroup": [{"name": "dx_results", "fileSets": [{"id": id}]}],
+                        "outputGroup": result_groups(&[&id]),
                     },
                 })
                 .to_string(),
@@ -1308,6 +1396,31 @@ pub fn write_bep_artifact<C: Cli>(harness: &Harness<C>, name: &str, bytes: &[u8]
     format!("file://{}", path.display())
 }
 
+const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
+
+#[must_use]
+pub fn sources_completed(label: &str, success: bool, set: &str) -> String {
+    let mut completed = serde_json::json!({"success": success});
+    if success {
+        completed["outputGroup"] =
+            serde_json::json!([{"name": "dx_coverage_sources", "fileSets": [{"id": set}]}]);
+    }
+    serde_json::json!({
+        "id": {"targetCompleted": {"label": label, "aspect": SOURCES_ASPECT}},
+        "completed": completed,
+    })
+    .to_string()
+}
+
+#[must_use]
+pub fn sources_set(set: &str, uri: &str) -> String {
+    serde_json::json!({
+        "id": {"namedSet": {"id": set}},
+        "namedSetOfFiles": {"files": [{"name": "lib.dx_coverage_sources.txt", "uri": uri}]},
+    })
+    .to_string()
+}
+
 pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
     for path in manifest.lines().filter_map(|line| {
         line.strip_prefix("prod source ")
@@ -1653,6 +1766,17 @@ pub fn build_labels(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
+#[must_use]
+pub fn result_groups(sets: &[&str]) -> Vec<serde_json::Value> {
+    let file_sets: Vec<serde_json::Value> = sets
+        .iter()
+        .map(|id| serde_json::json!({"id": id}))
+        .collect();
+    ["dx_results", "dx_results_unsafe"]
+        .map(|name| serde_json::json!({"name": name, "fileSets": file_sets}))
+        .to_vec()
+}
+
 pub fn aspect_events<C: Cli>(
     harness: &Harness<C>,
     aspect: &'static str,
@@ -1713,12 +1837,13 @@ pub fn target_aspect_events<C: Cli>(
         serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
             .to_string()
     };
+    let mut groups = result_groups(&[&format!("{name_2}-r")]);
+    groups.push(serde_json::json!({
+        "name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}],
+    }));
     let completed = serde_json::json!({
         "id": {"targetCompleted": {"label": label, "aspect": aspect}},
-        "completed": {"success": success, "outputGroup": [
-            {"name": "dx_results", "fileSets": [{"id": format!("{name_2}-r")}]},
-            {"name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}]},
-        ]},
+        "completed": {"success": success, "outputGroup": groups},
     })
     .to_string();
     let mut events = vec![

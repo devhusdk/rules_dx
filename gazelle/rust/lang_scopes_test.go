@@ -91,9 +91,9 @@ func TestResolveDeferred(t *testing.T) {
 	}
 }
 
-func TestLookupOverrideNilConfig(t *testing.T) {
-	if _, ok := lookupOverride(nil, "anything"); ok {
-		t.Error("lookupOverride(nil, ...) = ok, want not ok")
+func TestOverrideNilConfig(t *testing.T) {
+	if _, ok := peekOverride(nil, "anything"); ok {
+		t.Error("peekOverride(nil, ...) = ok, want not ok")
 	}
 }
 

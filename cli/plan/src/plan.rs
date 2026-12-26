@@ -9,7 +9,6 @@ pub mod workflow;
 use crate::args;
 
 use alloc::borrow::Cow;
-use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_process::rc;
 use dx_process::{ArgvPolicy, ProtectedFlag, SharedSettingGuards, WorkflowArgv};
@@ -65,7 +64,9 @@ pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
 
-pub const OUTPUT_GROUP: &str = "dx_results";
+pub(crate) const OUTPUT_GROUP: &str = "dx_results";
+
+pub(crate) const UNSAFE_OUTPUT_GROUP: &str = "dx_results_unsafe";
 
 static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -75,6 +76,9 @@ const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 
 pub(crate) const REPORT_DOWNLOAD_REGEX_FLAG: &str =
     r"--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt";
+
+pub(crate) const CHECK_DOWNLOAD_REGEX_FLAG: &str =
+    r"--remote_download_regex=.*-real-[^/]*(\.pb|-request\.json|-skips\.txt|-unrecognized\.txt)";
 
 const RULES_DX: &str = "rules_dx";
 
@@ -93,6 +97,16 @@ pub const UNRECOGNIZED_OUTPUT_GROUP: &str = "dx_unrecognized";
 pub struct BuildPlan {
     pub argv: Vec<String>,
     pub summary: String,
+}
+
+#[must_use]
+#[inline]
+pub const fn results_group(unsafe_fixes: bool) -> &'static str {
+    if unsafe_fixes {
+        UNSAFE_OUTPUT_GROUP
+    } else {
+        OUTPUT_GROUP
+    }
 }
 
 #[inline]
@@ -249,7 +263,11 @@ pub(crate) fn dev_argv(
 }
 
 pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
-    let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
+    download_flag_or(DOWNLOAD_TOPLEVEL_FLAG, user_options)
+}
+
+fn download_flag_or(default: &'static str, user_options: &[String]) -> &'static str {
+    let mut flag = default;
     for option in user_options {
         match option.as_str() {
             DOWNLOAD_ALL_FLAG | "--remote_download_all" => flag = DOWNLOAD_ALL_FLAG,
@@ -258,6 +276,15 @@ pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
         }
     }
     flag
+}
+
+pub(crate) fn checks_with_coverage_download_options(user_options: &[String]) -> Vec<String> {
+    let flag = download_flag_or(DOWNLOAD_MINIMAL_FLAG, user_options);
+    vec![
+        flag.to_owned(),
+        REPORT_DOWNLOAD_REGEX_FLAG.to_owned(),
+        CHECK_DOWNLOAD_REGEX_FLAG.to_owned(),
+    ]
 }
 
 pub(crate) fn report_download_options(user_options: &[String]) -> Vec<String> {
@@ -330,12 +357,6 @@ pub(crate) fn rules_dx_repo() -> &'static str {
     RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
 }
 
-#[must_use]
-#[inline]
-pub fn rules_dx_repo_of(module_text: &str) -> String {
-    dx_module_bazel::rules_dx_repo_of(module_text)
-}
-
 fn rust_settings() -> bool {
     RUST_SETTINGS.get().copied().unwrap_or(true)
 }
@@ -346,7 +367,7 @@ pub fn set_pattern_dir(dir: &Path) {
 }
 
 #[inline]
-pub fn set_rules_dx_repo(workspace: &Path) -> Result<(), PathIoError> {
+pub fn set_rules_dx_repo(workspace: &Path) -> Result<(), DxError> {
     drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)?));
     Ok(())
 }
@@ -422,8 +443,8 @@ fn resolved(targets: &[&str]) -> crate::resolve::ResolvedScope {
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, dev_argv, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
-        settings_for, target_pattern_file, with_global_policy,
+        BAZEL_SETTINGS, dev_argv, preset_sets_rust_settings, rules_dx_label, settings_for,
+        target_pattern_file, with_global_policy,
     };
     use dx_error::DxError;
     use dx_process::rc::BazelRcPolicy;
@@ -579,17 +600,6 @@ mod tests {
     }
 
     #[test]
-    fn bad_input_falls_back_to_rules_dx() {
-        assert_eq!(rules_dx_repo_of("bazel_dep(name = "), "rules_dx");
-        for bad in ["my dx", "a//b", "", "1dx", "@dx"] {
-            let text = format!(
-                "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"{bad}\")\n"
-            );
-            assert_eq!(rules_dx_repo_of(&text), "rules_dx", "{bad:?}");
-        }
-    }
-
-    #[test]
     fn default_settings_match_the_rules_dx_spelling() {
         for verb in dx_process::SHARED_SETTINGS_VERBS {
             assert_eq!(settings_for("rules_dx", verb), BAZEL_SETTINGS, "{verb}");
@@ -644,42 +654,6 @@ mod tests {
                 "{conflicting} produced {err:?}"
             );
         }
-    }
-
-    #[test]
-    fn repo_name_comes_from_the_rules_dx_bazel_dep() {
-        assert_eq!(
-            rules_dx_repo_of(
-                "module(name = \"consumer\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"my_dx\")\n"
-            ),
-            "my_dx"
-        );
-        assert_eq!(
-            rules_dx_repo_of(
-                "module(name = \"consumer\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n"
-            ),
-            "rules_dx"
-        );
-        assert_eq!(
-            rules_dx_repo_of("module(name = \"consumer\")\n"),
-            "rules_dx"
-        );
-    }
-
-    #[test]
-    fn root_module_uses_its_own_repo_name() {
-        assert_eq!(
-            rules_dx_repo_of("module(name = \"rules_dx\", repo_name = \"dx\")\n"),
-            "dx"
-        );
-        assert_eq!(
-            rules_dx_repo_of("module(name = \"rules_dx\")\n"),
-            "rules_dx"
-        );
-        assert_eq!(
-            rules_dx_repo_of("module(name = \"fixture\", repo_name = \"rules_dx\")\n"),
-            "rules_dx"
-        );
     }
 
     #[test]

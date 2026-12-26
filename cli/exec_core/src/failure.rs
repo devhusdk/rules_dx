@@ -1,5 +1,7 @@
 use crate::bazel_hint;
 use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
+use crate::lock_files::LockFilesError;
+use crate::lock_scope::LockScopeError;
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
@@ -9,7 +11,7 @@ use dx_output::{
 };
 use dx_plan::args::Command;
 use dx_plan::args::help;
-use dx_plan::resolve::{QueryFailure, ResolveError};
+use dx_plan::resolve::{QueryFailure, ResolveError, UsedRepositoriesError};
 use dx_process::{interrupted_code, operational_code, pre_exec_code};
 use dx_process_core::interrupted;
 use std::io;
@@ -64,9 +66,7 @@ impl Failure {
     pub fn dependency_sets(error: &DependencySetsError) -> Self {
         let (code, exit) = match *error {
             DependencySetsError::Read { .. } => (ErrorCode::IoFailed, EXIT_INFRA),
-            DependencySetsError::InvalidPackage { .. }
-            | DependencySetsError::NoOwningSet { .. }
-            | DependencySetsError::UnknownSelector { .. } => {
+            DependencySetsError::InvalidPackage { .. } => {
                 (ErrorCode::InvalidArguments, pre_exec_code())
             }
             DependencySetsError::ConflictingOwnership { .. }
@@ -93,6 +93,35 @@ impl Failure {
             }
         };
         Self::new(code, &error.to_string(), exit).with_location(error.location())
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn lock_scope(error: &LockScopeError) -> Self {
+        let cause = match error {
+            LockScopeError::Locks { error, scopes } => match error.as_ref() {
+                LockFilesError::Graph(UsedRepositoriesError::DownloadNeeded { .. }) => {
+                    let mut failure = Self::new(ErrorCode::QueryFailed, "", pre_exec_code());
+                    let scope = scopes.join(" ");
+                    failure.next = Some(format!("run `dx fetch {scope}`, then try again"));
+                    failure
+                }
+                LockFilesError::Graph(UsedRepositoriesError::NotLoaded { failure, .. }) => {
+                    Self::resolve(failure)
+                }
+                LockFilesError::Graph(UsedRepositoriesError::Query(failure))
+                | LockFilesError::Mapping(failure) => Self::resolve(failure),
+                LockFilesError::Sets(sets) => Self::dependency_sets(sets),
+            },
+            LockScopeError::NoTarget { .. } => {
+                Self::new(ErrorCode::InvalidScope, "", pre_exec_code())
+            }
+            LockScopeError::Scope { error, .. } => Self::resolve(error),
+        };
+        Self {
+            message: error.to_string(),
+            ..cause
+        }
     }
 
     #[inline]
@@ -126,7 +155,9 @@ impl Failure {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
             ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
-            ResolveError::Config(_) => (ErrorCode::InvalidConfig, pre_exec_code()),
+            ResolveError::MissingCheck { .. } | ResolveError::Config(_) => {
+                (ErrorCode::InvalidConfig, pre_exec_code())
+            }
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.location = error.location().cloned();
@@ -176,6 +207,7 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
+            | ResolveError::MissingCheck { .. }
             | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }
             | ResolveError::QueryFailed { .. } => {}

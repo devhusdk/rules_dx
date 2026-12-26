@@ -78,11 +78,7 @@ pub fn cmd_usage(
             DxError::usage(format!("sources missing: {}", sources.display())),
         ));
     }
-    let mut deps =
-        consistency::load_manifest(eco, manifest).map_err(|err| reported(stderr, err.into()))?;
-    if matches!(eco, Language::Js | Language::Ts) {
-        deps.retain(|_, value| !value.peer);
-    }
+    let deps = consistency::load_own(eco, manifest).map_err(|err| reported(stderr, err.into()))?;
     let dep_names: Vec<String> = deps.keys().cloned().collect();
     let usages =
         find_usages(eco, sources, &dep_names).map_err(|err| reported(stderr, err.into()))?;
@@ -757,7 +753,6 @@ fn skip_names() -> BTreeSet<&'static str> {
         "cc_lock.json",
         "JuliaProject.toml",
         "JuliaManifest.toml",
-        dx_lockfiles::stack::LOCK,
         "opam.locked",
     ]
     .into_iter()
@@ -766,6 +761,7 @@ fn skip_names() -> BTreeSet<&'static str> {
             .into_iter()
             .flat_map(Ecosystem::registry_names),
     )
+    .chain(dx_ecosystems::lock_files().iter().map(String::as_str))
     .collect()
 }
 

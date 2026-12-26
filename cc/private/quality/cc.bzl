@@ -4,11 +4,11 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//core/quality", "//core/quality/testdata", "//erlang/tests/fixtures/negative", "//ocaml/tests", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -75,19 +75,35 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_cc_lint": {
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, _qml_context_aspect],
-    },
-    "real_cc_typecheck": {
-        "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
-    },
+_LINT_ASPECTS = {
+    "clang_tidy": clang_syntax_aspect,
+    "qmllint": _qml_context_aspect,
 }
 
-_NO_COMPILE = "the target has no C or C++ compile command"
+_TYPECHECK_ASPECTS = {
+    "clang_syntax": clang_syntax_aspect,
+    "nvcc_syntax": nvcc_syntax_aspect,
+    "qmllint": _qml_context_aspect,
+}
+
+def _aspects_of(tools, aspects):
+    return [tool_aspect for tool, tool_aspect in aspects.items() if tool in tools]
+
+def _shard_specs(tools):
+    """Returns what the shards of the tools have beyond the tools."""
+    return {
+        "real_cc_lint": {
+            "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
+            "requires": _aspects_of(tools, _LINT_ASPECTS),
+        },
+        "real_cc_typecheck": {
+            "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
+            "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
+            "requires": _aspects_of(tools, _TYPECHECK_ASPECTS),
+        },
+    }
+
+_NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
 def _clang_info(target, what):
     if ClangSyntaxInfo not in target:
@@ -105,7 +121,7 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
     if not logs:
-        return without(resolved, "clang_tidy")
+        return without(resolved, "clang_tidy", "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them")
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
@@ -174,16 +190,25 @@ HOOKS = {
     "qmllint": _qmllint_hook,
 }
 
-_CFG = real_config(
-    tools = TOOLS,
-    shard_specs = SHARD_SPECS,
-    shard = "cc",
-    hook_order = HOOK_ORDER,
-    context_hooks = HOOKS,
-    source_recognizers = [RECOGNIZER],
-)
+def _config(tools):
+    return real_config(
+        tools = tools,
+        shard_specs = _shard_specs(tools),
+        shard = "cc",
+        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
+        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
+        source_recognizers = [RECOGNIZER],
+    )
+
+_CFG = _config(TOOLS)
 
 MEMBER = real_member(_CFG)
+
+C_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp"])))
+
+CUDA_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp", "cuda"])))
+
+QT_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp", "qml"])))
 
 real_cc_format_aspect = real_make_aspect(_CFG, "real_cc_format")
 

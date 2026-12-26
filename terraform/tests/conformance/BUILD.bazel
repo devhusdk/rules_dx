@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//terraform:defs.bzl", "terraform_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -96,6 +97,28 @@ dx_conformance_suite(
         "lint_rule": "terraform_unused_declarations",
         "lint_source": "lint_dirty/main.tf",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "terraform",
+    line = 11,
+    rule = "validate",
+    source = "provider_type_dirty/main.tf",
+    target = ":provider_type_dirty.typecheck",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "terraform",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "conformance",
 )
 
 real_source_target(

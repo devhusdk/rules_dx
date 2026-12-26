@@ -1,7 +1,7 @@
 package common
 
 import (
-	"fmt"
+	"errors"
 	"path"
 	"path/filepath"
 
@@ -22,6 +22,7 @@ type JSNaming struct {
 	TargetName func(src string) (string, error)
 	IsTest     func(src string) bool
 	IsEntry    func(src string) bool
+	CanRun     func(src string) bool
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
@@ -37,11 +38,16 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		entry, err := naming.isProgram(args, src, content)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
 		sources = append(sources, JSSource{
 			Name:  name,
 			Src:   src,
 			Test:  naming.IsTest(src),
-			Entry: naming.IsEntry(src),
+			Entry: entry,
 			Refs:  JSImportRefs(ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))),
 		})
 	}
@@ -61,18 +67,23 @@ func NewJestTests(args language.GenerateArgs, kind string) *JestTests {
 
 func (t *JestTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
 
-func (t *JestTests) Rule(source JSSource) (*rule.Rule, error) {
+func (t *JestTests) Rule(source JSSource, languageName string, rep Reporter) (*rule.Rule, bool) {
 	if t.setup == nil {
 		setup, err := NewJestSetup(t.args.Config, t.args.Rel)
 		if err != nil {
-			return nil, fmt.Errorf("%s generates a jest test; %w", source.Src, err)
+			if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
+				FailManifest(rep, manifest)
+			} else {
+				rep.Fail(InPackage(t.args.Rel), "%s: %s: %s generates a jest test; %v", languageName, t.args.Rel, source.Src, err)
+			}
+			return nil, false
 		}
 		t.setup = setup
 	}
 	r := rule.NewRule(t.kind, source.Name)
 	r.SetAttr("srcs", []string{source.Src})
 	t.setup.Apply(r)
-	return r, nil
+	return r, true
 }
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {

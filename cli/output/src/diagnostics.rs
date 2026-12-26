@@ -1,6 +1,7 @@
 use core::fmt::Arguments;
 use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering;
+use dx_tool_sys::text::plain_stderr;
 use std::env;
 use std::ffi::OsString;
 use std::io;
@@ -160,7 +161,7 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
 #[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {
     const HEAD_AFTER: usize = 5;
-    let raw = String::from_utf8_lossy(bytes);
+    let raw = plain_stderr(bytes);
     let lines: Vec<&str> = raw
         .lines()
         .map(str::trim_end)
@@ -291,6 +292,17 @@ mod tests {
         assert_eq!(lines[6], "...");
         assert_eq!(lines[19], "line 49");
         assert!(got.truncated);
+    }
+
+    #[test]
+    fn a_coloured_error_gives_the_same_excerpt_as_a_plain_one() {
+        let after = "line\n".repeat(50);
+        let plain = format!("INFO: start\nERROR: boom\n{after}");
+        let coloured = format!("INFO: start\n\r\u{1b}[31m\u{1b}[1mERROR: \u{1b}[0mboom\n{after}");
+        assert_eq!(
+            diagnostic_excerpt(coloured.as_bytes(), 20, 4096),
+            diagnostic_excerpt(plain.as_bytes(), 20, 4096)
+        );
     }
 
     #[test]

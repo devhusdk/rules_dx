@@ -1,6 +1,5 @@
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve rust capnp @dx_capnproto_rust//:capnp
@@ -19,11 +18,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "capnpc_rust_dx_subcommand",
-    entry = "capnpc_rust_dx::run_process",
-    lib = ":capnpc_rust_dx",
-    subcommand = "capnpc_rust_dx",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":capnpc_rust_dx",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

@@ -9,7 +9,6 @@ package(default_visibility = ["//qt:__subpackages__"])
 
 exports_files([
     "count_tests.cc",
-    "defs.bzl",
 ])
 
 real_source_target(
@@ -18,6 +17,7 @@ real_source_target(
         "BUILD.bazel",
         "bundle.bzl",
         "cells.bzl",
+        "checks.bzl",
         "constants.bzl",
         "coverage.bzl",
         "defs.bzl",

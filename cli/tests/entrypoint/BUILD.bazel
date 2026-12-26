@@ -148,13 +148,4 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_rust",
-    rust_srcs = [
-        "completion_test.rs",
-        "entrypoint_test.rs",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")

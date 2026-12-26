@@ -19,8 +19,6 @@ import (
 
 const runfilesModule = "BazelRunfiles"
 
-var runfilesLabel = label.New("rules_dx", "powershell", "runfiles")
-
 const UnresolvedHint = "add a powershell_library that owns that module, an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
@@ -49,6 +47,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		Identity:       ModuleName,
 		IsImportSource: isModuleFile,
+		Places:         isLibraryOrTest,
 		IsStdLib:       IsStdLib,
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
@@ -60,7 +59,7 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesModule {
-			return []label.Label{runfilesLabel}, ""
+			return []label.Label{common.RulesDxLabel(c, "powershell", "runfiles")}, ""
 		}
 		if external == nil {
 			return nil, ""
@@ -69,6 +68,8 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
+
+func isLibraryOrTest(src string) bool { return isLibrarySource(src) || IsTestSource(src) }
 
 func isModuleFile(src string) bool {
 	return strings.HasSuffix(src, ModuleExt) || strings.HasSuffix(src, ManifestExt)
@@ -126,9 +127,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		var err error
-		if kept, keptOK := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); keptOK {
-			name = kept
-		} else if name, err = common.PackageTargetName(args); err != nil {
+		conventional, nameErr := common.PackageTargetName(args)
+		if name, err = common.FileOwners(args, kinds).Choose(modules, LibraryKind, conventional); err == nil && name == "" {
+			name, err = conventional, nameErr
+		}
+		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}

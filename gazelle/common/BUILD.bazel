@@ -19,6 +19,23 @@ copy_file(
     out = "lock_registry.json",
 )
 
+copy_file(
+    name = "lock_files",
+    src = "//core/modules:generated/lock_files.json",
+    out = "lock_files.json",
+)
+
+copy_file(
+    name = "upstream_rules",
+    src = "//tools/docs/supported_surface:upstream.json",
+    out = "upstream.json",
+)
+
+exports_files(
+    ["testdata/shebang_cases.json"],
+    visibility = ["//core/quality/adapter/preflight:__pkg__"],
+)
+
 exports_files(
     [
         "dotnet_namespaces.txt",
@@ -42,6 +59,7 @@ go_library(
         "cuda.go",
         "deps.go",
         "directive.go",
+        "directiveuse.go",
         "dirs.go",
         "doc.go",
         "dotnetplatform.go",
@@ -61,6 +79,7 @@ go_library(
         "idl.go",
         "ignore.go",
         "jsgen.go",
+        "jsprograms.go",
         "jsresolve.go",
         "jsscan.go",
         "jstestconfig.go",
@@ -74,17 +93,22 @@ go_library(
         "modulefile.go",
         "naming.go",
         "nodestdlib.go",
+        "notices.go",
         "npmhub.go",
         "npmproject.go",
         "outputs.go",
+        "owner.go",
         "packageplan.go",
         "pnpmworkspace.go",
         "policyconfig.go",
+        "programs.go",
         "qttranslation.go",
         "registry.go",
         "remedy.go",
+        "shebang.go",
         "singlelang.go",
         "stale.go",
+        "starlarkvalue.go",
         "testgen.go",
         "tsconfig.go",
         "walkfollow.go",
@@ -95,7 +119,9 @@ go_library(
     embedsrcs = [
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
+        "lock_files.json",
         "lock_registry.json",
+        "upstream.json",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",
     visibility = ["//gazelle:__subpackages__"],
@@ -139,6 +165,7 @@ go_test(
         "errors_test.go",
         "external_lock_test.go",
         "external_names_test.go",
+        "external_symlink_test.go",
         "external_test.go",
         "ignore_test.go",
         "jstestconfig_test.go",
@@ -147,11 +174,13 @@ go_test(
         "naming_test.go",
         "npmhub_test.go",
         "outputs_test.go",
+        "owner_test.go",
         "policyconfig_test.go",
         "qttranslation_test.go",
         "readsource_symlink_test.go",
         "registry_test.go",
         "remedy_test.go",
+        "shebang_test.go",
         "singlelang_test.go",
         "testgen_test.go",
         "tsconfig_test.go",
@@ -161,6 +190,7 @@ go_test(
     data = [
         "testdata/intended_manifest.json",
         "testdata/intended_manifest_failed.json",
+        "testdata/shebang_cases.json",
     ],
     embed = [":common"],
     deps = [

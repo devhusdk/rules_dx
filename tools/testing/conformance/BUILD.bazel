@@ -4,6 +4,7 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":build_tools.bzl", "build_tools_test", "tool_carrier")
 load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_langs", "suite_langs")
 load(":defs_tests.bzl", "conformance_defs_tests")
 
@@ -63,6 +64,34 @@ conformance_defs_tests(
     size = "small",
 )
 
+[
+    tool_carrier(
+        name = name + "_carrier",
+        testonly = True,
+        tool = tool,
+    )
+    for name, tool in {
+        "alias": "//perl/private/tools:perltidy",
+        "label": "//perl/private/tools:perlcritic",
+        "toolchain": "//config:tool_shfmt_default",
+    }.items()
+]
+
+[
+    build_tools_test(
+        name = "build_tools_%s_test" % name,
+        size = "small",
+        expected = [tool],
+        subjects = [":%s_carrier" % name],
+        tools = ["perltidy"],
+    )
+    for name, tool in {
+        "alias": "tool_perltidy",
+        "label": "tool_perlcritic",
+        "toolchain": "tool_shfmt",
+    }.items()
+]
+
 dx_conformance_manifest(
     name = "manifest",
     testonly = True,
@@ -91,6 +120,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "build_tools.bzl",
         "defs.bzl",
         "defs_tests.bzl",
         "pending.bzl",

@@ -1,0 +1,7 @@
+load("@rules_dx//python:defs.bzl", "python_binary")
+
+python_binary(
+    name = "tool_bin",
+    args = ["--fast"],
+    main = "tool.py",
+)

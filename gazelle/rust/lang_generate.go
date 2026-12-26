@@ -274,10 +274,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		if target.discovered {
 			r.SetPrivateAttr(derivedNameAttr, true)
 		}
-		yielding := target.discovered && !isLibraryKind(r.Kind())
-		if yielding {
-			r.SetPrivateAttr(yieldingAttr, true)
-		}
 		setInitialAttrs(args, r, manifest.edition)
 		imports := importsForEdition(tree, manifest.edition, root)
 		if target.kind == exampleKind || target.kind == benchKind {
@@ -323,9 +319,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			if yielding {
-				t.SetPrivateAttr(yieldingAttr, true)
-			}
 			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
 			dropListedCrates(testUsed, args.File, listed, manifest, owned)
@@ -708,24 +701,90 @@ func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	return claimants
 }
 
+func yieldBinaries(args, left language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	yielded := make(map[*rule.Rule]bool)
+	claimants := generatedClaims(args.Rel, result.Gen)
+	runsOther := runsOther(args)
+	settled := make(map[string]bool)
+	for _, r := range result.Gen {
+		if r.Kind() == binaryKind && runsOther(r) == nil {
+			settled[r.Name()] = true
+		}
+	}
+	contested := make(map[string]bool)
+	for i, r := range result.Gen {
+		if r.Kind() == binaryKind {
+			if holder := runsOther(r); holder != nil && settled[r.Name()] {
+				contested[claimants[i].Source] = true
+			} else {
+				claimants[i].Holder = holder
+			}
+			claimants[i].Sole = true
+			claimants[i].Yield = func() { yielded[r] = true }
+		}
+	}
+	subjects := testSubjects(result.Gen)
+	for test, subject := range subjects {
+		claimants[slices.Index(result.Gen, subject)].Test = test
+	}
+	settledFirst := func(a, b common.Claimant) int {
+		switch {
+		case contested[a.Source] == contested[b.Source]:
+			return 0
+		case contested[b.Source]:
+			return -1
+		}
+		return 1
+	}
+	slices.SortStableFunc(claimants, settledFirst)
+	common.YieldClaims(left, languageName, claimants)
+	kept := language.GenerateResult{Empty: result.Empty}
+	for i, r := range result.Gen {
+		if yielded[r] || yielded[subjects[r]] {
+			continue
+		}
+		kept.Gen = append(kept.Gen, r)
+		kept.Imports = append(kept.Imports, result.Imports[i])
+	}
+	return kept
+}
+
 func checkDerivedNames(args language.GenerateArgs, gen []*rule.Rule) error {
-	consumesGenerated := common.ConsumesGenerated(args)
+	runsOther := runsOther(args)
 	for _, r := range gen {
+		if runsOther(r) != nil {
+			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, r.AttrString("crate_root")), "handwritten:" + r.Kind() + ":" + r.Name()}}
+		}
+	}
+	return nil
+}
+
+func runsOther(args language.GenerateArgs) func(*rule.Rule) *rule.Rule {
+	consumesGenerated := common.ConsumesGenerated(args)
+	return func(r *rule.Rule) *rule.Rule {
 		existing := common.ExistingRule(args.File, r.Kind(), r.Name())
 		if r.PrivateAttr(derivedNameAttr) == nil || existing == nil || existing.ShouldKeep() {
-			continue
+			return nil
 		}
 		root := r.AttrString("crate_root")
 		other, _ := common.LocalSource(args.Rel, effectiveCrateRoot(existing))
 		if other == root || slices.Contains(common.LocalSources(args.File, existing, "srcs"), root) {
-			continue
+			return nil
 		}
 		onDisk := common.IsFile(args.Config, path.Join(args.Rel, other)) || other == "" && common.HasSourceOnDisk(args, existing)
 		if onDisk || consumesGenerated(existing) {
-			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, root), "handwritten:" + r.Kind() + ":" + r.Name()}}
+			return existing
 		}
+		return nil
 	}
-	return nil
+}
+
+func withoutStale(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) language.GenerateArgs {
+	desired, stays := ruleKeys(gen), remainingRules(args, files, edition, names, gen, gen)
+	return common.WithoutRules(args, func(r *rule.Rule) bool {
+		_, owned := rustKinds[r.Kind()]
+		return owned && !desired[ruleKey(r)] && !stays(r)
+	})
 }
 
 type crateDepsCall struct {
@@ -1146,7 +1205,7 @@ func hasUnitTestRule(args language.GenerateArgs, crate *rule.Rule) bool {
 		if hasCrateRoot(args.Rel, test, root) {
 			return true
 		}
-		name, ok := siblingName(args.Config, args.Rel, test.AttrString("crate"))
+		name, ok := common.SiblingName(args.Config, args.Rel, test.AttrString("crate"))
 		if !ok {
 			return false
 		}
@@ -1198,7 +1257,6 @@ func mayHoldTests(tree map[string]*FileFacts) bool {
 const (
 	unitTestOfAttr  = "dx_unit_test_of"
 	derivedNameAttr = "dx_derived_name"
-	yieldingAttr    = "dx_yielding"
 )
 
 func excludesTestOnly(target cargoTarget) bool {
@@ -1489,7 +1547,7 @@ func mergeStale(args language.GenerateArgs, files []string, edition string, name
 	stays := remainingRules(args, files, edition, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
 	for _, existing := range args.File.Rules {
-		if _, owned := rustKinds[existing.Kind()]; !owned || desired[ruleKey(existing)] {
+		if _, owned := rustKinds[existing.Kind()]; !owned || common.HeldName(existing) || desired[ruleKey(existing)] {
 			continue
 		}
 		if stays(existing) {

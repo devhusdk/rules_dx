@@ -8,7 +8,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_pick_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage", "dx_sancov_tools")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
@@ -20,18 +20,12 @@ _DX_ZIG_LIBRARY_PROVIDES = [
     DefaultInfo,
     InstrumentedFilesInfo,
     QualitySourcesInfo,
-    QualityToolsInfo,
 ]
 
-ZIG_QUALITY_TOOLS = {
-    "zig_ast_check": Label("//zig/private/tools:zig"),
-    "zig_fmt": Label("//zig/private/tools:zig"),
-}
-_DX_ZIG_EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 _DX_ZIG_SOURCE_SPECS = [("zig", "zig")]
 _DX_ZIG_SOURCE_EXTS = [".zig"]
 
-_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, quality_tools = ZIG_QUALITY_TOOLS, wasm = True)
+_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, wasm = True)
 
 _zig_library_forward = dx_library_forward_rule(
     _ZIG,
@@ -82,7 +76,7 @@ _zig_binary_forward = dx_executable_forward_rule(
     _ZIG,
     "executable",
     dx_forward_spec(
-        provides = _DX_ZIG_EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
         extra_attrs = _release_mode_attrs(no_coverage_transition),
         upstream_cfg = no_coverage_transition,
         upstream_aspects = [zig_opts_aspect],
@@ -103,7 +97,7 @@ _zig_forward_test = dx_executable_forward_rule(
     _ZIG,
     "test",
     dx_forward_spec(
-        provides = _DX_ZIG_EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
         extra_attrs = dx_lcov_merger_attr() | dx_kcov_attrs() | dx_sancov_attrs() | _release_mode_attrs(_zig_test_upstream) | {
             "deps": attr.label_list(doc = "Dependencies of the wrapped test, whose sources count for coverage."),
         },
@@ -117,7 +111,7 @@ _zig_forward_test = dx_executable_forward_rule(
 
 _zig_wasi_forward_test = dx_wasi_test_rule(
     _ZIG,
-    provides = _DX_ZIG_EXEC_PROVIDES,
+    provides = DX_EXEC_PROVIDES,
     extra_attrs = _release_mode_attrs(no_coverage_transition),
     upstream_aspects = [zig_opts_aspect],
     validate = _validate_release_fast,

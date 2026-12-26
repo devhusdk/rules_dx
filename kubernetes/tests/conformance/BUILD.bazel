@@ -1,6 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:source_libraries.bzl", "json_library")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -24,6 +26,25 @@ kubernetes_library(
     srcs = ["lint_dirty.yaml"],
     aspect_hints = [":schemas"],
     tags = ["manual"],
+)
+
+json_library(
+    name = "typecheck_dirty_schema",
+    srcs = ["typecheck_dirty.schema.json"],
+)
+
+kubernetes_library(
+    name = "typecheck_dirty",
+    srcs = ["typecheck_dirty.yaml"],
+    aspect_hints = [":schemas"],
+    schemas = ["typecheck_dirty.schema.json"],
+    tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["kubernetes"],
+    owner = "conformance",
 )
 
 dx_conformance_suite(
@@ -59,6 +80,15 @@ dx_conformance_suite(
         "lint_rule": "invalid",
         "lint_source": "lint_dirty.yaml",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "kubernetes",
+    line = 6,
+    rule = "schema-mismatch",
+    source = "typecheck_dirty.yaml",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

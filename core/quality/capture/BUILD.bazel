@@ -3,7 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -19,13 +18,10 @@ rust_binary(
     name = "capture",
     srcs = ["src/main.rs"],
     visibility = ["//visibility:public"],
-    deps = [":capture_lib"],
-)
-
-subcommand_test(
-    name = "capture_subcommand_test",
-    binary = ":capture",
-    subcommand = "capture",
+    deps = [
+        ":capture_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_binary(
@@ -56,6 +52,7 @@ crate_allowlist_test(
     allowed = [
         "capture",
         "dx_host",
+        "dx_subcommand",
     ],
     required = ["capture"],
     target_under_test = ":capture",

@@ -1,17 +1,17 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
     use std::process::{Command, Output};
 
     use serde_json::Value;
 
-    const HOSTS: [Host; 6] = [
+    const HOSTS: [Host; 5] = [
         Host {
             os: "Linux",
-            disk_root: "",
-            d_drive: false,
+            chosen_root: "",
             own_profile: false,
             symlinks: "off",
             symlinks_rc: &[],
@@ -19,8 +19,7 @@ mod tests {
         },
         Host {
             os: "Linux",
-            disk_root: "/mnt/dx",
-            d_drive: false,
+            chosen_root: "/mnt/dx/bazel",
             own_profile: false,
             symlinks: "on",
             symlinks_rc: &[],
@@ -28,8 +27,7 @@ mod tests {
         },
         Host {
             os: "macOS",
-            disk_root: "",
-            d_drive: false,
+            chosen_root: "",
             own_profile: false,
             symlinks: "off",
             symlinks_rc: &[],
@@ -37,8 +35,7 @@ mod tests {
         },
         Host {
             os: "Windows",
-            disk_root: "",
-            d_drive: true,
+            chosen_root: "D:/bz",
             own_profile: true,
             symlinks: "on",
             symlinks_rc: &["startup:windows --windows_enable_symlinks"],
@@ -46,25 +43,14 @@ mod tests {
         },
         Host {
             os: "Windows",
-            disk_root: "",
-            d_drive: true,
+            chosen_root: "D:/bz",
             own_profile: true,
             symlinks: "off",
             symlinks_rc: SYMLINKS_OFF,
             user_root: Some("startup:windows --output_user_root=D:/bz"),
         },
-        Host {
-            os: "Windows",
-            disk_root: "",
-            d_drive: false,
-            own_profile: false,
-            symlinks: "on",
-            symlinks_rc: &["startup:windows --windows_enable_symlinks"],
-            user_root: Some("startup:windows --output_user_root=C:/bz"),
-        },
     ];
 
-    const ROOT_RC_STEP: &str = "Point Bazel at a repository cache and the shared nested cache root";
     const SETUP_BAZEL_RC: &str = "startup --output_base=/home/runner/.bazel\ncommon --color=yes";
 
     const SYMLINKS_OFF: &[&str] = &[
@@ -73,8 +59,7 @@ mod tests {
     ];
 
     struct Host {
-        d_drive: bool,
-        disk_root: &'static str,
+        chosen_root: &'static str,
         os: &'static str,
         own_profile: bool,
         symlinks: &'static str,
@@ -134,12 +119,8 @@ mod tests {
             } else {
                 home.clone()
             };
-            let mounts = work.join("mounts");
-            for dir in [&home, &profile, &mounts.join("c")] {
+            for dir in [&home, &profile] {
                 fs::create_dir_all(dir).expect("dir");
-            }
-            if host.d_drive {
-                fs::create_dir_all(mounts.join("d")).expect("drive");
             }
             for rc in [&home, &profile] {
                 fs::write(rc.join(".bazelrc"), SETUP_BAZEL_RC).expect("home rc");
@@ -147,14 +128,10 @@ mod tests {
             bash(
                 work,
                 &format!("bash '{}'", script.display()),
-                &[
-                    ("HOME", &home),
-                    ("USERPROFILE", &profile),
-                    ("DX_WINDOWS_MOUNTS", &mounts),
-                ],
+                &[("HOME", &home), ("USERPROFILE", &profile)],
                 &[
                     ("RUNNER_OS", host.os),
-                    ("DISK_ROOT", host.disk_root),
+                    ("USER_ROOT", host.chosen_root),
                     ("REMOTE_REPO_CONTENTS_CACHE", "true"),
                     ("DX_BAZEL_HEAP", "4096m"),
                     ("WINDOWS_SYMLINKS", host.symlinks),
@@ -177,7 +154,11 @@ mod tests {
             work,
             &format!("bash '{}'", script.display()),
             &[("HOME", work), ("USERPROFILE", work)],
-            &[("RUNNER_OS", "Windows"), ("WINDOWS_SYMLINKS", "OFF")],
+            &[
+                ("RUNNER_OS", "Windows"),
+                ("USER_ROOT", "D:/bz"),
+                ("WINDOWS_SYMLINKS", "OFF"),
+            ],
         );
         assert!(!done.status.success(), "{done:?}");
         assert!(!work.join(".bazelrc").exists());
@@ -220,83 +201,154 @@ mod tests {
         }
     }
 
+    struct Roots {
+        env: String,
+        made: Vec<String>,
+        output: BTreeMap<String, String>,
+        rc: String,
+    }
+
+    fn choose_roots(work: &Path, os: &str, shared: bool, mnt_free: Option<u64>) -> Roots {
+        let bin = work.join("bin");
+        fs::create_dir_all(&bin).expect("bin dir");
+        let made = work.join("made");
+        for (name, body) in [
+            (
+                "mkdir",
+                format!("printf '%s\\n' \"$2\" >> '{}'", made.display()),
+            ),
+            (
+                "mountpoint",
+                format!("exit {}", u8::from(mnt_free.is_none())),
+            ),
+            (
+                "df",
+                format!(
+                    "case \"$*\" in *' /mnt') echo {} ;; *) echo 20 ;; esac",
+                    mnt_free.unwrap_or_default()
+                ),
+            ),
+            (
+                "sudo",
+                "if [ \"$1\" = mkdir ]; then exec \"$@\"; fi".to_owned(),
+            ),
+        ] {
+            dx_testing::executable_script(&bin.join(name), &format!("#!/bin/sh\n{body}\n"));
+        }
+        let [env, output] = ["github_env", "github_output"].map(|name| work.join(name));
+        bash(
+            work,
+            &format!(
+                "bash '{}'",
+                dx_testing::env_file("DX_SETUP_ROOTS_SH").display()
+            ),
+            &[
+                ("GITHUB_ENV", &env),
+                ("GITHUB_OUTPUT", &output),
+                ("HOME", Path::new("/home/runner")),
+                ("RUNNER_TEMP", Path::new("/temp")),
+            ],
+            &[
+                ("RUNNER_OS", os),
+                (
+                    "FREE_DISK",
+                    if mnt_free.is_some() { "true" } else { "false" },
+                ),
+                ("LOCAL_CACHE", "false"),
+                (
+                    "LOCAL_REPO_CONTENTS_CACHE",
+                    if shared { "true" } else { "false" },
+                ),
+            ],
+        );
+        Roots {
+            env: fs::read_to_string(&env).unwrap_or_default(),
+            made: fs::read_to_string(&made)
+                .expect("made dirs")
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+            output: fs::read_to_string(&output)
+                .expect("step output")
+                .lines()
+                .filter_map(|line| line.split_once('='))
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect(),
+            rc: fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc"),
+        }
+    }
+
+    fn contents_cache(roots: &Roots) -> &str {
+        roots
+            .rc
+            .lines()
+            .find_map(|line| line.strip_prefix("common --repo_contents_cache="))
+            .expect("the contents cache line")
+    }
+
+    #[test]
+    fn the_windows_folders_share_one_drive() {
+        let scratch = dx_test_scratch::tempdir("setup_one_drive");
+        let roots = choose_roots(scratch.path(), "Windows", true, None);
+        let drive = |path: &str| path.split_once(":/").expect("a drive path").0.to_owned();
+        let user_root = drive(&roots.output["user-root"]);
+        assert_eq!(drive(contents_cache(&roots)), user_root);
+        assert_eq!(drive(&roots.output["nested"]), user_root);
+    }
+
+    #[test]
+    fn linux_uses_the_second_disk_only_when_it_has_more_space() {
+        for (mnt_free, used) in [(Some(70), true), (Some(10), false), (None, false)] {
+            let scratch = dx_test_scratch::tempdir("setup_linux_disk");
+            let roots = choose_roots(scratch.path(), "Linux", true, mnt_free);
+            for path in [
+                roots.output["user-root"].as_str(),
+                roots.output["output-base"].as_str(),
+                contents_cache(&roots),
+            ] {
+                assert_eq!(path.starts_with("/mnt/"), used, "{mnt_free:?}: {path:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_root_only_rc_sets_no_startup_option() {
-        let action =
-            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
-        let step = action
-            .pointer("/runs/steps")
-            .and_then(Value::as_array)
-            .and_then(|steps| {
-                steps
-                    .iter()
-                    .find(|step| step.get("name").and_then(Value::as_str) == Some(ROOT_RC_STEP))
-            })
-            .and_then(|step| step.get("run"))
-            .and_then(Value::as_str)
-            .expect("the root rc step");
-        let windows = dx_testing::env_file("DX_SETUP_WINDOWS_SH");
-        for (os, extra, shared) in [
-            ("Linux", None, true),
-            ("Linux", None, false),
-            ("Windows", Some(&windows), true),
-            ("Windows", Some(&windows), false),
+        for (os, shared) in [
+            ("Linux", true),
+            ("Linux", false),
+            ("macOS", true),
+            ("Windows", true),
+            ("Windows", false),
         ] {
             let scratch = dx_test_scratch::tempdir("setup_root_rc");
-            let work = scratch.path();
-            let temp = work.join("temp");
-            fs::create_dir_all(&temp).expect("temp");
-            let script = extra.map_or_else(
-                || step.replace("/var/tmp/dx-nested", "./dx-nested"),
-                |path| format!("bash '{}'\n{step}", path.display()),
+            let roots = choose_roots(scratch.path(), os, shared, None);
+            let contents = contents_cache(&roots);
+            assert_eq!(!contents.is_empty(), shared, "{os}");
+            let nested = roots.output["nested"].as_str();
+            let used: Vec<&str> = [contents, nested]
+                .into_iter()
+                .filter(|path| !path.is_empty())
+                .collect();
+            assert_eq!(roots.made, used, "{os}");
+            assert!(
+                roots
+                    .rc
+                    .lines()
+                    .any(|line| line == format!("test --sandbox_writable_path={nested}")),
+                "{os}: {}",
+                roots.rc
             );
-            let github_env = work.join("github_env");
-            bash(
-                work,
-                &script,
-                &[
-                    ("RUNNER_TEMP", &temp),
-                    ("DX_WINDOWS_MOUNTS", &work.join("mounts")),
-                    ("GITHUB_ENV", &github_env),
-                    ("HOME", work),
-                ],
-                &[
-                    ("RUNNER_OS", os),
-                    ("DISK_ROOT", ""),
-                    ("LOCAL_CACHE", "false"),
-                    (
-                        "LOCAL_REPO_CONTENTS_CACHE",
-                        if shared { "true" } else { "false" },
-                    ),
-                ],
-            );
-            let contents = temp.join("dx-repo-contents");
-            assert_eq!(contents.exists(), shared, "{os}");
-            let contents = if shared {
-                contents.display().to_string()
+            let watched = if os == "Linux" {
+                format!(
+                    "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",
+                    used.join(" ")
+                )
             } else {
                 String::new()
             };
-            let watched = fs::read_to_string(&github_env).unwrap_or_default();
-            if os == "Linux" {
-                assert_eq!(
-                    watched,
-                    format!(
-                        "DX_DISK_WATCH_PATHS={}/.cache/bazel {contents}{}./dx-nested\n",
-                        work.display(),
-                        if shared { " " } else { "" }
-                    )
-                );
-            } else {
-                assert_eq!(watched, "", "{os}");
-            }
-            let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
-            assert!(
-                rc.lines()
-                    .any(|line| line == format!("common --repo_contents_cache={contents}")),
-                "{os}: {rc}"
-            );
-            let startup: Vec<&str> = rc
+            assert_eq!(roots.env, watched, "{os}");
+            let startup: Vec<&str> = roots
+                .rc
                 .lines()
                 .filter(|line| line.starts_with("startup"))
                 .collect();

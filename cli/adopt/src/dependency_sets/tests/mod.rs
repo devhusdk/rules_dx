@@ -1,5 +1,8 @@
 use crate::dependency_sets::validation::{check_conflicts, hub_set};
-use crate::dependency_sets::{DependencySetsError, Ecosystem, Registry, discover_with_dirs};
+use crate::dependency_sets::{
+    DependencySetsError, Ecosystem, Registry, ResolvedTarget, discover_with_dirs, select,
+    split_selectors,
+};
 use alloc::collections::BTreeMap;
 use dx_testing::cli::strings;
 use std::io::ErrorKind;
@@ -19,6 +22,14 @@ mod nuget_sets;
 mod pinned_locks;
 mod selection;
 mod settings;
+
+fn resolve(
+    registry: &Registry,
+    selectors: &[String],
+) -> Result<Vec<ResolvedTarget>, DependencySetsError> {
+    let split = split_selectors(registry, selectors)?;
+    Ok(select(registry, &split.sets, split.packages))
+}
 
 pub(super) const NPM_EXT: &str =
     "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";

@@ -51,23 +51,45 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 
 ## Scopes
 
-A scope is a dependency set name, a package or a target. A target is something Bazel can build, named by a label such as `//apps/web:server`. `//...` means every package in the workspace. With no scope, both commands run `//...`. See [Scope Defaults](scope-defaults.md).
+A scope is a dependency set name, a lock file, a file, a folder or a target. A target is something Bazel can build, named by a label such as `//apps/web:server`. `//...` means every package in the workspace. With no scope, both commands run `//...`. See [Scope Defaults](scope-defaults.md).
 
-- A scope selects sets by path. A set's paths are the directories of its manifests and locks, except `MODULE.bazel`, the file in the workspace root that lists the Bazel modules you use and declares the sets.
-- A `...` scope selects the nearest set above it plus every set under it. A package selects its path's set.
-- A path that names a manifest or lock, such as `//apps/rs:Cargo.lock`, selects only its owner.
-- The root package belongs to sets whose path is `.`. `//:x` and `//:` select them; `//pkg:x` and `//pkg/...` never do.
-- Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
-- Each set reads its whole lock file.
-- A scope that owns no set exits `2`.
-- With no dependency set in `MODULE.bazel`, a run on `//...` passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. `dx security` still scans for secrets. If dx finds one, both commands exit `2` and name it. Any other scope exits `2` too.
+```sh
+dx security //apps/web:server   # the lock files this target uses
+dx security apps/web            # the lock files the targets in this folder use
+dx security npm                 # one dependency set
+```
+
+| Scope | Lock files dx checks |
+| --- | --- |
+| None, `//...` or `MODULE.bazel` | Every dependency set |
+| A dependency set name, such as `npm` | That set |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file |
+| A target, such as `//apps/web:server` | The sets the target uses, wherever their lock files are |
+| Any other file, such as `apps/web/server.ts` | The sets used by the targets that own the file |
+| A folder, such as `apps/web` or `//apps/web/...` | The sets used by the targets in the folder |
+
+- dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
+- dx reads each selected lock file whole.
+- Both commands check whole sets. `npm:react` exits `2`.
+- `dx security` scans container images only in the targets and folders you pass, or in the whole workspace with `//...`. A set name or lock file scans no images.
+- If a target or folder you pass uses no lock file, dx names it as [not checked](#package-lists) and exits `0`.
+- If the lock file or manifest of a dependency set is in the folder you pass but none of the folder's targets use the set, dx names the set as [not checked](#package-lists). Add the set name as a scope to check it.
+- A folder with [`# dx:exclude`](config.md#leave-out-a-folder) is checked when you pass it, or a file or target in it. When you pass a folder above it, dx still checks the dependency sets whose files are in it, and names the folder as not checked, because its targets can use other sets.
+- dx does not look at the toolchains Bazel picks for a target. To check a lock file that only a toolchain uses, pass its set name or run `//...`.
+- dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too. When you pass a file that is not a lock file or manifest of a set, every package must load, because a target in any package can use it. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are the exception: dx names one that does not load as not checked.
+- If a scope matches no target, the command exits `2`. If another scope in the same command matches, dx names the empty one as not checked.
+- If your targets use a lock extension such as `maven` only through another module, dx names its repositories as not checked: they belong to no dependency set in your `MODULE.bazel`.
+- If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list or lists at a lower version, and an `npm.npm_import`.
+- dx checks the version in your own `go.mod`, so it does not detect a Go module version that another Bazel module's `go.mod` raises.
+- dx names an external repository that Bazel has not downloaded as not checked. Many of these are for another platform.
+- With no dependency set in `MODULE.bazel`, a run passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. If dx finds one, both commands exit `2` and name it. `dx security` still scans for secrets.
 
 ## Package lists
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
-- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
 
@@ -81,7 +103,7 @@ Both commands also look at the package lists that belong to no dependency set. T
 | A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub` |
 
 - A finding has the tool and rule prefix `vuln` in `dx security`, where it is a warning, and `license` in `dx license`, where it is an error. Give the file a dependency set, or set the attribute that the message names on the hub. You cannot accept these findings.
-- A run that names something as not checked still passes, but it does not say `clean`:
+- A run that names something as not checked still passes, but it does not say `clean`, and `--quiet` still prints that line on stderr:
 
   ```text
   audit security: no findings; not checked: dub, 2 packages; not used by MODULE.bazel: tools/Cargo.lock (cargo), e2e (its own module, run dx there)
@@ -95,7 +117,7 @@ Both commands also look at the package lists that belong to no dependency set. T
 
 - If `dx generate --apply` does not add a set for that folder, such as a folder it leaves out or a `package.json` without dependencies, the message tells you to [add the set yourself](dependency-sets.md#npm).
 - dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock`, but names it. If a dependency set already covers that folder, the message names the `pnpm-lock.yaml` that dx checks instead.
-- Text names five files that `MODULE.bazel` does not use, lock files first. `-v` and JSON name all of them. A SARIF report holds the full text as a note.
+- Text names five files that `MODULE.bazel` does not use, lock files first. It shortens other long lists the same way. `-v` and JSON name all of them. A SARIF report holds the full text as a note.
 - A nested Bazel module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Its unused files count as one entry. Run dx in that directory to check them.
 - A manifest that belongs to the workspace of an audited lock is not named, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`.
 - dx names a file and the links to it once. When a dependency set uses one of them, dx names none of them.
@@ -104,13 +126,13 @@ Both commands also look at the package lists that belong to no dependency set. T
 
 ## Output
 
-Text prints one line per finding, then a summary. `--quiet` hides the summary. A failed run also prints `dx: <code>: <message>` on stderr.
+Text prints one line per finding, then a summary. `--quiet` hides the summary, unless dx did not check something. A failed run also prints `dx: <code>: <message>` on stderr.
 
 ```text
 <path>: <severity>: <message> [<rule>]
 ```
 
-When a report goes to stdout, the lines go to stderr and there is no summary.
+When a report goes to stdout, the lines go to stderr. The summary goes there too, but only if dx did not check something.
 
 JSON emits `command_started`, the events below and `command_finished`. Each finding is one `diagnostic` event with `tool`, `rule`, `path`, `severity` and `message`.
 
@@ -139,7 +161,7 @@ Both commands share these.
 | --- | --- |
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
-| `2` | Usage error, a scope that owns no set, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `2` | Usage error, a scope that matches no target, a file that no target owns, a scope whose packages Bazel cannot load, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ## Vulnerabilities
@@ -236,7 +258,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 
 - trivy is `DX_TRIVY_BIN` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
-- Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
+- Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are scanned only when you pass the image, or the folder it is in. Otherwise dx names them as not checked.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
 - An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.

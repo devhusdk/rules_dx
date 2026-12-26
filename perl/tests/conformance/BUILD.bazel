@@ -40,18 +40,6 @@ upstream_perl_library(
     tags = ["manual"],
 )
 
-perl_binary(
-    name = "hello",
-    srcs = ["main.pl"],
-    deps = [":conformance"],
-)
-
-perl_binary(
-    name = "lock_hello",
-    srcs = ["lock_main.pl"],
-    deps = ["@perl_cpan//Text-CSV"],
-)
-
 perl_test(
     name = "pass_subject_test",
     testonly = True,
@@ -85,7 +73,8 @@ perl_binary(
 dx_conformance_suite(
     name = "",
     size = "small",
-    binary = ":hello",
+    binary = ":main_bin",
+    checks_pending = True,
     covered_source = "lib/Greet.pm",
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
@@ -98,13 +87,13 @@ dx_conformance_suite(
             "DxDocsPod",
         ],
         "targets": [
-            ":lock_hello",
+            ":lock_main_bin",
             "//tools/docs/perl/fixture:geometry_docs",
         ],
     },
     lang = "perl",
     lock = {
-        "binary": ":lock_hello",
+        "binary": ":lock_main_bin",
         "ecosystem": "perl",
         "expected": "hello lock",
         "lockfile": "//perl/tests/fixtures/perl_app/third_party:cpanfile.snapshot",
@@ -135,4 +124,16 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+perl_binary(
+    name = "lock_main_bin",
+    srcs = ["lock_main.pl"],
+    deps = ["@perl_cpan//Text-CSV"],
+)
+
+perl_binary(
+    name = "main_bin",
+    srcs = ["main.pl"],
+    deps = [":conformance"],
 )

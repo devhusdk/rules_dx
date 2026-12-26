@@ -96,7 +96,7 @@ func TestGenerateSpecRunner(t *testing.T) {
 }
 
 func TestGenerateDeletedSpec(t *testing.T) {
-	const spec = "ruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n    args = [\"$(rootpath demo_spec.rb)\"],\n    main = \"@gems//bin:rspec\",\n    deps = [\"@gems\"],\n)\n"
+	const spec = "# gazelle:resolve ruby rspec @gems\n\nruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n    args = [\"$(rootpath demo_spec.rb)\"],\n    main = \"@gems//bin:rspec\",\n    deps = [\"@gems\"],\n)\n"
 	content := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}
 	for _, tc := range []struct {
 		name, build string

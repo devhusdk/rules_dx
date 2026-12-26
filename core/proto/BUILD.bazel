@@ -3,8 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["proto_info.bzl"])
-
 module_srcs(
     name = "module_srcs",
     srcs = [

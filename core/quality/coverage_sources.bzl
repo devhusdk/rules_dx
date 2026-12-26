@@ -7,6 +7,8 @@ visibility("public")
 
 DX_COVERAGE_SOURCES_OUTPUT_GROUP = "dx_coverage_sources"
 
+DX_BUILT_OUTPUT_GROUP = "dx_built"
+
 DxCoverageSourcesInfo = provider(
     doc = "The inputs of one coverage source manifest.",
     fields = {
@@ -65,8 +67,14 @@ def _data_files(ctx):
         if type(dep) == "Target" and InstrumentedFilesInfo in dep
     ]
 
+def _built(target):
+    """Returns the files that building the target alone would build: its default outputs, and what an executable needs to run."""
+    info = target[DefaultInfo]
+    runfiles = info.default_runfiles if info.files_to_run and info.files_to_run.executable else None
+    return depset(transitive = [info.files] + ([runfiles.files] if runfiles else []))
+
 def _dx_coverage_sources_aspect_impl(target, ctx):
-    """Writes the target's instrumented main-repo sources as one manifest."""
+    """Writes the target's instrumented main-repo sources as one manifest and groups what the target builds."""
     if AnalysisTestResultInfo in target:
         return []
     test = ctx.rule.kind.endswith("_test") or getattr(ctx.rule.attr, "testonly", False)
@@ -76,8 +84,10 @@ def _dx_coverage_sources_aspect_impl(target, ctx):
     prod = depset(transitive = [dep.prod for dep in deps] + ([] if test else [files]))
     if test:
         files = depset(transitive = [files, data])
+    groups = {DX_BUILT_OUTPUT_GROUP: _built(target)}
     if not files:
-        return [DxCoverageSourcesInfo(cell = "unknown", data = data, files = files, prod = prod)] if deps or data else []
+        infos = [DxCoverageSourcesInfo(cell = "unknown", data = data, files = files, prod = prod)] if deps or data else []
+        return infos + [OutputGroupInfo(**groups)]
     cell = _cell(ctx)
     args = ctx.actions.args()
     args.set_param_file_format("multiline")
@@ -88,12 +98,12 @@ def _dx_coverage_sources_aspect_impl(target, ctx):
     ctx.actions.write(manifest, args)
     return [
         DxCoverageSourcesInfo(cell = cell, data = data, files = files, prod = prod),
-        OutputGroupInfo(**{DX_COVERAGE_SOURCES_OUTPUT_GROUP: depset([manifest])}),
+        OutputGroupInfo(**(groups | {DX_COVERAGE_SOURCES_OUTPUT_GROUP: depset([manifest])})),
     ]
 
 dx_coverage_sources_aspect = aspect(
     implementation = _dx_coverage_sources_aspect_impl,
-    doc = "Writes the instrumented main-repo sources of a top-level target.",
+    doc = "Writes the instrumented main-repo sources of a top-level target, and groups its outputs for a build that asks for output groups instead of default outputs.",
     attr_aspects = _EDGE_ATTRS,
     attrs = {
         "_cpu_" + name: attr.label(default = CPU_CONSTRAINTS[name])

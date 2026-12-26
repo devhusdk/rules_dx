@@ -8,6 +8,7 @@ load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_nif_min_os_test", "erlang_wrapper_contract_tests")
 load(":elixirc_logs.bzl", "elixirc_logs")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
+load(":skip_notes_tests.bzl", "erlang_skip_notes_tests")
 load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
 load(":warnings_path_mapping_tests.bzl", "elixirc_path_mapping_test", "erlc_path_mapping_test")
 
@@ -51,11 +52,18 @@ erlang_metadata_tests(
     size = "small",
 )
 
+erlang_skip_notes_tests(
+    name = "skip_notes_test",
+    size = "small",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "skip_notes_tests.bzl",
         "beam_deps_tests.bzl",
         "toolchain_tests.bzl",
         "defs_tests.bzl",

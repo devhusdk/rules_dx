@@ -121,6 +121,8 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    build_tools = {"helper_tsc": "ts_project compiles with it"},
+    checks_pending = True,
     covered_source = "greet.ts",
     cross_runfile = "node",
     empty = {

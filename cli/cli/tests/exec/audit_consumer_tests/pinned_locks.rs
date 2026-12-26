@@ -8,6 +8,7 @@ use crate::test_support::Harness;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
+use dx_testing::cli::graph_rule;
 
 const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
 const RACK_ADVISORY: &str = r#"[{
@@ -443,6 +444,114 @@ fn gallery_harness(name: &str) -> Harness {
     );
     harness.write_source(&format!("ps/{lock}"), &gallery_lock(&gallery_inputs()));
     harness
+}
+
+fn imported_gallery_harness(name: &str) -> Harness {
+    let harness = gallery_harness(name);
+    let module = harness.workspace.join("MODULE.bazel");
+    let mut text = std::fs::read_to_string(&module).expect("MODULE.bazel");
+    text.push_str("use_repo(dub, \"dub_deps\")\nuse_repo(powershell, \"gallery\")\n");
+    harness.write_source("MODULE.bazel", &text);
+    harness
+}
+
+#[test]
+fn a_lock_file_in_the_scope_that_no_target_uses_is_named_in_every_output() {
+    let harness = imported_gallery_harness("in-scope-not-used");
+    let note = format!(
+        "not checked: powershell, 1 package; dependency sets in the scope that none of its targets use (add the set name as a scope): {} (set dub_deps)",
+        Ecosystem::Dub
+            .lockfiles()
+            .iter()
+            .map(|lock| format!("d/{lock}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    assert_named_in_every_output(&harness, &["//d/..."], &GALLERY_USE, &note);
+}
+
+#[test]
+fn a_scope_that_matches_no_target_is_named_in_every_output() {
+    assert_named_in_every_output(
+        &imported_gallery_harness("scope-without-target"),
+        &["//d:app", "//d:gone"],
+        &GALLERY_USE,
+        "not checked: scopes that match no target: //d:gone; powershell, 1 package",
+    );
+}
+
+#[test]
+fn a_package_pinned_beside_a_lock_file_is_named_in_every_output() {
+    let manifest = manifest_of(Ecosystem::Go);
+    let harness = consumer_harness(
+        "pinned-beside-lock",
+        &format!(
+            r#"go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//g:{manifest}")
+go_deps.module(path = "github.com/rhysd/actionlint", sum = "h1:abc=", version = "v1.7.12")
+use_repo(go_deps, "com_github_rhysd_actionlint")
+"#
+        ),
+        false,
+    );
+    harness.write_source(
+        &format!("g/{manifest}"),
+        "module example.com/m\n\ngo 1.22\n\nrequire github.com/example/lib v1.1.0\n",
+    );
+    harness.write_source(
+        &format!("g/{}", Ecosystem::Go.lockfile()),
+        "github.com/example/lib v1.1.0 h1:abc=\n",
+    );
+    write_advisory(&harness, "go", NO_ADVISORIES);
+    assert_named_in_every_output(
+        &harness,
+        &["//g:app"],
+        &Use {
+            input: "@com_github_rhysd_actionlint//cmd/actionlint",
+            mapping: r#"{"com_github_rhysd_actionlint": "gazelle++go_deps+com_github_rhysd_actionlint"}"#,
+            target: "//g:app",
+        },
+        "not checked: targets that use no lock file of a dependency set: //g:app; no dependency set: @com_github_rhysd_actionlint (used by //g:app)",
+    );
+}
+
+struct Use {
+    input: &'static str,
+    mapping: &'static str,
+    target: &'static str,
+}
+
+const GALLERY_USE: Use = Use {
+    input: "@gallery//:Pester",
+    mapping: r#"{"dub_deps": "rules_dx++dub+dub_deps", "gallery": "rules_dx++powershell+gallery"}"#,
+    target: "//d:app",
+};
+
+fn assert_named_in_every_output(harness: &Harness, scopes: &[&str], used: &Use, note: &str) {
+    let line = format!("audit security: no findings; {note}\n");
+    let run = |options: &[&str]| {
+        harness.query.script_stdout(used.mapping);
+        harness
+            .query
+            .script_graph(&[graph_rule(used.target, &[used.input], &[])]);
+        let argv = [&["security"][..], scopes, options].concat();
+        let (code, out, err) = run_with(&argv, &clean_runner(), harness);
+        assert_eq!(code, 0i32, "{options:?}: {out}{err}");
+        (out, err)
+    };
+    let (json, _) = run(&["--output=json"]);
+    assert_eq!(
+        notices(&json),
+        [(
+            "audit_not_checked".to_owned(),
+            format!("no findings; {note}")
+        )]
+    );
+    assert!(run(&[]).0.contains(&line));
+    assert_eq!(run(&["--quiet"]), (String::new(), line.clone()));
+    let (sarif, err) = run(&["--report=sarif=-"]);
+    assert_eq!(err, line);
+    assert!(sarif.contains(note), "{sarif}");
 }
 
 #[test]

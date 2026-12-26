@@ -1,0 +1,1 @@
+# gazelle:resolve protobuf google/type/date.proto @googleapis//google/type:date_proto

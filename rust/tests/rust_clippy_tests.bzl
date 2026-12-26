@@ -1,14 +1,16 @@
 """Tests of the dx clippy aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_rust//rust:defs.bzl", "rust_common")
+load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rust_common")
+load("@rules_rust//rust/private:clippy.bzl", "nearest_clippy_config")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
+load("//core/quality/testdata:request_args.bzl", "check_unsafe_runs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "replay_aspect_requiring")
 
-visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call"])
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/nearest_clippy"])
 
 def _clippy_out_dir_test_impl(env, target):
     actions = target.actions
@@ -33,11 +35,12 @@ clippy_out_dir_test = target_test(
 def _delegated_clippy_lint_test_impl(env, target):
     actions = target.actions
     quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic.startswith("DxQuality")]
-    asserts.equals(env, ["DxQualityParse"], [a.mnemonic for a in quality], "a delegated Clippy lint shard is one action, not a split plan, exec and parse")
+    asserts.equals(env, ["DxQualityParse", "DxQualityParse"], [a.mnemonic for a in quality], "a delegated Clippy lint shard is one safe and one unsafe action, not a split plan, exec and parse")
+    check_unsafe_runs(env, target, "clippy")
     diagnostics = target[DxClippyInfo].diagnostics
     asserts.true(env, len(diagnostics) > 0, "Clippy reports no diagnostics, so the shard is not delegated")
-    if len(quality) == 1:
-        inputs = quality[0].inputs.to_list()
+    for action in quality:
+        inputs = action.inputs.to_list()
         unread = [f.path for f in diagnostics if f not in inputs]
         asserts.equals(env, [], unread, "the lint shard does not read the Clippy diagnostics")
 
@@ -82,6 +85,26 @@ clippy_lint_flags_test = analysistest.make(
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 
+def linked_config(path):
+    """Returns the path at which Clippy reads the nested config at a workspace path."""
+    return Label("@dx_workspace//:BUILD.bazel").workspace_root + "/" + path
+
+def _clippy_config_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    configs = [[a.argv[i + 1] for i, arg in enumerate(a.argv) if arg == "--remap-canonical-path"] for a in clippy]
+    asserts.equals(env, [[ctx.attr.config]] * 2 if ctx.attr.config else [], configs, "the config of the Clippy action of dx check and of the editor")
+    dirs = [arg.partition("clippy_conf_dir=")[2] for a in clippy for arg in a.argv if arg.startswith("clippy_conf_dir=")]
+    asserts.equals(env, [ctx.attr.config.rpartition("/")[0]] * 2 if ctx.attr.config else [], dirs, "the folder Clippy looks for its config in")
+    return analysistest.end(env)
+
+clippy_config_test = analysistest.make(
+    _clippy_config_test_impl,
+    attrs = {"config": attr.string(doc = "The path of the config Clippy checks the crate under test with; empty when Clippy does not run.")},
+    config_settings = {str(Label("@rules_rust//rust/settings:clippy.toml")): str(Label("//rust/tests/fixtures/nearest_clippy:global/clippy.toml"))},
+    extra_target_under_test_aspects = [dx_clippy_aspect, rust_clippy_aspect],
+)
+
 _clippy_replay_aspect = replay_aspect_requiring(dx_clippy_aspect)
 
 def _clippy_diagnostics_impl(ctx):
@@ -124,6 +147,11 @@ def rust_clippy_test_suite(name, size = "small"):
                 [],
             ),
             expect_equal("test crates keep the other lints", test_crate_flags(kept), kept),
+            expect_equal(
+                "a crate takes the config of the nearest folder at or above it",
+                [nearest_clippy_config(folder, {"a": 1, "a/b/c": 2}) for folder in ["a", "a/b", "a/b/c", "a/b/c/d/e", "ab", ""]],
+                [1, 1, 2, 2, None, None],
+            ),
         ],
     )
 

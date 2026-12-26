@@ -1,6 +1,5 @@
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//android:__subpackages__"])
@@ -32,11 +31,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "android_ops",
-    entry = "dx_android_ops::run",
-    lib = ":ops",
-    stderr = "usage: android_ops",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ops",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 real_source_target(
@@ -46,11 +48,3 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
-
-exports_files(
-    [
-        "src/lib.rs",
-        "src/sign.rs",
-    ],
-    visibility = ["//:__subpackages__"],
-)

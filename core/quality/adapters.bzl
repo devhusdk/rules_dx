@@ -11,6 +11,8 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
+UNSAFE_FIX_TOOLS = [tool.id for tool in TOOLS if tool.unsafe_fixes]
+
 def family_tools(adapters, class_to_family):
     """Maps each family to the sorted tools with an adapter for one of its classes, per capability."""
     families = {
@@ -25,6 +27,23 @@ def family_tools(adapters, class_to_family):
         family: {capability: sorted(tools.keys()) for capability, tools in capabilities.items()}
         for family, capabilities in families.items()
     }
+
+def uncovered_tools(capability, families, runs):
+    """Lists each tool and class of the families that a policy can select for the capability but that runs, a map from tool to classes, lacks."""
+    return [
+        ":".join([capability, tool, class_id])
+        for tool, capabilities in REAL_ADAPTERS.items()
+        for class_id in capabilities.get(capability, [])
+        if REAL_CLASS_TO_FAMILY[class_id] in families and class_id not in runs.get(tool, {})
+    ]
+
+def unneeded_tools(families, runs):
+    """Lists the tools of runs that no policy can select for a class of the families."""
+    return sorted([
+        tool
+        for tool in runs
+        if not any([REAL_CLASS_TO_FAMILY[class_id] in families for classes in REAL_ADAPTERS[tool].values() for class_id in classes])
+    ])
 
 NOT_APPLICABLE = {
     "lint": {

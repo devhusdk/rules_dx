@@ -1,5 +1,4 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -7,6 +6,7 @@ load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
+load("//protobuf:defs.bzl", "protobuf_library")
 
 package(default_visibility = [
     "//core/quality/testdata:__pkg__",
@@ -924,7 +924,7 @@ quality_family(
     typecheck = ["buf"],
 )
 
-proto_library(
+protobuf_library(
     name = "clean_protobuf",
     srcs = ["protobuf_module/fixtures/v1/greet.proto"],
     strip_import_prefix = "protobuf_module",
@@ -1038,6 +1038,7 @@ dx_tool_config(
     name = "renamed_biome_config_with_data",
     src = "config_source/strict.json",
     data = ["config_source/biome.json"],
+    tags = ["manual"],
     tool = "biome",
 )
 

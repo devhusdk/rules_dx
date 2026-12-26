@@ -12,6 +12,7 @@ mod audit_error;
 mod audit_families;
 mod audit_images;
 mod audit_license;
+mod audit_lock_files;
 mod audit_locks;
 mod audit_reports;
 mod audit_secrets;
@@ -24,7 +25,7 @@ mod npm_advice;
 mod package_origins;
 
 pub use audit_error::AuditError;
-pub use audit_locks::resolve_configured_audit_sets;
+pub use audit_lock_files::{lock_lines, scope_gaps};
 pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
@@ -40,8 +41,8 @@ use crate::audit_families::FamilyRun;
 use crate::audit_families::audit_family_of;
 use crate::audit_families::audit_request;
 use crate::audit_families::run_families;
+use crate::audit_lock_files::{choose_lock_files, note_gaps};
 use crate::audit_locks::AuditTarget;
-use crate::audit_locks::no_dependency_sets;
 use crate::audit_reports::AuditSummary;
 use crate::audit_reports::ReportCtx;
 use crate::audit_reports::emit_diagnostics;
@@ -56,8 +57,7 @@ use crate::audit_uncovered::{AuditTree, FoundFiles};
 use core::mem;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
-use dx_audit::DEFAULT_SCOPE;
+use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
 use dx_error::EXIT_FAILURE;
@@ -83,6 +83,8 @@ struct LoadedAudit {
     configured_sets: Vec<ResolvedSet>,
     excludes: Vec<String>,
     found: FoundFiles,
+    lock_lines: Vec<String>,
+    targets: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -113,29 +115,22 @@ fn load_audit(
     query_runner: &dyn QueryRunner,
 ) -> Result<LoadedAudit, Failure> {
     let workspace = tree.root();
-    let maybe_registry =
-        dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
+    let registry = dependency_sets::load(workspace)
+        .map_err(|error| Failure::dependency_sets(&error))?
+        .unwrap_or(Registry { sets: Vec::new() });
     let excludes = exclude::load(tree).map_err(|error| Failure::resolve(&error))?;
-    let Some(registry) = maybe_registry else {
-        if effective.iter().any(|scope| scope != DEFAULT_SCOPE) {
-            return Err(Failure::invalid_arguments(&no_dependency_sets()));
-        }
-        let sources = AuditTree::new(tree, &excludes, query_runner);
-        let found = sources
-            .search(&BTreeSet::new())
-            .map_err(|error| Failure::dependency_sets(&error))?;
-        let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
-        if !accepting {
-            check_found(&found)?;
-        }
-        return Ok(LoadedAudit {
-            configured_sets: Vec::new(),
-            excludes,
-            found,
-        });
-    };
-    let configured_sets = resolve_configured_audit_sets(&registry, effective)
-        .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
+    let mut chosen = choose_lock_files(
+        invocation.command,
+        tree,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &registry,
+        effective,
+    )?;
+    let configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
+        .into_iter()
+        .map(|target| target.set)
+        .collect();
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
     let mut members = Vec::new();
     for set in &registry.sets {
@@ -152,13 +147,20 @@ fn load_audit(
         .chain(&members)
         .map(String::as_str)
         .collect();
-    let found = AuditTree::new(tree, &excludes, query_runner)
+    let mut found = AuditTree::new(tree, &excludes, query_runner)
         .search(&owned)
         .map_err(|error| Failure::dependency_sets(&error))?;
+    let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
+    if registry.sets.is_empty() && !accepting {
+        check_found(&found)?;
+    }
+    note_gaps(&chosen, &mut found.unchecked);
     Ok(LoadedAudit {
         configured_sets,
         excludes,
         found,
+        lock_lines: lock_lines(&chosen),
+        targets: chosen.targets,
     })
 }
 
@@ -216,11 +218,15 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     {
         return code;
     }
-    if invocation.output != OutputMode::Json
-        && verbose
-        && let Err(code) = check_stdout_write(writeln!(out, "{summary}"))
-    {
-        return code;
+    if invocation.output != OutputMode::Json && verbose {
+        if let Err(code) = check_stdout_write(writeln!(out, "{summary}")) {
+            return code;
+        }
+        for line in &loaded.lock_lines {
+            if let Err(code) = check_stdout_write(writeln!(out, "{line}")) {
+                return code;
+            }
+        }
     }
     let inputs = AuditInputs {
         effective: &effective,
@@ -230,6 +236,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         query_runner,
         runner,
         sets: &sets,
+        targets: &loaded.targets,
         temp_dir,
         today: &today,
         found: &loaded.found,

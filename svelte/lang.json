@@ -15,6 +15,7 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"defaults": {

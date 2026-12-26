@@ -12,6 +12,30 @@ path = "src/lib.rs"
 name = "nfpm_stage"
 path = "src/bin/nfpm_stage.rs"
 
+[[bin]]
+name = "deploy_tool"
+path = "src/bin/deploy_tool.rs"
+
+[[bin]]
+name = "archiver"
+path = "src/bin/archiver.rs"
+
+[[bin]]
+name = "cloudflare_verify"
+path = "src/bin/cloudflare_verify.rs"
+
+[[bin]]
+name = "hasher"
+path = "src/bin/hasher.rs"
+
+[[bin]]
+name = "npm_packer"
+path = "src/bin/npm_packer.rs"
+
+[[bin]]
+name = "size_checker"
+path = "src/bin/size_checker.rs"
+
 [dependencies]
 base64 = "0.23"
 chrono = "0.4"
@@ -27,3 +51,15 @@ serde_json = "1"
 sha1 = "0.10"
 tempfile = "3"
 thiserror = "2"
+
+[[test]]
+name = "image_runtime_test"
+path = "image_runtime_test.rs"
+
+[[test]]
+name = "nfpm_stage_test"
+path = "nfpm_stage_test.rs"
+
+[[test]]
+name = "pub_flutter_api_test"
+path = "pub_flutter_api_test.rs"

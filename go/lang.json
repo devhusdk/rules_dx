@@ -55,6 +55,11 @@
 		}
 	},
 	"pins": [],
+	"rule_files": [
+		"@rules_go//go/private/rules:binary.bzl",
+		"@rules_go//go/private/rules:library.bzl",
+		"@rules_go//go/private/rules:test.bzl"
+	],
 	"quality": {
 		"bzl": "go/private/quality:go.bzl",
 		"defaults": {

@@ -10,7 +10,7 @@ fi
 case "${RUNNER_OS}/${RUNNER_ARCH:-}" in
   macOS/ARM64) spawn_pct=20 cap_mb=4096 ;;
   macOS/*) spawn_pct=25 cap_mb=$(( total_mb * 3 / 4 )) ;;
-  Linux/*) spawn_pct=33 cap_mb=$(( total_mb / 2 )) ;;
+  Linux/*) spawn_pct=33 cap_mb=$(( total_mb * 3 / 8 )) ;;
   *) spawn_pct=33 cap_mb=$(( total_mb * 3 / 4 )) ;;
 esac
 if [[ "${DX_CAP_WORKERS:-false}" == true ]]; then

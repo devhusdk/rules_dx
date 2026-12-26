@@ -8,18 +8,21 @@ load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//apple/private/bundle:checks.bzl", "APPLE_CHECKS")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
+load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_test_cpu_attr")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
 load(":defs.bzl", "ios_app_transition")
+load(":simulator.bzl", "test_simulator")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
 
 visibility(["//apple", "//apple/tests"])
@@ -432,7 +435,7 @@ def apple_ios_app(
             target_compatible_with = APPLE_BUILD_HOST,
             visibility = ["//visibility:private"],
         )
-        _device_app(name = name, profile = provisioning_profile, **app)
+        dx_declare_checked(_device_app, name = name, checks = APPLE_CHECKS, profile = provisioning_profile, **app)
         return
     ios_application(
         name = name + "_bundle",
@@ -450,7 +453,7 @@ def apple_ios_app(
         target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
     )
-    _simulator_app(name = name, **app)
+    dx_declare_checked(_simulator_app, name = name, checks = APPLE_CHECKS, **app)
 
 def _xctest_selection_impl(ctx):
     failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.min_os)
@@ -500,35 +503,80 @@ def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {})
         visibility = ["//visibility:private"],
     )
 
-def _cpu_runner_impl(ctx):
+_CREATE_SIMULATOR = "  simulator_id=\"$(SIMULATOR_DEVICE_TYPE="
+
+def _locking_template(ctx, template):
+    """Returns the runner script with the simulator lock open on descriptor 9 before it starts the claim hook."""
+    claim = ctx.executable.claim_simulator.short_path
+    device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
+    locking = ctx.actions.declare_file(ctx.label.name + ".sh")
+
+    # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
+    ctx.actions.expand_template(
+        template = template,
+        output = locking,
+        substitutions = {
+            _CREATE_SIMULATOR: """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
+  exec 9>>"$simulator_lock"
+""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR,
+        },
+    )
+    return locking
+
+def _test_action_runner_impl(ctx):
     runner = ctx.attr.runner
     info = runner[AppleTestRunnerInfo]
     requirements = dict(info.execution_requirements or {})
     if ctx.attr.test_cpu:
         requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
+    template = info.test_runner_template
+    if ctx.attr.claim_simulator:
+        requirements["resources:ios_simulator:1"] = ""
+        template = _locking_template(ctx, template)
     providers = [
         runner[DefaultInfo],
         apple_provider.make_apple_test_runner_info(
             execution_environment = info.execution_environment,
             execution_requirements = requirements,
             test_environment = info.test_environment,
-            test_runner_template = info.test_runner_template,
+            test_runner_template = template,
         ),
     ]
     if AppleDeviceTestRunnerInfo in runner:
         providers.append(runner[AppleDeviceTestRunnerInfo])
     return providers
 
-_cpu_runner = rule(
-    implementation = _cpu_runner_impl,
-    doc = "Forwards an Apple test runner and adds the test CPU reservation to the test action alone.",
+test_action_runner = rule(
+    implementation = _test_action_runner_impl,
+    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, and locks a declared simulator.",
     attrs = {
+        "claim_simulator": attr.label(
+            cfg = "exec",
+            doc = "The runner's create hook when the test runs in the simulator the machine declares, which one app test uses at a time.",
+            executable = True,
+        ),
         "runner": attr.label(
             doc = "Upstream Apple test runner.",
             mandatory = True,
             providers = [AppleTestRunnerInfo],
         ),
     } | dx_test_cpu_attr(),
+)
+
+def _test_sources_impl(ctx):
+    return [dx_quality_sources(ctx.files.srcs, _QUALITY_SPECS, str(ctx.label))]
+
+_test_sources = rule(
+    implementation = _test_sources_impl,
+    doc = "Holds the native sources of an iOS app test for its checks, which compile them for the iOS simulator whatever platform flags are set.",
+    cfg = ios_app_transition(),
+    attrs = {
+        "srcs": attr.label_list(doc = "Native XCTest sources.", allow_files = True),
+        "upstream": attr.label(
+            doc = "The objc_library of the sources.",
+            providers = [CcInfo],
+        ),
+    } | PLATFORMS_ATTRS,
 )
 
 def apple_ios_app_test(
@@ -543,6 +591,7 @@ def apple_ios_app_test(
         visibility = None,
         **kwargs):
     """Runs XCTest cases inside one app on a declared simulator device and runtime."""
+    simulator = test_simulator(name + "_declared_simulator", device_type, os_version)
     ios_version = require_min_os_version("apple_ios_app_test", name, "ios", min_os)
     srcs = srcs or []
     deps = deps or []
@@ -563,13 +612,26 @@ def apple_ios_app_test(
             testonly = True,
             target_compatible_with = APPLE_BUILD_HOST,
         )
+        dx_declare_checked(
+            _test_sources,
+            name = name + "_sources",
+            checks = APPLE_CHECKS,
+            min_os = {"ios": ios_version},
+            srcs = srcs,
+            tags = dx_public_tags(name, dx_without_cpu_tags(tags)),
+            target_compatible_with = APPLE_BUILD_HOST,
+            testonly = True,
+            upstream = ":" + name + "_lib",
+            visibility = ["//visibility:private"],
+            **platforms_kwargs(["ios_sim_arm64"]),
+        )
         test_deps = [":" + name + "_lib"]
     else:
         test_deps = [":" + name + "_selection"] + deps
     ios_xctestrun_runner(
         name = name + "_runner",
-        clean_up_simulator_action = Label("//apple/private/tools/ops:delete_test_simulator"),
-        create_simulator_action = Label("//apple/private/tools/ops:create_test_simulator"),
+        clean_up_simulator_action = simulator.clean_up,
+        create_simulator_action = simulator.create,
         device_type = device_type,
         export_covered_binaries = True,
         os_version = os_version,
@@ -580,8 +642,9 @@ def apple_ios_app_test(
         testonly = True,
         visibility = ["//visibility:private"],
     )
-    _cpu_runner(
+    test_action_runner(
         name = name + "_cpu_runner",
+        claim_simulator = simulator.claim,
         runner = ":" + name + "_runner",
         test_cpu = dx_test_cpu(kwargs.get("size", "medium"), tags),
         tags = ["manual"],

@@ -2,11 +2,13 @@
 
 load(":sources.bzl", "CAPABILITIES", "is_workspace_file")
 
-visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//typescript/..."])
+visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//tools/testing/conformance", "//typescript/..."])
 
 _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
 _UPSTREAM_SKIP_PREFIX = "dx:"
+
+HAS_CHECKS_TAG = "dx-has-checks"
 
 def stage_sources(direct_sources, effective_classes):
     """Unions direct-source paths over the effective classes, sorted."""

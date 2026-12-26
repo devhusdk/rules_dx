@@ -33,7 +33,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 ### Config in a subfolder
 
-`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file. In `sub/ruff.toml`:
+`sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:
 
 ```toml
 extend = "../ruff.toml"
@@ -222,7 +222,7 @@ Write this line in the `BUILD.bazel` file of the folder:
 # dx:exclude
 ```
 
-dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
+dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses, and check the whole folder when you [pass it as a scope](audit.md#scopes). The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 

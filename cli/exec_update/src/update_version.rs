@@ -1,5 +1,6 @@
 use super::dep_edit;
 use super::update_version_add;
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -243,14 +244,27 @@ fn finish_pins(
     }
 }
 
-fn lock_is_behind(request: &UpdateRequest, workspace: &Path) -> bool {
+fn lock_is_behind(request: &UpdateRequest, workspace: &Path) -> Result<bool, DxError> {
     let (pins::QUALITY_FILE, Some(tool)) = pins::split(request.package()) else {
-        return false;
+        return Ok(false);
     };
-    let lock = workspace::resolve_in_workspace(workspace, pins::QUALITY_LOCK)
-        .and_then(fs::read_to_string)
-        .unwrap_or_default();
-    !pins::lock_holds(&lock, tool, &request.version().display())
+    let path = pins::QUALITY_LOCK;
+    let read = workspace::resolve_in_workspace(workspace, path).and_then(fs::read_to_string);
+    let Some(lock) = if_exists(read).map_err(|error| {
+        DxError::from_io(
+            format!("cannot read {path}: {error}; make it readable and run the command again"),
+            &error,
+        )
+        .with_location(Some(Location::new(path)))
+    })?
+    else {
+        return Ok(true);
+    };
+    Ok(!pins::lock_holds(
+        &lock,
+        tool,
+        &request.version().display(),
+    )?)
 }
 
 fn apply_widen(
@@ -444,7 +458,19 @@ fn check_edit(
             let (_, _, ref changed) = *changed_row;
             !changed
         }) {
-            if lock_is_behind(request, workspace) {
+            let behind = match lock_is_behind(request, workspace) {
+                Ok(behind) => behind,
+                Err(error) => {
+                    return report_dx_error(
+                        invocation.output,
+                        out,
+                        err,
+                        ErrorCode::UpdateWidenFailed,
+                        &error,
+                    );
+                }
+            };
+            if behind {
                 let message = format!(
                     "update drift: {} is at {version} in {manifest}, but not in {}",
                     request.selector(),

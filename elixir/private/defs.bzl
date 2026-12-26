@@ -9,6 +9,7 @@ load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
+load(":checks.bzl", "ELIXIR_CHECKS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
@@ -129,6 +130,7 @@ def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwa
     dx_declare_library(
         _elixir_app_forward,
         name = name,
+        checks = ELIXIR_CHECKS,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
@@ -148,7 +150,7 @@ def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = elixir_kwargs(kwargs)
     upstream = dict(kwargs, elixir_opts = elixir_cover_opts(kwargs.get("elixir_opts")))
     apps = {"apps": kwargs["deps"]} if kwargs.get("deps") else None
-    dx_wrap_test(name, _ex_unit_test, _ex_unit_forward_test, helper_first(srcs), visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = apps, **kwargs)
+    dx_wrap_test(name, _ex_unit_test, _ex_unit_forward_test, helper_first(srcs), checks = ELIXIR_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = apps, **kwargs)
 
 _elixir_benchmark_lib = dx_private_dep_rule(
     Label("//elixir/private/bench:dx_bench"),

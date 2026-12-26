@@ -6,8 +6,6 @@ load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["cc_toolchain_config.bzl"])
-
 toolchain_type(
     name = "android_sdk_toolchain_type",
     visibility = ["//visibility:public"],

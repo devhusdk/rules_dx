@@ -154,7 +154,7 @@ dx.tools(
 | --- | --- | --- |
 | `dx format` | `topiary` | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat. |
 | `dx lint` | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere. |
-| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. |
+| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. dx prints a note that names each file and its rewriter. |
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that

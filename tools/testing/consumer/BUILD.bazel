@@ -3,14 +3,13 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:linters_gen.bzl", "linters_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
-
-exports_files(["consumer_module.tmpl"])
 
 rust_test(
     name = "runner",
@@ -66,6 +65,7 @@ rust_binary(
     testonly = True,
     srcs = ["guard_inputs.rs"],
     deps = [
+        "//cli/families:dx_families",
         "//cli/plan:dx_plan",
         "@dx_crates//serde_json",
     ],
@@ -167,13 +167,14 @@ rust_library(
     visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
+        ":repo_owners",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
     ],
 )
 
 COLD_START_LISTS = [
-    "cold_start/go.txt",
     "cold_start/java.txt",
     "cold_start/java_check.txt",
     "cold_start/rust.txt",
@@ -230,8 +231,14 @@ filegroup(
     visibility = ANALYSIS_TEST_PACKAGES,
 )
 
+linters_gen(
+    name = "linters",
+    out = "generated/linters.json",
+)
+
 PREBUILT_GUARD_DATA = [
     "generated/guard_consumer.json",
+    "generated/linters.json",
     "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
     ":guard_module_srcs",
@@ -250,6 +257,7 @@ PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
     "DX_GUARD_CONSUMER": "$(rlocationpath generated/guard_consumer.json)",
     "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
+    "DX_LINTERS": "$(rlocationpath generated/linters.json)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",

@@ -162,8 +162,10 @@ These libraries in scope get a shard automatically when they have none:
 - A `javascript_library` of `.js`, `.mjs`, `.cjs` or `.jsx` files, when exactly one target in its direct `deps` gives a `tsconfig.json` with `allowJs` from the same package.
 - A `vue_library`, `svelte_library`, `astro_library` or `mdx_library`, when exactly one target in its direct `deps` gives a `tsconfig.json` from the same package.
 - An `elixir_app` or `erlang_app` that lists its sources in `srcs`.
-- A `proto_library`.
+- A `protobuf_library` or `proto_library`.
 - An `avro_library`.
+
+dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language, so it gets no automatic shard: declare one. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
 
 ### Language notes
 

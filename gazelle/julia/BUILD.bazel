@@ -13,7 +13,9 @@ go_library(
         "doc.go",
         "lang.go",
         "naming.go",
+        "programs.go",
         "project.go",
+        "source.go",
         "stdlib.go",
     ],
     embedsrcs = ["stdlib.txt"],
@@ -60,6 +62,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "project_test.go",
+        "source_test.go",
     ],
     embed = [":julia"],
     deps = [

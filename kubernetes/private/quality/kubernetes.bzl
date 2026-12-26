@@ -2,10 +2,10 @@
 
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//helm/private", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "helm": {
@@ -64,13 +64,18 @@ HOOK_ORDER = ["helm", "trivy_config"]
 
 HOOKS = {"helm": _helm_hook, "trivy_config": _trivy_hook}
 
-_CFG = real_config(
-    tools = TOOLS,
-    shard = "kubernetes",
-    hook_order = HOOK_ORDER,
-    context_hooks = HOOKS,
-)
+def _config(tools):
+    return real_config(
+        tools = tools,
+        shard = "kubernetes",
+        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
+        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
+    )
+
+_CFG = _config(TOOLS)
 
 MEMBER = real_member(_CFG)
+
+MANIFEST_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["kubernetes"])))
 
 real_kubernetes_lint_aspect = real_make_aspect(_CFG, "real_kubernetes_lint")

@@ -55,10 +55,25 @@ dx update --apply <set:package>
 
 - A set name, such as `crates` or `go`.
 - `set:package`, such as `web:vue`, to limit the run to one package.
-- A label or path, such as `apps/web`, `//apps/web/...` or `//...`.
+- A lock file or manifest, such as `apps/rs/Cargo.lock`, for the set that owns it.
+- A target, such as `//apps/web:server`, for the sets the target uses, wherever their lock files are.
+- Any other file, such as `apps/web/server.ts`, for the sets used by the targets that own the file.
+- A folder, such as `apps/web` or `//apps/web/...`, for the sets used by the targets in it.
+- `//...` for every set.
 - The built-in names `bazel`, `containers`, `github-actions` and `pins`.
 
-With no selector, dx takes every set that your `MODULE.bazel` declares. `MODULE.bazel` is the file in the workspace root that lists the Bazel modules you use. With no set in it, `dx update` exits `2` with `no dependency sets`, or it names the manifests that have no lock and tells you to run `dx generate --apply`. `--outdated` and `--pr` with no selector still run then, and check the built-in names. Unknown names and unowned paths exit `2` and list the valid names.
+With no selector, dx takes every set that your `MODULE.bazel` declares. `MODULE.bazel` is the file in the workspace root that lists the Bazel modules you use. With no set in it, `dx update` exits `2` with `no dependency sets`, or it names the manifests that have no lock and tells you to run `dx generate --apply`. `--outdated` and `--pr` with no selector still run then, and check the built-in names. A selector that is not a set, a file or a target exits `2` and lists the set names. A file that no target owns exits `2` too.
+
+```sh
+dx update //apps/web:server     # check the sets this target uses
+dx update --apply apps/web      # update the sets the targets in this folder use
+dx update --outdated apps/web   # list newer versions in those sets
+```
+
+- dx updates each selected set as a whole, so targets outside the folder you pass can get new versions too.
+- dx prints `not checked:` with the reason when a target or folder uses no set, or when a folder holds the lock file or manifest of a set that none of its targets use. JSON emits an `update_unchecked` notice. The exit code is unchanged. To update such a set, pass its name.
+- dx selects the sets before it edits anything. If Bazel cannot read your BUILD files, the command fails and writes nothing. If a package needs a download first, the error gives the `dx fetch` command to run.
+- dx treats folders with `# dx:exclude`, and toolchains, as [`dx security` does](audit.md#scopes).
 
 ## Check and apply
 
@@ -70,7 +85,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
-- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.
+- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. When sets share `MODULE.bazel` and one of them was updated, dx keeps the edits of the updated sets and puts the `maven.install` calls of the failed set back: `MODULE.bazel (this set's edits undone)`. If dx cannot put a file back, the line names the file and what to do.
 - When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune`, `--add-missing` or the add of a named package fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
@@ -79,10 +94,16 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 
 ### Prune and add missing
 
-`--prune` deletes the declarations that `--outdated` lists as `unused:`, then refreshes the locks. It only deletes a declaration that fits on one line. A table, or a declaration that opens a block, stays. Each removal prints on stderr:
+`--prune` deletes the declarations that `--outdated` lists as `unused:`, then refreshes the locks. It deletes an entry only when the entry has its own line. An entry that shares its line with others, or that spans several lines, stays, and you remove it by hand:
 
 ```text
-dx: update_pruned: <set>: <name> (removed from <manifest>:<line>)
+dx: update_unpruned: <set>: <name> (<manifest>:<line>): the entry shares its line with others or spans several lines; remove it by hand
+```
+
+Before it deletes anything, dx checks that your BUILD files are current. If `dx generate` has pending changes, no manifest is changed and the run fails. Run `dx generate --apply` first. `--prune` and `--add-missing` also fail when Bazel cannot read your BUILD files, and dx then puts your manifests back as they were. Packages that dx could not check stay, and each prints `dx: update_unchecked:` with the reason. Each removal prints on stderr:
+
+```text
+dx: update_pruned: <set>: <name> (removed from <manifest>:<line>): no target used it; if needed, declare it again and add <label> to deps or data
 ```
 
 `--add-missing` declares the imports that `--outdated` lists as `missing:` for `cargo`, `npm`, `uv` and `ruby` sets, at the latest stable version, then refreshes the locks once. Each addition prints on stderr:
@@ -109,6 +130,7 @@ JSON emits these events:
 
 - `command_started`.
 - One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required` or `backend_unavailable`.
+- An `update_unchecked` notice, when dx left out part of what you [selected](#selectors).
 - An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
 - An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
 - `command_finished`.
@@ -176,7 +198,7 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - Private packages, pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)`, or emit an `update_outdated_unknown` warning in JSON, with `--outdated` and with `--pr`. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
-Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets, and packages or versions that `dx update` does not accept, such as `RELEASE230`, have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent when there is no apply command), the warnings this section names, one `update_outdated_lookup_failed` error per failed lookup, `update_unused` and `update_missing` notices, and `command_finished`. A failed lookup is also printed on stderr.
+Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets, and packages or versions that `dx update` does not accept, such as `RELEASE230`, have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent when there is no apply command), the warnings this section names, one `update_outdated_lookup_failed` error per failed lookup, `update_unused`, `update_unchecked` and `update_missing` notices, and `command_finished`. A failed lookup is also printed on stderr.
 
 Apply a listed version with `dx update <set>:<package> <version> --apply`, except for the lines without an apply command. Refresh in-range versions with `dx update --apply <set>`.
 
@@ -212,10 +234,46 @@ How dx checks a download:
 
 Unused dependencies:
 
-- Every set except `bicep` is checked. An entry prints `unused: <set>: <name> (declared in <manifest>:<line>)`. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
-- `cargo`, `maven`, `npm`, `nuget` and `uv` sets: an entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs of the workspace's targets without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`).
-- When Bazel cannot answer, dx scans the sources of `cargo`, `npm` and `uv` sets instead, and skips `maven` and `nuget` sets.
-- Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it.
+- Every set except `bicep` is checked. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
+- `cargo`, `maven`, `npm`, `nuget` and `uv` sets: an entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs of the workspace's targets without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`), and an npm package through the ESLint config that imports it. The dependencies of a workspace package count as used when a target uses that package.
+- An `npm` package that a used package needs as a peer counts as used too, also when the peer is optional. dx reads the peers from `pnpm-lock.yaml`.
+- The line names the label to add if you need the package:
+
+  ```text
+  unused: npm: left-pad (declared in web/package.json:12): no target uses it; if needed, add //web:node_modules/left-pad to deps or data
+  ```
+
+- A script, plugin or type package that no target lists in `deps` or `data` shows as unused. Add its label to the target that needs it.
+- Cargo `path` dependencies are never reported.
+- When dx cannot tell, it prints `not checked:` with the reason, and JSON emits an `update_unchecked` notice. This does not change the exit code. It happens when a package has no label in the hub, when a set has no hub, when there are no targets under the directory of a `package.json`, or when `pnpm-lock.yaml` may lack a package on purpose (see below):
+
+  ```text
+  not checked: npm: tools/package.json: no targets under tools
+  ```
+
+- When dx needs the peers and cannot read `pnpm-lock.yaml`, the run fails and names the lock. It does not report the packages as unused.
+- The run also fails when a `package.json` declares a package that `pnpm-lock.yaml` does not list yet. The error names the lock and the package. Run `dx update --apply <set>` to refresh the lock, then run your command again.
+- A package that pnpm leaves out because you told it to does not fail the run. dx reads this from `pnpm-lock.yaml`:
+  - the package has the value `"-"` in `overrides`;
+  - it is optional and `ignoredOptionalDependencies` names it;
+  - `excludeLinksFromLockfile` is `true` and it is a `link:` dependency, a path to a folder, or a `file:` path to a workspace package.
+- Sometimes the lock cannot tell dx whether pnpm left a package out on purpose. The run does not fail, `--prune` keeps the package, and dx prints it as `not checked:`. This happens when:
+  - you have a pnpmfile with hooks, because a hook can remove packages;
+  - an optional package matches both a pattern and a `!` pattern in `ignoredOptionalDependencies`, because the lock does not keep their order;
+  - `excludeLinksFromLockfile` is `true` and the package has the name of a workspace package, because pnpm may have linked it.
+
+  ```text
+  not checked: npm: left-pad (declared in web/package.json:12): the lock has no entry for it, maybe because a pnpmfile hook removes it
+  ```
+
+- When a target may use such a package, dx cannot see which peers it needs. dx then prints the idle packages it could need as `not checked:` too, and `--prune` keeps them:
+
+  ```text
+  not checked: npm: react (declared in web/package.json:11): react-dom (declared in web/package.json) may need it, but the lock has no entry for react-dom, maybe because a pnpmfile hook removes it
+  ```
+
+- When Bazel cannot read your BUILD files, the run fails with `cannot read the build graph` and Bazel's error. It still lists the outdated packages and failed lookups it found, and JSON emits an `update_failed` error.
+- Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it. It prints `unused: <set>: <name> (declared in <manifest>:<line>)`.
 - Entries in the manifest's own ignore list are not reported: `ignored` in `[package.metadata.cargo-machete]` or `[workspace.metadata.cargo-machete]` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.
 
 Missing dependencies:
@@ -237,7 +295,7 @@ For both:
 | Code | Meaning |
 | --- | --- |
 | `0` | Lookups finished, also with outdated packages. |
-| `1` | A lookup failed, for example because a registry answered with an error, `--offline`, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
+| `1` | A lookup failed, for example because a registry answered with an error, `--offline`, Bazel could not read the BUILD files, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
 | `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `36` | dx could not read a manifest, lock or source file, found Bazel but could not start it, or could not reach a registry. |
 

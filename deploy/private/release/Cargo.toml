@@ -44,6 +44,10 @@ path = "src/bin/source_archive.rs"
 name = "docs_archive"
 path = "src/bin/docs_archive/main.rs"
 
+[[bin]]
+name = "release_tool_subcommand"
+path = "src/bin/release_tool_subcommand.rs"
+
 [dependencies]
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
@@ -52,3 +56,19 @@ thiserror = "2"
 
 [dev-dependencies]
 yaml_serde = "0.10"
+
+[[test]]
+name = "bcr_templates_test"
+path = "bcr_templates_test.rs"
+
+[[test]]
+name = "candidate_identity_test"
+path = "candidate_test.rs"
+
+[[test]]
+name = "release_artifacts_verify"
+path = "verify_test.rs"
+
+[[test]]
+name = "release_host_cell_test"
+path = "host_cell_test.rs"

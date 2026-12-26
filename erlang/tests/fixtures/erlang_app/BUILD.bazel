@@ -4,11 +4,6 @@ load("@rules_dx//erlang/tests:beam_deps_tests.bzl", "erlang_beam_deps_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    ["thoas.BUILD.bazel"],
-    visibility = ["//visibility:public"],
-)
-
 erlang_app(
     name = "store_user",
     app_name = "kv_store_user",

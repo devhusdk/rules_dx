@@ -7,11 +7,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files([
-    "src/lib.rs",
-    "src/main.rs",
-])
-
 rust_library(
     name = "consumer_std_lib",
     srcs = ["src/lib.rs"],

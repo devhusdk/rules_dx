@@ -89,6 +89,24 @@ message AncestorOwned {
   string rule = 2;
 }
 
+// A source file that gets no target, because another target has the name.
+message NameTaken {
+  // Workspace-relative path of the source file.
+  string path = 1;
+  // Language extension that planned the target.
+  string language = 2;
+  // Human-readable text that names both targets.
+  string message = 3;
+}
+
+// Something to look at in one BUILD file.
+message BuildNotice {
+  // Workspace-relative path of the BUILD file.
+  string path = 1;
+  // Human-readable text that names the target and what to do.
+  string message = 2;
+}
+
 // One generation failure reported by a language extension.
 message GenerationError {
   // Language extension that reported the failure.
@@ -113,6 +131,38 @@ message Fix {
   string directive = 2;
 }
 
+// A hand-written directive line that did nothing in a whole-repository run.
+message UnusedDirective {
+  // BUILD file that holds the line.
+  string path = 1;
+  // Line number, counted from 1.
+  uint32 line = 2;
+  // The directive text.
+  string directive = 3;
+  // The line acts on files, so it can still do something in another checkout.
+  bool depends_on_files = 4;
+}
+
+// Why dx leaves a file to a target it does not manage.
+enum UncheckedReason {
+  // Never written.
+  UNCHECKED_REASON_UNSPECIFIED = 0;
+  // Only a rule of another project lists the file.
+  UNCHECKED_REASON_THIRD_PARTY = 1;
+  // dx cannot read which sources the target lists.
+  UNCHECKED_REASON_UNREADABLE = 2;
+}
+
+// A file that no target dx manages lists, as far as dx can tell.
+message UncheckedFile {
+  // Workspace-relative path of the source, or of the BUILD file when no source is known.
+  string path = 1;
+  // Why dx leaves the file.
+  UncheckedReason reason = 2;
+  // Kind and name of the target that has the file.
+  string rule = 3;
+}
+
 // The full result of one generation run.
 message GenerationManifest {
   // How the run treated BUILD files.
@@ -127,4 +177,14 @@ message GenerationManifest {
   repeated GenerationError errors = 5;
   // Packages skipped because an ancestor rule already owns their files.
   repeated AncestorOwned ancestor_owned = 6;
+  // Directive lines that did nothing, sorted by path and line.
+  repeated UnusedDirective unused_directives = 7;
+  // Targets not created because their name is taken, sorted by path.
+  repeated NameTaken names_taken = 8;
+  // Binary targets whose main file does not exist, sorted by path.
+  repeated BuildNotice missing_mains = 9;
+  // Deleted binary targets whose deps no generated program has, sorted by path.
+  repeated BuildNotice lost_deps = 10;
+  // Files dx leaves to a target it does not manage, sorted by path.
+  repeated UncheckedFile unchecked_files = 11;
 }

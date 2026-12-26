@@ -1,22 +1,24 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
+use super::chosen::choose;
 use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
-use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::Registry;
+use dx_adopt::dependency_sets::{self, ResolvedTarget};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, report_dx_error,
+    Env, PhaseKind, PhaseRun, check_stdout_write, dependency_sets_failed, emit_built, emit_event,
+    report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
+use dx_exec_generate::execute_generate_phase;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, located_event,
     notice_event, with_correlation,
 };
-use dx_plan::args::{Command, Invocation};
+use dx_plan::args::{Command, CommonOptions, GenerateRequest, Invocation, OperationMode};
 use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_update::backend::BackendError;
@@ -31,7 +33,7 @@ use dx_update::recovery;
 use dx_update::recovery::RecoveryPlan;
 use dx_update::recovery::RetryMode;
 use dx_update::report;
-use std::io::Write;
+use std::io::{self, Write};
 
 use std::path::Path;
 
@@ -117,40 +119,129 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
         }
     };
-    if !invocation.applies() {
-        return update_consumer::execute_configured(invocation, env, &registry, None, verbose);
-    }
-    let guard = match dependency_sets::resolve(&registry, &invocation.targets) {
-        Ok(resolved) => ApplyGuard::take(env.workspace, &resolved),
-        Err(error) => {
-            return dependency_sets_failed(invocation.output, env.out, env.err, &error);
-        }
+    let chosen = match choose(
+        invocation,
+        env.tree,
+        env.query_runner,
+        &registry,
+        &invocation.targets,
+    ) {
+        Ok(chosen) => chosen,
+        Err(failure) => return report_failure(invocation.output, env.out, env.err, &failure),
     };
-    let edited = edit_manifests(
+    if !invocation.applies() {
+        return update_consumer::execute_configured(invocation, env, &chosen, None, verbose);
+    }
+    let generated = |err: &mut dyn Write| {
+        let request = check_request(invocation);
+        let mut unread = io::sink();
+        let phase = Env {
+            err,
+            out: &mut unread,
+            ..env
+        };
+        generated_state(execute_generate_phase(&request, phase))
+    };
+    let edited = edit_or_restore(
         invocation,
         env.workspace,
         env.query_runner,
-        &registry,
+        &chosen.targets,
+        &generated,
         env.out,
         env.err,
     );
-    if let Err(code) = edited {
-        report_restored(env.err, &guard.restore_all(env.workspace));
-        return code;
+    match edited {
+        Ok(guard) => {
+            update_consumer::execute_configured(invocation, env, &chosen, Some(&guard), verbose)
+        }
+        Err(code) => code,
     }
-    update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
+}
+
+fn edit_or_restore(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    targets: &[ResolvedTarget],
+    generated: Generated<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<ApplyGuard, i32> {
+    let guard = ApplyGuard::take(workspace, targets);
+    let edited = edit_manifests(
+        invocation,
+        workspace,
+        query_runner,
+        targets,
+        generated,
+        out,
+        err,
+    );
+    if let Err(code) = edited {
+        report_restored(err, &guard.restore_all(workspace));
+        return Err(code);
+    }
+    Ok(guard)
+}
+
+type Generated<'input> = &'input dyn Fn(&mut dyn Write) -> Result<(), DxError>;
+
+fn check_request(invocation: &Invocation) -> GenerateRequest {
+    GenerateRequest {
+        bazel_options: invocation.quiet_bazel_options(),
+        bazel_startup_options: invocation.bazel_startup_options.clone(),
+        common: CommonOptions {
+            output: OutputMode::Text { quiet: true },
+            quiet: true,
+            reports: Vec::new(),
+            ..invocation.common_options()
+        },
+        mode: OperationMode::Check,
+        targets: Vec::new(),
+        workspace: invocation.workspace.clone(),
+    }
+}
+
+fn generated_state(run: PhaseRun) -> Result<(), DxError> {
+    if run.code == dx_error::EXIT_SUCCESS {
+        return Ok(());
+    }
+    if run.kind == PhaseKind::Findings {
+        return Err(DxError::failure(
+            "dx generate has pending changes, so unused packages are unknown; no manifest was changed. Run dx generate --apply first.",
+        ));
+    }
+    let kind = if run.code >= dx_error::EXIT_INFRA {
+        ErrorKind::Infra
+    } else {
+        ErrorKind::Failure
+    };
+    Err(DxError::new(
+        kind,
+        "dx generate failed, so unused packages are unknown; no manifest was changed. Run dx generate to see why.",
+    ))
 }
 
 fn edit_manifests(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
+    generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
     if invocation.prune {
-        prune_unused(invocation, workspace, query_runner, registry, out, err)?;
+        prune_unused(
+            invocation,
+            workspace,
+            query_runner,
+            targets,
+            generated,
+            out,
+            err,
+        )?;
     }
     let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
     if invocation.add_missing {
@@ -158,14 +249,14 @@ fn edit_manifests(
             invocation,
             workspace,
             query_runner,
-            registry,
+            targets,
             &fetch,
             out,
             err,
         )?;
     }
     if !invocation.offline {
-        add_named(invocation, workspace, registry, &fetch, out, err)?;
+        add_named(invocation, workspace, targets, &fetch, out, err)?;
     }
     Ok(())
 }
@@ -201,38 +292,47 @@ fn prune_unused(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
+    generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
-    let unused = match update_unused::find(
+    let pruned = update_unused::find(
         workspace,
-        &resolved,
+        targets,
         query_runner,
         &invocation.bazel_startup_options,
-    ) {
-        Ok(unused) => unused,
-        Err(error) => {
-            return Err(report_dx_error(
-                invocation.output,
-                out,
-                err,
-                ErrorCode::UpdateFailed,
-                &error,
-            ));
+    )
+    .and_then(|found| {
+        for item in &found.unchecked {
+            dx_output::write_stderr(err, format_args!("dx: update_unchecked: {item}\n"));
         }
-    };
-    match update_prune::prune(workspace, &unused) {
-        Ok(removed) => {
+        if found.unused.is_empty() {
+            return Ok(update_prune::Pruned::default());
+        }
+        generated(err)?;
+        update_prune::prune(workspace, &found.unused)
+    });
+    match pruned {
+        Ok(update_prune::Pruned { refused, removed }) => {
             for item in removed {
                 dx_output::write_stderr(
                     err,
                     format_args!(
-                        "dx: update_pruned: {}: {} (removed from {}:{})\n",
+                        "dx: update_pruned: {}: {} (removed from {}:{}){}\n",
+                        item.set,
+                        item.name,
+                        item.manifest,
+                        item.line,
+                        item.pruned_advice()
+                    ),
+                );
+            }
+            for item in refused {
+                dx_output::write_stderr(
+                    err,
+                    format_args!(
+                        "dx: update_unpruned: {}: {} ({}:{}): the entry shares its line with others or spans several lines; remove it by hand\n",
                         item.set, item.name, item.manifest, item.line
                     ),
                 );
@@ -253,20 +353,16 @@ fn add_missing(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     fetch: &dyn Fetch,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
     report_added(
         invocation,
         update_add_missing::add_missing(
             workspace,
-            &resolved,
+            targets,
             fetch,
             query_runner,
             &invocation.bazel_startup_options,
@@ -279,18 +375,14 @@ fn add_missing(
 fn add_named(
     invocation: &Invocation,
     workspace: &Path,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     fetch: &dyn Fetch,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
     report_added(
         invocation,
-        update_add_missing::add_named(workspace, &resolved, fetch),
+        update_add_missing::add_named(workspace, targets, fetch),
         out,
         err,
     )
@@ -455,6 +547,7 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
         | BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }
         | BackendError::Read { .. }
+        | BackendError::Graph { .. }
         | BackendError::Hubs { .. } => (
             SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
@@ -726,18 +819,20 @@ mod update_check;
 mod tests {
     use super::*;
     use crate::test_env::{
-        CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
+        CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
         UNUSABLE_MANIFESTS, UV,
     };
-    use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
+    use core::sync::atomic::{AtomicBool, Ordering};
+    use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub, ResolvedSet, Selection};
+    use dx_exec_core::common::PhaseEffects;
     use dx_plan::args::parse;
+    use dx_plan::resolve::QueryResult;
     use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
-    use std::io;
 
-    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Registry) {
+    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Vec<ResolvedTarget>) {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         fs::create_dir_all(dir.path().join("web")).unwrap();
         let manifest_path = format!("web/{}", Ecosystem::Npm.manifest_name());
@@ -746,22 +841,46 @@ mod tests {
         fs::write(dir.path().join("web/index.js"), source).unwrap();
         fs::write(
             dir.path().join(&lock_path),
-            "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
+            "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n\nsnapshots:\n\n  left-pad@1.3.0: {}\n\n  react@18.0.0: {}\n",
         )
         .unwrap();
-        let registry = Registry {
-            sets: vec![DependencySet {
-                name: "npm".to_owned(),
-                ecosystem: Ecosystem::Npm,
-                manifests: vec![manifest_path],
-                locks: vec![lock_path],
-                scopes: Vec::new(),
-                repository: None,
-                unread: None,
-            }],
-        };
-        (dir, registry)
+        let targets = whole(&[DependencySet {
+            name: "npm".to_owned(),
+            ecosystem: Ecosystem::Npm,
+            manifests: vec![manifest_path],
+            locks: vec![lock_path],
+            repository: None,
+            unread: None,
+            hub: RepoHub::default(),
+        }]);
+        (dir, targets)
     }
+
+    fn whole(sets: &[DependencySet]) -> Vec<ResolvedTarget> {
+        sets.iter()
+            .map(|set| ResolvedTarget {
+                request: Selection::Full,
+                set: ResolvedSet::of(set),
+            })
+            .collect()
+    }
+
+    type Case<'input> = (
+        &'input str,
+        &'input str,
+        &'input dyn QueryRunner,
+        Generated<'input>,
+        (bool, bool),
+    );
+
+    const UNUSED_PAD: GraphRules<'_> = GraphRules {
+        hub: "",
+        rules: &[
+            ("//web:bin", &["//web:node_modules/react"]),
+            ("//web:node_modules/left-pad", &[]),
+            ("//web:node_modules/react", &[]),
+        ],
+    };
 
     fn json_invocation(flag: &str) -> Invocation {
         parse(&[
@@ -786,7 +905,7 @@ mod tests {
 
     #[test]
     fn a_failed_add_missing_is_a_runtime_error_on_stdout() {
-        let (dir, registry) = workspace(
+        let (dir, targets) = workspace(
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import pad from 'left-pad';\nimport React from 'react';\n",
         );
@@ -797,7 +916,7 @@ mod tests {
             &json_invocation("--add-missing"),
             dir.path(),
             &NoBazel,
-            &registry,
+            &targets,
             &fetch,
             &mut out,
             &mut err,
@@ -812,9 +931,9 @@ mod tests {
             (false, dx_error::EXIT_FAILURE),
             (true, dx_error::EXIT_INFRA),
         ] {
-            let (dir, registry) = workspace("{", "");
+            let (dir, targets) = workspace("{", "");
             if unreadable {
-                let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+                let manifest = dir.path().join(&targets[0].set.manifests[0]);
                 fs::remove_file(&manifest).unwrap();
                 fs::create_dir_all(&manifest).unwrap();
             }
@@ -823,7 +942,8 @@ mod tests {
                 &json_invocation("--prune"),
                 dir.path(),
                 &NoBazel,
-                &registry,
+                &targets,
+                &|_| Ok(()),
                 &mut out,
                 &mut err,
             )
@@ -941,7 +1061,7 @@ mod tests {
     #[test]
     fn a_failed_prune_is_a_runtime_error_on_stdout() {
         use std::os::unix::fs::PermissionsExt as _;
-        let (dir, registry) = workspace(
+        let (dir, targets) = workspace(
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import React from 'react';\n",
         );
@@ -955,13 +1075,324 @@ mod tests {
         let code = prune_unused(
             &json_invocation("--prune"),
             dir.path(),
-            &NoBazel,
-            &registry,
+            &UNUSED_PAD,
+            &targets,
+            &|_| Ok(()),
             &mut out,
             &mut err,
         )
         .expect_err("fails");
         fs::set_permissions(parent, Permissions::from_mode(0o755)).unwrap();
         assert_runtime_failure(code, dx_error::EXIT_INFRA, &out, &err);
+    }
+
+    #[test]
+    fn a_manifest_changes_only_when_the_graph_is_complete() {
+        const NO_TARGETS: GraphRules<'_> = GraphRules {
+            hub: "",
+            rules: &[("//web:node_modules/left-pad", &[])],
+        };
+        let pending = |_: &mut dyn Write| Err(DxError::failure("dx generate has pending changes"));
+        let cases: [Case<'_>; 5] = [
+            (
+                "complete",
+                "--prune",
+                &UNUSED_PAD,
+                &|_| Ok(()),
+                (true, true),
+            ),
+            ("pending", "--prune", &UNUSED_PAD, &pending, (false, false)),
+            (
+                "no targets",
+                "--prune",
+                &NO_TARGETS,
+                &pending,
+                (true, false),
+            ),
+            ("no graph", "--prune", &NoBazel, &|_| Ok(()), (false, false)),
+            (
+                "no graph",
+                "--add-missing",
+                &NoBazel,
+                &|_| Ok(()),
+                (false, false),
+            ),
+        ];
+        for (name, flag, query, generated, want) in cases {
+            let test = TestEnv::new("graph-state");
+            test.cargo_set(
+                &Content::Bytes(b"[package]\nname = \"x\"\n"),
+                "version = 4\n",
+            );
+            let before = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+            let (dir, mut targets) = workspace(before, "");
+            let rust = dependency_sets::load(&test.workspace)
+                .expect("sets")
+                .expect("cargo set");
+            for path in ["MODULE.bazel", "rs/Cargo.toml", "rs/Cargo.lock"] {
+                let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
+                dx_test_scratch::write_file(dir.path(), path, &copied);
+            }
+            targets.extend(whole(&rust.sets));
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let done = edit_manifests(
+                &json_invocation(flag),
+                dir.path(),
+                query,
+                &targets,
+                generated,
+                &mut out,
+                &mut err,
+            );
+            let manifest = dir.path().join(&targets[0].set.manifests[0]);
+            let changed = fs::read_to_string(manifest).expect("manifest") != before;
+            assert_eq!((done.is_ok(), changed), want, "{name} {flag}");
+        }
+    }
+
+    #[test]
+    fn prune_keeps_what_a_used_package_missing_from_the_lock_may_need() {
+        const HOOK: &str = "pnpmfileChecksum: sha256-a";
+        const ORDER: &str = "ignoredOptionalDependencies: ['!react-dom', '*']";
+        const LINKS: &str = "settings: {excludeLinksFromLockfile: true}";
+        const REMOVED: &str = "maybe because a pnpmfile hook removes it";
+        const EITHER: &str =
+            "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies";
+        const LINKED: &str =
+            "maybe because pnpm links it to a workspace package and excludeLinksFromLockfile is on";
+        const DOM: &str = "//web:node_modules/react-dom";
+        const APP: &str = "//app:node_modules/web";
+        const APP_STORE: &str = "//:.aspect_rules_js/node_modules/web@0.0.0";
+        type Case<'input> = (
+            &'input str,
+            &'input str,
+            &'input str,
+            Option<&'input str>,
+            &'input [(&'input str, &'input [&'input str])],
+        );
+        let cases: [Case<'_>; 9] = [
+            (
+                "dependencies",
+                HOOK,
+                "a target",
+                Some(REMOVED),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a known label",
+                Some(REMOVED),
+                &[("//web:bin", &[DOM]), (DOM, &[])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a file inside",
+                Some(REMOVED),
+                &[("//web:bin", &["//web:node_modules/react-dom/dir"])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a peer",
+                Some(REMOVED),
+                &[("//web:bin", &["//web:node_modules/ui"])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a workspace package",
+                Some(REMOVED),
+                &[
+                    ("//app:bin", &[APP]),
+                    (APP, &[APP_STORE]),
+                    (APP_STORE, &["//web:pkg"]),
+                    ("//web:pkg", &["//web:index.js"]),
+                ],
+            ),
+            (
+                "optionalDependencies",
+                ORDER,
+                "a target",
+                Some(EITHER),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                LINKS,
+                "a target",
+                Some(LINKED),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "nothing",
+                None,
+                &[("//web:bin", &["//web:index.js"])],
+            ),
+            (
+                "optionalDependencies",
+                ORDER,
+                "nothing",
+                None,
+                &[("//web:bin", &["//web:index.js"]), (DOM, &[])],
+            ),
+        ];
+        for (section, recorded, user, reason, used) in cases {
+            let name = format!("{recorded}, used by {user}");
+            let web = format!(
+                "{{\n  \"name\": \"web\",\n  \"devDependencies\": {{\n    \"react\": \"18.0.0\",\n    \"ui\": \"1.0.0\"\n  }},\n  \"{section}\": {{\n    \"react-dom\": \"18.0.0\"\n  }}\n}}\n"
+            );
+            let root = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+            let (dir, mut targets) = workspace("{}", "");
+            let lock = format!(
+                "lockfileVersion: '9.0'\n{recorded}\nimporters:\n  .:\n    dependencies:\n      left-pad: {{specifier: 1.0.0, version: 1.0.0}}\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n  dom: {{}}\n  web:\n    devDependencies:\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n      ui: {{specifier: 1.0.0, version: 1.0.0}}\npackages:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0:\n    peerDependencies: {{react-dom: '*'}}\nsnapshots:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0: {{}}\n"
+            );
+            let manifests =
+                ["", "dom/", "web/"].map(|at| format!("{at}{}", Ecosystem::Npm.manifest_name()));
+            let texts = [root, "{\"name\": \"react-dom\"}\n", web.as_str()];
+            for (path, text) in manifests.iter().zip(texts) {
+                dx_test_scratch::write_file(dir.path(), path, text);
+            }
+            dx_test_scratch::write_file(dir.path(), "pnpm-lock.yaml", &lock);
+            targets[0].set.manifests = manifests.to_vec();
+            targets[0].set.locks = vec!["pnpm-lock.yaml".to_owned()];
+            let mut rules: Vec<(&str, &[&str])> = vec![
+                ("//:node_modules/left-pad", &[]),
+                ("//:node_modules/react", &[]),
+                ("//web:node_modules/react", &[]),
+                ("//web:node_modules/ui", &[]),
+            ];
+            rules.extend(used);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let done = edit_manifests(
+                &json_invocation("--prune"),
+                dir.path(),
+                &GraphRules {
+                    hub: "",
+                    rules: &rules,
+                },
+                &targets,
+                &|_| Ok(()),
+                &mut out,
+                &mut err,
+            );
+            let errors = String::from_utf8_lossy(&err);
+            assert!(done.is_ok(), "{name}: {errors}");
+            for (path, before) in manifests.iter().zip(texts) {
+                let after = fs::read_to_string(dir.path().join(path)).expect(path);
+                let has_react = after.contains("\"react\"");
+                let is_kept = before.contains("\"react\"") && reason.is_some();
+                assert_eq!(has_react, is_kept, "{name}, {path}: {errors}");
+            }
+            if let Some(cause) = reason {
+                for place in [&manifests[0], &manifests[2]] {
+                    let line = format!(
+                        "dx: update_unchecked: npm: react (declared in {place}:4): react-dom (declared in {}) may need it, but the lock has no entry for react-dom, {cause}",
+                        manifests[2]
+                    );
+                    assert!(
+                        errors.lines().any(|found| found == line),
+                        "{name}: {errors}"
+                    );
+                }
+            }
+        }
+    }
+
+    struct GraphOnce(AtomicBool);
+
+    impl QueryRunner for GraphOnce {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            let read = argv.iter().any(|arg| arg == "--output=streamed_jsonproto");
+            if read && self.0.swap(true, Ordering::Relaxed) {
+                return NoBazel.run_query(argv, cwd);
+            }
+            UNUSED_PAD.run_query(argv, cwd)
+        }
+    }
+
+    #[test]
+    fn a_failed_addition_undoes_the_prune_before_it() {
+        const BEFORE: &str = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+        let test = TestEnv::new("prune-then-add");
+        test.cargo_set(
+            &Content::Bytes(b"[package]\nname = \"x\"\n"),
+            "version = 4\n",
+        );
+        let (dir, mut targets) = workspace(BEFORE, "");
+        let rust = dependency_sets::load(&test.workspace)
+            .expect("sets")
+            .expect("cargo set");
+        for path in ["MODULE.bazel", "rs/Cargo.toml", "rs/Cargo.lock"] {
+            let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
+            dx_test_scratch::write_file(dir.path(), path, &copied);
+        }
+        targets.extend(whole(&rust.sets));
+        let manifest = dir.path().join(&targets[0].set.manifests[0]);
+        let args = [
+            "update",
+            "--output=json",
+            "--apply",
+            "--prune",
+            "--add-missing",
+        ];
+        let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = edit_or_restore(
+            &invocation,
+            dir.path(),
+            &GraphOnce(AtomicBool::new(false)),
+            &targets,
+            &|_| Ok(()),
+            &mut out,
+            &mut err,
+        )
+        .map(drop)
+        .expect_err("fails");
+        let errors = String::from_utf8_lossy(&err);
+        assert_eq!(code, dx_error::EXIT_FAILURE, "{errors}");
+        assert_eq!(fs::read_to_string(&manifest).expect("manifest"), BEFORE);
+        assert!(errors.contains("update_pruned"), "{errors}");
+        assert!(errors.contains("update_restored"), "{errors}");
+        assert!(!errors.contains("no manifest was changed"), "{errors}");
+    }
+
+    #[test]
+    fn only_pending_changes_ask_for_a_generate() {
+        for (code, kind, want) in [
+            (dx_error::EXIT_SUCCESS, PhaseKind::Clean, None),
+            (
+                dx_error::EXIT_FAILURE,
+                PhaseKind::Findings,
+                Some((ErrorKind::Failure, "pending changes")),
+            ),
+            (
+                dx_error::EXIT_FAILURE,
+                PhaseKind::GenerateFailed,
+                Some((ErrorKind::Failure, "dx generate failed")),
+            ),
+            (
+                dx_error::EXIT_INFRA,
+                PhaseKind::Host,
+                Some((ErrorKind::Infra, "dx generate failed")),
+            ),
+        ] {
+            let run = PhaseRun {
+                code,
+                effects: PhaseEffects::default(),
+                kind,
+            };
+            let error = generated_state(run).err();
+            assert_eq!(
+                error.as_ref().map(DxError::kind),
+                want.map(|(cause, _)| cause)
+            );
+            if let (Some(error), Some((_, text))) = (error, want) {
+                assert!(error.message().contains(text), "{error}");
+            }
+        }
     }
 }

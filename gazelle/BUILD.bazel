@@ -1,7 +1,10 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":generation.bzl", "gazelle_without_coverage")
 
+# gazelle:map_kind go_library go_library @rules_go//go:def.bzl
+# gazelle:map_kind go_test go_test @rules_go//go:def.bzl
 # gazelle:resolve_regexp go ^github\.com/bazelbuild/bazel-gazelle/(.+)$ @gazelle//$1
 # gazelle:resolve_regexp go ^github\.com/bazel-contrib/bazel-gazelle/(v2/.+)$ @gazelle//$1
 # gazelle:resolve go github.com/odvcencio/gotreesitter @com_github_odvcencio_gotreesitter//:gotreesitter
@@ -15,6 +18,13 @@ write_file(
         "//gazelle/dispatch:__pkg__",
         "//tools/ci:__pkg__",
     ],
+)
+
+gazelle_without_coverage(
+    name = "gazelle_without_coverage",
+    testonly = True,
+    upstream = "@dx_gazelle//:gazelle",
+    visibility = ["//gazelle:__subpackages__"],
 )
 
 real_source_target(

@@ -16,22 +16,13 @@
 	],
 	"pins": [],
 	"quality": {
-		"bzl": "core/quality:families/protobuf.bzl",
+		"bzl": "core/quality:families/core.bzl",
 		"classes": ["api_spec", "api_spec_ref"],
 		"defaults": {
 			"format": [],
 			"lint": ["redocly", "typos"],
 			"typecheck": ["schema_check"]
 		},
-		"file_extensions": [".proto"],
-		"aspects": {
-			"format": ["real_protobuf_format_aspect"],
-			"lint": ["real_protobuf_lint_aspect"],
-			"typecheck": ["real_protobuf_typecheck_aspect"]
-		}
-	},
-	"docs": {
-		"bzl": "tools/docs/protobuf:aspect.bzl",
-		"aspects": ["real_protobuf_docs_aspect"]
+		"file_extensions": []
 	}
 }

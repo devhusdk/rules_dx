@@ -7,7 +7,6 @@ pub mod help;
 pub mod invocation;
 pub mod parser;
 pub mod reference;
-pub mod test_tags;
 pub mod tokenizer;
 
 pub use build_mode::{BuildMode, DX_BUILD_MODE_ENV, resolve_build_mode};
@@ -21,14 +20,13 @@ pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
     AGENT_QUIET_FLAGS, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest, Invocation,
     OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
-    bare_scope_note, here_scope, is_version, stamp_options,
+    bare_scope_note, every_test_covered, here_scope, is_version, stamp_options,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
     json_output_intent, parse, parse_with, parse_with_ci,
 };
 pub use reference::command_reference;
-pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags, with_tags_of};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -79,8 +77,8 @@ pub enum ArgsError {
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]
     RelativeLabel { scope: String },
-    #[error("option \"--report={format}\" requires \"--coverage\"")]
-    ReportNeedsCoverage { format: String },
+    #[error("option \"{option}\" requires \"--coverage\"")]
+    NeedsCoverage { option: String },
     #[error("unknown option {option:?}")]
     UnknownOption { option: String },
     #[error("unknown shell {shell:?}: want {}", COMPLETION_SHELLS.join("|"))]

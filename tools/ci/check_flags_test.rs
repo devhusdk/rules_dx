@@ -7,10 +7,11 @@ mod tests {
     use std::fs;
     use std::process::Command;
 
-    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
+    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  printf '%s\\n' \"$@\"\n} > \"$DX_RECORD\"\n";
 
     struct Recorded {
         check: Vec<String>,
+        dx: Vec<String>,
         stop_at: String,
     }
 
@@ -35,10 +36,10 @@ mod tests {
         let text = dx_testing::read(&record);
         let mut lines = text.lines();
         let stop_at = lines.next().expect("stop_at line").to_owned();
-        Recorded {
-            check: lines.map(str::to_owned).collect(),
-            stop_at,
-        }
+        let mut dx: Vec<String> = lines.map(str::to_owned).collect();
+        let at = dx.iter().position(|word| word == "--").expect("a -- word");
+        let check = dx.split_off(at + 1);
+        Recorded { check, dx, stop_at }
     }
 
     fn is_selection(word: &str) -> bool {
@@ -94,6 +95,27 @@ mod tests {
             &[("DX_JOB_TIMEOUT_MINUTES", "50")][..],
         ] {
             assert_eq!(record(env).stop_at, "stop_at unset", "{env:?}");
+        }
+    }
+
+    #[test]
+    fn a_check_with_coverage_also_writes_the_sources_report() {
+        let dir = dx_test_scratch::tempdir("check-reports");
+        let results = dir.path().join("results");
+        let results = results.to_str().expect("utf-8 path");
+        let written = format!("results={results}/results.json");
+        let sources = format!("sources={results}/coverage/sources.json");
+        for (scope, reports) in [
+            ("--output=json //...", vec![&written]),
+            ("--coverage --output=json //...", vec![&written, &sources]),
+        ] {
+            let dx = record(&[("DX_RESULTS_DIR", results), ("SCOPE", scope)]).dx;
+            let found: Vec<&String> = dx
+                .windows(2)
+                .filter(|pair| pair[0] == "--report")
+                .map(|pair| &pair[1])
+                .collect();
+            assert_eq!(found, reports, "{scope}");
         }
     }
 

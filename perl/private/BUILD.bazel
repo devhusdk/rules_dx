@@ -5,11 +5,6 @@ load(":defs.bzl", "perl_library")
 
 package(default_visibility = ["//perl:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "hub.bzl",
-])
-
 bool_setting(
     name = "probe_flag",
     build_setting_default = False,

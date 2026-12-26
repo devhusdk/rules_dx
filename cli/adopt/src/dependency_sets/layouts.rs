@@ -3,9 +3,7 @@ use super::go_settings::{bazelrc_settings, module_settings};
 use super::lock_files::{self, cabal_freeze, composer_lock, json_locks, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
-use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_error::{DxError, Location};
 use dx_gomod::GoSetting;
 use dx_lockfiles::cabal_freeze::freeze;
 use dx_lockfiles::cpanfile_snapshot;
@@ -106,37 +104,6 @@ fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .any(|url| sources.contains(url))
-}
-
-#[inline]
-pub fn julia_target_label(
-    workspace: &Path,
-    set: &ResolvedSet,
-    rule: &str,
-) -> Result<Option<String>, DependencySetsError> {
-    target_label_in(workspace, &set.dir, rule)
-}
-
-#[inline]
-pub fn target_label_in(
-    workspace: &Path,
-    dir: &str,
-    rule: &str,
-) -> Result<Option<String>, DependencySetsError> {
-    let package = if dir == "." { "" } else { dir };
-    let Some((rel, text)) = read_build_file(workspace, package)? else {
-        return Ok(None);
-    };
-    let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(|error| {
-        DependencySetsError::Hubs {
-            detail: DxError::failure(format!("read {rel}: {error}"))
-                .with_location(Some(Location::new(rel.as_str()).with_line(error.line()))),
-        }
-    })?;
-    Ok(build
-        .calls_named(rule)
-        .find_map(|call| call.str("name"))
-        .map(|name| format!("//{package}:{name}")))
 }
 
 pub(super) fn check_cpan_layout(

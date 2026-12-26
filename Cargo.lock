@@ -2085,6 +2085,7 @@ name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
  "cargo-lock",
+ "nodejs-semver",
  "serde",
  "serde_json",
  "toml",
@@ -2185,6 +2186,7 @@ dependencies = [
  "line-index",
  "quick-junit",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -2324,6 +2326,7 @@ name = "dx_testing"
 version = "0.0.0"
 dependencies = [
  "object",
+ "serde",
  "serde_json",
  "starlark_syntax",
 ]

@@ -215,7 +215,10 @@ mod tests {
             (
                 "check with tests",
                 plan_checks_with_tests(
-                    &[Command::Format, Command::Lint, Command::Typecheck],
+                    (
+                        &[Command::Format, Command::Lint, Command::Typecheck],
+                        Command::Test,
+                    ),
                     &scope,
                     &options,
                     bep,
@@ -223,7 +226,24 @@ mod tests {
                     Selection::default(),
                 ),
             ),
-            ("docs", plan_docs(&scope, &options, bep, &startup(), None)),
+            (
+                "check with coverage",
+                plan_checks_with_tests(
+                    (
+                        &[Command::Format, Command::Lint, Command::Typecheck],
+                        Command::Coverage,
+                    ),
+                    &scope,
+                    &options,
+                    bep,
+                    &startup(),
+                    Selection::default(),
+                ),
+            ),
+            (
+                "docs",
+                plan_docs(&scope, &options, bep, &startup(), &BTreeSet::new()),
+            ),
             (
                 "sync",
                 plan_managed_with_roots(Command::Sync, &scope.targets, &options, bep, &startup()),

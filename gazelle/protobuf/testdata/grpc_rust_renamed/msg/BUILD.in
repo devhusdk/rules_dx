@@ -1,0 +1,9 @@
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "msg_proto",
+    srcs = ["msg.proto"],
+    data = ["@dx//rust:tonic_runtime"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)

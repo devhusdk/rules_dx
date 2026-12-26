@@ -11,10 +11,14 @@ load("//core:wrapper.bzl", "DxProfileToolsInfo")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
-load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG")
+load("//core/quality:sources.bzl", "CAPABILITIES")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
+load("//core/testing:config_subject.bzl", "config_results", "config_subject", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load(":build_tools.bzl", "build_tools_test")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
@@ -65,6 +69,7 @@ _QUALITY_CONFIGS = {
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",
+    "protobuf": {"format": "shared", "typecheck": "shared"},
     "qt": {"format": "tool_overrides"},
     "rego": {"format": "shared"},
     "rst": "shared",
@@ -73,7 +78,7 @@ _QUALITY_CONFIGS = {
     "sql": "shared",
     "svelte": "shared",
     "swift": "tool_overrides",
-    "terraform": {"format": "shared"},
+    "terraform": {"format": "shared", "typecheck": "shared"},
     "thrift": {"format": "shared"},
     "vue": "shared",
 }
@@ -92,6 +97,7 @@ _core_lint_subject = config_subject_rule([real_lint_aspect, real_biome_lint_aspe
 _JS_QUALITY_SUBJECTS = QUALITY_SUBJECTS["javascript"]
 
 _CORE_QUALITY_SUBJECTS = {
+    "api_spec": _JS_QUALITY_SUBJECTS,
     "asciidoc": {
         "lint": _core_lint_subject,
     },
@@ -184,9 +190,26 @@ _coverage_transition = transition(
     ],
 )
 
+_BazelCollectorInfo = provider(
+    doc = "The coverage collector Bazel itself runs after a test.",
+    fields = {"executable": "The File of the rule's _collect_cc_coverage attribute, or None."},
+)
+
+def _bazel_collector_impl(_target, ctx):
+    collector = getattr(ctx.rule.executable, "_collect_cc_coverage", None)
+    return [_BazelCollectorInfo(executable = collector)]
+
+_bazel_collector_aspect = aspect(
+    implementation = _bazel_collector_impl,
+    doc = "Reads the attribute from which Bazel sets CC_CODE_COVERAGE_SCRIPT for every test of a rule.",
+)
+
 def _forward_subject(ctx, subject):
     executable = subject[DefaultInfo].files_to_run.executable
-    environment = subject[RunEnvironmentInfo].environment if RunEnvironmentInfo in subject else {}
+    collector = subject[_BazelCollectorInfo].executable if _BazelCollectorInfo in subject else None
+    environment = {"CC_CODE_COVERAGE_SCRIPT": collector.path} if collector else {}
+    if RunEnvironmentInfo in subject:
+        environment = environment | subject[RunEnvironmentInfo].environment
     env_file = ctx.actions.declare_file(ctx.label.name + ".env")
     ctx.actions.write(env_file, "".join(["%s=%s\n" % (k, environment[k]) for k in sorted(environment)]))
     instrumented = subject[InstrumentedFilesInfo].instrumented_files.to_list() if InstrumentedFilesInfo in subject else []
@@ -199,7 +222,7 @@ def _forward_subject(ctx, subject):
     profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(
         files = depset([executable, env_file, manifest]),
-        runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest], transitive_files = metadata)),
+        runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest] + ([collector] if collector else []), transitive_files = metadata)),
     )] + profile_tools
 
 def _subject_impl(ctx):
@@ -216,22 +239,21 @@ dx_conformance_subject = rule(
     doc = "Forwards the executable, runfiles and run environment of a subject.",
 )
 
-def _subject_rule(subject_cfg, extra_attrs, doc):
+def _subject_rule(subject_cfg, aspects, doc):
     attrs = {
-        "subject": attr.label(cfg = subject_cfg, executable = True, mandatory = True),
+        "subject": attr.label(aspects = aspects, cfg = subject_cfg, executable = True, mandatory = True),
     }
-    attrs.update(extra_attrs)
     return rule(implementation = _transitioned_subject_impl, attrs = attrs, doc = doc)
 
 _coverage_off_subject = _subject_rule(
     no_coverage_transition,
-    {},
+    [],
     "Forwards a subject built with code coverage off.",
 )
 
 _coverage_subject = _subject_rule(
     _coverage_transition,
-    {},
+    [_bazel_collector_aspect],
     "Forwards a subject built with code coverage on.",
 )
 
@@ -464,8 +486,11 @@ def _quality_case(name, lang, kind, mode, fixture, source, text, subject_rule, s
         **kwargs,
     )
 
+def _finding_text(rule, line):
+    return "%s %d" % (rule, line)
+
 def _lint_text(quality, kind):
-    return "%s %d" % (quality["lint_rule"], quality["lint_line"]) if kind == "lint" else ""
+    return _finding_text(quality["lint_rule"], quality["lint_line"]) if kind == "lint" else ""
 
 def _quality_subject(lang, quality, kind):
     return quality.get(kind + "_subject") or (_CORE_QUALITY_SUBJECTS[lang] if lang in _CORE_QUALITY_SUBJECTS else QUALITY_SUBJECTS[lang])[kind]
@@ -518,9 +543,52 @@ def dx_family_lint_tests(name, family, clean, lint_dirty, lint_source, lint_rule
             kwargs,
         )
 
+def check_targets_error(quality, tags, pending):
+    """Returns why the suite cannot test the check targets of its fixtures, or an empty string.
+
+    tags maps the key of each fixture to its tags, or to None for one that the package does not declare above the suite. pending says that the language has no check targets yet.
+    """
+    if tags["clean"] == None:
+        return "declare the clean fixture %s in this package, above the suite, which tests its check targets" % quality["clean"]
+    for kind in CAPABILITIES:
+        if "no-" + kind in tags["clean"]:
+            return "remove the tag no-%s from the clean fixture %s; it turns off a check that the suite tests" % (kind, quality["clean"])
+    if pending:
+        return "the clean fixture %s has check targets; remove checks_pending" % quality["clean"] if HAS_CHECKS_TAG in tags["clean"] else ""
+    for key, found in tags.items():
+        if found == None:
+            return "declare the %s fixture %s in this package, above the suite, which tests its check targets" % (key, quality[key])
+        if HAS_CHECKS_TAG not in found:
+            return "the %s fixture %s has no check targets; declare it with a macro that passes checks" % (key, quality[key])
+    return ""
+
+def _fixture_tags(fixture):
+    """Returns the tags of a fixture, or None when this package has not declared it yet."""
+    label = native.package_relative_label(fixture)
+    found = native.existing_rule(label.name) if label == native.package_relative_label(":" + label.name) else None
+    return found["tags"] if found != None else None
+
+def _check_target_tests(name, lang, quality, not_applicable, pending, size, kwargs):
+    """Adds the error tests of the suite again, over the check targets of its dirty fixtures, and tests that the check targets of the clean one can run every tool of its sources."""
+    tags = {key: _fixture_tags(quality[key]) for key in ["clean"] + [kind + "_dirty" for kind in _QUALITY_TESTS] if key in quality}
+    error = check_targets_error(quality, tags, pending)
+    if error:
+        fail("%s: %s" % (lang, error))
+    if pending:
+        return
+    check_tools_tests(name = name, owner = native.package_relative_label(quality["clean"]).name)
+    subjects = {}
+    for kind in _QUALITY_TESTS:
+        if kind + "_dirty" in quality:
+            subjects |= {kind + "_dirty": quality[kind + "_dirty"] + "." + kind, kind + "_subject": config_subject}
+    _quality_error_tests(name, lang, quality | subjects, not_applicable, size, kwargs)
+
 def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
     """Adds `<name>_lint_error_test` and `<name>_format_error_test` over more dirty fixtures of one conformance language."""
-    for kind in _quality_kinds(lang, dict(quality, clean = None), {}):
+    _quality_error_tests(name, lang, quality, {}, size, kwargs)
+
+def _quality_error_tests(name, lang, quality, not_applicable, size, kwargs):
+    for kind in _quality_kinds(lang, dict(quality, clean = None), not_applicable):
         _, error = _QUALITY_TESTS[kind]
         _quality_case(
             name + "_" + error,
@@ -532,9 +600,25 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             _lint_text(quality, kind),
             _quality_subject(lang, quality, kind),
             size,
-            _compatible_with(lang, error, {}),
+            _compatible_with(lang, error, not_applicable),
             kwargs,
         )
+
+def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
+    """Checks that the results of a typecheck check target report the rule at the line of source."""
+    _quality_case(
+        name,
+        lang,
+        "typecheck",
+        "lint_error",
+        target,
+        source,
+        _finding_text(rule, line),
+        config_subject,
+        size,
+        [],
+        kwargs,
+    )
 
 def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
     """Checks that the test subject, run with args, fails and prints text."""
@@ -580,12 +664,15 @@ def empty_error(empty, runs):
         return "empty is set but empty_test is pending or not applicable"
     return ""
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", checks_pending = False, size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
     empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
+    quality holds the clean and dirty fixtures. The error tests also run over the check targets of the dirty ones.
+    checks_pending says that the macros of the language declare no check targets yet.
+    build_tools maps each quality tool that a build of the binary, the passing test or an identical target reaches to the reason.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -594,6 +681,9 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: every test is pending on every platform; remove the `*` lines" % lang)
     if not covered_source and "coverage_test" not in not_applicable:
         fail("%s: covered_source is required unless coverage_test is not applicable" % lang)
+    for tool, reason in build_tools.items():
+        if not reason:
+            fail("%s: build_tools %r needs a reason" % (lang, tool))
     if lock:
         for key in ["ecosystem", "package", "manifest", "lockfile", "stale"]:
             if key not in lock:
@@ -625,6 +715,8 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
+    if "clean" in quality:
+        _check_target_tests(prefix + "check_target", lang, quality, not_applicable, checks_pending, size, kwargs)
     _coverage_off_subject(
         name = prefix + "pass_subject",
         subject = passing_test,
@@ -660,6 +752,13 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         testonly = True,
         target_compatible_with = _compatible_with(lang, "cross_test", not_applicable) + cross_tests_compatible_with(runner = None),
         visibility = ["//visibility:private"],
+    )
+    build_tools_test(
+        name = prefix + "build_tools_test",
+        size = "small",
+        expected = sorted(build_tools),
+        subjects = [binary, passing_test] + identical.get("targets", []),
+        tools = LANGS[lang]["tools"],
     )
     runs = {
         "build_test": (binary, "build", expected),

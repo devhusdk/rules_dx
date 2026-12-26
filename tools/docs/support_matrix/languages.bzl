@@ -109,7 +109,7 @@ ROWS = [
     {"name": "perl", "section": "languages", "title": LANGS["perl"]["title"]},
     {"name": "php", "section": "languages", "title": LANGS["php"]["title"]},
     {"name": "powershell", "section": "languages", "title": LANGS["powershell"]["title"]},
-    {"name": "protobuf", "section": "languages", "title": "Protobuf"},
+    {"name": "protobuf", "section": "languages", "title": LANGS["protobuf"]["title"]},
     {
         "name": "python",
         "section": "languages",
@@ -256,7 +256,7 @@ LANGUAGES = [
         "cc",
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
-        unmanaged_reason = "there is no vcpkg set",
+        deps = "none: there is no set for `vcpkg`; dx names the file as not checked",
         doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
     ),

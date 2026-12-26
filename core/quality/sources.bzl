@@ -1,6 +1,7 @@
 """Quality source-ownership boundary."""
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -110,6 +111,16 @@ def language_source_class(extension):
     """Returns a class of the language the extension names, or "" when the extension does not name one."""
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
 
+_CONFIG_CLASS_BY_EXTENSION = {
+    extension: family
+    for family in ["json", "toml", "yaml"]
+    for extension in _bare(CORE_FAMILIES[family]["file_extensions"])
+}
+
+def config_source_class(extension):
+    """Returns the semantic file class of a tool's config file with the extension, or "". Extensions that languages share, such as .json, name the data format here."""
+    return _CONFIG_CLASS_BY_EXTENSION.get(extension) or language_source_class(extension)
+
 def spec_extensions(spec):
     """Returns the extensions that a (class, extension or extensions, optional excluded suffixes) spec names."""
     return spec[1] if type(spec[1]) == "list" else [spec[1]]
@@ -189,12 +200,14 @@ def dockerfile_name_error(basename):
     return "'" + basename + "' is not a Dockerfile name; accepted names: " + ", ".join(DOCKERFILE_NAME_PATTERNS)
 
 NAMED_SOURCE_CLASSES = {
-    lang: {
-        "names": row["quality"]["file_names"],
-        "suffixes": row["quality"].get("file_extensions", []),
+    class_id: {
+        "names": quality["file_names"],
+        "suffixes": quality.get("file_extensions", []),
     }
-    for lang, row in LANGS.items()
-    if "file_names" in row.get("quality", {})
+    for class_id, quality in ({lang: row.get("quality", {}) for lang, row in LANGS.items()} | CORE_FAMILIES).items()
+    if "file_names" in quality
+} | {
+    "go_module": {"names": [LOCK_REGISTRY[GO]["manifest"]], "suffixes": []},
 }
 
 def is_named_source(class_id, basename):
@@ -246,6 +259,23 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
             "deps": attr.label_list(providers = [DefaultInfo], doc = "Other " + class_id + " libraries this package depends on."),
         },
     )
+
+SCHEMAS_ATTRS = {
+    "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
+}
+
+LINKS_ATTRS = {
+    "links": attr.label_list(allow_files = True, doc = "The files that the Markdown files link to. They are never checked as sources."),
+}
+
+def links_error(what, links, markdown_srcs, srcs_attr):
+    """Returns the error for the links attribute of a target whose Markdown files are in srcs_attr, or ""."""
+    generated = [link.short_path for link in links if not link.is_source]
+    if generated:
+        return what + ": links holds generated files, which are missing when the source is read on GitHub; link to the page's site URL instead of " + ", ".join(generated)
+    if links and not markdown_srcs:
+        return "%s: links needs %s; links are the targets of links in checked markdown, never sources" % (what, srcs_attr)
+    return ""
 
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""
@@ -317,64 +347,33 @@ def helper_admits(ctx):
     kind = ctx.rule.qualified_kind
     return not _is_inert(kind) and kind.file_label != _FIXTURE_RULE_FILE
 
-_RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
-    ("cc",): [
-        "//cc/private:defs.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_binary.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_library.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_test.bzl",
-    ],
-    ("dotnet",): [
-        "//csharp/private:defs.bzl",
-        "//fsharp/private:defs.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:binary.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:library.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:test.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:binary.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:library.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:test.bzl",
-    ],
-    ("go",): [
-        "@rules_go//go/private/rules:library.bzl",
-        "@rules_go//go/private/rules:test.bzl",
-    ],
-    ("go", "cc"): [
-        "//go/private:defs.bzl",
-        "@rules_go//go/private/rules:binary.bzl",
-    ],
-    ("javascript",): [
-        "//javascript/private:defs.bzl",
-        "//typescript/private:defs.bzl",
-        "@aspect_rules_js//js/private:js_binary.bzl",
-        "@aspect_rules_js//js/private:js_library.bzl",
-        "@aspect_rules_ts//ts/private:ts_project.bzl",
-    ],
-    ("jvm",): [
-        "//java/private:defs.bzl",
-        "//kotlin/private:defs.bzl",
-        "//scala/private:defs.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_binary.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_import.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_library.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_test.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_binary.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_test.bzl",
-        "@rules_scala//scala/private:rules/scala_binary.bzl",
-        "@rules_scala//scala/private:rules/scala_library.bzl",
-        "@rules_scala//scala/private:rules/scala_test.bzl",
-    ],
-    ("python",): [
-        "//python/private:defs.bzl",
-        "@rules_py//py/private:py_library.bzl",
-        "@rules_py//py/private/py_venv:py_venv_exec.bzl",
-    ],
-    ("rust", "cc"): [
-        "//rust/private:defs.bzl",
-        "//rust/private:upstream.bzl",
-        "@rules_rust//rust/private:rust.bzl",
-    ],
-}.items() for f in files}
+_HELPER_LANGUAGES = {
+    "cc": "cc",
+    "csharp": "dotnet",
+    "fsharp": "dotnet",
+    "go": "go",
+    "java": "jvm",
+    "javascript": "javascript",
+    "kotlin": "jvm",
+    "python": "python",
+    "rust": "rust",
+    "scala": "jvm",
+    "typescript": "javascript",
+}
+
+_CC_INFO_RULE_FILES = [
+    "//go/private:defs.bzl",
+    "//rust/private:defs.bzl",
+    "//rust/private:upstream.bzl",
+    "@rules_go//go/private/rules:binary.bzl",
+    "@rules_rust//rust/private:rust.bzl",
+]
+
+_RULE_FILE_LANGUAGES = {
+    Label(f): [helper] + (["cc"] if f in _CC_INFO_RULE_FILES else [])
+    for lang, helper in _HELPER_LANGUAGES.items()
+    for f in ["//{}/private:defs.bzl".format(lang)] + LANGS[lang]["rule_files"]
+}
 
 _CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
 

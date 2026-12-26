@@ -57,6 +57,10 @@ func IsNifSource(src string) bool {
 	return false
 }
 
+func isPlaced(src string) bool {
+	return common.HasExt(src, []string{".erl", ".hrl", ".xrl", ".yrl"}) || IsNifSource(src) || IsNifHeader(src)
+}
+
 func IsNifHeader(src string) bool {
 	if !common.IsLocalPath(src) || !strings.HasPrefix(src, NifDir+"/") {
 		return false

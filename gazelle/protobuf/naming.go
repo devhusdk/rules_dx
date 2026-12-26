@@ -5,15 +5,20 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 var SupportedExts = []string{".proto"}
 
 const (
-	LibraryKind = "proto_library"
-	suffix      = "_proto"
-	wellKnown   = "google/protobuf/"
+	LibraryKind  = "protobuf_library"
+	upstreamKind = "proto_library"
+	suffix       = "_proto"
+	wellKnown    = "google/protobuf/"
 )
+
+func isLibrary(r *rule.Rule) bool { return r.Kind() == LibraryKind || r.Kind() == upstreamKind }
 
 func DirTargetName(dir string) (string, error) {
 	name, err := common.DirTargetName(dir)

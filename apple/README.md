@@ -48,6 +48,27 @@ pass.
 C, C++, Rust and Swift programs for iOS build with any Xcode that Bazel
 selects.
 
+## Quality
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each app also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. An `apple_ios_app_test` with `srcs` declares them as
+`<name>_sources.format`, `<name>_sources.lint` and `<name>_sources.typecheck`.
+`dx lint //...` runs them too, unless you tag the test `manual`.
+
+These names are reserved. If your `BUILD` file already has a target with one of
+them, Bazel stops with an error that the name is already used. Rename your
+target, or turn that check off with its tag.
+
 ## Packaging
 
 ### Simulator apps
@@ -123,6 +144,32 @@ The build writes:
 on the exact iOS `os_version` runtime. It runs the XCTest cases inside
 the app, then deletes the simulator. The next test run on that host
 deletes any simulator that an interrupted or timed-out run left behind.
+
+Booting a simulator can take minutes, and it counts as test time. When
+`simulator_runtime` equals `os_version` and `device_type` is
+`iPhone 16`, the test runs in the simulator you already booted for
+[iOS tests](#ios-tests). Set both lines, for example in your
+`user.bazelrc`:
+
+```text
+common --@rules_dx//apple:simulator_runtime=18.5
+common --local_resources=ios_simulator=1
+```
+
+With only the first line, Bazel rejects the test, because the test
+reserves an `ios_simulator` resource that your machine does not declare.
+
+One app test at a time uses that simulator on your Mac, also across
+workspaces and Bazel servers. A second one fails at once and names the
+test that holds the simulator. The simulator is free again when that
+test ends or is killed.
+
+Before it starts, the test removes every app you installed on that
+simulator and resets its keychain. It does the same after a run that
+passes. After a failed or stopped run, its app and keychain items stay
+until the next app test. Everything else always stays: settings, photos,
+contacts, calendars, files and the clipboard. Use another simulator for
+anything you want to keep.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
@@ -306,8 +353,9 @@ swift_test(
 )
 ```
 
-Tell Bazel which iOS runtime your Mac has and how many simulators it may
-use at once, for example in your `user.bazelrc`:
+Tell Bazel which iOS runtime your Mac has, for example in your
+`user.bazelrc`. Keep `ios_simulator` at 1: all tests share one
+simulator, and a second app test beside the first fails.
 
 ```text
 common --@rules_dx//apple:simulator_runtime=18.5

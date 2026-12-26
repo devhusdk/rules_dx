@@ -3,15 +3,22 @@ use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, ErrorKind, Location};
+use dx_module_bazel::RepoImport;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RepoHub {
+    pub imports: Vec<RepoImport>,
+    pub name: Option<String>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
     pub ecosystem: Ecosystem,
+    pub hub: RepoHub,
     pub locks: Vec<String>,
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
-    pub scopes: Vec<String>,
     pub unread: Option<DependencySetsError>,
 }
 
@@ -37,12 +44,6 @@ impl Registry {
     #[inline]
     pub fn find(&self, name: &str) -> Option<&DependencySet> {
         self.sets.iter().find(|set| set.name == name)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn name_list(&self) -> String {
-        self.names().join(", ")
     }
 
     #[must_use]
@@ -156,10 +157,6 @@ pub enum DependencySetsError {
     },
     #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
     Module { detail: DxError },
-    #[error(
-        "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
-    )]
-    NoOwningSet { names: String, scope: String },
     #[error("could not read {rel}: not valid UTF-8 ({detail})")]
     NotUtf8 { detail: String, rel: String },
     #[error("dependency set {name:?} path {path} leaves the workspace (declared in {rel})")]
@@ -176,10 +173,6 @@ pub enum DependencySetsError {
         lock: String,
         name: String,
     },
-    #[error(
-        "unknown dependency set or scope {selector:?}; expected {names}, set:package, or a workspace path"
-    )]
-    UnknownSelector { names: String, selector: String },
     #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
     UnsupportedCargoHub {
         detail: DxError,

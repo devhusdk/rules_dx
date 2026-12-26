@@ -86,7 +86,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 		got = append(got, r.Kind()+" "+r.Name())
 		r.Insert(f)
 	}
-	if want := []string{"proto_library api_proto", "go_proto_library api_go_proto", "java_proto_library api_java_proto", "java_grpc_library api_java_grpc"}; !slices.Equal(got, want) {
+	if want := []string{LibraryKind + " api_proto", "go_proto_library api_go_proto", "java_proto_library api_java_proto", "java_grpc_library api_java_grpc"}; !slices.Equal(got, want) {
 		t.Fatalf("generated %v, want %v", got, want)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -259,6 +259,7 @@ func TestBindingDepsMatchWrittenLabels(t *testing.T) {
 			}
 			want := string(file.Format())
 			r := rule.NewRule(csKind, "cs")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("repo", "api", "cs"))
 			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
 			if got := string(file.Format()); got != want {
@@ -273,7 +274,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 		return goKind + "(name = \"" + name + "\", importpath = \"example.com/user\", proto = \":user_proto\")\n"
 	}
 	for _, tc := range []struct{ name, bindings, want string }{
-		{"none", "", "the proto_library has no Go binding; add option go_package to it"},
+		{"none", "", "the protobuf_library has no Go binding; add option go_package to it"},
 		{"one", binding("user_go"), ""},
 		{"two", binding("user_go") + binding("other_go"), "//api:other_go, //api:user_go"},
 	} {
@@ -283,7 +284,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			c := fixture.ResolverConfig(t, nil)
 			c.RepoRoot = t.TempDir()
 			fixture.Write(t, c.RepoRoot, "api/user.proto", "")
-			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("proto_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
+			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("protobuf_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -293,6 +294,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			}
 			index.Finish()
 			r := rule.NewRule(goKind, "app_go")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("", "app", "app_go"))
 			if tc.want == "" {
 				fixture.WantRefusals(t, l, nil)
@@ -358,7 +360,14 @@ func TestResolvedDepsFillInConstants(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.proto": "syntax = \"proto3\";\nimport \"dep/dep.proto\";\nimport \"win/win.proto\";\n"},
-				tc.top+resolve+"\nproto_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+				tc.top+resolve+"\nprotobuf_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
 		})
 	}
+}
+
+func TestDepOnTheProtoLibraryOfAnotherProject(t *testing.T) {
+	fixture.CheckMergedDeps(t, NewLanguage, map[string]string{
+		"a.proto": "syntax = \"proto3\";\n",
+		"b.proto": "syntax = \"proto3\";\nimport \"app/a.proto\";\n",
+	}, "load(\"@protobuf//bazel:proto_library.bzl\", \"proto_library\")\n\nproto_library(\n    name = \"theirs\",\n    srcs = [\"a.proto\"],\n)\n", `[":theirs"]`)
 }

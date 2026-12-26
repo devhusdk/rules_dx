@@ -16,6 +16,7 @@ const LINKED_MESSAGE_TYPE: &str = "dx_linked_sources";
 
 #[derive(Debug, Deserialize)]
 struct LinkedSources {
+    generated: Vec<String>,
     paths: Vec<String>,
 }
 
@@ -214,13 +215,22 @@ fn messages<T: DeserializeOwned>(
 }
 
 fn shown_file(linked: &[LinkedSources], path: &str) -> String {
-    match unconfigured_path(path) {
-        UnconfiguredPath::BelowBin(below)
-            if !linked.iter().any(|sources| sources.paths.contains(&below)) =>
-        {
-            format!("generated file {below}")
+    let (file, generated) = match unconfigured_path(path) {
+        UnconfiguredPath::BelowBin(below) => {
+            let checked_in = linked.iter().any(|sources| sources.paths.contains(&below));
+            (below, !checked_in)
         }
-        UnconfiguredPath::BelowBin(source) | UnconfiguredPath::Source(source) => source,
+        UnconfiguredPath::Source(source) => {
+            let generated = linked
+                .iter()
+                .any(|sources| sources.generated.contains(&source));
+            (source, generated)
+        }
+    };
+    if generated {
+        format!("generated file {file}")
+    } else {
+        file
     }
 }
 

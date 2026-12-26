@@ -1,6 +1,6 @@
 use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
-use crate::dependency_sets::validation::validate_package;
+use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
@@ -43,7 +43,6 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
     assert_eq!(set.ecosystem, Ecosystem::Cargo);
     assert_eq!(set.manifests, ["b/Cargo.toml", "b/a/Cargo.toml"]);
     assert_eq!(set.locks, ["b/Cargo.lock"]);
-    assert_eq!(set.scopes, ["b", "b/a"]);
     assert_eq!(set.repository.as_deref(), Some("dx_crates"));
     assert_eq!(ResolvedSet::of(set).dir, "b");
 }
@@ -477,7 +476,6 @@ fn maven_installs_with_a_lock_file_become_sets() {
     assert_eq!(set.ecosystem, Ecosystem::Maven);
     assert_eq!(set.manifests, ["third_party/libs.versions.toml"]);
     assert_eq!(set.locks, ["third_party/maven_install.json"]);
-    assert_eq!(set.scopes, ["third_party"]);
     assert_eq!(set.repository.as_deref(), Some("maven"));
 }
 
@@ -529,7 +527,9 @@ fn uv_projects_are_named_by_hub_and_directory() {
     assert_eq!(api.ecosystem, Ecosystem::Uv);
     assert_eq!(api.manifests, ["apps/api/pyproject.toml"]);
     assert_eq!(api.locks, ["apps/api/uv.lock"]);
-    assert_eq!(registry.find("pypi").expect("root").scopes, ["."]);
+    let root = registry.find("pypi").expect("root");
+    assert_eq!(root.manifests, ["pyproject.toml"]);
+    assert_eq!(root.locks, ["uv.lock"]);
 }
 
 #[test]
@@ -563,6 +563,27 @@ fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
             "{case}"
         );
         assert_eq!(check_opam_layout(&ResolvedSet::of(set)), Ok(()), "{case}");
+    }
+}
+
+#[test]
+fn an_opam_manifest_ends_in_lower_case_opam_after_a_name() {
+    for (file, valid) in [
+        ("app.opam", true),
+        ("app.OPAM", false),
+        (".opam", false),
+        ("app.opam.locked", false),
+    ] {
+        let manifest = format!("ocaml/app/{file}");
+        let set = hub_set("app_opam", Ecosystem::Opam, vec![manifest.clone()], vec![]);
+        match set {
+            Ok(set) => assert!(valid, "{file}: {set:?}"),
+            Err(DependencySetsError::InvalidManifest { path, .. }) => {
+                assert!(!valid, "{file}");
+                assert_eq!(path, manifest);
+            }
+            Err(error) => panic!("{file}: {error}"),
+        }
     }
 }
 

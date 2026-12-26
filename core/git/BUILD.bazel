@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
@@ -45,4 +46,9 @@ real_source_target(
         "git.BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

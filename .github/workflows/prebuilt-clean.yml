@@ -1,5 +1,5 @@
+---
 name: prebuilt-clean
-
 on:
   workflow_dispatch:
     inputs:
@@ -8,10 +8,8 @@ on:
         required: false
         default: false
         type: boolean
-
 permissions:
   contents: read
-
 jobs:
   clean:
     name: clean
@@ -22,11 +20,11 @@ jobs:
     concurrency:
       group: prebuilt-clean-${{ inputs.delete && 'delete' || github.run_id }}
     permissions:
-      actions: read
+      actions: read  # Why: a running prebuilt build keeps its releases.
       contents: read
-      pull-requests: read
+      pull-requests: read  # Why: an open pull request keeps the releases it pins.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -36,7 +34,7 @@ jobs:
       - name: Name the repository of the releases
         id: repo
         run: bash tools/prebuilt/release_repo.sh "$GITHUB_REPOSITORY_OWNER" >> "$GITHUB_OUTPUT"
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510  # v3.3.0
         id: prebuilts
         if: ${{ inputs.delete }}
         with:

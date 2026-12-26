@@ -31,6 +31,20 @@ custom_gcc_x86_64_toolchain(
     ]
 ]
 
+fake_cc_toolchain(
+    name = "external_shared_header_tool_cc_toolchain",
+    compiler = "clang",
+    cpp_tool_file = "//cc/tests/fixtures/external_toolchain:generated_cpp_tool",
+    target = "x86_64-unknown-linux-gnu",
+    tool_file = "//cc/tests/fixtures/external_toolchain:generated_cc_tool",
+)
+
+target_toolchain(
+    name = "external_shared_header_tool",
+    toolchain = ":external_shared_header_tool_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
 sdk_not_registered(
     name = "cuda_resolved",
     message = "clang_syntax resolved the CUDA toolchain",

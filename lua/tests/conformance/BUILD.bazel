@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
@@ -164,4 +165,9 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["luarocks.stale.lock.json"],
 )

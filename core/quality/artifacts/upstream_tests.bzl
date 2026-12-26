@@ -9,7 +9,7 @@ visibility(["//core/quality/artifacts/..."])
 CHECKED_TOGETHER = ["hadolint", "shellcheck"]
 
 def pins_slice(data, tool):
-    """Returns the content of pins.json and lock.json that the upstream test of tool reads, by file name.
+    """Returns the content of pins.json and tools.lock.json that the upstream test of tool reads, by file name.
 
     Args:
       data: what quality_data() returns.
@@ -19,7 +19,7 @@ def pins_slice(data, tool):
     pins = data["dx_quality_pins"]["tools"]
     lock = data["dx_quality_tools"]
     return {
-        "lock.json": json.encode({name: lock[name] for name in tools}),
+        "tools.lock.json": json.encode({name: lock[name] for name in tools}),
         "pins.json": json.encode({"tools": {name: pins[name] for name in tools}}),
     }
 

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
@@ -179,5 +180,35 @@ powershell_source_library(
         "fail.Describe.ps1",
         "lock.psd1",
         "pass.Describe.ps1",
+    ],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "lib/FormatDirty.psm1",
+        "lib/LintDirty.psm1",
+        "loose/Settings.psd1",
+        "loose/Start.ps1",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["powershell.stale.lock.json"],
+)
+
+powershell_source_library(
+    name = "powershell_sources",
+    srcs = [
+        "empty_test.ps1",
+        "fail_test.ps1",
+        "pass_test.ps1",
     ],
 )

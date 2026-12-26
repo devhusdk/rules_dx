@@ -1,7 +1,7 @@
 """OCaml real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -47,6 +47,8 @@ def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
             listed[entry.source.short_path] = ("impl", entry.cmt)
         if entry.cmti and entry.signature:
             listed[entry.signature.short_path] = ("intf", entry.cmti)
+    if not listed:
+        return without(resolved, "zanuda", "it reads the .cmt and .cmti files, which the target does not write; drop -no-bin-annot from its opts to check them")
     tool_files = []
     inputs = []
     for step in resolved:
@@ -54,7 +56,7 @@ def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
             continue
         for ws_path in step["sources"]:
             if ws_path not in listed:
-                fail(what + ": zanuda has no .cmt or .cmti for " + ws_path + "; was the target compiled with -no-bin-annot?")
+                fail(what + ": zanuda has no .cmt or .cmti for " + ws_path)
             (kind, tree) = listed[ws_path]
             stage(tool_files, inputs, "dx-zanuda/%s/%s.%s" % (kind, ws_path, tree.extension), tree)
     stdlib = helper_target(ctx.attr._ocaml_stdlib).files.to_list()

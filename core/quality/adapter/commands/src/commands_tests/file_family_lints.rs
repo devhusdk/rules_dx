@@ -372,9 +372,18 @@ fn file_family_lint_checks_are_check_only_part3() {
         &[("-format", "{{json .}}")],
     );
     assert_argv(
-        &zizmor_check(Path::new(BIN), &[workflow], "regular"),
-        &["--offline", "--no-config", "--"],
-        &[("--format", "json"), ("--persona", "regular")],
+        &zizmor_check(
+            Path::new(BIN),
+            &[workflow],
+            Path::new("/scratch/dx-zizmor/zizmor.yml"),
+            "regular",
+        ),
+        &["--offline", "--"],
+        &[
+            ("--config", "/scratch/dx-zizmor/zizmor.yml"),
+            ("--format", "json"),
+            ("--persona", "regular"),
+        ],
     );
     let dockerfile = Path::new("/scratch/Dockerfile");
     assert_argv(

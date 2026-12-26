@@ -46,6 +46,7 @@ rust_binary(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
         "@dx_crates//serde_json",
@@ -72,6 +73,7 @@ rust_binary(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
         "@dx_crates//serde_json",
@@ -89,6 +91,7 @@ rust_test(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",

@@ -603,6 +603,20 @@ go.module(
 )
 use_repo(go, "com_github_pkg_errors")
 
+bazel_dep(name = "go_deps_reexport", dev_dependency = True)
+local_path_override(
+    module_name = "go_deps_reexport",
+    path = "go/tests/fixtures/third_party/repo",
+)
+
+reexported_go_deps = use_extension("@go_deps_reexport//:extensions.bzl", "go_deps", dev_dependency = True)
+reexported_go_deps.module(
+    path = "github.com/pkg/errors",
+    sum = "h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=",
+    version = "v0.9.1",
+)
+use_repo(reexported_go_deps, reexported_pkg_errors = "com_github_pkg_errors")
+
 go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
 go_sdk_dev.download(
     sdks = {
@@ -1293,7 +1307,7 @@ dx_pins.data(
 )
 dx_pins.data(
     name = "dx_quality_tools",
-    pins = "//core/quality/artifacts:lock.json",
+    pins = "//core/quality/artifacts:tools.lock.json",
 )
 dx_pins.data(
     name = "dx_android",

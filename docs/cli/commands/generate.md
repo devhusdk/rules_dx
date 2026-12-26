@@ -251,7 +251,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - When you delete a file, dx removes it from the `srcs` of a library or test. An entry marked `# keep` stays.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
-- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Dart, Erlang, Lua, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Dart, Erlang, Julia, Lua, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
 - Rust: a macro can use a crate that no source names. When a target uses a `rust_proc_macro` of your repository, dx reports none of its dependencies. When it uses a `rust_library` of your repository with `#[macro_export]` and the sources of that library name a dependency, dx reports that dependency, but `dx check --apply` keeps it. The same holds for every dependency that no source imports when dx cannot read all sources of a `rust_library` that the target uses, for example when a target generates them. dx does not look for macros in crates from a lock file.
 - An import that another attribute gives to the compiler is not added to `deps`: `implementation_deps` in C and C++, `associates` in Kotlin, `private_deps` in Swift, `exports` and `narrowed_deps` in Haskell. `runtime_deps` and `data` never count. An `alias` of a target counts as that target.
 - dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
@@ -260,11 +260,12 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - dx changes only targets loaded from `@rules_dx`. A rule of another project stays as you wrote it.
 - Go: a new source file joins the `go_library` that already lists the other files of the folder. A new test file joins the `<directory>_test` target.
 - JavaScript and TypeScript: a new source file gets a target of its own, also when a library you wrote lists the other files of the folder. In a `javascript_test` and a `javascript_binary`, dx adds what the sources import to `data` and never reports an entry there, because `data` also lists what the program reads.
+- Julia: a new file joins the target whose source includes it. When a library you wrote lists `src/<name>.jl`, the other new files of `src` and `ext` join it, and dx sets its `entry` if you did not. The same holds for a test that lists `test/runtests.jl`.
 - Lua and PHP: dx updates the libraries and tests you wrote. It leaves `lua_binary` and `php_binary` as you wrote them.
 - Dart: a file outside `lib/` that your library, program or test imports and that no library lists joins its `srcs`. A file in `lib/` becomes a dependency.
 - To stop dx from changing a target at all, put `# keep` above it.
 
-In Ansible, Elixir, Julia, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
+In Ansible, Elixir, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 

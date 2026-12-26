@@ -138,7 +138,15 @@ deprecation is missing.
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
 - Each `*Test.php` under `tests/` or `test/` gets one `php_test`:
-  `GreeterTest.php` becomes `greeter_test`.
+  `GreeterTest.php` becomes `greeter_test`. The file must declare a class
+  that is not abstract and extends another class. A `*Test.php` without one
+  is library code, unless a `php_test` already lists it.
+- All other `.php` files under `tests/` and `test/` go to one `testonly`
+  library, `<package>_test_support`. Files that `autoload-dev.files` in the
+  nearest `composer.json` names go to its `autoload_files`. A file that a
+  hand-written `php_test` lists stays there.
+- A new library in another directory that `autoload-dev` names is also
+  `testonly`.
 
 A class is found by what a file declares, not by its path, to match the
 classmap autoload. The parser indexes every class, interface, trait and enum
@@ -149,7 +157,7 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test`.
+  `PHPUnit\` names need none in a `php_test` or in these test libraries.
 - A Composer package resolves through the lock. You need no directive.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set

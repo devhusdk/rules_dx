@@ -158,3 +158,23 @@ func TestParse(t *testing.T) {
 		})
 	}
 }
+
+func TestDeclaresTestCase(t *testing.T) {
+	for src, want := range map[string]bool{
+		"":                                                false,
+		"<?php\nclass A {}\n":                             false,
+		"<?php\nclass A extends B {}\n":                   true,
+		"<?php\nfinal class A extends B {}\n":             true,
+		"<?php\nabstract class A extends B {}\n":          false,
+		"<?php\nnamespace N;\nclass A extends B {}\n":     true,
+		"<?php\nnamespace N {\nclass A extends B {}\n}\n": true,
+		"<?php\nabstract class A extends B {}\nclass C extends A {}\n":        true,
+		"<?php\ninterface A extends B {}\n":                                   false,
+		"<?php\n$a = new class extends B {};\n":                               false,
+		"\xef\xbb\xbf<?php\n#[Group('x')]\nfinal class A extends \\B\\C {}\n": true,
+	} {
+		if got := declaresTestCase([]byte(src)); got != want {
+			t.Errorf("declaresTestCase(%q) = %t, want %t", src, got, want)
+		}
+	}
+}

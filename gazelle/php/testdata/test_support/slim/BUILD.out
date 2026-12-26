@@ -1,0 +1,41 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "slim",
+    srcs = ["src/App.php"],
+    visibility = ["//visibility:public"],
+)
+
+php_library(
+    name = "slim_test_support",
+    testonly = True,
+    srcs = [
+        "tests/TestCase.php",
+        "tests/Unit/AbstractAppTest.php",
+    ],
+    autoload_files = ["tests/functions.php"],
+    visibility = ["//visibility:public"],
+    deps = [":slim"],
+)
+
+php_test(
+    name = "app_test",
+    srcs = ["tests/Unit/AppTest.php"],
+    deps = [
+        ":slim",
+        ":slim_test_support",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

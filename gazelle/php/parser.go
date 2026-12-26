@@ -35,6 +35,28 @@ func Parse(content []byte) (declares, imports []string) {
 	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
 }
 
+func declaresTestCase(content []byte) bool {
+	tree := treesitter.Parse(grammar(), bytes.TrimPrefix(content, []byte("\xef\xbb\xbf")))
+	defer tree.Release()
+	if tree.Root == nil {
+		return false
+	}
+	var concreteSubclass func(n *treesitter.Node) bool
+	concreteSubclass = func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "namespace_definition", "compound_statement":
+			return slices.ContainsFunc(n.Children(), concreteSubclass)
+		case "class_declaration":
+			has := func(kind string) bool {
+				return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return tree.Type(c) == kind })
+			}
+			return has("base_clause") && !has("abstract_modifier")
+		}
+		return false
+	}
+	return slices.ContainsFunc(tree.Root.Children(), concreteSubclass)
+}
+
 type parser struct {
 	tree    *treesitter.Tree
 	ns      string

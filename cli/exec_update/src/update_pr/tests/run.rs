@@ -2,7 +2,7 @@ use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::test_env;
 use crate::test_env::Released;
-use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
+use crate::test_env::{Content, GraphRules, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::Progress;
@@ -119,6 +119,60 @@ fn a_policy_skip_keeps_the_open_pull_request() {
     assert!(out.contains("skipped crates:serde"), "{out}");
     assert_eq!(fx.listed(), ["main"]);
     assert!(fx.closed().is_empty(), "{:?}", fx.calls());
+}
+
+#[test]
+fn a_scope_updates_only_the_sets_its_targets_use() {
+    let harness = TestEnv::new("update-pr-scope");
+    harness.cargo_set(
+        &Content::Bytes(b"[dependencies]\nserde = \"1\"\n"),
+        SERDE_LOCK,
+    );
+    let registry = harness.temp.join("registry");
+    dx_test_scratch::write_file(
+        &registry,
+        "index.crates.io/se/rd/serde",
+        "{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n",
+    );
+    publish(&harness);
+    let graph = GraphRules {
+        hub: "",
+        rules: &[
+            ("//app:app", &["@dx_crates//:serde"]),
+            ("//docs:site", &[]),
+        ],
+    };
+    for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
+        let fx = fixture_at(
+            harness.workspace.clone(),
+            harness.temp.join("origin.git"),
+            "[]",
+            None,
+        );
+        let inv = args::parse(&cli::strings(&["update", "--pr", scope])).expect("parse");
+        let runner = TestEnv::runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let env = Env {
+            query_runner: &graph,
+            ..harness.env(&runner, &mut out, &mut err)
+        };
+        let code = run(
+            &inv,
+            env,
+            &DirFetch(registry.clone()),
+            &fx.tools,
+            &test_env::dispatch,
+        );
+        let stdout = String::from_utf8_lossy(&out);
+        let context = format!("{scope}: {stdout}{}", String::from_utf8_lossy(&err));
+        assert_eq!(code, 0i32, "{context}");
+        assert_eq!(
+            stdout.contains("skipped dx_crates:serde"),
+            is_used,
+            "{context}"
+        );
+        assert_eq!(stdout.contains("not checked: "), !is_used, "{context}");
+    }
 }
 
 fn failed_branches(err: &str) -> Vec<&str> {

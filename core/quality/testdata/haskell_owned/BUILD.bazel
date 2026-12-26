@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
@@ -58,6 +59,27 @@ haskell_library(
 haskell_library(
     name = "weeds",
     srcs = ["Weeds.hs"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+write_file(
+    name = "generated_weeds_hs",
+    out = "GeneratedWeeds.hs",
+    content = [
+        "module GeneratedWeeds (idle) where",
+        "",
+        "idle :: Int",
+        "idle = 3",
+        "",
+    ],
+)
+
+haskell_library(
+    name = "generated_weeds",
+    srcs = [
+        "Weeds.hs",
+        ":generated_weeds_hs",
+    ],
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 

@@ -27,6 +27,7 @@ mod tests {
                     "mapped.jl",
                     "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
                 ),
+                ("load.jl", "module Load\nusing Absent\nend\n"),
             ],
         );
         assert_exit_code(&out, 0);
@@ -88,6 +89,16 @@ mod tests {
         let body = finding("UndefVarError");
         assert!(body.contains("\"v\":1"), "{body}");
         assert!(body.contains("buggy.jl\",\"line\":3"), "{body}");
+    }
+
+    #[test]
+    fn package_that_does_not_load_is_reported_with_the_whole_error() {
+        let found = finding("ActualErrorWrapped");
+        assert!(found.contains("load.jl\",\"line\":2"), "{found}");
+        assert!(
+            found.contains("Package Absent not found in current path. - Run "),
+            "{found}"
+        );
     }
 
     #[test]

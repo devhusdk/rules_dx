@@ -42,16 +42,6 @@ rust_test(
     ],
 )
 
-exports_files(
-    [
-        "src/generate.rs",
-        "src/main.rs",
-        "src/report.rs",
-        "src/run.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

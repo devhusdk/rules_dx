@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@source "../app";
+
+@theme {
+  --color-brand: #336699;
+}
+
+@utility card {
+  padding: --spacing(4);
+}
+
+@layer components {
+  a[href] {
+    @apply underline;
+
+    color: var(--color-brand);
+    -webkit-user-select: none;
+    user-select: none;
+    animation: spin 1s linear infinite !important;
+  }
+}

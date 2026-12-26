@@ -307,7 +307,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
-| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. On by default for Python. See [Block lint suppressions](../../ast-grep.md) | |
+| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. On by default for some languages. See [Block lint suppressions](../../ast-grep.md) | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
 | `typos` | Spell check source, docs and text, file names included | |
 

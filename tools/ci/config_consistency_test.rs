@@ -828,20 +828,26 @@ mod tests {
 
     fn stylelint_disabled(text: &str) -> BTreeSet<String> {
         let config: serde_json::Value = serde_json::from_str(text).unwrap();
-        config["overrides"]
+        let off = |block: &serde_json::Value| -> Vec<String> {
+            block["rules"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(_, value)| value.is_null())
+                .map(|(rule, _)| rule.clone())
+                .collect()
+        };
+        let in_files = config["overrides"]
             .as_array()
             .unwrap()
             .iter()
             .flat_map(|block| {
                 let files = block["files"][0].as_str().unwrap();
-                block["rules"]
-                    .as_object()
-                    .unwrap()
-                    .iter()
-                    .filter(|(_, value)| value.is_null())
-                    .map(move |(rule, _)| format!("{files} {rule}"))
-            })
-            .collect()
+                off(block)
+                    .into_iter()
+                    .map(move |rule| format!("{files} {rule}"))
+            });
+        off(&config).into_iter().chain(in_files).collect()
     }
 
     fn recorded(text: &str) -> Result<BTreeSet<String>, String> {

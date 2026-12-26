@@ -51,7 +51,17 @@
 	{
 		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
 		"commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
-		"languages": ["csharp", "dockerfile", "go", "helm", "java", "javascript", "kubernetes", "python", "terraform"]
+		"languages": [
+			"csharp",
+			"dockerfile",
+			"go",
+			"helm",
+			"java",
+			"javascript",
+			"kubernetes",
+			"python",
+			"terraform"
+		]
 	},
 	{
 		"url": "https://github.com/Hejsil/zig-clap",

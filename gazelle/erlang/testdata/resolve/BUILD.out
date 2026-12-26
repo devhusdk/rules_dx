@@ -1,6 +1,6 @@
-load("@rules_dx//erlang:defs.bzl", "erlang_app")
-
 # gazelle:resolve erlang thoas @hex//thoas
+
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
     name = "u",

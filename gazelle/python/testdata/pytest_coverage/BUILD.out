@@ -1,6 +1,6 @@
-load("@rules_dx//python:defs.bzl", "python_test")
-
 # gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
     name = "test_plain",

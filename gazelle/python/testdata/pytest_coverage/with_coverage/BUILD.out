@@ -1,6 +1,6 @@
-load("@rules_dx//python:defs.bzl", "python_test")
-
 # gazelle:resolve python coverage @pypi//coverage
+
+load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
     name = "test_basic",

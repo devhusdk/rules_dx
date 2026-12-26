@@ -1,6 +1,6 @@
-load("@rules_dx//typescript:defs.bzl", "typescript_library")
-
 # gazelle:dx_ignore_import typescript @testing-library/jest-dom
+
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
 
 typescript_library(
     name = "global_setup",

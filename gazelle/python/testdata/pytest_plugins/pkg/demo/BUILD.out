@@ -1,7 +1,7 @@
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
-
 # gazelle:resolve python mapped_plugin //pkg/vendor:mapped
 # gazelle:dx_ignore_import python ignored_plugin
+
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 
 python_test(
     name = "builtin_test",

@@ -1,0 +1,270 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: Gazelle deletes a `load` with the comments on the lines around it, so a `# gazelle:exclude` above the only `load` of a file goes when that load does, and the next run reads the files it excluded. The comments now stay in the place of the load, and a new load goes below a docstring or comments at the top of the file instead of above them (held for bazel-contrib/bazel-gazelle)
+--- a/v2/merger/fix.go
++++ b/v2/merger/fix.go
+@@ -205,12 +205,18 @@
+ 
+ // newLoadIndex returns the index in stmts where a new load statement should
+ // be inserted. after is a list of function names that the load should not
+-// be inserted before.
++// be inserted before. The load is also not inserted before a docstring or
++// standalone comments at the top of the file.
+ func newLoadIndex(f *rule.File, after []string) int {
+-	if len(after) == 0 {
+-		return 0
+-	}
+ 	index := 0
++	for _, stmt := range f.File.Stmt {
++		_, isString := stmt.(*bzl.StringExpr)
++		_, isComment := stmt.(*bzl.CommentBlock)
++		if !isString && !isComment {
++			break
++		}
++		index++
++	}
+ 	for _, r := range f.Rules {
+ 		for _, a := range after {
+ 			if r.Kind() == a && r.Index() >= index {
+--- a/v2/merger/fix_test.go
++++ b/v2/merger/fix_test.go
+@@ -177,6 +177,58 @@
+ foo_library(name = "a_lib")
+ `,
+ 		},
++		"missing load below comments": {
++			input: `# header
++
++# gazelle:exclude a
++
++foo_binary(name = "a")
++`,
++			want: `# header
++
++# gazelle:exclude a
++
++load("@foo", "foo_binary")
++
++foo_binary(name = "a")
++`,
++		},
++		"missing load below docstring": {
++			input: `"""Docstring."""
++
++foo_binary(name = "a")
++`,
++			want: `"""Docstring."""
++
++load("@foo", "foo_binary")
++
++foo_binary(name = "a")
++`,
++		},
++		"unused load with a directive above": {
++			input: `# gazelle:exclude a
++load("@bar", "magic_macro")
++
++filegroup(name = "a")
++`,
++			want: `# gazelle:exclude a
++
++filegroup(name = "a")
++`,
++		},
++		"replaced load with a directive above": {
++			input: `# gazelle:exclude a
++load("@bar", "magic_macro")
++
++foo_binary(name = "a")
++`,
++			want: `# gazelle:exclude a
++
++load("@foo", "foo_binary")
++
++foo_binary(name = "a")
++`,
++		},
+ 		"missing wrapper and wrapped kind load symbol": {
+ 			input: `maybe(
+     foo_binary,
+--- a/v2/rule/rule.go
++++ b/v2/rule/rule.go
+@@ -30,6 +30,7 @@
+ 	"io/fs"
+ 	"os"
+ 	"path/filepath"
++	"slices"
+ 	"sort"
+ 	"strings"
+ 
+@@ -376,13 +377,27 @@
+ 	newStmt := make([]bzl.Expr, 0, cap)
+ 	var ii, di, si int
+ 	for i, stmt := range *oldStmt {
++		deleted := di < len(deletes) && deletes[di].index == i
++		if deleted {
++			di++
++			// Comments on the lines around a load are often not about the load:
++			// directives and file headers end up there too. Keep them, above
++			// anything inserted in place of the load.
++			if load, ok := stmt.(*bzl.LoadStmt); ok {
++				if comments := slices.Concat(load.Comments.Before, load.Comments.After); len(comments) > 0 {
++					newStmt = append(newStmt, &bzl.CommentBlock{
++						Comments: bzl.Comments{After: comments},
++						Start:    load.Load,
++					})
++				}
++			}
++		}
+ 		for ii < len(inserts) && inserts[ii].index == i {
+ 			inserts[ii].index = len(newStmt)
+ 			newStmt = append(newStmt, inserts[ii].expr)
+ 			ii++
+ 		}
+-		if di < len(deletes) && deletes[di].index == i {
+-			di++
++		if deleted {
+ 			continue
+ 		}
+ 		if si < len(stmts) && stmts[si].expr == stmt {
+--- a/v2/rule/rule_test.go
++++ b/v2/rule/rule_test.go
+@@ -23,6 +23,7 @@
+ 	"testing"
+ 
+ 	bzl "github.com/bazelbuild/buildtools/build"
++	"github.com/google/go-cmp/cmp"
+ )
+ 
+ // This file contains tests for File, Load, Rule, and related functions.
+@@ -300,6 +301,131 @@
+ 	}
+ }
+ 
++func TestDeletedLoadKeepsCommentsAround(t *testing.T) {
++	for _, tc := range []struct {
++		desc, old, want string
++		insert          bool
++	}{
++		{
++			desc: "only load",
++			old: `
++# gazelle:exclude a
++# gazelle:exclude b
++load("a.bzl", "a")
++`,
++			want: `
++# gazelle:exclude a
++# gazelle:exclude b
++`,
++		}, {
++			desc: "before a rule",
++			old: `
++# gazelle:exclude a
++load("a.bzl", "a")
++
++# about foo
++x_library(name = "foo")
++`,
++			want: `
++# gazelle:exclude a
++
++# about foo
++x_library(name = "foo")
++`,
++		}, {
++			desc: "above and below",
++			old: `
++# gazelle:exclude a
++load("a.bzl", "a")
++# gazelle:exclude b
++
++x_library(name = "foo")
++`,
++			want: `
++# gazelle:exclude a
++# gazelle:exclude b
++
++x_library(name = "foo")
++`,
++		}, {
++			desc: "between loads",
++			old: `
++load("0.bzl", "z")
++
++# gazelle:exclude a
++load("a.bzl", "a")
++load("b.bzl", "b")
++`,
++			want: `
++load("0.bzl", "z")
++
++# gazelle:exclude a
++
++load("b.bzl", "b")
++`,
++		}, {
++			desc: "replaced by another load",
++			old: `
++# gazelle:exclude a
++load("a.bzl", "a")
++
++x_library(name = "foo")
++`,
++			insert: true,
++			want: `
++# gazelle:exclude a
++
++load("new.bzl", "x_library")
++
++x_library(name = "foo")
++`,
++		}, {
++			desc: "no comments",
++			old: `
++load("a.bzl", "a")
++
++x_library(name = "foo")
++`,
++			want: `
++x_library(name = "foo")
++`,
++		},
++	} {
++		t.Run(tc.desc, func(t *testing.T) {
++			f, err := LoadData("BUILD.bazel", "", []byte(tc.old))
++			if err != nil {
++				t.Fatal(err)
++			}
++			for _, l := range f.Loads {
++				if l.Name() == "a.bzl" {
++					if tc.insert {
++						n := NewLoad("new.bzl")
++						n.Add("x_library")
++						n.Insert(f, l.Index())
++					}
++					l.Delete()
++					break
++				}
++			}
++			got := string(f.Format())
++			if diff := cmp.Diff(strings.TrimSpace(tc.want), strings.TrimSpace(got)); diff != "" {
++				t.Errorf("Format() mismatch (-want +got):\n%s", diff)
++			}
++
++			reloaded, err := LoadData("BUILD.bazel", "", []byte(got))
++			if err != nil {
++				t.Fatal(err)
++			}
++			if diff := cmp.Diff(got, string(reloaded.Format())); diff != "" {
++				t.Errorf("formatting again changed the file (-first +second):\n%s", diff)
++			}
++			if diff := cmp.Diff(ParseDirectives(f.File), reloaded.Directives); diff != "" {
++				t.Errorf("directives changed after reloading (-first +second):\n%s", diff)
++			}
++		})
++	}
++}
++
+ func TestKeepRule(t *testing.T) {
+ 	for _, tc := range []struct {
+ 		desc, src string

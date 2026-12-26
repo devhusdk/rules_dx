@@ -1,6 +1,6 @@
-load("@rules_dx//cc:defs.bzl", "cc_library")
-
 # gazelle:resolve cc erl_nif.h @erl//:erl_nif
+
+load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
     name = "demo",

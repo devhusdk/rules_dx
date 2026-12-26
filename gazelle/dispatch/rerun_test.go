@@ -560,7 +560,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 						"../../MODULE.bazel": "bazel_dep(name = \"rules_go\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"grpc-java\")\n",
 						"user.proto":         "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
 					},
-					Want: files{"demo_proto": "proto_library", "demo_go_proto.compilers": `["@rules_go//proto:go_proto","@rules_go//proto:go_grpc_v2"]`, "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
+					Want: files{"demo_proto": "protobuf_library", "demo_go_proto.compilers": `["@rules_go//proto:go_proto","@rules_go//proto:go_grpc_v2"]`, "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\n"},
@@ -568,7 +568,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\n"},
-					Want:  files{"demo_proto": "proto_library", "demo_go_proto": "", "demo_java_proto": "java_proto_library"},
+					Want:  files{"demo_proto": "protobuf_library", "demo_go_proto": "", "demo_java_proto": "java_proto_library"},
 				},
 				{
 					Write:  files{"account.proto": "syntax = \"proto3\";\npackage user;\n"},
@@ -583,7 +583,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{
 					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_java\")\nbazel_dep(name = \"aspect_rules_ts\")\n", "user.proto": "syntax = \"proto3\";\npackage user;\n"},
-					Want:  files{"demo_proto": "proto_library", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
+					Want:  files{"demo_proto": "protobuf_library", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
 				},
 				{Replace: "name = \"demo_java_proto\",", New: "name = \"demo_java_proto\",\n    tags = [\"manual\"],", Want: files{"demo_java_proto": "java_proto_library"}},
 				{
@@ -1586,7 +1586,7 @@ func TestDeletedSources(t *testing.T) {
 		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
 		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"]`, `srcs = ["test/gone_test.jl"], tags = ["manual"]`},
 		{"python", "ruff_config", "dx_tool_config", `src = "ruff.toml", tool = "ruff", visibility = ["//pkg/demo:__subpackages__"]`, `src = "ruff.toml", tool = "ruff", visibility = ["//other:__pkg__"]`},
-		{"protobuf", "demo_proto", "proto_library", `srcs = ["gone.proto"], option_deps = ["//options:options_proto"]`, `srcs = ["gone.proto"], option_deps = ["//options:options_proto"], tags = ["manual"]`},
+		{"protobuf", "demo_proto", "protobuf_library", `srcs = ["gone.proto"], option_deps = ["//options:options_proto"]`, `srcs = ["gone.proto"], option_deps = ["//options:options_proto"], tags = ["manual"]`},
 		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], alwayslink = True, target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], alwayslink = True`},
 		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], crate_features = [], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], crate_features = ["x"], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", pkg_name = "demo"`},
 		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", edition = "2021", size = "small", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", rustc_flags = ["-g"], use_libtest_harness = False`},

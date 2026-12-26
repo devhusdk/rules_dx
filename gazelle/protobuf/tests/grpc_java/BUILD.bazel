@@ -1,14 +1,14 @@
 load("@grpc-java//:java_grpc_library.bzl", "java_grpc_library")
 load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//java:defs.bzl", "java_test")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 exports_files(
     ["BUILD.bazel"],
     visibility = ["//:__pkg__"],
 )
 
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     testonly = True,
     srcs = ["v1/greeter.proto"],

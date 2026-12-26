@@ -208,7 +208,7 @@ const (
 	keyGo      = "go"
 	keyGoProto = "go_proto"
 	keyCSProto = "cs_proto"
-	keyLibrary = "proto_library"
+	keyLibrary = "library"
 	keyPython  = "python"
 	keyJava    = "java"
 	keyCC      = "cc"
@@ -230,6 +230,9 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 		wrapped = strings.TrimPrefix(deps[0], ":")
 	}
 	lib := common.ExistingRule(f, LibraryKind, wrapped)
+	if lib == nil {
+		lib = common.ExistingRule(f, upstreamKind, wrapped)
+	}
 	if lib == nil {
 		return nil
 	}

@@ -1,6 +1,7 @@
 """The cached hex repository: the locked Hex releases of one dx lock."""
 
 load("//elixir/private:hex.bzl", "hex_extract")
+load("//elixir/private:sources.bzl", "ELIXIR_SOURCE_GLOBS")
 
 visibility(["//elixir/..."])
 
@@ -11,7 +12,7 @@ _DEFS = {
     "erlang": str(Label("//erlang/private:defs.bzl")),
 }
 
-_ELIXIR_DATA = '    data = glob(["**"], exclude = ["BUILD.bazel", "lib/**/*.ex", "priv/**"], allow_empty = True),'
+_ELIXIR_DATA = '    data = glob(["**"], exclude = %s, allow_empty = True),' % json.encode(["BUILD.bazel", "priv/**"] + ELIXIR_SOURCE_GLOBS)
 
 def build_file(package, lang = "elixir"):
     """Returns the BUILD file text of a decoded lock package built by the `lang` rules."""
@@ -38,6 +39,7 @@ def _hex_repo_impl(rctx):
         output = package["name"],
         package = package["name"],
         sha256 = archive["sha256"],
+        strip_prefix = archive.get("strip_prefix", ""),
         urls = archive["urls"],
         version = package["version"],
     ) for package in packages for archive in package["archives"]])

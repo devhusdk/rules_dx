@@ -12,17 +12,21 @@ Put the scripts in a package:
 set -euo pipefail
 # shellcheck source=scripts/names.sh
 source "$(dirname "$0")/names.sh"
-echo "hello $(default_name) $*"
+name="$(default_name)"
+echo "hello ${name} $*"
 ```
 
 ```sh
 #!/usr/bin/env bash
 # scripts/greet_test.sh
 set -euo pipefail
-test "$("$1" again)" = "hello world again"
+output="$("$1" again)"
+test "${output}" = "hello world again"
 ```
 
-`scripts/names.sh` holds the function `default_name`. Name the scripts in `scripts/BUILD.bazel`:
+`scripts/names.sh` holds the function `default_name`. Run `dx generate --apply` to write the targets. A `*_test.sh` script gets a `shell_test`, another script whose first line names `bash` or `sh` gets a `shell_binary` named `<file>_bin`, and a script that others source goes into a `shell_library`. When the folder has no `BUILD.bazel`, the targets go into the one of the nearest folder above it, and their names start with the path: `scripts/greet.sh` gets `//:scripts_greet_bin`.
+
+You can also write them yourself, with your own names. This `scripts/BUILD.bazel` names the program `greet`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test")
@@ -58,11 +62,11 @@ A test passes when its script exits with 0.
 
 ## Attributes
 
-| Attribute | What to put in it |
-| --- | --- |
-| `srcs` | The one script to run: `*.sh`, `*.bash` or a file without an extension. |
-| `deps` | The `shell_library` targets whose scripts it sources. |
-| `data` | Files and programs it uses while it runs. |
+| Attribute     | What to put in it                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `srcs`        | The one script to run: `*.sh`, `*.bash` or a file without an extension.                        |
+| `deps`        | The `shell_library` targets whose scripts it sources.                                          |
+| `data`        | Files and programs it uses while it runs.                                                      |
 | `args`, `env` | Arguments and environment variables. `$(rootpath <label>)` gives the path of a file in `data`. |
 
 Bazel attributes such as `size`, `tags` and `timeout` work too.

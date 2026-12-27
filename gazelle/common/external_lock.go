@@ -125,6 +125,8 @@ func init() {
 type lockManifest struct {
 	entry    lockRegistryEntry
 	provides map[string][]string
+	named    map[string]string
+	empty    map[string]bool
 }
 
 func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalManifest, error) {
@@ -142,9 +144,10 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		if lock.Ecosystem != entry.Ecosystem {
 			return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 		}
-		m := &lockManifest{entry: entry, provides: map[string][]string{}}
+		m := &lockManifest{entry: entry, provides: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}}
 		for _, p := range lock.Packages {
 			pkg := m.key(p.Name)
+			m.empty[pkg] = len(p.Provides) == 0
 			for _, imp := range p.Provides {
 				imp = m.key(imp)
 				if !slices.Contains(m.provides[imp], pkg) {
@@ -154,13 +157,13 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		}
 		if m.ignoresCase() {
 			for _, p := range lock.Packages {
-				m.provides[m.key(p.Name)] = []string{m.key(p.Name)}
+				m.named[m.key(p.Name)] = m.key(p.Name)
 			}
 			for _, p := range lock.Packages {
 				pkg := m.key(p.Name)
 				namespace := majorVersionSuffix.ReplaceAllString(pkg, "")
-				if _, taken := m.provides[namespace]; !taken {
-					m.provides[namespace] = []string{pkg}
+				if _, taken := m.named[namespace]; !taken {
+					m.named[namespace] = pkg
 				}
 			}
 		}
@@ -194,25 +197,53 @@ func writtenMajor(found label.Label, written []label.Label) []label.Label {
 }
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
-	candidate := m.key(name)
-	for {
-		if pkgs, ok := m.provides[candidate]; ok {
-			labels := make([]label.Label, 0, len(pkgs))
-			for _, pkg := range pkgs {
-				labels = append(labels, m.label(repo, pkg))
-			}
-			return labels, ""
-		}
-		i := strings.LastIndexAny(candidate, m.separators())
-		if i < 0 || m.flatHub() {
-			break
-		}
-		candidate = candidate[:i]
+	if pkgs := m.find(m.key(name)); len(pkgs) > 0 {
+		return m.labels(repo, pkgs), ""
 	}
-	if m.ignoresCase() && IsFSharpCorePlatform(name) && len(m.provides[fsharpCore]) > 0 {
+	if m.ignoresCase() && IsFSharpCorePlatform(name) && m.named[fsharpCore] != "" {
 		return m.Lookup(repo, fsharpCore)
 	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+}
+
+func (m *lockManifest) Providers(repo, name string) []label.Label {
+	if !m.ignoresCase() {
+		return nil
+	}
+	return m.labels(repo, m.provides[m.key(name)])
+}
+
+func (m *lockManifest) find(name string) []string {
+	if pkg, ok := m.named[name]; ok {
+		return []string{pkg}
+	}
+	var above []string
+	if i := strings.LastIndexAny(name, m.separators()); i >= 0 && !m.flatHub() {
+		above = m.find(name[:i])
+	}
+	pkgs, ok := m.provides[name]
+	if !ok {
+		return above
+	}
+	if !m.ignoresCase() {
+		return pkgs
+	}
+	if len(above) == 1 && (m.empty[above[0]] || slices.Contains(pkgs, above[0])) {
+		return above
+	}
+	below := slices.DeleteFunc(slices.Clone(pkgs), func(pkg string) bool { return !strings.HasPrefix(pkg, name+".") })
+	if len(below) == 1 {
+		return below
+	}
+	return pkgs
+}
+
+func (m *lockManifest) labels(repo string, pkgs []string) []label.Label {
+	labels := make([]label.Label, 0, len(pkgs))
+	for _, pkg := range pkgs {
+		labels = append(labels, m.label(repo, pkg))
+	}
+	return labels
 }
 
 func (m *lockManifest) label(repo, pkg string) label.Label {

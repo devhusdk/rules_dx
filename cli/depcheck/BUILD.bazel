@@ -34,6 +34,7 @@ rust_library(
         "src/ecosystem/ruby.rs",
         "src/ecosystem/rust.rs",
         "src/ecosystem/swift.rs",
+        "src/ecosystem/terraform.rs",
         "src/ecosystem/zig.rs",
         "src/entry.rs",
         "src/labels.rs",
@@ -62,6 +63,7 @@ rust_library(
         "//cli/sdlang:dx_sdlang",
         "//cli/semver:dx_semver",
         "//cli/version_order:dx_version_order",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "@dx_crates//pep440_rs",
         "@dx_crates//regex",
         "@dx_crates//semver",
@@ -104,6 +106,7 @@ _HUB_TARGET_OPTS = [
 
 genquery(
     name = "cargo_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|rust_.*) rule$', deps(@dx_quality_crates//:_workspace_deps, 4) + deps(@dx_quality_crates//deadnix__deadnix, 3) + deps(@dx_quality_crates//toml, 3) + deps(@dx_quality_crates//toml07, 3))",
     opts = _HUB_TARGET_OPTS,
     scope = [
@@ -116,6 +119,7 @@ genquery(
 
 genquery(
     name = "maven_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|java_plugin|jvm_import) rule$', siblings(@maven//:junit_junit))",
     opts = _HUB_TARGET_OPTS,
     scope = ["@maven//:junit_junit"],
@@ -123,6 +127,7 @@ genquery(
 
 genquery(
     name = "npm_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|npm_.*) rule$', siblings(//javascript/tests/fixtures/node_app:node_modules/semver))",
     opts = _HUB_TARGET_OPTS,
     scope = ["//javascript/tests/fixtures/node_app:node_modules/semver"],
@@ -156,6 +161,7 @@ rust_test(
         "src/ecosystem/ruby.rs",
         "src/ecosystem/rust.rs",
         "src/ecosystem/swift.rs",
+        "src/ecosystem/terraform.rs",
         "src/ecosystem/zig.rs",
         "src/entry.rs",
         "src/labels.rs",
@@ -208,6 +214,7 @@ rust_test(
         "//rust/private/quality/tools:Cargo.toml",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//swift/tests/fixtures/swift_app:swiftpm.lock.json",
+        "//terraform/tests/fixtures/lock:terraform.lock.json",
         "//zig/tests/fixtures/zig_deps:zig.lock.json",
     ],
     deps = [
@@ -228,6 +235,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/version_order:dx_version_order",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/testing:dx_testing",
         "@dx_crates//pep440_rs",
         "@dx_crates//regex",

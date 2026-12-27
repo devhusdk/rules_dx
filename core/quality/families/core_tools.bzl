@@ -401,7 +401,6 @@ TOOLS = [
             row(
                 capability = "format",
                 classes = ["markdown"],
-                off = "The Markdown files of rules_dx itself are not formatted with it yet (#20792).",
                 family = "markdown",
                 fix = "supported",
             ),

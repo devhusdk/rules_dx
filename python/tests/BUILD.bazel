@@ -42,7 +42,11 @@ hub_install_dirs_test(
 python_test(
     name = "rust_sdist_test",
     srcs = ["rust_sdist_test.py"],
-    data = ["@dx_rust_sdist_crates//:.cargo/config.toml"],
+    data = [
+        "stdlib_bytecode_linux_x86_64.sha256",
+        "stdlib_bytecode_windows_x86_64.sha256",
+        "@dx_rust_sdist_crates//:.cargo/config.toml",
+    ],
     dep_group = "rust_sdist",
     env = {"CARGO_CONFIG": "$(rlocationpath @dx_rust_sdist_crates//:.cargo/config.toml)"},
     imports = ["."],
@@ -131,6 +135,10 @@ write_source_files(
 python_test(
     name = "temp_dir_test",
     srcs = ["temp_dir_test.py"],
+    data = [
+        "stdlib_bytecode_linux_x86_64.sha256",
+        "stdlib_bytecode_windows_x86_64.sha256",
+    ],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -142,6 +150,10 @@ python_test(
 python_test(
     name = "plain_runner_test",
     srcs = ["plain_runner_test.py"],
+    data = [
+        "stdlib_bytecode_linux_x86_64.sha256",
+        "stdlib_bytecode_windows_x86_64.sha256",
+    ],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -270,6 +282,8 @@ test_suite(
         "//python/tests/fixtures/split_groups:ads_test",
         "//python/tests/fixtures/split_groups:cart_test",
         "//python/tests/fixtures/split_groups:mail_test",
+        "//python/tests/fixtures/split_groups/ads:checked_release_test",
+        "//python/tests/fixtures/split_groups/shop/cart:checked_release_test",
         "//python/tests/fixtures/two_versions:one_test",
         "//python/tests/fixtures/two_versions:two_test",
         "//python/tests/fixtures/windows_venv:ctrl_break_test",

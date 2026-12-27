@@ -13,6 +13,7 @@ extend-ignore-re = [
   '\.mak\b',
   '\bVarifier:',
   '\bexcpt\.h\b',
+  '\bhb-ot\b',
   '\bscalar-leafs\b',
   '\b[0-9a-f]{7,40}\b',
   '\bv\d+\.\d+\.\d+-(?:[\w.]+\.)?\d{14}-[0-9a-f]{12}\b',
@@ -36,6 +37,7 @@ xdescribe = "xdescribe"
 
 [default.extend-words]
 flate = "flate"
+mosquitto = "mosquitto"
 paket = "paket"
 udid = "udid"
 

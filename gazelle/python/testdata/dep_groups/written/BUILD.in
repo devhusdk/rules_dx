@@ -1,5 +1,7 @@
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
+LISTED_DEPS = ["@pypi_two//pytest"]
+
 python_library(
     name = "fixed",
     srcs = ["fixed.py"],
@@ -48,4 +50,19 @@ python_binary(
     srcs = ["trial.py"],
     dep_group = "one",
     main = "trial.py",
+)
+
+python_binary(
+    name = "listed",
+    srcs = ["listed.py"],
+    data = ["//one:show_bin"],
+    main = "listed.py",
+    deps = LISTED_DEPS,
+)
+
+python_binary(
+    name = "relay",
+    srcs = ["relay.py"],
+    main = "relay.py",
+    deps = ["//two/shared"],  # keep
 )

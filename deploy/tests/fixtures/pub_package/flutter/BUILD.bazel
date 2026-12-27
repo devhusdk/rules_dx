@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
+load("@rules_dx//flutter:defs.bzl", "flutter_library")
+load("//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "package",
+    srcs = [
+        "CHANGELOG.md",
+        "lib/dx_pub_flutter_fixture.dart",
+        "pubspec.yaml",
+    ],
+    visibility = ["//deploy/tests/fixtures/pub_package:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "dx_pub_flutter_fixture",
+)
+
+flutter_library(
+    name = "dx_pub_flutter_fixture_lib",
+    srcs = ["lib/dx_pub_flutter_fixture.dart"],
+    package = ":pubspec-metadata",
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["CHANGELOG.md"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)

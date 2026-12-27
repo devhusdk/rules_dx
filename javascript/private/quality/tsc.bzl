@@ -13,7 +13,7 @@ visibility(["//core/quality", "//javascript/private/quality", "//typescript/priv
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
     fields = {
-        "dep_sources": "File: lists the js_library sources of the dependencies that have their own tsc run, one path a line, None for ts_project.",
+        "dep_sources": "File: lists the js_library and ts_project sources of the dependencies that have their own tsc run, one path a line, None for ts_project.",
         "inputs": "depset of File: what the ts_project's tsc action reads, empty for js_library.",
         "logs": "list of File: tsc diagnostics (`--pretty false`) of each checker, cwd-relative to the bin directory.",
         "skipped": "str: why no checker ran, empty when one did.",
@@ -28,7 +28,7 @@ _ConfigFilesInfo = provider(
 )
 
 _CheckedSourcesInfo = provider(
-    doc = "The js_library sources of a target and its dependencies that the tsc run of their own js_library checks.",
+    doc = "The js_library and ts_project sources of a target and its dependencies that the tsc run of their own target checks.",
     fields = {"files": "depset of File: source files of the main repository."},
 )
 
@@ -207,12 +207,13 @@ def _dep_checked_sources(ctx):
     return [dep[_CheckedSourcesInfo].files for dep in ctx.rule.attr.deps if _CheckedSourcesInfo in dep]
 
 def _checked_sources(target, ctx):
-    """Collects the sources a js_library checks itself; a file of another repository or a generated one has no target that reports it."""
-    own = [f for f in ctx.rule.files.srcs if f.is_source and f.owner.workspace_name == "" and f.extension in _EXTENSIONS + tuple(FRAMEWORKS)] if _is_checked(target, ctx) else []
+    """Collects the sources a js_library or a ts_project checks itself; a file of another repository or a generated one has no target that reports it."""
+    checked = is_ts_project(ctx.rule.attr) or _is_checked(target, ctx)
+    own = [f for f in ctx.rule.files.srcs if f.is_source and f.owner.workspace_name == "" and f.extension in _EXTENSIONS + tuple(FRAMEWORKS)] if checked else []
     return _CheckedSourcesInfo(files = depset(own, transitive = _dep_checked_sources(ctx)))
 
 def _project_files_impl(target, ctx):
-    if ctx.rule.kind == "js_library" and JsInfo in target:
+    if is_ts_project(ctx.rule.attr) or (ctx.rule.kind == "js_library" and JsInfo in target):
         return [_checked_sources(target, ctx)]
     if ctx.rule.kind != "ts_config":
         upstream = forwarded_upstream(ctx.rule.attr, _CheckedSourcesInfo)
@@ -230,11 +231,11 @@ def _project_files_impl(target, ctx):
     return [_ConfigFilesInfo(files = depset(copies + generated, transitive = transitive))]
 
 def _project_edges(ctx):
-    return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config"] else ["upstream"]
+    return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config", "ts_project"] else ["upstream"]
 
 _project_files_aspect = aspect(
     implementation = _project_files_impl,
-    doc = "Collects the files of the ts_config targets that a js_library depends on, and the sources its js_library dependencies check.",
+    doc = "Collects the files of the ts_config targets that a js_library depends on, and the sources its js_library and ts_project dependencies check.",
     attr_aspects = _project_edges,
     propagation_predicate = _admits,
 )

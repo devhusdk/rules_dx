@@ -200,7 +200,7 @@ fn a_mix_lock_with_a_git_entry_gets_a_note_and_no_failure() {
         assert_eq!(
             dx_notes(&err),
             [format!(
-                "{lock} not created: {state}: entry own is a git dependency; only hex entries are supported"
+                "{lock} not created: {state}: entry own is not from https://github.com/, and dx locks git packages only from there"
             )]
         );
         let resolver = hub.resolver.as_deref().expect("resolver");

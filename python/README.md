@@ -20,6 +20,12 @@ uv.project(
 use_repo(uv, "pypi")
 ```
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply pypi:requests
+```
+
 An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 
@@ -31,8 +37,16 @@ mapping to a `BUILD.bazel` file for you:
 # gazelle:resolve python markdown_it @pypi//markdown_it_py
 ```
 
-Add the line yourself when several locked packages share the top-level module,
-such as `google`, or when the package has no wheel.
+When several locked packages share the top-level module, such as `google`, it
+maps the first part of the name that only one of them has:
+
+```starlark
+# gazelle:resolve python google.auth @pypi//google_auth
+# gazelle:resolve python google.cloud.storage @pypi//google_cloud_storage
+```
+
+Add the line yourself when the package has no wheel, or when several packages
+have the same module.
 
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that
@@ -51,23 +65,24 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 `[project]` table yet. dx reads these files in every folder and writes one
 `pyproject.toml` at the root:
 
-| Tool | Files |
-| --- | --- |
-| setuptools | `setup.py`, `setup.cfg` |
+| Tool           | Files                                                         |
+| -------------- | ------------------------------------------------------------- |
+| setuptools     | `setup.py`, `setup.cfg`                                       |
 | pip, pip-tools | `requirements*.txt`, `requirements*.in`, `requirements/*.txt` |
-| Pipenv | `Pipfile`, `Pipfile.lock` |
-| Poetry | `pyproject.toml`, `poetry.lock` |
-| PDM | `pyproject.toml`, `pdm.lock` |
-| conda, pixi | the PyPI packages in `environment.yml` and `pixi.toml` |
+| Pipenv         | `Pipfile`, `Pipfile.lock`                                     |
+| Poetry         | `pyproject.toml`, `poetry.lock`                               |
+| PDM            | `pyproject.toml`, `pdm.lock`                                  |
+| conda, pixi    | the PyPI packages in `environment.yml` and `pixi.toml`        |
 
 - dx keeps the versions of an old lock in `uv.lock` when they still fit.
 - When the packages fit no later Python than the one dx runs, dx locks them for
   that one only and writes its range in `requires-python`.
-- When the packages of some folders exclude each other on every Python, dx makes
-  a dependency group for each set of folders that fits together, and lists the
-  groups under `conflicts` in `[tool.uv]`. Such a group also holds the
-  development packages and extras of its folders. dx writes which folder belongs
-  to which group in `[tool.dx.dep-group-folders]`.
+- When the packages of some folders exclude each other on every Python, or no
+  version of a package fits what each folder asks for, dx makes a dependency
+  group for each set of folders that fits together, and lists the groups under
+  `conflicts` in `[tool.uv]`. Such a group also holds the development packages
+  and extras of its folders. dx writes which folder belongs to which group in
+  `[tool.dx.dep-group-folders]`.
 - Development packages become dependency groups. Extras stay extras.
 - dx names what it can't move, such as conda packages, scripts and the login of
   a private package index, and says what to do about it.
@@ -100,8 +115,11 @@ them. A group you wrote stays, unless no project has it any more. When no group
 fits, dx prints which packages are missing. Bazel skips such a target in
 `//...`. Put the packages in one group, then run dx again.
 
-A library has no `dep_group`. `dx check` checks it with each package from the
-first group, by name, that has the package.
+The `dep_group` of a `python_library` only tells `dx check` which packages to
+check it with. A program that uses the library picks its own. dx writes one when
+you name a group for the folder. Without one, `dx check` takes each package from
+the first group, by name, that has it. `dx check` skips a library when its group
+lacks a package that the library or one of its `deps` uses.
 
 ### Writing targets
 
@@ -216,11 +234,11 @@ Every `python_grpc_library` of the build uses that one tool.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `ruff` |
-| Lint | `ast_grep`, `pydoclint`, `ruff`, `typos` |
-| Typecheck | `ty` |
+| Check     | Default tools                            |
+| --------- | ---------------------------------------- |
+| Format    | `ruff`                                   |
+| Lint      | `ast_grep`, `pydoclint`, `ruff`, `typos` |
+| Typecheck | `ty`                                     |
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
@@ -286,12 +304,12 @@ The extension builds with the hermetic C++ toolchain, and the hermetic
 interpreter imports it. Hermetic means Bazel fetches a pinned copy, so
 nothing comes from the host. These compiler and platform pairs build it:
 
-| Compiler | Platform |
-| --- | --- |
-| LLVM | linux_x86_64, linux_arm64 |
-| GCC | linux_x86_64, linux_arm64 |
-| clang-cl | windows_x86_64 |
-| cl.exe | windows_x86_64 |
+| Compiler | Platform                  |
+| -------- | ------------------------- |
+| LLVM     | linux_x86_64, linux_arm64 |
+| GCC      | linux_x86_64, linux_arm64 |
+| clang-cl | windows_x86_64            |
+| cl.exe   | windows_x86_64            |
 
 Any other pair fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. On Windows the extension links the dynamic CRT, so

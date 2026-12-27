@@ -24,11 +24,18 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 
    `@gems` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It resolves exact versions from the
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`.
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply gems:rack
+```
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
@@ -55,12 +62,12 @@ ruby.native_gem(
 )
 ```
 
-| Attribute | What it is |
-| --- | --- |
-| `hub` | the `name` of the `lock` tag |
-| `gem` | the gem that has a native extension |
-| `libs` | the `cc_library` or `cmake_library` per name the gem links with: `pq` for `-lpq`. The gem also gets the headers, and the libraries these depend on |
-| `options` | more options for the `extconf.rb` of the gem, such as `--with-cppflags=-DNAME`. The gem's own documentation names them |
+| Attribute | What it is                                                                                                                                         |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hub`     | the `name` of the `lock` tag                                                                                                                       |
+| `gem`     | the gem that has a native extension                                                                                                                |
+| `libs`    | the `cc_library` or `cmake_library` per name the gem links with: `pq` for `-lpq`. The gem also gets the headers, and the libraries these depend on |
+| `options` | more options for the `extconf.rb` of the gem, such as `--with-cppflags=-DNAME`. The gem's own documentation names them                             |
 
 Set `libs`, `options` or both. A library must have a static archive.
 
@@ -69,11 +76,11 @@ for another platform fails and names those gems, so build on that platform.
 
 Update commands:
 
-| Command | What it does |
-| --- | --- |
-| `dx update` | checks the lock |
-| `dx update --apply` | resolves and writes the lock |
-| `dx update <set>:<gem> --apply` | upgrades one gem |
+| Command                                   | What it does                                                    |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| `dx update`                               | checks the lock                                                 |
+| `dx update --apply`                       | resolves and writes the lock                                    |
+| `dx update <set>:<gem> --apply`           | upgrades one gem                                                |
 | `dx update <set>:<gem> <version> --apply` | sets the gem's `Gemfile` line to that version, then upgrades it |
 
 ### RSpec
@@ -201,6 +208,7 @@ so it needs no Ruby.
   ```
 
   `rbi.rb` can be an empty file. Add `:rbi` to the `deps` of your targets.
+
 - Sorbet has no Windows build, so the check does not run on Windows.
 - `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
 

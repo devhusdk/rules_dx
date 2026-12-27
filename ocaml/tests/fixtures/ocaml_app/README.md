@@ -3,15 +3,15 @@
 A multi-package OCaml stock tool. It reads a ledger file, prints a report and
 a checksum of the report, and reports bad input with distinct exit codes.
 
-| Package | What it shows |
-| --- | --- |
-| `lexer` | `tokens.mll` goes through `ocaml_lex` into a module (generated code) |
-| `ledger` | A module with an `.mli` that uses the pinned `Astring` library and the lexer |
-| `checksum` | One interface, two implementations chosen by a `select()` on the emitter flag |
-| `checksum/native` | The C-backed implementation, built only in the native cell |
-| `checksum/portable` | The same algorithm in plain OCaml |
-| `cli` | The `stockctl` binary and an exit-code test |
-| `diagnostics` | A file the compiler must reject |
+| Package             | What it shows                                                                 |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `lexer`             | `tokens.mll` goes through `ocaml_lex` into a module (generated code)          |
+| `ledger`            | A module with an `.mli` that uses the pinned `Astring` library and the lexer  |
+| `checksum`          | One interface, two implementations chosen by a `select()` on the emitter flag |
+| `checksum/native`   | The C-backed implementation, built only in the native cell                    |
+| `checksum/portable` | The same algorithm in plain OCaml                                             |
+| `cli`               | The `stockctl` binary and an exit-code test                                   |
+| `diagnostics`       | A file the compiler must reject                                               |
 
 ## Run it
 
@@ -31,11 +31,11 @@ bazel test //ocaml/tests/fixtures/ocaml_app/... --@rules_dx//ocaml:emitter=sys
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| 0 | The report was printed |
-| 2 | A malformed line, or a wrong command line |
-| 4 | A line holds more than 1000 units |
+| Code | Meaning                                   |
+| ---- | ----------------------------------------- |
+| 0    | The report was printed                    |
+| 2    | A malformed line, or a wrong command line |
+| 4    | A line holds more than 1000 units         |
 
 `//ocaml/tests/fixtures/ocaml_app/cli:exit_codes_test` checks each code.
 
@@ -50,10 +50,10 @@ only.
 
 ## Negative cases
 
-| Target | Message |
-| --- | --- |
+| Target                                                        | Message                  |
+| ------------------------------------------------------------- | ------------------------ |
 | `//ocaml/tests/fixtures/ocaml_app/cli:report_without_astring` | `Unbound module Astring` |
-| `//ocaml/tests/fixtures/ocaml_app/diagnostics:syntax_error` | `Syntax error` |
+| `//ocaml/tests/fixtures/ocaml_app/diagnostics:syntax_error`   | `Syntax error`           |
 
 Both are `manual`, so a wildcard build skips them.
 `//ocaml/tests/fixtures/ocaml_app/diagnostics:compile_failures_test` checks the messages.

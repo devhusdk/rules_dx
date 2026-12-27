@@ -67,7 +67,7 @@ public final class Worker {
           name + ": worker stopped: ",
           STDERR,
           () -> {
-            serveJobs(name, System.in, STDOUT, JarCopies.ofHost(), job);
+            serveJobs(name, IdleInput.releasingHeap(System.in), STDOUT, JarCopies.ofHost(), job);
             return null;
           });
     }

@@ -46,6 +46,7 @@ end
    `@hex` is a hub: one Bazel repository that holds a target for every
    locked package. In another directory, add it yourself before you run the
    command, with the label of that directory.
+
 2. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`. The
    packages that it needs come with it.
 3. To build a package with your own BUILD file, add
@@ -54,6 +55,12 @@ end
 
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jsx
+```
 
 ### Import a rebar3 project
 
@@ -65,9 +72,10 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   dx names the others.
 - Versions stay as they are locked when there is one `rebar.lock`. With more
   than one, mix picks new versions.
-- dx names what it can't move: packages from git, their commits in `rebar.lock`,
+- Packages from GitHub move with their tag, branch or commit.
+- dx names what it can't move: packages from other git hosts, `git_subdir`,
   rebar3 plugins, and settings such as `relx`.
-- A package from git never moves to Hex by itself. Anyone can publish a package
+- A package from another git host never moves to Hex by itself. Anyone can publish a package
   with that name on Hex, so check that the one there is the same code. Then add
   it to `mix.exs`, for example `{:ranch, "1.8.0"}`. When dx wrote no `mix.exs`,
   write `{ranch, "1.8.0"}` in `rebar.config` and run `dx init --apply` again.
@@ -166,24 +174,24 @@ erlang_ct_test(
 lists the dx rule for each rules_erlang rule. These rules_erlang attributes have
 no dx attribute of the same name:
 
-| Upstream rule | Attribute | Use instead |
-| --- | --- | --- |
-| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
-| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
-| `escript_archive` | `out` | The target name. The escript file is named after the target. |
-| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
-| `ct_suite` | `additional_beam` | `srcs`, which holds the suite and the modules compiled with it, or an `erlang_app` in `deps`. |
-| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+| Upstream rule     | Attribute         | Use instead                                                                                          |
+| ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `escript_archive` | `flat`            | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
+| `escript_archive` | `drop_hrl`        | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`.            |
+| `escript_archive` | `out`             | The target name. The escript file is named after the target.                                         |
+| `ct_suite`        | `ez_deps`         | The application's `erlang_app`, or its `@hex` target, in `deps`.                                     |
+| `ct_suite`        | `additional_beam` | `srcs`, which holds the suite and the modules compiled with it, or an `erlang_app` in `deps`.        |
+| `eunit`           | `ez_deps`         | The application's `erlang_app`, or its `@hex` target, in `deps`.                                     |
 
 ## Quality
 
 `dx check` runs these tools on Erlang:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `erlfmt` |
-| Lint | `ast_grep`, `elvis`, `typos` |
-| Typecheck | `dialyzer`, `erlc` |
+| Check     | Default tools                |
+| --------- | ---------------------------- |
+| Format    | `erlfmt`                     |
+| Lint      | `ast_grep`, `elvis`, `typos` |
+| Typecheck | `dialyzer`, `erlc`           |
 
 To turn one off, remove it in `MODULE.bazel`:
 
@@ -268,11 +276,11 @@ Set this option on the `erlang_app` to change it:
 
 Where the pinned OTP comes from, and what the host needs:
 
-| Platform | OTP build | Host needs |
-| --- | --- | --- |
-| Linux | `builds.hex.pm`, Ubuntu 22.04 | glibc 2.35 or newer |
-| macOS | `erlef/otp_builds`, OpenSSL linked in | nothing extra |
-| Windows | upstream `otp_win64` zip | the MSVC runtime (`vc_redist`) |
+| Platform | OTP build                             | Host needs                     |
+| -------- | ------------------------------------- | ------------------------------ |
+| Linux    | `builds.hex.pm`, Ubuntu 22.04         | glibc 2.35 or newer            |
+| macOS    | `erlef/otp_builds`, OpenSSL linked in | nothing extra                  |
+| Windows  | upstream `otp_win64` zip              | the MSVC runtime (`vc_redist`) |
 
 On Linux, the shared libraries OTP loads (`libtinfo`, `zlib`, `libgcc_s`,
 `libstdc++`, `libcrypto`) come from pinned Ubuntu packages. Their license

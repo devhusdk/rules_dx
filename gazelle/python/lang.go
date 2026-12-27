@@ -40,9 +40,9 @@ const (
 var clientImports = []string{"attrs", "httpx"}
 
 var pythonKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	libraryKind: common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	clientKind:  {},
-	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
+	testKind:    common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
 }
@@ -152,7 +152,20 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
+func (l *pythonLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	result := l.SingleLang.GenerateRules(args)
+	if common.HasPythonProjects(args.Config) {
+		common.RecordImports(args, result, l.resolveSpec)
+	}
+	return result
+}
+
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	common.ResolveSingle(c, ix, r, raw, from, l.resolveSpec(c, r, raw, from))
+	setDepGroup(c, r, from)
+}
+
+func (l *pythonLang) resolveSpec(c *config.Config, r *rule.Rule, raw any, from label.Label) common.ResolveSpec {
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.OwnPackageFirst = true
 	external := spec.External
@@ -206,8 +219,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return labels, ""
 		}
 	}
-	common.ResolveSingle(c, ix, r, raw, from, spec)
-	setDepGroup(c, r, from)
+	return spec
 }
 
 func stubSpec(module string) resolve.ImportSpec {
@@ -639,6 +651,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	conftestDeps := conftestLabels(args.Config, args.Rel, sources)
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "pytest")
 	imports := importsFor(depth)
+	data, dataErr := filesBesideSources(args, rep)
+	if dataErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, dataErr)
+		return language.GenerateResult{}
+	}
+	entries := common.NewEntries(args, pythonKinds)
+	conftestHere := slices.ContainsFunc(sources, IsConftest)
 	for i, p := range plans {
 		kind := libraryKind
 		p.plain = p.plain && len(conftestDeps) == 0
@@ -677,13 +696,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
 		}
-		if p.test {
-			needDepGroup(args, r, r)
-		}
+		needDepGroup(args, r)
 		if slices.Contains(p.srcs, "__init__.py") {
 			common.MarkProgramLibrary(r)
 		}
 		keepIgnoredDeps(args, r, refs)
+		var read []string
+		if p.test && !conftestHere && inTestDirectory(args.Rel) || !p.test && slices.ContainsFunc(p.srcs, readsBeside) {
+			read = data
+		}
+		setData(entries, r, read)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
 		for _, prog := range binaries[i] {
@@ -695,7 +717,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			bin.SetAttr("imports", imports)
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)
-			needDepGroup(args, bin, r)
+			needDepGroup(args, bin)
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}
@@ -712,6 +734,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	return mergeStale(args, result)
+}
+
+func readsBeside(src string) bool { return IsConftest(src) || path.Base(src) == "__init__.py" }
+
+func inTestDirectory(rel string) bool {
+	return slices.ContainsFunc(strings.Split(rel, "/"), func(part string) bool { return part == "test" || part == "tests" })
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {

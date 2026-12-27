@@ -6,8 +6,8 @@ use prebuilt_guard::{
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
     fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
     linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    unrecognized_linters, wrapper_build,
+    release_platform, repos_outside_exceptions, stale_exceptions, stale_repos, stub_bundle,
+    stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -364,7 +364,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         &registry_linters,
         &linters_in(&fetched),
     ));
-    problems.extend(eager_repos(&fetched, &lazy, &langs));
+    let with_coverage = [langs.as_slice(), &["coverage"]].concat();
+    problems.extend(eager_repos(&fetched, &lazy, &with_coverage, OS));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
         &external,
@@ -382,6 +383,58 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")
     );
+}
+
+#[inline]
+pub fn builds_fetch_no_on_demand_repo(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let external = external_dir(&case);
+    plan(&case, "build", None, &["//..."]);
+    assert_none(
+        &langs,
+        &eager_repos(&fetched_repos(&external), &lazy, &langs, OS),
+    );
+    plan(&case, "coverage", None, &["//..."]);
+    assert!(
+        !eager_repos(&fetched_repos(&external), &lazy, &langs, OS).is_empty(),
+        "coverage fetched nothing that a build leaves out, so lazy_repos.txt names a stale repository"
+    );
+}
+
+#[inline]
+pub fn fetches_no_foreign_repo(var: &str) {
+    let Guarded {
+        case, guard, rules, ..
+    } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let off = settings_off(&langs);
+    plan(&case, "build", off.as_deref(), &["//..."]);
+    plan_checks(&case, &langs, "//...");
+    let all = fetched_repos(&external_dir(&case));
+    let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
+        .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
+    let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
+    let owners = repo_owners(&rules);
+    let mut problems = stale_exceptions(&all, &exceptions, lang);
+    problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
+    problems.extend(
+        manifest_langs(&rules)
+            .iter()
+            .filter(|other| !langs.contains(&other.as_str()))
+            .flat_map(|other| {
+                owners
+                    .owned_by(other, &fetched)
+                    .into_iter()
+                    .map(move |repo| format!("fetches @@{repo}, which {other} owns"))
+            }),
+    );
+    assert_none(&langs, &problems);
 }
 
 #[inline]
@@ -614,7 +667,7 @@ fn eager_repos_in_turn(
     for (pattern, langs) in turns {
         plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
-            eager_repos(&fetched_repos(&external), lazy, langs)
+            eager_repos(&fetched_repos(&external), lazy, langs, OS)
                 .into_iter()
                 .map(|problem| format!("{pattern} {problem}")),
         );
@@ -638,7 +691,7 @@ fn eager_checks_in_turn(
         let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
         let langs = [&[root_lang], linter_langs].concat();
         problems.extend(
-            eager_repos(&added, lazy, &langs)
+            eager_repos(&added, lazy, &langs, OS)
                 .into_iter()
                 .map(|problem| format!("the checks of {pattern}: {problem}")),
         );
@@ -754,6 +807,14 @@ fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
 fn expunge(case: &Case) {
     let run = case.bazel(&["clean", "--expunge"]);
     assert!(run.status.success(), "bazel clean: {}", run.combined());
+}
+
+fn manifest_langs(rules: &Path) -> Vec<String> {
+    dir_entries(rules)
+        .into_iter()
+        .filter(|dir| dir.join("lang.json").is_file())
+        .filter_map(|dir| Some(dir.file_name()?.to_string_lossy().into_owned()))
+        .collect()
 }
 
 fn repo_owners(rules: &Path) -> RepoOwners {

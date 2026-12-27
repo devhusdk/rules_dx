@@ -280,7 +280,7 @@ func parseRefs(src []byte, dir string, scan func([]byte, func(ImportRef))) []Imp
 		if root == "" {
 			return
 		}
-		mergeRef(refs, refKey{root: root, relative: relative}, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: found.Optional, TypeOnly: found.TypeOnly})
+		mergeRef(refs, refKey{root, moduleExt, relative}, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: found.Optional, TypeOnly: found.TypeOnly})
 	})
 	out := make([]ImportRef, 0, len(refs))
 	for _, ref := range refs {

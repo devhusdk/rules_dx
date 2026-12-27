@@ -21,9 +21,17 @@ def ty_search_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "a source file adds no search line",
-                ty_search_lines(struct(is_directory = False, is_source = True, path = "pkg/a.py", dirname = "pkg"), "_main"),
-                None,
+                "a main repository source file offers each package above it, keyed by import",
+                ty_search_lines(struct(is_directory = False, is_source = True, path = "pkg/src/a.py", dirname = "pkg/src", root = struct(path = "")), "_main"),
+                [
+                    "_main/pkg\tpkg",
+                    "_main/pkg/src\tpkg/src",
+                ],
+            ),
+            expect_equal(
+                "a source file at the main repository root offers nothing",
+                ty_search_lines(struct(is_directory = False, is_source = True, path = "a.py", dirname = "", root = struct(path = "")), "_main"),
+                [],
             ),
             expect_equal(
                 "an external repository source file offers its repository root under external and each package above it",

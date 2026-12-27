@@ -15,12 +15,11 @@ load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 load(":library.bzl", _elixir_library = "elixir_library")
+load(":sources.bzl", "ELIXIR_SOURCE_GLOBS")
 
 visibility("public")
 
 ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH
-
-ELIXIR_SOURCE_GLOBS = ["lib/**/*.ex"]
 
 def escript_headers(main_module):
     """Returns the escript headers that start one Elixir module in a UTF-8 VM."""
@@ -30,12 +29,12 @@ def elixir_escript_archive(name, main_module, visibility = None, **kwargs):
     """Packs app into an escript archive that runs main/1 of the Elixir module main_module on the resolved OTP runtime."""
     erlang_escript_archive(name = name, headers = escript_headers(main_module), visibility = visibility, **kwargs)
 
-_EXTS = [".ex", ".exs"]
+_EXTS = [".ex", ".exs", ".erl", ".hrl"]
 
 def _app_providers(ctx, upstream):
     plts = [dep[DialyzerPltInfo].plt for dep in ctx.attr._dialyzer_plts if DialyzerPltInfo in dep]
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
-    return beam_providers(ctx, upstream, plts, code)
+    return beam_providers(ctx, upstream, plts, code, apps_in_plts = ["elixir"] if plts else [])
 
 _ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 

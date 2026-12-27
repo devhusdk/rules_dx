@@ -13,7 +13,8 @@ This page helps you add, change or drop a patch that rules_dx applies to another
    ```
 
    Name several upstream references with commas. An issue can stay next to its pull request; the fix counts as released when the pull requests and commits are. When the fix landed upstream without a pull request, name its commit with the full sha: `Upstream: aran/rules_flutter@b12fd3fbfb130bb1b90ba03c790f3a8ce101363f`. When the fix will never go upstream, say why: `Upstream: none (rules_dx only: gates the toolchains behind //config:toolchains_on)`. When the fix is ready for a repository but not posted there yet, name the repository as `held (owner/repo)`, alone or next to the refs for other repositories: `Upstream: bazelbuild/rules_rust#4100, held (hermeticbuild/rules_rust)`. The patch doesn't count as released while a part is held. A `bazelbuild/bazel-central-registry#N` ref counts as released once the pull request merges, so bump the module to the `.bcr.N` version it adds.
-2. Add its label, such as `//patches/rules_rust:my_fix.patch`, to the `patches` list of the module's `single_version_override` in `MODULE.bazel`. A `rules_rust` patch goes in the `patches` list of the `rules_rust.patch` tag instead, because rules_rs creates the `rules_rust` repository. An `llvm` patch goes in `_LLVM_RUNTIMES_PATCHES`, whose text is part of the key of the prebuilt runtimes. If the patch can't change the runtimes, add it to the `llvm` override's own list instead, and the runtimes stay pinned.
+
+2. Add its label, such as `//patches:rules_rust/my_fix.patch`, to the `patches` list of the module's `single_version_override` in `MODULE.bazel`. A `rules_rust` patch goes in the `patches` list of the `rules_rust.patch` tag instead, because rules_rs creates the `rules_rust` repository. An `llvm` patch goes in `_LLVM_RUNTIMES_PATCHES`, whose text is part of the key of the prebuilt runtimes. If the patch can't change the runtimes, add it to the `llvm` override's own list instead, and the runtimes stay pinned.
 
 dx is built with the patches that `MODULE.bazel` lists, so there is no other list to update.
 
@@ -23,7 +24,7 @@ Bazel applies a `single_version_override` only in the root module and reads its 
 
 When a module override patch only makes sense in the rules_dx repository itself, add the line `Scope: root` below its `Upstream:` line. `dx generate` then leaves the patch out of `rules_dx.MODULE.bazel`. The build fails when the line is on any other patch, below the start of the diff, or when a header has a key other than `Upstream`, `Why` and `Scope`.
 
-Give the package of a module you patch for the first time `exports_files(glob(["*.patch"], allow_empty = True))`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
+A module whose `patches/<module>/` folder has its own `BUILD.bazel` uses the label `//patches/<module>:my_fix.patch`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 

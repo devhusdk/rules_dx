@@ -144,21 +144,15 @@ fn consumer_cpan_set_widens_the_cpanfile_and_refreshes() {
         CPANFILE.replace("2.06", "2.07")
     );
     let runs = harness.build_argv.borrow();
-    assert_eq!(runs.len(), 2, "{runs:?}");
-    assert!(
-        runs[0]
-            .iter()
-            .any(|arg| arg == "@rules_dx//perl/private/tools:carton"),
-        "{:?}",
-        runs[0]
-    );
-    assert!(
-        runs[1]
-            .iter()
-            .any(|arg| arg == "@rules_dx//perl/private/tools/lock"),
-        "{:?}",
-        runs[1]
-    );
+    let targets = [
+        "@rules_dx//perl/private/tools:carton",
+        "@rules_dx//perl/private/tools:carton",
+        "@rules_dx//perl/private/tools/lock",
+    ];
+    assert_eq!(runs.len(), targets.len(), "{runs:?}");
+    for (run, target) in runs.iter().zip(targets) {
+        assert!(run.iter().any(|arg| arg == target), "{run:?}");
+    }
 }
 
 #[test]

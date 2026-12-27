@@ -289,15 +289,7 @@ pub fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         query_runner,
         out,
         err,
-        temp_dir: _temp_dir,
-        tree: _tree,
-        pid: _pid,
-        nonce: _nonce,
-        ci: _ci,
-        audit_today: _audit_today,
-        actions: _actions,
-        proc_root: _proc_root,
-        edit_commit_json: _edit_commit_json,
+        ..
     } = env;
     let output = invocation.output;
     let usage = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {

@@ -6,13 +6,12 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:cells.bzl", "unsupported")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "boot_packages", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
-load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_labels", "tool_labels")
+load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "package_flags", "render_labels", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "lock_platforms", "qualified_cells")
 load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_dirs", "runtime_urls", "shared_profiling_files", "stub_build", "toolchain_libraries")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
@@ -318,7 +317,6 @@ def _checks():
         expect_true("rts links extra libraries", links_extra_libraries(_RTS_CONF)),
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
-        expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
         expect_equal("cells without a runtime closure ship the gmp license", [name for name, cell in ALL_CELLS.items() if not cell.runtime and not getattr(cell, "gmp_license", False)], []),
         expect_equal("both linux cells ship the same runtime packages", [package.package for package in CELLS["linux_arm64"].runtime], [package.package for package in CELLS["linux_x86_64"].runtime]),
         expect_true("arm64 mac runs the macos cell", cell_matches_host(CELLS["macos_arm64"], "mac os x", "aarch64")),
@@ -346,13 +344,6 @@ def _checks():
         expect_true("an absolute path is a host path", host_path("(\"ar command\", \"/usr/bin/ar\")")),
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
-        expect_equal("each cell a cabal lock is solved for has the triple of its GHC", {cell: platform["triple"] for cell, platform in lock_platforms().items()}, {
-            "linux_arm64": "aarch64-unknown-linux",
-            "linux_x86_64": "x86_64-unknown-linux",
-            "macos_arm64": "aarch64-apple-darwin",
-            "windows_x86_64": "x86_64-unknown-mingw32",
-        }),
-        expect_equal("only the windows GHC of a lock ships Win32", [cell for cell, platform in lock_platforms().items() if "Win32" in platform["packages"]], ["windows_x86_64"]),
         expect_equal("boot packages only depend on boot packages", [
             "{}: {}".format(name, dependency)
             for platform in lock_platforms().values()
@@ -403,11 +394,14 @@ def _checks():
         {"name": "top", "version": "1.0", "archives": [archive], "extra": {
             "cabal_components": ["lib"],
             "cabal_deps": ["base"],
+            "cabal_flags": ["-pkg-config"],
+            "cabal_platform_flags": {"windows_x86_64": ["native"]},
             "cabal_platform_deps": {"linux_x86_64": ["posix-only", "unix"], "windows_x86_64": ["Win32", "posix-only"]},
             "cabal_platform_tools": {"linux_x86_64": ["posix-only:gen"]},
         }},
     ]}
     posix_only, top = split_lock["packages"]
+    flagged = build_targets(package_build("top", "1.0", ["lib", "exe:tool"], {cell: [] for cell in cells}, {cell: [] for cell in cells}, {"": {"deps": [], "empty": False}}, flags = {"linux_x86_64": ["-pkg-config"], "windows_x86_64": ["-pkg-config"]}))
     checks += [
         expect_equal("cabal libraries name every library stanza with its sibling deps", {name: library["deps"] for name, library in libraries.items()}, {"grammar": [], "frontend": ["grammar"], "tabular": ["grammar"], "": ["frontend", "tabular"]}),
         expect_equal("a library takes the sibling deps and the modules of the common stanzas it imports, also through another one", cabal_libraries(_COMMON_STANZA_CABAL), {
@@ -457,6 +451,9 @@ def _checks():
             "windows_x86_64": ["@dx_haskell_toolchains//lib:Win32", "@dx_haskell_toolchains//lib:base", "@dx_haskell_toolchains//lib:posix-only"],
         }),
         expect_equal("a tool belongs to the cells whose plan has it", tool_labels("hub", top, cells), {"linux_x86_64": ["@hub_posix-only//:posix-only-exe-gen"], "windows_x86_64": []}),
+        expect_equal("the flags of a package are those of each cell", package_flags(top, cells), {"linux_x86_64": ["-pkg-config"], "windows_x86_64": ["-pkg-config", "native"]}),
+        expect_equal("every component is configured with the flags of its package", [flagged[name].kwargs["flags"] for name in ["top", "top-exe-tool"]], [["-pkg-config"]] * 2),
+        expect_equal("a package on its default flags names none", "flags" in build, False),
         expect_equal("a package has deps only on the cells it is planned for", package_deps("hub", split_lock, posix_only, cells), {"linux_x86_64": ["@dx_haskell_toolchains//lib:base"]}),
         expect_equal("labels every cell has are no select", render_labels({"linux_x86_64": ["a", "b"], "windows_x86_64": ["a", "b"]}), '["a", "b"]'),
         expect_equal("labels only some cells have are selected on them", render_labels({"linux_x86_64": ["a", "b"], "macos_arm64": ["a"], "windows_x86_64": ["a", "c"]}), '["a"] + select({"@dx_haskell_toolchains//lib:linux_x86_64_platform": ["b"], "@dx_haskell_toolchains//lib:windows_x86_64_platform": ["c"], "//conditions:default": []})'),

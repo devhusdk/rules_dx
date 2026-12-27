@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//java:defs.bzl", "java_library")
-load("@rules_java//java:defs.bzl", "java_binary", "java_plugin")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+load("@rules_java//java:defs.bzl", "java_plugin")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve_regexp java ^org[.]openjdk[.]jmh[.] @dx_jmh_core//jar
@@ -36,7 +36,7 @@ java_binary(
         "//:__subpackages__",
         "@dx_prebuilt//:__pkg__",
     ],
-    deps = [
+    runtime_deps = [
         "@dx_jmh_asm//jar",
         "@dx_jmh_commons_math3//jar",
         "@dx_jmh_core//jar",

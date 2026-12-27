@@ -20,7 +20,7 @@ var SupportedExts = []string{".java"}
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
 
-var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
+var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithModules("module-info.java")
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -38,7 +38,7 @@ func NewLanguage() language.Language {
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
-		Peers:          []string{"kotlin"},
+		Peers:          []string{"kotlin", "scala", "twirl"},
 		Android:        true,
 		External:       "maven",
 		Tests: &common.TestSpec{

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "plain_source_class", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -239,9 +239,9 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "go_module matcher accepts only go.mod",
-                [n for n in ["go.mod", "go.sum", "a.mod"] if is_named_source("go_module", n)],
-                ["go.mod"],
+                "go_module matcher accepts only go.mod and go.work",
+                [n for n in ["go.mod", "go.work", "go.sum", "go.work.sum", "a.mod"] if is_named_source("go_module", n)],
+                ["go.mod", "go.work"],
             ),
             expect_equal(
                 "shell library takes the shell extensions and names without one",
@@ -252,6 +252,11 @@ def sources_registry_tests(name):
                 "an extension names a language unless the language shares one with another",
                 [language_source_class(e) for e in ["css", "graphql", "html", "js", "jsx", "less", "pl", "py", "scss", "sh", "yaml", "template", "txt"]],
                 ["css", "graphql", "html", "javascript", "jsx", "less", "perl", "python", "scss", "shell", "", "", ""],
+            ),
+            expect_equal(
+                "a Twirl template is no page, script or document",
+                [plain_source_class(n) for n in ["page.scala.html", "app.scala.js", "feed.scala.xml", "mail.scala.txt", "page.html", "Page.scala"]],
+                ["", "", "", "", "html", "scala"],
             ),
             expect_equal(
                 "upstream unknown extension maps to empty",

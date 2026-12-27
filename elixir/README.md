@@ -11,8 +11,9 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 `mix.exs`. Then:
 
 1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
-   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
-   root, it also adds this to `MODULE.bazel`:
+   makes the `mix.lock` when there is none. When `mix.lock` no longer meets
+   `mix.exs`, it runs Mix to lock the packages again. When `mix.exs` is at the
+   workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -27,11 +28,29 @@ This is the usual way to get Hex packages. List them in the `deps` of a
    locked package.
    In another directory, add it yourself before you run the command, with the
    label of that directory.
+
 2. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. An entry that is not from
-`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
-names it.
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jason
+```
+
+The hub holds one `elixir_app` per locked package.
+
+### Packages from git
+
+A package from GitHub works like one from Hex:
+
+```elixir
+{:cowlib, github: "ninenines/cowlib", tag: "2.16.0"}
+```
+
+The lock pins its commit and a checksum. A package that follows a branch keeps
+the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
+hosts, `:path` packages and private Hex repositories fail with a message that
+names the package.
 
 ### Your own BUILD file for a package
 
@@ -69,7 +88,8 @@ Run `dx generate --apply`, then `dx test`.
 
 Each directory with a `mix.exs` gets:
 
-- one `elixir_app` from `lib/**/*.ex`;
+- one `elixir_app` from `lib/**/*.ex`, and from the Erlang modules in `src/`
+  and the headers in `src/` and `include/`;
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
 An umbrella root gets neither. A module used in code resolves to the
@@ -88,7 +108,9 @@ What `dx generate` reads and skips:
   `app_version` and `app_module` when the rule has none, and `app_name` when
   the application is not named like the rule.
 - It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
-- It compiles only `lib/`. `test/support` is not compiled.
+- `test/support` is not compiled.
+- A directory that also has a `rebar.config` or a `src/<name>.app.src` keeps its
+  Erlang sources for the Erlang rules.
 - It lists in `data` the files the code reads while it compiles, such as
   templates: every other file below `lib/`, and each file of the project that
   a string in the code names. Add a file with a computed name yourself.
@@ -97,23 +119,45 @@ What `dx generate` reads and skips:
   `lib/page.html.eex` works.
 - An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
-- It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
-  with a `# keep` comment.
+- A call to an Erlang module, such as `:jsx.encode`, resolves like a call to an
+  Elixir one. It does not read the calls inside `.erl` files.
 - In a directory without a `mix.exs` it leaves your `elixir_app` and
   `elixir_test` as you wrote them.
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
+## Run a program
+
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
+an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
+
+elixir_escript_archive(
+    name = "tally_cli",
+    app = ":tally",
+    main_module = "Tally.CLI",
+)
+```
+
+```sh
+dx run //:tally_cli -- one two one
+```
+
+`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
+and it keeps the one you write.
+
 ## Quality
 
 `dx check` runs these tools on Elixir:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `mix_format` |
-| Lint | `ast_grep`, `credo`, `typos` |
-| Typecheck | `dialyzer`, `elixirc` |
+| Check     | Default tools                |
+| --------- | ---------------------------- |
+| Format    | `mix_format`                 |
+| Lint      | `ast_grep`, `credo`, `typos` |
+| Typecheck | `dialyzer`, `elixirc`        |
 
 To turn one off, remove it in `MODULE.bazel`:
 

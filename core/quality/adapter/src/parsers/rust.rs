@@ -12,6 +12,12 @@ use crate::{
 
 const MAX_RELATED: usize = 32;
 
+const RULES_WITH_BREAKING_FIXES: [&str; 3] = [
+    "clippy::allow_attributes",
+    "clippy::assert_is_empty",
+    "clippy::deref_by_slicing",
+];
+
 const LINKED_MESSAGE_TYPE: &str = "dx_linked_sources";
 
 #[derive(Debug, Deserialize)]
@@ -250,12 +256,18 @@ fn parse_rust_diagnostics(
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
         collect_suggestions(tool, &children, checked, &mut suggestions)?;
+        let rule_id = diagnostic.code.map_or_else(String::new, |rule| rule.code);
+        if RULES_WITH_BREAKING_FIXES.contains(&rule_id.as_str()) {
+            for suggestion in &mut suggestions {
+                suggestion.applicability = FixApplicability::Unsafe;
+            }
+        }
         let related = collect_related(&diagnostic.spans, &children, files);
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
                 tool_id: tool.to_owned(),
-                rule_id: diagnostic.code.map_or_else(String::new, |rule| rule.code),
+                rule_id,
                 message: diagnostic.message,
                 severity: clippy_level(tool, &diagnostic.level)?,
                 start: span.start(),
@@ -605,6 +617,26 @@ mod tests {
         );
         let empty_err = parse_clippy(b"", Some(1i32), &["/s/x.rs"]).expect_err("empty failure");
         assert!(empty_err.to_string().contains('1'));
+    }
+
+    #[test]
+    fn clippy_marks_fixes_that_break_the_build_unsafe() {
+        for (rule, applicability) in [
+            ("clippy::len_zero", FixApplicability::Safe),
+            ("clippy::allow_attributes", FixApplicability::Unsafe),
+            ("clippy::assert_is_empty", FixApplicability::Unsafe),
+            ("clippy::deref_by_slicing", FixApplicability::Unsafe),
+        ] {
+            let line = CLIPPY_LINT.replace("clippy::len_zero", rule);
+            let findings =
+                parse_clippy(line.as_bytes(), Some(0i32), &["/s/len.rs"]).expect("parsed");
+            let found: Vec<FixApplicability> = findings
+                .iter()
+                .flat_map(|found| &found.finding.suggestions)
+                .map(|suggestion| suggestion.applicability)
+                .collect();
+            assert_eq!(found, [applicability], "{rule}");
+        }
     }
 
     #[test]

@@ -1,0 +1,59 @@
+package kotlin
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+)
+
+const commonSources = "commonMain"
+
+var (
+	builtSources     = []string{commonSources, "jvmMain"}
+	unbuiltPlatforms = []string{"androidNative", "apple", "ios", "js", "linux", "macos", "mingw", "native", "nonJvm", "tvos", "unix", "wasm", "watchos", "web"}
+)
+
+var projectSets = &common.SourceSets{Base: joinedBase, Roots: joinedRoots, LeftOut: leftOut}
+
+func joinedBase(_ *config.Config, root string) string { return path.Dir(path.Dir(root)) }
+
+func joinedRoots(_ *config.Config, base string) []string {
+	if path.Base(base) != "src" {
+		return nil
+	}
+	var roots []string
+	for _, set := range builtSources {
+		roots = append(roots, path.Join(set, languageName))
+	}
+	return roots
+}
+
+func leftOut(_ *config.Config, rel string) bool {
+	dirs := strings.Split(rel, "/")
+	for i, dir := range dirs[1:] {
+		if dirs[i] == "src" && unbuilt(dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func unbuilt(set string) bool {
+	platform, isMain := strings.CutSuffix(set, "Main")
+	if !isMain {
+		var isTest bool
+		if platform, isTest = strings.CutSuffix(set, "Test"); !isTest {
+			return false
+		}
+	}
+	return slices.ContainsFunc(unbuiltPlatforms, func(name string) bool {
+		target, ok := strings.CutPrefix(platform, name)
+		return ok && (target == "" || !common.StartsLower(target))
+	})
+}
+
+func isCommon(src string) bool { return strings.HasPrefix(src, commonSources+"/") }

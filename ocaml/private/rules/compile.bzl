@@ -31,7 +31,7 @@ def capitalized(name):
     return name[:1].upper() + name[1:]
 
 def _include_dir(file):
-    return file.path if file.is_directory else file.dirname
+    return file.dirname if file.extension == "cmi" else None
 
 def work_file(ctx, name):
     """Declares one compiled file of the target."""
@@ -79,7 +79,7 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
         launcher_args.add(value.file, format = value.format)
     args = ctx.actions.args()
     args.add_all(options)
-    args.add_all(sigs, before_each = "-I", expand_directories = False, map_each = _include_dir, uniquify = True)
+    args.add_all(sigs, before_each = "-I", map_each = _include_dir, uniquify = True)
     args.add_all([dep[OCamlModuleInfo].modname for dep in ctx.attr.open], before_each = "-open")
     if cmi:
         args.add("-cmi-file", cmi)

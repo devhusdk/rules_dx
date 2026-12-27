@@ -97,6 +97,7 @@ toml_library(
     name = "toml_dirty",
     srcs = ["dirty.toml"],
     tags = [
+        "manual",
         "negative-fixture",
         "no-format",
     ],
@@ -152,6 +153,8 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        "Dirty.hs",
+        "Unformatted.hs",
         "dirty.jinja",
         "dirty.tex",
         "dirty.typ",

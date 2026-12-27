@@ -10,6 +10,7 @@ visibility("private")
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
 field prebuilt=True
 field python_version=3.12
+field warnings_as_errors=True
 field workspace={workspace}""".format(workspace = str(Label("@dx_workspace//:policy")))
 
 def settings_tests(name):
@@ -23,6 +24,7 @@ def settings_tests(name):
 EXEC_EXPECTED_OBSERVATIONS = """subject //config:exec_settings_under_test
 field exec_prebuilt=False
 field exec_python_version=3.12
+field exec_warnings_as_errors=False
 field exec_workspace={workspace}""".format(workspace = str(Label("@dx_workspace//:policy")))
 
 def exec_settings_tests(name):

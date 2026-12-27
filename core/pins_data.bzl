@@ -890,6 +890,38 @@ PINS = {
                 ],
                 "version": "2.6.9",
             },
+            "libclang_linux_arm64": {
+                "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/3c/3d/f0ac1150280d8d20d059608cf2d5ff61b7c3b7f7bcf9c0f425ab92df769a/libclang-18.1.1-py2.py3-none-manylinux2014_aarch64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_linux_x86_64": {
+                "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/1d/fc/716c1e62e512ef1c160e7984a73a5fc7df45166f2ff3f254e71c58076f7c/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_macos_arm64": {
+                "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/db/ed/1df62b44db2583375f6a8a5e2ca5432bbdc3edb477942b9b7c848c720055/libclang-18.1.1-py2.py3-none-macosx_11_0_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_macos_x86_64": {
+                "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
             "rules_ruby": {
                 "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
                 "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
@@ -1072,12 +1104,12 @@ QUALITY_NAMES = [
 
 ARCHIVES = {
     "apicompat_tool": {
-        "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
+        "sha256": "5b2684fd9984e706d33b5731484db04b87b6848c0bf2fd506c2920f9c714fe64",
         "type": "zip",
         "urls": [
-            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/10.0.403/microsoft.dotnet.apicompat.tool.10.0.403.nupkg",
+            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/11.0.101/microsoft.dotnet.apicompat.tool.11.0.101.nupkg",
         ],
-        "version": "10.0.403",
+        "version": "11.0.101",
     },
     "c_app_cjson": {
         "sha256": "7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562",
@@ -1443,6 +1475,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gazelle_cc": {
+        "sha256": "413aa8fb75dcb9ff6218de3e46a33c410a1cae007a0e41b70180adfc63381aec",
+        "strip_prefix": "gazelle_cc-0.6.0",
+        "urls": [
+            "https://github.com/EngFlow/gazelle_cc/releases/download/v0.6.0/gazelle_cc-v0.6.0.tar.gz",
+        ],
+        "version": "0.6.0",
+    },
     "dx_gcc_toolchain": {
         "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
         "strip_prefix": "gcc-toolchain-0.13.0",
@@ -1677,6 +1717,38 @@ ARCHIVES = {
             "https://github.com/lunarmodules/LDoc/archive/refs/tags/v1.5.0.tar.gz",
         ],
         "version": "1.5.0",
+    },
+    "dx_libclang_linux_arm64": {
+        "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/3c/3d/f0ac1150280d8d20d059608cf2d5ff61b7c3b7f7bcf9c0f425ab92df769a/libclang-18.1.1-py2.py3-none-manylinux2014_aarch64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_linux_x86_64": {
+        "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/1d/fc/716c1e62e512ef1c160e7984a73a5fc7df45166f2ff3f254e71c58076f7c/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_macos_arm64": {
+        "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/db/ed/1df62b44db2583375f6a8a5e2ca5432bbdc3edb477942b9b7c848c720055/libclang-18.1.1-py2.py3-none-macosx_11_0_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_macos_x86_64": {
+        "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+        ],
+        "version": "18.1.1",
     },
     "dx_libfuzzer_dotnet": {
         "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",

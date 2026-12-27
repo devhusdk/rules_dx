@@ -1,7 +1,8 @@
 """The checks on the rocks hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//lua/private/lock:hub.bzl", "build_file", "luarocks_problems")
 
 visibility("private")
@@ -16,6 +17,15 @@ _NESTED = build_file({
 _FLAT = build_file({
     "extra": {"lua_modules": {"known": "known.lua"}},
     "name": "known",
+    "version": "1-1",
+})
+
+_NATIVE = build_file({
+    "extra": {
+        "c_modules": {"lfs": {"linux": {"libraries": ["rt"], "sources": ["src/lfs.c"]}}},
+        "lua_modules": {},
+    },
+    "name": "luafilesystem",
     "version": "1-1",
 })
 
@@ -37,16 +47,26 @@ def _lock_checks():
         expect_equal("another ecosystem fails", _problems(_package("pkg", {"pkg": "pkg.lua"}), ecosystem = "npm"), ['has ecosystem "npm", not luarocks']),
     ]
 
+def _target(text, name):
+    return build_targets(text)[name]
+
+def _native_checks():
+    calls = {call.kwargs.get("name"): call.kind for call in parse_build(_NATIVE).calls if call.kwargs.get("name")}
+    return [
+        expect_equal("a C module is a library and a Lua target", [calls.get("lfs_cc"), calls.get("lfs_c")], ["cc_library", "lua_c_module"]),
+        expect_equal("a package of only C modules has no problem", _problems({"extra": {"c_modules": {"lfs": {}}, "lua_modules": {}}, "name": "lfs", "version": "1-1"}), []),
+    ]
+
 def _checks():
-    return _lock_checks() + [
-        expect_contains("a package is a lua_library of its name", _NESTED, 'lua_library(\n    name = "pkg",'),
-        expect_contains("the sources are the module files", _NESTED, 'srcs = ["src/pkg.lua", "src/pkg/sub.lua"],'),
-        expect_contains("module names start below the source directory", _NESTED, 'strip_import_prefix = "/pkg/src",'),
-        expect_contains("a dependency is a label of the hub", _NESTED, 'deps = ["//inspect", "//known"],'),
-        expect_contains("a flat package strips only its own directory", _FLAT, 'strip_import_prefix = "/known",'),
-        expect_contains("a package without dependencies has an empty list", _FLAT, "    deps = [],"),
-        expect_contains("a package is public", _FLAT, 'visibility = ["//visibility:public"],'),
-        expect_equal("the load is the lua defs", _FLAT.split("\n")[0], 'load("%s", "lua_library")' % str(Label("//lua:defs.bzl"))),
+    return _lock_checks() + _native_checks() + [
+        expect_equal("a package is a lua_library of its name", _target(_NESTED, "pkg").kind, "lua_library"),
+        expect_equal("the sources are the module files", _target(_NESTED, "pkg").kwargs["srcs"], ["src/pkg.lua", "src/pkg/sub.lua"]),
+        expect_equal("module names start below the source directory", _target(_NESTED, "pkg").kwargs["strip_import_prefix"], "/pkg/src"),
+        expect_equal("a dependency is a label of the hub", _target(_NESTED, "pkg").kwargs["deps"], ["//inspect", "//known"]),
+        expect_equal("a flat package strips only its own directory", _target(_FLAT, "known").kwargs["strip_import_prefix"], "/known"),
+        expect_equal("a package without dependencies has an empty list", _target(_FLAT, "known").kwargs["deps"], []),
+        expect_equal("a package is public", _target(_FLAT, "known").kwargs["visibility"], ["//visibility:public"]),
+        expect_equal("the load is the lua defs", parse_build(_FLAT).calls[0].args, [str(Label("//lua:defs.bzl")), "lua_library"]),
     ]
 
 lua_hub_tests = load_tests(_checks)

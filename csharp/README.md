@@ -24,24 +24,18 @@ versions:
 
 A plain version such as `3.37.1` is the lowest one you accept. A version in
 brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
-the exact version of every package. Then:
+the exact version of every package.
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+Then run `dx generate --apply`. It writes `nuget.lock.json`, adds the `@nuget`
+hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
+Bazel repository that holds a target for every locked package. Each package is
+the label `@nuget//<lowercase package id>`.
 
-   ```starlark
-   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-   nuget.lock(
-       name = "nuget",
-       lock = "//:nuget.lock.json",
-   )
-   use_repo(nuget, "nuget")
-   ```
+To add another package and refresh the lock:
 
-   `@nuget` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
-   `Directory.Packages.props`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+```sh
+dx add --apply nuget:Serilog
+```
 
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a
@@ -68,9 +62,12 @@ targets from your `.cs` files and their `using` directives. A file with a
 depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
+When several declare it, the one inside the project, or inside a project it
+references, wins. When none is there, the package that provides it wins.
 Any other namespace resolves to the package in `nuget.lock.json` whose name, or
 whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
-`newtonsoft.json`. A version at the end of a package name does not count, so
+`newtonsoft.json`. When no name fits, it resolves to the package that declares
+the namespace. A version at the end of a package name does not count, so
 `Xunit` resolves to `xunit.v3`. A target that lists packages of another major
 version, such as `xunit.assert`, keeps those.
 
@@ -84,6 +81,27 @@ When a source of the project has a test method, such as one with `[Test]`,
 of the library. It keeps the settings of the library, such as `defines`. Sources
 that a `csharp_test` of yours lists stay in that target.
 
+Some packages only add extension methods to a namespace of .NET, such as
+`Microsoft.Extensions.DependencyInjection`, so no `using` names them. When dx
+first writes the target of a project, it adds the packages in the
+`PackageReference` items of the `.csproj` whose namespaces the code uses. Add a
+later one to `deps` yourself.
+
+A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
+`Microsoft.AspNetCore` namespace that no package provides, gets
+`framework_references = ["Microsoft.AspNetCore.App"]`. A `GlobalUsings.cs` file
+with only `global using` lines goes to every target of the project.
+
+The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
+of a `.csproj`. Write them in a `GlobalUsings.cs` file in the folder of the
+project:
+
+```csharp
+global using System;
+global using System.Collections.Generic;
+global using Xunit;
+```
+
 The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
 `fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
 skipped, because the framework or an old target framework provides it.
@@ -93,6 +111,23 @@ and not the packages behind it. A library in `deps` does not pass its own
 packages on: list each one that your code uses.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
+
+## Content files
+
+List files that the program reads beside its assembly, such as
+`appsettings.json`, in `content_files`:
+
+```starlark
+csharp_binary(
+    name = "shop",
+    srcs = ["Program.cs"],
+    content_files = ["appsettings.json"],
+    framework_references = ["Microsoft.AspNetCore.App"],
+)
+```
+
+`bazel run` then sets `DOTNET_CONTENTROOT` to the folder of the assembly, so
+ASP.NET finds them. Set `DOTNET_CONTENTROOT` in `env` to use another folder.
 
 ## Quality
 
@@ -160,10 +195,10 @@ A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its 
 `csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
-| `runner` | Tests | Package |
-| --- | --- | --- |
-| `"nunit"` | NUnit | `NUnitLite` |
-| `"xunit"` | xUnit v3 | `xunit.v3` |
+| `runner`     | Tests    | Package                |
+| ------------ | -------- | ---------------------- |
+| `"nunit"`    | NUnit    | `NUnitLite`            |
+| `"xunit"`    | xUnit v3 | `xunit.v3`             |
 | `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
 
 Add a missing package, then generate again:

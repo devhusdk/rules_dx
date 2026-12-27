@@ -44,10 +44,14 @@ type externalManifest interface {
 	Lookup(repo, name string) ([]label.Label, string)
 }
 
+type providersManifest interface {
+	Providers(repo, name string) []label.Label
+}
+
 var externalParsers = map[string]externalParser{
 	"go": {
 		Discover: registryEntry("go").Manifest,
-		Tag:      &lockTag{Ecosystem: "go", Upstream: []extensionFile{{"gazelle", "//:extensions.bzl"}}, Lock: "go_mod"},
+		Tag:      &lockTag{Ecosystem: "go", Upstream: []extensionFile{{"gazelle", "//:extensions.bzl"}}, Lock: "go_mod", Workspace: "go_work", Members: goWorkMembers},
 		Parse:    parseGoModManifest,
 	},
 	"maven": {
@@ -474,6 +478,20 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		return inheritedExternal(c).typesAbove(name), hint
 	}
 	return nil, hint
+}
+
+func externalProviders(c *config.Config, ecosystem, name string) []label.Label {
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" || order.defaultUnknown != "" {
+		return nil
+	}
+	var out []label.Label
+	for _, src := range slices.Concat(order.groups...) {
+		if manifest, ok := src.Manifest.(providersManifest); ok {
+			out = append(out, manifest.Providers(src.apparentRepo(), name)...)
+		}
+	}
+	return out
 }
 
 func writtenExternal(c *config.Config, ecosystem, name string, depended, inPackage []label.Label) ([]label.Label, string) {

@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "cross",
+    srcs = [
+        "jvm/src/main/scala/PlatformRead.scala",
+        "shared/src/main/scala-2.13/options/Compat.scala",
+        "shared/src/main/scala/options/Read.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

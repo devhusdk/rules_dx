@@ -1,3 +1,4 @@
+use crate::sources;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::Unmoved;
 use dx_import::code::{self, Listed, Package, Project};
@@ -68,6 +69,27 @@ impl Merged {
             ..self.clone()
         };
         (merged, unmoved)
+    }
+
+    pub(crate) fn with_every_requirement(&self, projects: Vec<(String, Project)>) -> Self {
+        let mut packages = Vec::new();
+        for files in sources::by_folder(projects.clone()).into_values() {
+            packages.extend(self.with(files).0.packages);
+        }
+        Self {
+            packages,
+            ..self.with(projects).0
+        }
+    }
+
+    pub(crate) fn asks_twice(&self) -> bool {
+        let mut asked = BTreeMap::new();
+        self.packages
+            .iter()
+            .filter(|package| !package.requirement.is_empty())
+            .any(|package| {
+                *asked.entry(&package.name).or_insert(&package.requirement) != &package.requirement
+            })
     }
 
     pub(crate) fn python_range(&self) -> String {

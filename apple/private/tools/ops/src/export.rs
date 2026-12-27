@@ -123,7 +123,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let unpacked = work_dir.join("unpacked");
     unzip(&ipa, &unpacked)
         .map_err(|error| usage(format!("cannot unpack {}: {error}", ipa.display())))?;
-    let bundles: Vec<PathBuf> = entries(&unpacked.join("Payload"))
+    let bundles: Vec<PathBuf> = entries(&unpacked.join("Payload"))?
         .into_iter()
         .filter(|path| path.extension().is_some_and(|end| end == "app") && path.is_dir())
         .collect();
@@ -251,7 +251,9 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         {
             return Err(unreadable());
         }
-        app_keys = keys(&fs::read_to_string(&file).unwrap_or_default());
+        let xml = fs::read_to_string(&file)
+            .map_err(|error| usage(format!("cannot read the entitlements of {name}: {error}")))?;
+        app_keys = keys(&xml);
         entitlements = Some(file);
     }
     if let Some(extra) = app_keys.difference(&allowed_keys).next() {
@@ -289,7 +291,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let keychain_text = text(&keychain.path);
     let frameworks = app.join("Frameworks");
     if frameworks.is_dir() {
-        for nested in entries(&frameworks) {
+        for nested in entries(&frameworks)? {
             codesign(
                 tools,
                 &[

@@ -739,12 +739,14 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         Ecosystem::LuaRocks => collect_luarocks(acc, cx),
         Ecosystem::Pub => collect_pub_dev(acc, cx),
         Ecosystem::Hex => collect_hex(acc, cx),
-        Ecosystem::Bazel
+        Ecosystem::Apt
+        | Ecosystem::Bazel
         | Ecosystem::PowerShell
         | Ecosystem::Fpm
         | Ecosystem::Zig
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => acc.unsupported.push(name.to_owned()),
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => acc.unsupported.push(name.to_owned()),
     }
 }
 
@@ -2514,7 +2516,9 @@ pub(crate) mod tests {
             | Ecosystem::Zig
             | Ecosystem::LuaRocks
             | Ecosystem::Ansible
-            | Ecosystem::Bicep => return None,
+            | Ecosystem::Bicep
+            | Ecosystem::Apt
+            | Ecosystem::Terraform => return None,
         };
         Some(Listed {
             manifest,
@@ -3420,6 +3424,7 @@ pub(crate) mod tests {
                     ),
                 ],
                 broken: &[
+                    ("swiftpm.lock.json", "{\n  \"packages\": [\n"),
                     ("Package.resolved", "{\n  \"packages\": [\n"),
                     (
                         "Package.swift",
@@ -3461,6 +3466,21 @@ pub(crate) mod tests {
                     ("bicep.lock.json", "{\"packages\": []}"),
                     ("main.bicep", ""),
                 ],
+                broken: &[],
+            }),
+            Ecosystem::Terraform => Some(BrokenCase {
+                unread: &[("main.tf", "--outdated does not cover Terraform")],
+                module: "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"deps\", lock = \"//app:terraform.lock.json\")\n",
+                files: &[
+                    ("terraform.lock.json", "{\"packages\": []}"),
+                    ("main.tf", ""),
+                ],
+                broken: &[("terraform.lock.json", "{\n")],
+            }),
+            Ecosystem::Apt => Some(BrokenCase {
+                unread: &[("sysroot.lock.json", "--outdated does not cover apt")],
+                module: "apt = use_extension(\"@bazel_linux_packages//apt:extensions.bzl\", \"apt\")\napt.ubuntu(name = \"deps\", lockfile = \"//app:sysroot.lock.json\")\n",
+                files: &[("sysroot.lock.json", "{\"packages\": []}")],
                 broken: &[],
             }),
             Ecosystem::Fpm => Some(BrokenCase {

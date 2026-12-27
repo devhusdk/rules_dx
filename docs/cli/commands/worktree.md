@@ -42,21 +42,21 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--create <ref>` | Start a new branch from `<ref>`. `add` only. |
-| `--force` | `add`: take a slot held by another holder. `release`: give up unpushed work or free another holder's slot. |
-| `--path-only` | Print only the path on stdout. `add` only. |
-| `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
-| `--apply` | Delete what `prune` lists. `prune` only. |
-| `--bases` | List every free slot's output base that Bazel placed, or delete them with `--apply`. `prune` only. |
-| `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `--create <ref>`                 | Start a new branch from `<ref>`. `add` only.                                                               |
+| `--force`                        | `add`: take a slot held by another holder. `release`: give up unpushed work or free another holder's slot. |
+| `--path-only`                    | Print only the path on stdout. `add` only.                                                                 |
+| `--disk`                         | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow.                            |
+| `--apply`                        | Delete what `prune` lists. `prune` only.                                                                   |
+| `--bases`                        | List every free slot's output base that Bazel placed, or delete them with `--apply`. `prune` only.         |
+| `--download-age=<days>`          | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only.            |
+| `-o, --output text\|json`        | Choose the output format.                                                                                  |
+| `--workspace <dir>`              | Use this workspace directory.                                                                              |
+| `-q, --quiet`                    | Hide summaries.                                                                                            |
+| `-v, --verbose`                  | Show more logs.                                                                                            |
+| `--color auto\|always\|never`    | Set color output.                                                                                          |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                 |
 
 A flag on the wrong subcommand exits `2`.
 
@@ -128,12 +128,12 @@ Prints one line per slot, then a totals line:
 
 The columns are slot, branch, holder, state, server, disk use and path.
 
-| State | Meaning |
-| --- | --- |
-| `held` | A holder leases it. |
-| `free` | `add` can reuse it. With a reason after it, such as `free (dirty)`, it holds work that `release --force` gave up, and `add` passes over it. |
-| `reclaimable` | Its holder is gone, so others can take or release it. |
-| `external` | A worktree outside the pool. |
+| State         | Meaning                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `held`        | A holder leases it.                                                                                                                         |
+| `free`        | `add` can reuse it. With a reason after it, such as `free (dirty)`, it holds work that `release --force` gave up, and `add` passes over it. |
+| `reclaimable` | Its holder is gone, so others can take or release it.                                                                                       |
+| `external`    | A worktree outside the pool.                                                                                                                |
 
 The reason `record unreadable` means that dx cannot read the file with the slot's [lease](#leases).
 
@@ -154,18 +154,18 @@ Prints the path of the checkout that holds `<branch>`. It exits `1` when none do
 Lists what can be deleted, and exits `1` when it found something. `--apply` deletes it and exits
 `0`. Branches are always kept.
 
-| Listed | When |
-| --- | --- |
-| Free slots | Idle for 30 days, over the slot limit, left by a failed delete, or with work that `release --force` gave up and that did not change since. |
-| Held slots, to release | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted. |
-| External worktrees | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours. |
-| Output bases | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot. |
-| Caches in free slots | They can be rebuilt. |
-| Stale config directories, such as `bazel-out/k8-fastbuild-ST-<hash>` | Nothing in them changed for 3 days, no link in the slot points to them, and the slot's Bazel server is not running. |
-| Repository cache downloads | Unused for 30 days, or for `--download-age` days. |
-| Bazel versions that Bazelisk downloaded | No checkout names them, and they are more than 24 hours old. |
-| Bazel installs in `install/` of an output user root | No Bazel server or other process uses them, and for an hour neither did a build in an output base dx knows. Linux only. |
-| dx source builds in `<cache>/dx/source` | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others. |
+| Listed                                                               | When                                                                                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Free slots                                                           | Idle for 30 days, over the slot limit, left by a failed delete, or with work that `release --force` gave up and that did not change since. |
+| Held slots, to release                                               | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted.        |
+| External worktrees                                                   | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours.                                          |
+| Output bases                                                         | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot.                   |
+| Caches in free slots                                                 | They can be rebuilt.                                                                                                                       |
+| Stale config directories, such as `bazel-out/k8-fastbuild-ST-<hash>` | Nothing in them changed for 3 days, no link in the slot points to them, and the slot's Bazel server is not running.                        |
+| Repository cache downloads                                           | Unused for 30 days, or for `--download-age` days.                                                                                          |
+| Bazel versions that Bazelisk downloaded                              | No checkout names them, and they are more than 24 hours old.                                                                               |
+| Bazel installs in `install/` of an output user root                  | No Bazel server or other process uses them, and for an hour neither did a build in an output base dx knows. Linux only.                    |
+| dx source builds in `<cache>/dx/source`                              | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others.                    |
 
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it. Deleting a dx source build leaves its
 directory with an empty `lock` file, so a build that starts meanwhile waits and then starts from nothing.
@@ -192,12 +192,12 @@ dx empties an output base only when Bazel chose its directory, or when it is ins
 same slot as its workspace. It keeps the others and prints one of these reasons. For the output base of a free
 slot, it does so only with `--bases`.
 
-| Reason | The output base |
-| --- | --- |
-| `server` | has a Bazel server. |
-| `link` | is a link to another directory. |
-| `custom path` | is in a directory that `--output_base` names. Bazel does not record whether that was a link. |
-| `hidden processes` | may have a Bazel server that dx cannot see. |
+| Reason             | The output base                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `server`           | has a Bazel server.                                                                          |
+| `link`             | is a link to another directory.                                                              |
+| `custom path`      | is in a directory that `--output_base` names. Bazel does not record whether that was a link. |
+| `hidden processes` | may have a Bazel server that dx cannot see.                                                  |
 
 Delete such a directory yourself when nothing uses it.
 
@@ -217,13 +217,13 @@ Delete such a directory yourself when nothing uses it.
 `add`, `release` and `prune` keep a checkout when one of these is true. Only
 `release --force` gives the work up. `release` exits `1` with the code in the table.
 
-| Code | The checkout |
-| --- | --- |
-| `dirty_slot` | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
-| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch. |
-| `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
-| `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
-| `not_a_checkout` | has no `.git`. Or its directory is missing, and git still holds staged changes, an operation in progress, a commit on no branch, tag or remote, or work in a submodule. |
+| Code                    | The checkout                                                                                                                                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dirty_slot`            | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
+| `unpushed_commits`      | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch.                                                                                  |
+| `ignored_files`         | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out.                                                                          |
+| `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect.                                                                                                                                                 |
+| `not_a_checkout`        | has no `.git`. Or its directory is missing, and git still holds staged changes, an operation in progress, a commit on no branch, tag or remote, or work in a submodule.                               |
 
 A submodule commit that only a tag holds counts as unpushed, because git does not record which tags the
 remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit
@@ -282,7 +282,8 @@ The key of the remote cache is not among them; only `dx` commands use it.
 - Your own lines follow and win. A setting you already make is left out.
 - Each `add` writes the settings again and keeps your lines.
 - `startup` lines that set `--output_base` are not copied.
-- `add` fails when the file is larger than 1 MiB, or has the begin line without the end line.
+- `add` fails when your `user.bazelrc` is larger than 1 MiB, or when the copy in the slot has the begin line
+  without the end line.
 
 When `add` cannot copy or write these files, it takes the slot off the branch again. It deletes the branch only when
 this `add` created it and it has no new commits.
@@ -305,7 +306,8 @@ from the slot and run `dx worktree release --force <path>`.
 
 While a `dx` command runs in a slot, no `add`, `release` or `hook create`
 resets or frees it. While `add` switches a slot, other `dx` commands wait, then
-exit `2` after two minutes. `worktree`, `version` and `completion` always run.
+exit `1` after two minutes. `worktree`, `completion`, `explain` and
+`dx --version` always run.
 
 ## Output
 
@@ -332,14 +334,14 @@ read and `bazel_unused` for the daily cleanup.
 
 `state` is one of the `list` states, or for a deleted or listed item:
 
-| State | Meaning |
-| --- | --- |
-| `removed`, `kept`, `skipped` | What happened to the item. |
-| `release` | A held slot that `prune` releases. `disk_bytes` counts the output bases it deletes. |
-| `orphaned`, `stale` | Left over from a removed or old checkout. |
-| `source` | A dx source build. |
-| `config` | A stale config directory. |
-| `unpinned` | A Bazel version no checkout names. |
+| State                        | Meaning                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `removed`, `kept`, `skipped` | What happened to the item.                                                          |
+| `release`                    | A held slot that `prune` releases. `disk_bytes` counts the output bases it deletes. |
+| `orphaned`, `stale`          | Left over from a removed or old checkout.                                           |
+| `source`                     | A dx source build.                                                                  |
+| `config`                     | A stale config directory.                                                           |
+| `unpinned`                   | A Bazel version no checkout names.                                                  |
 
 `summary` fields:
 
@@ -351,14 +353,14 @@ read and `bazel_unused` for the daily cleanup.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
-| `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
-| `36` | dx could not create its temporary or profile directory. |
-| `77` | `hook bazel` refused the Bazel call. |
-| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`. |
+| Code              | Meaning                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`               | Success.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `1`               | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure.                                                                                                           |
+| `2`               | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
+| `36`              | dx could not create its temporary or profile directory.                                                                                                                                                                                                                                                                                                                                    |
+| `77`              | `hook bazel` refused the Bazel call.                                                                                                                                                                                                                                                                                                                                                       |
+| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`.                                                                                                                                                                                                                                                                                           |
 
 ## Hooks
 
@@ -373,23 +375,34 @@ missing entries and keeps yours. See [Agent files](init.md#agent-files) for what
 `dx status` reports the `agents` check as `warn` when a hook is missing or `CLAUDE.md` does not
 import `AGENTS.md`.
 
-| Agent | Hooks file | Session |
-| --- | --- | --- |
-| Claude Code | `.claude/settings.json` | `CLAUDE_CODE_SESSION_ID` |
-| Codex | `.codex/hooks.json` | `CODEX_THREAD_ID` |
-| Cursor | `.claude/settings.json` | `DX_WORKTREE_SESSION`, set by `hook guard` |
-| Gemini CLI | `.gemini/settings.json` | `DX_WORKTREE_SESSION`, set by `hook guard` |
-| GitHub Copilot | `.github/hooks/dx.json` | none |
+| Agent          | Hooks file              | Session                                    |
+| -------------- | ----------------------- | ------------------------------------------ |
+| Claude Code    | `.claude/settings.json` | `CLAUDE_CODE_SESSION_ID`                   |
+| Codex          | `.codex/hooks.json`     | `CODEX_THREAD_ID`                          |
+| Cursor         | `.claude/settings.json` | `DX_WORKTREE_SESSION`, set by `hook guard` |
+| Gemini CLI     | `.gemini/settings.json` | `DX_WORKTREE_SESSION`, set by `hook guard` |
+| GitHub Copilot | `.github/hooks/dx.json` | none                                       |
 
 Claude Code gets all four hooks in `.claude/settings.json`:
 
 ```json
 {
   "hooks": {
-    "WorktreeCreate": [{"hooks": [{"type": "command", "command": "dx worktree hook create"}]}],
-    "WorktreeRemove": [{"hooks": [{"type": "command", "command": "dx worktree hook remove"}]}],
-    "SubagentStop": [{"hooks": [{"type": "command", "command": "dx worktree hook stop"}]}],
-    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "dx worktree hook guard"}]}]
+    "WorktreeCreate": [
+      { "hooks": [{ "type": "command", "command": "dx worktree hook create" }] }
+    ],
+    "WorktreeRemove": [
+      { "hooks": [{ "type": "command", "command": "dx worktree hook remove" }] }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "dx worktree hook stop" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "dx worktree hook guard" }]
+      }
+    ]
   },
   "permissions": {
     "allow": [
@@ -416,13 +429,13 @@ The other agents get only the guard:
 A hook reads one JSON object from stdin: the hook input of the agent. Hooks ignore `DX_*`
 variables and print text. No hook asks for permission or blocks `dx deploy --apply`.
 
-| Hook | Reads | What it does |
-| --- | --- | --- |
-| `create` | `name`, `cwd` | Leases a slot on branch `worktree-<name>` and prints the path. |
-| `remove` | `worktree_path` | Releases that slot. Paths outside the pool are ignored. |
-| `stop` | `agent_id` | Marks the slots that agent holds as held by a gone holder and stops their Bazel servers. |
-| `guard` | `tool_input.command` | Blocks commands that would disturb another agent, as listed below. |
-| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. `dx` runs it before its own Bazel calls. |
+| Hook     | Reads                                    | What it does                                                                             |
+| -------- | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `create` | `name`, `cwd`                            | Leases a slot on branch `worktree-<name>` and prints the path.                           |
+| `remove` | `worktree_path`                          | Releases that slot. Paths outside the pool are ignored.                                  |
+| `stop`   | `agent_id`                               | Marks the slots that agent holds as held by a gone holder and stops their Bazel servers. |
+| `guard`  | `tool_input.command`                     | Blocks commands that would disturb another agent, as listed below.                       |
+| `bazel`  | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. `dx` runs it before its own Bazel calls.         |
 
 `create`, `remove` and `stop` exit `1` on any failure, including empty or invalid stdin. They print
 the error code, what went wrong and a `next:` line.
@@ -479,23 +492,23 @@ so several slots fit on one machine. It works them out from:
 
 All values except `W` are in GiB.
 
-| Machine | `U` | Lanes | Heap | Workers |
-| --- | --- | --- | --- | --- |
-| 16 GiB, 8 cores | 14 | 1 | `-Xmx8g` | 2867 MiB |
-| 30 GiB, 16 cores | 26.25 | 3 | `-Xmx8g` | 1792 MiB |
-| 64 GiB, 16 cores | 56 | 7 | `-Xmx8g` | 1638 MiB |
-| 128 GiB, 32 cores | 120 | 15 | `-Xmx8g` | 1638 MiB |
+| Machine           | `U`   | Lanes | Heap     | Workers  |
+| ----------------- | ----- | ----- | -------- | -------- |
+| 16 GiB, 8 cores   | 14    | 1     | `-Xmx8g` | 2867 MiB |
+| 30 GiB, 16 cores  | 26.25 | 3     | `-Xmx8g` | 1792 MiB |
+| 64 GiB, 16 cores  | 56    | 7     | `-Xmx8g` | 1638 MiB |
+| 128 GiB, 32 cores | 120   | 15    | `-Xmx8g` | 1638 MiB |
 
 When dx cannot read the machine memory, the heap is `-Xmx8g` and there is no worker limit.
 
 To set a value yourself:
 
-| Setting | How dx sets it | Your value wins when it is in |
-| --- | --- | --- |
-| Idle limit | `--max_idle_secs=1800` | a `startup` line of a bazelrc file. |
-| Heap | `--host_jvm_args=-Xmx<n>g` | a `startup --host_jvm_args` line, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS`. |
-| Heap shrinking | `-XX:MinHeapFreeRatio=10`, `-XX:MaxHeapFreeRatio=15` and `-XX:G1PeriodicGCInterval=30000`, each in `--host_jvm_args` | the same places. When you set one of the two ratios, dx leaves out both. |
-| Worker limit, for `build`, `test`, `coverage` and `run` | `--experimental_total_worker_memory_limit_mb=<W>` | the arguments after `--`, or a bazelrc section that applies to the command, with a value other than the preset's 4096. |
+| Setting                                                 | How dx sets it                                                                                                       | Your value wins when it is in                                                                                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Idle limit                                              | `--max_idle_secs=1800`                                                                                               | a `startup` line of a bazelrc file.                                                                                    |
+| Heap                                                    | `--host_jvm_args=-Xmx<n>g`                                                                                           | a `startup --host_jvm_args` line, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS`.                          |
+| Heap shrinking                                          | `-XX:MinHeapFreeRatio=10`, `-XX:MaxHeapFreeRatio=15` and `-XX:G1PeriodicGCInterval=30000`, each in `--host_jvm_args` | the same places. When you set one of the two ratios, dx leaves out both.                                               |
+| Worker limit, for `build`, `test`, `coverage` and `run` | `--experimental_total_worker_memory_limit_mb=<W>`                                                                    | the arguments after `--`, or a bazelrc section that applies to the command, with a value other than the preset's 4096. |
 
 ## Low disk
 

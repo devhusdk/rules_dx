@@ -44,15 +44,15 @@ common --registry=https://bcr.bazel.build
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--apply` | Update the lock instead of only checking it. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                 |
+| -------------------------------- | -------------------------------------------- |
+| `--apply`                        | Update the lock instead of only checking it. |
+| `-o, --output text\|json`        | Choose the output format.                    |
+| `--workspace <dir>`              | Use this workspace directory.                |
+| `-q, --quiet`                    | Hide summaries.                              |
+| `-v, --verbose`                  | Show more logs.                              |
+| `--color auto\|always\|never`    | Set color output.                            |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.   |
 
 ## Scopes
 
@@ -75,9 +75,9 @@ Without `--apply`, Bazel exit `48` emits a `lock_stale` error. That includes a s
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | The lock is current, or `--apply` updated it. |
-| `1` | Without `--apply`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A `--registry` is not the repository's own. |
-| `2` | Usage error, including any scope. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| Code | Meaning                                                                                                                          |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | The lock is current, or `--apply` updated it.                                                                                    |
+| `1`  | Without `--apply`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A `--registry` is not the repository's own. |
+| `2`  | Usage error, including any scope.                                                                                                |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                   |

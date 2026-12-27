@@ -39,6 +39,7 @@ type ClassLangSpec struct {
 	CompileDeps    []string
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
+	CommonSource   func(src string) bool
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
@@ -53,8 +54,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource)}
-	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	compiled := s.Exts
+	if s.Projects.absorbs() {
+		compiled = append(slices.Clone(s.Exts), absorbedExt)
+	}
+	identity := func(name string) string { return ClassIdentity(path.Base(name), compiled) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
 		parsed = make(map[string]ParsedSource)
@@ -94,6 +99,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		DefsPackage:    s.DefsPackage,
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
+		CompilesSource: func(name string) bool { return HasExt(name, compiled) },
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
@@ -104,6 +110,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		CompileDeps:    s.CompileDeps,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
+		PrefersProject: s.Dotnet,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			mixed := s.MixedPackages
@@ -114,6 +121,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			helpers.start(args, s.Projects)
+			var absorbed, given map[string]bool
+			if m := s.Projects.mixtureOf(args.Config, args.Rel); m != nil && m.into == s.Projects {
+				absorbed, mixed = m.files, true
+			} else if m != nil {
+				given = m.files
+			}
+			helpers.absorb(args, absorbed)
 			parseFile := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
@@ -131,7 +145,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
-					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+					if s.Projects.isTestModule(args.Config, args.Rel, name) {
+						return false
+					}
+					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
 				NameSuffix:  s.nameSuffix(args),
@@ -153,6 +170,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				for _, r := range result.Gen {
 					switch {
+					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
+						if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+							r.SetAttr(commonSourcesAttr, shared)
+						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
 						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
@@ -162,27 +183,34 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				return result
 			}
+			dir, unread, readErr := dir.withGlobals(args)
+			if readErr != nil {
+				FailRead(rep.Fail, s.LanguageName, args.Rel, unread, readErr)
+				return language.GenerateResult{}
+			}
+			shared := dir.Tests
 			project := false
 			var references []projectReference
 			var testProjects []string
 			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
 				var file string
-				var readErr error
 				if references, file, readErr = s.Projects.references(args); readErr != nil {
 					FailRead(rep.Fail, s.LanguageName, args.Rel, file, readErr)
 					return language.GenerateResult{}
 				}
-				files, all := s.projectParsed(args, kinds, tests, parseFile)
+				files, all := s.projectParsed(args, kinds, shared, parseFile)
 				project = slices.ContainsFunc(all, ParsedSource.hasTests)
-				testProjects = s.testProjects(args, kinds, tests, references)
+				testProjects = s.testProjects(args, kinds, shared, references)
 				switch {
 				case project:
 					args.RegularFiles = files
-					dir = dir.asProjectTest(tests, isSource)
+					dir = dir.asProjectTest(shared, isSource)
+					dir.Globals = nil
 				case !slices.ContainsFunc(all, ParsedSource.mayTest):
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
 			for i, r := range result.Gen {
 				set, ok := result.Imports[i].(ImportSet)
@@ -196,12 +224,18 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						return !slices.ContainsFunc(references, func(reference projectReference) bool { return reference.name == name })
 					})
 				}
-				set = set.withOptional(enclosing...)
+				set = set.WithOptional(enclosing...)
+				if s.External == "nuget" {
+					set = set.WithOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
+				}
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)
 				}
 				set.Projects = testProjects
+				for _, reference := range references {
+					set.Nearby = append(set.Nearby, reference.dir)
+				}
 				if len(testProjects) > 0 && r.Kind() != tests.Kind {
 					r.SetAttr("testonly", true)
 				}
@@ -214,6 +248,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					set = setDotnetRunner(args, r, set, sources)
 				}
+				set.Web = s.setFramework(args, r, sources, settings.web)
+				if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
+					set.Packages = settings.packages
+				}
 				result.Imports[i] = set
 			}
 			return result
@@ -222,7 +260,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
-		} else if s.Dotnet || len(s.SbtFrameworks) > 0 {
+		} else if s.Dotnet {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr, frameworkAttr)
+		} else if len(s.SbtFrameworks) > 0 {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
@@ -236,11 +276,14 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
+	if s.CommonSource != nil {
+		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
 	if s.Friends {
-		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr)
+		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr, frameworkAttr)
 	}
 	if s.Binaries != nil {
-		spec.Kinds[s.MainRule] = LibraryKindInfo()
+		spec.Kinds[s.MainRule] = LibraryKindInfo(frameworkAttr)
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.ClassIDs {
@@ -257,7 +300,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = helpers.take(content).in(filepath.Dir(path))
+				if isSource(path) {
+					src = helpers.take(content)
+				} else {
+					src = jvmProject(absorbedLanguage).circles.take(content)
+				}
+				src = src.in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

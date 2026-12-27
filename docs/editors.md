@@ -53,20 +53,21 @@ compilation database.
 
 ## Paths
 
-| Path | Used for |
-| --- | --- |
-| `.cache/dx/ide/python/python` | Python interpreter |
-| `.cache/dx/ide/python/site-packages` | Packages of your project dependencies and dependency groups (from the `@pypi` hub), for `python.analysis.extraPaths` |
-| `.cache/dx/ide/jdk/home` | Java JDK |
-| `.cache/dx/ide/dotnet/root` | .NET SDK, for C# and F# |
-| `.cache/dx/ide/typescript/lib` | TypeScript library |
-| `.cache/dx/config/eslint/node_modules` | ESLint and the plugins of the shipped config, when a language uses eslint |
-| `.cache/dx/ide/cc/compile_commands.json` | C and C++ compilation database |
-| `.cache/dx/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) | Go packages driver |
-| `.cache/dx/ide/rust_analyzer/` | rust-analyzer discover and flycheck launchers |
+| Path                                                                    | Used for                                                                                                                                                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.cache/dx/ide/python/python`                                           | Python interpreter                                                                                                                                                              |
+| `.cache/dx/ide/python/site-packages`                                    | Packages of your project dependencies and dependency groups (from the `@pypi` hub and the `@pypi_…` hubs of folders with their own `uv.lock`), for `python.analysis.extraPaths` |
+| `.cache/dx/ide/jdk/home`                                                | Java JDK                                                                                                                                                                        |
+| `.cache/dx/ide/dotnet/root`                                             | .NET SDK, for C# and F#                                                                                                                                                         |
+| `.cache/dx/ide/typescript/lib`                                          | TypeScript library                                                                                                                                                              |
+| `.cache/dx/config/eslint/node_modules`                                  | ESLint and the plugins of the shipped config, when a language uses eslint                                                                                                       |
+| `.cache/dx/ide/cc/compile_commands.json`                                | C and C++ compilation database                                                                                                                                                  |
+| `.cache/dx/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) | Go packages driver                                                                                                                                                              |
+| `.cache/dx/ide/rust_analyzer/`                                          | rust-analyzer discover and flycheck launchers                                                                                                                                   |
 
 The `@pypi` hub is the Bazel repository that holds the Python packages from
-`uv.lock`.
+`uv.lock`. When two hubs hold the same package, your editor sees the one from
+`@pypi`.
 
 ## VS Code settings
 
@@ -84,12 +85,12 @@ the one in the nearest folder above the source file.
 `dx init --apply` recommends one VS Code extension per language with files in
 the tree, in `.vscode/extensions.json`. These languages get one too:
 
-| Files | Extension |
-| --- | --- |
-| `.dart` | `Dart-Code.dart-code` |
-| `.astro` | `astro-build.astro-vscode` (also `bradlc.vscode-tailwindcss`) |
-| `.hs` | `haskell.haskell` |
-| `.ex`, `.exs` | `elixir-lsp.vscode-elixir-ls` |
-| `.jl` | `julialang.language-julia` |
-| `.bicep`, `.bicepparam` | `ms-azuretools.vscode-bicep` |
-| `.cmake`, `CMakeLists.txt` | `ms-vscode.cmake-tools` |
+| Files                      | Extension                                                     |
+| -------------------------- | ------------------------------------------------------------- |
+| `.dart`                    | `Dart-Code.dart-code`                                         |
+| `.astro`                   | `astro-build.astro-vscode` (also `bradlc.vscode-tailwindcss`) |
+| `.hs`                      | `haskell.haskell`                                             |
+| `.ex`, `.exs`              | `elixir-lsp.vscode-elixir-ls`                                 |
+| `.jl`                      | `julialang.language-julia`                                    |
+| `.bicep`, `.bicepparam`    | `ms-azuretools.vscode-bicep`                                  |
+| `.cmake`, `CMakeLists.txt` | `ms-vscode.cmake-tools`                                       |

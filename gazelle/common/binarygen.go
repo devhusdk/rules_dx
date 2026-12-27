@@ -48,9 +48,11 @@ var jvmBinaryKinds = []string{"java_binary", "kotlin_binary", "scala_binary"}
 
 func stemOf(src string) string { return strings.TrimSuffix(src, path.Ext(src)) }
 
-func BinarySource(file *rule.File, r *rule.Rule) (string, bool) {
-	srcs := r.AttrStrings("srcs")
-	if len(srcs) != 1 || slices.ContainsFunc(ruleSources(file, r), func(src string) bool { return src != srcs[0] }) {
+func BinarySource(file *rule.File, r *rule.Rule) (string, bool) { return binarySource(file, r, nil) }
+
+func binarySource(file *rule.File, r *rule.Rule, globals map[string]ParsedSource) (string, bool) {
+	srcs := withoutGlobals(r.AttrStrings("srcs"), globals)
+	if len(srcs) != 1 || slices.ContainsFunc(withoutGlobals(ruleSources(file, r), globals), func(src string) bool { return src != srcs[0] }) {
 		return "", false
 	}
 	return namedSource(r, srcs[0])
@@ -68,11 +70,11 @@ func (b BinarySpec) sourceAttr() string {
 	return "srcs"
 }
 
-func (b BinarySpec) source(file *rule.File, r *rule.Rule) (string, bool) {
+func (b BinarySpec) source(file *rule.File, r *rule.Rule, globals map[string]ParsedSource) (string, bool) {
 	if b.MainAttr {
 		return namedSource(r, r.AttrString("main"))
 	}
-	return BinarySource(file, r)
+	return binarySource(file, r, globals)
 }
 
 func (b BinarySpec) staysInLibrary(src string, parsed ParsedSource) bool {
@@ -123,7 +125,7 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 		if !spec.binaryKind(r.Kind()) {
 			continue
 		}
-		src, shaped := spec.Binaries.source(args.File, r)
+		src, shaped := spec.Binaries.source(args.File, r, spec.Globals)
 		if !shaped || r.ShouldKeep() || !spec.IsSource(src) {
 			continue
 		}
@@ -218,7 +220,7 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 	if spec.Binaries.MainAttr {
 		r.SetAttr("main", main.src)
 	} else {
-		r.SetAttr("srcs", []string{main.src})
+		r.SetAttr("srcs", UnionStrings([]string{main.src}, lib.globals))
 	}
 	if spec.Binaries.Make != nil {
 		if err := spec.Binaries.Make(r, existing, main.src, main.content, main.parsed); err != nil {
@@ -252,6 +254,8 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 }
 
 const friendsAttr = "internals_visible_to"
+
+const commonSourcesAttr = "common_srcs"
 
 func assemblyName(file *rule.File, kind, name string) string {
 	if existing := ExistingRule(file, kind, name); existing != nil {

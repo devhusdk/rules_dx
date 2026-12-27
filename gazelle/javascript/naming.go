@@ -8,6 +8,10 @@ import (
 
 var SupportedExts = []string{".js", ".jsx", ".mjs", ".cjs"}
 
+func isSource(name string) bool {
+	return common.HasExt(name, SupportedExts) && !common.IsTwirlTemplate(name)
+}
+
 func IsTestFile(name string) bool {
 	return common.HasExt(path.Base(name), SupportedExts) && common.IsTestSource(name, SupportedExts, common.ScriptTestSuffixes)
 }

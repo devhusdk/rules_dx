@@ -40,22 +40,22 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. |
-| `--apply` | Writes the fixes. |
-| `--diff` | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
-| `--unsafe` | `lint` only. Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
-| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
-| `--report sarif=<dest>` | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
-| `--here` | Uses the current directory tree. Not with scopes. |
-| `--online` | `lint` only. Also checks external links. Needs network. Not with `--offline`. |
-| `--breaking-against[=REF]` | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`. |
-| `--hosts <host,...>` | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`. |
-| `--max-findings <n>` | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`. |
-| `--include-edits` | Adds the full edits to the JSON `change` events. Needs `--output json`. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                                                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--offline`                                                                            | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools.                            |
+| `--apply`                                                                              | Writes the fixes.                                                                                                                                                  |
+| `--diff`                                                                               | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
+| `--unsafe`                                                                             | `lint` only. Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`.                                        |
+| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`.                                                                                                    |
+| `--report sarif=<dest>`                                                                | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout.                                          |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                                  |
+| `--online`                                                                             | `lint` only. Also checks external links. Needs network. Not with `--offline`.                                                                                      |
+| `--breaking-against[=REF]`                                                             | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`.                                |
+| `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                                                           |
+| `--max-findings <n>`                                                                   | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`.                                                          |
+| `--include-edits`                                                                      | Adds the full edits to the JSON `change` events. Needs `--output json`.                                                                                            |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                             |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                                            |
 
 ## Scopes
 
@@ -115,13 +115,13 @@ A finding is `info`, `warning` or `error`. By default warnings and errors fail t
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | A finding at or above `--fail-on`, a file that needs changes, a fix that was not applied, or a run that did not complete. |
-| `2` | A usage or scope error. |
-| `36` | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files. |
-| Bazel's code | Bazel failed. |
+| Code         | Meaning                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                                  |
+| `1`          | A finding at or above `--fail-on`, a file that needs changes, a fix that was not applied, or a run that did not complete. |
+| `2`          | A usage or scope error.                                                                                                   |
+| `36`         | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files.                      |
+| Bazel's code | Bazel failed.                                                                                                             |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
@@ -139,13 +139,13 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 Use the tool's own comment on the line. For example:
 
-| Tool | Form |
-| --- | --- |
-| `ruff` | `# noqa: <code>` |
-| `clippy` | `#[expect(clippy::<lint>, reason = "...")]`. `#[allow]` is a finding itself. |
-| `biome` | `// biome-ignore <rule>: <reason>` |
-| `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above |
-| `shellcheck` | `# shellcheck disable=SC<n>` |
+| Tool                               | Form                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| `ruff`                             | `# noqa: <code>`                                                             |
+| `clippy`                           | `#[expect(clippy::<lint>, reason = "...")]`. `#[allow]` is a finding itself. |
+| `biome`                            | `// biome-ignore <rule>: <reason>`                                           |
+| `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
+| `shellcheck`                       | `# shellcheck disable=SC<n>`                                                 |
 
 Some shipped configs turn these comments off. See the notes in [Quality tools](quality-tools.md).
 
@@ -233,7 +233,7 @@ In AsciiDoc and reStructuredText files only full URLs, such as `https://` and `f
 
 `dx lint` also reports a few problems in the repo itself, with `dx` as the tool:
 
-- `dx/generated-drift`: a committed file that dx generates differs from what dx would write.
+- `dx/generated-drift`: a committed file that dx generates differs from what dx would write, or has changes that you have not staged with `git add`.
 - `dx/tracked-local-state`: the local state of dx is committed to git. The message names the command that removes it.
 
 Without `--apply`, `dx lint` also fails when your change adds build output or a very large file. See [Build output check](check.md#build-output-check).
@@ -241,6 +241,8 @@ Without `--apply`, `dx lint` also fails when your change adds build output or a 
 ## Fix BUILD deps
 
 `--apply` can also fix the `deps` in your `BUILD` files. `dx lint --apply` removes unused `deps` for Rust and C#. `dx typecheck --apply` does the same for Java, Kotlin and Scala, and also adds missing ones. Targets tagged `dx-keep` stay as they are.
+
+For C#, an unused NuGet package is removed too. dx keeps a package when your program may load it while it runs: its name appears in a string, an attribute or a settings file, it plugs into another package, or it brings native files, data or analyzers. If your program builds the package name in another way, tag the target `dx-keep`.
 
 ## Bazel options
 

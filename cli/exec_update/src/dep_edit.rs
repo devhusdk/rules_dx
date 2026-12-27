@@ -156,7 +156,9 @@ pub(crate) const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Opti
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => None,
+        | Ecosystem::Bicep
+        | Ecosystem::Apt
+        | Ecosystem::Terraform => None,
     }
 }
 

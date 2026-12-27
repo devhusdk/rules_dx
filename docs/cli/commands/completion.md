@@ -31,12 +31,12 @@ dx completion <shell>
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
+| Flag                             | What it does                               |
+| -------------------------------- | ------------------------------------------ |
+| `--workspace <dir>`              | Use this workspace directory.              |
+| `-q, --quiet`                    | Hide summaries.                            |
+| `-v, --verbose`                  | Show more logs.                            |
+| `--color auto\|always\|never`    | Set color output.                          |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 `dx completion` takes no other flag. `--output=json`, `--diff` and `-- bazel-options` are usage errors. `DX_OUTPUT=json` falls back to text.
@@ -51,8 +51,8 @@ As you type, completion offers:
 
 - every command and every flag;
 - the values each command takes in each position;
-- the Bazel packages of the workspace, as labels such as `//pkg`. A *package* is a directory with a `BUILD.bazel` file;
-- the targets of one package, such as `//pkg:name`. A *target* is one thing Bazel can build, run or test.
+- the Bazel packages of the workspace, as labels such as `//pkg`. A _package_ is a directory with a `BUILD.bazel` file;
+- the targets of one package, such as `//pkg:name`. A _target_ is one thing Bazel can build, run or test.
 
 The workspace is the one `--workspace` names, else the one you are in.
 
@@ -64,10 +64,10 @@ Text only. `dx completion` writes no reports.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | stdout could not be written. |
-| `2` | Missing or unknown shell, a rejected flag, or an invalid `DX_` variable. |
-| `36` | dx could not create its temporary or profile directory. |
-| `141` | stdout closed early. |
+| Code  | Meaning                                                                  |
+| ----- | ------------------------------------------------------------------------ |
+| `0`   | Success.                                                                 |
+| `1`   | stdout could not be written.                                             |
+| `2`   | Missing or unknown shell, a rejected flag, or an invalid `DX_` variable. |
+| `36`  | dx could not create its temporary or profile directory.                  |
+| `141` | stdout closed early.                                                     |

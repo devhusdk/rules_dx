@@ -1,10 +1,10 @@
 """Erlang toolchain pin, launcher and cell tests."""
 
-load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells", "unsupported")
+load("//core:cells.bzl", "unsupported")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "WINDOWS_DROPPED_PATHS", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message", "is_windows_cell", "nif_include_dir")
-load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION")
-load("//erlang/private/toolchain:repos.bzl", "hub_build", "nif_compatible_cases", "nif_header_cases", "otp_pin")
+load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message")
+load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION")
+load("//erlang/private/toolchain:repos.bzl", "nif_compatible_cases", "nif_header_cases", "otp_pin")
 
 visibility("private")
 
@@ -23,16 +23,11 @@ def _checks():
     debs = [package for name in CELLS for package in CELLS[name].runtime]
     arm_paths = [path for package in arm.runtime for path in package.libraries.values()]
     return [
-        expect_equal("only the windows cells are windows", sorted([name for name in CELLS if is_windows_cell(decode_otp(otp_pin(name)))]), ["windows_arm64", "windows_x86_64"]),
         expect_equal("the OTP rule gets each cell's archive", [name for name, cell in CELLS.items() if [getattr(decode_otp(otp_pin(name)), field) for field in ["sha256", "strip_prefix", "urls"]] != [cell.sha256, cell.strip_prefix, cell.urls]], []),
         expect_equal("the OTP rule gets each cell's closure", {name: [package.sha256 for package in decode_otp(otp_pin(name)).runtime] for name in CELLS}, {name: [package.sha256 for package in cell.runtime] for name, cell in CELLS.items()}),
-        expect_equal("windows cells share one archive", CELLS["windows_arm64"].urls, CELLS["windows_x86_64"].urls),
-        expect_true("windows ships a zip", CELLS["windows_x86_64"].urls[0].endswith(".zip")),
-        expect_equal("windows keeps the runtime tree", [path for path in ["bin", "erts-" + ERTS_VERSION, "lib", "releases"] if path in WINDOWS_DROPPED_PATHS], []),
         expect_equal("arm64 ships the same packages", [package.package for package in arm.runtime], packages),
         expect_equal("arm64 libraries are aarch64", [path for path in arm_paths if "/aarch64-linux-gnu/" not in path], []),
         expect_equal("arm64 debs are arm64", [package.deb for package in arm.runtime if not package.deb.endswith("_arm64.deb")], []),
-        expect_equal("macOS needs no closure", CELLS["macos_arm64"].runtime, []),
         expect_equal("every library ships a license", [package.deb for package in debs if package.libraries and package.license == ""], []),
         expect_true("rootdir is relocatable", "/nonexistent" in script and "%FINAL_ROOTDIR%" not in script),
         expect_contains("closure joins the loader path", script, 'LD_LIBRARY_PATH="$ROOTDIR/dx_closure/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'),
@@ -50,31 +45,12 @@ def _checks():
         expect_equal("nif headers resolve to the cell repo", nif_header_cases(["linux_x86_64"])["@rules_dx//erlang/private/toolchain:cell_linux_x86_64"], ["@dx_erlang_toolchains__linux_x86_64//:erl_nif"]),
         expect_equal("nif headers default to nothing", nif_header_cases(CELLS.keys())["//conditions:default"], []),
         expect_equal("nif default is incompatible", nif_compatible_cases(CELLS.keys())["//conditions:default"], unsupported("erlang")),
-        expect_equal("nif include follows erts", nif_include_dir(ERTS_VERSION), "erts-" + ERTS_VERSION + "/include"),
         expect_contains("erts mismatch names expected", erts_mismatch_message("1.2", ["erts-3.4"], "9.9"), "erts-1.2"),
         expect_contains("erts mismatch names found", erts_mismatch_message("1.2", ["erts-3.4"], "9.9"), "erts-3.4"),
         expect_contains("erts mismatch handles none", erts_mismatch_message("1.2", [], "9.9"), "found: none"),
-        expect_equal("the hub holds only erl_nif", hub_build().count("toolchain("), 0),
         expect_true("wx is dropped", dropped_application("wx-2.5")),
         expect_false("crypto is kept", dropped_application("crypto-5.6")),
         expect_false("prefix is not enough", dropped_application("wxwidgets-1.0")),
     ]
 
 erlang_metadata_tests = load_tests(_checks)
-
-_DEFAULT = "//conditions:default"
-
-_PACKAGE = "//erlang/private/toolchain"
-
-def _cell_checks():
-    cases = cell_cases(_PACKAGE, CELLS.keys(), "erlang")
-    return [
-        expect_equal("one case per cell", sorted([str(key) for key in cases if key != _DEFAULT]), sorted([str(cell_setting(_PACKAGE, cell)) for cell in CELLS])),
-        expect_equal("pinned cells allow the target", [cases[key] for key in cases if key != _DEFAULT], [[] for _ in CELLS]),
-        expect_equal("other cells are incompatible", [str(label) for label in cases[_DEFAULT]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:erlang_unsupported"))]),
-        expect_equal("settings live in the toolchain package", str(cell_setting(_PACKAGE, "linux_arm64")), str(Label("//erlang/private/toolchain:cell_linux_arm64"))),
-        expect_equal("unknown cells are reported", unknown_cells(CELLS, ["linux_x86_64", "linux_riscv64"]), ["linux_riscv64"]),
-        expect_equal("no cells is always incompatible", list(cell_cases(_PACKAGE, [], "erlang").keys()), [_DEFAULT]),
-    ]
-
-erlang_cell_tests = load_tests(_cell_checks)

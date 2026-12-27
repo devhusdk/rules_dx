@@ -44,7 +44,12 @@ def _lock_repo_impl(rctx):
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )
-        write_build_files(rctx, name, rctx.attr.builds[name], rctx.attr.files_root)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
+    for package in lock["packages"]:
+        write_build_files(rctx, package["name"], rctx.attr.builds[package["name"]], rctx.attr.files_root)
+    for path, text in rctx.attr.files.items():
+        rctx.file(path, text)
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 
@@ -52,8 +57,10 @@ lock_repo = repository_rule(
     implementation = _lock_repo_impl,
     attrs = {
         "builds": attr.string_dict(mandatory = True, doc = "The BUILD file text of each package, by package name."),
+        "files": attr.string_dict(doc = "The text of each file to add to the unpacked packages, by its path in the repository."),
         "files_root": attr.string(doc = "The folder of each package that its archives unpack into. Its target FILES_TARGET lists the files; only a BUILD.bazel at the top of an archive, in any case, is replaced."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
+        "patches": attr.label_list(doc = "Patches applied in order with strip 1 before the BUILD files are written."),
         "strip_components": attr.int(doc = "How many leading directories to strip from each archive of a lock that names no strip_prefix."),
     },
 )

@@ -6,7 +6,7 @@ use crate::layout::{
     HOME_DIR, REPO_CONTENTS, REPOSITORY_CACHE, WORKSPACE, WORKSPACES, install_base,
     output_user_root, reset, resets_home, wrapper_at, write,
 };
-use crate::processes::{end, kill_slot_servers, slot_servers, watch};
+use crate::processes::{end, kill_slot_servers, servers_in_workspaces, slot_servers, watch};
 use crate::reaper::{pid_list, reaper_log, spawn_reaper};
 use crate::shared;
 use crate::shim::{install_shim, shim_args};
@@ -115,6 +115,7 @@ impl Server {
     pub fn enter(&mut self) -> Result<PathBuf, String> {
         self.kept = None;
         let root = self.workspace();
+        self.stop_servers_below(&root);
         reset(&root)?;
         Ok(root)
     }
@@ -157,13 +158,7 @@ impl Server {
     #[inline]
     pub fn shutdown(&mut self) -> Vec<u32> {
         let root = self.workspace();
-        let servers = watch(self.servers());
-        if root.is_dir() && !servers.is_empty() {
-            drop(dx_testing::CommandExt::run_output(
-                &mut self.bazel_command(&root, &["shutdown"]),
-            ));
-        }
-        let mut left = end(servers);
+        let mut left = self.stop(&root, self.servers());
         left.extend(kill_slot_servers(
             &self.user_root(),
             &self.home.join(WORKSPACES),
@@ -171,6 +166,25 @@ impl Server {
         left.sort_unstable();
         left.dedup();
         left
+    }
+
+    fn stop(&self, workspace: &Path, pids: Vec<u32>) -> Vec<u32> {
+        let servers = watch(pids);
+        if workspace.is_dir() && !servers.is_empty() {
+            drop(dx_testing::CommandExt::run_output(
+                &mut self.bazel_command(workspace, &["shutdown"]),
+            ));
+        }
+        end(servers)
+    }
+
+    fn stop_servers_below(&self, root: &Path) {
+        for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                let workspace = entry.path();
+                let _left = self.stop(&workspace, servers_in_workspaces(&workspace));
+            }
+        }
     }
 
     #[must_use]

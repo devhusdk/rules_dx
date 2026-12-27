@@ -1,8 +1,8 @@
 load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
+load("//core:defs.bzl", "shell_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
@@ -16,12 +16,12 @@ exports_files(
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )
 
-sh_test(
+shell_test(
     name = "conformance",
     srcs = ["clean.sh"],
 )
 
-sh_test(
+shell_test(
     name = "lint_dirty",
     srcs = ["lint_dirty.sh"],
     tags = ["manual"],
@@ -68,14 +68,10 @@ check_results_tests(
         "typecheck": [],
     },
     owner = "conformance",
+    target = "conformance_sources",
 )
 
 module_srcs(name = "module_srcs")
-
-shell_library(
-    name = "shell_files",
-    srcs = ["clean.sh"],
-)
 
 shell_library(
     name = "dirty_shell_files",

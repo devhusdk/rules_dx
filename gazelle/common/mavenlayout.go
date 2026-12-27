@@ -1,6 +1,7 @@
 package common
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ type SourceSetPicker func(from label.Label, providers, imported, depended []labe
 
 const (
 	mainSourceSet   = "main"
+	testSourceSet   = "test"
 	commonPlatform  = "common"
 	jvmPlatform     = "jvm"
 	androidPlatform = "android"
@@ -28,10 +30,11 @@ func mavenModule(pkg string) (module, set string, ok bool) {
 	dirs := strings.Split(pkg, "/")
 	found := -1
 	for i, dir := range dirs {
-		if dir != "src" || i+2 >= len(dirs) {
+		below := dirs[i+1:]
+		if dir != "src" || len(below) == 0 || len(below) == 1 && !isSourceSet(below[0]) {
 			continue
 		}
-		if isLanguageFolder(dirs[i+2]) {
+		if len(below) == 1 || isLanguageFolder(below[1]) {
 			found = i
 			break
 		}
@@ -43,6 +46,10 @@ func mavenModule(pkg string) (module, set string, ok bool) {
 		return "", "", false
 	}
 	return strings.Join(dirs[:found], "/"), dirs[found+1], true
+}
+
+func isSourceSet(dir string) bool {
+	return dir == mainSourceSet || dir == testSourceSet || strings.HasSuffix(dir, "Main") || strings.HasSuffix(dir, "Test")
 }
 
 func isLanguageFolder(dir string) bool {
@@ -65,6 +72,17 @@ func ofModule(from label.Label, providers []label.Label) []label.Label {
 }
 
 func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
+	pickVisible := func(from label.Label, providers, imported, depended []label.Label) []label.Label {
+		if pick != nil {
+			if picked := pick(from, providers, imported, depended); len(picked) > 0 {
+				return picked
+			}
+		}
+		if own := ofModule(from, providers); len(own) == 1 {
+			return own
+		}
+		return nil
+	}
 	return func(from label.Label, providers, imported, depended []label.Label) []label.Label {
 		module, set := mavenSourceSet(from.Pkg)
 		var main, own []label.Label
@@ -76,14 +94,10 @@ func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
 				own = append(own, provider)
 			}
 		}
-		main = ofModule(from, main)
 		var out []label.Label
 		for _, visible := range [][]label.Label{main, own} {
 			if len(visible) > 1 {
-				if pick == nil {
-					return nil
-				}
-				if visible = pick(from, visible, imported, depended); len(visible) == 0 {
+				if visible = pickVisible(from, visible, imported, depended); len(visible) == 0 {
 					return nil
 				}
 			}
@@ -108,28 +122,12 @@ func KotlinSourceSets() SourceSetPicker {
 		if !isMain {
 			platform = strings.TrimSuffix(set, "Test")
 		}
-		if platform == set || platform == commonPlatform {
-			var ok bool
+		if _, ok := sets[platform]; !ok || platform == commonPlatform {
 			if platform, ok = consumedPlatform(sets, depended); !ok {
 				return nil
 			}
 		}
-		if _, ok := sets[platform]; ok {
-			return visibleSets(sets, platform)
-		}
-		if platform == jvmPlatform || platform == androidPlatform {
-			return nil
-		}
-		var others []string
-		for other := range sets {
-			if other != commonPlatform && other != jvmPlatform && other != androidPlatform {
-				others = append(others, other)
-			}
-		}
-		if len(others) > 1 {
-			return nil
-		}
-		return visibleSets(sets, others...)
+		return visibleSets(sets, platform)
 	}
 }
 
@@ -138,18 +136,28 @@ func multiplatformSets(providers []label.Label) (module string, sets map[string]
 	for i, provider := range providers {
 		in, set := mavenSourceSet(provider.Pkg)
 		platform, ok := strings.CutSuffix(set, "Main")
-		if _, twice := sets[platform]; !ok || twice || i > 0 && in != module {
+		platforms := []string{platform}
+		if path.Base(provider.Pkg) == "src" {
+			in, ok = strings.TrimPrefix(path.Dir(provider.Pkg), "."), true
+			platforms = []string{commonPlatform, jvmPlatform}
+		}
+		if !ok || i > 0 && in != module {
 			return "", nil
 		}
 		module = in
-		sets[platform] = provider
+		for _, platform := range platforms {
+			if _, twice := sets[platform]; twice {
+				return "", nil
+			}
+			sets[platform] = provider
+		}
 	}
 	return module, sets
 }
 
-func visibleSets(sets map[string]label.Label, platforms ...string) []label.Label {
+func visibleSets(sets map[string]label.Label, chosen string) []label.Label {
 	var out []label.Label
-	for _, platform := range append([]string{commonPlatform}, platforms...) {
+	for _, platform := range []string{commonPlatform, chosen} {
 		if provider, ok := sets[platform]; ok && !slices.Contains(out, provider) {
 			out = append(out, provider)
 		}

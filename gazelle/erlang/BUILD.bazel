@@ -1,8 +1,5 @@
-load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -17,19 +14,20 @@ go_library(
         "doc.go",
         "lang.go",
         "naming.go",
+        "needs.go",
         "options.go",
         "parser.go",
-        "stdlib.go",
     ],
-    embedsrcs = ["otp_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/erlang",
     visibility = [
         "//gazelle/dispatch:__pkg__",
+        "//gazelle/elixir:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "//gazelle/erlang/otp",
         "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/erlang",
@@ -40,24 +38,6 @@ go_library(
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
-)
-
-run_binary(
-    name = "otp_modules_generated",
-    srcs = ["otp_modules.escript"],
-    outs = ["generated/otp_modules.txt"],
-    args = [
-        "$(execpath otp_modules.escript)",
-        "$(execpath generated/otp_modules.txt)",
-    ],
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    tool = "//erlang/private/tools:escript_bin",
-)
-
-write_source_files(
-    name = "update_otp_modules",
-    files = {"otp_modules.txt": "generated/otp_modules.txt"},
-    visibility = ["//core/modules:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")

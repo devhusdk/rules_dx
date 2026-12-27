@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//core:defs.bzl", "shell_library")
+load("//core:defs.bzl", "shell_binary")
 load("//ocaml:defs.bzl", "ocaml_binary")
 load("//ocaml/private:dune.bzl", "dx_dune_build")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -43,14 +42,14 @@ alias(
     }),
 )
 
-sh_binary(
+shell_binary(
     name = "collect",
     srcs = ["collect.sh"],
     data = ["//tools/coverage/lib:runfile.sh"],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
-sh_binary(
+shell_binary(
     name = "collect_test_upstream",
     srcs = ["collect_test_upstream.sh"],
 )
@@ -58,14 +57,6 @@ sh_binary(
 filegroup(
     name = "bisect_licenses",
     srcs = ["@dx_ocaml_tools_duniverse//:licenses"],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "collect.sh",
-        "collect_test_upstream.sh",
-    ],
 )
 
 module_srcs(name = "module_srcs")

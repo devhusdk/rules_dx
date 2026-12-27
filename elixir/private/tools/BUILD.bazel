@@ -48,16 +48,13 @@ elixir_driver(
 
 filegroup(
     name = "dialyzer_code",
-    srcs = ["@dx_elixir//:dialyzer_beams_elixir"],
+    srcs = ["@dx_elixir//:dialyzer_beams"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
 dialyzer_plt(
     name = "elixir_plt",
-    beams = [
-        "@dx_elixir//:dialyzer_beams_elixir",
-        "@dx_elixir//:dialyzer_beams_logger",
-    ],
+    beams = ["@dx_elixir//:dialyzer_beams"],
     code = [":dialyzer_code"],
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",

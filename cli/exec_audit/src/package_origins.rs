@@ -166,8 +166,10 @@ const fn records_registries(ecosystem: Ecosystem) -> bool {
         | Ecosystem::Nuget
         | Ecosystem::Pub
         | Ecosystem::Ruby
+        | Ecosystem::Terraform
         | Ecosystem::Uv => true,
         Ecosystem::Ansible
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Bicep
         | Ecosystem::Cabal

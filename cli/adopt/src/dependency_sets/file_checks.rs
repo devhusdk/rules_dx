@@ -183,7 +183,8 @@ pub fn check_backend_settings(
         }
         Ecosystem::Maven => check_maven_hub(workspace, set).map(|_| ()),
         Ecosystem::Go => check_go_layout(workspace, set),
-        other @ (Ecosystem::Bazel
+        other @ (Ecosystem::Apt
+        | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
         | Ecosystem::Nuget
@@ -193,7 +194,8 @@ pub fn check_backend_settings(
         | Ecosystem::Zig
         | Ecosystem::LuaRocks
         | Ecosystem::SwiftPm
-        | Ecosystem::Bicep) => match other.lockfiles().first() {
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform) => match other.lockfiles().first() {
             Some(lock) if other.lock_required() => check_pinned_lock(set, lock),
             _ => Ok(()),
         },

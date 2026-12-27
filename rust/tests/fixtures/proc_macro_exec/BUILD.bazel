@@ -147,6 +147,16 @@ rust_proc_macro(
     deps = [":macro_only"],
 )
 
+rust_proc_macro(
+    name = "generated_macro_files",
+    srcs = [
+        "generated_macro.rs",
+        ":generated_answer",
+    ],
+    crate_name = "proc_macro_exec_generated_macro_files",
+    crate_root = "generated_macro.rs",
+)
+
 dx_rust_library(
     name = "user_files",
     srcs = ["user.rs"],

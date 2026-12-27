@@ -1,6 +1,6 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
-use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, state_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, Unlocked, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -103,7 +103,7 @@ fn a_mix_lock_dx_cannot_turn_into_a_lock_gets_a_note() {
     for (text, reason) in [
         (
             "%{\"own\": {:git, \"https://git.example/own.git\", \"abc\", []}}\n",
-            "entry own is a git dependency; only hex entries are supported",
+            "entry own is not from https://github.com/, and dx locks git packages only from there",
         ),
         (
             "%{\"own\": {:hex, :own, \"1.0.0\", \"\", [:mix], [], \"acme\", \"\"}}\n",
@@ -480,12 +480,6 @@ fn a_manifest_in_a_folder_is_unlocked_by_the_rules_of_the_root() {
             (expand("poetry/<uv:manifest>"), &poetry),
             (expand("lint/<uv:manifest>"), "[tool.ruff]\n"),
             (expand("web/<npm:manifest>"), PNPM),
-            (
-                expand("plain/<npm:manifest>"),
-                "{\"dependencies\": {\"a\": \"1\"}}"
-            ),
-            (expand("foreign/<npm:manifest>"), PNPM),
-            ("foreign/package-lock.json", "{}"),
             (expand("cargo/<cargo:manifest>"), ""),
         ]),
         [
@@ -584,4 +578,86 @@ fn a_manifest_it_cannot_parse_in_a_folder_is_noted_and_stops_no_other() {
         note.ends_with(expand("bad/<uv:lock> not created")),
         "{note}"
     );
+}
+
+const NEEDS: &str = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+
+#[test]
+fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
+    const MEMBERS: &str = "{\"workspaces\": [\"libs/*\"], \"dependencies\": {\"a\": \"1\"}}";
+    const IMPORT: &str = "Run `dx init --apply`";
+    const MANAGER: &str = "Set `packageManager`";
+    type Pairs = &'static [(&'static str, &'static str)];
+    let cases: [(Pairs, Pairs); 9] = [
+        (
+            &[("package.json", NEEDS), ("package-lock.json", "{}")],
+            &[("package-lock.json: ", IMPORT)],
+        ),
+        (
+            &[
+                ("a/package.json", NEEDS),
+                ("a/yarn.lock", ""),
+                ("b/package.json", PNPM),
+                ("b/bun.lock", ""),
+            ],
+            &[("a/yarn.lock, b/bun.lock: ", IMPORT)],
+        ),
+        (
+            &[
+                ("package.json", PNPM),
+                ("pnpm-lock.yaml", ""),
+                ("a/package.json", NEEDS),
+                ("a/yarn.lock", ""),
+            ],
+            &[("a/yarn.lock: ", "Run `pnpm import`")],
+        ),
+        (
+            &[("package.json", MEMBERS), ("libs/a/package.json", NEEDS)],
+            &[("package.json: ", IMPORT)],
+        ),
+        (
+            &[
+                ("package.json", MEMBERS),
+                ("yarn.lock", ""),
+                ("libs/a/package.json", NEEDS),
+            ],
+            &[("yarn.lock: ", IMPORT)],
+        ),
+        (
+            &[("package.json", NEEDS), ("web/package.json", NEEDS)],
+            &[("package.json, web/package.json: ", MANAGER)],
+        ),
+        (
+            &[
+                ("package.json", PNPM),
+                ("pnpm-lock.yaml", ""),
+                ("pnpm-workspace.yaml", "packages:\n  - apps/*\n"),
+                ("apps/web/package.json", NEEDS),
+                ("tools/package.json", PNPM),
+            ],
+            &[("tools/package.json: ", "Add it to `packages`")],
+        ),
+        (
+            &[("package.json", "{\"name\": \"bare\"}"), ("yarn.lock", "")],
+            &[],
+        ),
+        (
+            &[("package.json", "{\"name\": ")],
+            &[("read package.json: ", "pnpm-lock.yaml not created")],
+        ),
+    ];
+    for (files, wanted) in cases {
+        let dir = tempdir("unread_npm");
+        write(dir.path(), MODULE_FILE, MODULE).expect("module");
+        for (rel, text) in files {
+            write(dir.path(), rel, text).expect("write");
+        }
+        let Unlocked { manifests, notes } =
+            unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked");
+        assert_eq!(manifests.len(), 0, "{files:?}");
+        assert_eq!(notes.len(), wanted.len(), "{files:?}: {notes:?}");
+        for (note, (paths, step)) in notes.iter().zip(wanted) {
+            assert!(note.starts_with(paths) && note.contains(step), "{note}");
+        }
+    }
 }

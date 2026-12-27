@@ -135,9 +135,9 @@ func TestGenerateFailures(t *testing.T) {
 		{"readError", map[string]string{}, []string{"missing.ts"}, "read missing.ts"},
 		{"emptyName", map[string]string{"pkg/demo/---.ts": "export const x = 1;\n"}, []string{"---.ts"}, "empty target name"},
 		{"collision", map[string]string{
-			"pkg/demo/a-b.ts":  "export const x = 1;\n",
-			"pkg/demo/a_b.tsx": "export const y = 2;\n",
-		}, []string{"a-b.ts", "a_b.tsx"}, "claimed by a-b.ts, a_b.tsx"},
+			"pkg/demo/a-b.ts": "export const x = 1;\n",
+			"pkg/demo/a_b.ts": "export const y = 2;\n",
+		}, []string{"a-b.ts", "a_b.ts"}, "claimed by a-b.ts, a_b.ts"},
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
@@ -440,7 +440,7 @@ func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
-	for _, entry := range [][2]string{{"x", "same.ts"}, {"y", "same.tsx"}} {
+	for _, entry := range [][2]string{{"x", "same.ts"}, {"y", "same.ts"}} {
 		r := rule.NewRule(libraryKind, entry[0])
 		r.SetAttr("srcs", []string{entry[1]})
 		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join("one", "BUILD.bazel"), "one"))
@@ -599,7 +599,7 @@ func TestResolveIndexDottedAndAssets(t *testing.T) {
 
 	owned := rule.NewRule(libraryKind, "data")
 	owned.SetAttr("srcs", []string{"data.json", "data.d.ts"})
-	specs := l.Imports(cfg, owned, rule.EmptyFile("pkg/demo/BUILD.bazel", "pkg/demo"))
+	specs := slices.DeleteFunc(l.Imports(cfg, owned, rule.EmptyFile("pkg/demo/BUILD.bazel", "pkg/demo")), func(spec resolve.ImportSpec) bool { return spec.Lang != languageName })
 	if len(specs) != 1 || specs[0].Imp != "pkg/demo/data.json" {
 		t.Fatalf("asset imports = %v", specs)
 	}
@@ -671,12 +671,12 @@ func TestGenerateDeclarations(t *testing.T) {
 			t.Errorf("source rule gained declaration_srcs")
 		}
 	})
-	t.Run("stem collision", func(t *testing.T) {
+	t.Run("two declarations with one stem", func(t *testing.T) {
 		result, l := generateWithFile(t, map[string]string{
 			"pkg/demo/a.ts": src, "pkg/demo/foo.d.ts": decl, "pkg/demo/foo.d.mts": decl,
 		}, []string{"a.ts", "foo.d.ts", "foo.d.mts"}, nil)
-		if len(result.Gen) != 0 || len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "claimed by") {
-			t.Fatalf("gen %d errors %v", len(result.Gen), l.Errors())
+		if got := declNames(result); got != "typescript_library:a,typescript_library:foo,typescript_library:foo_d_mts" || len(l.Errors()) != 0 {
+			t.Fatalf("rules = %s, errors = %v", got, l.Errors())
 		}
 	})
 	t.Run("hand rule owns it", func(t *testing.T) {
@@ -737,7 +737,9 @@ func TestImportsIndexesDeclarations(t *testing.T) {
 	f := rule.EmptyFile("pkg/BUILD.bazel", "pkg")
 	var got []string
 	for _, spec := range lang.Imports(&config.Config{}, r, f) {
-		got = append(got, spec.Imp)
+		if spec.Lang == languageName {
+			got = append(got, spec.Imp)
+		}
 	}
 	if strings.Join(got, ",") != "pkg/widget,pkg/other" {
 		t.Errorf("imports = %v", got)
@@ -1153,6 +1155,25 @@ func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
 	if got := hand.AttrString("tsconfig"); got != "tsconfig.app.json" {
 		t.Errorf("merged tsconfig = %q, want the hand-set one", got)
+	}
+}
+
+func TestGenerateSkipsFoldersNoLockInstalls(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", `{"devDependencies":{"typescript":"1"}}`)
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "template/package.json", `{"devDependencies":{"cypress":"1"}}`)
+	fixture.Write(t, root, "template/e2e/support.ts", "export {};\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "template/e2e", "support.ts")
+	fixture.WantErrors(t, l.Errors())
+	if ruleOf(result, libraryKind, "support") != nil {
+		t.Errorf("generated %v, want no library", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "template/e2e/support.ts" || !strings.Contains(notices[0].Message, `template/package.json declares "cypress", which no lock installs`) {
+		t.Errorf("notices = %v, want the missing dependency", notices)
 	}
 }
 

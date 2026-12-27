@@ -2,12 +2,12 @@
 
 An OTP application split into three packages. It builds and tests on the pinned Erlang/OTP runtime with nothing installed on the host.
 
-| Package | Role |
-| --- | --- |
-| `proto` | `kv_proto` library: a leex lexer and a yecc parser for `put`, `get` and `del` commands |
-| `store` | `kv_store` application: a supervised `gen_server` with a key limit, watchers and a JSON snapshot through `thoas` |
-| `checksum` | `kv_checksum` application: an FNV-1a checksum implemented as a NIF built from C by the LLVM toolchain |
-| `cli` | `kvctl` escript that runs commands against the store |
+| Package    | Role                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `proto`    | `kv_proto` library: a leex lexer and a yecc parser for `put`, `get` and `del` commands                           |
+| `store`    | `kv_store` application: a supervised `gen_server` with a key limit, watchers and a JSON snapshot through `thoas` |
+| `checksum` | `kv_checksum` application: an FNV-1a checksum implemented as a NIF built from C by the LLVM toolchain            |
+| `cli`      | `kvctl` escript that runs commands against the store                                                             |
 
 ```sh
 bazel build //erlang/tests/fixtures/erlang_app/...

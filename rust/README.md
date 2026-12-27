@@ -42,6 +42,12 @@ use_repo(cargo, "crates")
 
 `platform_triples` lists every platform that rules_dx supports.
 
+To add a crate and refresh the lock:
+
+```sh
+dx add --apply crates:anyhow
+```
+
 In a `BUILD.bazel` file, load the crate data of a Cargo package from
 `@crates//<name>:data.bzl`, where `<name>` is the `[package] name` in its
 `Cargo.toml`:
@@ -108,13 +114,13 @@ hub:
    `rust_prost_library` and `rust_prost_transform`.
 5. In each `BUILD.bazel` file, change the hub loads:
 
-   | Before | After |
-   | --- | --- |
+   | Before                                                    | After                                                           |
+   | --------------------------------------------------------- | --------------------------------------------------------------- |
    | `load("@crates//:defs.bzl", "aliases", "all_crate_deps")` | `load("@crates//<name>:data.bzl", "aliases", "all_crate_deps")` |
-   | `all_crate_deps(normal = True, package_name = "<name>")` | `all_crate_deps(normal = True)` |
-   | `proc_macro_deps = all_crate_deps(proc_macro = True)` | delete it |
-   | `crate_deps(["serde"])` | `["@crates//serde"]` |
-   | `@crates//:serde` | `@crates//serde` |
+   | `all_crate_deps(normal = True, package_name = "<name>")`  | `all_crate_deps(normal = True)`                                 |
+   | `proc_macro_deps = all_crate_deps(proc_macro = True)`     | delete it                                                       |
+   | `crate_deps(["serde"])`                                   | `["@crates//serde"]`                                            |
+   | `@crates//:serde`                                         | `@crates//serde`                                                |
 
 6. Keep your `rust_*` targets and their
    `load("@rules_dx//rust:defs.bzl", ...)` lines.
@@ -382,15 +388,15 @@ build --@rules_dx//rust:extra_rustc_flag=-Ctarget-cpu=x86-64-v3
 build --@rules_dx//rust:lto=thin
 ```
 
-| Setting | What it sets |
-| --- | --- |
-| `extra_rustc_flag` | A `rustc` flag for your code and its crates. Repeat it for more flags. |
-| `extra_exec_rustc_flag` | The same for programs that run during the build, such as build scripts. |
-| `extra_rustc_env`, `extra_exec_rustc_env` | An environment variable for `rustc`, as `NAME=value`. |
-| `per_crate_rustc_flag` | A `rustc` flag for some crates, as `<path or label prefix>@<flag>`. |
-| `clippy_flag` | A Clippy flag. |
-| `codegen_units` | How many parts `rustc` splits a crate into. `-1` leaves it to `rustc`. |
-| `lto` | Link-time optimization: `unspecified`, `manual`, `off`, `thin_local`, `thin` or `fat`. |
+| Setting                                   | What it sets                                                                           |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `extra_rustc_flag`                        | A `rustc` flag for your code and its crates. Repeat it for more flags.                 |
+| `extra_exec_rustc_flag`                   | The same for programs that run during the build, such as build scripts.                |
+| `extra_rustc_env`, `extra_exec_rustc_env` | An environment variable for `rustc`, as `NAME=value`.                                  |
+| `per_crate_rustc_flag`                    | A `rustc` flag for some crates, as `<path or label prefix>@<flag>`.                    |
+| `clippy_flag`                             | A Clippy flag.                                                                         |
+| `codegen_units`                           | How many parts `rustc` splits a crate into. `-1` leaves it to `rustc`.                 |
+| `lto`                                     | Link-time optimization: `unspecified`, `manual`, `off`, `thin_local`, `thin` or `fat`. |
 
 For one target, set `rustc_flags` on it instead.
 

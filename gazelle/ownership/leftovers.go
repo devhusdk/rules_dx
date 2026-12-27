@@ -24,6 +24,9 @@ type nameList struct {
 }
 
 func (l nameList) has(name string) bool {
+	if common.IsTwirlTemplate(name) {
+		return false
+	}
 	return slices.Contains(l.Names, name) || slices.ContainsFunc(l.Suffixes, func(suffix string) bool {
 		return strings.HasSuffix(name, suffix) && name != suffix
 	})
@@ -50,11 +53,13 @@ func hasTemplateTag(text []byte) bool {
 	return slices.ContainsFunc(templateTags, func(tag []byte) bool { return bytes.Contains(text, tag) })
 }
 
+var shellFamily = family{kind: "shell_library", target: "shell_files", defs: "core:defs.bzl", isSource: isShell, isCertain: isLeftover("shell"), sniff: startsShell, besideUpstream: true, references: shellReferences}
+
 var leftoverFamilies = []family{
 	{kind: "go_module_library", target: "go_module_files", defs: "core:defs.bzl", isSource: isLeftover("go_module")},
 	{kind: "json_library", target: "json_files", defs: "core:defs.bzl", isSource: isLeftover("json"), schemas: true},
 	{kind: markdownKind, target: markdownName, defs: "core:defs.bzl", isSource: isLeftover("markdown")},
-	{kind: "shell_library", target: "shell_files", defs: "core:defs.bzl", isSource: isShell, isCertain: isLeftover("shell"), sniff: startsShell, besideUpstream: true},
+	shellFamily,
 	{kind: starlarkKind, target: "starlark_files", defs: "core:defs.bzl", isSource: isLeftover("starlark")},
 	{kind: "toml_library", target: "toml_files", defs: "core:defs.bzl", isSource: isLeftover("toml"), schemas: true},
 	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
@@ -76,6 +81,9 @@ type leftovers struct {
 	families []family
 	ignored  *common.IgnoredDirs
 	locks    map[string]bool
+	heads    *headCache
+	lost     func(*rule.Rule) bool
+	moved    map[string]bool
 
 	bound           map[string]bool
 	ownLibrary      map[string]string
@@ -83,7 +91,7 @@ type leftovers struct {
 }
 
 func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
-	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies}
+	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies, heads: newHeadCache(args, rep), lost: common.LostProgram(args, kinds), moved: make(map[string]bool)}
 	l.ignored = common.Cached(args.Config, "bazelignored", "", func() *common.IgnoredDirs {
 		return common.BazelIgnored(args.Config, languageName, rep.Fail)
 	})
@@ -127,32 +135,36 @@ func (l *leftovers) takes(f family, name string) bool {
 }
 
 func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claimant) {
-	if l.args.File == nil && len(l.args.OtherGen) == 0 {
+	if l.args.File == nil && len(l.args.OtherGen) == 0 && !common.PackagesOfModuleFiles(l.args.Config)[l.args.Rel] {
 		return nil, nil
 	}
 	held := common.HeldFiles(l.args, func(kind, name string) bool {
 		lists := func(f family) bool { return f.kind == kind && f.target == name }
-		return l.configLibraries[name] || slices.ContainsFunc(leftoverFamilies, lists) || slices.ContainsFunc(l.families, lists)
+		return l.configLibraries[name] || l.isGeneratedProgram(common.ExistingRule(l.args.File, kind, name)) || slices.ContainsFunc(leftoverFamilies, lists) || slices.ContainsFunc(l.families, lists)
 	})
 	owners := common.FileOwners(l.args, l.kinds)
 	free := slices.DeleteFunc(l.files(), func(name string) bool {
 		return held[name] || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
 	})
-	heads := newHeadCache(l.args, l.rep)
 	generated := make(map[string]*rule.Rule)
 	var claimants []common.Claimant
+	var programs []*rule.Rule
 	for _, f := range l.families {
 		var srcs, open []string
 		for _, name := range free {
 			switch {
-			case !l.takes(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
-			case f.besideUpstream && owners.OnlyUpstream(name):
+			case !l.takes(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, l.heads):
+			case f.besideUpstream && owners.OnlyUpstreamBeside(name, f.kind, f.target):
 				srcs = append(srcs, name)
 			default:
 				open = append(open, name)
 			}
 		}
-		srcs = append(srcs, common.Placeable(l.args, l.kinds, open)...)
+		placeable := common.Placeable(l.args, l.kinds, open)
+		if f.kind == shellFamily.kind && f.config == "" {
+			programs, claimants, placeable = l.splitShell(entries, claimants, placeable)
+		}
+		srcs = append(srcs, placeable...)
 		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.leftOut(build) && !l.linked(build) && !slices.Contains(srcs, build) {
 			srcs = append(srcs, build)
 		}
@@ -184,7 +196,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 			out = append(out, r)
 		}
 	}
-	return out, claimants
+	return append(out, programs...), claimants
 }
 
 func (l *leftovers) buildFile() string {

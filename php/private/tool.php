@@ -199,7 +199,7 @@ function checkExtensions(array $requirements): void
 
 /**
  * @param list<string> $args
- * @return array{array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>}
+ * @return array{array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>, ?string}
  */
 function autoloadInputs(array $args): array
 {
@@ -208,11 +208,15 @@ function autoloadInputs(array $args): array
     $packages = [];
     $packagePaths = [];
     $requirements = [];
+    $bootstrap = null;
     while ($args !== []) {
         $flag = array_shift($args);
         if ($flag === "--src" && count($args) >= 2) {
             [$path, $target] = array_splice($args, 0, 2);
             $staged[$target] = $path;
+        } elseif ($flag === "--bootstrap" && count($args) >= 2) {
+            [$path, $bootstrap] = array_splice($args, 0, 2);
+            $staged[$bootstrap] = $path;
         } elseif ($flag === "--file" && $args !== []) {
             $files[] = array_shift($args);
         } elseif ($flag === "--package" && count($args) >= 2) {
@@ -241,7 +245,7 @@ function autoloadInputs(array $args): array
     ksort($packages, SORT_STRING);
     ksort($requirements, SORT_STRING);
     checkExtensions($requirements);
-    return [$staged, $files, $packages, $packagePaths];
+    return [$staged, $files, $packages, $packagePaths, $bootstrap];
 }
 
 function stage(string $path, string $target): void
@@ -252,16 +256,42 @@ function stage(string $path, string $target): void
     }
 }
 
+function writeBootstrap(string $out, string $bootstrap): void
+{
+    $script = addcslashes($bootstrap, "'\\");
+    file_put_contents(
+        $out . "/vendor/bootstrap.php",
+        "<?php\n\nrequire __DIR__ . '/autoload.php';\nrequire dirname(__DIR__) . '/" .
+            $script .
+            "';\n",
+    );
+    for ($dir = dirname($bootstrap); $dir !== "."; $dir = dirname($dir)) {
+        $levels = substr_count($dir, "/") + 2;
+        $forward = $out . "/" . $dir . "/vendor/autoload.php";
+        if (!is_file($forward)) {
+            mkdirs(dirname($forward));
+            file_put_contents(
+                $forward,
+                "<?php\n\nreturn require dirname(__DIR__, " .
+                    $levels .
+                    ") . '/vendor/autoload.php';\n",
+            );
+        }
+    }
+}
+
 /** @param list<string> $args */
 function autoload(array $args): void
 {
     if (count($args) < 3) {
         fail(
-            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]...",
+            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]... [--bootstrap <path> <staged>]",
         );
     }
     [$composer, $out, $suffix] = array_splice($args, 0, 3);
-    [$staged, $files, $packages, $packagePaths] = autoloadInputs($args);
+    [$staged, $files, $packages, $packagePaths, $bootstrap] = autoloadInputs(
+        $args,
+    );
     mkdirs($out);
     $installed = [];
     $packageFiles = packageFiles($packagePaths, $packages);
@@ -335,6 +365,9 @@ function autoload(array $args): void
     removeTree($home);
     if ($code !== 0) {
         fail("composer dump-autoload failed:\n" . trim($output));
+    }
+    if ($bootstrap !== null) {
+        writeBootstrap($out, $bootstrap);
     }
 }
 

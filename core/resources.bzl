@@ -30,6 +30,10 @@ def dx_jvm_lint_resources(_os_name, _inputs_size):
     """Resource set for actions whose heaviest tool is a JVM linter or formatter on serial GC, measured below 480 MB on about one core with -Xmx384m."""
     return {"cpu": 1, "memory": 640}
 
+def dx_analyzer_resources(_os_name, _inputs_size):
+    """Resource set for actions that run Dialyzer or JET, measured on one core at up to 640 MB, with one JET run at 1,031 MB."""
+    return {"cpu": 1, "memory": 768}
+
 def dx_heavy_resources(_os_name, _inputs_size):
     """Resource set for actions that run a JVM, dotnet, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
     return {"cpu": 2, "memory": 768}
@@ -46,9 +50,10 @@ def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request."""
     return {"cpu": 0, "memory": 0}
 
-DX_QUALITY_TIERS = ["tiny", "light", "medium", "node", "jvm_lint", "heavy"]
+DX_QUALITY_TIERS = ["tiny", "light", "medium", "node", "jvm_lint", "analyzer", "heavy"]
 
 _DX_QUALITY_TIER_RESOURCES = {
+    "analyzer": dx_analyzer_resources,
     "heavy": dx_heavy_resources,
     "jvm_lint": dx_jvm_lint_resources,
     "light": dx_light_resources,

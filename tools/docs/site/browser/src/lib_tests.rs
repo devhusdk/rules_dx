@@ -1,5 +1,4 @@
 use core::fmt::Write as _;
-use core::time::Duration;
 use std::fs;
 use std::io::ErrorKind;
 use std::net::TcpListener;
@@ -249,12 +248,7 @@ fn a_browser_that_never_opens_its_port_reports_the_timeout() {
     let log = scratch.join("browser.log");
     fs::write(&log, "still starting\n").expect("a browser log");
     let mut child = running_child();
-    let result = wait_for_control(
-        &mut child,
-        &scratch,
-        &log,
-        Instant::now() + Duration::from_secs(1),
-    );
+    let result = wait_for_control(&mut child, &scratch, &log, Instant::now());
     drop(child.kill());
     drop(child.wait());
     let Err(Launch::Retry(error)) = result else {

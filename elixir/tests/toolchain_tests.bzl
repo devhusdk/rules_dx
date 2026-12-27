@@ -2,8 +2,8 @@
 
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 load("//elixir/private/toolchain:pins.bzl", "CREDO_PACKAGES", "ELIXIR_OTP_MAJOR")
-load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
-load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")
+load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
+load("//elixir/private/tools:launcher.bzl", "elixir_descriptor")
 load("//erlang/private/toolchain:pins.bzl", "OTP_VERSION")
 
 visibility("private")
@@ -50,9 +50,7 @@ arg=start_cli
 arg=-extra
 path=elixir/bin/mix
 env_dir=PATH\totp/bin/erl.exe
-env_default=HEX_HOME\tC:/dx_nonexistent/dx_mix_format/hex
 env_default=HOME\tC:/dx_nonexistent/dx_mix_format
-env_default=MIX_HOME\tC:/dx_nonexistent/dx_mix_format
 env=ELIXIR_ERL_OPTIONS\t-elixir ansi_enabled false
 """
 
@@ -68,9 +66,7 @@ arg=start_cli
 arg=-extra
 path=elixir/bin/mix
 env_dir=ERL_ROOTDIR\totp/VERSION
-env_default=HEX_HOME\t/nonexistent/dx_mix_format/hex
 env_default=HOME\t/nonexistent/dx_mix_format
-env_default=MIX_HOME\t/nonexistent/dx_mix_format
 env=ELIXIR_ERL_OPTIONS\t-elixir ansi_enabled false
 """
 
@@ -102,7 +98,6 @@ def _credo_checks():
         expect_contains("vendored apps do not fail on warnings", credo_build("jason", "1.0.0"), "warnings_as_errors = False"),
         expect_contains("launcher locks the home down", descriptor, "env=HOME\t/nonexistent/dx_mix_format"),
         expect_contains("launcher roots OTP at its tree", descriptor, "env_dir=ERL_ROOTDIR\totp/VERSION"),
-        expect_equal("launcher env keeps its name", MIX_FORMAT_ENV["HEX_OFFLINE"], "1"),
     ]
 
 def _checks():
@@ -111,7 +106,6 @@ def _checks():
         expect_equal("build matches the OTP major", ELIXIR_OTP_MAJOR, OTP_VERSION.split(".")[0]),
         expect_contains("launcher forces Unicode names and stdio", script, "+fnu -kernel standard_io_encoding unicode $ELIXIR_ERL_OPTIONS $ERL"),
         expect_false("launcher keeps no bare options", "-ebin $ELIXIR_ERL_OPTIONS" in script),
-        expect_equal("only the elixir windows launcher is kept", [path for path in DROPPED_PATHS if path.endswith(".bat") or path.endswith(".ps1")], ["bin/iex.bat", "bin/mix.bat", "bin/mix.ps1"]),
         expect_contains("windows launcher forces Unicode names and stdio", elixir_bat(_BAT_SOURCE), '"%ERTS_BIN%erl.exe" +fnu -kernel standard_io_encoding unicode %ELIXIR_ERL_OPTIONS%'),
         expect_contains("launcher converts the script path on msys", script, '[ "$OSTYPE" = "msys" ]; then SCRIPT_PATH'),
     ] + _credo_checks() + _launcher_checks()

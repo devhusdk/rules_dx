@@ -10,6 +10,7 @@ go_library(
     srcs = [
         "adopt.go",
         "doc.go",
+        "flutter.go",
         "generate.go",
         "lang.go",
         "parser.go",
@@ -23,12 +24,14 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/dart",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",
         "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
     ],
 )
 
@@ -38,6 +41,7 @@ go_test(
     name = "dart_test",
     size = "small",
     srcs = [
+        "flutter_test.go",
         "lang_test.go",
         "parser_test.go",
         "pubspec_test.go",

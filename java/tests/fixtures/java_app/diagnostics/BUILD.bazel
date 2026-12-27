@@ -57,3 +57,21 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "testdata/RawType.java",
+        "testdata/SyntaxError.java",
+        "testdata/TypeError.java",
+        "testdata/Unformatted.java",
+        "testdata/UnusedImport.java",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

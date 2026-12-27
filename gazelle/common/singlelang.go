@@ -26,6 +26,9 @@ type ImportSet struct {
 	Optional  bool
 	Projects  []string
 	Qualified []string
+	Web       bool
+	Packages  []string
+	Nearby    []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -80,7 +83,9 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
+	LockedPrefixes      bool
 	OwnPackageFirst     bool
+	PrefersProject      bool
 	StdLibKind          func(name, kind string) bool
 	Peers               []string
 	ProvidedBy          []string
@@ -91,19 +96,20 @@ type SingleLangSpec struct {
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	UnnamedKinds        []string
 	ForeignKinds        []string
-	WellKnown           map[string]string
+	WellKnown           func(c *config.Config, names []string) map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
 
-	KindDefs      map[string]string
-	IndexKinds    []string
-	IsIndexSource func(name string) bool
-	Directives    []string
-	External      string
-	Source        func(path string) ([]string, SourceAPI, error)
-	PackageClass  func(name string) string
-	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs       map[string]string
+	IndexKinds     []string
+	IsIndexSource  func(name string) bool
+	CompilesSource func(name string) bool
+	Directives     []string
+	External       string
+	Source         func(path string) ([]string, SourceAPI, error)
+	PackageClass   func(name string) string
+	ConfigureExt   func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -244,6 +250,9 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		return nil
 	}
 	isSource := l.spec.IsImportSource
+	if l.spec.CompilesSource != nil {
+		isSource = l.spec.CompilesSource
+	}
 	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
@@ -301,7 +310,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 		}
 	}
-	return l.Indexed(r, f, specs)
+	return l.Indexed(r, f, append(specs, webFiles(r, f)...))
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
@@ -420,11 +429,26 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
 		}
 	}
+	if l.spec.WellKnown != nil {
+		names, _ := UnwrapImportSet(raw)
+		spec.WellKnown = l.spec.WellKnown(c, names)
+	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		spec.ProjectDirs = set.Nearby
+		if set.Web || writtenWeb(r) {
+			platform := spec.IsStdLib
+			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }
+		}
+		spec.Referenced = nil
+		for _, name := range set.Packages {
+			if !spec.IsStdLib(name) {
+				spec.Referenced = append(spec.Referenced, strings.ToLower(name))
+			}
+		}
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
@@ -477,7 +501,9 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		}
 	}
 	var missing func(pkg, name string) string
+	var providers func(name string) []label.Label
 	if l.spec.External != "" {
+		providers = func(name string) []label.Label { return externalProviders(c, l.spec.External, name) }
 		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
@@ -502,15 +528,17 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
 		OneProvider:         l.spec.OneProvider,
+		LockedPrefixes:      l.spec.LockedPrefixes,
 		OwnPackageFirst:     l.spec.OwnPackageFirst,
+		PrefersProject:      l.spec.PrefersProject,
 		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,
 		Groups:              l.spec.Groups,
 		UnnamedKinds:        l.spec.UnnamedKinds,
 		ForeignKinds:        l.spec.ForeignKinds,
-		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,
+		Providers:           providers,
 		MissingExternalHint: missing,
 		MarkUsed: func(name string) bool {
 			if ignore := MatchingIgnore(c, l.spec.LanguageName, name); ignore != nil {
@@ -522,14 +550,18 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		FailConflict: func(from label.Label, name string) {
 			l.fail(InPackage(from.Pkg), "%s: %s: import %q has both an exact resolve mapping and ignore", l.spec.LanguageName, from, name)
 		},
-		FailUnresolved: func(from label.Label, name string, hint string) {
+		FailUnresolved: func(from label.Label, name, module, hint string) {
 			if hint == "" && l.spec.External != "" {
 				hint = ExternalElsewhere(c, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "
 			}
-			report(UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint))
+			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
+			if module != "" && module != name {
+				failure.Modules = []string{module}
+			}
+			report(failure)
 		},
 		FailAmbiguous: func(from label.Label, name string, matches string) {
 			report(AmbiguousImportError(c, l.spec.LanguageName, from, name, matches))

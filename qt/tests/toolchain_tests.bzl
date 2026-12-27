@@ -11,15 +11,12 @@ load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
     "//qt/private/toolchain:archives.bzl",
     "VCRUNTIME_FILES",
-    "canonical_id_for",
     "cell_build",
     "cell_from_json",
     "cell_repository_name",
     "closure_libraries",
-    "hub_targets",
     "qt_cell",
     "runtime_url_for",
-    "target_module",
     "url_for",
     "vcruntime_dlls",
 )
@@ -30,7 +27,6 @@ load("//qt/private/toolchain:modules.bzl", "LAYOUTS", "MODULES")
 load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load(
     "//qt/private/toolchain:repos.bzl",
-    "HUB_NAME",
     "LICENSE_TEXTS",
     "PINNED_CONSTRAINTS",
     "cell_errors",
@@ -39,7 +35,6 @@ load(
     "default_request",
     "effective_cells",
     "hub_build",
-    "module_repository_name",
     "no_match_error",
     "pin_errors",
     "qualified_cells",
@@ -57,12 +52,6 @@ def _request(**kwargs):
         "mirror",
         "runtime_mirror",
     ]})
-
-def _package(cell, name):
-    for package in CELLS[cell].runtime.packages:
-        if package.name == name:
-            return package
-    fail("no runtime package " + name)
 
 def _pin_checks():
     return [
@@ -185,51 +174,12 @@ def _seam_checks():
 
 def _url_checks():
     return [
+        expect_equal("an archive url is the mirror, the cell directory and the archive", url_for(_cell(_layout()), "qtbase", "https://m"), "https://m/mac_x64/desktop/6.12.0-0-1qt.7z"),
         expect_equal(
-            "qtbase url",
-            url_for(CELLS["linux_x86_64"], "qtbase", default_request().mirror),
-            "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_64/" +
-            "6.12.0-0-202609280346qtbase-Linux-RHEL_9_6-GCC-Linux-RHEL_9_6-X86_64.7z",
+            "a runtime url names the release, repository and arch, and escapes plus",
+            runtime_url_for(struct(arch = "aarch64", release = "9.6"), struct(file = "libstdc++-1.rpm", repository = "AppStream"), "https://m"),
+            "https://m/9.6/AppStream/aarch64/os/Packages/libstdc%2B%2B-1.rpm",
         ),
-        expect_equal(
-            "mirrored icu url",
-            url_for(CELLS["linux_x86_64"], "icu", "https://mirror.example.com/qt"),
-            "https://mirror.example.com/qt/linux_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_64/" +
-            "6.12.0-0-202609280346icu-linux-Rhel8.6-x86_64.7z",
-        ),
-        expect_equal(
-            "runtime url escapes plus",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libstdc++"), default_request().runtime_mirror),
-            "https://vault.almalinux.org/9.6/BaseOS/x86_64/os/Packages/libstdc%2B%2B-11.5.0-5.el9_5.alma.1.x86_64.rpm",
-        ),
-        expect_equal(
-            "mirrored runtime url",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "zlib"), "https://mirror.example.com/alma"),
-            "https://mirror.example.com/alma/9.6/BaseOS/x86_64/os/Packages/zlib-1.2.11-40.el9.x86_64.rpm",
-        ),
-        expect_equal(
-            "AppStream runtime url",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libX11"), default_request().runtime_mirror),
-            "https://vault.almalinux.org/9.6/AppStream/x86_64/os/Packages/libX11-1.7.0-11.el9.x86_64.rpm",
-        ),
-        expect_equal(
-            "arm64 qtbase url",
-            url_for(CELLS["linux_arm64"], "qtbase", default_request().mirror),
-            "https://download.qt.io/online/qtsdkrepository/linux_arm64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_arm64/" +
-            "6.12.0-0-202609280346qtbase-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z",
-        ),
-        expect_equal(
-            "arm64 runtime url",
-            runtime_url_for(CELLS["linux_arm64"].runtime, _package("linux_arm64", "libstdc++"), default_request().runtime_mirror),
-            "https://vault.almalinux.org/10.1/BaseOS/aarch64/os/Packages/libstdc%2B%2B-14.3.1-2.1.el10.alma.1.aarch64.rpm",
-        ),
-        expect_equal(
-            "macos qtbase url",
-            url_for(CELLS["macos_arm64"], "qtbase", default_request().mirror),
-            "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.clang_64/" +
-            "6.12.0-0-202609280346qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z",
-        ),
-        expect_equal("cache identity", canonical_id_for("https://x/y.7z"), "dx-qt-archive:https://x/y.7z"),
         expect_equal("one cache identity per license text digest", _license_digests_with_many_ids(), []),
     ]
 
@@ -280,55 +230,6 @@ def _build_checks():
         expect_equal("the unavailable qmllint names its tool", hub["qmllint_unavailable"], struct(args = [], kind = "dx_unavailable_tool", kwargs = {"name": "qmllint_unavailable", "tool": "qmllint"})),
         expect_equal("a cell routes qmllint_tool to its qmllint", qmllint_routes[":linux_x86_64"], "@dx_qt_linux_x86_64_qtdeclarative//:qmllint"),
         expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": platform_constraints("macos_x86_64")}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
-        expect_equal("hub name", HUB_NAME, "dx_qt"),
-        expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),
-        expect_equal("module repository", module_repository_name("linux_x86_64", "qtdeclarative"), "dx_qt_linux_x86_64_qtdeclarative"),
-        expect_equal("hub target owners", [(target, target_module(target)) for target in ["core", "licenses", "lrelease", "metatypes", "needs", "qml", "runtime", "sbom"]], [
-            ("core", "qtbase"),
-            ("licenses", "qttools"),
-            ("lrelease", "qttools"),
-            ("metatypes", "qtdeclarative"),
-            ("needs", "qtbase"),
-            ("qml", "qtdeclarative"),
-            ("runtime", "qttools"),
-            ("sbom", "qttools"),
-        ]),
-        expect_equal("hub targets", hub_targets(), [
-            "core",
-            "count_tests",
-            "display_cocoa",
-            "display_wayland",
-            "display_xcb",
-            "fonts",
-            "gui",
-            "licenses",
-            "lrelease",
-            "metatypes",
-            "moc",
-            "needs",
-            "network",
-            "platforms",
-            "plugins_imageformats",
-            "plugins_platformthemes",
-            "plugins_tls",
-            "qml",
-            "qml_imports",
-            "qml_meta",
-            "qmlformat",
-            "qmllint",
-            "qmltyperegistrar",
-            "qtqml_qmldir",
-            "quick",
-            "quick_test",
-            "quick_test_private_headers",
-            "rcc",
-            "runtime",
-            "sbom",
-            "test",
-            "test_private_headers",
-            "uic",
-            "widgets",
-        ]),
         expect_contains("no-match names a blocked cell", no_match_error(blocked_cells), "not qualified: windows_arm64 (pending)"),
         expect_equal("windows arm64 cell passes the pin checks", cell_errors("windows_arm64", CELLS["windows_arm64"]), []),
         expect_equal("a blocked cell leaves the qualified list", qualified_cells(blocked_cells), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),

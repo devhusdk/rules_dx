@@ -1,5 +1,5 @@
 load("@rules_dx//deploy:defs.bzl", "qt_bundle_runtime", "qt_consumer_archive")
-load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test")
+load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test", "qt_qml_module")
 load("//core:defs.bzl", "starlark_library")
 
 qt_cc_binary(
@@ -43,8 +43,19 @@ qt_cc_test(
     name = "board_quick_test",
     srcs = ["board_quick_test.cc"],
     data = ["tst_board.qml"],
-    moc_hdrs = ["board_quick_test.h"],
     modules = ["quick_test"],
+    deps = [
+        "//qt/tests/fixtures/qt_tasks/board",
+        "//qt/tests/fixtures/qt_tasks/store",
+    ],
+)
+
+qt_qml_module(
+    name = "quick_suites",
+    testonly = True,
+    modules = ["quick_test"],
+    qml_srcs = ["tst_board.qml"],
+    uri = "BoardSuites",
     deps = [
         "//qt/tests/fixtures/qt_tasks/board",
         "//qt/tests/fixtures/qt_tasks/store",

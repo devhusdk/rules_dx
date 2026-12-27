@@ -1,7 +1,7 @@
 load("@rules_dx//core:cells.bzl", "cell_setting")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_support.bzl", "lang_cells")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core:defs.bzl", "shell_binary")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,7 +12,7 @@ alias(
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 
-sh_binary(
+shell_binary(
     name = "opam",
     srcs = ["opam.sh"],
     args = [
@@ -22,13 +22,6 @@ sh_binary(
     data = [
         ":opam_binary",
         "@dx_opam_repository//:repo",
-    ],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "opam.sh",
     ],
 )
 

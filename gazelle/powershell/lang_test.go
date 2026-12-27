@@ -154,7 +154,7 @@ powershell_binary(name = "greet", srcs = ["Hello.ps1"], deps = [":greet_lib"])
 	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
-	if got, want := names(result), "powershell_test:greet_test:Greet.Tests.ps1,powershell_library:greet_lib:Greet.psd1+Greet.psm1"; got != want {
+	if got, want := names(result), "powershell_test:greet_test:Greet.Tests.ps1,powershell_library:greet_lib:Greet.psd1+Greet.psm1,powershell_binary:greet:Hello.ps1"; got != want {
 		t.Errorf("generated %s, want %s", got, want)
 	}
 	if len(result.Empty) != 0 {
@@ -184,8 +184,8 @@ func TestGenerateFailsOnNameClaimedByHandwrittenRule(t *testing.T) {
 	lang := NewLanguage()
 	file := buildFile(t, "powershell_binary(name = \"greet\", srcs = [\"Hello.ps1\"])\n")
 	result := generateArgs(t, lang, "pkg/greet", file, greetPackage)
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %s, want none", names(result))
+	if got := names(result); got != "powershell_binary:greet:Hello.ps1" {
+		t.Fatalf("generated %s, want only the written binary", got)
 	}
 	common.MustAs[*pwshLang](lang).AfterResolvingDeps(context.Background())
 	msg := strings.Join(common.Messages(common.Errors.Take()), "\n")
@@ -248,6 +248,20 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 	}
 }
 
+func TestResolveMapsUpstreamRunfilesModuleToRulesPowershell(t *testing.T) {
+	lang := common.MustAs[*pwshLang](NewLanguage())
+	cfg := fixture.ResolverConfig(t, nil)
+	lang.Configure(cfg, "app", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+
+	r := rule.NewRule(LibraryKind, "app")
+	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"Runfiles"}), label.New("", "app", "app"))
+	if got, want := strings.Join(r.AttrStrings("deps"), ","), "@rules_powershell//powershell/runfiles"; got != want || lang.Failed() {
+		t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
+	}
+}
+
 func TestResolveMapsLockedModulesToTheHub(t *testing.T) {
 	lang := common.MustAs[*pwshLang](NewLanguage())
 	cfg := fixture.ResolverConfig(t, nil)
@@ -264,5 +278,45 @@ func TestResolveMapsLockedModulesToTheHub(t *testing.T) {
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"powershell-yaml"}), label.New("", "app", "app"))
 	if got, want := strings.Join(r.AttrStrings("deps"), ","), "@psgallery//powershell-yaml"; got != want || lang.Failed() {
 		t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
+	}
+}
+
+func TestGenerateBinariesForRunnableScripts(t *testing.T) {
+	const shebang = "#!/usr/bin/env pwsh\n"
+	files := map[string]string{
+		"Deploy-App.ps1": shebang + ". $PSScriptRoot/Steps.ps1\nImport-Module Shared\n",
+		"Steps.ps1":      shebang + "Import-Module Pester\n",
+		"Profile.ps1":    "function Get-Greeting { 'hi' }\n",
+	}
+	covered := "powershell_binary(\n    name = \"deploy\",\n    srcs = [\n        \"Deploy-App.ps1\",\n        \"Steps.ps1\",\n    ],\n)\n"
+	for _, tc := range []struct {
+		name, build, want, imports string
+	}{
+		{name: "a script and what it sources", want: "powershell_binary:deploy_app_bin:Deploy-App.ps1+Steps.ps1", imports: "Pester,Shared"},
+		{name: "a script a written binary runs", build: covered, want: "powershell_binary:deploy:Deploy-App.ps1+Steps.ps1", imports: "Pester,Shared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var file *rule.File
+			if tc.build != "" {
+				file = buildFile(t, tc.build)
+			}
+			lang := NewLanguage()
+			result := generateArgs(t, lang, "pkg/greet", file, files)
+			if common.MustAs[*pwshLang](lang).Failed() {
+				t.Fatal("generation failed")
+			}
+			if got := names(result); got != tc.want {
+				t.Fatalf("rules = %s, want %s", got, tc.want)
+			}
+			if len(result.Empty) != 0 {
+				t.Errorf("empty = %v", result.Empty)
+			}
+			if tc.imports == "" {
+				return
+			}
+			if got := strings.Join(common.MustAs[common.ImportSet](result.Imports[0]).Names, ","); got != tc.imports {
+				t.Errorf("imports = %s, want %s", got, tc.imports)
+			}
+		})
 	}
 }

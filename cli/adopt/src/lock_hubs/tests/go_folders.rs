@@ -1,7 +1,7 @@
-use super::{Block, MODULE, blocks, hub_block, plan};
+use super::{Block, MODULE, blocks, hub_block, plan, plan_for_init};
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{LockHubs, MODULE_FILE};
-use dx_module_bazel::RepoImport;
+use dx_module_bazel::{Arg, RepoImport};
 
 const RC: (&str, &str) = (
     ".bazelrc",
@@ -172,7 +172,6 @@ fn the_root_go_mod_does_not_join_an_isolated_use() {
 #[test]
 fn a_folder_that_cannot_be_wired_is_named() {
     let unset = (".bazelrc", "");
-    let work = "go 1.24\n\nuse ./app\n";
     for (extra, drop, want) in [
         (Some(unset), None, "app/go.mod not wired: no .bazelrc line"),
         (None, Some("app/go.sum"), "app/go.sum is missing"),
@@ -181,8 +180,6 @@ fn a_folder_that_cannot_be_wired_is_named() {
             None,
             "app/go.mod: ",
         ),
-        (Some(("go.work", work)), None, "go.work uses it"),
-        (Some(("go.work", "use a b\n")), None, "go.work"),
     ] {
         let mut files = in_app(MODULE, APP);
         files.retain(|file| Some(file.0) != drop && extra.is_none_or(|new| new.0 != file.0));
@@ -227,4 +224,202 @@ fn a_go_work_that_module_bazel_names_is_not_noted() {
     files.push(("go.work", "go 1.24\n\nuse ./app\n"));
     let hubs = plan(&files);
     assert_eq!((hubs.edit, hubs.notes), (None, Vec::new()));
+}
+
+const LIB: &str = "module example.com/lib\n";
+const USES_LIB: &str =
+    "module example.com/app\n\nrequire (\n\texample.com/lib v0.0.0\n\tgithub.com/a/b v1.0.0\n)\n";
+
+#[test]
+fn a_go_work_is_wired_once_for_all_its_folders() {
+    let svc = "module example.com/svc\n\nrequire github.com/a/b v1.2.0\n";
+    let root_work = ("go.work", "go 1.24\n\nuse (\n\t./app\n\t./lib\n)\n");
+    let mut files = in_app(MODULE, USES_LIB);
+    files.extend([
+        root_work,
+        ("lib/go.mod", LIB),
+        ("lib/lib.go", ""),
+        ("tools/go.work", "go 1.24\n\nuse ./x\nuse ./y\n"),
+        ("tools/x/go.mod", USES_LIB),
+        ("tools/x/go.sum", ""),
+        ("tools/x/x.go", ""),
+        ("tools/y/go.mod", svc),
+        ("tools/y/go.sum", ""),
+    ]);
+    let hubs = plan(&files);
+    assert_eq!(hubs.notes, Vec::<String>::new());
+    let work = |args| vec![tag("from_file", args)];
+    assert_eq!(
+        wired(&hubs),
+        [
+            hub_block("go", work(vec![("go_work", string("//:go.work"))]), &[]),
+            Block {
+                tags: work(vec![
+                    ("go_work", string("//tools:go.work")),
+                    ("fail_on_version_conflict", Arg::Bool(false)),
+                ]),
+                ..folder(
+                    "go_deps_tools",
+                    "",
+                    &[
+                        ("com_example_lib_tools", "com_example_lib"),
+                        ("com_github_a_b_tools", "com_github_a_b"),
+                    ]
+                )
+            },
+        ]
+    );
+    let text = hubs.edit.expect("edit").new;
+    files.retain(|file| file.0 != MODULE_FILE);
+    files.push((MODULE_FILE, &text));
+    assert_eq!(plan(&files), LockHubs::default());
+}
+
+#[test]
+fn a_go_work_beside_another_shared_use_is_isolated() {
+    let shared = format!(
+        "{MODULE}go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//other:go.mod\")\n"
+    );
+    let mut files = in_app(&shared, APP);
+    files.push(("go.work", "use ./app\n"));
+    let blocks = wired(&plan(&files));
+    assert!(
+        blocks
+            .iter()
+            .any(|block| block.isolated && block.binding == "go_deps_2"),
+        "{blocks:?}"
+    );
+}
+
+#[test]
+fn a_go_work_that_bazel_cannot_read_is_named_once() {
+    let named = format!(
+        "{MODULE}go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//lib:go.mod\")\n"
+    );
+    let both = "use ./app\nuse ./lib\n";
+    for (module, work, lib, want) in [
+        (MODULE, "use ./app\nuse ../up\n", LIB, "`use ../up`"),
+        (MODULE, "use ./app\nuse /abs\n", LIB, "`use /abs`"),
+        (
+            MODULE,
+            "use ./app\nuse ./gone\n",
+            LIB,
+            "gone/go.mod, which does not exist",
+        ),
+        (MODULE, both, "module x\nrequire (\n", "lib/go.mod: "),
+        (MODULE, both, APP, "lib/go.sum is missing"),
+        (
+            MODULE,
+            both,
+            "module example.com/lib\n\nrequire example.com/app v0.0.0\n",
+            "Create an empty lib/go.sum",
+        ),
+        (
+            named.as_str(),
+            both,
+            LIB,
+            "MODULE.bazel reads lib/go.mod on its own",
+        ),
+        (MODULE, "use a b\n", LIB, "go.work"),
+    ] {
+        let mut files = in_app(module, APP);
+        files.extend([("go.work", work), ("lib/go.mod", lib)]);
+        let hubs = plan(&files);
+        assert_eq!(hubs.edit, None, "{want}");
+        let [note] = hubs.notes.try_into().expect("one note");
+        let note: String = note;
+        assert!(note.contains(want), "{note}");
+    }
+}
+
+#[test]
+fn a_go_work_without_packages_needs_no_wiring() {
+    let mut files = in_app(MODULE, "module example.com/app\n");
+    files.push(("go.work", "use ./app\n"));
+    assert_eq!(plan(&files), LockHubs::default());
+}
+
+#[test]
+fn folders_that_replace_each_other_share_one_use() {
+    let svc = "module example.com/svc\n\nrequire (\n\texample.com/lib v0.0.0\n\tgithub.com/a/b v1.2.0\n)\n\nreplace example.com/lib => ../lib\n";
+    let lib = "module example.com/lib\n\nrequire github.com/a/b v1.0.0\n";
+    let files = |module, root: Option<(&'static str, &'static str)>| {
+        let mut files = vec![
+            (MODULE_FILE, module),
+            RC,
+            ("lib/go.mod", lib),
+            ("lib/go.sum", ""),
+            ("lib/lib.go", ""),
+            ("svc/go.mod", svc),
+            ("svc/go.sum", ""),
+            ("svc/main.go", ""),
+        ];
+        files.extend(root);
+        files.extend(root.map(|_| ("go.sum", "")));
+        files
+    };
+    let read = |label: &str| tag("from_file", vec![("go_mod", string(label))]);
+    let own_use = |binding: &str, folder: &str| {
+        format!(
+            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\", isolate = True)\n{binding}.from_file(go_mod = \"//{folder}:go.mod\")\nuse_repo({binding}, com_github_a_b_{folder} = \"com_github_a_b\")\n"
+        )
+    };
+    let both = |alias| Block {
+        tags: vec![read("//lib:go.mod"), read("//svc:go.mod")],
+        ..folder("go_deps_svc", "", &[(alias, "com_github_a_b")])
+    };
+    let found = plan(&files(MODULE, None));
+    assert_eq!(found.notes, Vec::<String>::new());
+    assert_eq!(wired(&found), [both("com_github_a_b_svc")]);
+
+    let svc_only = format!("{MODULE}{}", own_use("go_deps_svc", "svc"));
+    let mut late = both("com_github_a_b_svc");
+    late.tags.reverse();
+    assert_eq!(wired(&plan(&files(&svc_only, None))), [late]);
+
+    let root = "module example.com/root\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n";
+    assert_eq!(
+        wired(&plan(&files(MODULE, Some(("go.mod", root))))),
+        [hub_block(
+            "go",
+            vec![
+                read("//:go.mod"),
+                read("//lib:go.mod"),
+                read("//svc:go.mod")
+            ],
+            &[]
+        )]
+    );
+
+    let apart = format!(
+        "{MODULE}{}{}",
+        own_use("go_deps_lib", "lib"),
+        own_use("go_deps_svc", "svc")
+    );
+    let [note] = plan(&files(&apart, None))
+        .notes
+        .try_into()
+        .expect("one note");
+    let note: String = note;
+    assert!(
+        note.contains("lib/go.mod and svc/go.mod") && note.contains("Remove one of the two uses"),
+        "{note}"
+    );
+}
+
+#[test]
+fn init_wires_a_folder_when_it_adds_the_preset() {
+    let app = [("app/go.mod", APP), ("app/go.sum", ""), ("app/main.go", "")];
+    for (rc, blocked) in [
+        (None, false),
+        (Some("build --jobs=4\n"), false),
+        (Some("# try-import %workspace%/.dx/bazelrc\n"), true),
+    ] {
+        let mut files = app.to_vec();
+        files.extend(rc.map(|text| (".bazelrc", text)));
+        let hubs = plan_for_init(&files);
+        assert_eq!(hubs.edit.is_none(), blocked, "{rc:?}");
+        assert_eq!(!hubs.notes.is_empty(), blocked, "{rc:?} {:?}", hubs.notes);
+        assert!(!plan(&files).notes.is_empty(), "{rc:?}");
+    }
 }

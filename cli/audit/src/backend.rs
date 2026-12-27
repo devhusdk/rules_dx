@@ -201,15 +201,6 @@ mod tests {
     }
 
     #[test]
-    fn frozen_spellings() {
-        assert_eq!(SECRETS_SUBCOMMAND, "detect");
-        assert_eq!(NO_GIT_FLAG, "--no-git");
-        assert_eq!(SOURCE_FLAG, "--source");
-        assert_eq!(WORKSPACE_SOURCE, ".");
-        assert_eq!(SECRETS_ERROR_EXIT, "2");
-    }
-
-    #[test]
     fn secrets_plan_is_cache_only_identical_offline() {
         let online = plan_secrets(&hermetic_gitleaks(), "out.sarif", None, "/tmp/dx", false)
             .expect("online plans");

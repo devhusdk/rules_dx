@@ -206,6 +206,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(sources)
+	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
@@ -213,6 +214,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
+		}
+		module, err := common.IsRootModulePackage(args.Config, args.Rel)
+		if err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
+		if manifest := ":" + common.PackageJSONName; module && !slices.Contains(deps, manifest) {
+			deps = append(deps, manifest)
 		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
@@ -240,6 +249,18 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(decls)
+
+	missing, manifest, uninstalledErr := common.UninstalledNpmDependency(args.Config, args.Rel)
+	if uninstalledErr != nil {
+		common.FailManifest(rep, uninstalledErr)
+		return language.GenerateResult{}
+	}
+	if missing != "" {
+		for _, src := range sources {
+			common.NoticeSkippedFile(path.Join(args.Rel, src), "gets no generated TypeScript rule: "+manifest+" declares \""+missing+"\", which no lock installs; add its folder to the pnpm workspace")
+		}
+		return mergeStale(args, result, nil)
+	}
 
 	plans := common.ReadJSSources(args, naming, append(sources, decls...), rep)
 	if rep.Failed() {
@@ -396,12 +417,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
 	}
-	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
 	if err != nil {
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if member {
+	if packaged {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
@@ -608,4 +629,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	}
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterStaleScripts(languageName, common.StaleRules{Kinds: typescriptKinds, Owns: staleRules})
+}

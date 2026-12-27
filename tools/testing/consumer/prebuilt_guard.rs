@@ -9,6 +9,8 @@ use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
 
+const NO_LANG: &str = "none";
+
 pub const COMPILED: &[&str] = &[
     "cc_", "gazelle_", "go_", "haskell_", "java_", "kt_jvm_", "rust_", "scala_",
 ];
@@ -266,18 +268,66 @@ pub fn eager_repos(
     fetched: &BTreeSet<String>,
     lazy: &BTreeMap<String, BTreeSet<String>>,
     langs: &[&str],
+    os: &str,
 ) -> Vec<String> {
     lazy.iter()
         .filter(|(repo, only)| {
             fetched.contains(*repo)
                 && !only.contains(ANY_LANG)
-                && !langs.iter().any(|lang| only.contains(*lang))
+                && !langs
+                    .iter()
+                    .any(|lang| only.contains(*lang) || only.contains(&format!("{lang}@{os}")))
         })
         .map(|(repo, only)| {
-            format!(
-                "fetches @@{repo}, which lazy_repos.txt lets only {} consumers fetch",
-                only.iter().cloned().collect::<Vec<_>>().join(" or ")
-            )
+            let allowed = if only.contains(NO_LANG) {
+                "no build".to_owned()
+            } else {
+                let named: Vec<&str> = only.iter().map(String::as_str).collect();
+                format!("only {} consumers", named.join(" or "))
+            };
+            format!("fetches @@{repo}, which lazy_repos.txt lets {allowed} fetch")
+        })
+        .collect()
+}
+
+fn names_repo(pattern: &str, repo: &str) -> bool {
+    pattern
+        .strip_suffix('*')
+        .map_or_else(|| repo == pattern, |prefix| repo.starts_with(prefix))
+}
+
+#[inline]
+#[must_use]
+pub fn repos_outside_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> BTreeSet<String> {
+    fetched
+        .iter()
+        .filter(|repo| {
+            !exceptions.iter().any(|(pattern, rows)| {
+                (rows.contains(ANY_LANG) || rows.contains(lang)) && names_repo(pattern, repo)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn stale_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> Vec<String> {
+    exceptions
+        .iter()
+        .filter(|(pattern, rows)| {
+            rows.contains(lang) && !fetched.iter().any(|repo| names_repo(pattern, repo))
+        })
+        .map(|(pattern, _)| {
+            format!("fetch_exceptions.txt lets {lang} fetch {pattern}, which it no longer does")
         })
         .collect()
 }
@@ -787,6 +837,30 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
+    fn an_exception_covers_its_rows_and_turns_stale_when_the_repo_stops_coming() {
+        let exceptions = lazy_repos("npm+* go  # linters\nshared+ *  # every check\n").unwrap();
+        let fetched = BTreeSet::from(["npm+prettier".to_owned(), "shared+".to_owned()]);
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "go"),
+            BTreeSet::new()
+        );
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "zig"),
+            BTreeSet::from(["npm+prettier".to_owned()])
+        );
+        let none = BTreeSet::new();
+        assert_eq!(stale_exceptions(&none, &exceptions, "go").len(), 1);
+        assert_eq!(
+            stale_exceptions(&fetched, &exceptions, "go"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            stale_exceptions(&none, &exceptions, "zig"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
     fn a_java_binary_without_rules_dx_sources_launches_jars() {
         assert_eq!(
             jvm_sources_query(&[
@@ -807,7 +881,7 @@ mod tests {
     #[test]
     fn a_lazy_repo_fails_only_a_consumer_outside_its_languages() {
         let lazy = lazy_repos(
-            "# header\nrules_kotlin+ kotlin android  # kotlin\nrules_rust+ *  # part D\nrules_rust_wasm_bindgen+ rust  # wasm\n",
+            "# header\nrules_kotlin+ kotlin android lua@windows  # kotlin\nrules_rust+ *  # part D\nrules_rust_wasm_bindgen+ rust  # wasm\n",
         )
         .expect("parses");
         let fetched = BTreeSet::from([
@@ -816,17 +890,21 @@ mod tests {
             "rules_rust+".to_owned(),
         ]);
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["go", "lua"]),
+            eager_repos(&fetched, &lazy, &["go", "lua"], "linux"),
             [
-                "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin consumers fetch"
+                "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin or lua@windows consumers fetch"
             ]
         );
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["kotlin"]),
+            eager_repos(&fetched, &lazy, &["go", "lua"], "windows"),
             Vec::<String>::new()
         );
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["go", "android"]),
+            eager_repos(&fetched, &lazy, &["kotlin"], "linux"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            eager_repos(&fetched, &lazy, &["go", "android"], "linux"),
             Vec::<String>::new()
         );
     }

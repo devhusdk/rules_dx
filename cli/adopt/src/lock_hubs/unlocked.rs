@@ -3,6 +3,7 @@ use super::folders::folders_with;
 use super::lookup::{hub_of, lock_of, manifest_of, state_of};
 use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
+use super::unread_npm::UnreadNpm;
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::{
@@ -37,7 +38,28 @@ pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptE
     })
 }
 
-fn lists_dependency(json: &Value) -> bool {
+pub(super) fn npm_folder_declares(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    if declares_dependency(root, &in_dir(dir, manifest_of("npm")?))? {
+        return Ok(true);
+    }
+    let lock = in_dir(dir, lock_of("npm")?);
+    let Some(text) = read_if_exists(root, &lock)? else {
+        return Ok(false);
+    };
+    let parsed =
+        dx_lockfiles::pnpm::lock(&text).map_err(|error| parse_error(&lock, error.line())(error))?;
+    Ok(parsed.is_some_and(|parsed| parsed.importers.values().any(|deps| !deps.is_empty())))
+}
+
+pub(super) fn foreign_npm_locks(root: &Path, dir: &str) -> Vec<String> {
+    dx_ecosystems::unmanaged_lockfiles()
+        .filter(|(_, registry)| *registry == "npm")
+        .map(|(lock, _)| in_dir(dir, lock))
+        .filter(|lock| root.join(lock).exists())
+        .collect()
+}
+
+pub(super) fn lists_dependency(json: &Value) -> bool {
     [
         "dependencies",
         "devDependencies",
@@ -109,13 +131,27 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
     let listing = tree
         .listing()
         .map_err(|error| AdoptError::path_io(root, &error))?;
+    let mut npm = UnreadNpm::default();
+    if !wants_pnpm_lock(root, "")?
+        && let Err(error) = npm.add(root, "")
+    {
+        found
+            .notes
+            .push(format!("{error}; {} not created", lock_of("npm")?));
+    }
     for (ecosystem, wants) in FOLDER_LOCKS {
         let manifest = manifest_of(ecosystem)?;
         for dir in folders_with(root, &listing, manifest, manifest)? {
             if dir.is_empty() {
                 continue;
             }
-            match wants(root, &dir) {
+            let wanted = wants(root, &dir).and_then(|wanted| {
+                if !wanted && ecosystem == "npm" {
+                    npm.add(root, &dir)?;
+                }
+                Ok(wanted)
+            });
+            match wanted {
                 Ok(true) => found.manifests.push(UnlockedManifest { dir, manifest }),
                 Ok(false) => {}
                 Err(error) => found.notes.push(format!(
@@ -125,6 +161,7 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
             }
         }
     }
+    found.notes.extend(npm.notes(root)?);
     Ok(found)
 }
 
@@ -268,11 +305,8 @@ fn wants_uv_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn wants_pnpm_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
-    let locked = dx_ecosystems::unmanaged_lockfiles()
-        .filter_map(|(lock, registry)| (registry == "npm").then_some(lock))
-        .chain([lock_of("npm")?])
-        .any(|lock| root.join(in_dir(dir, lock)).exists());
-    if locked {
+    if root.join(in_dir(dir, lock_of("npm")?)).exists() || !foreign_npm_locks(root, dir).is_empty()
+    {
         return Ok(false);
     }
     let manifest = in_dir(dir, manifest_of("npm")?);

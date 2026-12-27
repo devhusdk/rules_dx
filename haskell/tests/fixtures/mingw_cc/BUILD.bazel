@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load("@rules_dx//cc:defs.bzl", dx_cc_library = "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")
 load(":include_path_tests.bzl", "external_include_paths_test")
@@ -35,6 +36,13 @@ toolchain(
 
 cc_library(
     name = "external",
+    srcs = ["external.cc"],
+    tags = ["manual"],
+    deps = ["@cc_parse_headers_external//:warning_header"],
+)
+
+dx_cc_library(
+    name = "external_checked",
     srcs = ["external.cc"],
     tags = ["manual"],
     deps = ["@cc_parse_headers_external//:warning_header"],

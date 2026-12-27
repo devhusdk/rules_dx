@@ -11,7 +11,10 @@ exports_files([
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
 )
 
 starlark_library(

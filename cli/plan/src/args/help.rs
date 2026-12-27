@@ -509,15 +509,15 @@ mod tests {
     }
 
     #[test]
-    fn reject_scope_commands_do_not_render_a_targets_positional() {
+    fn only_commands_whose_usage_takes_scopes_describe_a_scope_positional() {
         use super::super::command::COMMANDS;
-        for entry in COMMANDS.iter().filter(|entry| {
-            entry.scope_policy == "reject" && !["worktree", "config"].contains(&entry.name)
-        }) {
+        for entry in COMMANDS {
             let text = render_command_help(entry.command);
+            let takes_scopes =
+                entry.usage.contains("[scope ...]") || entry.usage.contains("[<label>]");
             assert!(
-                !text.contains("[TARGETS]"),
-                "{} rejects scopes but help renders [TARGETS]:\n{text}",
+                takes_scopes || !text.contains("Scopes to run on"),
+                "{}:\n{text}",
                 entry.name
             );
         }

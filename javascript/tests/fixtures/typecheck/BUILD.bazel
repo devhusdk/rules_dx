@@ -167,6 +167,7 @@ javascript_library(
     )
     for case in [
         "dirty_dep",
+        "ts_dep",
         "unchecked_dep",
     ]
 ]
@@ -180,6 +181,7 @@ javascript_library(
     )
     for case in [
         "dirty_dep",
+        "ts_dep",
         "unchecked_dep",
     ]
 ]
@@ -414,4 +416,24 @@ js_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "lib_files",
+    srcs = ["lib.js"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "bad.vue",
+        "page.mdx",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

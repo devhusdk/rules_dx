@@ -6,10 +6,12 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using Microsoft.AspNetCore.Builder;
 
 public static class DotnetPlatformDump
 {
     private const string FrameworkFile = "dotnet_namespaces.txt";
+    private const string AspNetCoreFile = "aspnetcore_namespaces.txt";
     private const string FSharpFile = "fsharp_core_namespaces.txt";
     private const string Dir = "gazelle/common";
 
@@ -26,10 +28,10 @@ public static class DotnetPlatformDump
         }
     }
 
-    private static SortedSet<string> Framework()
+    private static SortedSet<string> Framework(string directory)
     {
         var set = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var path in Directory.GetFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"))
+        foreach (var path in Directory.GetFiles(directory, "*.dll"))
         {
             var name = Path.GetFileName(path);
             if (name.StartsWith("System.Private.", StringComparison.Ordinal))
@@ -186,8 +188,19 @@ public static class DotnetPlatformDump
 
     public static int Main(string[] args)
     {
-        var fw = Render("Public namespaces of Microsoft.NETCore.App (net10.0).", Framework());
-        var fs = Render("Namespaces and modules of FSharp.Core (10.1.201).", FSharpCore());
+        var framework = $"net{Environment.Version.Major}.{Environment.Version.Minor}";
+        var fw = Render(
+            $"Public namespaces of Microsoft.NETCore.App ({framework}).",
+            Framework(RuntimeEnvironment.GetRuntimeDirectory())
+        );
+        var web = Render(
+            $"Public namespaces of Microsoft.AspNetCore.App ({framework}).",
+            Framework(Path.GetDirectoryName(typeof(WebApplication).Assembly.Location)!)
+        );
+        var fs = Render(
+            $"Namespaces and modules of FSharp.Core ({typeof(Microsoft.FSharp.Core.Unit).Assembly.GetName().Version!.ToString(3)}).",
+            FSharpCore()
+        );
         var mode = args.Length > 0 ? args[0] : "";
         if (mode == "--write")
         {
@@ -198,6 +211,7 @@ public static class DotnetPlatformDump
                 return 1;
             }
             File.WriteAllText(Path.Combine(root, Dir, FrameworkFile), fw);
+            File.WriteAllText(Path.Combine(root, Dir, AspNetCoreFile), web);
             File.WriteAllText(Path.Combine(root, Dir, FSharpFile), fs);
             return 0;
         }
@@ -206,7 +220,14 @@ public static class DotnetPlatformDump
             var src = Environment.GetEnvironmentVariable("TEST_SRCDIR") ?? ".";
             var ws = Environment.GetEnvironmentVariable("TEST_WORKSPACE") ?? "_main";
             var bad = 0;
-            foreach (var (file, want) in new[] { (FrameworkFile, fw), (FSharpFile, fs) })
+            foreach (
+                var (file, want) in new[]
+                {
+                    (FrameworkFile, fw),
+                    (AspNetCoreFile, web),
+                    (FSharpFile, fs),
+                }
+            )
             {
                 var got = Read(Path.Combine(src, ws, Dir, file));
                 if (got != want)
@@ -222,6 +243,7 @@ public static class DotnetPlatformDump
             return bad;
         }
         Console.Write(fw);
+        Console.Write(web);
         Console.Write(fs);
         return 0;
     }

@@ -19,6 +19,7 @@ _NONE = """filegroup(
 """
 
 CELL_ALIASES = {
+    "headers": "//:headers",
     "runtime_libs": "//:runtime_libs",
     "stdlib": "//:stdlib",
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
@@ -47,19 +48,35 @@ def hub_build():
         _NONE,
     ])
 
-def dune_package_build(package, library, dune, rule, deps = []):
+def dune_package_build(package, libraries, dune, rule, deps = [], stubs = [], name = None):
     """Returns the BUILD file that builds one dune package of an opam archive."""
     return """load("{rule}", "ocaml_dune_library")
 
 package(default_visibility = ["//visibility:public"])
 
 ocaml_dune_library(
-    name = "{package}",
+    name = "{name}",
     srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel"]),
     deps = {deps},
     dune = "{dune}",
-    library = "{library}",
+    libraries = {libraries},
     package = "{package}",
+    stubs = {stubs},
     workspace = "dune-project",
 )
-""".format(package = package, library = library, dune = dune, rule = rule, deps = repr(["//{}".format(d) for d in deps]))
+""".format(name = name or package, package = package, libraries = repr(libraries), stubs = repr(stubs), dune = dune, rule = rule, deps = repr(deps))
+
+def bytecode_fallback_build(package, dune_build, by_hand, bytecode_cells):
+    """Returns the BUILD file that uses the dune build of a package, and the hand-written one on the cells dune cannot run on."""
+    return """{dune_build}
+alias(
+    name = "{package}",
+    actual = select({cases}),
+)
+
+{by_hand}""".format(
+        package = package,
+        dune_build = dune_build,
+        by_hand = by_hand,
+        cases = repr({cell: ":{}_by_hand".format(package) for cell in bytecode_cells} | {"//conditions:default": ":{}_dune".format(package)}),
+    )

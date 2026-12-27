@@ -1,10 +1,10 @@
-load("@rules_java//java:java_binary.bzl", "java_binary")
+load("@rules_dx//core:defs.bzl", "shell_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//android:defs.bzl", "android_apk", "android_apk_set", "android_sign")
 load("//cc:defs.bzl", "cc_library")
-load("//core:defs.bzl", "json_library", "shell_library", "starlark_library", "xml_library")
+load("//core:defs.bzl", "json_library", "shell_library", "shell_test", "starlark_library", "xml_library")
+load("//java:defs.bzl", "java_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 load(":starlark_platforms.bzl", "starlark_platforms")
 
 package(
@@ -76,8 +76,8 @@ rust_binary(
 
 java_binary(
     name = "test_bundle_module",
-    srcs = ["TestBundleModule.java"],
-    main_class = "TestBundleModule",
+    srcs = ["dx/android/fixtures/TestBundleModule.java"],
+    main_class = "dx.android.fixtures.TestBundleModule",
     deps = ["//android/private/packaging:bundletool_jar"],
 )
 
@@ -601,7 +601,7 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
     ]
 ]
 
-sh_test(
+shell_test(
     name = "device_check_test",
     size = "small",
     srcs = ["device_check_test.sh"],
@@ -613,7 +613,7 @@ sh_test(
     data = ["device_check.sh"] + glob(["testdata/**"]),
 )
 
-sh_test(
+shell_test(
     name = "device_wait_test",
     size = "small",
     srcs = ["device_wait_test.sh"],
@@ -621,7 +621,7 @@ sh_test(
     data = ["device_wait.sh"],
 )
 
-sh_test(
+shell_test(
     name = "device_check_rejects_test",
     size = "small",
     srcs = ["device_check_test.sh"],
@@ -637,10 +637,7 @@ shell_library(
     name = "shell_files",
     srcs = [
         "device_check.sh",
-        "device_check_test.sh",
         "device_run.sh",
-        "device_wait.sh",
-        "device_wait_test.sh",
     ],
 )
 
@@ -664,4 +661,9 @@ json_library(
 xml_library(
     name = "xml_files",
     srcs = ["res/values/strings.xml"],
+)
+
+shell_binary(
+    name = "device_wait_bin",
+    srcs = ["device_wait.sh"],
 )

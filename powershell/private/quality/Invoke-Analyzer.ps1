@@ -3,7 +3,7 @@ using namespace System.Management.Automation.Language
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Set-ModuleSearchPath {
+function Initialize-ModuleSearchPath {
     $separator = [System.IO.Path]::PathSeparator
     $analyzer = Get-Module -ListAvailable -Name PSScriptAnalyzer | Sort-Object -Property Version -Descending | Select-Object -First 1
     if (-not $analyzer) {
@@ -38,7 +38,10 @@ $FormatterRules = @(
     'PSAvoidTrailingWhitespace'
 )
 
-function Assert-FormatterSettings([string]$Settings) {
+function Assert-FormatterSetting {
+    param(
+        [string]$Settings
+    )
     if (-not $Settings) {
         return
     }
@@ -53,14 +56,20 @@ function Assert-FormatterSettings([string]$Settings) {
     }
 }
 
-function Format-One([string]$Path, [string]$Settings, [bool]$Write) {
+function Format-One {
+    param(
+        [string]$Path,
+        [string]$Settings,
+        [bool]$Write
+    )
     $bytes = [System.IO.File]::ReadAllBytes($Path)
     $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
     $offset = if ($bom) { 3 } else { 0 }
     $strict = [System.Text.UTF8Encoding]::new($false, $true)
     try {
         $source = $strict.GetString($bytes, $offset, $bytes.Length - $offset)
-    } catch {
+    }
+    catch {
         return [ordered]@{ path = $Path; parse_errors = @([ordered]@{ line = 1; column = 1; message = 'file is not valid UTF-8' }) }
     }
     $tokens = $null
@@ -103,7 +112,8 @@ function Format-One([string]$Path, [string]$Settings, [bool]$Write) {
         try {
             [System.IO.File]::WriteAllText($temp, $formatted, $body)
             [System.IO.File]::Move($temp, $Path, $true)
-        } finally {
+        }
+        finally {
             if (Test-Path -LiteralPath $temp) {
                 Remove-Item -LiteralPath $temp -Force
             }
@@ -112,8 +122,14 @@ function Format-One([string]$Path, [string]$Settings, [bool]$Write) {
     return [ordered]@{ path = $Path; formatted = $same }
 }
 
-function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version) {
-    Assert-FormatterSettings $Settings
+function Format-FileList {
+    param(
+        $Paths,
+        [string]$Settings,
+        [bool]$Write,
+        [string]$Version
+    )
+    Assert-FormatterSetting $Settings
     $failed = $false
     $files = foreach ($path in $Paths) {
         $entry = Format-One -Path $path -Settings $Settings -Write $Write
@@ -132,7 +148,10 @@ $ParameterMetadataRules = @(
     'PSReservedCmdletChar'
 )
 
-function Get-LintPasses([string]$Settings) {
+function Get-LintPass {
+    param(
+        [string]$Settings
+    )
     $table = @{}
     if ($Settings) {
         $table = Import-PowerShellDataFile -LiteralPath $Settings
@@ -158,13 +177,20 @@ function Get-LintPasses([string]$Settings) {
 
 $PesterBlocks = @('AfterAll', 'BeforeAll', 'BeforeDiscovery', 'Context', 'Describe', 'InModuleScope')
 
-function Get-SoleCommand($Statement) {
+function Get-SoleCommand {
+    param(
+        $Statement
+    )
     if ($Statement -is [PipelineAst] -and $Statement.PipelineElements.Count -eq 1 -and $Statement.PipelineElements[0] -is [CommandAst]) {
         return $Statement.PipelineElements[0]
     }
 }
 
-function Find-CommandArgument([CommandAst]$Command, [string[]]$Name) {
+function Find-CommandArgument {
+    param(
+        [CommandAst]$Command,
+        [string[]]$Name
+    )
     $elements = $Command.CommandElements
     for ($i = 1; $i -lt $elements.Count; $i++) {
         $element = $elements[$i]
@@ -181,7 +207,10 @@ function Find-CommandArgument([CommandAst]$Command, [string[]]$Name) {
     }
 }
 
-function Test-StrictMode($Statement) {
+function Test-StrictMode {
+    param(
+        $Statement
+    )
     $command = Get-SoleCommand $Statement
     if ($null -eq $command -or $command.GetCommandName() -ne 'Set-StrictMode') {
         return $false
@@ -190,14 +219,20 @@ function Test-StrictMode($Statement) {
     return $null -ne $version -and $version.Text -in '3', '3.0', 'Latest'
 }
 
-function Test-StopPreference($Statement) {
+function Test-StopPreference {
+    param(
+        $Statement
+    )
     if ($Statement -isnot [AssignmentStatementAst] -or $Statement.Operator -ne 'Equals' -or $Statement.Left.Extent.Text -ne '$ErrorActionPreference') {
         return $false
     }
     return $Statement.Right.Extent.Text.Trim([char[]]@("'", '"')) -eq 'Stop'
 }
 
-function Test-Definition($Statement) {
+function Test-Definition {
+    param(
+        $Statement
+    )
     if ($Statement -is [FunctionDefinitionAst] -or $Statement -is [TypeDefinitionAst]) {
         return $true
     }
@@ -205,7 +240,10 @@ function Test-Definition($Statement) {
     return $null -ne $command -and $PesterBlocks -contains $command.GetCommandName()
 }
 
-function Find-MissingPreamble([ScriptBlockAst]$Script) {
+function Find-MissingPreamble {
+    param(
+        [ScriptBlockAst]$Script
+    )
     $statements = foreach ($block in $Script.BeginBlock, $Script.ProcessBlock, $Script.EndBlock) {
         if ($null -ne $block) {
             $block.Statements
@@ -217,9 +255,11 @@ function Find-MissingPreamble([ScriptBlockAst]$Script) {
     foreach ($statement in $body) {
         if (Test-StrictMode $statement) {
             $strict = $true
-        } elseif (Test-StopPreference $statement) {
+        }
+        elseif (Test-StopPreference $statement) {
             $stop = $true
-        } else {
+        }
+        else {
             break
         }
     }
@@ -228,7 +268,10 @@ function Find-MissingPreamble([ScriptBlockAst]$Script) {
     }
 }
 
-function Get-ReasonedLine([Token[]]$Tokens) {
+function Get-ReasonedLine {
+    param(
+        [Token[]]$Tokens
+    )
     $lines = [System.Collections.Generic.HashSet[int]]::new()
     foreach ($token in $Tokens) {
         if ($token.Kind -ne 'Comment' -or -not $token.Text.Trim([char[]]'<#> ')) {
@@ -243,7 +286,12 @@ function Get-ReasonedLine([Token[]]$Tokens) {
     return , $lines
 }
 
-function ConvertTo-GuardFinding([string]$Rule, [IScriptExtent]$Extent, [string]$Message) {
+function ConvertTo-GuardFinding {
+    param(
+        [string]$Rule,
+        [IScriptExtent]$Extent,
+        [string]$Message
+    )
     return [ordered]@{
         rule     = "guard/$Rule"
         severity = 'Error'
@@ -253,7 +301,10 @@ function ConvertTo-GuardFinding([string]$Rule, [IScriptExtent]$Extent, [string]$
     }
 }
 
-function Get-GuardFinding([string]$Path) {
+function Get-GuardFinding {
+    param(
+        [string]$Path
+    )
     $tokens = $null
     $errors = $null
     $script = [Parser]::ParseFile([System.IO.Path]::GetFullPath($Path), [ref]$tokens, [ref]$errors)
@@ -296,16 +347,19 @@ function Main {
         if ($args[$i] -eq '--settings') {
             $i++
             $settings = [string]$args[$i]
-        } elseif ($paths.Count -eq 0 -and $args[$i] -eq '--format-check') {
+        }
+        elseif ($paths.Count -eq 0 -and $args[$i] -eq '--format-check') {
             $mode = 'check'
-        } elseif ($paths.Count -eq 0 -and $args[$i] -eq '--format-write') {
+        }
+        elseif ($paths.Count -eq 0 -and $args[$i] -eq '--format-write') {
             $mode = 'write'
-        } else {
+        }
+        else {
             $paths.Add([string]$args[$i])
         }
     }
     try {
-        $version = Set-ModuleSearchPath
+        $version = Initialize-ModuleSearchPath
         Import-Module Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management -ErrorAction Stop
         Import-Module PSScriptAnalyzer -RequiredVersion $version -ErrorAction Stop
         if ($settings) {
@@ -328,7 +382,7 @@ function Main {
             }
         }
         if ($mode -ne 'lint') {
-            $report = Format-Files -Paths $paths -Settings $settings -Write ($mode -eq 'write') -Version $version
+            $report = Format-FileList -Paths $paths -Settings $settings -Write ($mode -eq 'write') -Version $version
             [Console]::Out.Write((ConvertTo-Json -InputObject $report.Report -Depth 6 -Compress))
             [Console]::Out.Flush()
             if ($report.Failed -and $mode -eq 'write') {
@@ -336,10 +390,10 @@ function Main {
             }
             return
         }
-        $passes = Get-LintPasses $settings
+        $passes = Get-LintPass $settings
         $files = foreach ($path in $paths) {
             $found = @(foreach ($pass in $passes) {
-                    Invoke-ScriptAnalyzer -Path $path -Settings $pass |
+                    Invoke-ScriptAnalyzer -Path ([WildcardPattern]::Escape($path)) -Settings $pass |
                         Where-Object { $pass -eq $passes[0] -or $_.Severity -ne 'ParseError' }
                 })
             [ordered]@{
@@ -358,7 +412,8 @@ function Main {
         $report = [ordered]@{ analyzer = $version; files = @($files) }
         [Console]::Out.Write((ConvertTo-Json -InputObject $report -Depth 6 -Compress))
         [Console]::Out.Flush()
-    } catch {
+    }
+    catch {
         $failure = [ordered]@{ error = [string]$_.Exception.Message }
         [Console]::Out.Write((ConvertTo-Json -InputObject $failure -Compress))
         [Console]::Out.Flush()

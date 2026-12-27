@@ -222,6 +222,7 @@ fn planned_command(
     command.short_tmp = tool_env::short_tmp(tool_id);
     command.scrub = tool_env::scrub(tool_id);
     command.sort_json = tool_env::sort_json(tool_id);
+    command.globs = tool_env::globs(tool_id);
     command.resolve_program = super::resolves_launcher(tool_id);
     command.resolve_args = tool_env::resolved_args(tool_id, tool);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
@@ -554,6 +555,9 @@ fn split_stage_in(
     }
     stage.files = read_files;
     stage.fix = fix;
+    if tool_id == "tombi" {
+        super::web::tombi_at_root(&mut stage);
+    }
     stage.per_file_on_failure = (check.per_file_on_failure)(capability);
     stage.placeholders = placeholders;
     tool_id.clone_into(&mut stage.tool);

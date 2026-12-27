@@ -333,7 +333,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
-| `typos` | Spell check source, docs and text, file names included | |
+| `typos` | Spell check source, config, docs and text, file names included | |
 
 ### Spelling
 

@@ -123,7 +123,7 @@ UNPROVEN_CLAIMS = {
         (["oci_image"], _NOT_LINUX_X86_64),
     ],
     "typos:lint": [
-        (["gherkin", "html_template", "jsonnet", "latex", "nix", "pkl", "ruby", "sql", "toml", "typst", "yaml"], _NOT_LINUX_X86_64),
+        (["api_spec_ref", "cue", "gherkin", "github_workflow", "html_template", "json5", "jsonc", "jsonnet", "jupyter", "latex", "nix", "pkl", "ruby", "sql", "toml", "typst", "yaml"], _NOT_LINUX_X86_64),
         (["ansible", "api_spec", "asciidoc", "astro", "avro", "bicep", "c", "capnp", "cloudformation", "cmake", "cpp", "csharp", "css", "cuda", "d", "dart", "dockerfile", "elixir", "erlang", "flatbuffers", "fortran", "fsharp", "go_module", "graphql", "haskell", "helm", "html", "java", "javascript", "jsx", "julia", "kotlin", "kubernetes", "less", "lua", "make", "markdown", "mdx", "objc", "objcpp", "ocaml", "perl", "powershell", "protobuf", "python", "python_stub", "qml", "rego", "rst", "scala", "scss", "shell", "starlark", "svelte", "swift", "terraform", "thrift", "tsx", "typescript", "vue", "xml", "zig"], _EVERY_PLATFORM),
     ],
     "weeder:lint": [

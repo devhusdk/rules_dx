@@ -45,8 +45,8 @@ field dx_results=fixture_real_javascript-real-format-biome.pb,fixture_real_javas
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_javascript
 subject //core/quality/testdata:fixture_real_json5_subject
-field dx_count=1
-field dx_results=fixture_real_json5-real-format-prettier.pb
+field dx_count=2
+field dx_results=fixture_real_json5-real-format-prettier.pb,fixture_real_json5-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_json5
 subject //core/quality/testdata:fixture_real_json_subject

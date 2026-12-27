@@ -339,6 +339,7 @@ real_text_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_text_lint_asp
 
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
+    "api_spec_ref": _real_aspect_subject,
     "asciidoc": real_asciidoc_aspect_subject,
     "astro": real_js_aspect_subject,
     "avro": _real_aspect_subject,
@@ -372,6 +373,7 @@ REAL_SUBJECT_BY_CLASS = {
     "jsx": real_js_aspect_subject,
     "julia": _real_aspect_subject,
     "latex": _real_aspect_subject,
+    "json": _real_aspect_subject,
     "json5": _real_aspect_subject,
     "jsonc": _real_aspect_subject,
     "jsonnet": _real_aspect_subject,
@@ -412,6 +414,7 @@ REAL_SUBJECT_BY_CLASS = {
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,
     "vue": real_js_aspect_subject,
+    "github_workflow": real_yaml_aspect_subject,
     "yaml": real_yaml_aspect_subject,
     "zig": real_zig_aspect_subject,
 }

@@ -201,11 +201,12 @@ struct LockedSet {
     texts: Vec<(String, String)>,
 }
 
-fn read_locked(workspace: &Path, set: &ResolvedSet) -> Result<LockedSet, DxError> {
+fn read_locked(workspace: &Path, target: &AuditTarget<'_>) -> Result<LockedSet, DxError> {
+    let set = target.set;
     let texts = lock_texts_for_configured(workspace, set).map_err(|error| {
         DxError::from(&error).with_context(format!("failed to assess {}", set.name))
     })?;
-    let (packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
+    let (packages, lock_paths) = parse_locked_for_configured(workspace, target, &texts)
         .map_err(|error| DxError::from(&error))?;
     Ok(LockedSet {
         lock_paths,
@@ -214,8 +215,9 @@ fn read_locked(workspace: &Path, set: &ResolvedSet) -> Result<LockedSet, DxError
     })
 }
 
-fn count_locked(workspace: &Path, set: &ResolvedSet) -> Result<usize, DxError> {
-    let locked = read_locked(workspace, set)?;
+fn count_locked(workspace: &Path, target: &AuditTarget<'_>) -> Result<usize, DxError> {
+    let locked = read_locked(workspace, target)?;
+    let set = target.set;
     check_is_current(workspace, set, &locked.texts).map_err(|error| {
         DxError::from(&error).with_context(format!("failed to assess {}", set.name))
     })?;
@@ -224,18 +226,19 @@ fn count_locked(workspace: &Path, set: &ResolvedSet) -> Result<usize, DxError> {
 
 fn collect_target(
     workspace: &Path,
-    set: &ResolvedSet,
+    target: &AuditTarget<'_>,
     family: &str,
     policy: &SecurityPolicy,
     today: &str,
     offline: bool,
 ) -> Result<Assessable, (ErrorCode, DxError)> {
+    let set = target.set;
     let label = set.name.clone();
     let LockedSet {
         lock_paths,
         mut packages,
         ..
-    } = read_locked(workspace, set).map_err(|error| (ErrorCode::AuditFailed, error))?;
+    } = read_locked(workspace, target).map_err(|error| (ErrorCode::AuditFailed, error))?;
     let mirrored = resolve_mirrors(policy, &mut packages);
     let fail = |load_error: AdvisoryLoadError| {
         let error = AuditError::from(load_error);
@@ -391,7 +394,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         today,
         offline,
     } = *ctx;
-    let AuditTarget::Configured(set) = *target;
+    let set = target.set;
     if let Some(error) = set.unread.as_ref() {
         acc.note_incomplete(
             ErrorCode::AuditFailed,
@@ -403,13 +406,13 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         return;
     }
     let Some(family) = set.ecosystem.advisory_family() else {
-        match count_locked(workspace, set) {
+        match count_locked(workspace, target) {
             Err(error) => acc.note_incomplete(ErrorCode::AuditFailed, error),
             Ok(count) => acc.unchecked.add_packages(set.ecosystem.name(), count),
         }
         return;
     };
-    let assessable = match collect_target(workspace, set, family, policy, today, offline) {
+    let assessable = match collect_target(workspace, target, family, policy, today, offline) {
         Err((code, error)) => {
             acc.note_incomplete(code, error);
             return;

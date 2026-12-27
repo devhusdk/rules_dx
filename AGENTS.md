@@ -47,7 +47,10 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Cloud thread: work in the main folder, where your branch is already checked out. Skip the `dx worktree` step below; it refuses that branch.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
-- No `actions: write`? Submit a review with `gh pr review <n> --comment --body '/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
+- No `actions: write`? Submit a review with `gh api repos/devhusdk/rules_dx/pulls/<n>/reviews -f event=COMMENT -f body='/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
+- The block below says CI runs the full gate. Here it does not: CI runs on neither pull requests nor `main` (`tools/ci/ci_workflow/off.json`), so your local `dx check` and `dx test` are the only gate. Cover every package your change reaches.
+- A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.
+- Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.
 
 <!-- dx:begin -->
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.

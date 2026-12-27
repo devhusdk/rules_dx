@@ -5,9 +5,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "libs.versions.toml",
+    "gradle/libs.versions.toml",
     "maven_install.json",
-    "scalafix/libs.versions.toml",
+    "scalafix/gradle/libs.versions.toml",
 ])
 
 real_source_target(
@@ -17,11 +17,11 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = [
-        "dokka/libs.versions.toml",
-        "libs.versions.toml",
-        "pmd/libs.versions.toml",
-        "scala3_test/libs.versions.toml",
-        "scalafix/libs.versions.toml",
+        "dokka/gradle/libs.versions.toml",
+        "gradle/libs.versions.toml",
+        "pmd/gradle/libs.versions.toml",
+        "scala3_test/gradle/libs.versions.toml",
+        "scalafix/gradle/libs.versions.toml",
     ],
 )
 

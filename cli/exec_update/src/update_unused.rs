@@ -265,7 +265,7 @@ fn label_key(label: &str) -> Option<String> {
 }
 
 pub(super) fn manifest_dir(manifest: &str) -> &str {
-    manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
+    dx_ecosystems::set_folder(manifest)
 }
 
 enum Hub {

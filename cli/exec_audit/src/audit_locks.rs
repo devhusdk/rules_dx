@@ -438,7 +438,7 @@ pub(crate) fn check_is_current(
     let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
-        manifest: if pattern.contains('*') {
+        manifest: if pattern.contains(['*', '/']) {
             vec![pattern.to_owned()]
         } else {
             set.manifests.iter().map(file_name).collect()

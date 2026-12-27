@@ -261,6 +261,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pattern_with_a_folder_finds_the_file_inside_it() {
+        let dir = dir_with(&["libs.versions.toml", "other.toml"]);
+        let wanted = patterns(&["gradle/libs.versions.toml"]);
+        let found = || first_matches(&set_files(dir.path(), &wanted)?, &wanted);
+        assert_eq!(found(), Ok(Vec::new()));
+        let inner = dir.path().join("gradle");
+        fs::create_dir_all(&inner).expect("folder");
+        fs::write(inner.join("libs.versions.toml"), "").expect("file");
+        assert_eq!(found(), Ok(wanted.clone()));
+    }
+
+    #[test]
     fn many_stars_match_in_linear_time() {
         let name = "a".repeat(64);
         let dir = dir_with(&[name.as_str()]);
@@ -600,7 +612,7 @@ impl Inputs {
         check::digests(&paths)
     }
     fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
-        let names = file_names(dir)?;
+        let names = set_files(dir, &spec.manifest)?;
         let manifest = first_matches(&names, &spec.manifest)?;
         if manifest.is_empty() {
             return Err(Error::new(format!(
@@ -643,6 +655,25 @@ fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
         }
     }
     names.sort();
+    Ok(names)
+}
+
+fn set_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
+    let mut names = file_names(dir)?;
+    let folders: BTreeSet<&str> = patterns
+        .iter()
+        .filter_map(|pattern| Some(pattern.rsplit_once('/')?.0))
+        .collect();
+    for folder in folders {
+        let inner = dir.join(folder);
+        if inner.is_dir() {
+            names.extend(
+                file_names(&inner)?
+                    .into_iter()
+                    .map(|name| format!("{folder}/{name}")),
+            );
+        }
+    }
     Ok(names)
 }
 

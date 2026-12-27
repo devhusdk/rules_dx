@@ -128,7 +128,7 @@ use_repo(maven, "maven")
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
-- A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
+- A set whose manifest is a `gradle/libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
 - `dx security` matches the lock's `artifacts` against the `maven` advisories. It reads the registry of an artifact from `repositories`. An artifact that `repositories` does not list is unassessed. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget

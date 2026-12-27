@@ -24,7 +24,7 @@ fn catalog_set() -> ResolvedSet {
         name: "jvm".to_owned(),
         ecosystem: Ecosystem::Maven,
         dir: "jvm".to_owned(),
-        manifests: vec!["jvm/libs.versions.toml".to_owned()],
+        manifests: vec!["jvm/gradle/libs.versions.toml".to_owned()],
         locks: vec!["jvm/maven_install.json".to_owned()],
         repository: Some("maven".to_owned()),
         unread: None,
@@ -33,7 +33,7 @@ fn catalog_set() -> ResolvedSet {
 
 fn catalog_workspace(lock: &str) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::tempdir("maven_catalog");
-    dx_test_scratch::write(dir.path(), "jvm/libs.versions.toml", "[libraries]\n").unwrap();
+    dx_test_scratch::write(dir.path(), "jvm/gradle/libs.versions.toml", "[libraries]\n").unwrap();
     dx_test_scratch::write(dir.path(), "jvm/maven_install.json", lock).unwrap();
     dir
 }

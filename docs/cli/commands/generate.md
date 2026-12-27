@@ -194,7 +194,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `Cargo.toml` | `Cargo.lock` | `@crates` |
 | `pyproject.toml` | `uv.lock` | `@pypi` |
 | `package.json` | `pnpm-lock.yaml` | `@npm` |
-| `libs.versions.toml` | `maven_install.json` | `@maven` |
+| `gradle/libs.versions.toml` | `maven_install.json` | `@maven` |
 | `composer.json` | `composer.lock.json` | `@composer` |
 | `dub.json` | `dub.lock.json` | `@dub` |
 | `mix.exs` with a `mix.lock` | `hex.lock.json` | `@hex` |

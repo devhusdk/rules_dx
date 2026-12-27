@@ -878,7 +878,7 @@ maven = use_extension(
     "maven",
     dev_dependency = True,
 )
-maven.from_toml(libs_versions_toml = "//java/private/deps:libs.versions.toml")
+maven.from_toml(libs_versions_toml = "//java/private/deps:gradle/libs.versions.toml")
 maven.install(
     fail_if_repin_required = True,
     known_contributing_modules = [
@@ -936,7 +936,7 @@ maven.install(
 )
 maven.from_toml(
     name = "dx_scala3_test",
-    libs_versions_toml = "//java/private/deps:scala3_test/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:scala3_test/gradle/libs.versions.toml",
 )
 maven.install(
     name = "dx_scala3_test",
@@ -952,7 +952,7 @@ use_repo(maven, "dx_scala3_test", "maven", "rules_android_maven")
 maven_tools = use_extension("//java:extensions.bzl", "quality_maven")
 maven_tools.from_toml(
     name = "dx_scalafix",
-    libs_versions_toml = "//java/private/deps:scalafix/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:scalafix/gradle/libs.versions.toml",
 )
 maven_tools.install(
     name = "dx_scalafix",
@@ -965,7 +965,7 @@ maven_tools.install(
 )
 maven_tools.from_toml(
     name = "dx_dokka",
-    libs_versions_toml = "//java/private/deps:dokka/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:dokka/gradle/libs.versions.toml",
 )
 maven_tools.install(
     name = "dx_dokka",
@@ -982,7 +982,7 @@ maven_tools.install(
 )
 maven_tools.from_toml(
     name = "dx_pmd",
-    libs_versions_toml = "//java/private/deps:pmd/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:pmd/gradle/libs.versions.toml",
 )
 maven_tools.install(
     name = "dx_pmd",

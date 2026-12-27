@@ -122,8 +122,11 @@ write_file(
 dx_bundle_tool(
     name = "fixture_hello",
     testonly = True,
-    srcs = ["//cli/prebuilt/testdata/bundle:files"],
-    main = "site/hello_main.py",
+    srcs = [
+        "//cli/prebuilt/testdata/bundle/site:hello_main",
+        "//cli/prebuilt/testdata/bundle/site:hello_text",
+    ],
+    main = "hello_main.py",
 )
 
 run_binary(

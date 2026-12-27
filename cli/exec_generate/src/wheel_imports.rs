@@ -124,11 +124,14 @@ fn uv_hubs(workspace: &Path) -> Result<Vec<Hub>, String> {
         .filter_map(|set| {
             let lock = set.locks.into_iter().next()?;
             let dir = lock.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
-            Some(Hub {
-                dir,
-                lock,
-                name: set.hub.name?,
-            })
+            let declared = set.hub.name?;
+            let name = set
+                .hub
+                .imports
+                .into_iter()
+                .find(|import| import.repo == declared)
+                .map_or(declared, |import| import.alias);
+            Some(Hub { dir, lock, name })
         })
         .collect())
 }

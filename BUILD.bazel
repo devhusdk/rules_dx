@@ -5,7 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:dx_fixture_testonly true
 # gazelle:dx_module_srcs true
-# gazelle:exclude core/quality/tests/fixtures
+# gazelle:exclude core/quality/tests/fixtures/consumer_policy
 # gazelle:exclude core/quality/testdata
 
 package(default_visibility = ["//:__subpackages__"])

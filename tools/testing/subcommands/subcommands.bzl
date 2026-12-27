@@ -18,6 +18,7 @@ _STDERR = {
     "cloudflare_verify": "usage: cloudflare_verify",
     "collect_native": "dx coverage collector: ",
     "compile_check": "usage: LOG STATUS",
+    "csharp_import": "--dotnet is missing",
     "csharp_lock": "--dotnet is missing",
     "dart_lock": "--dart is missing",
     "elixir_import": "--elixir is missing",

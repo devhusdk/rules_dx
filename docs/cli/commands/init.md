@@ -116,6 +116,21 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 
+### .NET projects
+
+The packages of every C# and F# project move into one `Directory.Packages.props` at the root. dx reads `.csproj` and `.fsproj` files, `packages.config` and `paket.dependencies`, with the props files they import:
+
+```text
+wrote Directory.Packages.props
+dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the file and list it in `deps`
+```
+
+- A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
+- dx names each package source other than nuget.org, without its password.
+- dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
+- A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
+
 ### npm and Yarn locks
 
 dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:

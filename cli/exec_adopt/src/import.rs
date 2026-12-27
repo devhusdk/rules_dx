@@ -160,6 +160,17 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             files.sort();
         }
         let there = root_manifests(root, &hub.manifest)?;
+        for name in &there {
+            let is_old = import
+                .files
+                .iter()
+                .any(|pattern| name_matches(pattern, name));
+            if is_old && !renamed.contains(name) && content(root, hub, name)? == Content::Code {
+                renamed.push(name.clone());
+                files.push(name.clone());
+                files.sort();
+            }
+        }
         if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
@@ -522,7 +533,13 @@ mod tests {
         ruby.ecosystem = "ruby".to_owned();
         let mut lua = hub("*.rockspec", &["*.rockspec"], "//lua:import");
         lua.ecosystem = "luarocks".to_owned();
-        vec![ruby, lua]
+        let mut nuget = hub(
+            "Directory.Packages.props",
+            &["*.csproj", "Directory.Packages.props"],
+            "//csharp:import",
+        );
+        nuget.ecosystem = "nuget".to_owned();
+        vec![ruby, lua, nuget]
     }
 
     fn hubs() -> Vec<Hub> {
@@ -663,6 +680,19 @@ mod tests {
             (&[("Gemfile", PLAIN), ("api/Gemfile", CODE)], &[]),
             (&[("web/Gemfile", PLAIN)], &[]),
             (&[("gems.rb", CODE)], &["would import gems.rb into Gemfile"]),
+            (
+                &[("app.csproj", CODE), ("Directory.Packages.props", CODE)],
+                &[
+                    "would import Directory.Packages.props, app.csproj into Directory.Packages.props; Directory.Packages.props becomes Directory.Packages.props.old",
+                ],
+            ),
+            (
+                &[
+                    ("app.csproj", CODE),
+                    ("Directory.Packages.props", "<Project />\n"),
+                ],
+                &[],
+            ),
             (
                 &[("lib/a-1.rockspec", "x = f()\n")],
                 &[

@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "nuget",
 				"resolver": "@rules_dx//csharp/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["packages.config", "*.csproj", "*.fsproj", "paket.dependencies", "Directory.Packages.props"],
+					"tool": "@rules_dx//csharp/private/tools/import"
+				}
 			}
 		]
 	},

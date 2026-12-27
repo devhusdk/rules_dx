@@ -247,7 +247,10 @@ fn an_archive_writes_one_body_to_every_path_above_it() {
 pub(super) fn unused_and_missing(eco: Language, case: &str) -> (Vec<UnusedDep>, Vec<MissingDep>) {
     let base = testdata_root().join(eco_dir(eco)).join(case);
     let manifest = base.join(manifest_name(eco));
-    let lock = base.join(lock_name(eco));
+    let lock = base.join(match eco {
+        Language::Swift => "swiftpm.lock.json",
+        _ => lock_name(eco),
+    });
     (
         find_unused(eco, &manifest, &base, &[]).expect("unused"),
         find_missing(eco, &manifest, &lock, &base, &[]).expect("missing"),

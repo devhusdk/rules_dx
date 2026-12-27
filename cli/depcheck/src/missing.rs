@@ -37,17 +37,12 @@ pub fn find_missing(
     let declared = consistency::load_manifest(eco, manifest)?;
     let key = |name: &str| dep_key::normalize_dep_key(eco, name);
     let excepted_keys: BTreeSet<String> = excepted.iter().map(|name| key(name)).collect();
-    let mut pinned = lock_packages(eco, lock)?;
-    if eco == Language::Swift {
-        let taken: BTreeSet<&str> = declared.values().map(|dep| dep.package.as_str()).collect();
-        pinned
-            .retain(|package| !taken.contains(package.as_str()) && !declared.contains_key(package));
-        pinned = pinned
-            .iter()
-            .flat_map(|package| swift::module_candidates(lock, package))
-            .collect();
-    }
-    let mut candidates: Vec<String> = pinned
+    let locked = if eco == Language::Swift {
+        swift::undeclared_modules(lock, &declared)?
+    } else {
+        lock_packages(eco, lock)?
+    };
+    let mut candidates: Vec<String> = locked
         .into_iter()
         .filter(|name| {
             let normal = key(name);
@@ -226,7 +221,6 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
             .into_keys()
             .filter(|name| name != "base")
             .collect()),
-        Language::Swift => Ok(crate::parse_swift_lock(lock)?.into_keys().collect()),
         Language::Powershell => Ok(crate::parse_powershell_lock(lock)?.into_keys().collect()),
         Language::Lua => Ok(crate::parse_lua_lock(lock)?.into_keys().collect()),
         Language::Ocaml => Ok(crate::parse_ocaml_lock(lock)?.into_keys().collect()),
@@ -237,6 +231,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
         | Language::Scala
         | Language::Csharp
         | Language::Fsharp
+        | Language::Swift
         | Language::Cc => Ok(Vec::new()),
     }
 }

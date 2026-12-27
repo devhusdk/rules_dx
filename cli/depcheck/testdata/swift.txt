@@ -66,3 +66,12 @@ import SnapshotTesting
 import XCTest
 
 @testable import App
+-- swift/mixed/swiftpm.lock.json --
+{
+  "packages": [
+    {"name": "alamofire", "provides": ["Alamofire"], "version": "5.8.1"},
+    {"name": "swift-argument-parser", "provides": ["ArgumentParser"], "version": "1.2.3"},
+    {"name": "swift-snapshot-testing", "provides": ["SnapshotTesting"], "version": "1.15.1"},
+    {"name": "vapor", "provides": ["Vapor"], "version": "4.80.0"}
+  ]
+}

@@ -8,7 +8,7 @@ haskell_library(
         "Paths_own.hs",
     ],
     visibility = ["//visibility:public"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 starlark_library(

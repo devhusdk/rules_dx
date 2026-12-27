@@ -1,9 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 
-# gazelle:exclude fixtures/app
-# gazelle:exclude fixtures/typecheck
-
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
@@ -12,7 +9,7 @@ dx_wrapper_contract_tests(
         "upstream_instrumented": "False",
     }},
     wrappers = {
-        "library": "//vue/tests/fixtures/hello:hello_lib",
+        "library": "//vue/tests/fixtures/hello:HelloGreeting",
         "test": "//vue/tests/fixtures/hello:hello_test",
     },
 )

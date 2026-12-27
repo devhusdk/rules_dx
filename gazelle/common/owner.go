@@ -818,7 +818,7 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 		_, ours := kinds[o.Kind]
 		return ours && args.File != nil && ExistingRule(args.File, o.Kind, o.Name) != nil
 	}
-	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Unchecked() || o.Ours() && !readable(o) }))
+	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Unchecked() || o.Ours() && !readable(o) && !isWebBuild(o.Kind) }))
 	return held
 }
 

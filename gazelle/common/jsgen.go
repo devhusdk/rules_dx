@@ -45,11 +45,11 @@ func (n JSNaming) Kind(source JSSource) string {
 	return n.LibraryKind
 }
 
-// Why: a library or test of the wrong kind for its file is replaced by a target with the same name.
-func (n JSNaming) WithoutNameHolder(owners *Owners, sources []JSSource) []JSSource {
+// Why: a library or test of the wrong kind for its file is replaced by a target with the same name, but plain jest can't run the test of a web framework.
+func (n JSNaming) WithoutOtherTargets(owners *Owners, sources []JSSource) []JSSource {
 	return slices.DeleteFunc(sources, func(source JSSource) bool {
 		return slices.ContainsFunc(owners.Of(source.Src), func(o Owner) bool {
-			return o.Ours() && o.Name == source.Name && o.Kind != n.LibraryKind && o.Kind != n.TestKind
+			return o.Ours() && (o.Name == source.Name && o.Kind != n.LibraryKind && o.Kind != n.TestKind || source.Test && isWebFrameworkKind(o.Kind, "_test"))
 		})
 	})
 }

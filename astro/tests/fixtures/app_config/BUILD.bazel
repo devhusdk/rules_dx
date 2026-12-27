@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//astro:defs.bzl", "astro_build")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
@@ -36,6 +35,7 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:node_modules/astro"],
 )
 
 starlark_library(

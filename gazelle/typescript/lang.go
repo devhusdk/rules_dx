@@ -254,7 +254,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	holders := make(map[string]*rule.Rule)
 	owners := common.FileOwners(args, typescriptKinds)
-	plans = naming.WithoutNameHolder(owners, plans)
+	plans = naming.WithoutOtherTargets(owners, plans)
 	naming.FindHolders(args, owners, plans)
 	for _, p := range plans {
 		if owners.Hidden(p.Src, naming.Kind(p), p.Name) {

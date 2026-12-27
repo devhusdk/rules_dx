@@ -1314,10 +1314,38 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		resolveAdopted(c, r, adopted, from, spec, imported)
 		return
 	}
-	union := UnionLabels(from, r.AttrStrings(spec.Attr), imported.deps)
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), imported.deps, runtimeData(c, r, spec.Attr))
 	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
+}
+
+// Why: data also holds what a program reads when it runs, so only a library that is no longer imported or a package that is gone is stale there.
+func runtimeData(c *config.Config, r *rule.Rule, attr string) []string {
+	if attr != "data" {
+		return nil
+	}
+	kinds := buildGraphOf(c).kinds
+	var kept []string
+	for dep, written := range dependedIn(r, attr) {
+		if dep.Repo != "" || !isWebLibrary(kinds[dep]) && (kinds[dep] != "" || !undeclaredPackage(c, dep)) {
+			kept = append(kept, written)
+		}
+	}
+	return kept
+}
+
+func undeclaredPackage(c *config.Config, dep label.Label) bool {
+	name, linked := strings.CutPrefix(dep.Name, "node_modules/")
+	if !linked {
+		return false
+	}
+	var manifest externalManifest
+	err := ReadManifest(c.RepoRoot, path.Join(dep.Pkg, npmManifestFile), func(content []byte) (err error) {
+		manifest, err = parseNpmManifest(content, "")
+		return err
+	})
+	return err == nil && (manifest == nil || !MustAs[*npmManifest](manifest).packages[name])
 }
 
 type importedDeps struct {
@@ -1578,7 +1606,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 }
 
 func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {
-	labels := slices.Collect(maps.Keys(As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[attr]))
+	labels := slices.Collect(maps.Keys(dependedIn(r, attr)))
 	return append(labels, canonicalLabels(from, r.AttrStrings(attr))...)
 }
 
@@ -1591,7 +1619,7 @@ func canonicalLabels(from label.Label, deps []string) []label.Label {
 }
 
 func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches []resolve.FindResult, needed func(label.Label) bool) ([]label.Label, bool) {
-	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[spec.Attr]
+	depended := dependedIn(r, spec.Attr)
 	var generated, written []label.Label
 	for _, m := range matches {
 		if m.Label == from {
@@ -1602,7 +1630,7 @@ func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches [
 		case slices.Contains(generated, m.Label) || slices.Contains(written, m.Label):
 		case slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target }):
 			generated = append(generated, m.Label)
-		case depended[target]:
+		case depended[target] != "":
 			written = append(written, m.Label)
 		}
 	}

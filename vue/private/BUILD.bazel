@@ -1,11 +1,10 @@
-# gazelle:ignore
-load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//vue:__subpackages__"])
 
-copy_to_bin(
+javascript_library(
     name = "jest_transform",
     srcs = ["jest_transform.cjs"],
 )

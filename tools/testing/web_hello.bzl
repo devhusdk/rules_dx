@@ -16,20 +16,9 @@ def dx_web_app_logo(name = "logo"):
         testonly = False,
     )
 
-def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "components", library_deps = None, client_test = False, **kwargs):
-    """Declares the web app fixture and its tests, which run the built app as Node reads it, without Jest's Babel transform."""
+def dx_web_app(build, library, library_srcs, srcs, library_name = "components", library_deps = None, client_test = False, **kwargs):
+    """Declares the web app fixture and the config of its tests, which run the built app as Node reads it, without Jest's Babel transform."""
     dx_web_app_logo()
-    if client_test:
-        copy_file(
-            name = "site_client_src",
-            src = Label("//tools/testing:web_app_site_client.test.js"),
-            out = "site_client.test.js",
-        )
-        tests = dict(tests)
-        tests["site_client.test.js"] = [
-            ":site",
-            "//:node_modules/jest-environment-jsdom",
-        ]
     library(
         name = library_name,
         srcs = library_srcs,
@@ -51,14 +40,20 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         out = "web_app.jest.json",
         content = [json.encode({"transform": {}}), ""],
     )
-    for src, data in tests.items():
-        if not src.endswith(".test.js"):
-            fail("dx_web_app tests keys must end in .test.js, got %r" % src)
+    if client_test:
+        copy_file(
+            name = "site_client_src",
+            src = Label("//tools/testing:web_app_site_client.test.js"),
+            out = "site_client.test.js",
+        )
         javascript_test(
-            name = src[:-len(".test.js")] + "_test",
-            size = size,
-            srcs = [src],
+            name = "site_client_test",
+            size = "small",
+            srcs = ["site_client.test.js"],
             config = ":jest_config",
-            data = data,
+            data = [
+                ":site",
+                "//:node_modules/jest-environment-jsdom",
+            ],
             node_options = ["--experimental-vm-modules"],
         )

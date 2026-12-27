@@ -1,9 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 
-# gazelle:exclude fixtures/app
-# gazelle:exclude fixtures/typecheck
-
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",

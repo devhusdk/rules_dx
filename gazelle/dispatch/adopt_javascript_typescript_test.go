@@ -379,6 +379,13 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 			},
 		},
 		{
+			name: "a test of a web framework keeps its file", lang: "javascript",
+			build: "load(\"@rules_dx//vue:defs.bzl\", \"vue_test\")\n\n" + target("vue_test", "greets", `srcs = ["Hello.test.js"], node_modules = "//:node_modules"`),
+			steps: []fixture.Step{
+				{Write: files{workspace: jest, "Hello.test.js": "test(\"greets\", () => {});\n", "other.js": "export {};\n"}, Want: files{"greets": "vue_test", "Hello_test": "", "other": "javascript_library"}},
+			},
+		},
+		{
 			name: "a declaration that a rule builds needs no dep", lang: "typescript",
 			build: "genrule(\n    name = \"made\",\n    outs = [\"made.d.ts\"],\n)\n\n" + typescript + target("typescript_library", "app", `srcs = ["app.ts"], declaration_srcs = [":made"]`),
 			steps: []fixture.Step{
@@ -580,6 +587,46 @@ typescript_library(
 			})
 		}
 	}
+}
+
+func TestJavaScriptTestKeepsTheDataItReads(t *testing.T) {
+	library := func(name string) string {
+		return "javascript_library(\n    name = \"" + name + "\",\n    srcs = [\"" + name + ".js\"],\n    visibility = [\"//visibility:public\"],\n)\n\n"
+	}
+	build := `load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+genrule(
+    name = "site",
+    outs = ["site.html"],
+    cmd = "touch $@",
+)
+
+` + library("used") + library("old") + `javascript_test(
+    name = "app_test",
+    srcs = ["app.test.js"],
+    data = [
+`
+	fixture.Rerun(t, composedByName()["javascript"], build+`        "golden.json",
+        "gone.json",
+        ":old",
+        ":site",
+        "//:node_modules/gone",
+        "//:node_modules/jest-junit",
+    ],
+)
+`, fixture.Step{
+		Write: map[string]string{
+			"../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
+			"golden.json":        "{}\n", "used.js": "export {};\n", "old.js": "export {};\n", "app.test.js": "import \"./used.js\";\n",
+		},
+		Resolved: build + `        "golden.json",
+        ":site",
+        ":used",
+        "//:node_modules/jest-junit",
+    ],
+)
+`,
+	})
 }
 
 func TestProgramInTwoLibrariesOfOtherNames(t *testing.T) {

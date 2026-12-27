@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 load("//typescript:defs.bzl", "typescript_library")
 load("//vue:defs.bzl", "vue_build", "vue_library")
@@ -35,7 +36,6 @@ typescript_library(
 )
 
 dx_web_app(
-    size = "small",
     srcs = glob(["src/**"]) + ["index.html"],
     build = vue_build,
     client_test = True,
@@ -49,19 +49,31 @@ dx_web_app(
     package_json = "package.json",
     public = glob(["public/**"]),
     ssr_entry = "src/entry-server.ts",
-    tests = {
-        "site_static.test.js": [":site"],
-        "site_ssr.test.js": [
-            ":site_ssr",
-            "//:node_modules/@vue/devtools-api",
-            "//:node_modules/pinia",
-            "//:node_modules/vue",
-        ],
-    },
     deps = [
         "//:node_modules/@vue/devtools-api",
         "//:node_modules/pinia",
     ],
+)
+
+javascript_test(
+    name = "site_static_test",
+    srcs = ["site_static.test.js"],
+    config = ":jest_config",
+    data = [":site"],
+    node_options = ["--experimental-vm-modules"],
+)
+
+javascript_test(
+    name = "site_ssr_test",
+    srcs = ["site_ssr.test.js"],
+    config = ":jest_config",
+    data = [
+        ":site_ssr",
+        "//:node_modules/@vue/devtools-api",
+        "//:node_modules/pinia",
+        "//:node_modules/vue",
+    ],
+    node_options = ["--experimental-vm-modules"],
 )
 
 html_library(

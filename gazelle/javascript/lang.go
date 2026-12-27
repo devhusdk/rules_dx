@@ -242,7 +242,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
 		return owners.Hidden(p.Src, naming.Kind(p), p.Name) || slices.ContainsFunc(owners.Of(p.Src), func(o common.Owner) bool { return o.Ours() && o.Attr == qmlSourcesAttr })
 	})
-	plans = naming.WithoutNameHolder(owners, plans)
+	plans = naming.WithoutOtherTargets(owners, plans)
 	naming.FindHolders(args, owners, plans)
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {

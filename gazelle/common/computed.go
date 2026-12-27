@@ -414,14 +414,23 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 	}
 }
 
+type dependedValues map[string]map[label.Label]string
+
+func dependedIn(r *rule.Rule, attr string) map[label.Label]string {
+	return As[dependedValues](r.PrivateAttr(dependedKey))[attr]
+}
+
 func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	entries := NewEntries(args, kinds)
 	for r, old := range regenerated(args.File, gen) {
 		from := label.New(args.Config.RepoName, args.Rel, r.Name())
-		depended := make(map[string]map[label.Label]bool)
+		depended := make(dependedValues)
 		for attr := range kinds[r.Kind()].ResolveAttrs {
-			depended[attr] = make(map[label.Label]bool)
+			depended[attr] = make(map[label.Label]string)
 			for _, dep := range ExprSources(args.File, old.Attr(attr)) {
-				depended[attr][CanonicalLabel(from, dep)] = true
+				if !entries.Gone(dep) {
+					depended[attr][CanonicalLabel(from, dep)] = dep
+				}
 			}
 		}
 		r.SetPrivateAttr(dependedKey, depended)

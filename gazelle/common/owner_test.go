@@ -252,3 +252,21 @@ func TestOwnersOfCrate(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnersAreSharedOnlyBetweenKindsThatReadABuildFileAlike(t *testing.T) {
+	args := ownerArgs(t, "load(\"@rules_go//go:def.bzl\", \"go_library\")\nwrapped(name = \"x\", srcs = [\"a.go\"])\n", nil)
+	args.Config.AliasMap = map[string]string{}
+	CacheDirs(args.Config)
+	plain := map[string]rule.KindInfo{"wrapped": {}}
+	written := map[string]rule.KindInfo{"wrapped": LibraryKindInfo()}
+	first := FileOwners(args, plain)
+	if again := FileOwners(args, map[string]rule.KindInfo{"wrapped": {}}); again != first {
+		t.Errorf("the same kinds read the BUILD file twice")
+	}
+	if len(first.Of("a.go")) != 0 {
+		t.Errorf("a kind that writes no attribute owns %v", first.Of("a.go"))
+	}
+	if owners := FileOwners(args, written).Of("a.go"); len(owners) != 1 || !owners[0].Ours() {
+		t.Errorf("a kind that writes attributes owns %v, want one of ours", owners)
+	}
+}

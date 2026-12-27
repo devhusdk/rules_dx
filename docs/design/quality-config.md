@@ -78,7 +78,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 ## Generated types
 
-A framework whose own command writes types is one `types_steps` entry in its `lang.json`: package, command, output directory, declaration files, source directories and config names. The build runs the project's locked package on declared inputs. Projects without the package get no targets. The output holds only declarations: sources it generates or imports are emitted as `.d.ts` with the project's `typescript`, so consumers never compile files outside their own `rootDir`.
+A framework whose own command writes types is one `types_steps` entry in its `lang.json`: package, command, output directories, declaration files, source directories and config names. The build runs the project's locked package on declared inputs. Projects without the package get no targets. The output holds only declarations: sources it generates or imports are emitted as `.d.ts` with the project's `typescript`, so consumers never compile files outside their own `rootDir`.
 
 ## Security scope and advisory data
 

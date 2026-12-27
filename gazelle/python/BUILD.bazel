@@ -1,7 +1,8 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -14,6 +15,7 @@ go_library(
         "depgroup.go",
         "doc.go",
         "lang.go",
+        "metadata.go",
         "naming.go",
         "parser.go",
         "programs.go",
@@ -23,7 +25,7 @@ go_library(
         "stdlib.go",
     ],
     embedsrcs = [
-        "stdlib_modules.txt",
+        ":stdlib_modules",
         "stdlib_newer_modules.txt",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/python",
@@ -54,27 +56,18 @@ python_library(
     imports = ["."],
 )
 
+run_binary(
+    name = "stdlib_modules",
+    outs = ["stdlib_modules.txt"],
+    args = ["$(execpath stdlib_modules.txt)"],
+    tool = ":stdlib_dump_bin",
+)
+
 python_binary(
     name = "stdlib_dump_bin",
     imports = ["."],
     main = "stdlib_dump.py",
     deps = [":stdlib_dump"],
-)
-
-python_test(
-    name = "stdlib_test",
-    srcs = ["stdlib_dump.py"],
-    args = [
-        "--check",
-        "$(rootpath stdlib_modules.txt)",
-        "$(rootpath stdlib_newer_modules.txt)",
-    ],
-    data = [
-        "stdlib_modules.txt",
-        "stdlib_newer_modules.txt",
-    ],
-    main = "stdlib_dump.py",
-    runner = "plain",
 )
 
 go_test(

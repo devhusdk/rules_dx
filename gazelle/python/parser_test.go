@@ -194,3 +194,11 @@ func TestIsStdLib(t *testing.T) {
 		t.Error("non-stdlib identities recognized as stdlib")
 	}
 }
+
+func TestNewerStdlibModulesAreAbsentFromThePinnedStdlib(t *testing.T) {
+	for name := range newerStdlibModules {
+		if _, pinned := stdlibModules[name]; pinned {
+			t.Errorf("%s is in the pinned standard library, so remove it from stdlib_newer_modules.txt", name)
+		}
+	}
+}

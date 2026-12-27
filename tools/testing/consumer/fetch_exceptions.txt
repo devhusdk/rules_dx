@@ -6,9 +6,9 @@ apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  
 apple_support++xcode_configure_extension+local_config_xcode appimage cc cuda fortran go haskell msix qt zig  # leak: C++ toolchain setup loads Apple rules on Linux
 aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
-protobuf+ *  # leak: protobuf rule code loads for languages without .proto files
-protobuf++proto_bazel_features+proto_bazel_features *  # leak: protobuf rule code loads for languages without .proto files
-protobuf++protoc+prebuilt_protoc.linux_x86_64 scala  # leak: protobuf rule code loads for languages without .proto files
+protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
+protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
+protobuf++protoc+prebuilt_protoc.linux_x86_64 scala  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # leak: C++ toolchains load without C++ sources
@@ -26,7 +26,6 @@ rules_dx++dx_pins+dx_elvis elixir  # leak: Elixir shares its quality rules file 
 rules_dx++dx_pins+dx_elvis_core elixir  # leak: Elixir shares its quality rules file with Erlang
 rules_dx++dx_pins+dx_erlang_getopt elixir  # leak: Elixir shares its quality rules file with Erlang
 rules_dx++dx_pins+dx_erlfmt elixir  # leak: Elixir shares its quality rules file with Erlang
-rules_dx++dx_pins+dx_error_prone* kotlin scala  # leak: cause not traced yet
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_gcc_toolchain *  # leak: C++ toolchains load without C++ sources
 rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
@@ -56,7 +55,6 @@ rules_java++toolchains+* avro kotlin scala  # Kotlin, Scala and Avro build on Ja
 rules_kotlin+ flutter  # rules_flutter loads its Android rules
 rules_kotlin++rules_kotlin_extensions+* flutter  # rules_flutter loads its Android rules
 rules_nodejs+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
-rules_proto+ rust  # leak: protobuf rule code loads for languages without .proto files
 rules_py+ *  # yamllint checks YAML and runs on Python
 rules_py++http_file+toml2json_linux_amd64 rst  # yamllint checks YAML and runs on Python
 rules_py++python_config+rules_py_config *  # yamllint checks YAML and runs on Python
@@ -64,7 +62,6 @@ rules_python+ *  # yamllint checks YAML and runs on Python
 rules_python++config+rules_python_internal *  # yamllint checks YAML and runs on Python
 rules_python++python+pythons_hub rst  # docstrfmt formats reST and runs on Python
 rules_python++python+pythons_hub* haskell  # leak: cause not traced yet
-rules_rs+ astro capnproto flatbuffers haskell javascript julia mdx php qt svelte thrift typescript vue  # leak: cause not traced yet
-rules_rs++rules_rust+rules_rust astro capnproto flatbuffers javascript julia mdx php qt svelte thrift typescript vue  # leak: cause not traced yet
-rules_rs++rules_rust_wasm_bindgen+rules_rust_wasm_bindgen astro javascript mdx svelte typescript vue  # leak: cause not traced yet
+rules_rs+ capnproto flatbuffers haskell julia php qt thrift  # leak: cause not traced yet
+rules_rs++rules_rust+rules_rust capnproto flatbuffers julia php qt thrift  # leak: cause not traced yet
 rules_swift+ flutter  # rules_flutter loads its iOS rules

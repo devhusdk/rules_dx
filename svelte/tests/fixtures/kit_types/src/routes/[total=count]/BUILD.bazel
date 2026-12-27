@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_types_sources(
+    name = "types_srcs",
+    testonly = True,
+    data = ["+page.server.ts"],
+    visibility = ["//svelte/tests/fixtures/kit_types:__pkg__"],
+)
+
+typescript_library(
+    name = "page_server",
+    testonly = True,
+    srcs = ["+page.server.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//svelte/tests/fixtures/kit_types:tsconfig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

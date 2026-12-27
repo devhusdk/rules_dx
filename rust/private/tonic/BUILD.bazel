@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//rust:proto.bzl", "rust_proto_transform")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_proto_transform(
+    name = "tonic_runtime",
+    visibility = ["//rust:__pkg__"],
+    deps = [
+        "//rust:tonic",
+        "@rules_rs//rs/private/prost:tonic-prost",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

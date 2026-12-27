@@ -69,6 +69,12 @@ the label `@nuget//<lowercase package id>`. An `open` of a namespace gets the
 package whose name, or whose assembly name, starts it, or else the package that
 declares the namespace.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply nuget:Serilog
+```
+
 A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that opens a
 `Microsoft.AspNetCore` namespace that no package provides, gets
 `framework_references = ["Microsoft.AspNetCore.App"]`. List files such as

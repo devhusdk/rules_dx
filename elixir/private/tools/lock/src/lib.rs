@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod modules;
+mod requirements;
 
 use alloc::collections::BTreeMap;
 use core::fmt;
@@ -10,13 +11,33 @@ use dx_lock::{
 };
 use dx_lockfiles::beam_terms::{Term, elixir, option};
 use std::fs;
+use std::io;
 use std::path::Path;
 
 const HEX_REPO: &str = "https://repo.hex.pm/tarballs/";
 
+const HEX_REPOSITORY: &str = "hexpm";
+
 const COMPLETE: usize = 8;
 
-const GET: &[&str] = &["do", "deps.get", "+", "deps.unlock", "--unused"];
+const GET: &[&str] = &[
+    "do",
+    "deps.get",
+    "+",
+    "deps.unlock",
+    "--unused",
+    "+",
+    "dx_lock.deps",
+];
+
+const GIT_DEPS: &str = "git_deps.json";
+
+const GITHUB: &str = "https://github.com/";
+
+const SETUP: &str = concat!(
+    include_str!("../github.ex"),
+    "\nMix.SCM.prepend(DxLock.GitHub)\nCode.compile_file(\"mix.exs\")\n"
+);
 
 pub struct Hex<'download, Get> {
     download: &'download dyn Download,
@@ -47,6 +68,18 @@ where
             mix: first(&spec.state),
         }
     }
+
+    fn unmet(&self, scratch: &Scratch, mix_lock: &str) -> Result<Option<String>, Error> {
+        let Ok(entries) = mix_entries(mix_lock) else {
+            return Ok(None);
+        };
+        if mix_packages(&entries).is_err() {
+            return Ok(None);
+        }
+        let manifest = fs::read_to_string(scratch.set().join(&self.manifest))
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
+        Ok(requirements::unmet(&manifest, &entries))
+    }
 }
 
 #[inline]
@@ -67,8 +100,18 @@ where
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
-        if read(mix).is_none_or(|text| is_incomplete(&text)) {
-            (self.get)(scratch)?;
+        match read(mix).filter(|text| !is_incomplete(text, old)) {
+            None => (self.get)(scratch)?,
+            Some(kept) => {
+                if let Some(problem) = self.unmet(scratch, &kept)? {
+                    (self.get)(scratch).map_err(|error| {
+                        Error::new(format!(
+                            "{mix} is not known to meet {}: {problem}. Run `dx update --apply hex`. Mix could not lock it: {error}",
+                            self.manifest
+                        ))
+                    })?;
+                }
+            }
         }
         let text = read(mix).ok_or_else(|| {
             Error::new(format!(
@@ -79,8 +122,22 @@ where
         let mut packages = mix_entries(&text)
             .and_then(|entries| mix_packages(&entries))
             .map_err(|error| Error::new(format!("{mix}: {error}")))?;
+        let mut git = git_deps(scratch)?;
         for package in &mut packages {
-            package.provides = provides(package, old, self.download)?;
+            if let Some(locked) = locked(package, old) {
+                package.provides.clone_from(&locked.provides);
+                if is_git(package) {
+                    package.archives.clone_from(&locked.archives);
+                    package.deps.clone_from(&locked.deps);
+                }
+            } else if is_git(package) {
+                package.deps = git.remove(&package.name).ok_or_else(|| {
+                    Error::new(format!("mix did not read the git package {}", package.name))
+                })?;
+                fetch(package, self.download)?;
+            } else {
+                fetch(package, self.download)?;
+            }
         }
         Ok(Resolution { packages })
     }
@@ -99,8 +156,39 @@ pub fn unsupported_mix_entry(mix_lock: &str) -> Option<String> {
     mix_packages(&entries).err().map(|error| error.to_string())
 }
 
-fn is_incomplete(mix_lock: &str) -> bool {
-    mix_entries(mix_lock).is_ok_and(|entries| entries.iter().any(|(_, entry)| is_short(entry)))
+fn is_incomplete(mix_lock: &str, old: Option<&Lock>) -> bool {
+    mix_entries(mix_lock).is_ok_and(|entries| {
+        entries.iter().any(|(_, entry)| is_short(entry))
+            || mix_packages(&entries).is_ok_and(|packages| {
+                packages
+                    .iter()
+                    .any(|package| is_git(package) && locked(package, old).is_none())
+            })
+    })
+}
+
+fn is_git(package: &Package) -> bool {
+    package
+        .archives
+        .iter()
+        .any(|archive| !archive.strip_prefix.is_empty())
+}
+
+fn git_deps(scratch: &Scratch) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    let failed = |error: &dyn fmt::Display| Error::new(format!("{GIT_DEPS}: {error}"));
+    match fs::read_to_string(scratch.tmp().join(GIT_DEPS)) {
+        Ok(text) => serde_json::from_str(&text).map_err(|error| failed(&error)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(failed(&error)),
+    }
+}
+
+fn locked<'lock>(package: &Package, old: Option<&'lock Lock>) -> Option<&'lock Package> {
+    let [archive] = package.archives.as_slice() else {
+        return None;
+    };
+    old?.locked(&package.name, &package.version, archive.urls.first()?)
+        .filter(|locked| is_git(package) || locked.archives == package.archives)
 }
 
 fn is_short(entry: &Term) -> bool {
@@ -108,7 +196,7 @@ fn is_short(entry: &Term) -> bool {
     let field = |index: usize| items.get(index).and_then(Term::text);
     items.len() < COMPLETE
         && field(0) == Some("hex")
-        && field(6).is_none_or(|repository| repository == "hexpm")
+        && field(6).is_none_or(|repository| repository == HEX_REPOSITORY)
 }
 
 fn mix_dependency(dep: &Term) -> Option<String> {
@@ -139,13 +227,17 @@ fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
         let name = key.text().unwrap_or_default();
         let items = entry.items().unwrap_or_default();
         let kind = items.first().and_then(Term::text).unwrap_or_default();
+        if kind == "git" {
+            packages.push(git_package(name, items)?);
+            continue;
+        }
         if kind != "hex" {
             return Err(Error::new(format!(
-                "entry {name} is a {kind} dependency; only hex entries are supported"
+                "entry {name} is a {kind} dependency; only hex and git entries are supported"
             )));
         }
         let field = |index: usize| items.get(index).and_then(Term::text);
-        if items.len() < COMPLETE || field(6) != Some("hexpm") {
+        if items.len() < COMPLETE || field(6) != Some(HEX_REPOSITORY) {
             return Err(Error::new(format!(
                 "entry {name} is not from the hexpm repository"
             )));
@@ -165,6 +257,52 @@ fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
         )?);
     }
     Ok(packages)
+}
+
+fn git_package(name: &str, items: &[Term]) -> Result<Package, Error> {
+    let field = |index: usize| items.get(index).and_then(Term::text).unwrap_or_default();
+    let (url, commit) = (field(1), field(2));
+    let options = items.get(3).and_then(Term::items).unwrap_or_default();
+    for unsupported in ["sparse", "subdir", "submodules"] {
+        if option(options, unsupported).is_some() {
+            return Err(Error::new(format!(
+                "entry {name} sets {unsupported}, which dx can't lock"
+            )));
+        }
+    }
+    let location = url.trim_end_matches('/').trim_end_matches(".git");
+    let repository = location
+        .strip_prefix(GITHUB)
+        .and_then(|rest| rest.split_once('/'))
+        .map(|(_, repository)| repository)
+        .filter(|repository| !repository.is_empty() && !repository.contains('/'))
+        .ok_or_else(|| {
+            Error::new(format!(
+                "entry {name} is not from {GITHUB}, and dx locks git packages only from there"
+            ))
+        })?;
+    let version = ["tag", "ref"]
+        .into_iter()
+        .find_map(|key| option(options, key)?.text())
+        .map(|tag| tag.strip_prefix('v').unwrap_or(tag))
+        .filter(|tag| tag.contains('.') && tag.starts_with(|ch: char| ch.is_ascii_digit()))
+        .unwrap_or(commit);
+    Ok(Package {
+        name: name.to_owned(),
+        version: version.to_owned(),
+        archives: vec![Archive {
+            urls: vec![format!("{location}/archive/{commit}.tar.gz")],
+            sha256: String::new(),
+            sha512: String::new(),
+            strip_prefix: format!("{repository}-{commit}"),
+            platform: String::new(),
+            kind: String::new(),
+        }],
+        deps: Vec::new(),
+        provides: Vec::new(),
+        dev: false,
+        extra: BTreeMap::new(),
+    })
 }
 
 fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result<Package, Error> {
@@ -192,33 +330,27 @@ fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result
     })
 }
 
-fn provides(
-    package: &Package,
-    old: Option<&Lock>,
-    download: &dyn Download,
-) -> Result<Vec<String>, Error> {
-    let (name, version) = (&package.name, &package.version);
-    let url = tarball_url(name, version);
-    if let Some(locked) = old
-        .and_then(|lock| lock.locked(name, version, &url))
-        .filter(|locked| locked.archives == package.archives)
-    {
-        return Ok(locked.provides.clone());
+fn fetch(package: &mut Package, download: &dyn Download) -> Result<(), Error> {
+    let git = is_git(package);
+    let release = format!("{} {}", package.name, package.version);
+    let failed = |error: Error| Error::new(format!("{release}: {error}"));
+    for archive in &mut package.archives {
+        let url = archive.urls.first().map(String::as_str).unwrap_or_default();
+        let bytes = download.bytes(url).map_err(failed)?;
+        let sha256 = dx_digest::sha256_hex(&bytes);
+        let provided = if git {
+            archive.sha256 = sha256;
+            modules::in_repository(&package.name, &bytes)
+        } else if archive.sha256 == sha256 {
+            modules::in_release(&bytes)
+        } else {
+            return Err(failed(Error::new(format!(
+                "{url} has sha256 {sha256}, which is not the checksum in the lock"
+            ))));
+        };
+        package.provides = provided.map_err(failed)?.into_iter().collect();
     }
-    let failed = |error: Error| Error::new(format!("{name} {version}: {error}"));
-    let bytes = download.bytes(&url).map_err(failed)?;
-    let sha256 = dx_digest::sha256_hex(&bytes);
-    if package
-        .archives
-        .iter()
-        .any(|archive| archive.sha256 != sha256)
-    {
-        return Err(failed(Error::new(format!(
-            "{url} has sha256 {sha256}, which is not the checksum in the lock"
-        ))));
-    }
-    let names = modules::provided(&bytes).map_err(failed)?;
-    Ok(names.into_iter().collect())
+    Ok(())
 }
 
 #[inline]
@@ -235,7 +367,17 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 fn get(mix: &Path, scratch: &Scratch) -> Result<(), Error> {
-    let _log = Scratch::run(scratch.command(mix).args(GET), RESOLVER_TIMEOUT)?;
+    let setup = scratch.tmp().join("setup.exs");
+    dx_atomic_fs::write_scratch(&setup, SETUP.as_bytes())
+        .map_err(|error| Error::new(format!("{}: {error}", setup.display())))?;
+    let mut command = scratch.command(mix);
+    let _log = Scratch::run(
+        command
+            .args(GET)
+            .arg(scratch.tmp().join(GIT_DEPS))
+            .env("MIX_EXS", setup),
+        RESOLVER_TIMEOUT,
+    )?;
     Ok(())
 }
 

@@ -31,6 +31,12 @@ run it, so an `if` or a variable is an error that names the line. Run
 3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
    `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply cpan:Moo
+```
+
 A wrong digest fails the fetch.
 
 ## Generate

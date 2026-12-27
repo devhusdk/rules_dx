@@ -1,69 +1,11 @@
 """The consumer fixtures and the test of each."""
 
+load("@dx_consumer_fixtures//:langs.bzl", "CONSUMER_LANGS")
 load("//core:native_test.bzl", "native_test")
 load("//dx:generate.bzl", "GENERATE_EXCLUDES")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 
 visibility("private")
-
-CONSUMER_FIXTURES = [
-    "ansible",
-    "android",
-    "api_spec",
-    "appimage",
-    "apple",
-    "asciidoc",
-    "astro",
-    "avro",
-    "bicep",
-    "capnproto",
-    "cc",
-    "cloudformation",
-    "cmake",
-    "csharp",
-    "cuda",
-    "d",
-    "dart",
-    "dockerfile",
-    "elixir",
-    "erlang",
-    "flatbuffers",
-    "flutter",
-    "fortran",
-    "fsharp",
-    "go",
-    "haskell",
-    "helm",
-    "java",
-    "javascript",
-    "julia",
-    "kotlin",
-    "kubernetes",
-    "lua",
-    "make",
-    "mdx",
-    "msix",
-    "ocaml",
-    "perl",
-    "php",
-    "powershell",
-    "protobuf",
-    "python",
-    "qt",
-    "rego",
-    "rst",
-    "ruby",
-    "rust",
-    "scala",
-    "sql",
-    "svelte",
-    "swift",
-    "terraform",
-    "thrift",
-    "typescript",
-    "vue",
-    "zig",
-]
 
 STARTER_TESTS = [
     "@dx_api_fixtures//ocaml/tests/consumer/test:greet_test",
@@ -113,6 +55,13 @@ TOOLCHAIN_LIBRARY_LANGS = [
     "ocaml",
 ]
 
+UNPLANNABLE_CONSUMERS = {
+    "android": "needs the Android SDK licence, which only a user accepts",
+    "apple": "its targets build on macOS only",
+    "dart": "the Dart pubspec reader fails to compile in the consumer",
+    "flutter": "the Dart pubspec reader fails to compile in the consumer",
+}
+
 CONSUMER_ROWS = [
     "android",
     "astro",
@@ -160,7 +109,7 @@ FAKE_GENERATE_ENV = {
 def consumer_fixture_tests(name, size):
     """Declares one native_test per consumer fixture over the shared :runner, and a suite of them and the starter tests."""
     tests = []
-    for lang in CONSUMER_FIXTURES:
+    for lang in CONSUMER_LANGS:
         test = lang + "_consumer_test"
         tests.append(":" + test)
         native_test(

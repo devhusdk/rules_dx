@@ -16,6 +16,12 @@ dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
 An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply npm:zod
+```
+
 ### Writing targets
 
 `javascript_binary` runs `main` with Node. Without `main`, it runs the file

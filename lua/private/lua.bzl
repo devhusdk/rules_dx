@@ -1,5 +1,8 @@
 """Core Lua rules: modules, entry files and the shared launcher."""
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
@@ -116,6 +119,61 @@ def _validation(ctx, srcs):
         outputs.append(out)
     return outputs
 
+def _native(ctx):
+    return depset(transitive = [d[LuaInfo].native for d in ctx.attr.deps])
+
+def native_symbol(module):
+    """Returns the function that opens one C module, or None for a name C cannot spell."""
+    symbol = module.replace(".", "_")
+    if not symbol.replace("_", "a").isalnum():
+        return None
+    return "luaopen_" + symbol
+
+def native_table(modules):
+    """Returns the C file that lists the C modules one executable links."""
+    names = sorted(modules)
+    return "\n".join(
+        ['#include "lauxlib.h"', ""] +
+        ["int %s(lua_State *state);" % native_symbol(name) for name in names] +
+        ["", "extern const luaL_Reg dx_native_modules[];", "const luaL_Reg dx_native_modules[] = {"] +
+        ['    {"%s", %s},' % (name, native_symbol(name)) for name in names] +
+        ["    {0, 0},", "};", ""],
+    )
+
+def _link_launcher(ctx, toolchain, natives):
+    by_name = {}
+    for module, cc_info in natives:
+        if by_name.setdefault(module, cc_info) != cc_info:
+            fail("%s: two targets provide the C module '%s'" % (ctx.label, module))
+    table = ctx.actions.declare_file(ctx.label.name + "_native/modules.c")
+    ctx.actions.write(table, native_table(by_name.keys()))
+
+    cc_toolchain = find_cc_toolchain(ctx)
+    features = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = cc_toolchain,
+        requested_features = ctx.features,
+        unsupported_features = ctx.disabled_features,
+    )
+    launcher = toolchain.launcher_lib
+    _, outputs = cc_common.compile(
+        name = ctx.label.name + "_native",
+        actions = ctx.actions,
+        feature_configuration = features,
+        cc_toolchain = cc_toolchain,
+        srcs = [table],
+        compilation_contexts = [launcher.compilation_context],
+    )
+    return cc_common.link(
+        name = ctx.label.name,
+        actions = ctx.actions,
+        feature_configuration = features,
+        cc_toolchain = cc_toolchain,
+        compilation_outputs = outputs,
+        linking_contexts = [launcher.linking_context] + [cc_info.linking_context for cc_info in by_name.values()],
+        output_type = "executable",
+    ).executable
+
 def _collect(ctx, srcs):
     deps = ctx.attr.deps
     own = _own_modules(ctx, srcs)
@@ -132,7 +190,7 @@ def _lua_library_impl(ctx):
     modules, runfiles = _collect(ctx, srcs)
     return [
         DefaultInfo(files = depset(srcs), runfiles = runfiles),
-        LuaInfo(modules = modules, runfiles = runfiles),
+        LuaInfo(modules = modules, native = _native(ctx), runfiles = runfiles),
         OutputGroupInfo(_validation = depset(_validation(ctx, srcs))),
         coverage_common.instrumented_files_info(
             ctx,
@@ -150,9 +208,13 @@ def _lua_executable_impl(ctx):
     modules, runfiles = _collect(ctx, [s for s in own_srcs if s != main])
 
     toolchain = ctx.toolchains[LUA_TOOLCHAIN_TYPE]
-    launcher = toolchain.launcher
-    executable = ctx.actions.declare_file(lua_executable_name(ctx.label.name, launcher.basename))
-    ctx.actions.symlink(output = executable, target_file = launcher, is_executable = True)
+    natives = _native(ctx).to_list()
+    if natives:
+        executable = _link_launcher(ctx, toolchain, natives)
+    else:
+        launcher = toolchain.launcher
+        executable = ctx.actions.declare_file(lua_executable_name(ctx.label.name, launcher.basename))
+        ctx.actions.symlink(output = executable, target_file = launcher, is_executable = True)
     entry = ctx.actions.declare_file(ctx.label.name + LUA_ENTRY_SUFFIX)
     entry_info = LuaEntryInfo(
         main = runfiles_path(ctx.workspace_name, main.short_path),
@@ -228,6 +290,37 @@ _LUA_TEST_ATTRS = _LUA_EXECUTABLE_ATTRS | {
 
 _LUA_TOOLCHAINS = [LUA_TOOLCHAIN_TYPE]
 
+def _lua_c_module_impl(ctx):
+    """Returns the providers of one lua_c_module."""
+    module = ctx.attr.module
+    if native_symbol(module) == None:
+        fail("%s: '%s' is not a C module name; use letters, digits, '_' and '.'" % (ctx.label, module))
+    return [
+        DefaultInfo(),
+        LuaInfo(
+            modules = depset(),
+            native = depset([(module, ctx.attr.lib[CcInfo])]),
+            runfiles = ctx.runfiles(),
+        ),
+    ]
+
+lua_c_module = rule(
+    implementation = _lua_c_module_impl,
+    doc = "A Lua module written in C, linked into every Lua program that depends on it.",
+    attrs = {
+        "lib": attr.label(
+            mandatory = True,
+            providers = [CcInfo],
+            doc = "The cc_library that defines luaopen_<module>, with each '.' of the module written '_'.",
+        ),
+        "module": attr.string(
+            mandatory = True,
+            doc = "The name Lua code requires, for example 'system.core'.",
+        ),
+    },
+    provides = [LuaInfo],
+)
+
 lua_library = rule(
     implementation = _lua_library_impl,
     doc = "Lua modules other Lua targets can require.",
@@ -241,7 +334,8 @@ lua_binary = rule(
     doc = "A Lua program that bazel run starts through the shared launcher.",
     attrs = _LUA_EXECUTABLE_ATTRS,
     executable = True,
-    toolchains = _LUA_TOOLCHAINS,
+    fragments = ["cpp"],
+    toolchains = _LUA_TOOLCHAINS + use_cc_toolchain(),
 )
 
 lua_test = rule(
@@ -249,5 +343,6 @@ lua_test = rule(
     doc = "A Lua test; it passes when main returns or calls os.exit(0).",
     attrs = _LUA_TEST_ATTRS,
     test = True,
-    toolchains = _LUA_TOOLCHAINS,
+    fragments = ["cpp"],
+    toolchains = _LUA_TOOLCHAINS + use_cc_toolchain(),
 )

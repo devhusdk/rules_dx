@@ -91,13 +91,17 @@ rust_library(
 
 [
     config_setting(
-        name = os + "_fastbuild",
+        name = os + "_" + mode,
         constraint_values = ["@platforms//os:" + os],
-        values = {"compilation_mode": "fastbuild"},
+        values = {"compilation_mode": mode},
     )
     for os in [
         "linux",
         "macos",
+    ]
+    for mode in [
+        "fastbuild",
+        "opt",
     ]
 ]
 
@@ -113,7 +117,9 @@ rust_binary(
     allow_unsafe_code = True,
     rustc_flags = select({
         ":linux_fastbuild": ["-Cstrip=symbols"],
+        ":linux_opt": ["-Cstrip=symbols"],
         ":macos_fastbuild": ["-Cstrip=symbols"],
+        ":macos_opt": ["-Cstrip=symbols"],
         ":windows_opt": ["-Cdebuginfo=line-tables-only"],
         "//conditions:default": [],
     }),

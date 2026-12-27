@@ -203,7 +203,12 @@ def _consumer_fixtures_impl(rctx):
     version = rctx.read(root.get_child("MODULE.bazel"), watch = "yes").split(" version = \"", 1)[1].split("\"")[0]
     everything = {}
     exported = ["consumer.json"]
-    for lang, paths in consumer_fixture_paths(walk([], readdir, roots).files).items():
+    fixtures = consumer_fixture_paths(walk([], readdir, roots).files)
+    rctx.file("langs.bzl", """\"\"\"The languages with a consumer fixture.\"\"\"
+
+CONSUMER_LANGS = %s
+""" % json.encode_indent(sorted(fixtures)))
+    for lang, paths in fixtures.items():
         texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "no") for path in paths}
         texts = with_default_modules(lang, texts, template, version)
         rctx.file(lang + ".json", json.encode(texts))

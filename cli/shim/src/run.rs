@@ -79,7 +79,12 @@ pub(crate) fn resolve_on(
                 Some(module) => pin::from_lock(&module, &version, &asset)?,
                 None => None,
             };
-            let Some(sha256) = pinned else {
+            let released_with_shim = || {
+                (version == protocol::SHIM_VERSION)
+                    .then(|| own_sha256.and_then(pin::parse))
+                    .flatten()
+            };
+            let Some(sha256) = pinned.or_else(released_with_shim) else {
                 return Ok(Launch::Bazel { own: false });
             };
             (version, VersionSource::ModuleBazel, platform, sha256)

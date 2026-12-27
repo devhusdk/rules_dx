@@ -372,28 +372,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func ExportedFiles(file *rule.File) map[string]bool {
-	files := make(map[string]bool)
-	if file == nil {
-		return files
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != "exports_files" || len(r.Args()) == 0 {
-			continue
-		}
-		list, ok := r.Args()[0].(*build.ListExpr)
-		if !ok {
-			continue
-		}
-		for _, item := range list.List {
-			if s, sOK := item.(*build.StringExpr); sOK {
-				files[s.Value] = true
-			}
-		}
-	}
-	return files
-}
-
 func FormatMatches(matches []resolve.FindResult) string {
 	return "[" + JoinMatches(matches) + "]"
 }

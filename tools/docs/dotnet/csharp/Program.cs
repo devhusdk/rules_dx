@@ -398,7 +398,7 @@ public static partial class Program
                 entries.Add(ReadItem(item, commentId, context));
             }
         }
-        Dictionary<string, string> byUid = new(StringComparer.Ordinal);
+        Dictionary<string, string> byUid = [with(StringComparer.Ordinal)];
         foreach (Entry entry in entries)
         {
             byUid[entry.Uid] = entry.DocId;
@@ -567,7 +567,7 @@ public static partial class Program
         {
             text = text[..paren];
         }
-        int dot = text.LastIndexOf('.');
+        int dot = text.LastIndexOf('.', StringComparison.Ordinal);
         return dot >= 0 ? text[(dot + 1)..] : text;
     }
 
@@ -612,10 +612,10 @@ public static partial class Program
         {
             throw new Failure("'" + context.OwnRef + "' is not an assembly");
         }
-        HashSet<string> expected = new(StringComparer.Ordinal);
+        HashSet<string> expected = [with(StringComparer.Ordinal)];
         CollectNamespace(assembly.GlobalNamespace, expected);
         HashSet<string> actual = new(items.Select(i => i.DocId), StringComparer.Ordinal);
-        HashSet<string> implicitIds = new(StringComparer.Ordinal);
+        HashSet<string> implicitIds = [with(StringComparer.Ordinal)];
         CollectImplicit(SourceCompilation(context).Assembly.GlobalNamespace, implicitIds);
         expected.RemoveWhere(id => implicitIds.Contains(id) && !actual.Contains(id));
         List<string> missing = expected

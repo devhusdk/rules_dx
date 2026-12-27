@@ -172,6 +172,13 @@
 				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
 			}
 		],
+		"expect_failed_tests": [
+			{
+				"target": "//examples/login:login_test",
+				"case": "examples/login/login_test",
+				"reason": "the app finds its pages in templates/ by path, and no import names them"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"actionlint",
@@ -268,6 +275,7 @@
 				"checkmake",
 				"clippy",
 				"markdown_check",
+				"rustc",
 				"shellcheck",
 				"typos",
 				"yamllint",

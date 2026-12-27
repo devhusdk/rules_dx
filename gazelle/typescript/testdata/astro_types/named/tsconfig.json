@@ -1,1 +1,4 @@
-{ "compilerOptions": { "types": ["node", "astro/client"] }, "include": [".astro/types.d.ts"] }
+{
+	"compilerOptions": { "types": ["node", "astro/client"] },
+	"include": [".astro/types.d.ts"]
+}

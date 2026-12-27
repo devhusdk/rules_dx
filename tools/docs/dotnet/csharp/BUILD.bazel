@@ -15,7 +15,7 @@ csharp_library(
 )
 
 csharp_binary(
-    name = "csharp_api_upstream",
+    name = "csharp_api",
     srcs = ["Program.cs"],
     target_frameworks = [DOTNET_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],

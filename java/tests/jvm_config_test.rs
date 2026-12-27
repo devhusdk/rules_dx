@@ -5,6 +5,17 @@ use dx_testing::{env_file, resolve_runfiles};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
+const PMD_CATEGORIES: &[&str] = &[
+    "bestpractices",
+    "codestyle",
+    "design",
+    "documentation",
+    "errorprone",
+    "multithreading",
+    "performance",
+    "security",
+];
+
 const PMD_EXCLUDED: &[(&str, &str)] = &[
     (
         "codestyle/AtLeastOneConstructor",
@@ -226,19 +237,44 @@ fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
     }
 }
 
-fn pmd_config(file: &str) -> Vec<String> {
-    ruleset_rules(&config(file), "ref")
-        .into_iter()
-        .map(|(reference, _)| {
-            reference
-                .strip_prefix("category/java/")
-                .and_then(|rest| rest.split_once(".xml/"))
-                .map_or_else(
-                    || panic!("{file}: unexpected rule reference {reference}"),
-                    |(category, rule)| format!("{category}/{rule}"),
-                )
-        })
-        .collect()
+fn pmd_excludes(file: &str) -> Vec<String> {
+    let text = config(file);
+    let mut reader = Reader::from_str(&text);
+    let (mut category, mut categories, mut excludes) = (String::new(), Set::new(), Vec::new());
+    loop {
+        match reader
+            .read_event()
+            .unwrap_or_else(|error| panic!("{file}: bad XML: {error}"))
+        {
+            Event::Start(element) | Event::Empty(element) => {
+                if element.name().as_ref() == b"rule" {
+                    let reference = attribute(&element, "ref")
+                        .unwrap_or_else(|| panic!("{file}: <rule> without a ref"));
+                    reference
+                        .strip_prefix("category/java/")
+                        .and_then(|rest| rest.strip_suffix(".xml"))
+                        .unwrap_or_else(|| panic!("{file}: {reference} is not a whole category"))
+                        .clone_into(&mut category);
+                    assert!(
+                        categories.insert(category.clone()),
+                        "{file} lists {category} twice"
+                    );
+                } else if element.name().as_ref() == b"exclude" {
+                    let name = attribute(&element, "name")
+                        .unwrap_or_else(|| panic!("{file}: <exclude> without a name"));
+                    excludes.push(format!("{category}/{name}"));
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    assert_eq!(
+        categories,
+        PMD_CATEGORIES.iter().map(|&name| name.to_owned()).collect(),
+        "{file} does not reference every category"
+    );
+    excludes
 }
 
 fn unique(rules: Vec<String>, what: &str) -> Set {
@@ -255,16 +291,7 @@ fn diff(left: &Set, right: &Set) -> Vec<String> {
 fn pmd_all_rules() -> Set {
     let jar = env_file("PMD_JAR");
     let mut all = Set::new();
-    for category in [
-        "bestpractices",
-        "codestyle",
-        "design",
-        "documentation",
-        "errorprone",
-        "multithreading",
-        "performance",
-        "security",
-    ] {
+    for category in PMD_CATEGORIES {
         let xml = jar_entry(&jar, &format!("category/java/{category}.xml"));
         for (name, deprecated) in ruleset_rules(&xml, "name") {
             if !deprecated {
@@ -283,21 +310,21 @@ fn pmd_config_is_every_rule_of_the_pinned_pmd_minus_the_documented_exclusions() 
         .iter()
         .map(|&(rule, _)| rule.to_owned())
         .collect();
-    let shipped = unique(pmd_config("pmd/config.xml"), "PMD config");
     assert_eq!(
         diff(&excluded, &all),
         Vec::<String>::new(),
         "excluded rules PMD lacks"
     );
+    let shipped = unique(pmd_excludes("pmd/config.xml"), "PMD config");
     assert_eq!(
-        diff(&all, &shipped),
-        diff(&excluded, &Set::new()),
-        "the config misses rules"
+        diff(&excluded, &shipped),
+        Vec::<String>::new(),
+        "the config runs rules that are documented as excluded"
     );
     assert_eq!(
-        diff(&shipped, &all),
+        diff(&shipped, &excluded),
         Vec::<String>::new(),
-        "the config lists unknown rules"
+        "the config excludes rules without a documented reason"
     );
 }
 

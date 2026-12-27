@@ -33,6 +33,17 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!(
+        "{base}/v1/module/{name}?fields=version,date,maturity"
+    ))?;
+    match newest(&body)? {
+        (version, _, false) => Ok(version),
+        (_, _, true) => Err(DxError::failure("no stable version")),
+    }
+}
+
 fn declaration(requirement: &Requirement) -> Option<(String, String)> {
     if requirement.keyword != "requires" {
         return None;

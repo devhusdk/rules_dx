@@ -117,11 +117,7 @@ pub fn outdated_coordinates(
         if !scope.may_look_up(set, &package, &mut found) {
             continue;
         }
-        let url = format!(
-            "{base}/{}/{}/maven-metadata.xml",
-            group.replace('.', "/"),
-            artifact_id
-        );
+        let url = metadata_url(base, group, artifact_id);
         match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
             Ok(latest) => {
                 if ComparableVersion::new(&latest) > ComparableVersion::new(current) {
@@ -147,6 +143,22 @@ pub fn outdated_coordinates(
         }
     }
     found
+}
+
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let (group, artifact) = name
+        .split_once(':')
+        .ok_or_else(|| DxError::failure("expected <group>:<artifact>"))?;
+    let body = fetch.get(&metadata_url(base, group, artifact))?;
+    newest(&body, false)
+}
+
+fn metadata_url(base: &str, group: &str, artifact: &str) -> String {
+    format!(
+        "{base}/{}/{artifact}/maven-metadata.xml",
+        group.replace('.', "/")
+    )
 }
 
 fn is_release(version: &str) -> bool {

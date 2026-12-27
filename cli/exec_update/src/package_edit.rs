@@ -1,5 +1,5 @@
 use super::dep_edit::{self, ConfiguredTarget, EditIo, EditVerb};
-use super::update_add_missing::{manifest_for, newest};
+use super::update_add_missing::{Registries, manifest_for};
 use super::update_outdated::registry_fetch;
 use super::update_prune::removal;
 use super::update_unused::Source;
@@ -36,6 +36,8 @@ const REMOVE_VERB: EditVerb = EditVerb {
     noop_note: "pinned module lock; no-op success",
     whole_set: true,
 };
+
+const UNDECLARED_ID: &str = "00000000-0000-0000-0000-000000000000";
 
 const UNDECLARED_VERSION: &str = "0.0.0";
 
@@ -217,7 +219,7 @@ fn plan_add(
 ) -> Result<Planned, Refusal> {
     let group = invocation.group.as_deref().unwrap_or_default();
     let nearest = set.and_then(|found| manifest_for(&found.manifests, &invocation.folder));
-    let request_for = |wanted: &str| -> Result<AddRequest, DxError> {
+    let request_for = |wanted: &str, id: &str| -> Result<AddRequest, DxError> {
         let built: Result<UpdateRequest, EditError> = match (set, nearest) {
             (Some(found), Some(manifest)) => UpdateRequest::parse_configured_set(
                 found.kind,
@@ -230,37 +232,48 @@ fn plan_add(
             (None | Some(_), None) | (None, Some(_)) => UpdateRequest::parse(selector, wanted),
         };
         built
-            .map(|request| AddRequest::from_request(&request).in_group(group))
+            .map(|request| {
+                AddRequest::from_request(&request)
+                    .in_group(group)
+                    .identified(id)
+            })
             .map_err(|error| failed("add", selector, &error.to_string()))
     };
-    let probe = request_for(version.unwrap_or(UNDECLARED_VERSION))?;
+    let probe = request_for(version.unwrap_or(UNDECLARED_VERSION), UNDECLARED_ID)?;
     let manifest = probe.target_manifest().to_owned();
     let text = read_manifest(workspace, "add", selector, &manifest)?;
     let probed = insert(&probe, &text)?;
-    let (inserted, wanted) = if version.is_some() {
+    let needs_id = probe.set() == UpdateSet::Julia;
+    let (inserted, wanted) = if version.is_some() && !needs_id {
         (probed, probe.version.display())
     } else if invocation.offline {
-        return Err(Refusal {
-            code: ErrorCode::OfflineRequired,
-            error: DxError::failure(format!(
-                "cannot look up the latest version of {selector} without network: give one, such as `dx add {selector} 1.2.3`, or leave out --offline"
-            )),
-        });
+        return Err(offline(selector, version.is_some()));
     } else {
-        let found = set.ok_or_else(|| {
-            failed(
-                "add",
-                selector,
-                &format!("give a version: `dx add {selector} <version>`"),
-            )
-        })?;
-        let latest = newest(
+        let fetch = registry_fetch(workspace, &invocation.bazel_head());
+        let registries = Registries {
+            fetch: &fetch,
+            startup: &invocation.bazel_startup_options,
             workspace,
-            &found.resolved,
-            &target.package,
-            &registry_fetch(workspace, &invocation.bazel_head()),
-        )?;
-        (insert(&request_for(&latest)?, &text)?, latest)
+        };
+        let resolved = set.map(|found| &found.resolved);
+        let wanted = match (version, resolved) {
+            (Some(given), _) => given.to_owned(),
+            (None, Some(found)) => registries.newest(found, &target.package)?,
+            (None, None) => {
+                return Err(failed(
+                    "add",
+                    selector,
+                    &format!("give a version: `dx add {selector} <version>`"),
+                )
+                .into());
+            }
+        };
+        let id = if needs_id {
+            registries.uuid(resolved, &target.package)?
+        } else {
+            String::new()
+        };
+        (insert(&request_for(&wanted, &id)?, &text)?, wanted)
     };
     Ok(Planned {
         edited: format!("added {selector} at {wanted} to {manifest}"),
@@ -268,6 +281,20 @@ fn plan_add(
         manifests: vec![(manifest, inserted)],
         target,
     })
+}
+
+fn offline(selector: &str, has_version: bool) -> Refusal {
+    let reason = if has_version {
+        format!("cannot look up the UUID of {selector} without network: leave out --offline")
+    } else {
+        format!(
+            "cannot look up the latest version of {selector} without network: give one, such as `dx add {selector} 1.2.3`, or leave out --offline"
+        )
+    };
+    Refusal {
+        code: ErrorCode::OfflineRequired,
+        error: DxError::failure(reason),
+    }
 }
 
 fn insert(request: &AddRequest, text: &str) -> Result<String, DxError> {

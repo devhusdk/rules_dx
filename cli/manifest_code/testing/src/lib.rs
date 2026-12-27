@@ -28,6 +28,7 @@ fn apply(format: &dyn Format, text: &str, change: Change<'_>) -> Result<String, 
             text,
             &New {
                 group,
+                id: "",
                 name,
                 requirement,
             },

@@ -1,7 +1,7 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
 load("//core:resources.bzl", "dx_syntax_resources")
-load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "included_reason", "runs", "stage", "without", "without_attributes")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
@@ -400,21 +400,26 @@ compile_check_aspect = aspect(
     },
 )
 
-def compile_check_hook(tool, unchecked = LISTED_ONLY):
-    """Returns the context hook that hands the replay logs of the tool to the runner; unchecked is the reason a target without a replay gives."""
+def compile_check_hook(tool, unchecked = LISTED_ONLY, included = None):
+    """Returns the context hook that hands the replay logs of the tool to the runner; unchecked is the reason a target without a replay gives, included the attribute whose files the replay reads but does not compile."""
 
-    def _hook(target, _ctx, resolved, _capability, _what, _shared):
+    def _hook(target, ctx, resolved, _capability, _what, _shared):
+        notes = []
+        if included != None:
+            resolved, notes = without_attributes(ctx.rule.files, resolved, tool, [included], ["srcs"], included_reason(included))
+            if not runs(resolved, tool):
+                return real_context(resolved = resolved, notes = notes)
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
-            return without(resolved, tool, unchecked)
+            return without(resolved, tool, unchecked, notes)
         info = target[CompileCheckInfo]
         if info.skipped:
-            return without(resolved, tool, info.skipped)
+            return without(resolved, tool, info.skipped, notes)
         tool_files = []
         inputs = []
         for i in range(len(info.diagnostics)):
             inputs.append(info.diagnostics[i])
             stem = info.diagnostics[i].basename.rpartition(".")[0]
             stage(tool_files, inputs, "dx-compile-check/" + stem + "/exit", info.statuses[i])
-        return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
+        return real_context(resolved = resolved, notes = notes, upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
     return _hook

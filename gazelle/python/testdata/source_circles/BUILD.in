@@ -1,0 +1,2 @@
+
+# gazelle:resolve python pytest @pypi//pytest

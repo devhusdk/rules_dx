@@ -399,6 +399,54 @@ mod tests {
     }
 
     #[test]
+    fn the_plugin_portal_serves_a_classifier_that_no_other_repository_has() {
+        let hosts = Hosts::new("own-gradle-plugin");
+        let portal = hosts.dir.path().join("portal");
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        fs::write(
+            hosts.dir.path().join(&hub.manifest),
+            "[libraries]\nown = { module = \"com.example:own-gradle-plugin\", version = \"1.0\", classifier = \"all\" }\nshared = { module = \"com.example:central-gradle-plugin\", version = \"1.0\", classifier = \"all\" }\n",
+        )
+        .expect("catalog");
+        let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+        for (root, name) in [
+            (&portal, "own-gradle-plugin"),
+            (&portal, "central-gradle-plugin"),
+            (&portal, "helper"),
+        ] {
+            fs::write(
+                root.join(format!("com/example/{name}/1.0/{name}-1.0-all.jar")),
+                &jar,
+            )
+            .expect("classifier jar");
+        }
+        publish(
+            &portal,
+            "parent",
+            None,
+            "<packaging>pom</packaging><dependencies><dependency><groupId>com.example</groupId><artifactId>helper</artifactId><version>1.0</version><classifier>all</classifier></dependency></dependencies>",
+        );
+        let (written, _) = hosts.lock(hosts.public(), None);
+        let written = written.expect("lock");
+        let checksum = json!(dx_digest::sha256_hex(&jar));
+        for module in ["own-gradle-plugin", "central-gradle-plugin", "helper"] {
+            assert_eq!(
+                written["artifacts"][format!("com.example:{module}")]["shasums"]["all"],
+                checksum,
+                "{module}: {written:#}"
+            );
+            assert!(
+                written["repositories"][hosts.portal.as_str()]
+                    .as_array()
+                    .is_some_and(
+                        |listed| listed.contains(&json!(format!("com.example:{module}:jar:all")))
+                    ),
+                "{module}: {written:#}"
+            );
+        }
+    }
+
+    #[test]
     fn a_lock_that_needs_no_plugin_portal_does_not_ask_it() {
         let hosts = Hosts::new("central-gradle-plugin");
         let (written, asked) = hosts.lock(hosts.public(), Some(&hosts.portal));
@@ -734,6 +782,10 @@ mod tests {
             lock(&tools, &set_request(dir.path(), false), &Files),
             Ok(Outcome::Fresh)
         );
+        let runnerless = json!({MARKER: digest, "artifacts": {"org.junit.jupiter:junit-jupiter-api": {"version": "5.14.4"}, "org.junit.platform:junit-platform-commons": {"version": "1.14.4"}}});
+        fs::write(&lock_path, runnerless.to_string()).expect("lock");
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
+        fs::write(&lock_path, &fresh).expect("lock");
         fs::write(dir.path().join(&request.manifest), format!("{MANIFEST}\n")).expect("edit");
         assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         assert_eq!(fs::read_to_string(&lock_path).expect("lock"), fresh);

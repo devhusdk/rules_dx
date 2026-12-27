@@ -9,9 +9,10 @@ load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
-load("//javascript/private/quality:checks.bzl", "FRAMEWORK_CHECKS", "JAVASCRIPT_CHECKS")
+load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_checks")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
-load(":defs.bzl", "javascript_forward_test")
+load(":defs.bzl", "TYPES_ATTR", "javascript_forward_test")
+load(":source_specs.bzl", "TS_SOURCE_SPECS")
 
 visibility(["//..."])
 
@@ -56,21 +57,22 @@ def _check_links(ctx):
 def dx_framework_forward_rule(language, ext, links = False):
     """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to."""
     return dx_library_forward_rule(
-        dx_language_spec(what = language + "_*", quality_specs = [(language, language)], allow_files = [ext, ".d.ts"]),
+        dx_language_spec(what = language + "_*", quality_specs = [(language, language)] + TS_SOURCE_SPECS, allow_files = [ext, ".d.ts"]),
         dx_forward_spec(
             provides = [_JsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
             required_providers = [(_JsInfo, "JsInfo")],
             upstream_providers = [[_JsInfo]],
-            extra_attrs = COMPONENTS_DOCS_ATTRS | (LINKS_ATTRS if links else {}),
+            extra_attrs = COMPONENTS_DOCS_ATTRS | TYPES_ATTR | (LINKS_ATTRS if links else {}),
+            extra_quality_attrs = TYPES_ATTR.keys(),
             runtime = "besteffort",
             instrument_srcs = True,
             validate = _check_links if links else None,
         ),
     )
 
-def dx_framework_library(name, language, srcs, upstream_rule, forward_rule, visibility = None, **kwargs):
+def dx_framework_library(name, language, srcs, upstream_rule, forward_rule, visibility = None, extra_forward_kwargs = {}, **kwargs):
     """Instantiates one JS-framework library."""
-    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = FRAMEWORK_CHECKS[language], outputs = {"docs": components_library_docs}, **kwargs)
+    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = framework_checks(language, srcs, kwargs.get("types")), outputs = {"docs": components_library_docs}, extra_forward_kwargs = extra_forward_kwargs | {"types": kwargs.get("types")}, **kwargs)
 
 def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""

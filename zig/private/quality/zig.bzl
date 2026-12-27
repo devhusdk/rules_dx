@@ -44,7 +44,7 @@ _CFG = real_config(
     shard_specs = SHARD_SPECS,
     shard = "zig",
     hook_order = ["zig", "zig_ast_check"],
-    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY), "zig_ast_check": _zig_ast_check_hook},
+    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs"), "zig_ast_check": _zig_ast_check_hook},
 )
 
 MEMBER = real_member(_CFG)

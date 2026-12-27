@@ -17,6 +17,6 @@ WEB_APP_TEXT_SPEC = ("text", "txt")
 TS_DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"]
 
 TS_SOURCE_SPECS = [
-    ("typescript", ["ts", "mts", "cts"], TS_DECLARATION_SUFFIXES),
+    ("typescript", ["ts", "mts", "cts"]),
     ("tsx", "tsx"),
 ]

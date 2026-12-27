@@ -35,16 +35,17 @@ func parseJS(src []byte) (*treesitter.Tree, *ts.Language) {
 
 var jsFunctions = []string{"arrow_function", "function_declaration", "function_expression", "generator_function", "generator_function_declaration", "method_definition"}
 
-func Scan(src []byte, add func(spec string, optional bool)) {
+func Scan(src []byte, add func(ref ImportRef)) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))
 	tree, lang := parseJS(src)
 	defer tree.Release()
 	if tree.Root == nil {
 		return
 	}
-	emit := func(n *treesitter.Node, optional bool) {
+	emit := func(n *treesitter.Node, found ImportRef) {
 		if spec, _, ok := parseQuoted(src, int(n.StartByte())); ok {
-			add(spec, optional)
+			found.Spec = spec
+			add(found)
 		}
 	}
 	var visit func(root *treesitter.Node, caught bool)
@@ -61,24 +62,24 @@ func Scan(src []byte, add func(spec string, optional bool)) {
 		case "import_statement", "export_statement":
 			if s := n.ChildByFieldName("source", lang); s != nil {
 				if !n.HasError() && s.Type(lang) == "string" {
-					emit(s, false)
+					emit(s, ImportRef{TypeOnly: importsOnlyTypes(n, lang)})
 				}
 			} else if n.Type(lang) == "export_statement" {
 				if repaired := exportRepair(n, src, lang); repaired != nil {
-					emit(repaired, false)
+					emit(repaired, ImportRef{})
 				}
 			}
 		case "import_require_clause":
 			if s := n.ChildByFieldName("source", lang); s != nil && !n.HasError() && s.Type(lang) == "string" {
-				emit(s, false)
+				emit(s, ImportRef{})
 			}
 		case "import_type":
 			if s := firstNamed(n, lang); s != nil && s.Type(lang) == "string" {
-				emit(s, false)
+				emit(s, ImportRef{TypeOnly: true})
 			}
 		case "call_expression":
 			if s := callSpec(n, src, lang); s != nil {
-				emit(s, caught)
+				emit(s, ImportRef{Optional: caught})
 			}
 		default:
 			if caught && slices.Contains(jsFunctions, kind) {
@@ -92,6 +93,34 @@ func Scan(src []byte, add func(spec string, optional bool)) {
 		treesitter.Walk(root, func(n *treesitter.Node) bool { return step(n, caught) })
 	}
 	visit(tree.Root, false)
+}
+
+func importsOnlyTypes(n *treesitter.Node, lang *ts.Language) bool {
+	marked := func(n *treesitter.Node) bool {
+		return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return !c.IsNamed() && c.Type(lang) == "type" })
+	}
+	if marked(n) {
+		return true
+	}
+	clause := firstNamed(n, lang)
+	if clause != nil && clause.Type(lang) == "import_clause" {
+		clause = firstNamed(clause, lang)
+	}
+	if clause == nil || clause.Type(lang) != "named_imports" && clause.Type(lang) != "export_clause" {
+		return false
+	}
+	named := 0
+	for i := range clause.NamedChildCount() {
+		c := clause.NamedChild(i)
+		if c.Type(lang) == "comment" {
+			continue
+		}
+		if !marked(c) {
+			return false
+		}
+		named++
+	}
+	return named > 0
 }
 
 func callSpec(n *treesitter.Node, src []byte, lang *ts.Language) *treesitter.Node {
@@ -165,6 +194,7 @@ type ImportRef struct {
 	ModuleExt string
 	Relative  bool
 	Optional  bool
+	TypeOnly  bool
 	Implied   bool
 }
 
@@ -229,16 +259,16 @@ func ParseSourceImportRefs(c *config.Config, name string, src []byte, dir string
 	if !IsJSTestConfig(name) {
 		return ParseImportRefs(src, dir)
 	}
-	return parseRefs(src, dir, func(src []byte, add func(string, bool)) {
+	return parseRefs(src, dir, func(src []byte, add func(ImportRef)) {
 		Scan(src, add)
-		ScanJSTestConfig(src, func(spec string) bool { return IsFile(c, path.Join(dir, spec)) }, func(spec string) { add(spec, false) })
+		ScanJSTestConfig(src, func(spec string) bool { return IsFile(c, path.Join(dir, spec)) }, func(spec string) { add(ImportRef{Spec: spec}) })
 	})
 }
 
-func parseRefs(src []byte, dir string, scan func([]byte, func(string, bool))) []ImportRef {
-	refs := make(map[string]ImportRef)
-	scan(src, func(spec string, optional bool) {
-		spec = strings.TrimSpace(spec)
+func parseRefs(src []byte, dir string, scan func([]byte, func(ImportRef))) []ImportRef {
+	refs := make(map[refKey]ImportRef)
+	scan(src, func(found ImportRef) {
+		spec := strings.TrimSpace(found.Spec)
 		if spec == "" {
 			return
 		}
@@ -250,13 +280,13 @@ func parseRefs(src []byte, dir string, scan func([]byte, func(string, bool))) []
 		if root == "" {
 			return
 		}
-		refs[root] = mergeRef(refs, root, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: optional})
+		mergeRef(refs, refKey{root: root, relative: relative}, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: found.Optional, TypeOnly: found.TypeOnly})
 	})
 	out := make([]ImportRef, 0, len(refs))
 	for _, ref := range refs {
 		out = append(out, ref)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Root < out[j].Root })
+	SortRefs(out)
 	return out
 }
 
@@ -269,23 +299,22 @@ type RefSet struct {
 	refs map[refKey]ImportRef
 }
 
-type refKey struct{ root, moduleExt string }
-
-func mergeRef[K comparable](refs map[K]ImportRef, key K, ref ImportRef) ImportRef {
-	prev, ok := refs[key]
-	if !ok {
-		return ref
-	}
-	optional := prev.Optional && ref.Optional
-	if prev.Relative || !ref.Relative {
-		ref = prev
-	}
-	ref.Optional = optional
-	return ref
+type refKey struct {
+	root, moduleExt string
+	relative        bool
 }
 
-func (s *RefSet) Add(spec string, optional bool) {
-	spec = strings.TrimSpace(spec)
+func mergeRef(refs map[refKey]ImportRef, key refKey, ref ImportRef) {
+	if prev, ok := refs[key]; ok {
+		prev.Optional = prev.Optional && ref.Optional
+		prev.TypeOnly = prev.TypeOnly && ref.TypeOnly
+		ref = prev
+	}
+	refs[key] = ref
+}
+
+func (s *RefSet) Add(found ImportRef) {
+	spec := strings.TrimSpace(found.Spec)
 	relative := isRelativeSpec(spec)
 	root, ext, moduleExt := spec, "", ""
 	if relative {
@@ -294,11 +323,11 @@ func (s *RefSet) Add(spec string, optional bool) {
 	if root == "" {
 		return
 	}
-	key := refKey{root, moduleExt}
+	key := refKey{root, moduleExt, relative}
 	if s.refs == nil {
 		s.refs = make(map[refKey]ImportRef)
 	}
-	s.refs[key] = mergeRef(s.refs, key, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: optional})
+	mergeRef(s.refs, key, ImportRef{Spec: spec, Root: root, Ext: ext, ModuleExt: moduleExt, Relative: relative, Optional: found.Optional, TypeOnly: found.TypeOnly})
 }
 
 func (s *RefSet) Refs() []ImportRef {
@@ -315,7 +344,10 @@ func SortRefs(refs []ImportRef) {
 		if refs[i].Root != refs[j].Root {
 			return refs[i].Root < refs[j].Root
 		}
-		return refs[i].ModuleExt < refs[j].ModuleExt
+		if refs[i].ModuleExt != refs[j].ModuleExt {
+			return refs[i].ModuleExt < refs[j].ModuleExt
+		}
+		return refs[i].Relative && !refs[j].Relative
 	})
 }
 

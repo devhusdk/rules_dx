@@ -138,15 +138,9 @@ alias(
 
 module_srcs(name = "module_srcs")
 
-filegroup(
-    name = "crate_carrier",
-    srcs = ["src/lib.rs"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
+exports_files(
+    ["src/lib.rs"],
+    visibility = ["//rust/tests/crate_carriers:__pkg__"],
 )
 
 starlark_library(

@@ -7,13 +7,13 @@ A dependency set is one lock file plus the manifests it locks. A manifest is the
 You declare a set with a hub in `MODULE.bazel`, the file in the workspace root that lists the Bazel modules you use. A hub is one Bazel repository that holds a target for every locked package. This one makes a set named `crates`:
 
 ```starlark
-crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
     name = "crates",
     cargo_lock = "//:Cargo.lock",
     cargo_toml = "//:Cargo.toml",
 )
-use_repo(crate, "crates")
+use_repo(cargo, "crates")
 ```
 
 Then name the set in a command:
@@ -33,11 +33,11 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 
 | Hub | Set name | Manifests | Locks |
 |---|---|---|---|
-| `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` or `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
-| `maven.install` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven` | `libs_versions_toml` | `lock_file` |
-| `npm.npm_translate_lock` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
-| `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
-| `go_deps.from_file` or `go.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod` | `go`, or the name you give `use_extension` when it has `isolate = True` | `go_mod` | `go.sum` beside it |
+| `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
+| `maven.install` of `@rules_dx//java:extensions.bzl` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven` | `libs_versions_toml` | `lock_file` |
+| `npm.npm_translate_lock` of `@rules_dx//javascript:extensions.bzl` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
+| `uv.project` of `@rules_dx//python:extensions.bzl` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
+| `go_deps.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod` | `go`, or the name you give `use_extension` when it has `isolate = True` | `go_mod` | `go.sum` beside it |
 | `ruby.lock` of `@rules_dx//ruby:extensions.bzl` | `name` | `Gemfile` beside the lock | `lock` and `Gemfile.lock` beside it |
 | `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` and `composer.lock` beside it |
 | `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` or `dub.sdl` beside the lock | `lock` and `dub.selections.json` beside it |
@@ -46,8 +46,8 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
 | `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
 | `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock | `lock` and `mix.lock` beside it |
-| `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
-| `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
+| `pub.from_lock` of `@rules_dx//dart:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
+| `julia_pkg.from_manifest` of `@rules_dx//julia:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `Directory.Packages.props` beside the lock | `lock` |
 | `opam.lock` of `@rules_dx//ocaml:extensions.bzl` | `name` | every .opam file beside the lock | `lock` and every .opam.locked file beside it |
 | `swiftpm.lock` of `@rules_dx//swift:extensions.bzl` | `name` | `Package.swift` beside the lock | `lock` and `Package.resolved` beside it |
@@ -72,15 +72,14 @@ To fix it, add the package to the set the program already uses, and point the ta
 ## npm
 
 ```starlark
-bazel_dep(name = "aspect_rules_js", version = "3.6.1")
-
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm = use_extension("@rules_dx//javascript:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "web",
     pnpm_lock = "//apps/web:pnpm-lock.yaml",
 )
+use_repo(npm, "web")
 
-pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm = use_extension("@rules_dx//javascript:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")
 ```
 
@@ -99,13 +98,13 @@ use_repo(pnpm, "pnpm")
 ## cargo
 
 ```starlark
-crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
     name = "crates",
     cargo_lock = "//apps/rs:Cargo.lock",
     cargo_toml = "//apps/rs:Cargo.toml",
 )
-use_repo(crate, "crates")
+use_repo(cargo, "crates")
 ```
 
 - Each tag with literal `cargo_lock` and `cargo_toml` is one set. Its manifests are `cargo_toml` and the members its `[workspace]` lists.
@@ -114,7 +113,7 @@ use_repo(crate, "crates")
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `DX_CARGO_BIN` and `DX_RUSTC_BIN` take absolute paths to override the pinned cargo and rustc.
 - `--apply` with `--offline` fails with `offline_required`.
-- Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
+- Bazel evaluates every `cargo.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
 - dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.
 - `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `family = "cargo"`.
 
@@ -231,12 +230,12 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter_tool --var DX_UV
 ## go
 
 ```starlark
-go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 ```
 
 - The `go.mod` must parse and have no local-path `replace`. `go_env` or `go_env_inherit` in `go_deps.config` makes the set unsupported. So do these settings when `.bazelrc` sets them with `--repo_env` or `--action_env`: `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, a `GOPROXY` that names a private proxy or only `direct` or `off`, and a `GOSUMDB` that is not Go's public database. An entry in `registry_mirrors` does not change this.
-- dx copies `go.mod` and `go.sum` to a scratch directory and runs `bazel run @rules_dx//go/private/tools:go -- -C <scratch>/out mod download all` with `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. The Go SDK that rules_go registers must be 1.20 or newer, for `go -C`. It never edits `go.mod`; a changed `go.mod` fails the set.
+- dx copies `go.mod` and `go.sum` to a scratch directory and runs `go mod download all` there, with the pinned Go and `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. It needs Go 1.20 or newer. It never edits `go.mod`; a changed `go.mod` fails the set.
 - A check compares the generated `go.sum` with the committed one. `--apply` writes `go.sum` when the bytes differ. Entries are added, never pruned; prune with `go mod tidy`.
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes.
@@ -263,12 +262,12 @@ use_repo(ruby, "gems")
 ## julia
 
 ```starlark
-julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(
+julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(
     name = "julia_app_pkgs",
     lockfile = "//julia/app:Manifest.bazel.json",
 )
-use_repo(julia, "julia_app_pkgs")
+use_repo(julia_pkg, "julia_app_pkgs")
 ```
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs the pinned Julia resolver.

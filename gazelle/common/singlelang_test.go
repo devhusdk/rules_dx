@@ -1844,6 +1844,7 @@ func TestJSImportRefs(t *testing.T) {
 	want := []ImportRef{
 		{Root: "fs", Relative: true},
 		{Root: "pkg", Relative: true, Ext: ".json"},
+		{Root: "pkg"},
 		{Root: "sqlite"},
 		{Root: "tried", Optional: true},
 		{Root: "used"},

@@ -68,6 +68,8 @@ exports_files([
     "README.md",
     "defs.bzl",
     "extensions.bzl",
+    "grpc.bzl",
+    "proto.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -78,7 +80,9 @@ module_srcs(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "grpc.bzl",
         "pins.json",
+        "proto.bzl",
     ],
 )
 
@@ -102,6 +106,8 @@ starlark_library(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "grpc.bzl",
+        "proto.bzl",
     ],
     visibility = ["//visibility:public"],
 )

@@ -632,3 +632,86 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
         }
     }
 }
+
+#[test]
+fn a_target_that_uses_unchecked_files_gets_one_line() {
+    for (used, named, want) in [
+        (&["a.rs"][..], "test/a.rs", 0i32),
+        (
+            &["a.rs", "b.rs", "c.rs"],
+            "test/a.rs test/b.rs test/c.rs",
+            0,
+        ),
+        (
+            &["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"],
+            "test/a.rs test/b.rs test/c.rs and 2 more",
+            0,
+        ),
+        (&["a.rs", "z.json"], "test/z.json test/a.rs", 1),
+        (
+            &["a.json", "b.xml", "c.html", "d.md"],
+            "test/a.json test/b.xml test/c.html and 1 more",
+            1,
+        ),
+    ] {
+        for output in ["text", "json"] {
+            let harness =
+                Harness::umbrella_clean(&format!("unsourced-{}-{}-{output}", used.len(), used[0]));
+            harness.write_source(
+                "BUILD.bazel",
+                "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n",
+            );
+            for file in used {
+                harness.write_source(&format!("test/{file}"), "");
+            }
+            harness
+                .query
+                .stand_sources(0, &["//test:corpus", "//:BUILD.bazel"]);
+            let upstream = "//test:corpus_upstream";
+            let mut records: Vec<Value> = String::from_utf8_lossy(&harness.query.rules.borrow())
+                .lines()
+                .map(|line| serde_json::from_str(line).expect("record"))
+                .collect();
+            for record in &mut records {
+                if record["rule"]["name"] == "//test:corpus" {
+                    record["rule"]["attribute"]
+                        .as_array_mut()
+                        .expect("attributes")
+                        .push(serde_json::json!({"name": "upstream", "type": "LABEL", "stringValue": upstream}));
+                }
+            }
+            let inputs: Vec<String> = used.iter().map(|file| format!("//test:{file}")).collect();
+            records.push(serde_json::json!({"type": "RULE", "rule": {
+                "name": upstream,
+                "ruleClass": "go_library",
+                "ruleInput": inputs,
+                "attribute": [{"name": "tags", "type": "STRING_LIST", "stringListValue": ["manual"]}],
+            }}));
+            let lines: Vec<String> = records.iter().map(ToString::to_string).collect();
+            *harness.query.rules.borrow_mut() = lines.join("\n").into_bytes();
+            let (code, out, err) =
+                harness.run(&["check", "//test/...", &format!("--output={output}")]);
+            assert_eq!(code, want, "{out}{err}");
+            let message = format!("//test:corpus uses files that no target checks: {named}");
+            if output == "json" {
+                let events = json_events(&out);
+                let notices: Vec<&Value> = events_of_kind(&events, "notice")
+                    .into_iter()
+                    .filter(|event| event["code"] == "files_unchecked")
+                    .collect();
+                assert_eq!(notices.len(), 1, "{out}{err}");
+                assert_eq!(notices[0]["labels"], serde_json::json!(["//test:corpus"]));
+                assert_eq!(
+                    notices[0]["scope"].as_array().map(Vec::len),
+                    Some(used.len())
+                );
+            } else {
+                assert_eq!(err.matches("files_unchecked").count(), 1, "{err}");
+                assert!(
+                    err.contains(&format!("dx: files_unchecked: {message}\n")),
+                    "{err}"
+                );
+            }
+        }
+    }
+}

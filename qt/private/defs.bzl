@@ -431,11 +431,13 @@ def _windows_console(test, modules):
         return []
     return on_windows([_WINDOWS_TEST_CONSOLE], [])
 
-_TEST_MODULES = ["quick_test", "test"]
-
 def _count_tests(test, qt, modules):
     """Returns the library that fails a Qt Test or Qt Quick Test program without a test function."""
-    return [qt + "//:count_tests"] if test and [module for module in modules if module in _TEST_MODULES] else []
+    if not test:
+        return []
+    if "quick_test" in modules:
+        return [qt + "//:count_quick_tests"]
+    return [qt + "//:count_tests"] if "test" in modules else []
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)

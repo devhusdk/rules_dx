@@ -1,5 +1,6 @@
 use super::chosen::choose_beside_builtins;
 use super::dep_edit::configured_kind;
+use super::guard::package_manifests;
 use super::update_graph::Graph;
 use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
@@ -841,7 +842,11 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = match cabal::cabal_files(workspace, &target.set.manifests) {
+    let cabal_files = match package_manifests(
+        workspace,
+        target.set.ecosystem,
+        &target.set.manifests,
+    ) {
         Ok(files) => files,
         Err(error) => {
             acc.reads.fail(name, name, &error);
@@ -1984,7 +1989,7 @@ pub(crate) mod tests {
         let urls = Mutex::new(Vec::new());
         let fetch = |url: &str| -> Result<String, DxError> {
             urls.lock().expect("urls").push(url.to_ascii_lowercase());
-            Err(DxError::failure("HTTP 404"))
+            Err(DxError::failure("HTTP 503"))
         };
         let found = collect(root, &[], &[target], &Builtins::default(), false, &fetch).found;
         (urls.into_inner().expect("urls"), found)
@@ -3191,12 +3196,12 @@ pub(crate) mod tests {
                 .filter(|event| event["event"] == "error")
                 .map(|event| ["code", "path", "line"].map(|key| event[key].clone()))
                 .collect();
-            let want: [[serde_json::Value; 3]; 2] = [
-                ErrorCode::UpdateOutdatedLookupFailed,
-                ErrorCode::UpdateFailed,
-            ]
-            .map(|expected| [expected.name().into(), lock.into(), 3i32.into()]);
-            assert_eq!(places, want, "{out}");
+            let want: [serde_json::Value; 3] = [
+                ErrorCode::UpdateOutdatedLookupFailed.name().into(),
+                lock.into(),
+                3i32.into(),
+            ];
+            assert_eq!(places, [want], "{out}");
         }
     }
 
@@ -3209,12 +3214,10 @@ pub(crate) mod tests {
         unread: &'static [(&'static str, &'static str)],
     }
 
-    const COPY: &str = "dx writes it from the package manager's own lock, which is read";
-
     fn broken_case(ecosystem: Ecosystem) -> Option<BrokenCase> {
         match ecosystem {
             Ecosystem::Cabal => Some(BrokenCase {
-                unread: &[("cabal.lock.json", COPY)],
+                unread: &[],
                 module: "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"deps\", lock = \"//app:cabal.lock.json\")\n",
                 files: &[
                     ("cabal.project", "packages: .\n"),
@@ -3256,7 +3259,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Cpan => Some(BrokenCase {
-                unread: &[("cpan.lock.json", COPY)],
+                unread: &[("cpanfile.snapshot", "cpan.lock.json names the same packages")],
                 module: "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"deps\", lock = \"//app:cpan.lock.json\")\n",
                 files: &[
                     ("cpan.lock.json", "{\"packages\": []}"),
@@ -3267,12 +3270,11 @@ pub(crate) mod tests {
                     ("cpanfile", ""),
                 ],
                 broken: &[
-                    ("cpanfile.snapshot", "DISTRIBUTIONS\n"),
                     ("cpanfile", "requires 'B;\n"),
                 ],
             }),
             Ecosystem::Dub => Some(BrokenCase {
-                unread: &[("dub.lock.json", COPY)],
+                unread: &[],
                 module: "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"deps\", lock = \"//app:dub.lock.json\")\n",
                 files: &[
                     ("dub.lock.json", "{\"packages\": []}"),
@@ -3371,7 +3373,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Opam => Some(BrokenCase {
-                unread: &[("opam.lock.json", COPY)],
+                unread: &[],
                 module: "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"deps\", lock = \"//app:opam.lock.json\")\n",
                 files: &[
                     ("opam.lock.json", "{\"packages\": []}"),
@@ -3409,7 +3411,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::SwiftPm => Some(BrokenCase {
-                unread: &[("swiftpm.lock.json", COPY)],
+                unread: &[],
                 module: "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"deps\", lock = \"//app:swiftpm.lock.json\")\n",
                 files: &[
                     ("swiftpm.lock.json", "{\"packages\": []}"),
@@ -3505,7 +3507,9 @@ pub(crate) mod tests {
     }
 
     fn write_case(test: &TestEnv, case: &BrokenCase) {
-        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+        let (extension, _) = case.module.split_once(' ').expect("extension");
+        let module = format!("{}use_repo({extension}, \"deps\")\n", case.module);
+        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, &module);
         for &(name, text) in case.files {
             dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
         }

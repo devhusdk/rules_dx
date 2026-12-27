@@ -1,4 +1,4 @@
-use super::guard::{FileGuard, Rollback};
+use super::guard::{FileGuard, Rollback, package_manifests};
 use super::step;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -28,7 +28,6 @@ use dx_update::backend::DirRun;
 use dx_update::backend::StagedRun;
 use dx_update::backend::StagedTool;
 use dx_update::backend::UvClosure;
-use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
 use dx_update::pins;
@@ -186,16 +185,9 @@ pub(crate) fn configured_set(
     let kind = configured_kind(set.ecosystem, foreign);
     match (set.ecosystem, kind) {
         (_, Some(kind_next)) => {
-            let cabal_manifests;
-            let manifests = if kind_next == ConfiguredKind::Cabal {
-                cabal_manifests =
-                    cabal::cabal_files(workspace, &set.manifests).map_err(|error| {
-                        report_dx_error(invocation.output, out, err, verb.failure_code, &error)
-                    })?;
-                &cabal_manifests
-            } else {
-                &set.manifests
-            };
+            let manifests = package_manifests(workspace, set.ecosystem, &set.manifests).map_err(
+                |error| report_dx_error(invocation.output, out, err, verb.failure_code, &error),
+            )?;
             let arity_ok =
                 if kind_next == ConfiguredKind::Cargo || invocation.command != Command::Update {
                     !manifests.is_empty()
@@ -219,7 +211,7 @@ pub(crate) fn configured_set(
             Ok(Some(ConfiguredTarget {
                 resolved: ResolvedSet::of(set),
                 name: set.name.clone(),
-                manifests: manifests.clone(),
+                manifests,
                 kind: kind_next,
                 repository: set.repository.clone(),
             }))

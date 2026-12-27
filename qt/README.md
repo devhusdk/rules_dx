@@ -209,7 +209,10 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:gui` | `qtbase` | QtGui headers and library |
 | `@dx_qt//:widgets` | `qtbase` | QtWidgets headers and library |
 | `@dx_qt//:test` | `qtbase` | QtTest headers and library |
-| `@dx_qt//:count_tests` | `qtbase` | Fails a QtTest or QtQuickTest program without a test function; `qt_cc_test` links it |
+| `@dx_qt//:test_private_headers` | `qtbase` | Private QtCore and QtTest headers that `count_tests` compiles against |
+| `@dx_qt//:count_tests` | `qtbase` | Fails a QtTest program without a test function; `qt_cc_test` links it |
+| `@dx_qt//:quick_test_private_headers` | `qtdeclarative` | Private QtQuickTest headers that `count_quick_tests` compiles against |
+| `@dx_qt//:count_quick_tests` | `qtdeclarative` | Fails a QtQuickTest program without a test function; `qt_cc_test` links it |
 | `@dx_qt//:fonts` | `qtbase` | `fonts.conf` and the DejaVu Sans fonts |
 | `@dx_qt//:platforms` | `qtbase` | `minimal` and `offscreen` platform plugins |
 | `@dx_qt//:display_cocoa` | `qtbase` | `cocoa` platform plugin, macOS only |

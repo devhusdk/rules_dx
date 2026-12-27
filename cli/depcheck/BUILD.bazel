@@ -203,7 +203,7 @@ rust_test(
         "//php/tests/fixtures/composer:composer.lock.json",
         "//powershell/private/deps:powershell.lock.json",
         "//python/tests/fixtures/hello:uv.lock",
-        "//ruby/private/deps:ruby.lock.json",
+        "//ruby/private/quality/rubocop:ruby.lock.json",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/private/quality/tools:Cargo.toml",
         "//rust/tests/fixtures/hello:Cargo.lock",

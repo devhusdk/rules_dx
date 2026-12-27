@@ -1,0 +1,8 @@
+version = 1
+
+[[package]]
+name = "grpcio"
+version = "1.70.0"
+
+[package.source]
+registry = "https://pypi.org/simple"

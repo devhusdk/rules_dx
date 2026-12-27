@@ -2,7 +2,7 @@ use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
 use crate::chosen::Chosen;
-use crate::guard::{self, ApplyGuard, FileGuard};
+use crate::guard::{self, ApplyGuard};
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
@@ -277,7 +277,7 @@ fn run_configured_target(
     };
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel)
-        .then(|| FileGuard::take(workspace, guard::set_files(set)));
+        .then(|| guard::guard_set(workspace, set));
     let failure = launch_all(runner, workspace, &runs);
     let check_exited_nonzero =
         mode == RunMode::Check && failure.as_ref().is_some_and(|failed| failed.exited);
@@ -592,7 +592,7 @@ fn run_staged(
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
         let guarded =
-            (mode == RunMode::Check).then(|| FileGuard::take(workspace, guard::set_files(set)));
+            (mode == RunMode::Check).then(|| guard::guard_set(workspace, set));
         let launched = launch(runner, workspace, argv, env);
         ToolRun {
             launched,
@@ -653,7 +653,7 @@ fn run_staged(
         },
     };
     let guarded =
-        (mode == RunMode::Check).then(|| FileGuard::take(workspace, guard::set_files(set)));
+        (mode == RunMode::Check).then(|| guard::guard_set(workspace, set));
     let failure = launch_all(runner, workspace, &run.refresh);
     let (status, message) = runner_status(failure.as_ref(), verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|files| files.restore(workspace).summary()) {

@@ -503,7 +503,7 @@ fn two_sets(name: &str) -> Harness {
         let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
         module.push(format!(
             "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{set}\", lock = \"//{dir}:{lock}\")\n",
-            e = hub.ecosystem,
+            e = hub.extension_name(),
             x = hub.extension,
             tag = hub.tag.as_deref().expect("tag"),
             lock = hub.lock.as_deref().expect("lock"),

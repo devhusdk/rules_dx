@@ -120,7 +120,7 @@ pub(super) fn manifest_for<'input>(
     manifests
         .iter()
         .filter(|manifest| {
-            let dir = manifest.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let dir = dx_ecosystems::set_folder(manifest);
             dir.is_empty() || file == dir || file.starts_with(&format!("{dir}/"))
         })
         .max_by_key(|manifest| manifest.len())
@@ -256,7 +256,6 @@ fn declare(
 mod tests {
     use super::*;
     use crate::test_env::{CARGO_AND_NPM, GraphRules, all_sets};
-    use crate::update_graph::Graph;
     use core::cell::RefCell;
     use dx_adopt::dependency_sets::{DependencySet, RepoHub, Selection};
     use dx_test_scratch::write_file;
@@ -332,7 +331,7 @@ mod tests {
         let resolved = all_sets(root);
         let query = GraphRules {
             rules: &[
-                ("//rs:lib", &["@crates//regex", "@crates//serde"]),
+                ("//rs:lib", &["@crates//regex-1.5.0", "@crates//serde"]),
                 ("//web:bin", &["//web:node_modules/left-pad"]),
                 ("//web:node_modules/left-pad", &[]),
             ],

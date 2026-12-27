@@ -11,6 +11,7 @@ use dx_output::{NoticeEvent, notice_event};
 use std::io::Write;
 use std::path::Path;
 
+use crate::guard::package_manifests;
 use crate::update_graph::{Graph, Links, link_target, main_package, package_link};
 use crate::update_hub::{Hub, HubState, Hubs, Inherited};
 use crate::update_peers::{Needs, Peers};
@@ -353,10 +354,11 @@ pub(super) fn find(graph: &Graph<'_>, resolved: &[ResolvedTarget]) -> Result<Fin
         let Some(eco) = Language::of_ecosystem(set.ecosystem) else {
             continue;
         };
-        let inherited = Inherited::read(workspace, set.ecosystem, &set.manifests)?;
+        let manifests = package_manifests(workspace, set.ecosystem, &set.manifests)?;
+        let inherited = Inherited::read(workspace, set.ecosystem, &manifests)?;
         let peers = Peers::new(workspace, set, eco);
-        let mut hub = None;
-        for manifest in &set.manifests {
+        let mut state_of_hub = None;
+        for manifest in &manifests {
             let place = Place {
                 eco,
                 manifest,
@@ -375,10 +377,10 @@ pub(super) fn find(graph: &Graph<'_>, resolved: &[ResolvedTarget]) -> Result<Fin
                 continue;
             }
             let is_npm = set.ecosystem == Ecosystem::Npm;
-            let state = match hub {
+            let state = match state_of_hub {
                 _ if is_npm => None,
                 Some(ref state) => Some(state),
-                None => Some(&*hub.insert(hubs.of(set)?)),
+                None => Some(&*state_of_hub.insert(hubs.of(set)?)),
             };
             let ready = match state {
                 Some(&HubState::Absent) => {

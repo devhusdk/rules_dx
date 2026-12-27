@@ -5,6 +5,7 @@ mod tests {
     use alloc::collections::BTreeMap;
     use core::cell::{Cell, RefCell};
     use core::time::Duration;
+    use std::env;
     use std::ffi::OsStr;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -198,6 +199,21 @@ mod tests {
             .find_map(|(name, value)| (name == "HTTPS_PROXY").then_some(value))
             .flatten();
         assert_eq!(proxy, Some(OsStr::new("http://proxy.test:3128")));
+    }
+
+    #[test]
+    fn a_resolver_finds_the_runfiles_of_the_caller() {
+        let scratch = Scratch::new().expect("scratch");
+        let command = scratch.command("resolver");
+        let declared = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"].map(|name| {
+            let passed = command
+                .get_envs()
+                .find_map(|(key, value)| (key == name).then_some(value))
+                .flatten();
+            assert_eq!(passed, env::var_os(name).as_deref(), "{name}");
+            passed.is_some()
+        });
+        assert!(declared.contains(&true), "the test runs without runfiles");
     }
 
     #[test]

@@ -62,7 +62,7 @@ const FIX_SPECS: &[FixSpec] = &[
     FixSpec::optional("djlint", commands::djlint_format_fix)
         .accept(&[0i32, 1i32])
         .format_only(),
-    FixSpec::required("docstrfmt", commands::docstrfmt_fix),
+    FixSpec::required("docstrfmt", commands::docstrfmt_fix).accept(&[0i32, 1i32]),
     FixSpec::plain("erlfmt", commands::erlfmt_fix).quiet_stderr(),
     FixSpec::custom("eslint", |fix| {
         let CheckInput {

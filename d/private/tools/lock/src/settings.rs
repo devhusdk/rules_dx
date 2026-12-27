@@ -58,7 +58,7 @@ pub(crate) struct Recipe<'input> {
 
 pub(crate) struct Layout {
     pub(crate) extra: BTreeMap<String, Value>,
-    pub(crate) provides: BTreeSet<String>,
+    pub(crate) modules: BTreeSet<String>,
 }
 
 struct Sources {
@@ -125,7 +125,7 @@ impl Recipe<'_> {
     fn fields(
         &self,
         platform: &'static str,
-        provides: &mut BTreeSet<String>,
+        modules: &mut BTreeSet<String>,
     ) -> Result<Fields, String> {
         let layers = layers(self.manifest, platform, self.picked.get(platform), false);
         let kind = layers
@@ -155,12 +155,11 @@ impl Recipe<'_> {
         }
         for dir in &imports {
             let prefix = dir_prefix(dir);
-            provides.extend(
+            modules.extend(
                 self.files
                     .iter()
                     .filter(|file| has_extension(file, "di") || sources.compiles(file))
-                    .filter_map(|file| top_module(file.strip_prefix(&prefix)?))
-                    .map(str::to_owned),
+                    .filter_map(|file| module_name(file.strip_prefix(&prefix)?)),
             );
         }
         let string_imports = self.dirs(&layers, "stringImportPaths", platform, &["views"])?;
@@ -175,10 +174,10 @@ impl Recipe<'_> {
         &self,
         deps: &BTreeMap<&'static str, Vec<String>>,
     ) -> Result<Layout, String> {
-        let mut provides = BTreeSet::new();
+        let mut modules = BTreeSet::new();
         let mut fields_by_platform: BTreeMap<&'static str, Fields> = BTreeMap::new();
         for &platform in platforms() {
-            let mut fields = self.fields(platform, &mut provides)?;
+            let mut fields = self.fields(platform, &mut modules)?;
             let _deps = fields.insert("deps", deps.get(platform).cloned().unwrap_or_default());
             let _fields = fields_by_platform.insert(platform, fields);
         }
@@ -187,8 +186,8 @@ impl Recipe<'_> {
                 .values()
                 .any(|fields| fields.get(key).is_some_and(|values| !values.is_empty()))
         };
-        if has("srcs") && provides.is_empty() {
-            let _name = provides.insert(self.name.to_owned());
+        if has("srcs") && modules.is_empty() {
+            let _name = modules.insert(self.name.to_owned());
         }
         let builds = fields_by_platform
             .values()
@@ -205,7 +204,7 @@ impl Recipe<'_> {
         }
         Ok(Layout {
             extra: BTreeMap::from([("d_library".to_owned(), Value::Object(library))]),
-            provides,
+            modules,
         })
     }
 
@@ -490,11 +489,12 @@ fn has_extension(file: &str, wanted: &str) -> bool {
         .is_some_and(|extension| extension == wanted)
 }
 
-fn top_module(path: &str) -> Option<&str> {
-    match path.split_once('/') {
-        Some((top, _)) => Some(top),
-        None => path.strip_suffix(".d").or_else(|| path.strip_suffix(".di")),
-    }
+fn module_name(path: &str) -> Option<String> {
+    let stem = path
+        .strip_suffix(".d")
+        .or_else(|| path.strip_suffix(".di"))?;
+    let module = stem.strip_suffix("/package").unwrap_or(stem);
+    Some(module.replace('/', "."))
 }
 
 fn glob_matches(pattern: &str, path: &str) -> bool {

@@ -2,16 +2,11 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files(["tsc_gate.mjs"])
-
-filegroup(
-    name = "checked_in_tests",
-    srcs = ["tsc_gate.mjs"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
+exports_files(
+    ["tsc_gate.mjs"],
+    visibility = [
+        "//javascript/private/quality/bin/tests:__pkg__",
+        "//typescript/tests:__pkg__",
     ],
 )
 

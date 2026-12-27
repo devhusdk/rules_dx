@@ -8,7 +8,7 @@ visibility(["//fortran/private", "//fortran/tests/fixtures/runtime"])
 
 FORTRAN_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
 
-FORTRAN_SOURCE_SPECS = [("fortran", FORTRAN_EXTENSIONS)]
+FORTRAN_SOURCE_SPECS = [("fortran", FORTRAN_EXTENSIONS + ["inc"])]
 
 _FORTRAN_MEMBERS = [_FORTRAN_MEMBER, _TEXT_MEMBER]
 

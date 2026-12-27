@@ -1,6 +1,6 @@
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
 
 protobuf_library(
     name = "order_proto",
@@ -10,10 +10,10 @@ protobuf_library(
     deps = ["//app/src/main/proto/item:item_proto"],
 )
 
-py_proto_library(
+python_proto_library(
     name = "order_py_proto",
+    proto = ":order_proto",
     visibility = ["//visibility:public"],
-    deps = [":order_proto"],
 )
 
 starlark_library(

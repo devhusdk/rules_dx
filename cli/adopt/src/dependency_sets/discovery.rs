@@ -85,7 +85,7 @@ pub(crate) fn hub_locks_without_sets(
         for module in &modules {
             let found = module
                 .file
-                .hub_locks(&hub.extension, &hub.ecosystem, tag, own)
+                .hub_locks(&hub.extension, hub.extension_name(), tag, own)
                 .map_err(|error| module.problem(&error))?;
             locks.extend(found.into_iter().map(|(name, lock)| HubLock {
                 dir: manifest_dir(&[lock]),
@@ -111,7 +111,7 @@ pub const GO_CONFIG_REPOSITORY: &str = "bazel_gazelle_go_repository_config";
 #[inline]
 pub fn is_go_config_repository(canonical: &str) -> bool {
     extension_repository(canonical).is_some_and(|(_module, extension, repo)| {
-        matches!(extension, "go" | "go_deps") && repo == GO_CONFIG_REPOSITORY
+        extension == "go_deps" && repo == GO_CONFIG_REPOSITORY
     })
 }
 
@@ -137,7 +137,7 @@ pub fn is_lock_repository(canonical: &str) -> bool {
         || (module == RULES_DX
             && dx_families::hubs()
                 .iter()
-                .any(|hub| hub.ecosystem == extension))
+                .any(|hub| hub.extension_name() == extension))
 }
 
 #[inline]
@@ -285,7 +285,7 @@ impl Module {
         let file = &self.file;
         let mut bindings = file.go_and_maven_bindings();
         for hub in dx_families::hubs() {
-            bindings.extend(file.hub_bindings(&hub.extension, &hub.ecosystem));
+            bindings.extend(file.hub_bindings(&hub.extension, hub.extension_name()));
         }
         bindings
             .into_iter()

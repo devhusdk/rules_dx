@@ -24,6 +24,14 @@ _SOURCES = [".hs", ".lhs", ".hsc", ".hs-boot", ".lhs-boot"]
 
 _HASKELL_LANGUAGE = dx_language_spec(what = "haskell_*", quality_specs = HASKELL_SOURCE_SPECS, allow_files = _SOURCES)
 
+_FORWARD_ATTRS = GHC_MINGW_ATTRS | {"extra_srcs": attr.label_list(
+    doc = "Files the compile reads, such as one that Template Haskell embeds.",
+    allow_files = True,
+)}
+
+def _forward_kwargs(kwargs):
+    return {"extra_srcs": kwargs.get("extra_srcs"), "ghc_mingw": ghc_mingw_on_windows()}
+
 _haskell_library_forward = dx_library_forward_rule(
     _HASKELL_LANGUAGE,
     dx_forward_spec(
@@ -31,7 +39,8 @@ _haskell_library_forward = dx_library_forward_rule(
         required_providers = [(HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[HaskellInfo, _HaskellLibraryInfo]],
         quiet_providers = [_HaskellCoverageInfo],
-        extra_attrs = GHC_MINGW_ATTRS | HASKELL_DOCS_ATTRS,
+        extra_attrs = _FORWARD_ATTRS | HASKELL_DOCS_ATTRS,
+        extra_quality_attrs = ["extra_srcs"],
         runtime = "besteffort",
         upstream_cfg = ghc_mingw_transition,
     ),
@@ -42,7 +51,8 @@ _haskell_forward_binary = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
-        extra_attrs = GHC_MINGW_ATTRS,
+        extra_attrs = _FORWARD_ATTRS,
+        extra_quality_attrs = ["extra_srcs"],
         quiet_providers = [HaskellInfo],
         upstream_cfg = ghc_mingw_transition,
     ),
@@ -53,7 +63,8 @@ _haskell_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
-        extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | GHC_MINGW_ATTRS,
+        extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | _FORWARD_ATTRS,
+        extra_quality_attrs = ["extra_srcs"],
         quiet_providers = [HaskellInfo],
         coverage_providers = dx_haskell_test_coverage,
         coverage_tools = dx_haskell_coverage_tools(),
@@ -73,7 +84,7 @@ def with_gmp(deps):
 def haskell_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_haskell haskell_library macro."""
     kwargs = haskell_kwargs(kwargs)
-    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, outputs = {"docs": haskell_library_docs}, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, outputs = {"docs": haskell_library_docs}, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = _forward_kwargs(kwargs), **kwargs)
 
 def haskell_cabal_paths(name, *, src, visibility = None, **kwargs):
     """A haskell_library with the `Paths_<package>` module that Cabal makes.
@@ -100,7 +111,7 @@ def _wrap_executable(wrap, upstream_rule, forward_rule, name, srcs, visibility, 
     kwargs = haskell_kwargs(kwargs)
     upstream = haskell_upstream_kwargs(kwargs)
     upstream["deps"] = with_gmp(upstream.get("deps"))
-    wrap(name, upstream_rule, forward_rule, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    wrap(name, upstream_rule, forward_rule, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(kwargs), **kwargs)
 
 def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps the rules_haskell haskell_binary macro with strict ghcopts and GMP in deps."""

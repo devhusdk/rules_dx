@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the extension that declares the Go SDKs)
-Why: Go SDKs and nogo are chosen with `go_toolchain` from `@rules_dx//go:extensions.bzl`. The Go rules read nogo from there, so the `go_sdk` extension of rules_go is never evaluated: a build has one set of Go SDKs, and no consumer names rules_go
+Why: Go SDKs and nogo are chosen with `go` from `@rules_dx//go:extensions.bzl`. The Go rules read nogo from there, so the `go_sdk` extension of rules_go is never evaluated: a build has one set of Go SDKs, and no consumer names rules_go
 --- a/go/private/BUILD.bazel
 +++ b/go/private/BUILD.bazel
 @@ -65,7 +65,6 @@

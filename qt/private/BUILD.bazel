@@ -5,9 +5,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//qt:__subpackages__"])
 
-exports_files([
-    "count_tests.cc",
-])
+# Why: the Qt repositories compile this file, and `//qt/tests` checks it. Checking it here would make every user of this package load the Qt rules.
+exports_files(
+    ["count_tests.cc"],
+    visibility = [
+        "//qt/tests:__pkg__",
+        "//visibility:public",
+    ],
+)
 
 module_srcs(name = "module_srcs")
 
@@ -42,17 +47,6 @@ clang_tidy_profile(
     src = ":tidy_config",
     disabled_checks = ["readability-convert-member-functions-to-static"],
     visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "unchecked",
-    srcs = ["count_tests.cc"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
 )
 
 starlark_library(

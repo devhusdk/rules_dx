@@ -163,6 +163,9 @@ impl Notices<'_> {
         if !self.unplaced.files.is_empty() {
             notify_unplaced_files(request, env, self.unplaced)?;
         }
+        if !self.unplaced.unsourced.is_empty() {
+            notify_unsourced_files(request, env, &self.unplaced.unsourced)?;
+        }
         self.notified.warn_unread(
             request.common.output,
             env.out,
@@ -673,8 +676,7 @@ fn find_unplaced(
         &request.bazel_startup_options,
     )?;
     notified.unplaced = true;
-    notified.unplaced_fails = !unplaced.is_uncertain
-        && !unplaced.files.is_empty()
+    notified.unplaced_fails = unplaced.is_failing
         && dx_adopt::root_loads_rules_dx(env.tree).map_err(|error| ResolveError::adopt(&error))?;
     Ok(unplaced)
 }
@@ -712,6 +714,44 @@ fn notify_unplaced_files(
         );
     }
     dx_output::write_next_step(env.err, next);
+    Ok(())
+}
+
+fn notify_unsourced_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    unsourced: &BTreeMap<String, Vec<String>>,
+) -> Result<(), i32> {
+    const NAMED: usize = 3;
+    const NEXT: &str = "run `dx generate --apply`. If that adds the file to no target, list it in a rule of its language. To leave it out, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`";
+    for (target, files) in unsourced {
+        let named: Vec<&str> = files.iter().take(NAMED).map(String::as_str).collect();
+        let more = match files.len().saturating_sub(NAMED) {
+            0 => String::new(),
+            count => format!(" and {count} more"),
+        };
+        let message = format!(
+            "{target} uses files that no target checks: {}{more}",
+            named.join(" ")
+        );
+        if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                labels: Some(vec![target.clone()]),
+                related_command: Some(request.command.name().to_owned()),
+                scope: Some(files.clone()),
+                ..NoticeEvent::warning(NoticeCode::FilesUnchecked, format!("{message}; {NEXT}"))
+            };
+            emit_built(env.out, notice_event(&notice))?;
+        } else {
+            dx_output::write_stderr(
+                env.err,
+                format_args!("dx: {}: {message}\n", NoticeCode::FilesUnchecked.name()),
+            );
+        }
+    }
+    if request.common.output != OutputMode::Json {
+        dx_output::write_next_step(env.err, NEXT);
+    }
     Ok(())
 }
 

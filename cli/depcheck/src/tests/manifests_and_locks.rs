@@ -417,6 +417,22 @@ fn powershell_manifest_reads_names_and_pins() {
 }
 
 #[test]
+fn powershell_gallery_list_reads_every_module() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let list = dir.path().join("PSGallery.requirements.psd1");
+    dx_testing::write(&list, "@{\n  Pester = '5.7.1'\n  'psake' = '4.9.1'\n}\n");
+    let deps = load_manifest(Language::Powershell, &list).expect("parse");
+    let found: Vec<(&str, &str)> = deps
+        .values()
+        .map(|dep| (dep.raw.as_str(), dep.spec.as_str()))
+        .collect();
+    assert_eq!(found, [("Pester", "5.7.1"), ("psake", "4.9.1")]);
+    dx_testing::write(&list, "@{ Pester = @{ Version = 'latest' } }\n");
+    let error = load_manifest(Language::Powershell, &list).expect_err("no version");
+    assert!(error.to_string().contains("Pester"), "{error}");
+}
+
+#[test]
 fn ruby_lock_parses_specs() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(

@@ -28,5 +28,7 @@ starlark_library(
         "BUILD.bazel",
         "clang_syntax.bzl",
         "defs.bzl",
+        "grpc.bzl",
+        "proto.bzl",
     ],
 )

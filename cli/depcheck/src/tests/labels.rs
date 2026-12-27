@@ -259,10 +259,6 @@ fn a_hub_label_names_its_locked_package() {
                     "@hub//coverlet.console/tools:coverlet",
                     Some("coverlet.console"),
                 ),
-                (
-                    "@hub.docs_fsharp//fsharp.formatting",
-                    Some("FSharp.Formatting"),
-                ),
                 ("@hub//:hub", None),
                 ("@hub//serilog", None),
             ],
@@ -299,7 +295,7 @@ fn a_hub_label_names_its_locked_package() {
         ),
         (
             Ecosystem::Ruby,
-            "ruby/private/deps/ruby.lock.json",
+            "ruby/private/quality/rubocop/ruby.lock.json",
             &[
                 ("@hub//rubocop", Some("rubocop")),
                 ("@hub//rubocop-ast", Some("rubocop-ast")),
@@ -598,12 +594,15 @@ fn a_lock_that_cannot_be_read_is_an_error_and_not_an_empty_table() {
         (Ecosystem::Julia, "[]"),
         (Ecosystem::Maven, "{}"),
         (Ecosystem::Maven, r#"{"artifacts": {"junit": {}}}"#),
-        (Ecosystem::Nuget, r#"{"packages": []}"#),
+        (Ecosystem::Nuget, r#"{"packages": {}}"#),
     ] {
         write_file(dir.path(), "lock", text);
         let read = HubLabels::read(ecosystem, dir.path(), "lock", &[], &BTreeMap::new());
         assert!(
-            matches!(read, Err(DepcheckError::LockParse(_))),
+            matches!(
+                read,
+                Err(DepcheckError::LockParse(_) | DepcheckError::LockFile(_))
+            ),
             "{ecosystem:?} {text}: {read:?}"
         );
     }

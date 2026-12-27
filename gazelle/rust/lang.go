@@ -496,7 +496,21 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
-	return l.finish(args, walked, crateDefaults{edition: rulesDxEdition}, result)
+	return l.finishCrates(args, walked, crateDefaults{edition: rulesDxEdition}, result, otherLibraries(args.Rel, roots.LibRoot, result.Gen))
+}
+
+func otherLibraries(pkg, root string, gen []*rule.Rule) []leftOutCrate {
+	if root == "" {
+		return nil
+	}
+	kinds := make(map[string]rule.KindInfo)
+	for kind, info := range rustKinds {
+		generated := slices.ContainsFunc(gen, func(r *rule.Rule) bool { return r.Kind() == kind })
+		if isLibraryKind(kind) && !generated {
+			kinds[kind] = info
+		}
+	}
+	return []leftOutCrate{{root: packageRelative(pkg, root), kinds: kinds}}
 }
 
 func writtenLibraryKind(args language.GenerateArgs, root string) string {

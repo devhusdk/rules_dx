@@ -496,47 +496,47 @@ actionlint_go_deps.module_override(
 )
 use_repo(actionlint_go_deps, "com_github_rhysd_actionlint")
 
-go = use_extension("//go:extensions.bzl", "go", dev_dependency = True)
-go.module(
+go_deps = use_extension("//go:extensions.bzl", "go_deps", dev_dependency = True)
+go_deps.module(
     path = "github.com/pkg/errors",
     sum = "h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=",
     version = "v0.9.1",
 )
-go.module(
+go_deps.module(
     path = "google.golang.org/protobuf",
     sum = "h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=",
     version = "v1.36.12",
 )
-go.module(
+go_deps.module(
     path = "google.golang.org/grpc",
     sum = "h1:6fjQ2dP70r1tBE0hu+9JwTqJQFM4DtwWP/nh21yt97k=",
     version = "v1.86.0",
 )
-go.module(
+go_deps.module(
     indirect = True,
     path = "google.golang.org/genproto/googleapis/rpc",
     sum = "h1:b0xCahf3FK2m2Cv0p4vTozGPWncCvLfwV86UNg8xWU8=",
     version = "v0.0.0-20260921155816-b14227669459",
 )
-go.module(
+go_deps.module(
     indirect = True,
     path = "golang.org/x/net",
     sum = "h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=",
     version = "v0.65.0",
 )
-go.module(
+go_deps.module(
     indirect = True,
     path = "golang.org/x/sys",
     sum = "h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=",
     version = "v0.51.0",
 )
-go.module(
+go_deps.module(
     indirect = True,
     path = "golang.org/x/text",
     sum = "h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=",
     version = "v0.45.0",
 )
-use_repo(go, "com_github_pkg_errors", reexported_grpc = "org_golang_google_grpc", reexported_protobuf = "org_golang_google_protobuf")
+use_repo(go_deps, "com_github_pkg_errors", reexported_grpc = "org_golang_google_grpc", reexported_protobuf = "org_golang_google_protobuf")
 
 bazel_dep(name = "go_deps_reexport", dev_dependency = True)
 local_path_override(
@@ -552,8 +552,8 @@ reexported_go_deps.module(
 )
 use_repo(reexported_go_deps, reexported_pkg_errors = "com_github_pkg_errors")
 
-go_toolchain = use_extension("//go:extensions.bzl", "go_toolchain")
-go_toolchain.download(
+go = use_extension("//go:extensions.bzl", "go")
+go.download(
     sdks = {
         "darwin_amd64": [
             "go1.27.5.darwin-amd64.tar.gz",
@@ -582,7 +582,7 @@ go_toolchain.download(
     },
     version = "1.27.5",
 )
-use_repo(go_toolchain, "go_host_compatible_sdk_label", "go_toolchains", "io_bazel_rules_nogo")
+use_repo(go, "go_host_compatible_sdk_label", "go_toolchains", "io_bazel_rules_nogo")
 
 register_toolchains("//toolchains/go:all")
 
@@ -2967,8 +2967,8 @@ use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps")
 # floor: equals tested
 bazel_dep(name = "toml.bzl", version = "0.5.0")
 
-julia_toolchain = use_extension("//julia:extensions.bzl", "julia_toolchain")
-use_repo(julia_toolchain, "julia_toolchains")
+julia = use_extension("//julia:extensions.bzl", "julia")
+use_repo(julia, "julia_toolchains")
 
 dx_toolchains = use_extension("//core/private:toolchains_hub.bzl", "dx_toolchains")
 dx_toolchains.package(
@@ -3006,7 +3006,7 @@ JULIA_PLATFORMS = [
     "x86_64-windows",
 ]
 
-julia_pkg_dev = use_extension("//julia:extensions.bzl", "julia", dev_dependency = True)
+julia_pkg_dev = use_extension("//julia:extensions.bzl", "julia_pkg", dev_dependency = True)
 julia_pkg_dev.from_manifest(
     name = "julia_app_pkgs",
     lockfile = "//julia/tests/fixtures/julia_app/third_party:Manifest.bazel.json",
@@ -3014,7 +3014,7 @@ julia_pkg_dev.from_manifest(
 )
 use_repo(julia_pkg_dev, julia_app_deps = "julia_app_pkgs")
 
-julia_pkg = use_extension("//julia:extensions.bzl", "julia")
+julia_pkg = use_extension("//julia:extensions.bzl", "julia_pkg")
 julia_pkg.from_manifest(
     name = "dx_julia_tools",
     cpu_target = "generic",

@@ -12,7 +12,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
-load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS")
+load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "javascript_checks")
 load("//tools/docs/javascript:aspect.bzl", "JAVASCRIPT_DOCS_ATTRS", "javascript_library_docs")
 
@@ -31,13 +31,19 @@ _JS_LIBRARY_EXTS = JS_SOURCE_EXTS + [".css", ".scss", ".less", ".html", ".graphq
 
 _JAVASCRIPT = dx_language_spec(what = "javascript_*", quality_specs = JS_LIBRARY_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS)
 
+TYPES_ATTR = {"types": attr.label_list(
+    doc = "TypeScript declarations of the sources.",
+    allow_files = True,
+)}
+
 _javascript_library_forward = dx_library_forward_rule(
-    _JAVASCRIPT,
+    dx_language_spec(what = "javascript_*", quality_specs = JS_LIBRARY_SOURCE_SPECS + TS_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS),
     dx_forward_spec(
         provides = _DX_JS_LIBRARY_PROVIDES,
         required_providers = [(_JsInfo, "JsInfo")],
         upstream_providers = [[_JsInfo]],
-        extra_attrs = SCHEMAS_ATTRS | JAVASCRIPT_DOCS_ATTRS,
+        extra_attrs = SCHEMAS_ATTRS | JAVASCRIPT_DOCS_ATTRS | TYPES_ATTR,
+        extra_quality_attrs = TYPES_ATTR.keys(),
     ),
 )
 
@@ -59,7 +65,7 @@ def javascript_library_types(srcs, types):
     return types + [src for src in srcs if type(src) == "string" and src.endswith(tuple(JS_SOURCE_EXTS)) and src not in listed]
 
 def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, types = None, **kwargs):
-    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = javascript_checks(srcs), outputs = {"docs": javascript_library_docs}, extra_forward_kwargs = {"schemas": schemas}, upstream_kwargs = kwargs | {"types": javascript_library_types(srcs, types)}, **kwargs)
+    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = javascript_checks(srcs, types), outputs = {"docs": javascript_library_docs}, extra_forward_kwargs = {"schemas": schemas, "types": types}, upstream_kwargs = kwargs | {"types": javascript_library_types(srcs, types)}, **kwargs)
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""

@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the extension that declares the Go SDKs)
-Why: Gazelle and `go_deps` run the Go SDK that `go_toolchain` from `@rules_dx//go:extensions.bzl` chooses. `@rules_dx//go:extensions.bzl` also exports `go_deps`, so `go_deps` reads the SDK's name from `go.env` while it runs: loading it from a repository would make the extension file load itself
+Why: Gazelle and `go_deps` run the Go SDK that `go` from `@rules_dx//go:extensions.bzl` chooses. `@rules_dx//go:extensions.bzl` also exports `go_deps`, so `go_deps` reads the SDK's name from `go.env` while it runs: loading it from a repository would make the extension file load itself
 --- a/internal/bzlmod/BUILD.bazel
 +++ b/internal/bzlmod/BUILD.bazel
 @@ -29,7 +29,6 @@

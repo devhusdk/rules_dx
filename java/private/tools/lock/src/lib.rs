@@ -305,19 +305,16 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(manifest.as_bytes());
     let lock_path = request.dir.join(&request.lock);
-    let current = fs::read(&lock_path).ok();
-    if current
-        .as_deref()
-        .and_then(dx_lock::check::maven_recorded)
-        .as_deref()
-        == Some(digest.as_str())
+    let mut config = config(&manifest, &request.repositories)?;
+    if let Ok(current) = fs::read(&lock_path)
+        && dx_lock::check::maven_recorded(&current).as_deref() == Some(digest.as_str())
+        && with_junit_runner(&config, &current)?.is_none()
     {
         return Ok(Outcome::Fresh);
     }
     if request.check {
         return Ok(Outcome::Stale);
     }
-    let mut config = config(&manifest, &request.repositories)?;
     let mut portal = match request.repositories {
         Repositories::Own(_) => None,
         Repositories::Public {

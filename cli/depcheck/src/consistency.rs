@@ -323,7 +323,7 @@ fn parse_manifest(
         Language::Dlang => dlang::parse_d_manifest(manifest, text),
         Language::Haskell => haskell::parse_haskell_manifest(text),
         Language::Swift => swift::parse_swift_manifest(text),
-        Language::Powershell => powershell::parse_powershell_manifest(text),
+        Language::Powershell => powershell::parse_powershell_manifest(manifest, text),
         Language::Lua => lua::parse_lua_manifest(text),
         Language::Ocaml => ocaml::parse_ocaml_manifest(text),
         Language::Ansible => ansible::parse_ansible_manifest(text),

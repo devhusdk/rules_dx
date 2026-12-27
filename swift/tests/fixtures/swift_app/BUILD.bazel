@@ -1,5 +1,7 @@
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:defs.bzl", "markdown_library", "starlark_library")
+load("//swift:defs.bzl", "swift_library")
+load("//swift/tests:manifest.bzl", "manifest_copts")
 
 exports_files([
     "Package.resolved",
@@ -12,16 +14,12 @@ markdown_library(
     srcs = ["README.md"],
 )
 
-filegroup(
-    name = "unchecked",
+swift_library(
+    name = "manifest",
     testonly = True,
     srcs = ["Package.swift"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
+    copts = manifest_copts("6.0"),
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 starlark_library(

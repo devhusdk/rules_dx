@@ -41,7 +41,7 @@ const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
     LanguageToolchain {
         language: "go",
         bzl_suffix: "//go:extensions.bzl",
-        extension: "go_toolchain",
+        extension: "go",
         tag: "download",
         attribute: Some("version"),
     },
@@ -638,8 +638,8 @@ mod tests {
             r#"
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
-go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
-go_toolchain.download(version = "1.24.1")
+go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.download(version = "1.24.1")
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 node.toolchain(node_version = pinned)
 rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")

@@ -17,6 +17,7 @@
 				"declares": "go.mod",
 				"state": null,
 				"extension": "@rules_dx//go:extensions.bzl",
+				"extension_name": "go_deps",
 				"tag": "from_file",
 				"hub": "*",
 				"resolver": null,

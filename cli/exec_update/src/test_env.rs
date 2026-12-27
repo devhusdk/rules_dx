@@ -202,7 +202,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Nuget,
-        locks: &[("nuget.lock.json", "{\"groups\": {}}")],
+        locks: &[("nuget.lock.json", "{\"packages\": []}")],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "deps", lock = "//app:nuget.lock.json")"#,

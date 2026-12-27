@@ -1,7 +1,7 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::ecosystem::{
-    ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, powershell, rust,
+    ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, rust,
 };
 use crate::entry::entry_lines;
 use alloc::collections::BTreeMap;
@@ -74,7 +74,6 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
         Ecosystem::Bicep => return bicep::declares(manifest),
         Ecosystem::Cargo => return rust::declares(manifest),
         Ecosystem::Maven => return jvm::declares(manifest),
-        Ecosystem::PowerShell => return powershell::declares(manifest),
         Ecosystem::Ansible if ansible::declares_roles(manifest)? => return Ok(true),
         _ => {}
     }
@@ -247,10 +246,10 @@ mod tests {
             (
                 Language::Haskell,
                 "x.cabal",
-                "cabal-version: 3.0\nname: x\nversion: 1\nlibrary\n  build-depends:\n    aeson,\n    base,\n    text\n",
+                "cabal-version: 3.0\nname: x\nversion: 1\nlibrary\n  build-depends:\n    aeson,\n    bytestring,\n    text\n",
                 [
                     ("aeson", 6, Origin::Registry),
-                    ("base", 7, Origin::Toolchain),
+                    ("bytestring", 7, Origin::Toolchain),
                     ("text", 8, Origin::Toolchain),
                 ],
             ),

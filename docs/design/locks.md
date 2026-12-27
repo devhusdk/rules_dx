@@ -71,7 +71,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 ## Extension
 
-- A consumer loads a hub extension only from `@rules_dx//<lang>:extensions.bzl`, named for the ecosystem.
+- A consumer loads a hub extension only from `@rules_dx//<lang>:extensions.bzl`, named for the ecosystem. When the language's toolchain extension has that name, `extension_name` in `lang.json` names the hub extension, such as `go_deps` and `julia_pkg`.
 - A dx class extension has one tag, `lock`, with attributes `name` and `lock`. A development hub sets `dev_dependency = True`.
 - An upstream class extension is the upstream one under the rules_dx label. Its tag takes the lock label, and the manifest label if upstream needs it.
 - No tag has a `sha256`, `integrity`, `digest`, `digests`, `checksums`, `version` or `url` attribute.

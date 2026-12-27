@@ -1,4 +1,4 @@
-load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
@@ -11,8 +11,8 @@ protobuf_library(
 
 cc_proto_library(
     name = "api_cc_proto",
+    proto = ":api_proto",
     visibility = ["//visibility:public"],
-    deps = [":api_proto"],
 )
 
 starlark_library(

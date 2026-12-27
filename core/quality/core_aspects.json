@@ -145,7 +145,15 @@
 			"bzl": "core/quality:families/xml.bzl",
 			"family": "xml",
 			"classes": ["xml"],
-			"file_extensions": [".wsdl", ".xml", ".xsd", ".xsl", ".xslt"]
+			"file_extensions": [
+				".csproj",
+				".fsproj",
+				".wsdl",
+				".xml",
+				".xsd",
+				".xsl",
+				".xslt"
+			]
 		},
 		{
 			"bzl": "core/quality:families/yaml.bzl",

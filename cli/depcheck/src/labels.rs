@@ -86,7 +86,13 @@ impl HubLabels {
                 local.extend(locked.links.iter().map(|link| link.name.clone()));
                 npm(lock, locked)
             }
-            Ecosystem::Nuget => nuget(&lock_json(&path)?)?,
+            Ecosystem::Nuget => parsed(&path, hub::packages)?
+                .into_iter()
+                .flat_map(|package| {
+                    [package.name.clone(), package.name.to_lowercase()]
+                        .map(|name| (format!("//{name}"), package.name.clone()))
+                })
+                .collect(),
             Ecosystem::Pub => {
                 let locked = parsed(&path, pubspec_lock::packages)?;
                 local.extend(
@@ -162,7 +168,7 @@ impl HubLabels {
     pub fn label_of(&self, package: &str) -> Option<&str> {
         self.packages
             .iter()
-            .filter(|&(label, name)| name == package && label.starts_with("//"))
+            .filter(|&(_, name)| name == package)
             .map(|(label, _)| label.as_str())
             .min_by_key(|&label| (label.len(), Reverse(label)))
     }
@@ -407,19 +413,6 @@ fn maven(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
 fn maven_label(coordinate: &str) -> String {
     let target = coordinate.replace(|ch: char| !ch.is_ascii_alphanumeric(), "_");
     format!("//:{target}")
-}
-
-fn nuget(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let mut found = BTreeMap::new();
-    for (group, packages) in object(member(lock, "groups")?, "groups")? {
-        for package in items(packages, group)? {
-            let name = text(member(package, "name")?, "name")?;
-            for path in [name.to_owned(), name.to_lowercase()] {
-                let _previous = found.insert(format!("//{path}"), name.to_owned());
-            }
-        }
-    }
-    Ok(found)
 }
 
 fn npm(lock: &str, found: pnpm::Lock) -> BTreeMap<String, String> {

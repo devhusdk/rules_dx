@@ -118,6 +118,18 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
+Each folder with an `__init__.py` gets one `python_library` with its files. When
+folders of a package import each other in a circle, the top folder of the
+package gets one library with all their files. A test beside such files is named
+after its folder too, such as `json_test_tag`. These folders keep their own
+targets:
+
+- a folder named `tests` or `test`, with everything below it
+- a folder with its own `BUILD.bazel` file
+
+A package that has a `conftest.py` in another subfolder stays split. dx then
+names the dependency that it leaves out.
+
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.
 Across the build, set:
@@ -130,25 +142,26 @@ common --@rules_dx//config:warnings_as_errors=false
 your project dependencies and `@pypi//pytest_benchmark` in `deps`. Each
 benchmark becomes one row of `dx-bench.json`, in seconds.
 
-### gRPC
+### Protobuf and gRPC
 
+`python_proto_library` generates the Python module of a `protobuf_library`.
 `python_grpc_library` generates the client and server stubs of the services in
 a `protobuf_library`. The `protobuf_library` can be in any package. Add `grpcio` to
 `pyproject.toml`, then:
 
 ```starlark
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:grpc.bzl", "python_grpc_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
 
 protobuf_library(
     name = "greeter_proto",
     srcs = ["greeter.proto"],
 )
 
-py_proto_library(
+python_proto_library(
     name = "greeter_py_proto",
-    deps = [":greeter_proto"],
+    proto = ":greeter_proto",
 )
 
 python_grpc_library(

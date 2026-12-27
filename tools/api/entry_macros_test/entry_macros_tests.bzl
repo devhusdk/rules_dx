@@ -11,6 +11,8 @@ load("//avro:defs.bzl", "avro_library")
 load("//bicep:defs.bzl", "bicep_library")
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_shared_library", "cc_test")
+load("//cc:grpc.bzl", "cc_grpc_library")
+load("//cc:proto.bzl", "cc_proto_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
@@ -27,9 +29,12 @@ load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_ap
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
+load("//go:proto.bzl", "go_proto_library")
 load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_cabal_paths", "haskell_library", "haskell_test")
 load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
+load("//java:grpc.bzl", "java_grpc_library")
+load("//java:proto.bzl", "java_proto_library")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
@@ -45,6 +50,7 @@ load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powers
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
+load("//python:proto.bzl", "python_proto_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
@@ -108,8 +114,10 @@ ENTRY_MACROS = {
     "cc_bench": _takes(cc_bench, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cc"]),
     "cc_binary": _takes(cc_binary, variants = [".debug_symbols"], srcs = ["a.cc"]),
     "cc_fuzz_test": _takes(cc_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cc"]),
+    "cc_grpc_library": _refuses(cc_grpc_library, proto = ":a_proto", cc_proto = ":a_cc_proto"),
     "cc_library": _takes(cc_library, srcs = ["a.cc"]),
     "cc_objc_library": _refuses(cc_objc_library, srcs = ["a.m"]),
+    "cc_proto_library": _refuses(cc_proto_library, proto = ":a_proto"),
     "cc_shared_library": _takes(cc_shared_library, deps = [":b"]),
     "cc_test": _takes(cc_test, srcs = ["a.cc"]),
     "cloudformation_library": _wraps(cloudformation_library, srcs = [":a.yaml"], deps = [":b"]),
@@ -167,6 +175,7 @@ ENTRY_MACROS = {
     "go_binary": _takes(go_binary, srcs = ["a.go"]),
     "go_fuzz_test": _takes(go_fuzz_test, on = "_bin", srcs = ["a_test.go"], embed = [":a"]),
     "go_library": _takes(go_library, srcs = ["a.go"], importpath = "a"),
+    "go_proto_library": _refuses(go_proto_library, proto = ":a_proto", importpath = "example.com/a"),
     "go_test": _takes(go_test, srcs = ["a_test.go"]),
     "haskell_bench": _takes(haskell_bench, on = "_bin", srcs = ["A.hs"]),
     "haskell_binary": _takes(haskell_binary, srcs = ["A.hs"]),
@@ -177,7 +186,9 @@ ENTRY_MACROS = {
     "java_bench": _takes(java_bench, on = "_bin", srcs = ["A.java"]),
     "java_binary": _takes(java_binary, srcs = ["A.java"], main_class = "a.A"),
     "java_fuzz_test": _takes(java_fuzz_test, on = "_bin", srcs = ["A.java"], target_class = "a.A"),
+    "java_grpc_library": _refuses(java_grpc_library, proto = ":a_proto", java_proto = ":a_java_proto"),
     "java_library": _takes(java_library, srcs = ["A.java"]),
+    "java_proto_library": _refuses(java_proto_library, proto = ":a_proto"),
     "java_test": _takes(java_test, srcs = ["A.java"], test_class = "a.A"),
     "javascript_bench": _takes(javascript_bench, srcs = ["a.mjs"]),
     "javascript_binary": _takes(javascript_binary, srcs = ["a.js"], main = "a.js"),
@@ -236,6 +247,7 @@ ENTRY_MACROS = {
     "python_fuzz_test": _takes(python_fuzz_test, on = "_bin", srcs = ["a.py"], main = "a.py"),
     "python_grpc_library": _takes(python_grpc_library, proto = ":a_proto", py_proto = ":a_py_proto"),
     "python_library": _takes(python_library, srcs = ["a.py"]),
+    "python_proto_library": _refuses(python_proto_library, proto = ":a_proto"),
     "python_test": _takes(python_test, srcs = ["a.py"], main = "a.py", runner = "plain"),
     "qt_bundle": _refuses(qt_bundle, binary = ":a"),
     "qt_cc_binary": _refuses(qt_cc_binary, srcs = ["a.cc"]),

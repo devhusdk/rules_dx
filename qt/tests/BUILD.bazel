@@ -284,6 +284,27 @@ rust_test(
 )
 
 qt_cc_library(
+    name = "count_quick_tests",
+    srcs = ["//qt/private:count_tests.cc"],
+    modules = [
+        "core",
+        "quick_test",
+        "test",
+    ],
+    deps = ["@dx_qt//:quick_test_private_headers"],
+)
+
+qt_cc_library(
+    name = "count_tests",
+    srcs = ["//qt/private:count_tests.cc"],
+    modules = [
+        "core",
+        "test",
+    ],
+    deps = ["@dx_qt//:test_private_headers"],
+)
+
+qt_cc_library(
     name = "gui",
     testonly = True,
     srcs = ["gui_test.cc"],

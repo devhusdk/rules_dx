@@ -11,6 +11,7 @@ use dx_exec_core::lock_files::match_length;
 use dx_path::label::{Label, Repo};
 use std::path::Path;
 
+use crate::guard::package_manifests;
 use crate::update_add_missing::manifest_for;
 use crate::update_graph::Graph;
 use crate::update_outdated::named_module_files;
@@ -20,7 +21,7 @@ const BAZELRC: &str = ".bazelrc";
 
 pub(super) enum HubState {
     Absent,
-    Ready(Hub),
+    Ready(Box<Hub>),
     Unlocked(Option<String>),
 }
 
@@ -75,8 +76,11 @@ impl Hub {
     }
 
     pub(super) fn label_of(&self, package: &str) -> Option<String> {
-        let alias = self.alias.as_deref()?;
         let label = self.own.iter().find_map(|table| table.label_of(package))?;
+        if label.starts_with('@') {
+            return Some(label.to_owned());
+        }
+        let alias = self.alias.as_deref()?;
         Some(format!("@{alias}{label}"))
     }
 
@@ -199,7 +203,7 @@ impl<'q> Hubs<'q> {
             }
         }
         for Named { file, text } in self.named()? {
-            let Some(label) = Label::parse(text).filter(|_| text.contains("//")) else {
+            let Some(label) = Label::parse(text).filter(|_| text.contains("//") || text.starts_with('@')) else {
                 if own.ecosystem == Ecosystem::Maven {
                     hub.pinned.extend(maven_package(text));
                 }
@@ -214,7 +218,7 @@ impl<'q> Hubs<'q> {
                 let _first = hub.unknown.get_or_insert_with(|| text.clone());
             }
         }
-        Ok(HubState::Ready(hub))
+        Ok(HubState::Ready(Box::new(hub)))
     }
 
     pub(super) fn file_naming(&self, dir: &str, target: &str) -> Result<Option<&str>, DxError> {
@@ -277,24 +281,17 @@ fn package_in<'table>(
         ..*label
     };
     let suffix = hub.and_then(|name| repo.strip_prefix(name)).unwrap_or("");
-    let Some(package) = suffix.strip_prefix("__").or_else(|| suffix.strip_prefix('.')) else {
+    let Some(package) = suffix.strip_prefix("__") else {
         return table.package(&within);
     };
-    let whole = |package, name| Label {
+    let whole = |folder, name| Label {
         name,
-        package,
+        package: folder,
         ..within
     };
     table
         .package(&whole("", package))
         .or_else(|| table.package(&whole(package, package)))
-        .or_else(|| {
-            // Why: a NuGet group has a hub of its own, while `<hub>__<package>` holds one package.
-            suffix
-                .starts_with('.')
-                .then(|| table.package(&within))
-                .flatten()
-        })
 }
 
 fn repo_of<'name>(set: &'name DependencySet, label: &Label<'name>) -> Option<&'name str> {
@@ -444,13 +441,22 @@ impl Inherited {
     }
 }
 
+// Why: a member can belong to another set, so its packages count as declared but are never judged.
 fn declared_in(workspace: &Path, set: &DependencySet) -> Result<Vec<DeclaredDep>, DxError> {
     let Some(language) = Language::of_ecosystem(set.ecosystem) else {
         return Ok(Vec::new());
     };
-    let inherited = Inherited::read(workspace, set.ecosystem, &set.manifests)?;
+    let mut manifests = package_manifests(workspace, set.ecosystem, &set.manifests)?;
+    let members =
+        dependency_sets::locked_members(workspace, set).map_err(|error| DxError::from(&error))?;
+    for member in members {
+        if !manifests.contains(&member) && workspace.join(&member).is_file() {
+            manifests.push(member);
+        }
+    }
+    let inherited = Inherited::read(workspace, set.ecosystem, &manifests)?;
     let mut found = Vec::new();
-    for manifest in &set.manifests {
+    for manifest in &manifests {
         found.extend(inherited.declared(workspace, language, manifest)?);
     }
     Ok(found)

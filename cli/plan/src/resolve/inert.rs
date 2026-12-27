@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::checks::{Checks, Noted};
 use super::config_scope::names_one_target;
 use super::exclude::covered;
-use super::placed::{Holder, Holders, Placed, read_attributes};
+use super::placed::{Holder, Holders, Links, Placed, read_attributes};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_pattern, is_rules_dx_root};
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, quote_set};
@@ -19,6 +19,12 @@ const TEST_SUITE: &str = "test_suite";
 const TEST_CLASS_SUFFIX: &str = "_test";
 
 const OWN_ATTRIBUTES: [&str; 4] = ["owner", "tags", "target", "tests"];
+
+const DATA: &str = "data";
+
+const UPSTREAM: &str = "upstream";
+
+const LINK_ATTRIBUTES: [&str; 2] = [DATA, UPSTREAM];
 
 const NO_INPUTS: &str = "--noproto:rule_inputs_and_outputs";
 
@@ -135,22 +141,23 @@ pub(super) struct RuleFacts {
     pub(super) placed: Placed,
 }
 
-fn attributes_flag() -> String {
+fn attributes_flag(more: &[&'static str]) -> String {
     let names: Vec<&str> = OWN_ATTRIBUTES
         .into_iter()
         .chain(read_attributes())
+        .chain(more.iter().copied())
         .collect();
     format!("--proto:output_rule_attrs={}", names.join(","))
 }
 
 fn query_rules(
     patterns: &[String],
-    inputs: &str,
+    (inputs, more): (&str, &[&'static str]),
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<QueryResult, ResolveError> {
-    let attributes = attributes_flag();
+    let attributes = attributes_flag(more);
     let flags: Vec<&str> = FLAGS
         .into_iter()
         .chain([inputs, attributes.as_str()])
@@ -174,7 +181,13 @@ pub(super) fn query_listed(
     if patterns.is_empty() {
         return Ok(Placed::default());
     }
-    let result = query_rules(patterns, WITH_INPUTS, workspace, runner, startup_options)?;
+    let result = query_rules(
+        patterns,
+        (WITH_INPUTS, &LINK_ATTRIBUTES),
+        workspace,
+        runner,
+        startup_options,
+    )?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
     let mut holders = Holders::default();
     for rule in rules(&result.stdout)? {
@@ -194,7 +207,15 @@ pub(super) fn query_listed(
         holders.note_listed(
             &holder,
             rule.held(&holder),
-            rule.inputs.iter().map(String::as_str),
+            &Links {
+                data: rule
+                    .attribute(DATA)
+                    .map_or(&[][..], |data| data.list.as_slice()),
+                inputs: &rule.inputs,
+                upstream: rule
+                    .attribute(UPSTREAM)
+                    .and_then(|upstream| upstream.text.as_deref()),
+            },
         );
     }
     Ok(holders.placed(result.code == Some(0i32)))
@@ -209,7 +230,13 @@ pub(super) fn query_inert(
     if patterns.is_empty() {
         return Ok(RuleFacts::default());
     }
-    let result = query_rules(patterns, NO_INPUTS, workspace, runner, startup_options)?;
+    let result = query_rules(
+        patterns,
+        (NO_INPUTS, &[]),
+        workspace,
+        runner,
+        startup_options,
+    )?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
     let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
     checks.hold(&holders);

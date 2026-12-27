@@ -1,0 +1,10 @@
+{
+	"dependencies": {
+		"lodash": "4.17.21",
+		"vue": "3.5.0"
+	},
+	"devDependencies": {
+		"@types/estree": "1.0.8",
+		"@types/lodash": "4.17.0"
+	}
+}

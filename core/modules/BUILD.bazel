@@ -437,9 +437,6 @@ write_source_files(
         "//core/platforms:erlang": ["//gazelle/erlang/otp:update_modules"],
         "//conditions:default": [],
     }) + select({
-        "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],
-        "//conditions:default": [],
-    }) + select({
         "@platforms//os:linux": ["//gazelle/haskell:update_boot_modules"],
         "//conditions:default": [],
     }),

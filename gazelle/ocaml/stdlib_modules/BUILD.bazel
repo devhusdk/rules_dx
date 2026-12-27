@@ -6,7 +6,7 @@ go_binary(
     name = "stdlib_modules",
     srcs = ["main.go"],
     visibility = ["//gazelle/ocaml:__pkg__"],
-    deps = ["//gazelle/ocaml"],
+    deps = ["//gazelle/ocaml/syntax"],
 )
 
 module_srcs(name = "module_srcs")

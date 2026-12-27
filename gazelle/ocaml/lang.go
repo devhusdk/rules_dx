@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -77,13 +78,6 @@ func NewLanguage() language.Language {
 	return l
 }
 
-func ModuleName(stem string) string {
-	if stem == "" {
-		return ""
-	}
-	return strings.ToUpper(stem[:1]) + stem[1:]
-}
-
 func moduleSpec(module string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: module}
 }
@@ -96,9 +90,9 @@ func implementationSpec(signature label.Label) resolve.ImportSpec {
 
 func moduleName(r *rule.Rule, fallback string) string {
 	if name := r.AttrString("module_name"); name != "" {
-		return ModuleName(name)
+		return syntax.ModuleName(name)
 	}
-	return ModuleName(fallback)
+	return syntax.ModuleName(fallback)
 }
 
 func (l *ocamlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -167,7 +161,7 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 		return listed
 	}
 	subject, tests := strings.CutSuffix(strings.TrimSuffix(from.Name, clashSuffix), testSuffix)
-	if compilers && (len(found) != 1 || !tests || ModuleName(subject) != module) {
+	if compilers && (len(found) != 1 || !tests || syntax.ModuleName(subject) != module) {
 		return nil
 	}
 	return found
@@ -278,7 +272,7 @@ func importsProgram(args language.GenerateArgs, rep common.Reporter) bool {
 			common.FailRead(rep.Fail, languageName, args.Rel, f, err)
 			continue
 		}
-		if slices.Contains(common.RefRoots(parse(content, Prelude{})), ModuleName(strings.TrimSuffix(programFile, sourceExt))) {
+		if slices.Contains(common.RefRoots(parse(content, Prelude{})), syntax.ModuleName(strings.TrimSuffix(programFile, sourceExt))) {
 			return true
 		}
 	}

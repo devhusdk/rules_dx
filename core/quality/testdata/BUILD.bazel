@@ -2607,6 +2607,7 @@ toml_library(
     name = "toml_files",
     testonly = True,
     srcs = [
+        "djlint.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
     ],

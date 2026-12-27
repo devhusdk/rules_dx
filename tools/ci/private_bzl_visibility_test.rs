@@ -11,8 +11,8 @@ mod tests {
 
     const PUBLIC: &str = "//deploy:defs.bzl";
 
-    fn consumer(rules: &Path) -> Case {
-        let case = Case::consumer_at("private_bzl_visibility", rules, USER_PATCHES);
+    fn consumer(name: &str, rules: &Path) -> Case {
+        let case = Case::consumer_at(name, rules, USER_PATCHES);
         let _include = dx_testing::must(
             compose::write_user_patches(case.root()),
             "write the rules_dx patches",
@@ -34,12 +34,28 @@ mod tests {
     }
 
     #[test]
+    fn every_extension_resolves_in_a_consumer_that_uses_no_language() {
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
+        let case = consumer("every_extension", &rules);
+        let resolved = case.bazel(&["mod", "deps", "--lockfile_mode=update"]);
+        assert!(
+            resolved.status.success(),
+            "bazel mod deps:\n{}",
+            resolved.combined()
+        );
+        assert_reads_only_analysis_inputs(&case, &rules);
+    }
+
+    #[test]
     fn a_consumer_load_of_a_private_bzl_fails_and_its_public_defs_load() {
         let rules = dx_testing::must(
             dx_testing::rules_dx_runfiles(),
             "find the rules_dx runfiles",
         );
-        let case = consumer(&rules);
+        let case = consumer("private_bzl_visibility", &rules);
         let public = load_from(&case, "public", PUBLIC);
         assert!(
             public.status.success(),

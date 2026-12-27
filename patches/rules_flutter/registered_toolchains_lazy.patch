@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and registers the SDK toolchains through //flutter/private/toolchain)
-Why: rules_flutter registers `@flutter_toolchains//:all` only as a dev dependency and its toolchain types and `sdk` flag are aliases to `@rules_dx//flutter/private/toolchain`, so a build without Flutter targets does not fetch the rules_flutter archive. The hub gives each host and target pair one `current.`-prefixed target, which is that of the SDK the build uses: the one the flag names, or else the one `flutter.use_sdk` chooses. A name no tag declares gives the error listing the declared ones, and an SDK that does not run on the chosen host gives an error saying where it runs. Bazel takes an extension loaded from another file for a second one, with SDKs of its own. The one a build uses is that of `@rules_dx//flutter:extensions.bzl`, so rules_flutter uses its own only for its own development and names SDK repositories with `flutter_label`, which resolves them in rules_dx. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+Why: rules_flutter registers `@flutter_toolchains//:all` only as a dev dependency and its toolchain types and `sdk` flag are aliases to `@rules_dx//flutter/private/toolchain`, so a build without Flutter targets does not fetch the rules_flutter archive. The hub gives each host and target pair one `current.`-prefixed target, which is that of the SDK the build uses: the one the flag names, or else the one `flutter.use_sdk` chooses. A name no tag declares gives the error listing the declared ones, and an SDK that does not run on the chosen host gives an error saying where it runs. Bazel takes an extension loaded from another file for a second one, with SDKs of its own. The one a build uses is that of `@rules_dx//flutter:extensions.bzl`, so rules_flutter uses its own only for its own development and names SDK repositories with `flutter_label`, which resolves them in rules_dx. rules_dx imports `flutter_pub_android_maven` and `flutter_pub_apple_app_settings` from its `pub` extension in every build, so the extension makes them without a `from_lock` tag too. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
@@ -710,6 +710,122 @@ diff -ruN a/flutter/private/pub_extension.bzl b/flutter/private/pub_extension.bz
  
  def framework_json(framework):
      """The label of `flutter_framework.json` in a framework source."""
+@@ -493,12 +494,67 @@
+         planned = plan_cycles(cycles, built = {}, declare = DECLARE, from_lock = FROM_LOCK)
+         if planned.error:
+             fail(planned.error)
++        _declare_app_repos(sdks, [], [], [])
+     else:
+         _declare_pub_packages(module_ctx, tags, settings, annotations.by_package, sdks, user_overlay_roots, cycles)
+         declare_swift_packages(module_ctx, [t.tag.swift_package_resolved for t in tags if t.tag.swift_package_resolved])
+ 
+     return module_ctx.extension_metadata(reproducible = True)
+ 
++def _declare_app_repos(sdks, built, apple_packages, sdk_packages):
++    """Declares the repositories Android and Apple apps read, which exist without a lock too.
++
++    Args:
++        sdks: The declared SDKs, by name.
++        built: The packages with a library repository.
++        apple_packages: The packages with an Apple repository.
++        sdk_packages: The Flutter SDK packages of the locks.
++    """
++    prefixes = _framework_variants(sdks)
++    reps = _framework_representatives(sdks, prefixes)
++    multi = len(reps) > 1
++
++    # The build's Android Maven data: what every built spoke's Gradle build
++    # declares, against what `@rules_flutter_maven` resolved. An Android app's
++    # `flutter_android_plugin_libs` checks the part its plugins need, and a
++    # spoke's `android/` package reads what resolved, so only Android builds
++    # fetch it. The Flutter SDK packages are those of the selected SDK's
++    # framework, so there is a set of requirements per framework, and a build
++    # reads only its own.
++    #
++    # Likewise the build's Apple plugins whose Package.swift decides its
++    # defines from the app, which an Apple app builds for itself.
++    for prefix in reps:
++        flutter_android_maven_requirements_repo(
++            name = android_maven_requirements_repo(prefix),
++            spokes = [
++                "@{}//:{}".format(source_repo(name, prefix if name in sdk_packages else SPOKE_PREFIX), MAVEN_DEPS_FILE)
++                for name in sorted(built)
++            ],
++        )
++        owners = {name: prefix if name in sdk_packages else SPOKE_PREFIX for name in apple_packages}
++        flutter_apple_app_libraries(
++            name = apple_app_libraries_repo(prefix),
++            packages = owners,
++            sources = {name: repo_label(source_repo(name, owner)) for name, owner in owners.items()},
++        )
++    flutter_android_maven(
++        name = ANDROID_MAVEN_REPO,
++        sdks = {sdk: android_maven_requirements_repo(prefix) for sdk, prefix in prefixes.items()},
++    )
++
++    # Whether any library reads the app is one value for every SDK (a
++    # transition reads it). Under one framework it is exact; under several,
++    # the Flutter SDK packages with Apple code are taken to, rather than read
++    # every framework's.
++    flutter_apple_app_settings(
++        name = APPLE_APP_SETTINGS_REPO,
++        sdks = {sdk: apple_app_libraries_repo(prefix) for sdk, prefix in prefixes.items()},
++        packages = {name: SPOKE_PREFIX for name in apple_packages if not multi or name not in sdk_packages},
++        sources = {name: repo_label(source_repo(name)) for name in apple_packages if not multi or name not in sdk_packages},
++        assume_any = multi and bool([name for name in apple_packages if name in sdk_packages]),
++    )
++
+ def _hub_listing(hub_packages, package):
+     """A hub that lists a package: its alias follows the selected SDK."""
+     return [h for h in sorted(hub_packages.keys()) if package in hub_packages[h]][0]
+@@ -872,46 +928,7 @@
+                 libraries = annotations.get(name, {}).get("libraries", {}),
+             )
+ 
+-    # The build's Android Maven data: what every built spoke's Gradle build
+-    # declares, against what `@rules_flutter_maven` resolved. An Android app's
+-    # `flutter_android_plugin_libs` checks the part its plugins need, and a
+-    # spoke's `android/` package reads what resolved, so only Android builds
+-    # fetch it. The Flutter SDK packages are those of the selected SDK's
+-    # framework, so there is a set of requirements per framework, and a build
+-    # reads only its own.
+-    #
+-    # Likewise the build's Apple plugins whose Package.swift decides its
+-    # defines from the app, which an Apple app builds for itself.
+-    for prefix in reps:
+-        flutter_android_maven_requirements_repo(
+-            name = android_maven_requirements_repo(prefix),
+-            spokes = [
+-                "@{}//:{}".format(source_repo(name, prefix if name in sdk_packages else SPOKE_PREFIX), MAVEN_DEPS_FILE)
+-                for name in sorted(built.keys())
+-            ],
+-        )
+-        owners = {name: prefix if name in sdk_packages else SPOKE_PREFIX for name in apple_packages}
+-        flutter_apple_app_libraries(
+-            name = apple_app_libraries_repo(prefix),
+-            packages = owners,
+-            sources = {name: repo_label(source_repo(name, owner)) for name, owner in owners.items()},
+-        )
+-    flutter_android_maven(
+-        name = ANDROID_MAVEN_REPO,
+-        sdks = {sdk: android_maven_requirements_repo(prefix) for sdk, prefix in prefixes.items()},
+-    )
+-
+-    # Whether any library reads the app is one value for every SDK (a
+-    # transition reads it). Under one framework it is exact; under several,
+-    # the Flutter SDK packages with Apple code are taken to, rather than read
+-    # every framework's.
+-    flutter_apple_app_settings(
+-        name = APPLE_APP_SETTINGS_REPO,
+-        sdks = {sdk: apple_app_libraries_repo(prefix) for sdk, prefix in prefixes.items()},
+-        packages = {name: SPOKE_PREFIX for name in apple_packages if not multi or name not in sdk_packages},
+-        sources = {name: repo_label(source_repo(name)) for name in apple_packages if not multi or name not in sdk_packages},
+-        assume_any = multi and bool([name for name in apple_packages if name in sdk_packages]),
+-    )
++    _declare_app_repos(sdks, built.keys(), apple_packages.keys(), sdk_packages)
+ 
+     if "flutter_test" in built:
+         flutter_pub_goldens(name = GOLDENS_REPO)
 diff -ruN a/flutter/private/swiftpm_app_settings.bzl b/flutter/private/swiftpm_app_settings.bzl
 --- a/flutter/private/swiftpm_app_settings.bzl
 +++ b/flutter/private/swiftpm_app_settings.bzl

@@ -244,6 +244,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)
+					if locked := lockedPackage(args.Config, s.External, s.Runtime); len(locked) == 1 {
+						set.Runtime = locked
+					}
 				}
 				set.Projects = testProjects
 				for _, reference := range references {

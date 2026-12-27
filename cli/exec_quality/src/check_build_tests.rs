@@ -409,6 +409,7 @@ impl QueryRunner for RuleQueries {
 fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
     let scratch = memo_workspace();
     let root = scratch.path();
+    dx_test_scratch::write(root, "pkg/b.rs", "").unwrap();
     let phases = [vec!["//pkg:a".to_owned()], vec!["//pkg:b".to_owned()]];
     let mut memo = super::ScopeMemo {
         ahead: phases.to_vec(),
@@ -427,15 +428,30 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
         .marks(&phases[1], &[], &SourceTree::changing(root), &NoQueries)
         .expect("the later phase is answered from the learned scopes");
     let elsewhere = memo_workspace();
+    dx_test_scratch::write(elsewhere.path(), "pkg/b.rs", "").unwrap();
+    let tree = SourceTree::changing(elsewhere.path());
+    let mut alone = super::ScopeMemo::default();
+    let fresh = alone
+        .marks(&phases[1], &[], &tree, &queries)
+        .expect("fresh");
+    let resolved = alone
+        .resolve(&phases[1], &[], &tree, &queries)
+        .expect("later scope");
+    let selected = later.select(&resolved, Command::Lint).expect("selected");
     assert_eq!(
-        super::ScopeMemo::default()
-            .marks(
-                &phases[1],
-                &[],
-                &SourceTree::changing(elsewhere.path()),
-                &queries
-            )
-            .expect("fresh"),
+        selected.unchecked,
+        BTreeSet::from(["//pkg:b".to_owned()]),
+        "a later phase names only its own targets"
+    );
+    assert_eq!(
+        fresh.select(&resolved, Command::Lint).expect("selected"),
+        selected
+    );
+    assert_eq!(
+        crate::Marked {
+            checks: later.checks.clone(),
+            ..fresh
+        },
         later
     );
 }

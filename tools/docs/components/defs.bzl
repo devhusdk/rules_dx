@@ -10,7 +10,7 @@ def _component_docs_impl(ctx):
     shard = component_shard_action(ctx, ctx.executable._extract, ctx.label.name, ctx.file.meta, ctx.attr.language, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config)
     return [
         DefaultInfo(files = depset([shard])),
-        DocsShardInfo(language = ctx.attr.language, package = ctx.attr.package, shard = shard),
+        DocsShardInfo(package = ctx.attr.package, shard = shard),
     ]
 
 component_docs = rule(

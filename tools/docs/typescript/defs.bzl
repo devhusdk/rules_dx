@@ -15,7 +15,7 @@ def _docs_typescript_shard_impl(ctx):
     shard = typescript_shard_action(ctx, ctx.file.json, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config, ctx.label.name, ctx.executable._extract)
     return [
         DefaultInfo(files = depset([shard])),
-        DocsShardInfo(language = "typescript", package = ctx.attr.package, shard = shard),
+        DocsShardInfo(package = ctx.attr.package, shard = shard),
     ]
 
 docs_typescript_shard = rule(

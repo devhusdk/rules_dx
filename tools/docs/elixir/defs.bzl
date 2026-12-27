@@ -23,7 +23,7 @@ def _impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json])),
-        DocsShardInfo(language = "elixir", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 elixir_docs = rule(

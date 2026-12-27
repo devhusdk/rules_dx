@@ -1,9 +1,12 @@
 """Kotlin documentation shard aspect."""
 
 load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "docs_rule")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "KOTLIN_TOOLCHAIN", "jvm_docs_aspect_result")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//kotlin/private"])
+
+KOTLIN_DOCS_ATTRS = DOCS_ATTRS
 
 def _real_kotlin_docs_aspect_impl(target, ctx):
     if ctx.toolchains[KOTLIN_TOOLCHAIN] == None:
@@ -32,3 +35,5 @@ real_kotlin_docs_aspect = aspect(
         config_common.toolchain_type(KOTLIN_TOOLCHAIN, mandatory = False),
     ],
 )
+
+kotlin_library_docs = docs_rule(real_kotlin_docs_aspect)

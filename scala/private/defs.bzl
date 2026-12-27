@@ -9,13 +9,14 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs")
 load("//scala/private/quality:checks.bzl", "SCALA_CHECKS", "SCALA_SOURCE_SPECS")
+load("//tools/docs/scala:aspect.bzl", "SCALA_DOCS_ATTRS", "scala_library_docs")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
 visibility(["//scala"])
 
 _SCALA = dx_language_spec(what = "scala_*", quality_specs = SCALA_SOURCE_SPECS, allow_files = True)
 
-_scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
+_scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo], extra_attrs = SCALA_DOCS_ATTRS)
 
 _scala_binary_forward = jvm_binary_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
 
@@ -23,7 +24,7 @@ _scala_forward_test = jvm_test_forward_rule(_SCALA, quiet_providers = [Semanticd
 
 def scala_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_library."""
-    dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_binary. -Werror is on unless warnings_as_errors is False."""

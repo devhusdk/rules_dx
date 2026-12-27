@@ -71,7 +71,7 @@ def _lua_docs_impl(ctx):
             doc_json = depset([action.doc_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "lua", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 lua_docs = rule(

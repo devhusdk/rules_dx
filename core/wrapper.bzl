@@ -809,6 +809,22 @@ def dx_owner_tags_error(name, tags):
         return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
     return None
 
+def _output_tags(owner_tags):
+    """Returns the tags of an output target: dx leaves it out of every scope as it does a check target, and dx-output says that no command selects it."""
+    return [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS] + [DX_UPSTREAM_TAG, "dx-check", "dx-output"]
+
+def _declare_outputs(owner, target, outputs, kwargs):
+    """Declares the <name>.<kind> target of each output rule. Each is manual, so only a build that names it makes the output, and a no-<kind> tag turns it off."""
+    tags = kwargs.get("tags") or []
+    for kind, output_rule in (outputs or {}).items():
+        if "no-" + kind not in tags:
+            output_rule(
+                name = owner + "." + kind,
+                target = ":" + target,
+                tags = _output_tags(tags),
+                **dx_pick_kwargs(kwargs, ("testonly", "visibility")),
+            )
+
 def _checked_owner_kwargs(name, checks, kwargs):
     """Returns the kwargs of an owner, tagged when it has checks."""
     error = dx_owner_tags_error(name, kwargs.get("tags"))
@@ -888,30 +904,41 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs,
     )
 
-def dx_declare_library(forward_rule, name, checks = None, **kwargs):
-    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the check targets."""
+def dx_declare_library(forward_rule, name, checks = None, outputs = None, **kwargs):
+    """Declares the public target of a wrapped library, its check targets and, when outputs maps kinds such as docs to a rule, the <name>.<kind> targets that build more from it. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the targets next to it."""
     if "min_os" not in kwargs:
         dx_declare_checked(forward_rule, name = name, checks = checks, **kwargs)
+        _declare_outputs(name, name, outputs, kwargs)
         return
     built = name + LIBRARY_MIN_OS_SUFFIX
     owner_kwargs = _checked_owner_kwargs(name, checks, kwargs)
     forward_rule(name = built, sets_min_os = True, **(owner_kwargs | {"visibility": ["//visibility:private"]}))
     forward_rule(name = name, **(owner_kwargs | {"tags": dx_with_tag(owner_kwargs.get("tags"), "manual")}))
     _declare_checks(name, built, checks, kwargs)
+    _declare_outputs(name, built, outputs, kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
-    """Instantiates one private upstream library target plus its public forwarder."""
+def dx_split_output_kwargs(outputs, kwargs):
+    """Returns the kwargs that set an option of an output, such as docs_package, and the other ones."""
+    prefixes = tuple([kind + "_" for kind in outputs or {}])
+    options = {key: value for key, value in kwargs.items() if key.startswith(prefixes)}
+    return options, {key: value for key, value in kwargs.items() if key not in options}
+
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, outputs = None, **kwargs):
+    """Instantiates one private upstream library target plus its public forwarder, which holds the options of the outputs."""
+    options, kwargs = dx_split_output_kwargs(outputs, kwargs)
+    _, effective = dx_split_output_kwargs(outputs, upstream_kwargs if upstream_kwargs != None else kwargs)
     upstream_rule(
         name = name + "_upstream",
-        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs),
+        **dx_wrap_upstream_kwargs(effective, srcs),
     )
-    forward_kwargs = dx_wrap_forward_kwargs(kwargs)
+    forward_kwargs = dx_wrap_forward_kwargs(kwargs) | options
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
     dx_declare_library(
         forward_rule,
         name = name,
         checks = checks,
+        outputs = outputs,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),
         visibility = visibility,

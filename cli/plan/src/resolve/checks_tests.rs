@@ -46,6 +46,14 @@ fn package() -> Checks {
             Ok(true)
         );
     }
+    assert_eq!(
+        checks.note(&noted(
+            "//p:x.docs",
+            &["dx-check", "dx-output", "manual"],
+            (None, Some("//p:x"))
+        )),
+        Ok(true)
+    );
     checks.reach("//q:alias", "//p:x");
     checks
 }

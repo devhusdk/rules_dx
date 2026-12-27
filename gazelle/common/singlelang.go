@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -28,6 +29,7 @@ type ImportSet struct {
 	Qualified []string
 	Web       bool
 	Packages  []string
+	Nearby    []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -84,11 +86,13 @@ type SingleLangSpec struct {
 	OneProvider         bool
 	LockedPrefixes      bool
 	OwnPackageFirst     bool
+	PrefersProject      bool
 	StdLibKind          func(name, kind string) bool
 	Peers               []string
 	ProvidedBy          []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
+	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
@@ -436,6 +440,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		spec.ProjectDirs = set.Nearby
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib
 			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }
@@ -455,6 +460,19 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	spec.TypesConfig = l.typesConfig(c, r, from.Pkg)
+	if set, ok := raw.(ImportSet); ok && l.spec.Companions != nil {
+		if extra := l.spec.Companions(c, set.Names); len(extra) > 0 {
+			spec.Derived = maps.Clone(spec.Derived)
+			if spec.Derived == nil {
+				spec.Derived = make(map[string]bool, len(extra))
+			}
+			for _, name := range extra {
+				spec.Derived[name] = true
+			}
+			set.Names = append(slices.Clone(set.Names), extra...)
+			raw = set
+		}
+	}
 	ResolveSingle(c, ix, r, raw, from, spec)
 	if finish := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey)); finish != nil {
 		finish(c)
@@ -545,6 +563,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		OneProvider:         l.spec.OneProvider,
 		LockedPrefixes:      l.spec.LockedPrefixes,
 		OwnPackageFirst:     l.spec.OwnPackageFirst,
+		PrefersProject:      l.spec.PrefersProject,
 		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,
 		Groups:              l.spec.Groups,

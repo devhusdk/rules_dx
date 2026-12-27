@@ -34,6 +34,12 @@ Then run `dx generate --apply`. It writes `maven_install.json`, adds the
 `@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
 is one Bazel repository that holds a target for every locked artifact.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply maven:com.google.code.gson:gson 2.13.1
+```
+
 Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`

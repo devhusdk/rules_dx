@@ -11,6 +11,10 @@ dx add --apply go:github.com/google/go-cmp
 
 The part before the first `:` is the [dependency set](dependency-sets.md): the name `MODULE.bazel` gives to one lock file and its manifests. The rest is the package. The command is the same in every language.
 
+The set must exist before you can add to it. For the first package of a language, write the package in the manifest yourself and run [`dx generate --apply`](generate.md), which makes the lock file and the set for most languages.
+
+After you import the new package in your code, run `dx generate --apply` to add it to the `deps` of your targets.
+
 To move a package to another version, use [`dx update`](update.md). To stop using one, use [`dx remove`](remove.md).
 
 ## Usage
@@ -79,7 +83,7 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build.
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
 
 ## Flags
 

@@ -53,6 +53,12 @@ List your requirements in `composer.json`. Then:
    `php_test` as `@composer//<vendor>/<name>`, for example
    `@composer//psr/http-factory`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply composer:monolog/monolog
+```
+
 Bazel fetches every package through its repository cache. Composer never
 runs at fetch time, and package scripts never run.
 
@@ -202,8 +208,28 @@ own rules: the current namespace and the `use` aliases.
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
-- `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
-  `autoload_files` stays out of `srcs`, and its declarations are indexed.
+- A hand-set `autoload_files` stays out of `srcs`, and its declarations are
+  indexed.
+
+### Programs
+
+`dx generate` does not write `php_binary` targets or change their `deps`. Write
+the target yourself, in the `BUILD.bazel` file beside the script:
+
+```starlark
+load("@rules_dx//php:defs.bzl", "php_binary")
+
+php_binary(
+    name = "area",
+    srcs = ["area.php"],
+    deps = ["//:geometry"],
+)
+```
+
+List in `deps` each library and Composer package that the script uses. If
+`dx generate` already made a `php_library` for the script, replace that library
+with the `php_binary`. Run the program with `dx run` and its label, such as
+`dx run //bin:area`.
 
 ## Quality
 

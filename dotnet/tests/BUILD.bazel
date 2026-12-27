@@ -8,6 +8,7 @@ load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
 load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
+load(":fsharplint_tests.bzl", "fsharplint_unit_tests")
 
 toolchain_tests(
     name = "toolchain",
@@ -21,6 +22,11 @@ nuget_unit_tests(
 
 fsc_unit_tests(
     name = "fsc_unit",
+    size = "small",
+)
+
+fsharplint_unit_tests(
+    name = "fsharplint_unit",
     size = "small",
 )
 
@@ -200,6 +206,7 @@ starlark_library(
         "content_root_tests.bzl",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
+        "fsharplint_tests.bzl",
         "rid_tests.bzl",
     ],
     visibility = ["//visibility:public"],

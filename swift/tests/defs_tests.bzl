@@ -136,6 +136,19 @@ def swift_strict_concurrency_test(name, target_under_test, **kwargs):
     """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
+def _suppressed_warnings_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = actions_with_mnemonic(env, "SwiftCompile")
+    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
+    for action in actions:
+        asserts.equals(env, ctx.attr.expect, "-suppress-warnings" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
+    return analysistest.end(env)
+
+swift_suppressed_warnings_test = analysistest.make(
+    _suppressed_warnings_impl,
+    attrs = {"expect": attr.bool(mandatory = True)},
+)
+
 _LANGUAGE_FLAGS = ["-default-isolation", "-strict-concurrency=complete", "-strict-memory-safety", "-swift-version", "-enable-upcoming-feature", "-enable-experimental-feature"]
 
 def _package_language_impl(ctx):

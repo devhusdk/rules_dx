@@ -10,6 +10,7 @@ go_library(
     name = "python",
     srcs = [
         "adopt.go",
+        "data.go",
         "depgroup.go",
         "doc.go",
         "lang.go",

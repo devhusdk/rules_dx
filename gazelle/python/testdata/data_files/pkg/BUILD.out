@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "html_template_library", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+load("@rules_dx//sql:defs.bzl", "sql_library")
+
+sql_library(
+    name = "sql",
+    srcs = ["schema.sql"],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "pkg",
+    srcs = ["__init__.py"],
+    data = [
+        "schema.sql",
+        "templates/index.html",
+    ],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+html_template_library(
+    name = "html_template_files",
+    srcs = ["templates/index.html"],
+    visibility = ["//visibility:public"],
+)

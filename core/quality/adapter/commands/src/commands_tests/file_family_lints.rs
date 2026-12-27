@@ -280,7 +280,7 @@ fn file_family_lint_checks_are_check_only() {
     let rb = Path::new("/scratch/Sample.rb");
     assert_argv(
         &rubocop_check(Path::new(BIN), &[rb], None),
-        &[],
+        &["--force-exclusion"],
         &[
             ("--format", "json"),
             ("--cache", "false"),

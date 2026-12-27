@@ -528,16 +528,24 @@ def _drop_import_libs(rctx):
     for path in dropped_import_libs(_files_under(root)):
         rctx.delete(path)
 
+_STAGED_REGISTRATIONS = "dx_registrations"
+
 def _conf_files(rctx):
     return sorted([entry for entry in rctx.path(LIBDIR + "/package.conf.d").readdir() if entry.basename.endswith(".conf")], key = lambda entry: entry.basename)
 
 def _move_registrations_to_cache(rctx, ghc_pkg):
-    """Returns the parsed registrations of the global package database, whose package.cache is left without the .conf files that ghc-pkg compares its modification time with."""
+    """Returns the parsed registrations of the global package database, whose package.cache lists them in an order that does not depend on the file system and has no .conf files that ghc-pkg would compare its modification time with."""
     confs = _conf_files(rctx)
-    _execute(rctx, ghc_pkg + ["recache", "--global"])
     packages = [package_conf(rctx.read(conf)) for conf in confs]
-    for conf in confs:
-        rctx.delete(conf)
+    staged = [rctx.path(_STAGED_REGISTRATIONS + "/" + conf.basename) for conf in confs]
+    for conf, moved in zip(confs, staged):
+        rctx.rename(conf, moved)
+    _execute(rctx, ghc_pkg + ["recache", "--global"])
+    for conf in staged:
+        _execute(rctx, ghc_pkg + ["register", "--global", "--force", str(conf)])
+        for written in _conf_files(rctx):
+            rctx.delete(written)
+    rctx.delete(_STAGED_REGISTRATIONS)
     return packages
 
 def _package_imports(rctx, packages):
@@ -597,6 +605,16 @@ def host_cxx_library_dirs(conf, closure):
         field, sep, value = line.partition(":")
         if sep and HOST_CXX_LIBRARY_DIR in value:
             line = field + ": " + " ".join(["${pkgroot}/../" + closure + "/lib" if word.startswith(HOST_CXX_LIBRARY_DIR) else word for word in value.split(" ") if word])
+        out.append(line)
+    return "\n".join(out)
+
+def llvm_cxx_library(conf):
+    """Returns the package .conf text with GNU's C++ library replaced by linker options for LLVM's, which GHC's own loader skips."""
+    out = []
+    for line in conf.split("\n"):
+        field, _, value = line.partition(":")
+        if field == "extra-libraries" and value.strip() == "stdc++":
+            line = "ld-options: \"-Wl,-lc++\" \"-Wl,-lc++abi\" \"-Wl,-lunwind\""
         out.append(line)
     return "\n".join(out)
 
@@ -718,6 +736,8 @@ def _ghc_repo_impl(rctx):
         stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
         if apks and links_extra_libraries(stripped):
             stripped = closure_library_dirs(stripped, CLOSURE_DIR)
+        if cell.host.startswith("linux_"):
+            stripped = llvm_cxx_library(stripped)
         if lists_directories:
             stripped = profiling_dirs(stripped)
         if stripped != conf:

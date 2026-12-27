@@ -58,6 +58,7 @@ core/modules/quality_members.bzl linguist-generated=true
 core/modules/toolchain_files.bzl linguist-generated=true
 core/pins/*.bzl linguist-generated=true
 core/pins_data.bzl linguist-generated=true
+core/quality/configs/ast_grep/ban.yml linguist-generated=true
 core/quality/configs/ast_grep/config.yml linguist-generated=true
 core/quality/configs/clippy/flags.bzl linguist-generated=true
 core/quality/configs/gopls/gopls.json linguist-generated=true

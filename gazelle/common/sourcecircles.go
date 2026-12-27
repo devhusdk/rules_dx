@@ -12,6 +12,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
+const JavaTemplates = "java-templates"
+
 type sourceCircles struct {
 	language   string
 	fileClass  func(stem string) string
@@ -66,7 +68,7 @@ func NewSourceRoots(exts, trees []string, isRoot func(c *config.Config, rel stri
 func isJVMSourceRoot(_ *config.Config, rel string) bool {
 	set, lang := path.Split(rel)
 	switch {
-	case lang == "java", lang == "kotlin", lang == "scala", strings.HasPrefix(lang, "scala-"):
+	case lang == "java", lang == JavaTemplates, lang == "kotlin", lang == "scala", strings.HasPrefix(lang, "scala-"):
 		src := path.Dir(path.Clean(set))
 		return path.Base(src) == "src"
 	}

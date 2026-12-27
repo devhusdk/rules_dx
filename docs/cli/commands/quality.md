@@ -141,7 +141,8 @@ Use the tool's own comment on the line. For example:
 
 | Tool                               | Form                                                                         |
 | ---------------------------------- | ---------------------------------------------------------------------------- |
-| `ruff`                             | `# noqa: <code>`                                                             |
+| `pydoclint`, `ruff`                | `# noqa: <code> <reason>`                                                    |
+| `ty`                               | `# ty: ignore[<rule>] <reason>`                                              |
 | `clippy`                           | `#[expect(clippy::<lint>, reason = "...")]`. `#[allow]` is a finding itself. |
 | `biome`                            | `// biome-ignore <rule>: <reason>`                                           |
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
@@ -233,7 +234,7 @@ In AsciiDoc and reStructuredText files only full URLs, such as `https://` and `f
 
 `dx lint` also reports a few problems in the repo itself, with `dx` as the tool:
 
-- `dx/generated-drift`: a committed file that dx generates differs from what dx would write.
+- `dx/generated-drift`: a committed file that dx generates differs from what dx would write, or has changes that you have not staged with `git add`.
 - `dx/tracked-local-state`: the local state of dx is committed to git. The message names the command that removes it.
 
 Without `--apply`, `dx lint` also fails when your change adds build output or a very large file. See [Build output check](check.md#build-output-check).

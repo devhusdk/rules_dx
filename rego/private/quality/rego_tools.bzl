@@ -1,6 +1,6 @@
 """Quality tool rows for the rego family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
@@ -34,7 +34,7 @@ TOOLS = [
     ),
     tool(
         id = "regal",
-        suppressions = markers(["regal ignore:"], [".rego"]),
+        suppressions = markers([ignore(["regal ignore:"], [".rego"])]),
         adapters = {"lint": ["rego"]},
         config = config(suffixes = [".yaml", ".yml"], files = [".regal/config.yaml"], ships_config = True, stage_native = True),
         severity = severity(default = "warning"),

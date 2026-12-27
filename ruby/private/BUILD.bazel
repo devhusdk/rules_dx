@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:platform_table.bzl", "platform_constraints")
 load("@rules_dx//ruby:defs.bzl", "ruby_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -12,7 +13,32 @@ exports_files([
     "rules_dx_coverage_paths.rb",
     "rules_dx_no_tests.rb",
     "rules_dx_strict_warnings.rb",
+    "rust_gems_settings.rb.tpl",
 ])
+
+_LIBCLANG_PLATFORMS = [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "macos_x86_64",
+]
+
+[
+    config_setting(
+        name = platform,
+        constraint_values = platform_constraints(platform),
+    )
+    for platform in _LIBCLANG_PLATFORMS
+]
+
+alias(
+    name = "libclang",
+    actual = select({
+        ":" + platform: "@dx_libclang_%s//:libclang" % platform
+        for platform in _LIBCLANG_PLATFORMS
+    }),
+    visibility = ["//visibility:public"],
+)
 
 ruby_library(
     name = "private",
@@ -31,10 +57,14 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "cargo_lock.bzl",
         "defs.bzl",
         "gems.bzl",
         "gems_repo.bzl",
+        "libclang.BUILD.bazel",
+        "load_path.bzl",
         "native_gem.bzl",
+        "rust_gems.bzl",
         "sorbet.BUILD.bazel",
         "toolchain.bzl",
     ],

@@ -22,6 +22,10 @@ end
 }
 "#;
 
+    fn mix_exs(deps: &str) -> String {
+        MIX_EXS.replace("{:benchee, \"~> 1.5\"}", deps)
+    }
+
     fn set(files: &[(&str, &str)]) -> dx_lock_testing::TempDir {
         dx_lock_testing::dir_with(files)
     }
@@ -90,7 +94,10 @@ end
             "%{{\n  \"demo\": {{:hex, :demo, \"1.0.0\", \"\", [:rebar3], [], \"hexpm\", \"{}\"}},\n}}\n",
             dx_digest::sha256_hex(&served.0)
         );
-        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &mix_lock)]);
+        let dir = set(&[
+            ("mix.exs", &mix_exs("{:demo, \"1.0.0\"}")),
+            ("mix.lock", &mix_lock),
+        ]);
         let _outcome: Outcome = lock_from(dir.path(), &served, |_| Err(Error::new("mix ran")))?;
         let text = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
         Ok(Lock::from_json(&text)?.packages.remove(0).provides)
@@ -157,6 +164,54 @@ end
     }
 
     #[test]
+    fn mix_locks_again_what_no_longer_meets_the_manifest() {
+        let stale = MIX_LOCK.replace("\"1.5.1\"", "\"1.4.0\"");
+        let added = MIX_LOCK.replace("\"benchee\":", "\"other\":");
+        for kept in [&stale, &added] {
+            let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", kept)]);
+            assert_eq!(lock_with(dir.path(), get), Ok(Outcome::Written));
+            assert_eq!(
+                fs::read_to_string(dir.path().join("mix.lock")).expect("mix.lock"),
+                MIX_LOCK
+            );
+        }
+    }
+
+    #[test]
+    fn a_lock_that_mix_cannot_bring_to_the_manifest_names_the_update_command() {
+        for (manifest, problem) in [
+            (
+                mix_exs("{:benchee, \"== 1.4.0\"}"),
+                "benchee 1.5.1 does not meet \"== 1.4.0\"",
+            ),
+            (
+                mix_exs("{:benchee, \"~> 1.5\"}, {:decimal, \"~> 2.0\"}"),
+                "decimal is not locked",
+            ),
+            (
+                mix_exs("{:benchee, version()}"),
+                "its requirements could not be read",
+            ),
+        ] {
+            let dir = set(&[("mix.exs", &manifest), ("mix.lock", MIX_LOCK)]);
+            let error = lock(dir.path()).expect_err("stale").to_string();
+            for part in [
+                "mix.lock is not known to meet mix.exs",
+                problem,
+                "Run `dx update --apply hex`",
+                "mix ran",
+            ] {
+                assert!(error.contains(part), "{error}");
+            }
+            assert_eq!(
+                fs::read_to_string(dir.path().join("mix.lock")).expect("mix.lock"),
+                MIX_LOCK
+            );
+            assert!(!dir.path().join(spec().lock_name()).exists());
+        }
+    }
+
+    #[test]
     fn a_set_whose_mix_writes_no_lock_fails() {
         let dir = set(&[("mix.exs", MIX_EXS)]);
         let error = lock_with(dir.path(), |_| Ok(())).expect_err("refused");
@@ -168,21 +223,100 @@ end
         );
     }
 
+    const COMMIT: &str = "aca0ad953417b29bab2c41eeb4c37c98606c848b";
+
+    fn git_lock(source: &str, options: &str) -> String {
+        format!(
+            "%{{\n  \"cowlib\": {{:git, \"{source}\", \"{COMMIT}\", [{options}]}},\n  \"ranch\": {{:git, \"https://github.com/a/ranch.git\", \"{COMMIT}\", []}},\n}}\n"
+        )
+    }
+
+    fn repository() -> OneRelease {
+        let top = format!("cowlib-{COMMIT}");
+        let sources: [(&str, &[u8]); 3] = [
+            ("src/cow_http.erl", b"-module(cow_http).\n"),
+            ("test/cow_tests.erl", b"-module(cow_tests).\n"),
+            ("lib/cow.ex", b"defmodule Cow do\nend\n"),
+        ];
+        let named = sources.map(|(name, text)| (format!("{top}/{name}"), text));
+        let files: Vec<(&str, &[u8])> = named
+            .iter()
+            .map(|(name, text)| (name.as_str(), *text))
+            .collect();
+        OneRelease(gzip(&tar(&files)).expect("archive"))
+    }
+
     #[test]
-    fn a_git_mix_entry_fails() {
-        let text = MIX_LOCK.replace(
-            "\"deep_merge\": {:hex, :deep_merge,",
-            "\"deep_merge\": {:git, :deep_merge,",
+    fn a_git_package_is_locked_as_the_archive_of_its_commit() {
+        let text = git_lock("https://github.com/ninenines/cowlib", "tag: \"v2.16.0\"");
+        let manifest = mix_exs("{:cowlib, github: \"ninenines/cowlib\", tag: \"v2.16.0\"}");
+        let dir = set(&[("mix.exs", &manifest), ("mix.lock", &text)]);
+        let served = repository();
+        let read_by_mix = |scratch: &Scratch| {
+            dx_test_scratch::write_file(
+                &scratch.tmp(),
+                "git_deps.json",
+                "{\"cowlib\": [\"ranch\"], \"ranch\": []}",
+            );
+            Ok(())
+        };
+        assert_eq!(
+            lock_from(dir.path(), &served, read_by_mix),
+            Ok(Outcome::Written)
         );
-        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &text)]);
-        let error = lock(dir.path()).expect_err("refused");
-        assert!(
-            error.to_string().contains(
-                "mix.lock: entry deep_merge is a git dependency; only hex entries are supported"
+        let written = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        let packages = Lock::from_json(&written).expect("lock").packages;
+        let [cowlib, ranch] = packages.as_slice() else {
+            panic!("{written}");
+        };
+        assert_eq!(
+            (cowlib.version.as_str(), ranch.version.as_str()),
+            ("2.16.0", COMMIT)
+        );
+        assert_eq!(cowlib.deps, ["ranch"]);
+        assert_eq!(cowlib.provides, ["Cow", "app:cowlib", "cow_http"]);
+        let [archive] = cowlib.archives.as_slice() else {
+            panic!("{written}");
+        };
+        assert_eq!(
+            archive.urls,
+            [format!(
+                "https://github.com/ninenines/cowlib/archive/{COMMIT}.tar.gz"
+            )]
+        );
+        assert_eq!(archive.strip_prefix, format!("cowlib-{COMMIT}"));
+        assert_eq!(archive.sha256, dx_digest::sha256_hex(&served.0));
+
+        dx_test_scratch::write_file(dir.path(), "mix.exs", &format!("{manifest}\n"));
+        assert_eq!(lock(dir.path()), Ok(Outcome::Written));
+        let again = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        assert_eq!(
+            Lock::from_json(&again).expect("lock").packages,
+            packages,
+            "an unchanged commit is not read again"
+        );
+    }
+
+    #[test]
+    fn a_git_package_that_is_no_whole_github_repository_fails() {
+        for (source, options, reason) in [
+            (
+                "https://git.example/cowlib.git",
+                "",
+                "entry cowlib is not from https://github.com/",
             ),
-            "{error}"
-        );
-        assert!(!dir.path().join(spec().lock_name()).exists());
+            (
+                "https://github.com/a/cowlib.git",
+                "sparse: \"apps/cowlib\"",
+                "entry cowlib sets sparse, which dx can't lock",
+            ),
+        ] {
+            let text = git_lock(source, options);
+            let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &text)]);
+            let error = lock(dir.path()).expect_err("refused").to_string();
+            assert!(error.contains(&format!("mix.lock: {reason}")), "{error}");
+            assert!(!dir.path().join(spec().lock_name()).exists());
+        }
     }
 
     #[test]

@@ -26,24 +26,25 @@ package at a time.
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-4. Use the Bazel that rules_dx needs. `.bazelversion` names the Bazel that
-   Bazelisk runs. If your repo has that file, write the version from the
-   `bazel` line of `dx status --all` to it:
+   If the line lands below `rules_cc`, `dx init` moves it above. Bazel prefers
+   the toolchains, such as compilers, of the module that comes first.
+
+4. Delete `.bazelversion` if your repo has one. That file names the Bazel that
+   Bazelisk runs. `dx init` writes it again with the Bazel that rules_dx needs.
+
+5. Run `dx init` from the directory above your repo, answer its questions, then
+   run your tests again:
 
    ```sh
-   dx status --all
-   ```
-
-   If it has none, `dx init --apply` in the next step writes it. Do not run
-   Bazel before that step: it also writes the patches that rules_dx needs, and
-   without them Bazel fails to load rules_dx.
-
-5. Run `dx init`, answer its questions, then run your tests again:
-
-   ```sh
-   dx init
+   cd ..
+   dx init my-repo
+   cd my-repo
    bazel test //...
    ```
+
+   Until `dx init` has run, do not run Bazel or other `dx` commands in the repo.
+   They fail to load rules_dx, because `dx init` also writes the patches that
+   rules_dx needs.
 
    `dx init` lists the files before it writes them. It keeps your `MODULE.bazel`. It ends by running
    `dx generate --apply`, which writes `BUILD.bazel` files. Answer no to that

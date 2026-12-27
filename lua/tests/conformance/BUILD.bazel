@@ -31,6 +31,20 @@ lua_library(
 )
 
 lua_binary(
+    name = "type_dirty_binary",
+    main = "lib/lock_type_dirty.lua",
+    tags = ["manual"],
+    deps = ["@rocks_lua.tests.luarocks//inspect"],
+)
+
+lua_test(
+    name = "type_dirty_test",
+    main = "lib/lock_type_dirty.lua",
+    tags = ["manual"],
+    deps = ["@rocks_lua.tests.luarocks//inspect"],
+)
+
+lua_binary(
     name = "hello",
     main = "main.lua",
     deps = [":conformance"],
@@ -147,14 +161,21 @@ check_tools_tests(
     owner = "conformance",
 )
 
-dx_typecheck_error_test(
-    name = "check_target_typecheck_error_test",
-    lang = "lua",
-    line = 3,
-    rule = "luals/redundant-parameter",
-    source = "lib/lock_type_dirty.lua",
-    target = ":lock_type_dirty.typecheck",
-)
+[
+    dx_typecheck_error_test(
+        name = owner + "_check_target_typecheck_error_test",
+        lang = "lua",
+        line = 3,
+        rule = "luals/redundant-parameter",
+        source = "lib/lock_type_dirty.lua",
+        target = ":%s.typecheck" % owner,
+    )
+    for owner in [
+        "lock_type_dirty",
+        "type_dirty_binary",
+        "type_dirty_test",
+    ]
+]
 
 json_library(
     name = "json_files",

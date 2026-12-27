@@ -1,0 +1,47 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: `common_srcs` names the common sources of a multiplatform target, so its `expect` declarations compile with the `actual` ones in one library
+diff --git a/kotlin/internal/jvm/attrs.bzl b/kotlin/internal/jvm/attrs.bzl
+--- a/kotlin/internal/jvm/attrs.bzl
++++ b/kotlin/internal/jvm/attrs.bzl
+@@ -184,6 +184,12 @@
+             default = [],
+             allow_files = [".srcjar", ".kt", ".java"],
+         ),
++        "common_srcs": attr.label_list(
++            doc = """The files of `srcs` that belong to the common part of a multiplatform module. Their `expect`
++        declarations are matched with the `actual` ones in the other files of `srcs`.""",
++            default = [],
++            allow_files = [".kt"],
++        ),
+     },
+ )
+ 
+diff --git a/kotlin/internal/jvm/compile.bzl b/kotlin/internal/jvm/compile.bzl
+--- a/kotlin/internal/jvm/compile.bzl
++++ b/kotlin/internal/jvm/compile.bzl
+@@ -107,6 +107,15 @@
+         src_jars = src_jars,
+     )
+ 
++COMMON_SOURCES_FLAG = "-Xcommon-sources=%s"
++
++def multiplatform_flags(srcs, common_srcs):
++    """The kotlinc flags of a target with common sources, besides `COMMON_SOURCES_FLAG`."""
++    for f in common_srcs:
++        if f not in srcs:
++            fail("%s is in common_srcs but not in srcs" % f.short_path, attr = "common_srcs")
++    return ["-Xmulti-platform", "-Xexpect-actual-classes"] if common_srcs else []
++
+ def _compiler_toolchains(ctx):
+     """Creates a struct of the relevant compilation toolchains"""
+     return struct(
+@@ -704,7 +713,8 @@
+         experimental_treat_internal_as_private_in_abi_jars = False
+ 
+     # Unwrap kotlinc_options/javac_options options or default to the ones being provided by the toolchain
+-    args.add_all("--kotlin_passthrough_flags", kotlinc_options_to_flags(kotlinc_options))
++    args.add_all("--kotlin_passthrough_flags", kotlinc_options_to_flags(kotlinc_options) + multiplatform_flags(ctx.files.srcs, ctx.files.common_srcs))
++    args.add_joined(ctx.files.common_srcs, join_with = ",", format_joined = COMMON_SOURCES_FLAG)
+     args.add_all("--javacopts", javac_options_to_flags(javac_options))
+ 
+     # Associates contribute their own jars to the classpath, and which flavor (compile jar or class

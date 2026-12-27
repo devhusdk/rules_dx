@@ -19,6 +19,12 @@ go_deps.from_file(go_mod = "//:go.mod")
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
 `use_repo` for your modules.
 
+To add another module and refresh the lock:
+
+```sh
+dx add --apply go:github.com/google/go-cmp
+```
+
 An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.

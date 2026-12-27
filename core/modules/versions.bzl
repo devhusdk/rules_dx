@@ -40,11 +40,13 @@ JULIA_RUNTIME_VERSION = JULIA_VERSION
 JAVA_MAJOR = "25"
 
 JVM_CHECK_HEAP_FLAGS = [
+    "-Xms32m",
     "-Xmx512m",
     "-Xss64m",
     "-XX:+UseSerialGC",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=30",
+    "-XX:-ShrinkHeapInSteps",
 ]
 
 SHORT_RUN_JVM_FLAGS = [

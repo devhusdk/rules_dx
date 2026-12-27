@@ -3,8 +3,10 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal", "label_string")
-load("//kotlin/private:kwargs.bzl", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_kwargs")
+load("//kotlin/private:kwargs.bzl", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
 load(":skip_notes_tests.bzl", "kotlin_skip_notes_tests")
+
+_NO_TEST_CLASS = "kotlin_test //kotlin/x:foo: cannot infer test_class from srcs; set test_class."
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -133,6 +135,56 @@ dx_wrapper_contract_tests(
             )["kotlinc_opts"],
             str(label_string("//kotlin/private:warnings_as_errors")),
         ),
+    ] + [
+        expect_equal(
+            what,
+            kotlin_test_entry_error(
+                name,
+                ["FooTest.kt"],
+                "kotlin/x",
+                kwargs,
+            ),
+            error,
+        )
+        for what, name, kwargs, error in [
+            (
+                "runner without a class is an error",
+                "foo",
+                {"runner": "junit_platform"},
+                _NO_TEST_CLASS,
+            ),
+            (
+                "runner with an empty class is an error",
+                "foo",
+                {
+                    "runner": "junit_platform",
+                    "test_class": "",
+                },
+                _NO_TEST_CLASS,
+            ),
+            ("nothing to run is an error", "foo", {}, _NO_TEST_CLASS),
+            (
+                "runner with a class is no error",
+                "foo",
+                {
+                    "runner": "junit_platform",
+                    "test_class": "a.B",
+                },
+                None,
+            ),
+            (
+                "runner with an inferred class is no error",
+                "FooTest",
+                {"runner": "junit_platform"},
+                None,
+            ),
+            (
+                "main class of its own is no error",
+                "foo",
+                {"main_class": "a.Main"},
+                None,
+            ),
+        ]
     ],
     file_classes = [
         "kotlin",
@@ -189,6 +241,7 @@ test_suite(
         "//kotlin/tests/fixtures/junit:hello_jupiter_coverage_test",
         "//kotlin/tests/fixtures/junit:hello_jupiter_test",
         "//kotlin/tests/fixtures/ksp:greeting_test",
+        "//kotlin/tests/fixtures/multiplatform:greeting_test",
         "//kotlin/tests/fixtures/nosrcs:AllTests",
         "//kotlin/tests/fixtures/nosrcs:all_tests_sources_test",
         "//kotlin/tests/fixtures/nosrcs:api_sources_test",

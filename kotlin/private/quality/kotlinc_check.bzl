@@ -4,6 +4,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
+load("@rules_kotlin//kotlin/internal/jvm:compile.bzl", "COMMON_SOURCES_FLAG", "multiplatform_flags")
 load("//core/quality:quality_tool.bzl", "helper_attr")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_FIELDS", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_files", "upstream_check")
@@ -96,7 +97,8 @@ def _kotlinc_check(target, ctx, attrs):
     )
     friends = target[KtJvmInfo].module_jars
     opts = attrs.kotlinc_opts[KotlincOptions] if getattr(attrs, "kotlinc_opts", None) else toolchain.kotlinc_options
-    flags = _kotlinc_flags(toolchain, opts)
+    common_srcs = getattr(ctx.rule.files, "common_srcs", [])
+    flags = _kotlinc_flags(toolchain, opts) + multiplatform_flags(sources, common_srcs)
     flags += [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags]
 
     (log, args) = jvm_check_args(target, ctx, "kotlinc", sources, srcjars, classpath)
@@ -105,6 +107,7 @@ def _kotlinc_check(target, ctx, attrs):
     args.add_all(plugin_options, format_each = "pluginopt=%s")
     args.add_all(friends, format_each = "friend=%s")
     args.add_all(flags, format_each = "kotlincopt=%s")
+    args.add_joined(common_srcs, join_with = ",", format_joined = "kotlincopt=" + COMMON_SOURCES_FLAG)
     args.add(target[KtJvmInfo].module_name, format = "module=%s")
     run_jvm_check(ctx, "kotlinc", log, args, depset(
         sources + srcjars,

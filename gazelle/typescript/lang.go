@@ -233,6 +233,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
+		module, err := common.IsRootModulePackage(args.Config, args.Rel)
+		if err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
+		if manifest := ":" + common.PackageJSONName; module && !slices.Contains(deps, manifest) {
+			deps = append(deps, manifest)
+		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
 		if len(deps) > 0 {

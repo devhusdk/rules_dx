@@ -2,7 +2,8 @@ use std::io::Write;
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_adopt::SourceTree;
+use dx_adopt::{AdoptError, SourceTree};
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
@@ -11,6 +12,7 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, emit_started, report_dx_error,
 };
+use dx_exec_core::module_graph;
 use dx_exec_reports::lock_tools::{self, Resolver};
 use dx_families::{Hub, Import, Unlocked};
 use dx_import::{Attributes, Imported};
@@ -172,6 +174,18 @@ fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'la
     let mut all = found_hubs(root, &tree, adapters.hubs)?;
     all.extend(found_modules(&tree, adapters.modules)?);
     Ok(all)
+}
+
+fn resolves_a_graph(versions: &BTreeMap<String, String>) -> bool {
+    versions.keys().any(|name| name != RULES_DX)
+}
+
+pub(super) fn reads_the_module_graph(root: &Path) -> Result<bool, AdoptError> {
+    let text = read_to_string_if_exists(&root.join(MODULE_BAZEL))
+        .map_err(|error| AdoptError::path_io(root, &error))?;
+    Ok(text
+        .and_then(|text| ModuleFile::parse(&text).ok())
+        .is_some_and(|module| resolves_a_graph(&module_versions(&module))))
 }
 
 fn module_versions(module: &ModuleFile) -> BTreeMap<String, String> {
@@ -460,7 +474,7 @@ impl Done {
         };
         let mut module = edited(Ok(before.clone()))?;
         let own = module_versions(&module);
-        if own.keys().all(|name| name == RULES_DX) {
+        if !resolves_a_graph(&own) {
             return Ok(());
         }
         let resolved = graph.versions(root)?;
@@ -655,39 +669,7 @@ struct Graph<'run> {
 
 impl Graph<'_> {
     fn versions(&self, root: &Path) -> Result<BTreeMap<String, String>, String> {
-        let mut argv = self.head.argv("mod");
-        argv.extend(
-            [
-                "graph",
-                "--depth=1",
-                "--output=json",
-                "--check_direct_dependencies=off",
-            ]
-            .map(str::to_owned),
-        );
-        let failed = |detail: String| format!("`bazel mod graph` failed: {detail}");
-        let ran = self
-            .query_runner
-            .run_query(&argv, root)
-            .map_err(|error| failed(error.to_string()))?;
-        if ran.code != Some(0i32) {
-            return Err(failed(
-                String::from_utf8_lossy(&ran.stderr).trim().to_owned(),
-            ));
-        }
-        let graph: Value =
-            serde_json::from_slice(&ran.stdout).map_err(|error| failed(error.to_string()))?;
-        let modules = graph
-            .get("dependencies")
-            .and_then(Value::as_array)
-            .ok_or_else(|| failed("it lists no dependencies".to_owned()))?;
-        Ok(modules
-            .iter()
-            .filter_map(|module| {
-                let text = |key| module.get(key).and_then(Value::as_str).map(str::to_owned);
-                Some((text("name")?, text("version")?))
-            })
-            .collect())
+        module_graph::versions(self.head, self.query_runner, root)
     }
 }
 

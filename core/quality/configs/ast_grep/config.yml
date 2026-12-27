@@ -252,14 +252,6 @@ rule:
   regex: NOPMD
 severity: error
 ---
-id: pydoclint_suppression
-language: python
-message: "Do not suppress pydoclint with noqa: DOC. Fix the cause instead."
-rule:
-  kind: comment
-  regex: "noqa: +DOC"
-severity: error
----
 id: roslyn_suppression
 language: csharp
 message: Do not suppress roslyn with SuppressMessage. Fix the cause instead.
@@ -281,10 +273,10 @@ severity: error
 ---
 id: ruff_suppression
 language: python
-message: Do not suppress ruff with noqa. Fix the cause instead.
+message: "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
 rule:
   kind: comment
-  regex: noqa
+  regex: "(?i:noqa) *:|\\bruff *: *(ignore|disable|file-ignore) *\\["
 severity: error
 ---
 id: scalac_suppression
@@ -377,6 +369,14 @@ message: Do not suppress trivy_config with tfsec:ignore or trivy:ignore. Fix the
 rule:
   kind: comment
   regex: tfsec:ignore|trivy:ignore
+severity: error
+---
+id: ty_suppression
+language: python
+message: "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+rule:
+  kind: comment
+  regex: "\\bty *: *ignore *\\[|\\btype *: *ignore *\\[[^\\]]*\\bty:"
 severity: error
 ---
 id: yamllint_suppression

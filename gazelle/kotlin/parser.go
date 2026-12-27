@@ -17,6 +17,8 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return kotlin.Language() })
 
+var definitionKinds = []string{"class_declaration", "object_declaration", "type_alias", "function_declaration", "property_declaration"}
+
 func topLevel(tree *treesitter.Tree, kind string) []*treesitter.Node {
 	var out []*treesitter.Node
 	if tree.Root == nil {
@@ -73,13 +75,14 @@ func Parse(content []byte) common.ParsedSource {
 	}
 	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
 	src.TestHelper = onlyAbstract(tree)
+	src.Expects = expects(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
 	return src
 }
 
 func definitions(tree *treesitter.Tree) []string {
 	set := make(map[string]bool)
-	for _, kind := range []string{"class_declaration", "object_declaration", "type_alias", "function_declaration", "property_declaration"} {
+	for _, kind := range definitionKinds {
 		for _, n := range topLevel(tree, kind) {
 			if visibility(tree, n) == "private" {
 				continue
@@ -135,6 +138,15 @@ func onlyAbstract(tree *treesitter.Tree) bool {
 		modifiers := tree.FirstChild(n, "modifiers")
 		return modifiers == nil || !slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
 			return tree.Text(m) == "abstract" || tree.Text(m) == "sealed"
+		})
+	})
+}
+
+func expects(tree *treesitter.Tree) bool {
+	return slices.ContainsFunc(definitionKinds, func(kind string) bool {
+		return slices.ContainsFunc(topLevel(tree, kind), func(n *treesitter.Node) bool {
+			modifiers := tree.FirstChild(n, "modifiers")
+			return modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool { return tree.Text(m) == "expect" })
 		})
 	})
 }

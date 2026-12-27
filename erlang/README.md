@@ -56,6 +56,12 @@ end
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jsx
+```
+
 ### Import a rebar3 project
 
 `dx init --apply` moves the packages of every `rebar.config` into one
@@ -66,9 +72,10 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   dx names the others.
 - Versions stay as they are locked when there is one `rebar.lock`. With more
   than one, mix picks new versions.
-- dx names what it can't move: packages from git, their commits in `rebar.lock`,
+- Packages from GitHub move with their tag, branch or commit.
+- dx names what it can't move: packages from other git hosts, `git_subdir`,
   rebar3 plugins, and settings such as `relx`.
-- A package from git never moves to Hex by itself. Anyone can publish a package
+- A package from another git host never moves to Hex by itself. Anyone can publish a package
   with that name on Hex, so check that the one there is the same code. Then add
   it to `mix.exs`, for example `{:ranch, "1.8.0"}`. When dx wrote no `mix.exs`,
   write `{ranch, "1.8.0"}` in `rebar.config` and run `dx init --apply` again.
@@ -126,6 +133,35 @@ when you delete the header file, or remove only its `-include_lib` line: remove
 those labels from `deps` yourself. Mark an entry with `# keep` when
 `dx generate` cannot see its use, such as an `-include` with a macro in its
 path. Write other test rules by hand.
+
+## Program
+
+To build a command-line program, wrap the application in an escript:
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
+
+erlang_app(
+    name = "kvctl_app",
+    app_name = "kvctl",
+    app_version = "1.0.0",
+)
+
+erlang_escript_archive(
+    name = "kvctl",
+    app = ":kvctl_app",
+)
+```
+
+```sh
+dx run //:kvctl
+```
+
+- It runs `main/1` of the module that is named like the target.
+- To run another module, set
+  `headers = ["shebang", "{emu_args, \"-escript main <module>\"}"]`.
+- `dx generate` does not write this rule. It also does not read the `escript_`
+  settings of `rebar.config`.
 
 ## Test
 

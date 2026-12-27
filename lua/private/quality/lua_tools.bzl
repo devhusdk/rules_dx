@@ -1,13 +1,13 @@
 """Quality tool rows for the lua family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "QUALITY_CRATES_UNSUPPORTED", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "QUALITY_CRATES_UNSUPPORTED", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "luals",
-        suppressions = markers(["---@diagnostic"], [".lua"]),
+        suppressions = markers([ignore(["---@diagnostic"], [".lua"])]),
         adapters = {"typecheck": ["lua"]},
         config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning", categories = {
@@ -29,7 +29,7 @@ TOOLS = [
     ),
     tool(
         id = "selene",
-        suppressions = markers(["selene: allow"], [".lua"]),
+        suppressions = markers([ignore(["selene: allow"], [".lua"])]),
         adapters = {"lint": ["lua"]},
         config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "warning"),

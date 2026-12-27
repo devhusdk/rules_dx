@@ -718,6 +718,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_jars_of_plugin.patch",
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
+        "//patches:rules_kotlin/common_srcs.patch",
     ],
     version = "2.5.0",
 )
@@ -1167,6 +1168,30 @@ dx_pins.pin(
     exec_aliases = ["binary"],
     pins = "//ruby:pins.json",
     served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.archive(
+    name = "dx_libclang_linux_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_linux_arm64",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_linux_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_linux_x86_64",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_macos_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_macos_arm64",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_macos_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_macos_x86_64",
+    pins = "//ruby:pins.json",
 )
 dx_pins.pin(
     name = "dx_coreutils",
@@ -1930,6 +1955,10 @@ dx_pins.archive(
         "//patches:rules_haskell/macos_minimum_os.patch",
         "//patches:rules_haskell/link_config_slash_name.patch",
         "//patches:rules_haskell/cabal_configure_setup.patch",
+        "//patches:rules_haskell/cabal_toolchain_flags.patch",
+        "//patches:rules_haskell/th_versioned_libraries.patch",
+        "//patches:rules_haskell/cabal_dependency_versions.patch",
+        "//patches:rules_haskell/th_cxx_runtimes.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2593,6 +2622,10 @@ use_repo(
     "dx_junit_platform_engine",
     "dx_junit_platform_launcher",
     "dx_ldoc",
+    "dx_libclang_linux_arm64",
+    "dx_libclang_linux_x86_64",
+    "dx_libclang_macos_arm64",
+    "dx_libclang_macos_x86_64",
     "dx_libfuzzer_dotnet",
     "dx_luacov",
     "dx_luacov_reporter_lcov",
@@ -2755,7 +2788,11 @@ ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby_dev, "gems")
+ruby_dev.lock(
+    name = "rust_gem_fixture",
+    lock = "//ruby/tests/fixtures/rust_gem:ruby.lock.json",
+)
+use_repo(ruby_dev, "gems", "rust_gem_fixture")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -2775,6 +2812,7 @@ single_version_override(
         "//patches:rules_swift/linux_link_deps_runtime_root.patch",
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
+        "//patches:rules_swift/no_unused_static_libgcc.patch",
     ],
     version = "4.5.0",
 )
@@ -2885,6 +2923,7 @@ single_version_override(
         "//patches:rules_dart/vm_service_snapshot.patch",
         "//patches:rules_dart/fetch_library_dependencies_in_parallel.patch",
         "//patches:rules_dart/fetch_pubspec_reader_inputs_in_parallel.patch",
+        "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
     ],

@@ -4,11 +4,12 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:sources.bzl", "is_workspace_file")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
 
-visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//fsharp/private", "//tools/testing/conformance"])
+visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//dotnet/tests", "//fsharp/private", "//tools/testing/conformance"])
 
 TOOLS = {
     "csharpier": {
@@ -37,6 +38,10 @@ TOOLS = {
     },
 }
 
+def fsharplint_sources(srcs):
+    """Returns the paths of the sources staged for the lint, in compile order: a runner's entry point comes from another repository and is not staged."""
+    return [f.short_path for f in srcs if is_workspace_file(f)]
+
 def _fsharplint_context(target, ctx, what):
     """Returns the dependency assemblies and the compile context file for one F# target."""
     if DotnetAssemblyRuntimeInfo not in target:
@@ -59,7 +64,7 @@ def _fsharplint_context(target, ctx, what):
             "defines": fsharp_compile_defines(ctx.rule.attr._target_framework[BuildSettingInfo].value, ctx.rule.attr.target_frameworks, ctx.rule.attr.defines),
             "langversion": ctx.rule.attr.langversion,
             "refs": ["dx-fsharplint/ref/%d-%s" % (index, lib.basename) for index, lib in enumerate(refs)],
-            "sources": [f.short_path for f in ctx.rule.files.srcs],
+            "sources": fsharplint_sources(ctx.rule.files.srcs),
         }),
     )
     return (refs, context)

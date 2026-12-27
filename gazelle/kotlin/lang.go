@@ -20,7 +20,7 @@ var SupportedExts = []string{".kt"}
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
 
-var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass)
+var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass).WithSourceSets(projectSets)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -35,10 +35,12 @@ func NewLanguage() language.Language {
 		Exts:           SupportedExts,
 		TestNames:      testNames,
 		SourceSets:     common.KotlinSourceSets(),
+		CommonSource:   isCommon,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
+		Companions:     common.KotlinTestAnnotationOwners,
 		Candidates:     common.JVMCandidates,
 		Peers:          []string{"java"},
 		Android:        true,

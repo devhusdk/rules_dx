@@ -274,6 +274,28 @@ fn a_config_dx_check_cannot_read_is_never_shadowed() {
 }
 
 #[test]
+fn the_first_rubocop_config_in_its_order_is_the_root_file() {
+    let names = [
+        ".rubocop.yml",
+        ".config/.rubocop.yml",
+        ".config/rubocop/config.yml",
+    ];
+    for (at, name) in names.into_iter().enumerate() {
+        let dir = workspace(&names.map(|own| (own, "")));
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged("ruby", "rubocop")).expect("module");
+        let mut owned = names[at..].to_vec();
+        owned.extend(["app/.rubocop.yml", "app/config.yml"]);
+        for unused in &names[..at] {
+            fs::remove_file(root.join(unused)).expect("remove");
+        }
+        let report = run_for(root, "ruby", &owned);
+        assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
+        assert_eq!(listed(root), name);
+    }
+}
+
+#[test]
 fn a_vale_config_of_the_user_is_the_only_one() {
     for name in ["vale.ini", VALE, "_vale.ini", ".config/vale.ini"] {
         let dir = workspace(&[(name, "MinAlertLevel = error\n")]);

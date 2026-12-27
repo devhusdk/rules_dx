@@ -2,6 +2,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
 use dx_lockfiles::packages_props::{FILE, Props, normal_version};
@@ -11,6 +12,8 @@ use quick_xml::{Reader, XmlVersion};
 use serde::Deserialize;
 
 const CONFIG: &str = "nuget.config";
+
+const PACKAGES: &str = "packages";
 
 const PROJECT: &str = "packages.csproj";
 
@@ -103,7 +106,7 @@ impl<'run> Project<'run> {
         let project = Self {
             dir: scratch.tmp().join("restore"),
             dotnet,
-            packages: scratch.tmp().join("packages"),
+            packages: scratch.tmp().join(PACKAGES),
             props,
             scratch,
         };
@@ -183,17 +186,9 @@ impl<'run> Project<'run> {
                 "<Project><PropertyGroup>{settings}</PropertyGroup><Import Project=\"Sdk.props\" Sdk=\"Microsoft.NET.Sdk\" /><ItemGroup>{items}</ItemGroup><Import Project=\"Sdk.targets\" Sdk=\"Microsoft.NET.Sdk\" /></Project>\n"
             ),
         )?;
-        let mut command = self.scratch.command(self.dotnet);
-        let _output: Vec<u8> = Scratch::run(
-            command
+        let _output: Vec<u8> = run_dotnet(
+            dotnet(self.scratch, self.dotnet)
                 .current_dir(&self.dir)
-                .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
-                .env("DOTNET_CLI_UI_LANGUAGE", "en")
-                .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
-                .env("DOTNET_NOLOGO", "1")
-                .env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1")
-                .env("MSBUILDDISABLENODEREUSE", "1")
-                .env("NUGET_PACKAGES", &self.packages)
                 .args([
                     "restore",
                     PROJECT,
@@ -201,9 +196,7 @@ impl<'run> Project<'run> {
                     "--configfile",
                     CONFIG,
                 ]),
-            RESOLVER_TIMEOUT,
-        )
-        .map_err(|error| Error::new(restore_problems(&error.to_string())))?;
+        )?;
         let lock = self.dir.join("packages.lock.json");
         let failed = |error: &str| Error::new(format!("packages.lock.json: {error}"));
         let text = fs::read_to_string(&lock).map_err(|error| failed(&error.to_string()))?;
@@ -214,6 +207,27 @@ impl<'run> Project<'run> {
         dx_atomic_fs::write_scratch(&self.dir.join(name), text.as_bytes())
             .map_err(|error| Error::new(format!("{name}: {error}")))
     }
+}
+
+#[inline]
+#[must_use]
+pub fn dotnet(scratch: &Scratch, program: &Path) -> Command {
+    let mut command = scratch.command(program);
+    let _set = command
+        .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+        .env("DOTNET_CLI_UI_LANGUAGE", "en")
+        .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
+        .env("DOTNET_NOLOGO", "1")
+        .env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1")
+        .env("MSBUILDDISABLENODEREUSE", "1")
+        .env("NUGET_PACKAGES", scratch.tmp().join(PACKAGES));
+    command
+}
+
+#[inline]
+pub fn run_dotnet(command: &mut Command) -> Result<Vec<u8>, Error> {
+    Scratch::run(command, RESOLVER_TIMEOUT)
+        .map_err(|error| Error::new(problems(&error.to_string())))
 }
 
 fn item(items: &mut String, kind: &str, id: &str, version: &str) {
@@ -265,24 +279,24 @@ fn merge(lock: NugetLock) -> (Resolved, BTreeMap<String, String>) {
     (resolved, raised)
 }
 
-fn restore_problems(output: &str) -> String {
-    let mut problems: Vec<&str> = Vec::new();
+fn problems(output: &str) -> String {
+    let mut lines: Vec<&str> = Vec::new();
     for line in output.lines() {
         let found = if let Some((_, problem)) = line.split_once(": error ") {
             problem.rsplit_once(" [").map_or(problem, |(text, _)| text)
-        } else if !problems.is_empty() && line.contains(" -> ") {
+        } else if !lines.is_empty() && line.contains(" -> ") {
             line
         } else {
             continue;
         };
-        if !problems.contains(&found) {
-            problems.push(found);
+        if !lines.contains(&found) {
+            lines.push(found);
         }
     }
-    if problems.is_empty() {
+    if lines.is_empty() {
         output.to_owned()
     } else {
-        problems.join("\n")
+        lines.join("\n")
     }
 }
 

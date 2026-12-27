@@ -3,6 +3,7 @@ use std::path::Path;
 
 use alloc::collections::BTreeSet;
 use dx_adopt::SourceTree;
+use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
@@ -77,13 +78,18 @@ fn free_to_keep(root: &Path, files: &[String]) -> Result<(), String> {
         })
 }
 
-fn dx_reads(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
-    let Some(format) = dx_code_manifests::format_of(&hub.ecosystem) else {
-        return Ok(true);
-    };
+fn content(root: &Path, hub: &Hub, file: &str) -> Result<Content, DxError> {
     let text = fs::read(root.join(file))
         .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
-    Ok(core::str::from_utf8(&text).is_ok_and(|text| format.read(text).is_ok()))
+    Ok(dx_code_manifests::content(&hub.ecosystem, &text))
+}
+
+fn is_below(file: &str, manifest: &str) -> bool {
+    file.strip_suffix(base(file)).is_some_and(|dir| {
+        manifest
+            .strip_suffix(base(manifest))
+            .is_some_and(|owned| dir.starts_with(owned))
+    })
 }
 
 fn folder(path: &str) -> &str {
@@ -99,11 +105,6 @@ fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool
     let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text);
     Ok(serde_json::from_slice::<Value>(text)
         .is_ok_and(|manifest| manifest.get(&unlocked.key).is_some()))
-}
-
-fn is_below(file: &str, other: &str) -> bool {
-    let dir = folder(other);
-    file != other && (dir.is_empty() || Path::new(file).starts_with(dir))
 }
 
 fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
@@ -145,30 +146,62 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
         }
         let mut files = Vec::new();
         let mut manifests = BTreeSet::new();
+        let mut plain = Vec::new();
         let mut renamed = Vec::new();
-        for file in dx_adopt::old_formats(&tree, &import.files)
+        let mut settings = None;
+        for file in dx_adopt::old_formats(&tree, &import.files, import.together)
             .map_err(|error| DxError::infra(error.to_string()))?
         {
-            if name_matches(base(&hub.manifest), base(&file)) {
-                if let Some(unlocked) = &import.unlocked {
-                    if lists_workspaces(root, unlocked, &file)? {
-                        let _new = manifests.insert(file.clone());
-                        files.push(file);
-                    }
-                    continue;
-                }
-                if dx_reads(root, hub, &file)? {
-                    continue;
-                }
-                renamed.push(file.clone());
+            if !name_matches(base(&hub.manifest), base(&file)) {
+                files.push(file);
+                continue;
             }
+            if let Some(unlocked) = &import.unlocked {
+                if lists_workspaces(root, unlocked, &file)? {
+                    let _new = manifests.insert(file.clone());
+                    files.push(file);
+                }
+                continue;
+            }
+            match content(root, hub, &file)? {
+                Content::Code => {
+                    renamed.push(file.clone());
+                    files.push(file);
+                }
+                Content::Plain => plain.push(file),
+                Content::Settings if file == hub.manifest => settings = Some(file),
+                Content::Settings => {}
+            }
+        }
+        files.retain(|file| !plain.iter().any(|manifest| is_below(file, manifest)));
+        renamed.retain(|file| files.contains(file));
+        if files.is_empty() {
+            continue;
+        }
+        if let Some(file) = settings {
+            renamed.push(file.clone());
             files.push(file);
+            files.sort();
         }
         let all_files = files.clone();
         files.retain(|file| {
-            !manifests.contains(file) || !all_files.iter().any(|other| is_below(file, other))
+            !manifests.contains(file)
+                || !all_files
+                    .iter()
+                    .any(|other| file != other && is_below(file, other))
         });
         let there = root_manifests(root, &hub.manifest)?;
+        for name in &there {
+            let is_old = import
+                .files
+                .iter()
+                .any(|pattern| name_matches(pattern, name));
+            if is_old && !renamed.contains(name) && content(root, hub, name)? == Content::Code {
+                renamed.push(name.clone());
+                files.push(name.clone());
+                files.sort();
+            }
+        }
         if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
@@ -247,6 +280,15 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 
 impl Done {
     fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+        if !imported.manifest.is_empty() {
+            self.place(root, found, imported)?;
+        }
+        self.notes
+            .extend(imported.unmoved.iter().map(ToString::to_string));
+        Ok(())
+    }
+
+    fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         let root_manifest = root.join(manifest);
         let is_same = found.lock.is_some()
@@ -289,8 +331,6 @@ impl Done {
                 .map_err(|error| format!("{rel}: {error}"))?;
             self.wrote.push(rel);
         }
-        self.notes
-            .extend(imported.unmoved.iter().map(ToString::to_string));
         Ok(())
     }
 
@@ -372,10 +412,9 @@ impl Done {
                         import.tool
                     )),
                     Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
-                    Some(Resolver::Built(launcher)) => {
+                    Some(&Resolver::Built(_)) => {
                         let program = Program {
                             head: &head,
-                            launcher: launcher.as_deref(),
                             run_env: &run_env,
                         };
                         program.run(root, runner, import)
@@ -395,7 +434,6 @@ impl Done {
 
 struct Program<'run> {
     head: &'run dx_process::BazelHead,
-    launcher: Option<&'run str>,
     run_env: &'run [(&'run str, &'run str)],
 }
 
@@ -416,12 +454,8 @@ impl Program<'_> {
         for file in &import.files {
             words.extend(["--file", file]);
         }
-        let argv = lock_tools::run_argv(self.head, import.tool, self.launcher, &words);
-        let mut run_env = self.run_env.to_vec();
-        if self.launcher.is_some() {
-            run_env.extend(lock_tools::launcher_env(workspace));
-        }
-        match runner.run_quietly(&argv, root, &run_env) {
+        let argv = backend::resolver_run_argv(self.head, import.tool, &words);
+        match runner.run_quietly(&argv, root, self.run_env) {
             Ok(status) if status.code == Some(0i32) => {
                 Imported::read(&result).map_err(|error| error.to_string())
             }
@@ -448,7 +482,9 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    #[derive(Clone, Copy, Default)]
     struct Adapter {
+        empty: bool,
         fails: &'static str,
     }
 
@@ -482,7 +518,11 @@ mod tests {
                 .collect();
             Imported {
                 extra: [("notes.txt".to_owned(), "extra\n".to_owned())].into(),
-                manifest: files.join("\n"),
+                manifest: if self.empty {
+                    String::new()
+                } else {
+                    files.join("\n")
+                },
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),
@@ -496,6 +536,17 @@ mod tests {
         }
     }
 
+    fn pyprojects() -> Vec<Hub> {
+        let mut python = hub(
+            "pyproject.toml",
+            &["pyproject.toml", "setup.py", "requirements*.txt"],
+            "//python:import",
+        );
+        python.ecosystem = "uv".to_owned();
+        python.import.as_mut().unwrap().together = true;
+        vec![python]
+    }
+
     fn hub(manifest: &str, files: &[&str], tool: &str) -> Hub {
         let mut hub = Hub::default();
         hub.manifest = manifest.to_owned();
@@ -503,7 +554,7 @@ mod tests {
             files: files.iter().map(|file| (*file).to_owned()).collect(),
             locks: false,
             tool: tool.to_owned(),
-            unlocked: None,
+            ..Import::default()
         });
         hub
     }
@@ -513,7 +564,13 @@ mod tests {
         ruby.ecosystem = "ruby".to_owned();
         let mut lua = hub("*.rockspec", &["*.rockspec"], "//lua:import");
         lua.ecosystem = "luarocks".to_owned();
-        vec![ruby, lua]
+        let mut nuget = hub(
+            "Directory.Packages.props",
+            &["*.csproj", "Directory.Packages.props"],
+            "//csharp:import",
+        );
+        nuget.ecosystem = "nuget".to_owned();
+        vec![ruby, lua, nuget]
     }
 
     fn hubs() -> Vec<Hub> {
@@ -549,7 +606,19 @@ mod tests {
         fails: &'static str,
         hubs: &[Hub],
     ) -> (i32, String, String) {
-        let adapter = Adapter { fails };
+        let adapter = Adapter {
+            fails,
+            ..Adapter::default()
+        };
+        import_as(adapter, root, words, hubs)
+    }
+
+    fn import_as(
+        adapter: Adapter,
+        root: &Path,
+        words: &[&str],
+        hubs: &[Hub],
+    ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = import_with(
             &invocation(words),
@@ -643,6 +712,19 @@ mod tests {
             (&[("web/Gemfile", PLAIN)], &[]),
             (&[("gems.rb", CODE)], &["would import gems.rb into Gemfile"]),
             (
+                &[("app.csproj", CODE), ("Directory.Packages.props", CODE)],
+                &[
+                    "would import Directory.Packages.props, app.csproj into Directory.Packages.props; Directory.Packages.props becomes Directory.Packages.props.old",
+                ],
+            ),
+            (
+                &[
+                    ("app.csproj", CODE),
+                    ("Directory.Packages.props", "<Project />\n"),
+                ],
+                &[],
+            ),
+            (
                 &[("lib/a-1.rockspec", "x = f()\n")],
                 &[
                     "would import lib/a-1.rockspec into a-1.rockspec; lib/a-1.rockspec becomes lib/a-1.rockspec.old",
@@ -655,6 +737,65 @@ mod tests {
             }
             assert_eq!(planned(dir.path(), "", &gemfiles()).unwrap(), planned_lines);
         }
+    }
+
+    #[test]
+    fn a_manifest_with_only_tool_settings_joins_an_import_at_the_root() {
+        const PLAIN: &str = "[project]\nname = \"a\"\n";
+        const POETRY: &str = "[tool.poetry]\nname = \"a\"\n";
+        const SETTINGS: &str = "[tool.ruff]\n";
+        for (files, planned_lines) in [
+            (
+                &[
+                    ("pyproject.toml", SETTINGS),
+                    ("requirements.txt", ""),
+                    ("requirements-dev.txt", ""),
+                    ("lib/pyproject.toml", SETTINGS),
+                    ("lib/setup.py", ""),
+                ][..],
+                &[
+                    "would import lib/setup.py, pyproject.toml, requirements-dev.txt, requirements.txt into pyproject.toml; pyproject.toml becomes pyproject.toml.old",
+                ][..],
+            ),
+            (&[("pyproject.toml", SETTINGS)], &[]),
+            (&[("pyproject.toml", PLAIN), ("lib/setup.py", "")], &[]),
+            (
+                &[
+                    ("lib/pyproject.toml", PLAIN),
+                    ("lib/setup.py", ""),
+                    ("lib/docs/requirements.txt", ""),
+                    ("app/pyproject.toml", POETRY),
+                ],
+                &[
+                    "would import app/pyproject.toml into pyproject.toml; app/pyproject.toml becomes app/pyproject.toml.old",
+                ],
+            ),
+        ] {
+            let dir = tempdir("dx-import-settings-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            assert_eq!(
+                planned(dir.path(), "", &pyprojects()).unwrap(),
+                planned_lines
+            );
+        }
+    }
+
+    #[test]
+    fn an_adapter_that_finds_nothing_leaves_every_file_alone() {
+        let dir = tempdir("dx-import-empty-");
+        let root = dir.path();
+        write(root, "pyproject.toml", "[tool.ruff]\n").unwrap();
+        write(root, "setup.py", "").unwrap();
+        let adapter = Adapter {
+            empty: true,
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &pyprojects());
+        assert_eq!((code, out.as_str()), (0i32, ""));
+        assert_eq!(err, "dx: pyproject.toml:4: a plugin; write it by hand\n");
+        assert!(root.join("pyproject.toml").exists());
     }
 
     #[test]

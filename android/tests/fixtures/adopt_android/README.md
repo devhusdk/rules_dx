@@ -16,19 +16,17 @@ bazel build //android/tests/fixtures/adopt_android/...
 bazel test //android/tests/fixtures/adopt_android/...
 ```
 
-`check_apk_test` checks the unsigned APK on Linux x86_64. `inspect_apk_test`
+`adopt_apk_check_test` checks the packages. `inspect_apk_test`
 checks the badging, the dex classes, the asset, the JNI symbol in
 `libadopt_apk_bin.so` for both ABIs and the debug signature.
 
-With an emulator on `emulator-5554`, install and start the app and read its log:
+Install the app on a device or emulator, open it and follow its log:
 
 ```sh
-bazel run //android/tests/fixtures/adopt_android/app:install
-bazel run //android/tests/fixtures/adopt_android/app:start
-bazel run //android/tests/fixtures/adopt_android/app:log
+dx run //android/tests/fixtures/adopt_android/app:adopt_apk -- --log
 ```
 
-`log` shows the activity output under the `DxAdoptAndroid` tag:
+The log shows the activity output under the `DxAdoptAndroid` tag:
 
 ```text
 native=words=3 adler32=...

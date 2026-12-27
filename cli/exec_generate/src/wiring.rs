@@ -311,14 +311,7 @@ fn cargo_update(request: &GenerateRequest, env: &Env<'_>) -> Result<backend::Car
 
 fn run_cargo_update(env: &Env<'_>, update: &backend::CargoRun) -> Result<(), String> {
     let lock = Ecosystem::Cargo.lockfile();
-    let host = common::windows_env();
-    let pairs: Vec<(&str, &str)> = update
-        .1
-        .iter()
-        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
-        .chain(host.iter().map(|pair| (pair.0, pair.1.as_str())))
-        .collect();
-    match env.runner.run_hermetic(&update.0, env.workspace, &pairs) {
+    match run_online(env, &update.0, &update.1) {
         Ok(status) if status.code == Some(0i32) => Ok(()),
         Ok(status) => Err(format!(
             "{lock}: cargo update --workspace exited {}",
@@ -326,6 +319,22 @@ fn run_cargo_update(env: &Env<'_>, update: &backend::CargoRun) -> Result<(), Str
         )),
         Err(error) => Err(format!("{lock}: cargo update --workspace: {error}")),
     }
+}
+
+fn run_online(
+    env: &Env<'_>,
+    argv: &[String],
+    extra: &[(String, String)],
+) -> io::Result<dx_process::ChildStatus> {
+    let host = common::windows_env();
+    let network = common::network_env();
+    let pairs: Vec<(&str, &str)> = extra
+        .iter()
+        .chain(&network)
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .chain(host.iter().map(|pair| (pair.0, pair.1.as_str())))
+        .collect();
+    env.runner.run_hermetic(argv, env.workspace, &pairs)
 }
 
 pub(super) fn wire_pnpm_settings(
@@ -529,16 +538,8 @@ pub(super) fn seed_uv_lock(
             return;
         }
     };
-    let host = common::windows_env();
-    let pairs: Vec<(&str, &str)> = host.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        lock,
-        "uv lock",
-        env.runner.run_hermetic(&argv, env.workspace, &pairs),
-    );
+    let run = run_online(env, &argv, &[]);
+    report_seed(env.workspace, env.err, wiring, lock, "uv lock", run);
 }
 
 pub(super) fn seed_pnpm_lock(

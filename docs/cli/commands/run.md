@@ -65,6 +65,44 @@ dx builds all of them first, then runs them one after another. The arguments aft
 
 dx skips the programs that do not fit this platform and prints `dx: skipped <label>: incompatible with this platform`. If none fits, it fails with `invalid_scope`. When you run a single program, Bazel reports the problem instead.
 
+## Run a phone app
+
+`dx run` installs an Android or iOS app on a device and opens it:
+
+```sh
+dx run //app:ledger
+dx run //app:ledger -- --device "iPhone 16" --log
+```
+
+It uses the emulator or simulator that is already running. If none is running, it starts one. iOS apps run on a Mac with Xcode, on a simulator only.
+
+Put these flags after `--`:
+
+| Flag | What it does |
+| --- | --- |
+| `--device <name>` | Runs on this device: the serial of an Android device, the name of an emulator, or the name or UDID of an iOS simulator. |
+| `--log` | Follows the app's log until you press Ctrl-C. |
+| `--no-install` | Opens the copy of the app that is already on the device. |
+| `--no-open` | Installs the app and does not open it. |
+| `--activity <name>` | Android only. Opens this activity instead of the one the home screen opens. |
+| `--dump-log` | Android only. Prints the device log so far and exits, without touching the app. |
+
+To pass arguments to an iOS app itself, add a second `--`:
+
+```sh
+dx run //app:ledger -- --log -- --demo-data
+```
+
+A phone app exits with:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The app is installed and open. |
+| `1` | The device refused the app, or did not start in time. |
+| `2` | A wrong flag, no device with that name, or several devices to choose from. |
+| `127` | No `adb`, no Xcode, or no device, emulator or simulator to use. |
+| Another code | The code of `adb` or `simctl`. |
+
 ## Output
 
 Your program writes to your terminal. When the build fails, Bazel prints the compiler errors on stderr. dx does not add the failure and summary lines of [`dx build`](build.md#output). When a program fails, dx prints `dx: <label> exited <code>` on stderr.

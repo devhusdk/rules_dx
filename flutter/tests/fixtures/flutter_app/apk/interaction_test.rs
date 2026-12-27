@@ -122,24 +122,14 @@ fn tap_on_add_item_changes_the_count() {
         device.serial
     );
 
-    let apk = pick("DX_APK", |path| {
-        path.extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("apk"))
-            && !path.ends_with("_unsigned.apk")
-    });
-    let app_id = env("DX_APK_APP_ID");
-    let activity = env("DX_APK_ACTIVITY");
-    drop(device.text(&["install", "-r", &apk]));
-    drop(device.text(&["shell", "am", "force-stop", &app_id]));
-    let started = device.text(&[
-        "shell",
-        "am",
-        "start",
-        "-W",
-        "-n",
-        &format!("{app_id}/{activity}"),
-    ]);
-    assert!(!started.contains("Error"), "{started}");
+    let ran = dx_testing::command_for(&dx_testing::env_file("DX_APK_RUN"), &[])
+        .expect("launcher command")
+        .env("HOME", env("TEST_TMPDIR"))
+        .env("TMPDIR", env("TEST_TMPDIR"))
+        .args(["--device", &device.serial])
+        .run_output()
+        .unwrap_or_else(|error| panic!("run the app launcher: {error}"));
+    dx_testing::assert_success(&ran);
 
     let ui = device.wait_for("No items");
     let (x, y) = center(&ui, "Add item");

@@ -20,6 +20,13 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
 
+fn proxy() -> (String, String) {
+    (
+        "HTTPS_PROXY".to_owned(),
+        "http://proxy.invalid:3128".to_owned(),
+    )
+}
+
 struct ModuleAtRefresh<'a> {
     inner: FakeRunner,
     seen: RefCell<Vec<BTreeSet<String>>>,

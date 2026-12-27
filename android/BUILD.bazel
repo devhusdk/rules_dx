@@ -66,6 +66,7 @@ markdown_library(
     srcs = ["README.md"],
     links = [
         "//android/tests/fixtures/adopt_android:README.md",
+        "//docs:markdown_linked_files",
         "//platforms:markdown_linked_files",
     ],
 )

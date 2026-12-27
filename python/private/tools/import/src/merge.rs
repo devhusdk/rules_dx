@@ -1,0 +1,111 @@
+use alloc::collections::{BTreeMap, BTreeSet};
+use dx_import::Unmoved;
+use dx_import::code::{self, Listed, Package, Project};
+
+#[derive(Debug, Default)]
+pub(crate) struct Index {
+    pub(crate) explicit: bool,
+    pub(crate) url: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Merged {
+    pub(crate) constraints: BTreeSet<String>,
+    pub(crate) default_index: Option<String>,
+    pub(crate) indexes: BTreeMap<String, Index>,
+    pub(crate) locked: BTreeMap<String, String>,
+    pub(crate) names: BTreeMap<String, String>,
+    pub(crate) packages: Vec<Package>,
+    pub(crate) python: String,
+    pub(crate) python_version: String,
+    pub(crate) sources: BTreeMap<String, String>,
+}
+
+impl Merged {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.packages.is_empty() && self.names.is_empty()
+    }
+
+    pub(crate) fn new(mut projects: Vec<(String, Project)>) -> (Self, Vec<Unmoved>) {
+        let mut merged = Self::default();
+        let mut unmoved = Vec::new();
+        for (file, project) in &mut projects {
+            for (key, value) in core::mem::take(&mut project.settings) {
+                unmoved.extend(merged.set(file, &key, value));
+            }
+        }
+        for (_, project) in &mut projects {
+            project
+                .packages
+                .retain(|package| !merged.names.contains_key(&package.name));
+        }
+        agree(&mut projects);
+        let (packages, left) = code::merged(projects, Listed::Once);
+        merged.packages = packages;
+        unmoved.extend(left);
+        (merged, unmoved)
+    }
+
+    fn set(&mut self, file: &str, key: &str, value: String) -> Option<Unmoved> {
+        match key.split_once(':').unwrap_or((key, "")) {
+            ("constraint", _) => {
+                let _new = self.constraints.insert(value);
+            }
+            ("default-index", _) => {
+                let _first = self.default_index.get_or_insert(value);
+            }
+            ("explicit", name) => self.indexes.entry(name.to_owned()).or_default().explicit = true,
+            ("index", name) => {
+                let index = self.indexes.entry(name.to_owned()).or_default();
+                if index.url.is_empty() {
+                    index.url = value;
+                } else if index.url != value {
+                    return Some(Unmoved {
+                        file: file.to_owned(),
+                        line: None,
+                        next: format!("another file calls {} {name}", index.url),
+                        what: format!("the package index {value}"),
+                    });
+                }
+            }
+            ("locked", name) => {
+                let _version = self.locked.entry(name.to_owned()).or_insert(value);
+            }
+            ("name", _) => {
+                let _file = self.names.entry(value).or_insert_with(|| file.to_owned());
+            }
+            ("python", _) => self.python = value,
+            ("python-version", _) => self.python_version = value,
+            ("source", name) => {
+                let _index = self.sources.entry(name.to_owned()).or_insert(value);
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+fn agree(projects: &mut [(String, Project)]) {
+    let mut options: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut everywhere = BTreeSet::new();
+    let packages = || projects.iter().flat_map(|(_, project)| &project.packages);
+    for package in packages() {
+        options
+            .entry(package.name.clone())
+            .or_default()
+            .extend(package.options.iter().cloned());
+        if package.when.is_empty() {
+            let _new = everywhere.insert(package.name.clone());
+        }
+    }
+    for (_, project) in projects {
+        for package in &mut project.packages {
+            if let Some(all) = options.get(&package.name) {
+                package.options = all.iter().cloned().collect();
+            }
+            if everywhere.contains(&package.name) {
+                package.when.clear();
+            }
+        }
+    }
+}

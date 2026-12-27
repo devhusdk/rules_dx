@@ -333,6 +333,26 @@ esac
     }
 
     #[test]
+    fn a_baseline_leaves_named_test_failures_to_the_test_step() {
+        let red = r#"{"event":"error","code":"tests_failed","message":"1 test failed"}"#;
+        let finished = r#"{"event":"command_finished","exit_code":3,"results_complete":true}"#;
+        let named = FailedTest {
+            target: "//:cli_test".to_owned(),
+            case: "TestBuild".to_owned(),
+            reason: "runs go build".to_owned(),
+        };
+        for (expected, want) in [(vec![named], "check"), (Vec::new(), "baseline")] {
+            let mut fixture = fixture(
+                "outside-baseline-tests",
+                &only("check", &[red, finished], 3),
+            );
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_tests = expected;
+            assert_eq!(report_of(&fixture)["repos"][0]["first_failing_step"], want);
+        }
+    }
+
+    #[test]
     fn only_the_named_test_cases_may_fail() {
         let outcome = |cases: &[&str], failed: usize| {
             let failing: Vec<Value> = cases.iter().map(|case| json!({"name": case})).collect();
@@ -388,39 +408,6 @@ esac
                 summary.contains("//:cli_test TestBuild: runs go build"),
                 "{summary}"
             );
-        }
-    }
-
-    #[test]
-    fn only_the_named_test_cases_may_fail_in_the_baseline() {
-        let red = r#"{"event":"error","code":"tests_failed","message":"1 test failed"}"#;
-        for (case, want) in [
-            ("TestBuild", None),
-            ("TestRun", Some("does not name //:cli_test TestRun")),
-        ] {
-            let outcome = json!({"event": "test_outcome", "status": "failed", "target": "//:cli_test", "cases_failed": 1i32, "failing_cases": [{"name": case}]})
-                .to_string();
-            let tested = r#"{"event":"command_finished","exit_code":3,"results_complete":true}"#;
-            let mut fixture = fixture(
-                "outside-baseline-test",
-                &format!(
-                    "if [ \"$1$2\" = check--output=json ]; then\ncat <<'EOF'\n{}\nEOF\nexit 1\nfi\nif [ \"$1\" = test ]; then\ncat <<'EOF'\n{}\nEOF\nexit 3\nfi\n{}",
-                    [FINDING, &outcome, red, RED].join("\n"),
-                    [&outcome, red, tested].join("\n"),
-                    only("check", &[FINDING, LINT, RED], 1)
-                ),
-            );
-            fixture.repo.expect_findings = Some(expect("finds an import"));
-            fixture.repo.expect_failed_tests = vec![FailedTest {
-                target: "//:cli_test".to_owned(),
-                case: "TestBuild".to_owned(),
-                reason: "runs go build".to_owned(),
-            }];
-            let report = report_of(&fixture);
-            match want {
-                Some(want) => assert_fails(&report, "baseline", want),
-                None => assert_eq!(report["repos"][0]["passed"], json!(true), "{report}"),
-            }
         }
     }
 

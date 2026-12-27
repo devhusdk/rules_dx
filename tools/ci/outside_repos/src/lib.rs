@@ -955,14 +955,12 @@ impl Runner {
         if let Rule::UserFlags(steps) = rule {
             return Ok(not_asked(steps, &events).or_else(|| cut_off(&events, status)));
         }
-        let broken =
-            if let Rule::Tests(expected @ [_, ..]) | Rule::Baseline(expected @ [_, ..]) = rule {
-                other_failed_tests(expected, &events, status)
-            } else {
-                broken(&events, status)
-            };
-        if broken.is_some() {
-            return Ok(broken);
+        if let Rule::Tests(expected @ [_, ..]) = rule {
+            return Ok(other_failed_tests(expected, &events, status));
+        }
+        let judged_later = matches!(rule, Rule::Baseline([_, ..]));
+        if let Some(broken) = broken(&events, status, judged_later) {
+            return Ok(Some(broken));
         }
         if matches!(rule, Rule::Events | Rule::Tests(_)) {
             return Ok(None);
@@ -977,8 +975,14 @@ impl Runner {
             expected,
         }) = rule
         else {
-            return Ok((!matches!(status.code(), Some(0i32 | 1i32)))
-                .then(|| format!("findings do not explain the {status}")));
+            let tests_failed = judged_later
+                && events
+                    .iter()
+                    .any(|event| event.code.as_deref() == Some("tests_failed"));
+            return Ok(
+                (!tests_failed && !matches!(status.code(), Some(0i32 | 1i32)))
+                    .then(|| format!("findings do not explain the {status}")),
+            );
         };
         if let Some(refused) = refused(&events) {
             return Ok(Some(refused));
@@ -1120,10 +1124,12 @@ fn unwired(events: &[Event]) -> Option<String> {
         .map(Event::text)
 }
 
-fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
+fn broken(events: &[Event], status: ExitStatus, tests_may_fail: bool) -> Option<String> {
     events
         .iter()
-        .find(|event| event.is_failure())
+        .find(|event| {
+            event.is_failure() && !(tests_may_fail && event.code.as_deref() == Some("tests_failed"))
+        })
         .map(Event::text)
         .or_else(|| unfinished(events, status))
 }
@@ -1155,11 +1161,7 @@ fn other_failed_tests(
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    let other = events
-        .iter()
-        .find(|event| event.is_failure() && event.code.as_deref() != Some("tests_failed"))
-        .map(Event::text)
-        .or_else(|| unfinished(events, status));
+    let other = broken(events, status, true);
     if other.is_some() {
         return other;
     }

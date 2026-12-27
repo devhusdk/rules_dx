@@ -34,7 +34,7 @@ _EXTS = [".ex", ".exs", ".erl", ".hrl"]
 def _app_providers(ctx, upstream):
     plts = [dep[DialyzerPltInfo].plt for dep in ctx.attr._dialyzer_plts if DialyzerPltInfo in dep]
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
-    return beam_providers(ctx, upstream, plts, code, apps_in_plts = ["elixir"] if plts else [])
+    return beam_providers(ctx, upstream, plts, code, plt_apps = ["elixir"] if plts else [])
 
 _ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 

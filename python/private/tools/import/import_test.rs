@@ -530,6 +530,48 @@ dependencies = { file = ["deps.txt"] }
     }
 
     #[test]
+    fn folders_that_name_different_versions_get_a_group_only_when_no_version_fits_both() {
+        let taken = |file: &str, asked: &str, by: &str, wanted: &str| {
+            format!("{file}:1: kept {asked}; {by} asks for {wanted}, which the import took")
+        };
+        let ads = "ads/requirements.txt";
+        let cart = "shop/cart/requirements.txt";
+        let dev = "ads/requirements-dev.txt";
+        for (files, groups, left) in [
+            (
+                &[(ads, "kept==1.0\n"), (cart, "kept==2.0\n")][..],
+                &[("ads", "kept==1.0"), ("cart", "kept==2.0")][..],
+                vec!["pyproject.toml: one list with the packages of all folders; their versions exclude each other; dx made the dependency groups ads (ads) and cart (shop/cart)".to_owned()],
+            ),
+            (
+                &[(ads, "kept>=1.0\n"), (cart, "kept==2.0\n")],
+                &[],
+                vec![taken(ads, ">=1.0", cart, "==2.0")],
+            ),
+            (
+                &[(ads, "kept==1.0\n"), (dev, "kept==2.0\n")],
+                &[],
+                vec![taken(ads, "==1.0", dev, "==2.0")],
+            ),
+        ] {
+            let imported = run(files).unwrap();
+            assert_eq!(unmoved(&imported), left);
+            let doc: toml_edit::DocumentMut = imported.manifest.parse().unwrap();
+            let found: Vec<(&str, &str)> = doc
+                .get("dependency-groups")
+                .and_then(toml_edit::Item::as_table)
+                .into_iter()
+                .flat_map(toml_edit::Table::iter)
+                .flat_map(|(name, list)| {
+                    let packages = list.as_array().unwrap().iter();
+                    packages.map(move |package| (name, package.as_str().unwrap()))
+                })
+                .collect();
+            assert_eq!(found, groups);
+        }
+    }
+
+    #[test]
     fn an_old_lock_that_uv_cannot_keep_is_reported() {
         let imported = run(&[
             ("requirements.in", "gone\n"),

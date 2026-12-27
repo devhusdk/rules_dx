@@ -17,13 +17,51 @@ const (
 )
 
 func mavenSourceSet(pkg string) (module, set string) {
+	module, set, ok := mavenModule(pkg)
+	if !ok {
+		return "", mainSourceSet
+	}
+	return module, set
+}
+
+func mavenModule(pkg string) (module, set string, ok bool) {
 	dirs := strings.Split(pkg, "/")
+	found := -1
 	for i, dir := range dirs {
-		if dir == "src" && i+2 < len(dirs) {
-			return strings.Join(dirs[:i], "/"), dirs[i+1]
+		if dir != "src" || i+2 >= len(dirs) {
+			continue
+		}
+		if isLanguageFolder(dirs[i+2]) {
+			found = i
+			break
+		}
+		if found < 0 {
+			found = i
 		}
 	}
-	return "", mainSourceSet
+	if found < 0 {
+		return "", "", false
+	}
+	return strings.Join(dirs[:found], "/"), dirs[found+1], true
+}
+
+func isLanguageFolder(dir string) bool {
+	return slices.Contains([]string{"java", "kotlin", "scala", "proto", "protobuf"}, dir) || strings.HasPrefix(dir, "scala-")
+}
+
+func ofModule(from label.Label, providers []label.Label) []label.Label {
+	module, _, ok := mavenModule(from.Pkg)
+	if !ok {
+		return providers
+	}
+	own := slices.DeleteFunc(slices.Clone(providers), func(provider label.Label) bool {
+		in, _, inModule := mavenModule(provider.Pkg)
+		return !inModule || in != module
+	})
+	if len(own) == 0 {
+		return providers
+	}
+	return own
 }
 
 func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
@@ -38,6 +76,7 @@ func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
 				own = append(own, provider)
 			}
 		}
+		main = ofModule(from, main)
 		var out []label.Label
 		for _, visible := range [][]label.Label{main, own} {
 			if len(visible) > 1 {

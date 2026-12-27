@@ -79,7 +79,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 	}
 	lang := common.MustAs[*protoLang](NewLanguage())
 	c := &config.Config{RepoRoot: root}
-	result := generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang.files, lang)
+	result := lang.generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang)
 	var got []string
 	f := rule.EmptyFile("api/BUILD.bazel", "api")
 	for _, r := range result.Gen {
@@ -96,7 +96,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 	for _, spec := range lang.bindingImports(c, result.Gen[2], f) {
 		imports = append(imports, spec.Imp)
 	}
-	if want := []string{"java:api", "java:com.x"}; !slices.Equal(imports, want) {
+	if want := []string{"java:api", "java:api.A", "java:com.x", "java:com.x.B"}; !slices.Equal(imports, want) {
 		t.Errorf("java imports = %v, want %v without reading the sources again", imports, want)
 	}
 }
@@ -129,7 +129,7 @@ func TestBindingImports(t *testing.T) {
 	cases := map[string][]string{
 		goKind:   {"go:example.com/gen/api", "go_proto://api:api_proto"},
 		pyKind:   {"python:api.user_pb2"},
-		javaKind: {"java:com.x"},
+		javaKind: {"java:com.x", "java:com.x.User"},
 		ccKind:   {"cc:api/user.pb.h"},
 	}
 	for kind, want := range cases {

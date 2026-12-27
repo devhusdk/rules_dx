@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package fixture;
+
+import "order/order.proto";
+
+message Fixture {
+  order.Order order = 1;
+}

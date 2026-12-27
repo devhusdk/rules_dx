@@ -25,6 +25,7 @@ type File struct {
 	HasService      bool
 	GoImportPath    string
 	JavaPackage     string
+	Java            JavaNames
 	CSharpNamespace string
 }
 
@@ -34,7 +35,8 @@ func Parse(content []byte) File {
 	options := make(map[string]string)
 	var file File
 	var pkg string
-	for _, m := range statement.FindAllStringSubmatch(string(common.StripIDLComments(content, false)), -1) {
+	text := string(common.StripIDLComments(content, false))
+	for _, m := range statement.FindAllStringSubmatch(text, -1) {
 		switch {
 		case m[1] != "":
 			optionImports[unquote(m[2])] = true
@@ -58,6 +60,7 @@ func Parse(content []byte) File {
 	file.OptionImports = slices.Sorted(maps.Keys(optionImports))
 	file.GoImportPath, _, _ = strings.Cut(options["go_package"], ";")
 	file.JavaPackage = option("java_package", pkg)
+	file.Java = parseJavaNames(text)
 	file.CSharpNamespace = option("csharp_namespace", pascalPackage(pkg))
 	return file
 }

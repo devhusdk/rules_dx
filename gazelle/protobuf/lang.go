@@ -47,7 +47,7 @@ var kinds = withBindings(map[string]rule.KindInfo{
 })
 
 func libraryKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("data", "strip_import_prefix")
+	info := common.LibraryKindInfo("data", stripAttr)
 	info.ResolveAttrs[optionDeps] = true
 	return info
 }
@@ -120,9 +120,10 @@ func NewLanguage() language.Language {
 		Identity:       func(name string) string { return name },
 		PathIdentity:   true,
 		IsImportSource: func(name string) bool { return common.HasExt(name, SupportedExts) },
+		SourceSets:     pickSourceFolder,
 		UnresolvedHint: "add a protobuf_library that owns that file or an exact # gazelle:resolve protobuf mapping",
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-			return generateRules(args, kinds, l.files, rep)
+			return l.generateRules(args, kinds, rep)
 		},
 		Resolve: l.Resolve,
 	})
@@ -188,6 +189,11 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 	}
 	specs := l.SingleLang.Imports(c, r, f)
 	if len(specs) > 0 {
+		for i := range specs {
+			if common.HasExt(specs[i].Imp, SupportedExts) {
+				specs[i].Imp = importPath(r, f.Pkg, specs[i].Imp)
+			}
+		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, protoLabel(c, f.Pkg, r.Name()))})
 	}
 	return specs
@@ -247,7 +253,8 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	r.SetAttr("deps", common.KeepSelects(from, slices.Sorted(maps.Keys(deps))))
 }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, files fileCache, rep common.Reporter) language.GenerateResult {
+func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	files := l.files
 	parsed := map[string]common.ParsedSource{}
 	result := common.GenerateSingleDir(args, map[string]rule.KindInfo{LibraryKind: kinds[LibraryKind]}, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -267,7 +274,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 			}
 			r := rule.NewRule(LibraryKind, name)
 			r.SetAttr("srcs", srcs)
-			r.SetAttr("strip_import_prefix", "/")
+			r.SetAttr(stripAttr, l.importRoot(args.Config, args.Rel))
 			return r
 		},
 		Wrap: common.WrapImportSet,

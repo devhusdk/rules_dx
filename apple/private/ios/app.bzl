@@ -502,15 +502,20 @@ def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {})
 
 _CREATE_SIMULATOR = "  simulator_id=\"$(SIMULATOR_DEVICE_TYPE="
 
-_XCODEBUILD = "  xcodebuild test-without-building "
+_XCODEBUILD = """  xcodebuild test-without-building "${args[@]}" \\
+    2>&1 | tee -i "$testlog" || test_exit_code=$?
+"""
 
 def _runner_script(ctx, template):
     """Returns the runner script with xcodebuild under its watcher, and the lock of a declared simulator open on descriptor 9 before the claim hook starts."""
 
-    # Why: the watcher copies files from the directory that the script removes when it exits, so the trap waits for it. Bash can run the trap before it starts to wait for the pipeline.
+    # Why: the watcher copies files from the directory that the script removes when it exits, so the trap waits for it. In a trap, "wait" passes over a pipeline in the foreground.
     substitutions = {
         _XCODEBUILD: """  trap 'wait; exit 143' TERM
-  bash "{}" "$test_tmp_dir/derived_data" "$TEST_UNDECLARED_OUTPUTS_DIR" 8>&2 {}""".format(ctx.file._xcodebuild_watch.short_path, _XCODEBUILD.lstrip()),
+  bash "{}" "$test_tmp_dir/derived_data" "$TEST_UNDECLARED_OUTPUTS_DIR" xcodebuild test-without-building "${{args[@]}}" \\
+    8>&2 2>&1 | tee -i "$testlog" &
+  wait "$!" || test_exit_code=$?
+""".format(ctx.file._xcodebuild_watch.short_path),
     }
     if ctx.attr.claim_simulator:
         claim = ctx.executable.claim_simulator.short_path

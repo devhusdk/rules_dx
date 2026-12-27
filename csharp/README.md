@@ -31,6 +31,12 @@ hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
 Bazel repository that holds a target for every locked package. Each package is
 the label `@nuget//<lowercase package id>`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply nuget:Serilog
+```
+
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a
 second `nuget.lock` tag, named after the directory: `nuget_legacy` for
@@ -56,6 +62,8 @@ targets from your `.cs` files and their `using` directives. A file with a
 depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
+When several declare it, the one inside the project, or inside a project it
+references, wins. When none is there, the package that provides it wins.
 Any other namespace resolves to the package in `nuget.lock.json` whose name, or
 whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
 `newtonsoft.json`. When no name fits, it resolves to the package that declares

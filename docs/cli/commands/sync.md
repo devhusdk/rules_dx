@@ -74,7 +74,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 
 ## Codegen pairs
 
-The plan admits these generator and language pairs: protobuf/rust, flatbuffers/cpp, flatbuffers/rust, flatbuffers/java, capnp/cpp, capnp/rust, capnp/java, thrift/cpp, thrift/rust, thrift/java, avro/cpp, openapi/typescript, openapi/go, openapi/python, and openapi/rust.
+The plan admits these generator and language pairs: protobuf/rust, flatbuffers/cpp, flatbuffers/rust, flatbuffers/java, capnp/cpp, capnp/rust, capnp/java, thrift/cpp, thrift/rust, thrift/java, avro/cpp, avro/java, openapi/typescript, openapi/go, openapi/python, and openapi/rust.
 
 Each library rule carries its own plan entries. Each generated file lands at `gen/` plus its schema path, or its file name for a rule that generates one file. A srcjar lands at `gen/` plus its library package and file name. Set `codegen_path` on the library to replace the `gen` directory. A `rust_proto_library` lands its `<protobuf_library name>.lib.rs` at `gen/` plus the protobuf_library package and takes no `codegen_path`. Select generated sources with `dx sync`. To encode or decode `rust_proto_library` messages, a crate depends on `@rules_dx//rust:prost`, and on `@rules_dx//rust:prost_types` for well-known types. `dx generate` adds these deps for `use prost::` and `use prost_types::`. A custom prost toolchain uses its own runtime crates and needs a `# gazelle:resolve rust prost <label>` line for each.
 
@@ -86,4 +86,3 @@ Each library rule carries its own plan entries. Each generated file lands at `ge
 - `avro_cc_library` generates one header, `<package>/<name>.hh`, for each `avro_library`. The header includes the headers of the libraries in its `deps`, so a type two schemas import is one C++ type. Set the C++ namespace with `cc_namespace` on the `avro_library`. Keep each Avro type in one `.avsc` file or use an `.avdl`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
 - Avro has no Rust codegen.
 - OpenAPI roots must be OpenAPI 3.0, 3.1, or 3.2. A remote `$ref` or an undeclared file `$ref` fails the build. `root` is required when the spec has several roots.
-- capnp and thrift codegen build for Linux x86_64 only.

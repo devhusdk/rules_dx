@@ -35,7 +35,7 @@ already has the workflow files. Start at step 3.
 
 3. Commit everything init wrote, including `.dx/bazelrc` and `MODULE.bazel.lock`. Push it on a branch and open a pull request. The checks start on the pull request.
 
-4. When the checks have run once, GitHub can find them by name. In branch protection, require the check `dx-ci (aggregate)`. Do not require the per-platform jobs.
+4. When the checks have run once, GitHub can find them by name. In branch protection, require the check `dx / dx-ci (aggregate)`. GitHub puts the name of the job in your workflow file, here `dx`, before the name of the check. Do not require the per-platform jobs.
 
 5. Set the repository settings under [Repository settings](#repository-settings). For update pull requests, also do the steps under [Dependency updates](#dependency-updates).
 
@@ -231,7 +231,7 @@ To check and publish the site [`dx docs`](cli/commands/docs.md) builds, which is
 
 1. Copy the YAML below to `.github/workflows/docs.yml`.
 2. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
-3. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
+3. In branch protection, require `docs / docs-check`. Add `docs / docs-publish (GitHub Pages)` when `publish` is true.
 
 <!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
 
@@ -281,7 +281,7 @@ jobs:
 
 Every update, major ones included, auto-merges once the checks that the base branch requires pass. When it requires none, the pull request stays open for you to merge.
 
-1. Require the check `dx-ci (aggregate)` in branch protection or in a ruleset for the base branch.
+1. Require the check `dx / dx-ci (aggregate)` in branch protection or in a ruleset for the base branch.
 2. Allow auto-merge in the repository settings.
 3. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
 4. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows. The job asks for exactly these three and fails when the App lacks one.

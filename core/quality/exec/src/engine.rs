@@ -4,7 +4,7 @@ use crate::jacoco;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
-    Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    Globs, Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step, literal_glob,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -94,8 +94,15 @@ impl Engine<'_> {
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
         let mut units = head_units;
+        let globs = commands
+            .iter()
+            .any(|command| command.globs != Globs::Literal);
         for (index, file) in files.iter().enumerate() {
-            let (one_bytes, one_units) = file_units(file, lists_dirs);
+            let (one_bytes, one_units) = if globs {
+                file_units(&literal_glob(file), lists_dirs)
+            } else {
+                file_units(file, lists_dirs)
+            };
             let fits = current.is_empty()
                 || (bytes.saturating_add(one_bytes) <= limit
                     && units.saturating_add(one_units) <= limit);
@@ -263,7 +270,8 @@ impl Engine<'_> {
         let mut argv = Vec::with_capacity(command.argv.len().saturating_add(files.len()));
         for item in &command.argv {
             if item == FILES {
-                argv.extend(files.iter().cloned());
+                let cwd = Path::new(root).join(&command.cwd);
+                argv.extend(files.iter().map(|file| file_arg(command.globs, file, &cwd)));
             } else if let Some(joined) = join_files(item, files) {
                 argv.push(expanded(&joined, root, &exec_root));
             } else if item.contains(FILE_DIRS) {
@@ -1078,6 +1086,21 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
+}
+
+fn file_arg(globs: Globs, file: &str, cwd: &Path) -> String {
+    if globs == Globs::Literal {
+        return file.to_owned();
+    }
+    let escaped = literal_glob(file);
+    if globs == Globs::Paths || escaped == file {
+        return escaped;
+    }
+    Path::new(file)
+        .strip_prefix(cwd)
+        .ok()
+        .and_then(Path::to_str)
+        .map_or(escaped, literal_glob)
 }
 
 fn join_files(item: &str, files: &[String]) -> Option<String> {

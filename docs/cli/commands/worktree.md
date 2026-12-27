@@ -282,7 +282,8 @@ The key of the remote cache is not among them; only `dx` commands use it.
 - Your own lines follow and win. A setting you already make is left out.
 - Each `add` writes the settings again and keeps your lines.
 - `startup` lines that set `--output_base` are not copied.
-- `add` fails when the file is larger than 1 MiB, or has the begin line without the end line.
+- `add` fails when your `user.bazelrc` is larger than 1 MiB, or when the copy in the slot has the begin line
+  without the end line.
 
 When `add` cannot copy or write these files, it takes the slot off the branch again. It deletes the branch only when
 this `add` created it and it has no new commits.
@@ -305,7 +306,8 @@ from the slot and run `dx worktree release --force <path>`.
 
 While a `dx` command runs in a slot, no `add`, `release` or `hook create`
 resets or frees it. While `add` switches a slot, other `dx` commands wait, then
-exit `2` after two minutes. `worktree`, `version` and `completion` always run.
+exit `1` after two minutes. `worktree`, `completion`, `explain` and
+`dx --version` always run.
 
 ## Output
 

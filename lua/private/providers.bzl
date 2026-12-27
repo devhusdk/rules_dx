@@ -6,6 +6,7 @@ LuaInfo = provider(
     doc = "Lua modules a target makes loadable through require.",
     fields = {
         "modules": "Depset of (module name, File) tuples, this target and its deps.",
+        "native": "Depset of (module name, CcInfo) tuples of the C modules this target and its deps link.",
         "runfiles": "Runfiles the modules need at run time: sources, data and the runfiles of deps.",
     },
 )

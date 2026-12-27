@@ -132,7 +132,7 @@ Set this in `MODULE.bazel` to lint commit subjects:
 dx.settings(commits = "conventional")
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else `main` or `master`. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else the first of `origin/main`, `main`, `origin/master` and `master` that exists. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
 
 ### Released patch fixes
 

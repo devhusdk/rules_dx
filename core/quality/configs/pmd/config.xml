@@ -5,7 +5,8 @@
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd"
 >
-  <description>Every PMD rule, less those a check elsewhere contradicts or covers.</description>
+  <description
+  >Every PMD rule, less those a check elsewhere contradicts or covers.</description>
   <rule ref="category/java/bestpractices.xml">
     <exclude name="LiteralsFirstInComparisons" />
     <exclude name="LooseCoupling" />

@@ -2,6 +2,7 @@
 
 load("//core:fetch_files.bzl", "fetch_files")
 load("//core/pins:dx_ruby.bzl", "DATA")
+load(":cargo_lock.bzl", "cargo_crates")
 
 visibility(["//ruby/..."])
 
@@ -12,6 +13,8 @@ _REMOTE = "https://rubygems.org/"
 _CACHE = "vendor/cache"
 
 _BINSTUBS = "bin/private"
+
+_CRATE_URL = "https://static.crates.io/crates/{name}/{name}-{version}.crate"
 
 _RUNTIME_ENV = {"BUNDLE_FROZEN": "true"}
 
@@ -52,8 +55,17 @@ def has_native_extension(metadata):
     """Whether the YAML metadata of a gem names an extension to compile."""
     return "\nextensions: []\n" not in metadata
 
+def _cargo_locks(rctx, data):
+    """Reads the Cargo.lock files at the root and in the ext/ directories of an unpacked gem."""
+    directories = [rctx.path(data)]
+    ext = rctx.path(data + "/ext")
+    if ext.exists:
+        directories += ext.readdir()
+    locks = [directory.get_child("Cargo.lock") for directory in directories]
+    return [rctx.read(lock) for lock in locks if lock.exists]
+
 def _contents(rctx, full_name):
-    """Reads from one gem the names in its bin/ and exe/ directories, and whether it has a native extension."""
+    """Reads from one gem the names in its bin/ and exe/ directories, whether it has a native extension, and its Cargo.lock files."""
     unpacked = "_unpacked/" + full_name
     rctx.extract(_gem_path(full_name), output = unpacked, type = "tar")
     rctx.extract(unpacked + "/metadata.gz", output = unpacked + "/metadata")
@@ -68,11 +80,30 @@ def _contents(rctx, full_name):
     return struct(
         executables = found,
         native = has_native_extension(rctx.read(unpacked + "/metadata/metadata")),
+        cargo_locks = _cargo_locks(rctx, unpacked + "/data") if data.exists else [],
     )
 
 def executable_names(listings):
     """The sorted bin shim names of the gem executables listed per gem, each once, as bin/ and exe/ or two gems may share a name."""
     return sorted({name: True for listing in listings for name in listing}.keys())
+
+def _rust_crates(packages, contents):
+    """Returns the download of each crate that the gems with a Rust extension pin, by its path."""
+    crates = {}
+    for package, gem in zip(packages, contents):
+        if "rb_sys" not in package.get("extra", {}).get("gem_deps", {}) or not gem.native:
+            continue
+        if not gem.cargo_locks:
+            fail("gem %s builds with rb_sys and ships no Cargo.lock, so its crates cannot be pinned" % package["name"])
+        for text in gem.cargo_locks:
+            found = cargo_crates(text)
+            if found.problems:
+                fail("gem %s: %s" % (package["name"], "; ".join(found.problems)))
+            for crate in found.crates:
+                path = "rust_crates/%s-%s.crate" % (crate.name, crate.version)
+                url = _CRATE_URL.format(name = crate.name, version = crate.version)
+                crates[path] = struct(canonical_id = url, path = path, sha256 = crate.sha256, urls = [url])
+    return crates
 
 def _ruby_gems_impl(rctx):
     lock = json.decode(rctx.attr.lock)
@@ -90,6 +121,8 @@ def _ruby_gems_impl(rctx):
     fetch_files(rctx, downloads)
     contents = [_contents(rctx, full_name) for full_name in full_names]
     rctx.delete("_unpacked")
+    crates = _rust_crates(packages, contents)
+    fetch_files(rctx, [crates[path] for path in sorted(crates)])
     gems = [":" + full_name for full_name in full_names + [bundler]]
     fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in full_names]
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, _gem_path(bundler)))
@@ -99,16 +132,21 @@ def _ruby_gems_impl(rctx):
             fail("ruby.native_gem names the gem %s of hub %s, which has no native extension" % (package["name"], name))
     settings = {gem: "native_gem-" + gem for gem in native_gems}
     fragments += ["native_gem(\n    name = %r,\n    gem = %r,\n    libs = %r,\n    options = %r,\n)\n" % (settings[gem], gem, native["libs"], native["options"]) for gem, native in native_gems.items()]
+    preload = [":" + target for target in settings.values()]
+    if crates:
+        fragments.append("rust_gems(\n    name = \"rust_gems\",\n    crates = %r,\n)\n" % sorted(crates))
+        preload.append(":rust_gems")
     gemfile = rctx.attr.gemfile
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages))
     rctx.file("BUILD.bazel", "\n".join([
         "load(\"@rules_dx//ruby/private:native_gem.bzl\", \"native_gem\")",
+        "load(\"@rules_dx//ruby/private:rust_gems.bzl\", \"rust_gems\")",
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",
         "",
         "package(default_visibility = [\"//visibility:public\"])",
         "",
-        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents]), [":" + target for target in settings.values()]),
+        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents]), preload),
     ] + fragments))
     for package in packages:
         rctx.file("%s/BUILD.bazel" % package["name"], "\n".join([

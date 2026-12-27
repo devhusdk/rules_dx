@@ -11,8 +11,9 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 `mix.exs`. Then:
 
 1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
-   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
-   root, it also adds this to `MODULE.bazel`:
+   makes the `mix.lock` when there is none. When `mix.lock` no longer meets
+   `mix.exs`, it runs Mix to lock the packages again. When `mix.exs` is at the
+   workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -30,9 +31,26 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 2. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. An entry that is not from
-`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
-names it.
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jason
+```
+
+The hub holds one `elixir_app` per locked package.
+
+### Packages from git
+
+A package from GitHub works like one from Hex:
+
+```elixir
+{:cowlib, github: "ninenines/cowlib", tag: "2.16.0"}
+```
+
+The lock pins its commit and a checksum. A package that follows a branch keeps
+the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
+hosts, `:path` packages and private Hex repositories fail with a message that
+names the package.
 
 ### Your own BUILD file for a package
 

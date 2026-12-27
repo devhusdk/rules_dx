@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "protos_proto",
+    srcs = ["cart.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+csharp_proto_library(
+    name = "protos_proto_cs",
+    proto = ":protos_proto",
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//google.protobuf"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

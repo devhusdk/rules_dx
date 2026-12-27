@@ -39,6 +39,7 @@ type ClassLangSpec struct {
 	CompileDeps    []string
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
+	CommonSource   func(src string) bool
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
@@ -109,6 +110,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		CompileDeps:    s.CompileDeps,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
+		PrefersProject: s.Dotnet,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			mixed := s.MixedPackages
@@ -168,6 +170,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				for _, r := range result.Gen {
 					switch {
+					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
+						if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+							r.SetAttr(commonSourcesAttr, shared)
+						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
 						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
@@ -227,6 +233,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					set.Qualified = append(set.Qualified, s.Runtime)
 				}
 				set.Projects = testProjects
+				for _, reference := range references {
+					set.Nearby = append(set.Nearby, reference.dir)
+				}
 				if len(testProjects) > 0 && r.Kind() != tests.Kind {
 					r.SetAttr("testonly", true)
 				}
@@ -266,6 +275,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.CommonSource != nil {
+		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
 	}
 	if s.Friends {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr, frameworkAttr)

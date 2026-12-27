@@ -127,4 +127,7 @@ Use the path from `--output_user_root` if you chose another one.
 
 ## C/C++ toolchain
 
-The default C/C++ toolchain needs no Visual Studio install.
+The default C/C++ toolchain needs no Visual Studio install. It is Clang with the
+MSVC runtime and the Windows SDK, which Bazel downloads after you accept the
+license in [Linker](#linker). To compile with MSVC itself, see
+[MSVC](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#msvc).

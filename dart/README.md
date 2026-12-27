@@ -14,6 +14,12 @@ Bazel repository that holds one target per locked package.
 `dx update --apply` moves the versions later. A pubspec that lists no package
 gets no lock and no hub.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply pub_deps:http
+```
+
 For a `pubspec.yaml` in another directory, declare the hub yourself, then run
 `dx generate --apply` to write its lock:
 

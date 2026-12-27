@@ -20,6 +20,12 @@ uv.project(
 use_repo(uv, "pypi")
 ```
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply pypi:requests
+```
+
 An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 

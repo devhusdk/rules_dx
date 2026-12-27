@@ -13,8 +13,6 @@ VERSION_FILE = "DX_ELIXIR_VERSION"
 
 _APPLICATIONS = ["eex", "elixir", "ex_unit", "iex", "logger", "mix"]
 
-_DIALYZER_PLT = ["elixir", "logger"]
-
 DROPPED_PATHS = ["man", "Makefile", "bin/iex.bat", "bin/mix.bat", "bin/mix.ps1"]
 
 ERL_OPTIONS_MARKER = "$ELIXIR_ERL_OPTIONS $ERL"
@@ -62,12 +60,10 @@ filegroup(
         for app in ["eex", "elixir", "ex_unit", "iex", "logger", "mix"]
     ]),
 )
-{dialyzer_beams}"""
 
-_DIALYZER_BEAMS = """
 filegroup(
-    name = "dialyzer_beams_{app}",
-    srcs = glob(["lib/{app}/ebin/*.beam"]),
+    name = "dialyzer_beams",
+    srcs = glob(["lib/*/ebin/*.beam"]),
 )
 """
 
@@ -132,6 +128,7 @@ def _credo_impl(rctx):
         output = package,
         package = package,
         sha256 = pin["sha256"],
+        strip_prefix = "",
         urls = [hex_tarball_url(package, pin["version"])],
         version = pin["version"],
     ) for package, pin in packages.items()])
@@ -165,7 +162,7 @@ def _dist_impl(rctx):
     rctx.file("bin/elixir.bat", elixir_bat(rctx.read("bin/elixir.bat")), executable = True)
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", _DIST_BUILD.format(version_file = VERSION_FILE, dialyzer_beams = "".join([_DIALYZER_BEAMS.format(app = app) for app in _DIALYZER_PLT])))
+    rctx.file("BUILD.bazel", _DIST_BUILD.format(version_file = VERSION_FILE))
     return rctx.repo_metadata(reproducible = True)
 
 dist_repo = repository_rule(

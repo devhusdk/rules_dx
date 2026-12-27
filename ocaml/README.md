@@ -30,6 +30,12 @@ List the packages you need in the `depends:` of an `*.opam` file. Then:
    package in the lock and adds it to `deps`. By hand, depend on a package as
    `@opam//<package>`, for example `@opam//crowbar`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply opam:lwt
+```
+
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
 builds with. When `*.opam.locked` files exist, it keeps their versions. Each

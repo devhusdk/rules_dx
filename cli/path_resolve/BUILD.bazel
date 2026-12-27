@@ -18,7 +18,7 @@ rust_library(
         "//cli/path_core:dx_path_core",
         "//core/quality/host:dx_host",
         "//core/quality/tool_sys:dx_tool_sys",
-        "@rules_rust//rust/runfiles",
+        "//rust:runfiles",
     ],
 )
 
@@ -35,7 +35,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/host:dx_host",
         "//core/quality/tool_sys:dx_tool_sys",
-        "@rules_rust//rust/runfiles",
+        "//rust:runfiles",
     ],
 )
 

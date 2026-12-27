@@ -1278,8 +1278,8 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 	empty := resolverIndex(l)
 	app := rule.NewRule(binaryKind, "app")
 	l.Resolve(newCfg(), empty, nil, app, targetImports{production: []string{"runfiles"}}, label.New("", "app", "app"))
-	if got := strings.Join(app.AttrStrings("deps"), ","); got != builtinRunfilesLabel {
-		t.Errorf("builtin deps = %q, want %s", got, builtinRunfilesLabel)
+	if got := strings.Join(app.AttrStrings("deps"), ","); got != "@rules_dx//rust:runfiles" {
+		t.Errorf("builtin deps = %q, want @rules_dx//rust:runfiles", got)
 	}
 
 	local := resolverIndex(l, struct{ pkg, name string }{"lib/runfiles", "runfiles"})

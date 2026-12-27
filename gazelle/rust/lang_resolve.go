@@ -46,7 +46,6 @@ func resolveImportOverride(c *config.Config, name string) (bool, error) {
 
 const (
 	builtinRunfilesImport = "runfiles"
-	builtinRunfilesLabel  = "@rules_rust//rust/runfiles"
 	rustProstRepo         = "rules_rust_prost"
 )
 
@@ -60,9 +59,6 @@ func builtinCrate(c *config.Config, name string) bool {
 }
 
 func builtinLabel(c *config.Config, from label.Label, name string) string {
-	if name == builtinRunfilesImport {
-		return builtinRunfilesLabel
-	}
 	return common.RulesDxLabel(c, "rust", name).Rel(from.Repo, from.Pkg).String()
 }
 

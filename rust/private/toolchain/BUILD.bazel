@@ -48,9 +48,9 @@ rust_wasm_bindgen_toolchain(
         ":test_browser_firefox": "firefox",
         ":test_browser_safari": "safari",
     }),
-    wasm_bindgen_cli = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
-    wasm_bindgen_test = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
-    wasm_bindgen_test_runner = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
+    wasm_bindgen_cli = "//rust:wasm_bindgen_cli",
+    wasm_bindgen_test = "//rust:wasm_bindgen_test",
+    wasm_bindgen_test_runner = "//rust:wasm_bindgen_test_runner",
     webdriver = select({
         ":test_browser_chrome": "@chromedriver",
         ":test_browser_firefox": "@dx_geckodriver//:geckodriver",

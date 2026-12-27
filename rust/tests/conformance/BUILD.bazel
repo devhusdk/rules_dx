@@ -319,7 +319,7 @@ rust_binary(
     srcs = ["runfiles_main.rs"],
     data = ["data.txt"],
     edition = "2024",
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = ["//rust:runfiles"],
 )
 
 dx_conformance_suite(

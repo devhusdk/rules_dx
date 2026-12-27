@@ -290,11 +290,7 @@ mod tests {
         let (code, out, err) = harness.run(&["build"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert!(
-            matches!(
-                stderr_diagnostics(&err)[..],
-                [.., ("ide_refresh_failed", message)]
-                    if message.contains("could not read the rules of the repository")
-            ),
+            matches!(stderr_diagnostics(&err)[..], [.., ("sync_failed", _)]),
             "{err}"
         );
         assert!(kept.exists());

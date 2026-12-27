@@ -176,7 +176,12 @@ mod tests {
         let patterns = ["build.gradle", "pom.xml", "*.csproj"].map(str::to_owned);
         assert_eq!(
             old_formats(&SourceTree::settled(root), &patterns).unwrap(),
-            ["app/build.gradle", "net/a.csproj", "net/b.csproj", "pom.xml"]
+            [
+                "app/build.gradle",
+                "net/a.csproj",
+                "net/b.csproj",
+                "pom.xml"
+            ]
         );
     }
 

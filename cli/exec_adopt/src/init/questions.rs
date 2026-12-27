@@ -327,7 +327,9 @@ impl Questions<'_, '_> {
                 rest.push_str(&line);
                 rest.push('\n');
             }
-            rest.push_str("\nThen `dx generate --apply` writes its own files and may change these again.\n");
+            rest.push_str(
+                "\nThen `dx generate --apply` writes its own files and may change these again.\n",
+            );
             rest
         };
         Ok(format!(

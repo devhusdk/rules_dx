@@ -221,7 +221,7 @@ PYTHON_CASES = [
         src = ":jupyter/typecheck_dirty.ipynb",
     ),
     matrix_case(
-        name = "matrix_jupyter_non_python_pass",
+        name = "matrix_jupyter_non_python_lint_notice",
         capability = "lint",
         tool = "ruff",
         binary = "@dx_tools//:ruff",
@@ -229,7 +229,7 @@ PYTHON_CASES = [
         src = ":jupyter/r_kernel.ipynb",
     ),
     matrix_case(
-        name = "matrix_jupyter_non_python_typecheck_pass",
+        name = "matrix_jupyter_non_python_typecheck_notice",
         capability = "typecheck",
         tool = "ty",
         binary = "@dx_tools//:ty",

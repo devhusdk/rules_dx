@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_jupyter_non_python_typecheck_notice
+capability TYPECHECK
+stages 1
+stage ty classes=jupyter sources=core/quality/testdata/jupyter/r_kernel.ipynb
+completed_rounds 1
+convergence STABLE
+initial 1
+initial INFO ty not-a-python-notebook core/quality/testdata/jupyter/r_kernel.ipynb - - fixable=false "not checked as Python: the language of the notebook is \"R\", and dx checks only the code of Python notebooks"
+terminal 1
+terminal INFO ty not-a-python-notebook core/quality/testdata/jupyter/r_kernel.ipynb - - fixable=false "not checked as Python: the language of the notebook is \"R\", and dx checks only the code of Python notebooks"
+replacements 0

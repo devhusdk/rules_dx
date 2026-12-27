@@ -130,6 +130,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
+				NameSuffix:  s.nameSuffix(args),
 				Parse:       parseFile,
 				MainRule:    s.MainRule,
 				IsStdLib:    s.IsStdLib,
@@ -252,6 +253,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 	}
 	return spec
+}
+
+func (s ClassLangSpec) nameSuffix(args language.GenerateArgs) string {
+	name, err := PackageTargetName(args)
+	if err != nil {
+		return ""
+	}
+	holds := func(r *rule.Rule) bool {
+		return r.Name() == name && slices.ContainsFunc(s.Peers, func(peer string) bool { return r.Kind() == peer+"_library" })
+	}
+	if slices.ContainsFunc(args.OtherGen, holds) ||
+		args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return holds(r) && HasSourceOnDisk(args, r) }) {
+		return "_" + s.LanguageName
+	}
+	return ""
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }

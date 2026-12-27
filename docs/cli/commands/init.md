@@ -139,21 +139,22 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
-### Maven and Gradle projects
+### Maven, Gradle and sbt projects
 
-The libraries of every Java, Kotlin and Scala project move into one `gradle/libs.versions.toml` at the root. dx reads `pom.xml`, `build.gradle` and `build.gradle.kts`, with their parents, properties and plugins:
+The libraries of every Java, Kotlin and Scala project move into one `gradle/libs.versions.toml` at the root. dx reads `pom.xml`, `build.gradle`, `build.gradle.kts` and `build.sbt`, with their parents, properties and plugins:
 
 ```text
 wrote gradle/libs.versions.toml
 dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule for the ones you still need
 ```
 
-- For Gradle, dx runs the version in your `gradle/wrapper/gradle-wrapper.properties`. It uses the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your Gradle, set `JAVA_HOME` to another one.
-- dx takes the versions that Gradle or Maven picks for you, such as those of a BOM (a list of versions that a project imports).
+- dx runs the Gradle in your `gradle/wrapper/gradle-wrapper.properties` and the sbt in your `project/build.properties`. It reads sbt 1 and newer.
+- Gradle and sbt use the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your build, set `JAVA_HOME` to another one.
+- dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
-- dx reads your `~/.m2/settings.xml`, and the `gradle.properties` and init scripts in your Gradle home.
+- dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
 - dx names each repository other than Maven Central, because the lock reads Maven Central only.
-- Gradle projects that build plugins, such as `buildSrc`, are not imported.
+- Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
 
 ### Conan and vcpkg packages
 
@@ -194,7 +195,7 @@ wrote pnpm-workspace.yaml
 
 ## Build scripts
 
-`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
+`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `build.sbt`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
 
 ```text
 dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx, see https://devhusdk.github.io/rules_dx/docs/adopting-without-bazel.html

@@ -129,11 +129,11 @@ Python toolchain. Nothing is compiled and no host tool runs.
 To build the shard yourself, declare one:
 
 ```python
-load("@rules_dx//fortran:defs.bzl", "fortran_doc_shard")
+load("@rules_dx//fortran:defs.bzl", "fortran_docs")
 
-fortran_doc_shard(
+fortran_docs(
     name = "units_docs",
-    lib = ":units",
+    library = ":units",
 )
 ```
 

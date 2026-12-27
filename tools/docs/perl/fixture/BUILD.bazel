@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//perl:defs.bzl", "perl_library", "perl_test")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/perl:defs.bzl", "perl_doc_shard")
+load("//tools/docs/perl:defs.bzl", "perl_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -14,9 +14,9 @@ perl_library(
     srcs = ["lib/Geometry.pm"],
 )
 
-perl_doc_shard(
+perl_docs(
     name = "geometry_docs",
-    lib = ":geometry",
+    library = ":geometry",
 )
 
 perl_test(

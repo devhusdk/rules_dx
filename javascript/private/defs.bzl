@@ -14,6 +14,7 @@ load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "javascript_checks")
+load("//tools/docs/javascript:aspect.bzl", "JAVASCRIPT_DOCS_ATTRS", "javascript_library_docs")
 
 visibility(["//..."])
 
@@ -36,7 +37,7 @@ _javascript_library_forward = dx_library_forward_rule(
         provides = _DX_JS_LIBRARY_PROVIDES,
         required_providers = [(_JsInfo, "JsInfo")],
         upstream_providers = [[_JsInfo]],
-        extra_attrs = SCHEMAS_ATTRS,
+        extra_attrs = SCHEMAS_ATTRS | JAVASCRIPT_DOCS_ATTRS,
     ),
 )
 
@@ -49,8 +50,16 @@ _javascript_binary_forward = dx_executable_forward_rule(
     ),
 )
 
-def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, **kwargs):
-    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = javascript_checks(srcs), extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+def javascript_library_types(srcs, types):
+    """Returns the types of a js_library with the JavaScript files of srcs added, so tsc can read a file that a TypeScript target imports."""
+    types = types or []
+    if type(srcs) != "list":
+        return types
+    listed = types if type(types) == "list" else []
+    return types + [src for src in srcs if type(src) == "string" and src.endswith(tuple(JS_SOURCE_EXTS)) and src not in listed]
+
+def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, types = None, **kwargs):
+    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = javascript_checks(srcs), outputs = {"docs": javascript_library_docs}, extra_forward_kwargs = {"schemas": schemas}, upstream_kwargs = kwargs | {"types": javascript_library_types(srcs, types)}, **kwargs)
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""

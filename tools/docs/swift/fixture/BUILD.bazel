@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
 load("//swift:defs.bzl", "swift_library")
-load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
+load("//tools/docs/swift:defs.bzl", "swift_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -25,10 +25,10 @@ swift_library(
     target_compatible_with = _NATIVE,
 )
 
-swift_doc_shard(
+swift_docs(
     name = "shapes_docs",
     testonly = True,
-    lib = ":shapes",
+    library = ":shapes",
     target_compatible_with = _NATIVE,
 )
 

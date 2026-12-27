@@ -24,6 +24,9 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 		Kinds:  kinds,
 		Judged: []string{"aspect_hints", "imports"},
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
+			if r.Kind() != libraryKind {
+				needDepGroup(args, r, r)
+			}
 			var out common.SourceImports
 			var refs []common.ImportRef
 			var names []string

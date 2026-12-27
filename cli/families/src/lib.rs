@@ -14,6 +14,7 @@ pub const COMMAND_TARGETS: &[&str] = &[
     COSIGN,
     GITLEAKS,
     TRIVY,
+    UV,
     DX,
     ENV,
     CODEGEN,
@@ -29,6 +30,7 @@ pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
 const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
+pub const UV: &str = "@rules_dx//core/quality/artifacts:uv";
 
 #[derive(Default)]
 struct Core {
@@ -129,6 +131,7 @@ pub struct Hub {
     pub ecosystem: String,
     pub extension: String,
     pub hub: String,
+    pub import: Option<Import>,
     pub imports: String,
     pub lock: Option<String>,
     pub manifest: String,
@@ -136,6 +139,13 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Import {
+    pub files: Vec<String>,
+    pub tool: String,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]

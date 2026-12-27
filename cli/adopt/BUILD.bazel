@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
@@ -44,6 +45,7 @@ rust_library(
         "src/load_graph/module_roots.rs",
         "src/load_graph/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",
@@ -130,6 +132,7 @@ rust_test(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
@@ -183,6 +186,7 @@ rust_test(
         "src/load_graph/tests/mod.rs",
         "src/load_graph/tests/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",

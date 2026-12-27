@@ -1,16 +1,17 @@
 #[path = "add_plans.rs"]
 mod plans;
 
-use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
+use super::request::{DepTarget, EditError, UpdateRequest};
 use super::version::WidenVersion;
 use dx_ecosystems::UpdateSet;
-use dx_manifest::{CargoToml, Format, GoMod, NORMAL, New, PackageJson, Pyproject};
+use dx_manifest::{Format, NORMAL, New};
 use dx_module_bazel::ModuleFile;
 
 const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddRequest {
+    pub group: String,
     pub raw_version: String,
     pub selector: String,
     pub target: DepTarget,
@@ -78,7 +79,7 @@ impl AddRequest {
             .add(
                 content,
                 &New {
-                    group: NORMAL,
+                    group: &self.group,
                     name: self.package(),
                     requirement: &format.requirement(version),
                 },
@@ -96,6 +97,7 @@ impl AddRequest {
     #[inline]
     pub fn from_request(request: &UpdateRequest) -> Self {
         Self {
+            group: NORMAL.to_owned(),
             raw_version: request.raw_version().to_owned(),
             selector: request.selector().to_owned(),
             target: request.target(),
@@ -122,9 +124,14 @@ impl AddRequest {
                         )
                 })
                 .map_err(|error| self.unsupported(error.to_string())),
-            UpdateSet::Go => self.declare(&GoMod, content, version),
-            UpdateSet::Cargo => self.declare(&CargoToml, content, version),
-            UpdateSet::Npm => self.declare(&PackageJson, content, version),
+            UpdateSet::Cargo
+            | UpdateSet::Composer
+            | UpdateSet::Cpan
+            | UpdateSet::Go
+            | UpdateSet::Hex
+            | UpdateSet::Npm
+            | UpdateSet::Ruby
+            | UpdateSet::SwiftPm => Err(self.unsupported("dx has no editor for it".to_owned())),
             UpdateSet::NuGet => plans::insert_paket_dependency(content, package, version)
                 .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
@@ -139,14 +146,6 @@ impl AddRequest {
                 hint: "add an oci.pull to MODULE.bazel",
                 selector: self.selector.clone(),
             }),
-            UpdateSet::Composer => Err(AddError::UnsupportedSet {
-                hint: "edit the composer manifest and run `composer update`",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::SwiftPm => Err(AddError::UnsupportedSet {
-                hint: "edit the swiftpm manifest and run `swift package resolve`",
-                selector: self.selector.clone(),
-            }),
             UpdateSet::Pub => Err(AddError::UnsupportedSet {
                 hint: "edit the pub manifest and run `dart pub get`",
                 selector: self.selector.clone(),
@@ -159,20 +158,8 @@ impl AddRequest {
                 hint: "edit the .opam file and run `opam lock`",
                 selector: self.selector.clone(),
             }),
-            UpdateSet::Hex => Err(AddError::UnsupportedSet {
-                hint: "edit the hex manifest and run `mix deps.get`",
-                selector: self.selector.clone(),
-            }),
             UpdateSet::Julia => Err(AddError::UnsupportedSet {
                 hint: "edit the julia manifest and run `julia -e 'using Pkg; Pkg.add(\"Name\")'`",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Cpan => Err(AddError::UnsupportedSet {
-                hint: "edit the cpan manifest and run `carton install`",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Ruby => Err(AddError::UnsupportedSet {
-                hint: "edit the ruby manifest and run `dx update --apply <set>`",
                 selector: self.selector.clone(),
             }),
         }
@@ -192,26 +179,38 @@ impl AddRequest {
 
     #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
-        match self.as_request().plan_edit(content) {
-            Ok(_) | Err(EditError::Ambiguous { .. }) => {
-                return Err(AddError::Declared {
-                    manifest: self.target_manifest().to_owned(),
-                    selector: self.selector.clone(),
-                });
+        let declared = || AddError::Declared {
+            manifest: self.target_manifest().to_owned(),
+            selector: self.selector.clone(),
+        };
+        if let Some(format) = self.target.format() {
+            let is_declared = format
+                .declares(content, self.package())
+                .map_err(|error| self.unsupported(error.to_string()))?;
+            if is_declared {
+                return Err(declared());
             }
+            return self.declare(format, content, &self.exact_version()?);
+        }
+        match self.as_request().plan_edit(content) {
+            Ok(_) | Err(EditError::Ambiguous { .. }) => return Err(declared()),
             Err(EditError::NotFound { .. }) => {}
             Err(other) => return Err(other.into()),
         }
-        let package = self.package();
-        if self.set() == UpdateSet::Ruby {
-            return plans::insert_gem(content, package, &self.version.display())
-                .map_err(|error| self.unsupported(error.to_string()));
+        if self.group != NORMAL {
+            return Err(self.unsupported("this manifest has no groups dx can edit".to_owned()));
         }
         let version = self.exact_version()?;
-        if self.target.configured.as_ref().map(|set| set.kind) == Some(ConfiguredKind::Uv) {
-            return self.declare(&Pyproject, content, &version);
-        }
         self.insert_into_set(content, &version)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn in_group(self, group: &str) -> Self {
+        Self {
+            group: group.to_owned(),
+            ..self
+        }
     }
 
     #[must_use]

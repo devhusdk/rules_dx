@@ -6,7 +6,7 @@ Use `dx docs` to build your documentation site or the API reference of your libr
 
 ## Examples
 
-Build every docs site, doc shard and API target in the repository:
+Build every docs site and API docs target in the repository:
 
 ```sh
 dx docs
@@ -70,7 +70,7 @@ With no scope, `dx docs` builds every docs target in the repository (`//...`). `
 
 A scope with no docs targets builds nothing and exits `0`.
 
-When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
+When the scope has no docs site but has libraries, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
 
 Rustdoc lints from a crate's `lint_config` apply to its docs.
 
@@ -93,69 +93,85 @@ Reports: none.
 | Bazel's code | Bazel failed. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 
-## Doc shard rules
+## One library
 
-A doc shard is the API reference of one library. A `BUILD` file is the file in each package directory that declares its targets. Declare your site there.
+Every library has a target named after it with `.docs` at the end. It builds the API reference data of that library, and you can list it in `docs_site`:
 
-For Rust, list the libraries straight in `rust_docs_site` from `@rules_dx//rust:defs.bzl`:
+```sh
+bazel build //lib:mylib.docs
+```
+
+A plain `bazel build //...` or `bazel test //...` does not build it. Set `docs_package` on the library to use another package name in its API reference. A `python_library` also takes `docs_style` (`google`, `numpy` or `sphinx`). Tag a library `no-docs` to leave it out.
+
+## Docs rules
+
+Declare a docs site when you want your own pages beside the API reference. Each language has one `<language>_docs` rule that reads the API of one library. List those targets in `docs_site`. Both go in a `BUILD.bazel` file, the file in each package directory that declares its targets:
 
 ```starlark
-load("@rules_dx//rust:defs.bzl", "rust_docs_site")
+load("@rules_dx//core:defs.bzl", "docs_site")
+load("@rules_dx//rust:defs.bzl", "rust_docs")
 
-rust_docs_site(
+rust_docs(
+    name = "mylib_docs",
+    library = ":mylib",
+)
+
+docs_site(
     name = "site",
     book_toml = "book.toml",
     prose = ["guide.md"],
-    libraries = [":mylib"],
+    libraries = [":mylib_docs"],
     source_url = "https://github.com/me/mylib/blob/main/",
 )
 ```
 
-For other languages, declare a shard with the rule from the table, list it in `libraries` of `docs_site` from `@rules_dx//core:defs.bzl`, then build the site:
+Then build the site:
 
 ```sh
 dx docs //lib:site
 ```
 
+A site can mix languages.
+
 | Language | Load | Rule | Attributes |
 | --- | --- | --- | --- |
-| Rust | `@rules_dx//rust:defs.bzl` | `rust_docs_site` | `libraries` |
-| TypeScript | `@rules_dx//typescript:defs.bzl` | `typescript_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig`, `options` |
-| JavaScript | `@rules_dx//javascript:defs.bzl` | `javascript_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` (sets `allowJs`), `options` |
-| Vue | `@rules_dx//vue:defs.bzl` | `vue_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Astro | `@rules_dx//astro:defs.bzl` | `astro_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| MDX | `@rules_dx//mdx:defs.bzl` | `mdx_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` |
-| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `lib`, `package`, `goos`, `goarch`, `build_tags` |
-| Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_doc_shard` | `lib`, `package`, `deps` |
-| OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_doc_shard` | `lib`, `package`, `config` |
-| Perl | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` | `lib`, `package` |
-| Julia | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` | `lib`, `module`, `package` |
-| Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` | `lib`, `package` |
-| PHP | `@rules_dx//php:defs.bzl` | `php_doc_shard` | `lib`, `package` |
-| Lua | `@rules_dx//lua:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
-| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `lib`, `package` |
-| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `lib`, `package` |
-| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `lib`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
-| C and C++ | `@rules_dx//cc:defs.bzl` | `cc_doc_shard` | `lib`, `package` |
-| CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_doc_shard` | `lib`, `package` |
-| Java | `@rules_dx//java:defs.bzl` | `java_doc_shard` | `lib`, `package`, `deps` |
-| Kotlin | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` | `lib`, `package`, `deps` |
-| Scala | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` | `lib`, `package`, `deps` |
-| D | `@rules_dx//d:defs.bzl` | `d_doc_shard` | `lib`, `package`, `config` |
-| Haskell | `@rules_dx//haskell:defs.bzl` | `haskell_doc_shard` | `lib`, `package`, `config` |
-| Swift | `@rules_dx//swift:defs.bzl` | `swift_doc_shard` | `lib`, `package`, `config` |
-| Zig | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` | `lib`, `package`, `config` |
-| PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard` | `srcs`, `manifest`, `package`, `config` |
-| Dart | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` | `lib`, `package` |
-| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `lib`, `package` |
-| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `lib`, `package` |
-| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `lib`, `package` |
-| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `lib`, `package` |
+| Rust | `@rules_dx//rust:defs.bzl` | `rust_docs` | `library` |
+| TypeScript | `@rules_dx//typescript:defs.bzl` | `typescript_docs` | `srcs`, `entry_points`, `package`, `tsconfig`, `options` |
+| JavaScript | `@rules_dx//javascript:defs.bzl` | `javascript_docs` | `srcs`, `entry_points`, `package`, `tsconfig` (sets `allowJs`), `options` |
+| Vue | `@rules_dx//vue:defs.bzl` | `vue_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
+| Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
+| Astro | `@rules_dx//astro:defs.bzl` | `astro_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
+| MDX | `@rules_dx//mdx:defs.bzl` | `mdx_docs` | `srcs`, `entry_points`, `package`, `tsconfig` |
+| Go | `@rules_dx//go:defs.bzl` | `go_docs` | `library`, `package`, `goos`, `goarch`, `build_tags` |
+| Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_docs` | `library`, `package`, `deps` |
+| OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_docs` | `library`, `package`, `config` |
+| Perl | `@rules_dx//perl:defs.bzl` | `perl_docs` | `library`, `package` |
+| Julia | `@rules_dx//julia:defs.bzl` | `julia_docs` | `library`, `module`, `package` |
+| Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_docs` | `library`, `package` |
+| PHP | `@rules_dx//php:defs.bzl` | `php_docs` | `library`, `package` |
+| Lua | `@rules_dx//lua:defs.bzl` | `lua_docs` | `library`, `package` |
+| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_docs` | `library`, `package` |
+| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_docs` | `library`, `package` |
+| Python | `@rules_dx//python:defs.bzl` | `python_docs` | `library`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
+| C and C++ | `@rules_dx//cc:defs.bzl` | `cc_docs` | `library`, `package` |
+| CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_docs` | `library`, `package` |
+| Java | `@rules_dx//java:defs.bzl` | `java_docs` | `library`, `package`, `deps` |
+| Kotlin | `@rules_dx//kotlin:defs.bzl` | `kotlin_docs` | `library`, `package`, `deps` |
+| Scala | `@rules_dx//scala:defs.bzl` | `scala_docs` | `library`, `package`, `deps` |
+| D | `@rules_dx//d:defs.bzl` | `d_docs` | `library`, `package`, `config` |
+| Haskell | `@rules_dx//haskell:defs.bzl` | `haskell_docs` | `library`, `package`, `config` |
+| Swift | `@rules_dx//swift:defs.bzl` | `swift_docs` | `library`, `package`, `config` |
+| Zig | `@rules_dx//zig:defs.bzl` | `zig_docs` | `library`, `package`, `config` |
+| PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_docs` | `srcs`, `manifest`, `package`, `config` |
+| Dart | `@rules_dx//dart:defs.bzl` | `dart_docs` | `library`, `package` |
+| C# | `@rules_dx//csharp:defs.bzl` | `csharp_docs` | `library`, `package` |
+| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_docs` | `library`, `package` |
+| Protobuf | `@rules_dx//protobuf:defs.bzl` | `protobuf_docs` | `library`, `package` |
+| Avro | `@rules_dx//avro:defs.bzl` | `avro_docs` | `library`, `package` |
 
-### Shards you get without a rule
+### Libraries documented without a rule
 
-These libraries in scope get a shard automatically when they have none:
+`dx docs` documents these libraries in scope even when you declare no docs target:
 
 - Rust, Go, Python, C, C++, CUDA, C#, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
 - F# libraries with `generate_documentation_file = True`. Others are skipped.
@@ -165,12 +181,12 @@ These libraries in scope get a shard automatically when they have none:
 - A `protobuf_library` or `proto_library`.
 - An `avro_library`.
 
-dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language, so it gets no automatic shard: declare one. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
+dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language, so declare its docs target yourself. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
 
 ### Language notes
 
 - Elixir and Erlang: only `@doc` and `%% @doc` text is read. Elixir modules marked `@moduledoc false`, functions marked `@doc false`, and Erlang functions that are not exported are skipped. Windows execution platforms get no Elixir or Erlang API docs.
-- C, C++ and CUDA: shards document the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the hosts that get none, and why.
+- C, C++ and CUDA: the docs cover the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the hosts that get none, and why.
 - Protobuf: a message becomes a class, a field a field, an enum and its values an enum and its variants, a service an interface, and an rpc a method. The comment above an item, or after it on the same line, is its doc text. A `map<K, V>` field shows as a map. Streaming rpcs say `stream`.
 - Avro: the `doc` attribute of the schemas is the doc text. A record becomes a class, a field a field, an enum an enum and its symbols variants, a fixed type a type alias, and a protocol message a method. Ids start with the schema namespace. `.avdl` files work too. Enum symbols carry no doc, so they are marked incomplete.
 

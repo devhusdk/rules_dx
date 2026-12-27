@@ -14,7 +14,11 @@ rust_library(
     clippy_config = "//cli:clippy.toml",
     crate_name = "lua_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//cli/lock:dx_lock"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
+        "//cli/rockspec:dx_rockspec",
+    ],
 )
 
 rust_binary(

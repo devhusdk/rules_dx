@@ -1,9 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 
-# gazelle:resolve perl Runfiles @rules_perl//perl/runfiles
-# gazelle:resolve perl Text::CSV @perl_cpan//Text-CSV
-
 package(default_visibility = ["//visibility:public"])
 
 APPS = ["//perl/tests/fixtures/perl_app:__subpackages__"]
@@ -15,8 +12,8 @@ perl_library(
     data = ["data/units.csv"],
     visibility = APPS,
     deps = [
+        "//perl:runfiles",
         "@perl_cpan//Text-CSV",
-        "@rules_perl//perl/runfiles",
     ],
 )
 

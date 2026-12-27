@@ -10,7 +10,7 @@ visibility(["//..."])
 def avro_shard_action(ctx, srcs, imports, avro_tools, package, stem, extract_tool):
     """Runs avro-tools on each .avdl and the extractor over every schema of one avro_library."""
     if not srcs:
-        fail("avro_doc_shard " + str(ctx.label) + ": avro_library lists no schema srcs")
+        fail("avro_docs " + str(ctx.label) + ": avro_library lists no schema srcs")
     flags = [("--package", package)]
     inputs = []
     for src in sorted(srcs, key = lambda f: f.path):
@@ -38,9 +38,9 @@ def avro_shard_action(ctx, srcs, imports, avro_tools, package, stem, extract_too
     shard = extract_shard_action(ctx, extract_tool, stem, "avro_extract", "Avro", flags, inputs)
     return struct(shard = shard)
 
-def _avro_doc_shard_impl(ctx):
-    info = ctx.attr.lib[AvroInfo]
-    package = ctx.attr.package or ctx.attr.lib.label.name
+def _avro_docs_impl(ctx):
+    info = ctx.attr.library[AvroInfo]
+    package = ctx.attr.package or ctx.attr.library.label.name
     action = avro_shard_action(
         ctx,
         info.direct_srcs,
@@ -52,19 +52,19 @@ def _avro_doc_shard_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([action.shard])),
-        DocsShardInfo(language = "avro", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-avro_doc_shard = rule(
+avro_docs = rule(
     doc = "Converts one avro_library's records, enums, fixed types and protocol messages into a DocIr shard.",
-    implementation = _avro_doc_shard_impl,
+    implementation = _avro_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [AvroInfo],
             doc = "The documented avro_library; its own schemas are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_avro_tools": attr.label(default = Label("//config:tool_avro")),
         "_extract": attr.label(
             cfg = "exec",

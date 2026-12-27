@@ -162,15 +162,6 @@ fn parsers_skip_unrecognized_lines() {
     let deps = load_manifest(Language::Csharp, &paket).expect("parse");
     assert_eq!(deps.len(), 1);
     assert_eq!(deps["foo"].spec, "1.0.0");
-
-    let gemfile = dir.path().join("Gemfile");
-    dx_testing::write(
-        &gemfile,
-        "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
-    );
-    let gem_deps = load_manifest(Language::Ruby, &gemfile).expect("parse");
-    assert_eq!(gem_deps.len(), 1);
-    assert_eq!(gem_deps["rake"].spec, "1.0.0");
 }
 
 #[test]
@@ -339,5 +330,43 @@ fn a_conflicted_file_is_refused_with_its_line() {
             load_manifest(Language::Ruby, path).err()
         }),
         Some(format!("unreadable manifest: {want}"))
+    );
+}
+
+#[test]
+fn a_manifest_with_logic_is_refused_at_its_line() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("manifest");
+    let cases = [
+        (
+            Language::Ruby,
+            "gem \"rake\"\ngem \"rack\" if ENV[\"RACK\"]\n",
+            2,
+        ),
+        (Language::Perl, "requires 'Moo';\nrequires $name;\n", 2),
+        (
+            Language::Lua,
+            "package = \"a\"\ndependencies = rocks()\n",
+            2,
+        ),
+        (
+            Language::Elixir,
+            "defmodule A do\n  use Mix.Project\n  def project do\n    [deps: deps() ++ more()]\n  end\nend\n",
+            4,
+        ),
+        (
+            Language::Swift,
+            "import PackageDescription\nlet version = \"1.0.0\"\n",
+            2,
+        ),
+    ];
+    let found = cases.map(|(language, text, _)| {
+        dx_testing::write(&manifest, text);
+        let error = load_manifest(language, &manifest).expect_err(text);
+        (language, error.line())
+    });
+    assert_eq!(
+        found,
+        cases.map(|(language, _, line)| (language, Some(line)))
     );
 }

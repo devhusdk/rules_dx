@@ -7,8 +7,6 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("@rules_dx//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-# gazelle:resolve julia Greet //julia/tests/fixtures/hello:Greet
-
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],

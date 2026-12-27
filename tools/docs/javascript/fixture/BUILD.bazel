@@ -1,7 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
-load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
+load("//tools/docs/javascript:defs.bzl", "javascript_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -9,7 +9,7 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-javascript_doc_shard(
+javascript_docs(
     name = "greeting_docs",
     srcs = glob(["src/*.js"]),
     entry_points = ["src/index.js"],

@@ -7,9 +7,6 @@ load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
 load("//python:defs.bzl", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
-# gazelle:resolve python dxlinked :stubs
-# gazelle:resolve python dxnative :stubs
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

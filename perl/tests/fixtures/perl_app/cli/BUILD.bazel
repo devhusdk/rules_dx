@@ -2,8 +2,6 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_test")
 
-# gazelle:resolve perl Runfiles @rules_perl//perl/runfiles
-
 package(default_visibility = ["//visibility:public"])
 
 string_flag(
@@ -52,7 +50,7 @@ perl_test(
             "WANT_LIMIT": "60",
         },
     }),
-    deps = ["@rules_perl//perl/runfiles"],
+    deps = ["//perl:runfiles"],
 )
 
 starlark_library(

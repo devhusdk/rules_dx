@@ -135,7 +135,10 @@ dx_tool_config(name = "x", src = "a.go", tool = "ruff")`, left: both},
 		{name: "macro that computes its sources", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
 			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name, srcs = [f.upper() for f in files])\n",
 		}, left: []string{"b.go"}, unchecked: hidden},
-		{name: "our rule with unreadable sources", build: ours + `go_library(name = "x", srcs = ["a.go"] + find())`, left: both, unchecked: taken("pkg/BUILD.bazel", reasonUnreadable, `go_library "x"`)},
+		{name: "our rule with unreadable sources", build: ours + `go_library(name = "x", srcs = ["a.go"] + find())`, left: both, unchecked: taken("pkg/BUILD.bazel", reasonUnreadableTarget, `go_library "x"`)},
+		{name: "a loop over our rule with unreadable sources", build: ours + `[go_library(name = n, srcs = find(n)) for n in ["x"]]`, left: both, unchecked: taken("pkg/BUILD.bazel", reasonUnreadableTarget, "a go_library")},
+		{name: "our rule over a filegroup with unreadable sources", build: ours + `filegroup(name = "files", srcs = find())
+go_library(name = "x", srcs = [":files"])`, left: both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := ownerArgs(t, tc.build+"\n", tc.files)

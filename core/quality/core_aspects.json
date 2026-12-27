@@ -262,6 +262,18 @@
       "classes": [
         "cue"
       ],
+      "defaults": {
+        "format": [
+          "cue"
+        ],
+        "lint": [],
+        "typecheck": [
+          "cue"
+        ]
+      },
+      "file_extensions": [
+        ".cue"
+      ],
       "aspect_file_extensions": [
         ".cue"
       ],
@@ -294,6 +306,27 @@
       "classes": [
         "html_template"
       ],
+      "defaults": {
+        "format": [
+          "djlint"
+        ],
+        "lint": [
+          "djlint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".gohtml",
+        ".hbs",
+        ".htm",
+        ".html",
+        ".j2",
+        ".jinja",
+        ".jinja2",
+        ".njk",
+        ".tmpl"
+      ],
       "aspect_file_extensions": [
         ".gohtml",
         ".hbs",
@@ -319,6 +352,20 @@
       "family": "jsonnet",
       "classes": [
         "jsonnet"
+      ],
+      "defaults": {
+        "format": [
+          "jsonnetfmt"
+        ],
+        "lint": [
+          "jsonnet_lint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".jsonnet",
+        ".libsonnet"
       ],
       "aspect_file_extensions": [
         ".jsonnet",
@@ -370,6 +417,20 @@
       "classes": [
         "latex"
       ],
+      "defaults": {
+        "format": [
+          "latexindent"
+        ],
+        "lint": [
+          "chktex",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".sty",
+        ".tex"
+      ],
       "aspect_file_extensions": [
         ".cls",
         ".sty",
@@ -391,7 +452,9 @@
         "nix"
       ],
       "defaults": {
-        "format": [],
+        "format": [
+          "nixfmt"
+        ],
         "lint": [
           "deadnix",
           "typos"
@@ -445,6 +508,19 @@
       "family": "pkl",
       "classes": [
         "pkl"
+      ],
+      "defaults": {
+        "format": [
+          "pkl"
+        ],
+        "lint": [
+          "pkl_lsp",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".pkl"
       ],
       "aspect_file_extensions": [
         ".pkl"
@@ -539,6 +615,19 @@
       "classes": [
         "typst"
       ],
+      "defaults": {
+        "format": [
+          "typstyle"
+        ],
+        "lint": [
+          "tinymist",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".typ"
+      ],
       "aspect_file_extensions": [
         ".typ"
       ],
@@ -558,13 +647,22 @@
         "xml"
       ],
       "defaults": {
-        "format": [],
+        "format": [
+          "prettier"
+        ],
         "lint": [
           "typos",
           "xml_check"
         ],
         "typecheck": []
       },
+      "file_extensions": [
+        ".wsdl",
+        ".xml",
+        ".xsd",
+        ".xsl",
+        ".xslt"
+      ],
       "aspect_file_extensions": [
         ".wsdl",
         ".xml",
@@ -589,6 +687,7 @@
           "yamlfmt"
         ],
         "lint": [
+          "typos",
           "yamllint"
         ],
         "typecheck": [
@@ -643,6 +742,19 @@
       "family": "gherkin",
       "classes": [
         "gherkin"
+      ],
+      "defaults": {
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "gplint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".feature"
       ],
       "aspect_file_extensions": [
         ".feature"
@@ -720,9 +832,11 @@
       ],
       "defaults": {
         "format": [
-          "biome"
+          "biome",
+          "prettier"
         ],
         "lint": [
+          "ast_grep",
           "biome"
         ],
         "typecheck": [
@@ -763,7 +877,8 @@
         "lint": [
           "lychee",
           "markdown_check",
-          "typos"
+          "typos",
+          "vale"
         ],
         "typecheck": []
       },

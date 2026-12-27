@@ -75,10 +75,10 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "haskell_extract", "Haskell", flags, depset([hoogle, manifest], transitive = [own]))
     return struct(shard = shard, hoogle = hoogle, srcs_manifest = manifest)
 
-def _haskell_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _haskell_docs_impl(ctx):
+    lib = ctx.attr.library
     if not lib[HaskellInfo].source_files:
-        fail("haskell_doc_shard " + str(ctx.label) + ": lib has no Haskell srcs")
+        fail("haskell_docs " + str(ctx.label) + ": library has no Haskell srcs")
     package = ctx.attr.package or lib.label.name
     action = haskell_shard_action(ctx, lib[HaskellInfo], package, ctx.attr.config, ctx.label.name, ctx.executable._extract)
     return [
@@ -87,20 +87,20 @@ def _haskell_doc_shard_impl(ctx):
             hoogle = depset([action.hoogle]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "haskell", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-haskell_doc_shard = rule(
+haskell_docs = rule(
     doc = "Converts one Haskell library's public API into a DocIr shard with the pinned GHC bindist's haddock.",
-    implementation = _haskell_doc_shard_impl,
+    implementation = _haskell_docs_impl,
     attrs = {
         "config": attr.string(doc = "Extra configuration identity recorded on every symbol."),
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [HaskellInfo],
             doc = "The haskell_library to document.",
         ),
-        "package": attr.string(doc = "Package name for haddock and the symbol ids. Defaults to the lib name."),
+        "package": attr.string(doc = "Package name for haddock and the symbol ids. Defaults to the library name."),
         "_extract": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:haskell_extract"),

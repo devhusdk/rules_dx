@@ -1,14 +1,28 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "cmake.build",
     "defs.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
 
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(

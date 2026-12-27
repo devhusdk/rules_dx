@@ -913,6 +913,7 @@ mod tests {
             line,
             directive: directive.into(),
             depends_on_files: false,
+            affects_targets: false,
         };
         for (items, expected) in [
             (vec![item(1, "x"), item(2, "x")], Ok(())),

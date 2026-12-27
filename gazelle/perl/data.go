@@ -33,9 +33,9 @@ func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, rep 
 		files = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !keep(name) })
 	}
 	for _, dir := range dirs {
-		below, err := tree.Tree(dir, keep)
-		if err != nil {
-			return nil, err
+		below, treeErr := tree.Tree(dir, keep)
+		if treeErr != nil {
+			return nil, treeErr
 		}
 		files = append(files, below...)
 	}

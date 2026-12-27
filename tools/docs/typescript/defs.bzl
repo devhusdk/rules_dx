@@ -15,7 +15,7 @@ def _docs_typescript_shard_impl(ctx):
     shard = typescript_shard_action(ctx, ctx.file.json, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config, ctx.label.name, ctx.executable._extract)
     return [
         DefaultInfo(files = depset([shard])),
-        DocsShardInfo(language = "typescript", package = ctx.attr.package, shard = shard),
+        DocsShardInfo(package = ctx.attr.package, shard = shard),
     ]
 
 docs_typescript_shard = rule(
@@ -60,9 +60,9 @@ def _check_options(where, options):
         if flag in _RESERVED_OPTIONS:
             fail(where + ": option '" + option + "' is set by the rule and cannot be overridden")
 
-def typescript_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [], options = [], **kwargs):
+def typescript_docs(name, srcs, tsconfig, entry_points, package, deps = [], options = [], **kwargs):
     """Declares a TypeDoc JSON run over one TypeScript project and its DocIr shard."""
-    where = "typescript_doc_shard " + native.package_name() + ":" + name
+    where = "typescript_docs " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
     if package == "":

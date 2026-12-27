@@ -61,8 +61,6 @@ pub const UV_BIN_VAR: &str = "DX_UV_BIN";
 
 pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
 pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
 
 pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
@@ -76,7 +74,7 @@ pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 const UV_BIN_WHAT: &str = concat!(
     "the pinned uv ",
     env!("DX_UV_VERSION"),
-    " from @dx_tools//:uv"
+    " from @rules_dx//core/quality/artifacts:uv"
 );
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
@@ -410,6 +408,11 @@ fn resolution_suffix(detail: Option<&String>) -> String {
 }
 
 #[inline]
+pub fn uv_label(workspace: &Path) -> Result<String, DxError> {
+    dx_module_bazel::workspace_label(workspace, dx_families::UV)
+}
+
+#[inline]
 pub fn uv_python_label(workspace: &Path) -> Result<Option<String>, DxError> {
     dx_families::command("python", "python_interpreter")
         .map(|label| dx_module_bazel::workspace_label(workspace, label))
@@ -676,8 +679,12 @@ pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> 
 
 #[must_use]
 #[inline]
-pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
-    bazel(head, "run", &[resolver, "--", "--dir", dir])
+pub fn resolver_run_argv(
+    head: &dx_process::BazelHead,
+    resolver: &str,
+    args: &[&str],
+) -> Vec<String> {
+    bazel(head, "run", &[&[resolver, "--"], args].concat())
 }
 
 #[inline]
@@ -721,15 +728,17 @@ pub fn plan_configured_bazel_lock(
 pub fn plan_ruby_lock(
     workspace: &Path,
     set: &ResolvedSet,
-    gem: &str,
+    gem: Option<&str>,
     offline: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
     online(set, offline)?;
     let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, &resolver, &dir.to_string_lossy());
-    argv.extend(strings(&["--upgrade", gem]));
+    let mut argv = resolver_run_argv(head, &resolver, &["--dir", &dir.to_string_lossy()]);
+    if let Some(name) = gem {
+        argv.extend(strings(&["--upgrade", name]));
+    }
     Ok(DirRun {
         argv,
         dir: set.dir.clone(),

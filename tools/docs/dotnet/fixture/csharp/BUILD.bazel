@@ -1,6 +1,6 @@
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//tools/docs/dotnet:defs.bzl", "csharp_doc_shard")
+load("//tools/docs/dotnet:defs.bzl", "csharp_docs")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -43,21 +43,21 @@ csharp_library(
     target_frameworks = ["net10.0"],
 )
 
-csharp_doc_shard(
+csharp_docs(
     name = "aliases_docs",
-    lib = ":aliases",
+    library = ":aliases",
     package = "Dx.Fixture.Ledger",
 )
 
-csharp_doc_shard(
+csharp_docs(
     name = "ledger_docs",
-    lib = ":ledger",
+    library = ":ledger",
     package = "Dx.Fixture.Ledger",
 )
 
-csharp_doc_shard(
+csharp_docs(
     name = "ledger_extra_docs",
-    lib = ":ledger_extra",
+    library = ":ledger_extra",
     package = "Dx.Fixture.Ledger",
 )
 

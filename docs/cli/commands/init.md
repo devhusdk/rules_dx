@@ -86,9 +86,43 @@ You choose no language up front. dx wires each language when its sources appear.
 
 Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `dx init --apply` at any time. It keeps your edits outside the parts dx owns.
 
-When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
+When the writes succeed, `--apply` [imports](#import) the packages of an old build and runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`, unless an import failed. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
-Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff or biome, it writes a root [`ruff.toml` or `biome.json`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
+Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff, biome or vale, it writes a root [`ruff.toml`, `biome.json` or `.vale.ini`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
+
+## Import
+
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped.
+
+Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
+
+Without `--apply`, the check names the files and starts nothing:
+
+```text
+would import app/pom.xml, pom.xml into libs.versions.toml
+```
+
+With `--apply`, dx asks the old build's own tool which packages and versions the projects use. This runs the code in those build files. It then writes the manifest and says on stderr what you must move by hand:
+
+```text
+wrote libs.versions.toml
+dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for it
+```
+
+- The import runs once. dx never reads the old files again. It changes none of them, except for the new name of a script. Delete them when you no longer need them.
+- When projects ask for different versions of a package, the newest one moves, and dx names each project that had another.
+- When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
+- `--no-generate` imports nothing. A later `dx init --apply` does.
+
+## Build scripts
+
+`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
+
+```text
+dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx, see https://devhusdk.github.io/rules_dx/docs/adopting-without-bazel.html
+```
+
+With `--output json`, this is a `notice` with code `init_next_step`.
 
 ## Licenses
 
@@ -220,7 +254,7 @@ With `--apply`, the events are:
 - `notice` with code `wiring` for each stderr note, and with code `init_next_step` for each next step.
 - `error` when init fails, after the changes it already made.
 
-`--apply` runs in two phases, `files` and `generate`. Each has a `phase_started` and a `phase_finished` event. The events of the second phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
+`--apply` runs in three phases, `files`, `import` and `generate`. An `init_import` notice names each thing the import could not move, and without `--apply` each import it would run. Each has a `phase_started` and a `phase_finished` event. The events of the last phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
 
 `dx init` writes no reports.
 
@@ -229,7 +263,7 @@ With `--apply`, the events are:
 | Code | Meaning |
 | --- | --- |
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
-| `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
+| `1` | The check found drift, `--apply` failed on content dx refuses, an import failed, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
 | `36` | `--apply` could not read, write or start something. |
 | `130` | You stopped at a question. Nothing was written. |
@@ -265,7 +299,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .cache/dx/bin` and `watch_file .cache/dx/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | once | Written when missing. Never rewritten. |
 | `.cache/dx/config/` | whole | Generated, not committed: a `base.<ext>` for each tool of a language found in the tree, and a `root.<ext>` for each root file dx makes. dx removes the files under `.dx` that it does not generate. |
-| `biome.json`, `ruff.toml` | extends | Written when a language in the tree uses the tool and you have no root config for it. dx deletes an unedited one when no language uses the tool. |
+| `.vale.ini`, `biome.json`, `ruff.toml` | extends | Written when a language in the tree uses the tool and you have no root config for it. dx deletes an unedited one when no language uses the tool. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. Never rewritten. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
 | `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. It also marks `MODULE.bazel.lock` and the lock files of the package ecosystems dx supports as generated, so GitHub collapses them in pull request diffs. GitLab does so too when you pass `--ci gitlab`, or when dx finds `.gitlab-ci.yml` or a GitLab `origin` remote. An existing file gets no marks for lock files. |

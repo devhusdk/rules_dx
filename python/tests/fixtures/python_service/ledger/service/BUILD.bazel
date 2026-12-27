@@ -1,8 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:resolve python click @dx_pypi_fixtures//click
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
 load("//python:defs.bzl", "python_library", "python_test")
 
 package(default_visibility = ["//python/tests/fixtures/python_service:__subpackages__"])

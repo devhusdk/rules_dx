@@ -1,3 +1,6 @@
+# gazelle:exclude two_unused.pkl
+# gazelle:exclude unused.pkl
+
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
@@ -1102,12 +1105,23 @@ java_library(
 
 pkl_library(
     name = "pkl",
+    srcs = ["clean.pkl"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
     srcs = [
-        "clean.pkl",
         "two_unused.pkl",
         "unused.pkl",
     ],
-    visibility = ["//visibility:public"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

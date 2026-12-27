@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
+load("//tools/docs/zig:defs.bzl", "zig_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//zig:defs.bzl", "zig_library")
 
@@ -21,9 +21,9 @@ zig_library(
     main = "units/units.zig",
 )
 
-zig_doc_shard(
+zig_docs(
     name = "units_docs",
-    lib = ":units",
+    library = ":units",
 )
 
 dx_extract_test(
@@ -34,9 +34,9 @@ dx_extract_test(
     target_under_test = ":units_docs",
 )
 
-zig_doc_shard(
+zig_docs(
     name = "geometry_docs",
-    lib = ":geometry",
+    library = ":geometry",
 )
 
 starlark_library(

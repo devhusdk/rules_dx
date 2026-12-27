@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dart:defs.bzl", "dart_library")
-load("//tools/docs/dart:defs.bzl", "dart_doc_shard")
+load("//tools/docs/dart:defs.bzl", "dart_docs")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -11,9 +11,9 @@ dart_library(
     srcs = ["lib/ledger.dart"],
 )
 
-dart_doc_shard(
+dart_docs(
     name = "ledger_docs",
-    lib = ":ledger",
+    library = ":ledger",
 )
 
 dx_extract_test(

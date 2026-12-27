@@ -1,5 +1,4 @@
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
+# gazelle:dx_external python python/tests/fixtures/hello/uv.lock
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 

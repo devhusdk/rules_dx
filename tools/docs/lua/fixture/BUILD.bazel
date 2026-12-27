@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/lua:defs.bzl", "lua_doc_shard")
+load("//tools/docs/lua:defs.bzl", "lua_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -16,9 +16,9 @@ lua_library(
     strip_import_prefix = "/tools/docs/lua/fixture/src",
 )
 
-lua_doc_shard(
+lua_docs(
     name = "shapes_docs",
-    lib = ":shapes",
+    library = ":shapes",
 )
 
 dx_extract_test(

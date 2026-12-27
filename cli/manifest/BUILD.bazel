@@ -2,14 +2,15 @@ load("@dx_crates//dx_manifest:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI_TOOLS + ["//deploy/private:__pkg__"])
+package(default_visibility = VIS_CLI_TOOLS + VIS_LOCK_TOOLS + ["//deploy/private:__pkg__"])
 
 rust_library(
     name = "dx_manifest",
     srcs = [
         "src/cargo.rs",
+        "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
         "src/lib.rs",
@@ -27,6 +28,7 @@ rust_test(
     name = "dx_manifest_test",
     srcs = [
         "src/cargo.rs",
+        "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
         "src/lib.rs",

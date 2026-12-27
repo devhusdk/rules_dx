@@ -82,6 +82,13 @@ the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
 do without it. Every rule that compiles also writes `.d.ts` files, unless
 you set `declaration = False`.
 
+A `typescript_library` can list a `javascript_library` in `deps`, and the other
+way round. When `strict` is on, `tsc` reports `TS7016` for the import of a
+JavaScript file. Set `noImplicitAny` to `false` in the `tsconfig.json` to allow
+it: each import then has the type `any`. Do not use `allowJs` for this. `tsc`
+refuses it together with `isolatedDeclarations`, and without that it reports
+`TS5055`.
+
 `typescript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
 `package_json` to use those of another package. On Windows, Jest coverage uses

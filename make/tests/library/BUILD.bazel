@@ -1,0 +1,36 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
+load("//make:defs.bzl", "make_library")
+
+# gazelle:resolve cc make_greet.h :greet
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "project/Makefile",
+        "project/greet.c",
+        "project/include/make_greet.h",
+    ],
+)
+
+make_library(
+    name = "greet",
+    srcs = ["project/Makefile"],
+    lib_source = ":sources",
+    out_static_libs = ["libgreet.a"],
+)
+
+cc_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.cc"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [":greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

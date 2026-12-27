@@ -3,10 +3,12 @@
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//javascript/private"])
+
+COMPONENTS_DOCS_ATTRS = DOCS_ATTRS
 
 def _component_docs_shard(target, ctx):
     if _JsInfo not in target or DocsShardInfo in target:
@@ -59,7 +61,7 @@ def _component_meta_attr(language):
     )
 
 def _real_components_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_component_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _component_docs_shard(target, ctx))
 
 real_components_docs_aspect = aspect(
     implementation = _real_components_docs_aspect_impl,
@@ -79,3 +81,5 @@ real_components_docs_aspect = aspect(
     fragments = ["cpp"],
     requires = [js_docs_tsconfig_aspect],
 )
+
+components_library_docs = docs_rule(real_components_docs_aspect)

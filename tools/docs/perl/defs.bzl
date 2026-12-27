@@ -16,7 +16,7 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     runtime = toolchain.perl_runtime
     own = sorted(own, key = lambda f: f.path)
     if not own:
-        fail("perl_doc_shard " + str(ctx.label) + ": lib lists no .pm or .pl srcs")
+        fail("perl_docs " + str(ctx.label) + ": library lists no .pm or .pl srcs")
     manifest = srcs_manifest(ctx, stem, own)
     pod_json = ctx.actions.declare_file(stem + ".pod.json")
     args = ctx.actions.args()
@@ -39,31 +39,31 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "perl_extract", "Perl", [("--json", pod_json), ("--package", package)], [pod_json])
     return struct(shard = shard, pod_json = pod_json, manifest = manifest)
 
-def _perl_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _perl_docs_impl(ctx):
+    lib = ctx.attr.library
     package = ctx.attr.package or lib.label.name
     action = perl_shard_action(ctx, direct_srcs(lib, _PERL_EXTENSIONS), package, ctx.label.name, ctx.file._driver, ctx.executable._extract)
     if action == None:
-        fail("perl_doc_shard " + str(ctx.label) + ": no pinned perl for this execution platform")
+        fail("perl_docs " + str(ctx.label) + ": no pinned perl for this execution platform")
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(
             pod_json = depset([action.pod_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "perl", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-perl_doc_shard = rule(
+perl_docs = rule(
     doc = "Converts one Perl library's public API into a DocIr shard from its POD.",
-    implementation = _perl_doc_shard_impl,
+    implementation = _perl_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             aspects = [direct_srcs_aspect],
             doc = "The documented perl_library; its direct .pm and .pl srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_driver": attr.label(
             allow_single_file = True,
             default = Label("//tools/docs/perl:pod_dump.pl"),

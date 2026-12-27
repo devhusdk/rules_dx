@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "show_one",
+    testonly = True,
+    srcs = ["show_one.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_pypi_one//iniconfig"],
+)
+
+python_binary(
+    name = "show_one_bin",
+    testonly = True,
+    dep_group = "one",
+    imports = ["."],
+    main = "show_one.py",
+    visibility = ["//python/tests/fixtures/two_versions:__pkg__"],
+    deps = [":show_one"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)

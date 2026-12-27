@@ -1,6 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 

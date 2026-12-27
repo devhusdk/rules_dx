@@ -8,9 +8,9 @@ visibility(["//..."])
 
 def _shard_impl(ctx):
     language = ctx.attr._language
-    lib = ctx.attr.lib
+    lib = ctx.attr.library
     if DotnetDocsInfo not in lib:
-        fail("{}: a doc shard needs a csharp_library or an fsharp_library".format(ctx.label))
+        fail("{}: a docs target needs a csharp_library or an fsharp_library".format(ctx.label))
     info = lib[DotnetDocsInfo]
     problem = dotnet_docs_problem(info, language)
     if problem:
@@ -20,7 +20,7 @@ def _shard_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(api_json = depset([action.api_json]), srcs_manifest = depset([action.manifest])),
-        DocsShardInfo(language = language, package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 def dotnet_shard_rule(language, what, driver):
@@ -29,7 +29,7 @@ def dotnet_shard_rule(language, what, driver):
         doc = "Converts one " + what + " library's public API into a DocIr shard.",
         implementation = _shard_impl,
         attrs = {
-            "lib": attr.label(
+            "library": attr.label(
                 mandatory = True,
                 aspects = [dotnet_docs_collect_aspect],
                 doc = "The documented " + language + "_library.",
@@ -50,6 +50,6 @@ def dotnet_shard_rule(language, what, driver):
         provides = [DocsShardInfo],
     )
 
-csharp_doc_shard = dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
+csharp_docs = dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
 
-fsharp_doc_shard = dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")
+fsharp_docs = dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")

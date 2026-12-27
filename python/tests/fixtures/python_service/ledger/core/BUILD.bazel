@@ -1,10 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows")
-
-# gazelle:resolve python click @dx_pypi_fixtures//click
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_visibility = [
@@ -69,6 +65,7 @@ python_test(
 
 python_binary(
     name = "gen_build_info_bin",
+    dep_group = "ledger",
     imports = ["../.."],
     main = "gen_build_info.py",
     deps = [":gen_lib"],

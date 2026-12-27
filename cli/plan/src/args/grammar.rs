@@ -194,6 +194,7 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -720,6 +721,13 @@ flag_group! {
 }
 
 flag_group! {
+    GroupFlag, {
+        #[arg(long, value_name = "NAME", overrides_with = "group", value_parser = non_empty, help = "The group to add the package to, such as dev (default: the packages your code needs at run time)")]
+        group: Option<String>,
+    }
+}
+
+flag_group! {
     PrFlag, {
         #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline or a version)")]
         pr: bool,
@@ -1177,6 +1185,17 @@ command_args! {
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
+    Add => 28, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+        group: GroupFlag,
+    };
+    Remove => 29, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+    };
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {

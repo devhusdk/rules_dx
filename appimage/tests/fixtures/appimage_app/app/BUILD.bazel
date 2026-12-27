@@ -1,4 +1,3 @@
-# gazelle:resolve cc greet.h //appimage/tests/fixtures/appimage_app/greet:greet
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")

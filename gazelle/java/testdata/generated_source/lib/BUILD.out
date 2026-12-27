@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+genrule(
+    name = "build_info",
+    outs = ["BuildInfo.java"],
+    cmd = "echo 'package com.acme; public class BuildInfo {}' > $@",
+)
+
+genrule(
+    name = "limits",
+    outs = ["Limits.java"],
+    cmd = "echo 'package com.acme; public class Limits {}' > $@",
+)
+
+java_library(
+    name = "lib",
+    srcs = [
+        "Limits.java",
+        "Thing.java",
+        ":build_info",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

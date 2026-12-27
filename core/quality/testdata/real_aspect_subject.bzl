@@ -327,7 +327,7 @@ real_python_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_python_lint
 
 real_cc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_cc_lint_aspect, real_cc_format_aspect, real_cc_typecheck_aspect])
 
-real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_yaml_format_aspect])
+real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_text_lint_aspect, real_yaml_format_aspect])
 
 real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_sql_format_aspect])
 
@@ -372,11 +372,14 @@ REAL_SUBJECT_BY_CLASS = {
     "jsx": real_js_aspect_subject,
     "julia": _real_aspect_subject,
     "latex": _real_aspect_subject,
+    "json5": _real_aspect_subject,
+    "jsonc": _real_aspect_subject,
     "jsonnet": _real_aspect_subject,
     "fsharp": real_dotnet_aspect_subject,
     "go": real_go_aspect_subject,
     "go_module": _real_aspect_subject,
     "haskell": real_haskell_aspect_subject,
+    "gherkin": _real_aspect_subject,
     "html": real_js_aspect_subject,
     "html_template": _real_aspect_subject,
     "java": real_jvm_aspect_subject,
@@ -385,6 +388,7 @@ REAL_SUBJECT_BY_CLASS = {
     "objc": real_cc_aspect_subject,
     "objcpp": real_cc_aspect_subject,
     "oci_image": _real_aspect_subject,
+    "nix": _real_aspect_subject,
     "ocaml": real_ocaml_aspect_subject,
     "perl": _real_aspect_subject,
     "php": _real_aspect_subject,

@@ -3,10 +3,10 @@ load("//core/quality:lint_results.bzl", "lint_results")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
-load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":render.bzl", "mdbook_book", "mdbook_check")
+load(":site.bzl", "docs_site")
 load(":site_tests.bzl", "scope_tools_test", "site_file_tests", "site_unit_tests", "site_user_file_tests")
 load(":starlark_api.bzl", "starlark_api")
 load(":user/book.bzl", "USER_BOOK")
@@ -18,16 +18,16 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_site",
     testonly = True,
     book_toml = "demo/book.toml",
-    libraries = ["//tools/docs/rust/fixture:docs_fixture"],
+    libraries = ["//tools/docs/rust/fixture:docs_fixture_docs"],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_polyglot_site",
     testonly = True,
     book_toml = "demo/book.toml",
@@ -38,18 +38,18 @@ rust_docs_site(
         "//tools/docs/ruby/fixture:geometry_docs",
         "//tools/docs/ruby/fixture:geometry_ext_docs",
         "//tools/docs/powershell/fixture:ledger_docs",
-        "//tools/docs/rust/fixture:docs_fixture",
+        "//tools/docs/rust/fixture:docs_fixture_docs",
         "//tools/docs/typescript/fixture:geometry_docs",
     ],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_changed_site",
     testonly = True,
     book_toml = "demo/book.toml",
-    libraries = ["//tools/docs/rust/fixture:docs_fixture_changed"],
+    libraries = ["//tools/docs/rust/fixture:docs_fixture_changed_docs"],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )

@@ -1,5 +1,5 @@
 use super::*;
-use crate::edit::request::EditPlanOutcome;
+use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
@@ -20,6 +20,10 @@ fn parse(selector: &str, version: &str) -> UpdateRequest {
         ),
         "uv" => (ConfiguredKind::Uv, "pyproject.toml"),
         "ruby" => (ConfiguredKind::Ruby, "Gemfile"),
+        "composer" => (ConfiguredKind::Composer, "composer.json"),
+        "cpan" => (ConfiguredKind::Cpan, "cpanfile"),
+        "hex" => (ConfiguredKind::Hex, "mix.exs"),
+        "swift" => (ConfiguredKind::SwiftPm, "Package.swift"),
         _ => return UpdateRequest::parse_grammar(selector, version).expect("update request"),
     };
     UpdateRequest::parse_configured_set(kind, head, &[manifest.to_owned()], None, selector, version)
@@ -424,106 +428,48 @@ fn ruby_inserts_after_the_last_top_level_gem() {
 }
 
 #[test]
-fn ruby_inserts_after_a_gem_that_spans_lines() {
-    for gem in [
-        "gem \"rake\",\n  \"~> 13.0\"\n",
-        "gem \"rake\",\n  # why\n  \"~> 13.0\", # low\n  require: false\n",
-        "gem \"rake\", [\n  \">= 13\",\n  \"< 14\",\n]\n",
-    ] {
-        for eol in ["\n", "\r\n"] {
-            let rest = "\ngroup :test do\n  gem \"rspec\"\nend\n";
-            let before = format!("{gem}{rest}").replace('\n', eol);
-            let want = format!("{gem}gem \"rails\", \"~> 7.0\"\n{rest}").replace('\n', eol);
-            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(gem), want);
-        }
-    }
-}
-
-#[test]
-fn ruby_never_inserts_inside_a_block() {
-    let new = "gem \"rails\", \"~> 7.0\"\n";
-    let group = "group :test do\ngem \"rspec\"\nend\n";
-    let nested = "if ENV[\"CI\"]\ngroup :test do\ngem \"rspec\"\nend\ngem \"rake\"\nend\n";
-    let braces = "group(:test) {\ngem \"rspec\"\n}\n";
-    for block in [group, nested, braces] {
-        let after = format!("gem \"rake\" if true\n{block}");
-        assert_eq!(
-            add("ruby:rails", "7.0.8.1", &after).expect(block),
-            format!("gem \"rake\" if true\n{new}{block}")
-        );
-        assert_eq!(
-            add("ruby:rails", "7.0.8.1", block).expect(block),
-            format!("{block}{new}")
-        );
-    }
-}
-
-#[test]
-fn ruby_stays_outside_every_form_that_ruby_can_nest() {
-    let new = "gem \"rails\", \"~> 7.0\"\n";
-    let first = "source \"https://rubygems.org\"\nruby \"3.4\"\n\n# build\ngem \"rake\"\n";
-    for rest in [
-        "group :test do\n  v = if ENV[\"CI\"] then \"3.0\" else \"3.1\" end\n  gem \"rspec\", v\nend\n",
-        "group :test do\nv = if ENV[\"CI\"] then \"3.0\" else \"3.1\" end\ngem \"rspec\", v\nend\n",
-        "group :test do\nv = case ENV[\"CI\"] when nil then \"3.0\" else \"3.1\" end\ngem \"rspec\", v\nend\n",
-        "group :test do\nv = begin\n\"3.0\"\nend\ngem \"rspec\", v\nend\n",
-        "group :test do\nv = 1\nwhile v < 3 do\nv += 1\nend\ngem \"rspec\"\nend\n",
-        "group :test do\nputs \"end\" if ENV[\"CI\"]\ngem \"rspec\"\nend\n",
-        "group :test do\nputs <<~TEXT\nend\nTEXT\ngem \"rspec\"\nend\n",
-        "group :test do\nputs %q(\nend\n)\ngem \"rspec\"\nend\n",
-        "source \"https://example.com\" do\ngem \"rspec\"\nend\n",
-        "source(\"https://example.com\") {\ngem \"rspec\"\n}\n",
-        "__END__\ngem \"rspec\"\n",
-    ] {
-        let before = format!("{first}{rest}");
-        assert_eq!(
-            add("ruby:rails", "7.0.8.1", &before).expect(rest),
-            format!("{first}{new}{rest}")
-        );
-    }
-    for whole in [
-        "v = if ENV[\"CI\"]\ngem \"rake\"\n\"1\"\nend\n",
-        "begin\ngem \"rake\"\nend\n",
-        "while x do\ngem \"rake\"\nend\n",
-        "text = <<~TEXT\ngem \"rake\"\nTEXT\n",
-        "=begin\ngem \"rake\"\n=end\n",
-        "%w[a b].each do |name|\ngem \"rspec\"\nend\n",
-        "gem \"rake\", if ENV[\"CI\"]\n  \"1\"\nelse\n  \"2\"\nend\n",
-        "gem \"rake\",\nrequire: false\n",
-        "gem \"rake\",\ngroup: :test\n",
-        "gem \"rake\"; group :test do\ngem \"rspec\"\nend\n",
-        "gem \"rake\"\n%w[a b].each do |name|\ngem \"rspec\"\nend\n",
-        "gem \"rake\"\n  if ENV[\"CI\"]\ngem \"rspec\"\n  end\n",
-    ] {
-        assert_eq!(
-            add("ruby:rails", "7.0.8.1", whole).expect(whole),
-            format!("{whole}{new}")
-        );
-    }
-}
-
-#[test]
-fn ruby_appends_before_the_data_of_the_file() {
-    let new = "gem \"rails\", \"~> 7.0\"\n";
-    for eol in ["\n", "\r\n"] {
-        for code in [
-            "source \"https://rubygems.org\"\ngit_source(:github) { |repo| \"https://github.com/#{repo}\" }\ngem \"rake\"\n",
-            "source \"https://rubygems.org\"\n",
-            "",
-        ] {
-            let data = "__END__\nnotes\n";
-            let before = format!("{code}{data}").replace('\n', eol);
-            let want = format!("{code}{new}{data}").replace('\n', eol);
-            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(code), want);
-        }
-    }
-}
-
-#[test]
 fn ruby_appends_when_no_gem_exists() {
     let after = add("ruby:rails", "7", "source \"https://rubygems.org\"").expect("insert");
     assert_eq!(
         after,
         "source \"https://rubygems.org\"\ngem \"rails\", \"~> 7\"\n"
     );
+}
+
+#[test]
+fn every_code_manifest_takes_a_package_and_then_a_new_version() {
+    for (selector, content, added) in [
+        (
+            "composer:psr/log",
+            "{\n  \"require\": {\n    \"php\": \">=8\"\n  }\n}\n",
+            "\"php\": \">=8\",\n    \"psr/log\": \"^1.2.3\"",
+        ),
+        (
+            "cpan:Moo",
+            "requires 'Path::Tiny', '0.1';\n",
+            "requires 'Path::Tiny', '0.1';\nrequires 'Moo', '1.2.3';\n",
+        ),
+        (
+            "hex:jason",
+            "defmodule A.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :a, deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:ecto, \"~> 3.0\"}\n    ]\n  end\nend\n",
+            "{:ecto, \"~> 3.0\"},\n      {:jason, \"~> 1.2.3\"}\n",
+        ),
+        (
+            "swift:github.com/apple/swift-log",
+            "// swift-tools-version: 5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"a\",\n    dependencies: []\n)\n",
+            ".package(url: \"https://github.com/apple/swift-log\", from: \"1.2.3\")",
+        ),
+    ] {
+        let written = add(selector, "1.2.3", content).expect(selector);
+        assert!(written.contains(added), "{written}");
+        assert_edit_round_trip(selector, "1.2.3", "1.4.0", &written);
+        let (_, package) = selector.split_once(':').expect("set prefix");
+        assert!(
+            matches!(
+                add(selector, "9.9.9", &written),
+                Err(AddError::Declared { .. })
+            ),
+            "{package}"
+        );
+    }
 }

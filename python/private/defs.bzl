@@ -11,6 +11,7 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//python/private/quality:checks.bzl", "PYTHON_CHECKS", "PYTHON_SOURCE_SPECS")
+load("//tools/docs/python:aspect.bzl", "PYTHON_DOCS_ATTRS", "python_library_docs")
 
 visibility(["//python", "//python/tests"])
 
@@ -46,6 +47,7 @@ _python_library_forward = dx_library_forward_rule(
         provides = _DX_PY_LIBRARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo"), (_PyWheelsInfo, "PyWheelsInfo")],
         upstream_providers = [[_PyInfo]],
+        extra_attrs = PYTHON_DOCS_ATTRS,
     ),
 )
 
@@ -81,7 +83,7 @@ def python_main(kind, name, main, srcs):
 
 def python_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over py_library."""
-    dx_wrap(name, _py_library, _python_library_forward, srcs, checks = PYTHON_CHECKS, visibility = visibility, **kwargs)
+    dx_wrap(name, _py_library, _python_library_forward, srcs, checks = PYTHON_CHECKS, outputs = {"docs": python_library_docs}, visibility = visibility, **kwargs)
 
 def _x86_64_on_windows_arm64(kwargs):
     """Returns the forwarder kwargs that build the target for x86_64 Windows when the current platform is Windows arm64."""

@@ -11,7 +11,7 @@ def _dirname(file):
 def julia_shard_action(ctx, own, transitive_srcs, module, package, stem, driver, extract_tool):
     """Runs the Documenter driver and the extractor for one Julia library."""
     if not own:
-        fail("julia_doc_shard " + str(ctx.label) + ": lib lists no .jl srcs")
+        fail("julia_docs " + str(ctx.label) + ": library lists no .jl srcs")
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     rows = ctx.actions.args()
     rows.set_param_file_format("multiline")
@@ -42,8 +42,8 @@ def julia_shard_action(ctx, own, transitive_srcs, module, package, stem, driver,
     shard = extract_shard_action(ctx, extract_tool, stem, "julia_extract", "Julia", [("--json", doc_json), ("--package", package)], [doc_json])
     return struct(shard = shard, doc_json = doc_json, manifest = manifest)
 
-def _julia_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _julia_docs_impl(ctx):
+    lib = ctx.attr.library
     info = lib[JuliaInfo]
     module = ctx.attr.module or lib.label.name
     package = ctx.attr.package or module
@@ -63,19 +63,19 @@ def _julia_doc_shard_impl(ctx):
             doc_json = depset([action.doc_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "julia", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-julia_doc_shard = rule(
+julia_docs = rule(
     doc = "Converts one Julia library's public API into a DocIr shard with Documenter.jl.",
-    implementation = _julia_doc_shard_impl,
+    implementation = _julia_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [JuliaInfo],
             doc = "The documented julia_library; its public names are documented.",
         ),
-        "module": attr.string(doc = "Name of the root module; defaults to the name of lib."),
+        "module": attr.string(doc = "Name of the root module; defaults to the name of library."),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the module name."),
         "_driver": attr.label(
             cfg = "exec",

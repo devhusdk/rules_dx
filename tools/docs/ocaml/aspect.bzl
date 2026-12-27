@@ -2,10 +2,12 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//ocaml/private:providers.bzl", _OCamlCmtInfo = "OCamlCmtInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/ocaml:defs.bzl", "ODOC_CONFIG", "ocaml_odoc_available", "ocaml_shard_action", "ocaml_typed_trees")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//ocaml/private"])
+
+OCAML_DOCS_ATTRS = DOCS_ATTRS
 
 def _ocaml_docs_shard(target, ctx):
     if _OCamlCmtInfo not in target or DocsShardInfo in target:
@@ -20,7 +22,7 @@ def _ocaml_docs_shard(target, ctx):
     return ocaml_shard_action(ctx, trees, docs_package(ctx), ODOC_CONFIG, "_dx_docs/" + ctx.label.name, ctx.executable._odoc, ctx.executable._ocaml_extract).shard
 
 def _real_ocaml_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_ocaml_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _ocaml_docs_shard(target, ctx))
 
 real_ocaml_docs_aspect = aspect(
     implementation = _real_ocaml_docs_aspect_impl,
@@ -40,3 +42,5 @@ real_ocaml_docs_aspect = aspect(
     },
     fragments = ["cpp"],
 )
+
+ocaml_library_docs = docs_rule(real_ocaml_docs_aspect)

@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod avro_cpp;
 pub mod build_output;
+pub mod build_scripts;
 pub mod cargo_members;
 pub mod cargo_paths;
 mod configs;
@@ -34,8 +35,9 @@ pub mod version;
 pub mod watch;
 
 pub use avro_cpp::plan_avro_cpp;
+pub use build_scripts::build_scripts;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
-pub use configs::{detected, selected_tools};
+pub use configs::{detected, old_formats, selected_tools};
 pub use error::AdoptError;
 pub use exclude::{excluded_scopes, packages_in};
 pub use families::{
@@ -57,8 +59,9 @@ pub use licenses::{
 pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
-    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests, wires_npm_folder,
+    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, Unlocked, UnlockedManifest,
+    plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, resolver_sets,
+    unlocked_manifests, wires_npm_folder,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{

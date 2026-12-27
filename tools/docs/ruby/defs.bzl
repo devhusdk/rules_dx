@@ -8,7 +8,7 @@ visibility(["//..."])
 _RUBY_TOOLCHAIN = "@rules_ruby//ruby:toolchain_type"
 
 _RubyDocShardInfo = provider(
-    doc = "The package and own files of one ruby_doc_shard, for shards that depend on it.",
+    doc = "The package and own files of one ruby_docs, for shards that depend on it.",
     fields = {
         "files": "List[File]: the .rb files the shard documents.",
         "package": "Package segment of the shard's symbol ids.",
@@ -16,7 +16,7 @@ _RubyDocShardInfo = provider(
 )
 
 def _where(ctx):
-    return "ruby_doc_shard " + str(ctx.label)
+    return "ruby_docs " + str(ctx.label)
 
 def _rb_row(file):
     return srcs_manifest_row(file) if file.extension == "rb" else None
@@ -25,7 +25,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
     """Runs YARD and the extractor for one Ruby library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
-        fail(_where(ctx) + ": lib lists no .rb srcs")
+        fail(_where(ctx) + ": library lists no .rb srcs")
     own_paths = {f.path: True for f in own}
     dep_files = []
     dep_lines = []
@@ -87,8 +87,8 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
     shard = extract_shard_action(ctx, extract_tool, stem, "ruby_extract", "Ruby", [("--json", yard_json), ("--package", package)], [yard_json])
     return struct(shard = shard, yard_json = yard_json, manifest = own_manifest, own = own)
 
-def _ruby_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _ruby_docs_impl(ctx):
+    lib = ctx.attr.library
     package = ctx.attr.package or lib.label.name
     action = ruby_shard_action(
         ctx,
@@ -112,25 +112,25 @@ def _ruby_doc_shard_impl(ctx):
             srcs_manifest = depset([own_manifest]),
             yard_json = depset([yard_json]),
         ),
-        DocsShardInfo(language = "ruby", package = package, shard = shard),
+        DocsShardInfo(package = package, shard = shard),
         _RubyDocShardInfo(files = own, package = package),
     ]
 
-ruby_doc_shard = rule(
+ruby_docs = rule(
     doc = "Converts one Ruby library's public API into a DocIr shard with YARD.",
-    implementation = _ruby_doc_shard_impl,
+    implementation = _ruby_docs_impl,
     attrs = {
         "deps": attr.label_list(
             providers = [_RubyDocShardInfo],
-            doc = "ruby_doc_shard targets of libraries this one includes or subclasses from.",
+            doc = "ruby_docs targets of libraries this one includes or subclasses from.",
         ),
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [RubyFilesInfo],
             aspects = [direct_srcs_aspect],
             doc = "The documented ruby_library; its direct .rb srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_driver": attr.label(
             allow_single_file = True,
             default = Label("//tools/docs/ruby:yard_dump.rb"),
@@ -160,7 +160,7 @@ def _ruby_doc_runtime_impl(ctx):
     )]
 
 ruby_doc_runtime = rule(
-    doc = "Exposes the Ruby interpreter ruby_doc_shard runs YARD with, plus its files, as test data.",
+    doc = "Exposes the Ruby interpreter ruby_docs runs YARD with, plus its files, as test data.",
     implementation = _ruby_doc_runtime_impl,
     toolchains = [_RUBY_TOOLCHAIN],
 )

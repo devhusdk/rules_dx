@@ -11,7 +11,7 @@ load(
     _julia_standalone_binary = "julia_standalone_binary",
     _julia_test = "julia_test",
 )
-load("//tools/docs/julia:defs.bzl", _julia_doc_shard = "julia_doc_shard")
+load("//tools/docs/julia:defs.bzl", _julia_docs = "julia_docs")
 
 julia_library = _julia_library
 julia_binary = _julia_binary
@@ -21,4 +21,4 @@ julia_bench = _julia_bench
 julia_package_test = _julia_package_test
 julia_pkg_resolve = _julia_pkg_resolve
 julia_pkg_resolve_test = _julia_pkg_resolve_test
-julia_doc_shard = _julia_doc_shard
+julia_docs = _julia_docs

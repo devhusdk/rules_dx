@@ -261,5 +261,23 @@ MARKDOWN_CASES = [
         generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
     ),
     _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum.\n"),
+    matrix_case(
+        name = "matrix_markdown_lint_filler",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "markdown",
+        generated = {"matrix/vale_filler.md": "# Filler\n\nWe delve into it.\n"},
+        toolfile_tools = ["vale"] * 5,
+        toolfile_srcs = [
+            ":vale_filler.ini",
+            "//core/quality/configs/vale:styles/.vale-config/base.ini",
+            "//core/quality/configs/vale:styles/Dx/Filler.yml",
+            "//core/quality/configs/vale:styles/Dx/Markers.yml",
+            "//core/quality/configs/vale:styles/Dx/Placeholders.yml",
+        ],
+        config_tools = ["vale"],
+        config_files = [":vale_filler.ini"],
+    ),
     _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nWe ship the the build.\n"),
 ]

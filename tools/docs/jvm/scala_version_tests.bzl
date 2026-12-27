@@ -34,7 +34,7 @@ _scala3_aspect_test = analysistest.make(
 _scala3_shard_failure_test = failure_test_rule(config_settings = _SCALA3)
 
 def scala_version_tests(name, lib, shard, size = "small"):
-    """Checks the docs aspect skips and scala_doc_shard rejects a Scala library on Scala 3."""
+    """Checks the docs aspect skips and scala_docs rejects a Scala library on Scala 3."""
     _default_aspect_test(
         name = name + "_default_aspect",
         target_under_test = lib,

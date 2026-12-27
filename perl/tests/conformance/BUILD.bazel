@@ -68,7 +68,7 @@ perl_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.pl"],
     data = ["data.txt"],
-    deps = ["@rules_perl//perl/runfiles"],
+    deps = ["//perl:runfiles"],
 )
 
 dx_conformance_suite(

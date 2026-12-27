@@ -6,16 +6,16 @@ load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//..."])
 
-def _component_doc_shard_impl(ctx):
+def _component_docs_impl(ctx):
     shard = component_shard_action(ctx, ctx.executable._extract, ctx.label.name, ctx.file.meta, ctx.attr.language, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config)
     return [
         DefaultInfo(files = depset([shard])),
-        DocsShardInfo(language = ctx.attr.language, package = ctx.attr.package, shard = shard),
+        DocsShardInfo(package = ctx.attr.package, shard = shard),
     ]
 
-component_doc_shard = rule(
+component_docs = rule(
     doc = "Converts one project's dx-component-meta/1 JSON into a DocIr shard.",
-    implementation = _component_doc_shard_impl,
+    implementation = _component_docs_impl,
     attrs = {
         "config": attr.string(doc = "Configuration identity recorded on every symbol."),
         "language": attr.string(mandatory = True, doc = "Language segment of the symbol ids; must equal the metadata framework."),
@@ -32,7 +32,7 @@ component_doc_shard = rule(
 )
 
 def _project_shard(language, name, srcs, tsconfig, entry_points, package, node_modules, package_json, deps, kwargs):
-    where = language + "_doc_shard " + native.package_name() + ":" + name
+    where = language + "_docs " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
     if package == "":
@@ -54,7 +54,7 @@ def _project_shard(language, name, srcs, tsconfig, entry_points, package, node_m
         tool = Label("//javascript/private/quality/bin:" + language + "_component_meta"),
         visibility = kwargs.get("visibility"),
     )
-    component_doc_shard(
+    component_docs(
         name = name,
         meta = ":" + meta,
         language = language,
@@ -64,18 +64,18 @@ def _project_shard(language, name, srcs, tsconfig, entry_points, package, node_m
         **kwargs,
     )
 
-def vue_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
+def vue_docs(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
     """Declares a component metadata run over one Vue project and its DocIr shard."""
     _project_shard("vue", name, srcs, tsconfig, entry_points, package, node_modules, package_json, deps, kwargs)
 
-def svelte_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
+def svelte_docs(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
     """Declares a component metadata run over one Svelte project and its DocIr shard."""
     _project_shard("svelte", name, srcs, tsconfig, entry_points, package, node_modules, package_json, deps, kwargs)
 
-def astro_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
+def astro_docs(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
     """Declares a component metadata run over one Astro project and its DocIr shard."""
     _project_shard("astro", name, srcs, tsconfig, entry_points, package, node_modules, package_json, deps, kwargs)
 
-def mdx_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [], **kwargs):
+def mdx_docs(name, srcs, tsconfig, entry_points, package, deps = [], **kwargs):
     """Declares a component metadata run over one MDX project and its DocIr shard."""
     _project_shard("mdx", name, srcs, tsconfig, entry_points, package, None, None, deps, kwargs)

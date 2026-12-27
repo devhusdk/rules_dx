@@ -94,7 +94,11 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
 }
 
 fn hub_refresh(head: &BazelHead, dir: &str, tail: &[&str]) -> Run {
-    let mut argv = resolver_run_argv(head, "@rules_dx//elixir/private/tools/lock", &dir_arg(dir));
+    let mut argv = resolver_run_argv(
+        head,
+        "@rules_dx//elixir/private/tools/lock",
+        &["--dir", &dir_arg(dir)],
+    );
     argv.extend(strings(tail));
     Run {
         argv,

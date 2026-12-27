@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_code_manifests",
+    srcs = ["src/lib.rs"],
+    deps = [
+        "//cli/cpanfile:dx_cpanfile",
+        "//cli/gemfile:dx_gemfile",
+        "//cli/manifest:dx_manifest",
+        "//cli/mix_exs:dx_mix_exs",
+        "//cli/package_swift:dx_package_swift",
+        "//cli/rockspec:dx_rockspec",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -31,10 +31,10 @@ def go_shard_action(ctx, info, package, stem, driver_tool, extract_tool, goos = 
     shard = extract_shard_action(ctx, extract_tool, stem, "go_extract", "Go", [("--json", json)], [json])
     return struct(json = json, manifest = manifest, package = importpath, shard = shard)
 
-def _go_doc_shard_impl(ctx):
+def _go_docs_impl(ctx):
     action = go_shard_action(
         ctx,
-        ctx.attr.lib[GoInfo],
+        ctx.attr.library[GoInfo],
         ctx.attr.package,
         ctx.label.name,
         ctx.executable._driver,
@@ -46,17 +46,17 @@ def _go_doc_shard_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(godoc_json = depset([action.json]), srcs_manifest = depset([action.manifest])),
-        DocsShardInfo(language = "go", package = action.package, shard = action.shard),
+        DocsShardInfo(package = action.package, shard = action.shard),
     ]
 
-go_doc_shard = rule(
+go_docs = rule(
     doc = "Converts one Go package's exported API into a DocIr shard.",
-    implementation = _go_doc_shard_impl,
+    implementation = _go_docs_impl,
     attrs = {
         "build_tags": attr.string_list(doc = "Go build tags the build constraints are evaluated with."),
         "goarch": attr.string(default = "amd64", doc = "GOARCH the build constraints are evaluated for."),
         "goos": attr.string(default = "linux", doc = "GOOS the build constraints are evaluated for."),
-        "lib": attr.label(mandatory = True, providers = [GoInfo], doc = "The documented Go library."),
+        "library": attr.label(mandatory = True, providers = [GoInfo], doc = "The documented Go library."),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the importpath."),
         "_driver": attr.label(
             cfg = "exec",

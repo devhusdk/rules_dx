@@ -22,6 +22,5 @@ starlark_library(
         "BUILD.bazel",
         "aspect.bzl",
         "aspect_tests.bzl",
-        "shard_files.bzl",
     ],
 )

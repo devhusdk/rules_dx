@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
-# gazelle:resolve vue vue/tests/fixtures/hello/helper :helper_lib
-# gazelle:resolve vue vue //:node_modules/vue
 # gazelle:exclude Hello.test.js
 # gazelle:exclude helper.js
 

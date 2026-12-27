@@ -11,7 +11,7 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
     """Runs phpDocumentor and the extractor for one PHP library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
-        fail("php_doc_shard " + str(ctx.label) + ": lib lists no .php srcs")
+        fail("php_docs " + str(ctx.label) + ": library lists no .php srcs")
     manifest = srcs_manifest(ctx, stem, own)
 
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
@@ -43,11 +43,11 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "php_extract", "PHP", [("--json", php_json), ("--package", package)], [php_json])
     return struct(shard = shard, php_json = php_json, manifest = manifest, own = own)
 
-def _php_doc_shard_impl(ctx):
-    package = ctx.attr.package or ctx.attr.lib.label.name
+def _php_docs_impl(ctx):
+    package = ctx.attr.package or ctx.attr.library.label.name
     action = php_shard_action(
         ctx,
-        direct_srcs(ctx.attr.lib, ["php"]),
+        direct_srcs(ctx.attr.library, ["php"]),
         package,
         ctx.label.name,
         ctx.file._phar,
@@ -60,20 +60,20 @@ def _php_doc_shard_impl(ctx):
             srcs_manifest = depset([action.manifest]),
             php_json = depset([action.php_json]),
         ),
-        DocsShardInfo(language = "php", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-php_doc_shard = rule(
+php_docs = rule(
     doc = "Converts one PHP library's public API into a DocIr shard with phpDocumentor.",
-    implementation = _php_doc_shard_impl,
+    implementation = _php_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [PhpInfo],
             aspects = [direct_srcs_aspect],
             doc = "The documented php_library; its direct .php srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_driver": attr.label(
             allow_single_file = True,
             default = Label("//tools/docs/php:php_dump.php"),

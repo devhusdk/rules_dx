@@ -8,7 +8,7 @@ visibility(["//..."])
 _SOURCE_EXTENSIONS = [".ps1", ".psm1"]
 
 def _where(ctx):
-    return "powershell_doc_shard " + ctx.label.package + ":" + ctx.label.name
+    return "powershell_docs " + ctx.label.package + ":" + ctx.label.name
 
 def _manifest(ctx, files):
     if ctx.file.manifest:
@@ -63,7 +63,7 @@ def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, s
     shard = extract_shard_action(ctx, extract_tool, stem, "powershell_extract", "PowerShell", flags, [api_json])
     return struct(api_json = api_json, shard = shard, srcs_manifest = srcs_manifest)
 
-def _powershell_doc_shard_impl(ctx):
+def _powershell_docs_impl(ctx):
     files = sorted(
         depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs]).to_list(),
         key = lambda f: repo_relative_path(f.short_path),
@@ -94,12 +94,12 @@ def _powershell_doc_shard_impl(ctx):
             api_json = depset([action.api_json]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "powershell", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
-powershell_doc_shard = rule(
+powershell_docs = rule(
     doc = "Parses one PowerShell script module into a DocIr shard.",
-    implementation = _powershell_doc_shard_impl,
+    implementation = _powershell_docs_impl,
     attrs = {
         "config": attr.string(doc = "Extra configuration identity recorded on every symbol."),
         "manifest": attr.label(

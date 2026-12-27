@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":binary_check.bzl", "ios_binary_check")
 load(":cell.bzl", "TARGET_PLATFORM")
@@ -15,7 +15,13 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+        "*.sh",
     ]) + ["BUILD.bazel"],
+)
+
+shell_library(
+    name = "xcodebuild_watch",
+    srcs = ["xcodebuild_watch.sh"],
 )
 
 starlark_library(

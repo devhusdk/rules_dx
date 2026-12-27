@@ -14,6 +14,7 @@ load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":app_runner_tests.bzl", "app_runner_tests")
@@ -439,7 +440,21 @@ simulator_run_tests(name = "simulator_run")
 
 app_runner_tests(
     name = "app_runner_tests",
-    template = ":simulator_enter_stub",
+    template = "@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.template.sh",
+)
+
+rust_test(
+    name = "xcodebuild_watch_test",
+    srcs = ["xcodebuild_watch_test.rs"],
+    data = [":app_runner_tests_undeclared_runner"],
+    env = {"DX_RUNNER_SCRIPT": "$(rootpath :app_runner_tests_undeclared_runner)"},
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 apple_hook_test(

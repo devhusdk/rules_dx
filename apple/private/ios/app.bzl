@@ -502,23 +502,27 @@ def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {})
 
 _CREATE_SIMULATOR = "  simulator_id=\"$(SIMULATOR_DEVICE_TYPE="
 
-def _locking_template(ctx, template):
-    """Returns the runner script with the simulator lock open on descriptor 9 before it starts the claim hook."""
-    claim = ctx.executable.claim_simulator.short_path
-    device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
-    locking = ctx.actions.declare_file(ctx.label.name + ".sh")
+_XCODEBUILD = "  xcodebuild test-without-building "
 
-    # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
-    ctx.actions.expand_template(
-        template = template,
-        output = locking,
-        substitutions = {
-            _CREATE_SIMULATOR: """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
+def _runner_script(ctx, template):
+    """Returns the runner script with xcodebuild under its watcher, and the lock of a declared simulator open on descriptor 9 before the claim hook starts."""
+
+    # Why: the watcher copies files from the directory that the script removes when it exits, and bash runs a trap only after the running command ends.
+    substitutions = {
+        _XCODEBUILD: """  trap 'exit 143' TERM
+  bash "{}" "$test_tmp_dir/derived_data" "$TEST_UNDECLARED_OUTPUTS_DIR" 8>&2 {}""".format(ctx.file._xcodebuild_watch.short_path, _XCODEBUILD.lstrip()),
+    }
+    if ctx.attr.claim_simulator:
+        claim = ctx.executable.claim_simulator.short_path
+        device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
+
+        # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
+        substitutions[_CREATE_SIMULATOR] = """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
   exec 9>>"$simulator_lock"
-""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR,
-        },
-    )
-    return locking
+""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.expand_template(template = template, output = script, substitutions = substitutions)
+    return script
 
 def _test_action_runner_impl(ctx):
     runner = ctx.attr.runner
@@ -526,17 +530,19 @@ def _test_action_runner_impl(ctx):
     requirements = dict(info.execution_requirements or {})
     if ctx.attr.test_cpu:
         requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
-    template = info.test_runner_template
     if ctx.attr.claim_simulator:
         requirements["resources:ios_simulator:1"] = ""
-        template = _locking_template(ctx, template)
+    script = _runner_script(ctx, info.test_runner_template)
     providers = [
-        runner[DefaultInfo],
+        DefaultInfo(
+            files = depset([script]),
+            runfiles = ctx.runfiles([ctx.file._xcodebuild_watch]).merge(runner[DefaultInfo].default_runfiles),
+        ),
         apple_provider.make_apple_test_runner_info(
             execution_environment = info.execution_environment,
             execution_requirements = requirements,
             test_environment = info.test_environment,
-            test_runner_template = template,
+            test_runner_template = script,
         ),
     ]
     if AppleDeviceTestRunnerInfo in runner:
@@ -545,7 +551,7 @@ def _test_action_runner_impl(ctx):
 
 test_action_runner = rule(
     implementation = _test_action_runner_impl,
-    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, and locks a declared simulator.",
+    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, locks a declared simulator, and keeps what explains a failed or stopped xcodebuild.",
     attrs = {
         "claim_simulator": attr.label(
             cfg = "exec",
@@ -556,6 +562,10 @@ test_action_runner = rule(
             doc = "Upstream Apple test runner.",
             mandatory = True,
             providers = [AppleTestRunnerInfo],
+        ),
+        "_xcodebuild_watch": attr.label(
+            allow_single_file = True,
+            default = Label(":xcodebuild_watch"),
         ),
     } | dx_test_cpu_attr(),
 )

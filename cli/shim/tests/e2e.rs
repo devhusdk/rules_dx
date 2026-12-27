@@ -300,7 +300,7 @@ mod tests {
         dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["unlocked"]));
         assert_eq!(
             fs::read_to_string(log).expect("log"),
-            "run @rules_dx//dx/launch:dx -- bumped\nrun @rules_dx//dx/launch:dx -- unlocked\n"
+            "run --check_direct_dependencies=off @rules_dx//dx/launch:dx -- bumped\nrun --check_direct_dependencies=off @rules_dx//dx/launch:dx -- unlocked\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }
@@ -381,7 +381,7 @@ mod tests {
         let calls = fs::read_to_string(log).expect("log");
         assert_eq!(
             calls,
-            "run @rules_dx//dx/launch:dx -- a\nbuild //cli/cli:dx\n"
+            "run --check_direct_dependencies=off @rules_dx//dx/launch:dx -- a\nbuild //cli/cli:dx\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }

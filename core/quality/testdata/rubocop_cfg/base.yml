@@ -1,0 +1,6 @@
+---
+Lint/UselessAssignment:
+  Enabled: false
+inherit_from: .cache/dx/config/rubocop/base.yml
+plugins: rubocop-rspec
+require: rubocop-performance

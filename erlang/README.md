@@ -134,6 +134,35 @@ those labels from `deps` yourself. Mark an entry with `# keep` when
 `dx generate` cannot see its use, such as an `-include` with a macro in its
 path. Write other test rules by hand.
 
+## Program
+
+To build a command-line program, wrap the application in an escript:
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
+
+erlang_app(
+    name = "kvctl_app",
+    app_name = "kvctl",
+    app_version = "1.0.0",
+)
+
+erlang_escript_archive(
+    name = "kvctl",
+    app = ":kvctl_app",
+)
+```
+
+```sh
+dx run //:kvctl
+```
+
+- It runs `main/1` of the module that is named like the target.
+- To run another module, set
+  `headers = ["shebang", "{emu_args, \"-escript main <module>\"}"]`.
+- `dx generate` does not write this rule. It also does not read the `escript_`
+  settings of `rebar.config`.
+
 ## Test
 
 ```python

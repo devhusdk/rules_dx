@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable_yaml", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -213,6 +213,46 @@ def workspace_repo_unit_tests(name):
                 "JSON configs may hold comments and trailing commas",
                 [referenced_paths("json:extends", _COMMENTED), json.decode(plain_json(_COMMENTED))["quote"]],
                 [["./yes.json"], "a \"// b"],
+            ),
+            expect_equal(
+                "YAML references are the scalar or the list of a top-level key",
+                [
+                    referenced_paths("yaml:inherit_from", text)
+                    for text in [
+                        "inherit_from: .rubocop_todo.yml # baseline\r\n",
+                        "\"inherit_from\": 'a b.yml'\n",
+                        "inherit_from:\n  a.yml\n",
+                        "---\ninherit_from:\n- a.yml\n\n# - no.yml\n- \"b.yml\" # why\nrequire:\n- c\n",
+                        "inherit_from:\n  - a.yml\n  -\n    b.yml\nAllCops:\n  Exclude:\n    - no.yml\n",
+                        "inherit_from: [a.yml, 'b.yml']\n",
+                        "inherit_from: [\n  a.yml, # one\nb.yml,\n]\nrequire: c\n",
+                        "AllCops:\n  inherit_from: no.yml\n",
+                        "inherit_from: ~\ninherit_mode:\n  merge:\n    - Exclude\n",
+                        "# inherit_from: no.yml\n",
+                    ]
+                ],
+                [[".rubocop_todo.yml"], ["a b.yml"], ["a.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], [], [], []],
+            ),
+            expect_equal(
+                "with a suffix, YAML references are the relative paths",
+                referenced_paths("yaml:require:.rb", "require:\n  - rubocop-rails\n  - ./lib/cop\n  - ../cop.rb\n  - <%= cop %>\n"),
+                ["./lib/cop.rb", "../cop.rb", "<%= cop %>"],
+            ),
+            expect_equal(
+                "a YAML reference that is no plain path is kept and marked",
+                [
+                    [is_unreadable_yaml(value) for value in referenced_paths("yaml:inherit_from", "inherit_from:" + text)]
+                    for text in [
+                        " config/*.yml",
+                        "\n  - a.yml\n  - https://example.com/a.yml\n",
+                        " &shared\n  - a.yml\n",
+                        " *shared",
+                        " |\n  a.yml\n",
+                        " [<%= name %>, a.yml]",
+                        "\n<% names.each do |name| %>\n  - a.yml\n<% end %>\n",
+                    ]
+                ],
+                [[True], [False, True], [True], [True], [True], [True, False], [True]],
             ),
             expect_equal(
                 "JavaScript references are the relative files a config imports",

@@ -13,10 +13,15 @@ use std::process;
 pub(crate) struct NoQuery;
 
 impl QueryRunner for NoQuery {
-    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        let is_module_graph = argv.iter().any(|arg| arg == "graph");
         Ok(QueryResult {
             code: Some(0),
-            stdout: Vec::new(),
+            stdout: if is_module_graph {
+                br#"{"dependencies":[]}"#.to_vec()
+            } else {
+                Vec::new()
+            },
             stderr: Vec::new(),
         })
     }

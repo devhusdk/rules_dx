@@ -5,7 +5,14 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::{env, fs};
 
-    const GLIBC: &[&str] = &["libc.so.6", "libm.so.6"];
+    const GLIBC: &[&str] = &[
+        "libc.so.6",
+        "libdl.so.2",
+        "libm.so.6",
+        "libpthread.so.0",
+        "librt.so.1",
+        "libutil.so.1",
+    ];
 
     fn resolve(library: &Path, runpath: &[String], needed: &str) -> Option<PathBuf> {
         let origin = library.parent()?.to_str()?;

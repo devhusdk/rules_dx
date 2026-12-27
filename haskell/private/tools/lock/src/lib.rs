@@ -73,6 +73,7 @@ struct Entry {
     flags: BTreeMap<(String, bool), BTreeSet<String>>,
     locked_deps: BTreeSet<String>,
     sdist: String,
+    setup_deps: ByCell,
     source: String,
     tools: ByCell,
     url: String,
@@ -583,6 +584,21 @@ fn component(entry: &Value) -> &str {
         .unwrap_or("lib")
 }
 
+fn parts(entry: &Value) -> Vec<(&str, &Value)> {
+    entry
+        .get("components")
+        .and_then(Value::as_object)
+        .map_or_else(
+            || vec![(component(entry), entry)],
+            |parts| {
+                parts
+                    .iter()
+                    .map(|(part, needs)| (part.as_str(), needs))
+                    .collect()
+            },
+        )
+}
+
 fn source(entry: &Value) -> &str {
     match entry.pointer("/pkg-src/type").and_then(Value::as_str) {
         Some("repo-tar") => "hackage",
@@ -648,39 +664,47 @@ fn merge_plan(
                 .or_default()
                 .insert(cell.to_owned());
         }
-        let own = component(entry);
-        if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
-            continue;
-        }
-        let _component = package.components.insert(own.to_owned());
-        let ids = |field: &str| {
-            entry
-                .get(field)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .filter_map(|id| names.get(id).copied())
-                .filter(|&(other, _)| other != name)
-                .collect::<Vec<_>>()
-        };
-        for (other, part) in ids("depends") {
-            if locked.contains(other) {
-                let _dep = package.locked_deps.insert(other.to_owned());
+        for (own, needs) in parts(entry) {
+            let setup = own == "setup";
+            if !(setup || own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
+                continue;
             }
-            let _cell = package
-                .deps
-                .entry(dependency(other, part))
-                .or_default()
-                .insert(cell.to_owned());
-        }
-        for (other, part) in ids("exe-depends") {
-            if let Some(exe) = part.strip_prefix("exe:") {
-                let _cell = package
-                    .tools
-                    .entry(format!("{other}:{exe}"))
+            if !setup {
+                let _component = package.components.insert(own.to_owned());
+            }
+            let ids = |field: &str| {
+                needs
+                    .get(field)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter_map(|id| names.get(id).copied())
+                    .filter(|&(other, _)| other != name)
+                    .collect::<Vec<_>>()
+            };
+            for (other, part) in ids("depends") {
+                if locked.contains(other) {
+                    let _dep = package.locked_deps.insert(other.to_owned());
+                }
+                let deps = if setup {
+                    &mut package.setup_deps
+                } else {
+                    &mut package.deps
+                };
+                let _cell = deps
+                    .entry(dependency(other, part))
                     .or_default()
                     .insert(cell.to_owned());
+            }
+            for (other, part) in ids("exe-depends") {
+                if let Some(exe) = part.strip_prefix("exe:") {
+                    let _cell = package
+                        .tools
+                        .entry(format!("{other}:{exe}"))
+                        .or_default()
+                        .insert(cell.to_owned());
+                }
             }
         }
     }
@@ -743,6 +767,11 @@ fn lock_package(
     }
     for (found, all, some) in [
         (&entry.deps, "cabal_deps", "cabal_platform_deps"),
+        (
+            &entry.setup_deps,
+            "cabal_setup_deps",
+            "cabal_platform_setup_deps",
+        ),
         (&entry.tools, "cabal_tools", "cabal_platform_tools"),
         (&flags, "cabal_flags", "cabal_platform_flags"),
     ] {

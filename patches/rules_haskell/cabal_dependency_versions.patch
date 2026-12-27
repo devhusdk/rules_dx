@@ -1,0 +1,58 @@
+Upstream: held (tweag/rules_haskell)
+Why: Cabal picked the newer version of a package that GHC ships over the version a haskell_cabal_library depends on.
+
+diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
+index ed17ce2..cd66aab 100644
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -107,6 +107,22 @@ def _find_cabal(srcs):
+         fail("A .cabal file was not found in the srcs attribute.")
+     return cabal
+ 
++HaskellCabalPackageInfo = provider(
++    doc = "The package that a haskell_cabal_library builds.",
++    fields = {
++        "name": "Package name.",
++        "version": "Package version.",
++    },
++)
++
++def _dependency_constraints(deps):
++    """Make Cabal choose the given packages over other versions that GHC ships."""
++    return [
++        "--constraint={}=={}".format(dep[HaskellCabalPackageInfo].name, dep[HaskellCabalPackageInfo].version)
++        for dep in deps
++        if HaskellCabalPackageInfo in dep
++    ]
++
+ def _configure_path(hs, cabal, srcs):
+     """Directories of the programs a package's configure script calls."""
+     if hs.toolchain.is_windows:
+@@ -653,7 +669,7 @@ def _haskell_cabal_library_impl(ctx):
+         setup_deps = setup_deps,
+         setup_dep_info = setup_dep_info,
+         srcs = ctx.files.srcs,
+-        cabalopts = user_cabalopts,
++        cabalopts = _dependency_constraints(ctx.attr.deps) + user_cabalopts,
+         flags = ctx.attr.flags,
+         generate_haddock = with_haddock,
+         cabal_wrapper = ctx.executable._cabal_wrapper,
+@@ -794,7 +810,8 @@ def _haskell_cabal_library_impl(ctx):
+         hs_info = hs_info,
+         lib_info = lib_info,
+     ))
+-    result = [default_info, hs_info, cc_info, lib_info, output_group_info]
++    package_info = HaskellCabalPackageInfo(name = package_name, version = ctx.attr.version)
++    result = [default_info, hs_info, cc_info, lib_info, output_group_info, package_info]
+     if with_haddock:
+         result.append(doc_info)
+     return result
+@@ -1038,7 +1055,7 @@ def _haskell_cabal_binary_impl(ctx):
+         setup_deps = setup_deps,
+         setup_dep_info = setup_dep_info,
+         srcs = ctx.files.srcs,
+-        cabalopts = user_cabalopts,
++        cabalopts = _dependency_constraints(ctx.attr.deps) + user_cabalopts,
+         flags = ctx.attr.flags,
+         generate_haddock = False,
+         cabal_wrapper = ctx.executable._cabal_wrapper,

@@ -1,4 +1,4 @@
-"""The matrix case of ast_grep: one file with a suppression marker for every class it checks."""
+"""The matrix cases of ast_grep: a file with a suppression marker for every class it checks, and what each tool does with an ignore that gives a reason."""
 
 load(":runner_matrix_tests.bzl", "matrix_case")
 
@@ -64,7 +64,79 @@ _SAMPLES = {
 def _path(class_id):
     return "matrix/suppressions/%s/%s" % (class_id, _SAMPLES[class_id][0])
 
+_DOCSTRING = """def add(left: int, right: int) -> int:
+    \"\"\"Add two numbers.
+
+    Returns
+    -------
+    int
+        The sum.
+    \"\"\"  # noqa: DOC101, DOC103%s
+    return left + right
+"""
+
+def _python(folder, name, text):
+    return {"matrix/%s/%s.py" % (folder, name): "\"\"\"Matrix fixture.\"\"\"\n\n" + text}
+
+def _ignores(folder, reason):
+    return (
+        _python(folder, "codes", "import os  # noqa: F401" + reason + "\n") |
+        _python(folder, "docstring", "\n" + _DOCSTRING % reason) |
+        _python(folder, "file", "# ruff: file-ignore[F401]" + reason + "\nimport os\n") |
+        _python(folder, "line", "import os  # ruff: ignore[F401]" + reason + "\n") |
+        _python(folder, "range", "# ruff: disable[F401]" + reason + "\nimport os\n# ruff: enable[F401]\n") |
+        _type_ignores(folder, reason)
+    )
+
+def _type_ignores(folder, reason):
+    return (
+        _python(folder, "ty", "label: int = \"text\"  # ty: ignore[invalid-assignment]" + reason + "\n") |
+        _python(folder, "ty_in_type", "label: int = \"text\"  # type: ignore[ty:invalid-assignment]" + reason + "\n")
+    )
+
+_REASON = " the plugin needs it"
+
+_LINTERS = {
+    "ast_grep": "@dx_tools//:ast_grep",
+    "pydoclint": "//core/quality/tools/python:pydoclint",
+    "ruff": "@dx_tools//:ruff",
+}
+
 SUPPRESSION_CASES = [
+    matrix_case(
+        name = "matrix_python_lint_ignores_with_reasons",
+        capability = "lint",
+        tool = _LINTERS.keys(),
+        source_class = "python",
+        binary = _LINTERS.values(),
+        generated = _ignores("reasons", _REASON),
+    ),
+    matrix_case(
+        name = "matrix_python_lint_ignores_without_reasons",
+        capability = "lint",
+        tool = _LINTERS.keys(),
+        source_class = "python",
+        binary = _LINTERS.values(),
+        generated = _ignores("reasonless", "") | _python("reasonless", "blanket", "import os  # noqa\n"),
+    ),
+    matrix_case(
+        name = "matrix_python_lint_ignores_banned",
+        capability = "lint",
+        tool = "ast_grep",
+        source_class = "python",
+        binary = _LINTERS["ast_grep"],
+        generated = _ignores("banned", _REASON) | _python("banned", "blanket", "import os  # noqa\n") | _python("banned", "ty_blanket", "label: int = \"text\"  # ty: ignore\n"),
+        config = "//core/quality/configs/ast_grep:ban.yml",
+    ),
+    matrix_case(
+        name = "matrix_python_typecheck_ignores_with_reasons",
+        capability = "typecheck",
+        tool = "ty",
+        source_class = "python",
+        binary = "@dx_tools//:ty",
+        generated = _type_ignores("ty_reasons", _REASON),
+        config = "//core/quality/configs/ty:config.toml",
+    ),
     matrix_case(
         name = "matrix_ast_grep_suppressions",
         capability = "lint",

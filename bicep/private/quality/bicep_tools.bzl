@@ -1,13 +1,13 @@
 """Quality tool rows for the bicep family."""
 
-load("//core/quality:tool_defs.bzl", "config", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "bicep",
-        suppressions = markers(["#disable-next-line", "#disable-diagnostics"], [".bicep", ".bicepparam"]),
+        suppressions = markers([ignore(["#disable-next-line", "#disable-diagnostics"], [".bicep", ".bicepparam"])]),
         severity = severity(floor = "info"),
         adapters = {
             "format": ["bicep"],

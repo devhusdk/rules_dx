@@ -1,13 +1,13 @@
 """Quality tool rows for the js family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "biome",
-        suppressions = markers(["biome-ignore"], [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]),
+        suppressions = markers([ignore(["biome-ignore"], [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"])]),
         adapters = {
             "format": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
             "lint": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
@@ -75,7 +75,7 @@ TOOLS = [
     ),
     tool(
         id = "eslint",
-        suppressions = markers(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"]),
+        suppressions = markers([ignore(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"])]),
         adapters = {"lint": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]},
         concerns = {"lint": "biome_gaps"},
         config = config(
@@ -153,7 +153,7 @@ TOOLS = [
     ),
     tool(
         id = "stylelint",
-        suppressions = markers(["stylelint-disable"], [".css", ".less", ".scss"]),
+        suppressions = markers([ignore(["stylelint-disable"], [".css", ".less", ".scss"])]),
         adapters = {"lint": ["css", "less", "scss"]},
         config = config(
             suffixes = [".json"],

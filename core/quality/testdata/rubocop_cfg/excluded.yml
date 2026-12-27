@@ -1,0 +1,4 @@
+---
+AllCops:
+  Exclude:
+    - matrix/rubocop_root.rb

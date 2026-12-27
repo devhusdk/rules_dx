@@ -325,7 +325,7 @@ fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
 
 fn source_argv(startup: Vec<String>, label: String, args: Vec<OsString>) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
-    full.push(OsString::from("run"));
+    full.extend(["run", "--check_direct_dependencies=off"].map(OsString::from));
     full.extend([label.into(), "--".into()]);
     full.extend(args);
     full

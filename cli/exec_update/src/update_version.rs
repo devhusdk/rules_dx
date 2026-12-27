@@ -303,6 +303,7 @@ fn apply_widen(
         verb: &EDIT_VERB,
         target: &target,
         selector: request.selector(),
+        pin: dep_edit::ModulePin::of(&target, &request.version().display()),
         edited: format!(
             "widened {} to {} in {manifest}",
             request.selector(),

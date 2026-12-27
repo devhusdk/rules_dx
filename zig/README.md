@@ -31,6 +31,12 @@ You can use these URLs:
 - `git+https` URLs that end in a commit (`#<commit>`), as `zig fetch --save`
   writes them, on `github.com`, `gitlab.com`, `codeberg.org` and `git.sr.ht`.
 
+`dx generate --apply` checks each `.hash` against the archive, as `zig build`
+does. If it is wrong or missing, the error prints the right one: copy it into
+`build.zig.zon`. For a `git+https` URL the archive can differ from the Git
+checkout that Zig hashes. If only the content differs, you get a warning: run
+`zig fetch` to check the hash.
+
 Path dependencies are skipped: use the `zig_library` in that directory.
 
 ### Writing targets

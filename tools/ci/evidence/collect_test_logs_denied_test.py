@@ -1,10 +1,34 @@
 """Tests that a log without read permission fails the copy of the logs."""
 
+import ctypes
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import collect_test_logs
 import pytest
+
+CAPABILITY_VERSION_3 = 0x20080522
+CAP_DAC_OVERRIDE = 1
+CAP_DAC_READ_SEARCH = 2
+
+
+@pytest.fixture(name="obey_permissions", autouse=True)
+def fixture_obey_permissions() -> Iterator[None]:
+    """Makes root obey file permissions during a test, as every other user does."""
+    if sys.platform != "linux":
+        yield
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    header = (ctypes.c_uint32 * 2)(CAPABILITY_VERSION_3, 0)
+    sets = (ctypes.c_uint32 * 6)()
+    assert libc.capget(header, sets) == 0
+    effective = sets[0]
+    sets[0] = effective & ~(1 << CAP_DAC_OVERRIDE | 1 << CAP_DAC_READ_SEARCH)
+    assert libc.capset(header, sets) == 0
+    yield
+    sets[0] = effective
+    assert libc.capset(header, sets) == 0
 
 
 @pytest.fixture(name="logs")

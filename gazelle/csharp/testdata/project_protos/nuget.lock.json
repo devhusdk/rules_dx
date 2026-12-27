@@ -1,0 +1,7 @@
+{
+	"ecosystem": "nuget",
+	"packages": [
+		{ "name": "google.protobuf", "provides": ["google.protobuf"] },
+		{ "name": "grpc.healthcheck", "provides": ["grpc.health.v1"] }
+	]
+}

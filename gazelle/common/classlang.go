@@ -109,6 +109,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		CompileDeps:    s.CompileDeps,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
+		PrefersProject: s.Dotnet,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			mixed := s.MixedPackages
@@ -227,6 +228,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					set.Qualified = append(set.Qualified, s.Runtime)
 				}
 				set.Projects = testProjects
+				for _, reference := range references {
+					set.Nearby = append(set.Nearby, reference.dir)
+				}
 				if len(testProjects) > 0 && r.Kind() != tests.Kind {
 					r.SetAttr("testonly", true)
 				}

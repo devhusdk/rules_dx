@@ -272,6 +272,7 @@ filegroup(
         "lint_dirty.graphql",
         "lint_dirty.less",
         "lint_dirty.scss",
+        "misspelled.feature",
         "misspelled.jinja",
         "misspelled.jsonnet",
         "misspelled.nix",

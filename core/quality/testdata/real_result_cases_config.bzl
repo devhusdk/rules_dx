@@ -21,6 +21,7 @@ def _taplo_case(capability, kind, target, contains, absent):
     }
 
 _MISSPELLED = {
+    "gherkin": "feature",
     "html_template": "jinja",
     "jsonnet": "jsonnet",
     "latex": "tex",
@@ -127,6 +128,7 @@ CONFIG_CASES = [
     split_case("shellcheck", "lint", "shell", "library_clean", "//core/quality/testdata/file_libraries:shell_clean", "core/quality/testdata/real_clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_dirty", "//core/quality/testdata/file_libraries:shell_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_extensionless_dirty", "//core/quality/testdata/file_libraries:shell_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("gplint", "lint", "gherkin", "dirty", "//core/quality/testdata/steady_sources:gherkin_dirty", "core/quality/testdata/steady_sources/dirty.feature", "no-unnamed-features", config = "default"),
 ] + [
     split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")
     for language, extension in _MISSPELLED.items()

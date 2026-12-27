@@ -145,7 +145,9 @@ func (l *rustLang) resolveProviderCrates(args language.GenerateArgs, m *cargoMan
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
-			if !escapesRepo(providerRel) {
+			dep.outside = escapesRepo(providerRel)
+			m.outsidePathDep = m.outsidePathDep || dep.outside
+			if !dep.outside {
 				provider, manifestErr := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
 				if manifestErr != nil {
 					return manifestErr
@@ -178,22 +180,22 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
+			if escapesRepo(providerRel) {
+				continue
+			}
 			providerPath := path.Join(providerRel, cargoManifestFile)
-			var provider *cargoManifest
-			if !escapesRepo(providerRel) {
-				var err error
-				if provider, err = l.cargoManifestAt(args.Config.RepoRoot, providerRel); err != nil {
-					return err
-				}
+			provider, err := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+			if err != nil {
+				return err
 			}
 			if provider == nil {
 				return fmt.Errorf("rust: path dependency %q points at %s without a readable %s; fix the path", key, providerPath, cargoManifestFile)
 			}
 			provided := provider.version
 			if provider.inheritVersion {
-				_, root, err := l.resolveWorkspaceRoot(args.Config.RepoRoot, providerRel, provider)
-				if err != nil {
-					return err
+				_, root, rootErr := l.resolveWorkspaceRoot(args.Config.RepoRoot, providerRel, provider)
+				if rootErr != nil {
+					return rootErr
 				}
 				provided = ""
 				if root != nil {
@@ -717,7 +719,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	setScriptAttrs(r, manifest, owned)
 	linkScript(result.Imports, scriptName)
 	scriptImports := localCargoBuildImports(args.Config, manifest, imports)
-	scriptImports.cargoDeps.owned = owned
+	scriptImports.cargoDeps = cargoDeps{owned: owned, pathDeps: pathDepsByScope(manifest)}
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, scriptImports)
 }
@@ -961,6 +963,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	hand := splitDeps(c.policy.file, other)
 	items := slices.Clone(hand.items)
 	fixed := labelSet(from, hand.restItems)
+	maps.Copy(fixed, c.policy.pathDepsIn(hand.callsInRest))
 	for _, sel := range hand.selects {
 		inSelect, _ := common.ReadItems(c.policy.file, sel)
 		items = append(items, inSelect...)
@@ -969,7 +972,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	}
 	kept := labelSet(from, slices.DeleteFunc(slices.Clone(hand.items), func(item *bzl.StringExpr) bool { return !rule.ShouldKeep(item) }))
 	written := common.NewWrittenLabels(from, items)
-	if hand.callInRest {
+	if len(hand.callsInRest) > 0 {
 		c.extra = c.policy.owned.without(c.extra)
 		if hand.call == nil {
 			c.base = nil
@@ -1060,14 +1063,14 @@ func (c depsConcatExpr) onlyKnown(hand handDeps, known func(string) bool) depsCo
 }
 
 type handDeps struct {
-	items      []*bzl.StringExpr
-	multiLine  bool
-	selects    []bzl.Expr
-	call       bzl.Expr
-	rest       []bzl.Expr
-	restItems  []*bzl.StringExpr
-	callInRest bool
-	unread     []bzl.Expr
+	items       []*bzl.StringExpr
+	multiLine   bool
+	selects     []bzl.Expr
+	call        bzl.Expr
+	rest        []bzl.Expr
+	restItems   []*bzl.StringExpr
+	callsInRest []bzl.Expr
+	unread      []bzl.Expr
 }
 
 func splitDeps(file *rule.File, e bzl.Expr) handDeps {
@@ -1092,8 +1095,15 @@ func splitDeps(file *rule.File, e bzl.Expr) handDeps {
 			hand.unread = append(hand.unread, unread...)
 		}
 	}
-	hand.callInRest = slices.ContainsFunc(hand.unread, isCrateDepsCall)
-	hand.unread = slices.DeleteFunc(hand.unread, isCrateDepsCall)
+	var unread []bzl.Expr
+	for _, part := range hand.unread {
+		if isCrateDepsCall(part) {
+			hand.callsInRest = append(hand.callsInRest, part)
+		} else {
+			unread = append(unread, part)
+		}
+	}
+	hand.unread = unread
 	return hand
 }
 
@@ -1250,16 +1260,25 @@ func (c cargoCallExpr) BzlExpr() bzl.Expr {
 	return call
 }
 
+func callArg(call *bzl.CallExpr, name string) bzl.Expr {
+	for _, arg := range call.List {
+		if assign, named := arg.(*bzl.AssignExpr); named {
+			if id, isIdent := assign.LHS.(*bzl.Ident); isIdent && id.Name == name {
+				return assign.RHS
+			}
+		}
+	}
+	return nil
+}
+
+func callTurnsOn(call *bzl.CallExpr, name string) bool {
+	id, ok := callArg(call, name).(*bzl.Ident)
+	return ok && id.Name == "True"
+}
+
 func withCratesOnly(e bzl.Expr) bzl.Expr {
 	call, ok := e.(*bzl.CallExpr)
-	if !ok || slices.ContainsFunc(call.List, func(arg bzl.Expr) bool {
-		assign, named := arg.(*bzl.AssignExpr)
-		if !named {
-			return false
-		}
-		id, isIdent := assign.LHS.(*bzl.Ident)
-		return isIdent && id.Name == cratesOnlyArg
-	}) {
+	if !ok || callArg(call, cratesOnlyArg) != nil {
 		return e
 	}
 	only := *call

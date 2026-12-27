@@ -984,6 +984,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_5_2",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_5_2/maven_install.json",
     repositories = [
@@ -997,6 +998,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_6_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_6_4/maven_install.json",
     repositories = [
@@ -1010,6 +1012,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_7_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_7_4/maven_install.json",
     repositories = [
@@ -1023,6 +1026,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_8_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_8_4/maven_install.json",
     repositories = [

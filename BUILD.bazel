@@ -101,6 +101,7 @@ markdown_library(
         "SECURITY.md",
     ],
     links = [
+        "//.github:markdown_linked_files",
         "//docs:markdown_linked_files",
         "//examples:markdown_linked_files",
         "LICENSE",

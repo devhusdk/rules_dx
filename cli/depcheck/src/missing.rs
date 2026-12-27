@@ -66,7 +66,7 @@ pub fn find_missing(
         Language::Dart => Ecosystem::Pub.manifest_name(),
         Language::Php => Ecosystem::Composer.manifest_name(),
         Language::Elixir => Ecosystem::Hex.manifest_name(),
-        Language::Erlang => "rebar.config",
+        Language::Erlang => beam::REBAR_CONFIG,
         Language::Fortran => Ecosystem::Fpm.manifest_name(),
         Language::Dlang => Ecosystem::Dub.manifest_name(),
         Language::Haskell => "package.cabal",

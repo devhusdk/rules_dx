@@ -10,6 +10,7 @@ module GeometryExt
     #
     # @param side [Float] the length of every side.
     def initialize(side)
+      super()
       @side = side
     end
 

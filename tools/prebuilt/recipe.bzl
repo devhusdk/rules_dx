@@ -23,7 +23,6 @@ FIXED_SETTINGS = {
     "host_macos_minimum_os": MIN_OS_FLOOR["macos"],
     Label("//cc/private/toolchain:macos_llvm"): True,
     Label("//config:prebuilt"): False,
-    Label("//ruby/private/quality:rubocop"): str(Label("//ruby/private/quality:rubocop_unconfigured")),
 }
 
 FAMILIES = {

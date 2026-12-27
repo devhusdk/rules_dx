@@ -23,6 +23,17 @@ use_repo(uv, "pypi")
 An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 
+When the import has another name, such as `markdown_it` from `markdown-it-py`,
+`dx generate --apply` looks in the wheels that `uv.lock` lists. It then adds the
+mapping to a `BUILD.bazel` file for you:
+
+```starlark
+# gazelle:resolve python markdown_it @pypi//markdown_it_py
+```
+
+Add the line yourself when several locked packages share the top-level module,
+such as `google`, or when the package has no wheel.
+
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that
 version in `.bazelrc`:

@@ -198,8 +198,8 @@ ruby_test(
 
 ruby_test(
     name = "minitest_spec_test",
-    srcs = ["minitest_spec_test.rb"],
-    main = "minitest_spec_test.rb",
+    srcs = ["minitest_describe_test.rb"],
+    main = "minitest_describe_test.rb",
     deps = ["@gems//minitest"],
 )
 
@@ -268,9 +268,12 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["ruby"],
+            "lint": [
+                "ruby",
+                "text",
+            ],
+            "typecheck": ["ruby"],
         },
     )
     for owner in [

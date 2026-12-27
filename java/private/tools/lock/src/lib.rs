@@ -1,7 +1,8 @@
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
@@ -17,6 +18,8 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.firebase",
 ];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
+const PACKAGES: &str = "packages";
+const SPLIT_CLASSES: &str = "split_package_classes";
 
 #[derive(Debug)]
 pub struct Tools {
@@ -253,21 +256,26 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let config = config(&manifest, &request.repositories)?;
-    let resolved = resolve(tools, &config)?;
-    let Some(body) = resolved.strip_prefix(b"{\n") else {
-        return Err("the maven resolver output does not start with {".to_owned());
-    };
-    let mut marked = format!("{{\n  \"{MARKER}\": \"{digest}\",\n").into_bytes();
-    marked.extend_from_slice(body);
-    dx_atomic_fs::write_atomic(&lock_path, &marked)
+    let mut resolved = resolve(tools, &config)?;
+    resolved.extend([(MARKER.to_owned(), digest.into())]);
+    let mut written = serde_json::to_vec_pretty(&resolved)
+        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
+    written.push(b'\n');
+    dx_atomic_fs::write_atomic(&lock_path, &written)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
-fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
+fn read_object(path: &Path) -> Result<Map<String, Value>, String> {
+    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn resolve(tools: &Tools, config: &str) -> Result<Map<String, Value>, String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
+    let index = scratch.set().join("index.json");
     dx_atomic_fs::write_scratch(&config_path, config.as_bytes())
         .map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
@@ -281,11 +289,51 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
         .arg(&config_path)
         .arg("--use_isolated_cache")
         .arg("--output")
-        .arg(&output);
+        .arg(&output)
+        .arg("--dependency-index-output")
+        .arg(&index);
     Scratch::run(configured, RESOLVER_TIMEOUT)
         .map(drop)
         .map_err(|error| format!("the maven resolver failed: {error}"))?;
-    fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))
+    let mut lock = read_object(&output)?;
+    let Index {
+        packages,
+        split_classes,
+    } = read_index(&index)?;
+    lock.extend([(PACKAGES.to_owned(), json!(packages))]);
+    if split_classes != json!({}) {
+        lock.extend([(SPLIT_CLASSES.to_owned(), split_classes)]);
+    }
+    Ok(lock)
+}
+
+struct Index {
+    packages: BTreeMap<String, BTreeSet<String>>,
+    split_classes: Value,
+}
+
+fn read_index(path: &Path) -> Result<Index, String> {
+    let mut read = read_object(path)?;
+    let mut section = |key: &str| {
+        read.remove(key)
+            .ok_or_else(|| format!("{}: no {key}", path.display()))
+    };
+    let invalid = |error: serde_json::Error| format!("{}: {error}", path.display());
+    let mut packages: BTreeMap<String, BTreeSet<String>> =
+        serde_json::from_value(section(PACKAGES)?).map_err(invalid)?;
+    let split_classes = section(SPLIT_CLASSES)?;
+    let split: BTreeMap<String, BTreeMap<String, Vec<String>>> =
+        serde_json::from_value(split_classes.clone()).map_err(invalid)?;
+    for (coordinate, classes) in split {
+        packages
+            .entry(coordinate)
+            .or_default()
+            .extend(classes.into_keys());
+    }
+    Ok(Index {
+        packages,
+        split_classes,
+    })
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {

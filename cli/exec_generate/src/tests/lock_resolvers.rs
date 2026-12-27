@@ -190,6 +190,29 @@ fn a_failed_first_mix_lock_leaves_no_lock_and_no_hub() {
 }
 
 #[test]
+fn generate_apply_runs_the_maven_resolver_for_a_wired_lock() {
+    let mut harness = Harness::new("generate-maven-wired");
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    let lock = hub.lock.as_deref().expect("lock");
+    harness.write_source(&hub.manifest, "[libraries]\n");
+    harness.write_source(lock, "{}\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "maven = use_extension(\"{}\", \"maven\")\nmaven.from_toml(name = \"{hub}\", libs_versions_toml = \"//:{}\")\nmaven.install(name = \"{hub}\", lock_file = \"//:{lock}\")\nuse_repo(maven, \"{hub}\")\n",
+            hub.extension,
+            hub.manifest,
+            hub = hub.hub,
+        ),
+    );
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    assert_eq!(harness.resolver_runs(resolver).len(), 1, "{out}{err}");
+}
+
+#[test]
 fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
     let mut harness = Harness::new("generate-lock-seed-incompatible");
     let hub = dx_families::hub("maven").expect("setup.hubs entry maven");

@@ -38,9 +38,13 @@ const testMavenLock = `{
     "com.google.guava:guava": ["com.google.common.base", "com.google.common.collect"],
     "junit:junit": ["org.junit", "junit.framework"],
     "org.junit.jupiter:junit-jupiter-api": ["org.junit.jupiter.api"],
-    "com.split:one": ["com.split.shared"],
-    "com.split:two-x": ["com.split.shared"],
+    "com.split:one": ["com.split.object", "com.split.shared"],
+    "com.split:two-x": ["com.split.object", "com.split.shared"],
     "io.netty:netty-transport-native-epoll:jar:linux-x86_64": ["io.netty.channel.epoll"]
+  },
+  "split_package_classes": {
+    "com.split:one": {"com.split.object": ["Plain", "package"], "com.split.shared": ["Both", "One"]},
+    "com.split:two-x": {"com.split.object": ["Other"], "com.split.shared": ["Both", "Two"]}
   }
 }`
 
@@ -252,7 +256,14 @@ func TestExternalMaven(t *testing.T) {
 		{"org.junit.jupiter.engine.Thing", ""},
 		{"org.junit.Assert.assertEquals", "@maven//:junit_junit"},
 		{"io.netty.channel.epoll.Epoll", "@maven//:io_netty_netty_transport_native_epoll_linux_x86_64"},
-		{"com.split.shared.Thing", "@maven//:com_split_one,@maven//:com_split_two_x"},
+		{"com.split.shared.Both", "@maven//:com_split_one,@maven//:com_split_two_x"},
+		{"com.split.shared.One", "@maven//:com_split_one"},
+		{"com.split.shared.Two.Inner", "@maven//:com_split_two_x"},
+		{"com.split.shared.Unknown", "@maven//:com_split_one,@maven//:com_split_two_x"},
+		{"com.split.shared.*", "@maven//:com_split_one,@maven//:com_split_two_x"},
+		{"com.split.object.Other", "@maven//:com_split_two_x"},
+		{"com.split.object.member", "@maven//:com_split_one"},
+		{"com.split.object.*", "@maven//:com_split_one"},
 		{"com.google.common.Other", ""},
 	} {
 		got, _ := ExternalLabels(cfg, "maven", tc.imp)

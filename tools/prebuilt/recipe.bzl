@@ -10,6 +10,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
+load(":fingerprint.bzl", "fingerprint")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
@@ -267,6 +268,22 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
+def _fingerprint(recipe, asset, target_compatible_with):
+    fingerprint(
+        name = recipe + "_fingerprint",
+        asset = asset,
+        tags = ["manual"],
+        target = ":" + recipe,
+        target_compatible_with = target_compatible_with,
+    )
+
+def _by_host(name, by_key, label):
+    native.filegroup(
+        name = name,
+        srcs = select({":" + key: [label.format(recipe) for recipe in recipes] for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
+        tags = ["manual"],
+    )
+
 def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
     pin = pinned_file(PREBUILT, pin_name, platform)
     prebuilt_pin_test(
@@ -285,7 +302,7 @@ def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = "
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
+    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
         name: Name of the filegroup of the host's recipes.
@@ -325,6 +342,7 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
+            _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
             _pin_test(
                 recipe = recipe,
                 asset = asset_name(tool, platform),
@@ -332,7 +350,7 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(key),
             )
-            by_key.setdefault(key, []).append(":" + recipe)
+            by_key.setdefault(key, []).append(recipe)
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
             host = archive_host(platform)
@@ -354,6 +372,7 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
+            _fingerprint(recipe, entry.asset.format(platform = platform), platform_constraints(host))
             _pin_test(
                 recipe = recipe,
                 asset = entry.asset.format(platform = platform),
@@ -362,11 +381,8 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
-            by_key.setdefault(host, []).append(":" + recipe)
+            by_key.setdefault(host, []).append(recipe)
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
-    native.filegroup(
-        name = name,
-        srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
-        tags = ["manual"],
-    )
+    _by_host(name, by_key, ":{}")
+    _by_host(name + "_fingerprints", by_key, ":{}_fingerprint")

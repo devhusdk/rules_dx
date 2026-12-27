@@ -72,14 +72,15 @@ def read_prebuilt(prebuilt):
         archive = ARCHIVES.get(tool)
         fields = ["inputs_sha256", "release", "sha256"] if archive and archive.keyed else ["release", "sha256"]
         platforms = archive.platforms if archive else TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
+        fingerprint = entry.get("fingerprint", {})
         error = ""
         if tool not in PREBUILT_TOOLS and not archive:
             error = where + ": not a prebuilt tool or archive of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS + sorted(ARCHIVES))
-        elif sorted(entry.keys()) != fields or [field for field in fields if not entry[field]]:
+        elif sorted([field for field in entry if field != "fingerprint"]) != fields or [field for field in fields if not entry[field]]:
             error = where + ": takes " + ("an inputs_sha256, " if archive and archive.keyed else "") + "a release name and a non-empty sha256 by platform key"
-        elif [key for key in entry["sha256"] if key not in platforms]:
+        elif [key for key in entry["sha256"].keys() + fingerprint.keys() if key not in platforms]:
             error = where + ": platform keys are among " + json.encode(platforms)
-        elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
+        elif [sha256 for sha256 in entry["sha256"].values() + fingerprint.values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
             return struct(error = error, entries = {}, pins = {}, urls = {})

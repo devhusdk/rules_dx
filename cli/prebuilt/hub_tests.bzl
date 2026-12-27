@@ -408,6 +408,7 @@ def _prebuilt_file_checks():
         expect_contains("prebuilt.json names a release", _prebuilt_error({"topiary": {"sha256": good["sha256"]}}), "topiary: takes a release name"),
         expect_contains("prebuilt.json pins at least one platform", _prebuilt_error({"topiary": {"release": "r", "sha256": {}}}), "topiary: takes a release name"),
         expect_contains("prebuilt.json keys are the tool's platforms", _prebuilt_error({"kcov": {"release": "r", "sha256": {"macos_arm64": _HASH}}}), "kcov: platform keys are among"),
+        expect_contains("prebuilt.json holds fingerprints as sha256 digests", _prebuilt_error({"topiary": good | {"fingerprint": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_equal("an archive entry is checked but pins no hub tool", _read({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
         expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n"),

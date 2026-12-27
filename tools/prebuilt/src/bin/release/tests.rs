@@ -75,6 +75,11 @@ fn registry() -> Vec<Asset> {
 
 fn write_asset(dir: &Path, name: &str, bytes: &str, manifest: &str) {
     write_file(dir, name, bytes);
+    write_file(
+        dir,
+        &format!("{name}.fingerprint"),
+        &format!("of {bytes}\n"),
+    );
     write_file(dir, &format!("{name}.SOURCE"), manifest);
     write_file(dir, &format!("{name}.source.tar.gz"), "sources");
     write_file(dir, &format!("{name}.licenses.tar.gz"), "texts");
@@ -92,6 +97,7 @@ fn release(tag: &str, draft: bool) -> Release {
 
 fn pin(release: &str, shas: &[(&str, &str)]) -> Pin {
     Pin {
+        fingerprint: BTreeMap::new(),
         key: None,
         release: release.to_owned(),
         sha256: shas

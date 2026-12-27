@@ -11,6 +11,22 @@ A module is named after its path from the repository root, after
 `strip_import_prefix` and `import_prefix`: `a/b.lua` is `a.b`, and
 `a/init.lua` is `a`.
 
+When your modules are in a folder that is not part of their name, set
+`strip_import_prefix`. For example, `require("textkit.slug")` finds
+`src/textkit/slug.lua` with this line in `src/textkit/BUILD.bazel`:
+
+```python
+lua_library(
+    name = "textkit",
+    srcs = ["slug.lua"],
+    strip_import_prefix = "/src",
+)
+```
+
+A path that starts with `/` starts at the repository root, and any other path at
+the folder of the `BUILD` file. `dx generate` keeps the line. Until you add it, a
+`require` of the module is an unresolved import.
+
 `require` looks only at `package.preload` and at the modules of the target
 and its `deps`:
 

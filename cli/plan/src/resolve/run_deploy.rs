@@ -154,6 +154,30 @@ mod tests {
     }
 
     #[test]
+    fn run_file_passes_over_the_manual_target_a_wrapper_forwards() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-wrapped-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        write(&workspace, "app/main.cpp", "int main() {}\n").unwrap();
+        let wrapper = serde_json::json!({"type": "RULE", "rule": {
+            "name": "//app:bin",
+            "ruleInput": ["//app:bin_upstream", "//app:main.cpp"],
+            "attribute": [{"name": "upstream", "stringValue": "//app:bin_upstream"}],
+        }})
+        .to_string();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//app:bin_upstream", &["//app:main.cpp"], &["manual"]),
+                wrapper,
+            ])),
+            FakeQuery::ok("@@//app:bin|True\n"),
+        ]);
+        let got =
+            resolve_run(&strings(&["app/main.cpp"]), &workspace, &query, &[]).expect("resolve");
+        assert_eq!(got, strings(&["//app:bin"]));
+    }
+
+    #[test]
     fn run_file_without_binary_reports_no_runnable() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-no-bin-");
         let workspace = scratch.path().to_path_buf();
@@ -777,8 +801,8 @@ pub fn resolve_run(
     }
     let mut rules: Vec<String> = Vec::new();
     if !classified.files.is_empty() {
-        let (_, owners) = files_graph(&classified.files, workspace, runner, startup_options)?;
-        rules.extend(owners);
+        let (graph, owners) = files_graph(&classified.files, workspace, runner, startup_options)?;
+        rules.extend(graph.without_forwarded(owners));
     }
     if !classified.patterns.is_empty() {
         rules.extend(run_label_query(

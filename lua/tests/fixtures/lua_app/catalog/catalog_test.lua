@@ -13,7 +13,7 @@ check(unit and unit.name == "lamp" and unit.qty == 4 and unit.price == 1250, "we
 
 for _, bad in ipairs({ "lamp", "lamp\tx\t1", "lamp\t1", "\t1\t1", "lamp\t1\t1\t1" }) do
 	local row, reason = parse.row(bad)
-	check(row == nil and reason:find("malformed row", 1, true), "malformed row is rejected: " .. bad)
+	check(row == nil and reason and reason:find("malformed row", 1, true), "malformed row is rejected: " .. bad)
 end
 
 local units = assert(catalog.load(runfiles.rlocation(os.getenv("UNITS"))))
@@ -29,6 +29,6 @@ local bad = assert(io.open(bad_path, "w"))
 bad:write("lamp\t4\t1250\n\nbroken\n")
 bad:close()
 local rejected, reason = catalog.load(bad_path)
-check(rejected == nil and reason:find("malformed row", 1, true), "a malformed row fails the load")
+check(rejected == nil and reason and reason:find("malformed row", 1, true), "a malformed row fails the load")
 
 print("catalog_test passed")

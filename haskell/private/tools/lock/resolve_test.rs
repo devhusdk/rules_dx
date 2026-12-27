@@ -216,6 +216,39 @@ mod tests {
     }
 
     #[test]
+    fn a_custom_setup_has_its_own_deps() {
+        let mut xml = configured("xml", "lib", &[], &[]);
+        xml["components"] = json!({
+            "exe:fmt": {"depends": ["base"], "exe-depends": ["gen-exe:gen"]},
+            "lib": {"depends": ["base", "text-lib"], "exe-depends": []},
+            "setup": {"depends": ["base", "doctest-lib"], "exe-depends": []},
+            "test:spec": {"depends": ["spec-lib"], "exe-depends": []},
+        });
+        let entry = xml.as_object_mut().expect("entry");
+        for field in ["component-name", "depends", "exe-depends"] {
+            drop(entry.remove(field));
+        }
+        let plan = json!({"install-plan": [
+            installed("base"),
+            configured("doctest", "lib", &["base"], &[]),
+            configured("gen", "exe:gen", &["base"], &[]),
+            configured("text", "lib", &["base"], &[]),
+            xml,
+        ]});
+        let found = lock_packages(&both(&plan), &Revisions::new(), &Fetched::new());
+        let package = found.iter().find(|package| package.name == "xml");
+        assert_eq!(
+            json!(package.map(|package| (&package.extra, &package.deps))),
+            json!([{
+                "cabal_components": ["exe:fmt", "lib"],
+                "cabal_deps": ["base", "text"],
+                "cabal_setup_deps": ["base", "doctest"],
+                "cabal_tools": ["gen:gen"],
+            }, ["doctest", "text"]])
+        );
+    }
+
+    #[test]
     fn a_platform_without_a_plan_is_not_a_platform_of_any_package() {
         let plan =
             json!({"install-plan": [installed("base"), configured("top", "lib", &["base"], &[])]});

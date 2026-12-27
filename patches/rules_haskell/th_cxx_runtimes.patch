@@ -1,0 +1,15 @@
+Upstream: held (tweag/rules_haskell)
+Why: Template Haskell links local modules without the C++ toolchain library directories, so packages with C++ failed to link.
+
+diff --git a/haskell/private/actions/compile.bzl b/haskell/private/actions/compile.bzl
+index 908b57e..b6652bf 100644
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -282,6 +282,7 @@ def _compilation_defaults(
+         ],
+         args,
+     )
++    args.add_all([f for f in cc.linker_flags if f.startswith("-L")], format_each = "-optl%s")
+ 
+     input_files = [s for s in srcs if hs.coverage_enabled and s.extension == "hsc"]
+     if extra_ldflags_file:

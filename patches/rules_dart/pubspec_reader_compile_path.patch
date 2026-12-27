@@ -1,0 +1,21 @@
+Upstream: held (aran/rules_dart)
+Why: `dart compile exe` runs `chmod` from `PATH`, so compiling the pubspec reader failed with `ProcessException` when the `PATH` Bazel was started with held no system directory. The compile now has `/usr/bin` and `/bin` after that `PATH`
+diff --git a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
+--- a/dart/pub/private/pubspec_reader/reader.bzl
++++ b/dart/pub/private/pubspec_reader/reader.bzl
+@@ -150,11 +150,14 @@
+         `struct(error, with_project_sdk)`: `error` is None or what went wrong.
+     """
+     attr = rctx.attr
++    environment = {"DASH__SUPPRESS_ANALYTICS": "true"}
++    if not rctx.os.name.startswith("windows"):
++        environment["PATH"] = ":".join([p for p in [rctx.os.environ.get("PATH"), "/usr/bin:/bin"] if p])
+ 
+     def compile_with(dart):
+         return rctx.execute(
+             [dart, "compile", "exe", "--packages=package_config.json", "-o", exe, "pubspec_reader.dart"],
+-            environment = {"DASH__SUPPRESS_ANALYTICS": "true"},
++            environment = environment,
+             timeout = 600,
+         )
+ 

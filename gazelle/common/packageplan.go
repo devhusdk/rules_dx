@@ -32,12 +32,13 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 }
 
 type PackagePlan struct {
-	Language    string
-	ProgramKind string
-	Sources     func() (srcs, tests []string, err error)
-	Libraries   func(libName string, srcs []string) []PlannedRule
-	Test        func(src string) (PlannedRule, error)
-	Programs    func() ([]PlannedRule, error)
+	Language      string
+	ProgramKind   string
+	SupportSuffix string
+	Sources       func() (srcs, tests []string, err error)
+	Libraries     func(libName string, srcs []string) []PlannedRule
+	Test          func(src string) (PlannedRule, error)
+	Programs      func() ([]PlannedRule, error)
 }
 
 func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter, plan PackagePlan) language.GenerateResult {
@@ -63,7 +64,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			if r.Kind() == plan.ProgramKind {
 				return lostProgram(r)
 			}
-			return byName(r)
+			return byName(r) || losesSupportFiles(args, plan.SupportSuffix, r)
 		}
 	}
 	if len(srcs) == 0 && len(tests) == 0 && len(programs) == 0 {
@@ -112,4 +113,9 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	}
 	MarkFixtureTestonly(args, result.Gen...)
 	return MergeStaleOwned(args, result, kinds, owns(libName))
+}
+
+func losesSupportFiles(args language.GenerateArgs, suffix string, r *rule.Rule) bool {
+	libName, err := PackageTargetName(args)
+	return suffix != "" && err == nil && r.Name() == libName+suffix && r.Attr("data") != nil && len(ruleSources(args.File, r)) == 0
 }

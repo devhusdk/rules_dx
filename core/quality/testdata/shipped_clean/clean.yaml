@@ -1,2 +1,6 @@
 ---
+name: tally
+description: Counts words.
+environment:
+  sdk: ^3.8.0
 key: value  # padded

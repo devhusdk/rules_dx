@@ -174,8 +174,8 @@ def _cabalopts(unoptimized):
         return repr(_DETERMINISTIC_MODULES)
     return "{} + select({})".format(repr(_DETERMINISTIC_MODULES), repr({_FASTBUILD: ["--ghc-option=-O0"], "//conditions:default": []}))
 
-def _target(kind, name, attrs, siblings, deps, tools, flags, unoptimized):
-    attrs = attrs + (["flags = " + render_labels(flags)] if any(flags.values()) else []) + [
+def _target(kind, name, attrs, siblings, deps, tools, flags, setup_deps, unoptimized):
+    attrs = attrs + ["{} = {}".format(attr, render_labels(value)) for attr, value in [("flags", flags), ("setup_deps", setup_deps)] if any(value.values())] + [
         "tools = " + render_labels(tools),
         'srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"])',
         "deps = " + render_labels({cell: labels + [":" + sibling for sibling in siblings] for cell, labels in deps.items()}),
@@ -189,16 +189,16 @@ def _target(kind, name, attrs, siblings, deps, tools, flags, unoptimized):
 def _cabal_args(library):
     return ['cabal_args = ":empty_library"'] if library.get("empty") else []
 
-def package_deps(hub, lock, package, cells):
-    """Returns the dependency labels of one package on each cell it is planned for: lock packages, else GHC boot packages."""
+def package_deps(hub, lock, package, cells, field = "deps"):
+    """Returns the labels of one dependency field of a package on each cell it is planned for: lock packages, else GHC boot packages."""
     names = by_name(lock)
     return {
-        cell: sorted([_dependency_label(hub, names, name, cell, cells) for name in _cell_names(package, "deps", cell)])
+        cell: sorted([_dependency_label(hub, names, name, cell, cells) for name in _cell_names(package, field, cell)])
         for cell in planned_cells(package, cells)
     }
 
-def package_build(name, version, components, deps, tools, libraries, flags = {}, unoptimized = False):
-    """Returns the BUILD file of one package repository, whose deps, tools and flags are those of each cell the package is planned for; an unoptimized package compiles with -O0 in fastbuild."""
+def package_build(name, version, components, deps, tools, libraries, flags = {}, setup_deps = {}, unoptimized = False):
+    """Returns the BUILD file of one package repository, whose deps, tools, flags and setup deps are those of each cell the package is planned for; an unoptimized package compiles with -O0 in fastbuild."""
     has_lib = "lib" in components
     sublibs = sorted([sub for sub in libraries if sub])
     lines = [
@@ -214,13 +214,13 @@ def package_build(name, version, components, deps, tools, libraries, flags = {},
     common = ['package_name = "{}"'.format(name), 'version = "{}"'.format(version), "haddock = False"]
     for sub in sublibs:
         siblings = [sublibrary_target(name, sibling) for sibling in libraries[sub]["deps"]]
-        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), siblings, deps, tools, flags, unoptimized))
+        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), siblings, deps, tools, flags, setup_deps, unoptimized))
     if has_lib:
         siblings = [sublibrary_target(name, sibling) for sibling in libraries.get("", {}).get("deps", [])]
-        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), siblings, deps, tools, flags, unoptimized))
+        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), siblings, deps, tools, flags, setup_deps, unoptimized))
     for exe in executables({"extra": {"cabal_components": components}}):
         siblings = ([name] if has_lib else []) + [sublibrary_target(name, sub) for sub in sublibs]
-        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, deps, tools, flags, unoptimized))
+        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, deps, tools, flags, setup_deps, unoptimized))
     return "\n".join(lines)
 
 def hub_build(hub, lock):

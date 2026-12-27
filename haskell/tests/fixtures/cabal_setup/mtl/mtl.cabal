@@ -1,0 +1,9 @@
+cabal-version:      2.4
+name:               mtl
+version:            0.1
+build-type:         Simple
+
+library
+  exposed-modules:  Control.Monad.Punctuation
+  build-depends:    base
+  default-language: Haskell2010

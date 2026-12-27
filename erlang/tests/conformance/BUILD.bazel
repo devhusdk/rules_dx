@@ -21,10 +21,6 @@ erlang_escript_archive(
     name = "hello",
     app = ":hello_app",
     data = ["data.txt"],
-    headers = [
-        "shebang",
-        "{emu_args, \"-escript main hello\"}",
-    ],
 )
 
 erlang_bytecode(

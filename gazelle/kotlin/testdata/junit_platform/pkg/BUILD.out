@@ -13,6 +13,7 @@ kotlin_test(
     deps = [
         "@maven//:org_jetbrains_kotlin_kotlin_test",
         "@maven//:org_jetbrains_kotlin_kotlin_test_junit5",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
     ],
 )
 

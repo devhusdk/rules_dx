@@ -21,7 +21,7 @@ const (
 )
 
 var perlKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("data"),
+	LibraryKind: common.LibraryKindInfo("data", includesAttr),
 	TestKind:    common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo(),
 }
@@ -53,6 +53,12 @@ func NewLanguage() language.Language {
 func (l *perlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.WellKnown = map[string]string{runfilesModule: common.RulesDxLabel(c, "perl", "runfiles").String()}
+	names, _ := common.UnwrapImportSet(raw)
+	for _, name := range names {
+		if local, found := strings.CutPrefix(name, localPrefix); found {
+			spec.WellKnown[name] = label.New(from.Repo, from.Pkg, local).String()
+		}
+	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
@@ -82,9 +88,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	var data []string
+	var support testSupport
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language:    languageName,
-		ProgramKind: BinaryKind,
+		Language:      languageName,
+		ProgramKind:   BinaryKind,
+		SupportSuffix: supportSuffix,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
 			if err != nil {
@@ -96,19 +104,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				}
 			}
 			tests, err := testSources(tree)
+			if err == nil {
+				support, err = findTestSupport(args, tree, kinds, srcs, tests, rep)
+			}
 			return srcs, tests, err
 		},
 		Libraries: func(libName string, srcs []string) []common.PlannedRule {
 			left := common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
 			if len(left) == 0 {
-				return nil
+				return support.library(args)
 			}
 			lib := common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)
-			setLibraryData(args, lib.Rule, data)
-			return []common.PlannedRule{lib}
+			setLibraryData(args, lib.Rule, unlistedData(args, libName, data))
+			common.CarryAttr(args.File, lib.Rule, includesAttr)
+			return append([]common.PlannedRule{lib}, support.library(args)...)
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
+			return common.PlanTest(TestKind, src, TestTargetName, support.parseTest)
 		},
 		Programs: func() ([]common.PlannedRule, error) {
 			programs, err := packagePrograms(args)
@@ -134,7 +146,7 @@ func moduleSources(args language.GenerateArgs, tree common.SourceTree) ([]string
 var dirFS = os.DirFS
 
 func testSources(tree common.SourceTree) ([]string, error) {
-	tests, err := tree.Files(testDir, func(name string) bool { return strings.HasSuffix(name, testExt) })
+	tests, err := tree.Tree(testDir, func(name string) bool { return strings.HasSuffix(name, testExt) })
 	sort.Strings(tests)
 	return tests, err
 }

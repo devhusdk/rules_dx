@@ -3,6 +3,38 @@
 This directory helps you build, run and test C and C++ code with rules_dx.
 The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows setup, every rule and the tools dx runs.
 
+## Headers under `include/`
+
+You can keep headers in `include/` and sources in `src/`:
+
+```text
+include/geometry/shape.h
+src/shape.cpp
+tests/shape_test.cpp
+```
+
+`dx generate` sets `strip_include_prefix` on the library under `include/`, so
+`#include "geometry/shape.h"` works. A test or binary that includes a header also
+depends on the library whose source file has the same name as the header.
+
+If a program or test does not link and reports `undefined symbol`, a target uses
+a header without the library that has its source. Add that library to the `deps`
+of the target. `# keep` stops `dx generate` from removing the line:
+
+```starlark
+deps = [
+    "//include/geometry",
+    "//src/geometry",  # keep
+],
+```
+
+`dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
+standard on the `cc_library` in that folder, or name the files `.hpp`:
+
+```starlark
+copts = ["-std=c++20"],
+```
+
 ## Dependencies
 
 ### Packages
@@ -10,18 +42,22 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
 Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 
-```starlark
-bazel_dep(name = "fmt", version = "11.0.2")
+```sh
+dx add --apply bazel:cli11 2.7.2
 ```
 
-Include its header and run `dx generate`. dx finds the target that has the header
+If a command then stops with `Direct dependency check failed`, rules_dx needs a
+newer version of that module. Write the version that the error names in
+`MODULE.bazel`.
+
+Include its header and run `dx generate --apply`. dx finds the target that has the header
 and adds it to `deps`:
 
 ```starlark
 cc_binary(
     name = "app",
     srcs = ["main.cpp"],
-    deps = ["@fmt"],
+    deps = ["@cli11"],
 )
 ```
 
@@ -33,7 +69,7 @@ target once in a `BUILD.bazel` file. The line works for that folder and the
 folders below it:
 
 ```starlark
-# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only
+# gazelle:resolve cc gtest/gtest.h @googletest//:gtest
 ```
 
 The page of the module in the registry links to its targets.

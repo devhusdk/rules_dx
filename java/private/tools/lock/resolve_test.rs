@@ -4,7 +4,9 @@ mod tests {
     use std::path::Path;
 
     use dx_lock as _;
-    use java_lock::{MARKER, Outcome, Request, Tools, config, lock, run_process};
+    use java_lock::{
+        MARKER, Outcome, Request, Tools, config, lock, run_process, with_junit_runner,
+    };
     use serde_json::{Value, from_str, json};
     use toml as _;
 
@@ -245,6 +247,41 @@ mod tests {
                 "{library}"
             );
         }
+    }
+
+    #[test]
+    fn jupiter_tests_get_their_engine_and_launcher() {
+        let api = json!({"version": "5.14.4"});
+        let commons = json!({"version": "1.14.4"});
+        let engine = json!({"group": "org.junit.jupiter", "artifact": "junit-jupiter-engine", "version": "5.14.4"});
+        let launcher = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "1.14.4"});
+        for (artifacts, want) in [
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.platform:junit-platform-commons": commons}),
+                Some(json!([{"group": "a"}, engine, launcher])),
+            ),
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons}),
+                Some(json!([{"group": "a"}, launcher])),
+            ),
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons, "org.junit.platform:junit-platform-launcher": commons}),
+                None,
+            ),
+            (
+                json!({"org.junit.platform:junit-platform-commons": commons}),
+                None,
+            ),
+            (json!({"junit:junit": {"version": "4.13.2"}}), None),
+        ] {
+            let resolved = json!({"artifacts": artifacts}).to_string();
+            let added =
+                with_junit_runner("{\"artifacts\": [{\"group\": \"a\"}]}", resolved.as_bytes())
+                    .expect(&resolved)
+                    .map(|config| from_str::<Value>(&config).expect("json")["artifacts"].clone());
+            assert_eq!(added, want, "{resolved}");
+        }
+        assert_eq!(with_junit_runner("{}", b"").map_err(drop), Err(()));
     }
 
     #[test]

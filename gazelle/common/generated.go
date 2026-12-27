@@ -258,6 +258,9 @@ var writtenAttrs = map[string]attrCheck{
 	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
+	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config)))
+	}, "java_test", "kotlin_test"),
 }
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}

@@ -64,4 +64,4 @@ The largest total size of the files you deploy, such as `"25MB"`. Use the units 
 
 ## sbom
 
-The label of an `sbom` target. An SBOM (software bill of materials) lists the packages inside what you ship. `dx deploy` stages it with the deployment.
+Options for the SBOM (software bill of materials) of what you ship, such as `{"supplier": "Example Org"}`. An SBOM lists the packages inside your files. `dx deploy` writes one as `<name>.sbom` and stages it with the deployment. The [options](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#sbom) name your lock files.

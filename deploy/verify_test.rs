@@ -160,10 +160,8 @@ end
         let mut want_assets: Vec<&str> = assets.split_whitespace().collect();
         want_assets.sort_unstable();
         assert_eq!(staged, want_assets, "{out}");
-        let want_sbom: Vec<String> = env::var("DX_GITHUB_SBOM_PACKAGES")
-            .map(|count| vec![format!("app.spdx.json {count} packages")])
-            .unwrap_or_default();
-        assert_eq!(report_values(&out, "sbom"), want_sbom, "{out}");
+        let want_sbom = env::var("DX_GITHUB_SBOM").expect("DX_GITHUB_SBOM must describe the SBOM");
+        assert_eq!(report_values(&out, "sbom"), [want_sbom.as_str()], "{out}");
         assert_eq!(
             report_values(&out, "command"),
             [format!(

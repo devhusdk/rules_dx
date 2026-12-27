@@ -5,6 +5,7 @@ load("@rules_cuda//cuda:defs.bzl", _cuda_library = "cuda_library", _cuda_objects
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCHAINS", "declare_cc_binary", "declare_cc_test")
 load("//core:cells.bzl", "unsupported")
+load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
@@ -260,6 +261,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
 def cuda_binary(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, cuda_copts = None, **kwargs):
     """Compiles .cu sources with nvcc and links them into a cc_binary; cuda_copts go to nvcc."""
     _cuda_executable(declare_cc_binary, _cuda_binary_forward, False, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, rdc = rdc, cuda_copts = cuda_copts)
+    dx_debug_symbols(name, kwargs | {"tags": tags}, visibility = visibility)
 
 _GPU_TAGS = ["requires-gpu", "resources:gpu:1"]
 

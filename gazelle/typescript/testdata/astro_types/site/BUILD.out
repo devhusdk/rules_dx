@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    types = ["astro/client"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/astro",
+        "//plain:tsconfig",
+    ],
+)
+
+typescript_library(
+    name = "posts",
+    srcs = ["posts.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/astro"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

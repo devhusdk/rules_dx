@@ -4,9 +4,11 @@ load("@rules_dx//typescript:defs.bzl", "typescript_config")
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    types = ["astro/client"],
     visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/@tsconfig/node20",
+        "//:node_modules/astro",
         "//:node_modules/tsconfig-solo",
         "//:tsconfig",
         "//:tsconfig.base.json",

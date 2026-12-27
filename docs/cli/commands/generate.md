@@ -418,6 +418,8 @@ A `require` or `import()` inside a `try` that has a `catch` is optional. dx adds
 
 A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
+When a `tsconfig.json` extends `astro/tsconfigs/*` or includes `.astro/types.d.ts`, and `package.json` lists `astro`, dx adds `astro/client` to the `types` of the `typescript_config`. Modules such as `astro:content`, `import.meta.env` and `import.meta.glob` then have types without a run of `astro sync`.
+
 When `extends` names a package, such as `astro/tsconfigs/strict`, add the package to `package.json`. A config file that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
 
 ## Third-party imports

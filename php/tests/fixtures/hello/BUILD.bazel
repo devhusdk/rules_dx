@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -47,6 +48,22 @@ php_test(
     name = "pcov_test",
     testonly = True,
     srcs = ["test/PcovTest.php"],
+)
+
+php_test(
+    name = "type_dirty_test",
+    testonly = True,
+    srcs = ["test/TypeDirtyTest.php"],
+    tags = ["manual"],
+)
+
+dx_typecheck_error_test(
+    name = "test_typecheck_error_test",
+    lang = "php",
+    line = 13,
+    rule = "phpstan/argument.type",
+    source = "test/TypeDirtyTest.php",
+    target = ":type_dirty_test.typecheck",
 )
 
 php_test(

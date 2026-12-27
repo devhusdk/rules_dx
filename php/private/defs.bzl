@@ -78,6 +78,7 @@ _php_forward_test = dx_executable_forward_rule(
     _PHP,
     "test",
     dx_forward_spec(
+        quiet_providers = [_PhpInfo, PhpTestInfo],
         extra_attrs = dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
             "_php_pcov": attr.label(
                 default = Label("//php/private/coverage:runtime"),
@@ -125,6 +126,7 @@ def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
         srcs = [Label("//php/private:BenchTest.php")],
         checked_srcs = srcs,
         data = (data or []) + srcs + [phar],
+        framework_phars = [phar],
         env = dict(
             env or {},
             DX_BENCH_FILES = " ".join(["$(rlocationpath %s)" % bench for bench in srcs]),

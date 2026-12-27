@@ -43,16 +43,14 @@ final class CliTest extends TestCase
     {
         $binary = getenv($variable);
         $this->assertIsString($binary, $variable . " is not set");
-        $process = proc_open(
-            [$binary],
-            [1 => ["pipe", "w"], 2 => ["redirect", 1]],
-            $pipes,
-        );
+        $output = tmpfile();
+        $this->assertIsResource($output);
+        $process = proc_open([$binary], [1 => $output, 2 => $output], $pipes);
         $this->assertIsResource($process);
-        $out = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
+        $code = proc_close($process);
+        rewind($output);
 
-        return [proc_close($process), $out];
+        return [$code, (string) stream_get_contents($output)];
     }
 
     /** @return array<string, string> relative path => content hash */
@@ -66,10 +64,11 @@ final class CliTest extends TestCase
             ),
         );
         foreach ($iterator as $file) {
-            if ($file->isFile()) {
-                $found[
-                    substr($file->getPathname(), strlen($root) + 1)
-                ] = hash_file("sha256", $file->getPathname());
+            if ($file instanceof \SplFileInfo && $file->isFile()) {
+                $path = $file->getPathname();
+                $hash = hash_file("sha256", $path);
+                $this->assertIsString($hash, $path . " is not readable");
+                $found[substr($path, strlen($root) + 1)] = $hash;
             }
         }
         ksort($found);

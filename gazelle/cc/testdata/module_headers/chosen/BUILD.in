@@ -1,0 +1,23 @@
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+
+cmake_library(
+    name = "zlib_static",
+    lib_source = "@zlib_source//:all",
+)
+
+cc_library(
+    name = "app",
+    srcs = ["app.cc"],
+    deps = [
+        ":zlib_static",
+        "@fmt//:fmt_header_only",
+        "@openssl//:crypto",
+    ],
+)
+
+cc_test(
+    name = "own_main_test",
+    srcs = ["own_main_test.cc"],
+    deps = ["@harness//:test_main"],
+)

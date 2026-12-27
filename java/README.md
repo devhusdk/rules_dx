@@ -49,6 +49,12 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
+### Native methods
+
+A C or C++ library that includes `<jni.h>` needs
+`deps = ["@rules_dx//java:jni"]`. `dx generate` writes that too. The target
+uses the headers of your JDK, and those of the NDK on Android.
+
 ### Protobuf and gRPC
 
 `dx generate` writes a `java_proto_library` for each `protobuf_library`, and a
@@ -147,9 +153,46 @@ these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
 `FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
+To turn off one check on one target, add it to `javacopts`. Your options come
+last, so they win:
+
+```python
+java_library(
+    name = "legacy",
+    srcs = ["Legacy.java"],
+    javacopts = ["-Xep:ThrowSpecificExceptions:OFF"],
+)
+```
+
+A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
+`System.loadLibrary`, for code that calls native methods.
+
+`pmd` takes a ruleset for one target instead. Copy the shipped
+[`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
+to `pmd_jni.xml` next to your `BUILD.bazel`, delete the line of each rule you
+want off, such as `AvoidUsingNativeCode`, and list the ruleset in the
+`aspect_hints` of the target. Every other rule stays on:
+
+```python
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "pmd_jni",
+    src = "pmd_jni.xml",
+    tool = "pmd",
+)
+
+java_library(
+    name = "bridge",
+    srcs = ["NativeBridge.java"],
+    aspect_hints = [":pmd_jni"],
+    javacopts = ["-Xlint:-restricted"],
+)
+```
+
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-those checks as warnings. To do it for the whole repository, add this line to
-`.bazelrc`:
+every Error Prone check as a warning. To do it for the whole repository, add
+this line to `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

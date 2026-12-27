@@ -250,7 +250,7 @@ impl Module {
 
     fn lock_extension_imports(&self) -> Vec<RepoImport> {
         let file = &self.file;
-        let mut bindings = file.go_and_maven_bindings();
+        let mut bindings = file.lock_extension_bindings();
         for hub in dx_families::hubs() {
             bindings.extend(file.hub_bindings(&hub.extension, hub.extension_name()));
         }
@@ -374,17 +374,25 @@ fn npm_uv_ruby_sets(
     Ok(())
 }
 
+type GoFiles<'module> = (usize, Option<&'module str>, Vec<String>, Vec<String>);
+
 fn go_sets(
     module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let hub = |error: ModuleError| module.problem(&error);
-    let mut found = Vec::new();
+    let mut found: Vec<GoFiles<'_>> = Vec::new();
     for go in module.file.go_deps_files().map_err(hub)? {
         let manifest = module.label_path(go.go_mod)?;
         let lock = beside(&manifest, lock_of("go")?);
-        found.push((go.line, go.isolated, vec![manifest], vec![lock]));
+        match found.iter_mut().find(|entry| entry.1 == go.isolated) {
+            Some((_, _, manifests, locks)) => {
+                manifests.push(manifest);
+                locks.push(lock);
+            }
+            None => found.push((go.line, go.isolated, vec![manifest], vec![lock])),
+        }
     }
     for go in module.file.go_work_files().map_err(hub)? {
         let work = module.label_path(go.go_work)?;
@@ -630,6 +638,15 @@ fn infra_sets(
             Ecosystem::Bicep,
             matching(&dir, manifest_of("bicep")?, files)?,
             vec![lock],
+        )?);
+    }
+    for apt in module.file.apt_locks().map_err(hub)? {
+        sets.push(module.hub_set(
+            apt.line,
+            apt.name,
+            Ecosystem::Apt,
+            vec![Ecosystem::Apt.manifest_name().to_owned()],
+            vec![path(apt.lock)?],
         )?);
     }
     for terraform in module.file.terraform_locks().map_err(hub)? {

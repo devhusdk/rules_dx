@@ -1,0 +1,16 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: a `go_deps` that another module reexports does not see that rules_go and Gazelle are Bazel modules, so it downloads the Go modules, whose checked-in build files load rules with other providers and name packages of nested modules; write their build files anew
+--- a/internal/bzlmod/default_gazelle_overrides.bzl
++++ b/internal/bzlmod/default_gazelle_overrides.bzl
+@@ -19,6 +19,11 @@
+     # The checked in build files run goyacc from golang.org/x/tools to generate a
+     # parser that is also checked in.
+     "github.com/bazelbuild/buildtools": "clean",
++    # The checked in build files load rules from the module itself, whose providers differ from those
++    # of the Bazel module, and refer to nested Go modules by package.
++    "github.com/bazel-contrib/bazel-gazelle/v2": "clean",
++    "github.com/bazelbuild/bazel-gazelle": "clean",
++    "github.com/bazelbuild/rules_go": "clean",
+     "github.com/bazelbuild/remote-apis-sdks": "on",
+     "github.com/cncf/xds/go": "on",
+     "github.com/envoyproxy/protoc-gen-validate": "on",

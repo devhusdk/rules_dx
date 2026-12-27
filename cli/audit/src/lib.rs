@@ -29,6 +29,7 @@ pub mod outcome;
 pub mod registry;
 pub mod secrets;
 mod terraform_provider;
+pub mod ubuntu;
 pub mod vuln;
 mod vuln_address;
 

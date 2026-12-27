@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+load("//core/modules:versions.bzl", "SHORT_RUN_JVM_FLAGS")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+java_library(
+    name = "twirl_lib",
+    srcs = ["src/dx/scala/TwirlMain.java"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "@dx_twirl//:org_playframework_twirl_twirl_compiler_2_13",
+        "@dx_twirl//:org_playframework_twirl_twirl_parser_2_13",
+        "@maven//:org_scala_lang_scala_library",
+    ],
+)
+
+java_binary(
+    name = "twirl",
+    jvm_flags = SHORT_RUN_JVM_FLAGS,
+    main_class = "dx.scala.TwirlMain",
+    visibility = ["//visibility:public"],
+    runtime_deps = [":twirl_lib"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "sources.bzl",
+    ],
+)

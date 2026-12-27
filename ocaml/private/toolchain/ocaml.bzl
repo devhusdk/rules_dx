@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
@@ -15,7 +16,7 @@ STUBLIBS = STDLIB + "/stublibs"
 
 _COMPILE_OPTS = ["-keep-locs", "-short-paths", "-strict-formats", "-strict-sequence"]
 
-_DROPPED_LINK_OPTS = ["-lc++", "-fobjc-link-runtime", "-headerpad_max_install_names", "-lm"]
+DROPPED_LINK_OPTS = ["-lc++", "-fobjc-link-runtime", "-headerpad_max_install_names", "-lm"]
 
 _MODE_OPTS = {
     "dbg": struct(link = "-O0", compile = ["-opaque", "-g", "-bin-annot"], native = []),
@@ -64,14 +65,15 @@ _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
 _MSVC_TOOLS = ["cl", "link", "ml64"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_minimum_os = None, lib = None, link_env = {}, lld = False, reproducible = False):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_minimum_os = None, lib = None, link_env = {}, dll_linker = None, lld = False, reproducible = False):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
+    dll_linker = dll_linker or linker
     env.update({
         "CONDA_OCAML_AR": archiver,
         "CONDA_OCAML_AS": assembler + " -x assembler -c",
         "CONDA_OCAML_CC": cc,
-        "CONDA_OCAML_MKDLL": linker + " -shared",
+        "CONDA_OCAML_MKDLL": dll_linker + " -shared",
         "CONDA_OCAML_MKEXE": linker,
         "PATH": path,
     })
@@ -80,7 +82,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_mi
     if macos:
         if macos_minimum_os:
             env["MACOSX_DEPLOYMENT_TARGET"] = str(macos_minimum_os)
-        env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
+        env["CONDA_OCAML_MKDLL"] = dll_linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
             env["CONDA_OCAML_AR"] = _DRIVER_PREFIX + "ar"
             env["DX_OCAML_LIBTOOL"] = archiver
@@ -203,7 +205,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     )
     return {
         "cc_link_env_vars": env,
-        "cc_link_opts": [opt for opt in link_line if opt not in _DROPPED_LINK_OPTS] + [mode.link],
+        "cc_link_opts": [opt for opt in link_line if opt not in DROPPED_LINK_OPTS] + [mode.link],
         "module_compile_env": _compile_env(cc, env),
         "module_compile_opts": mode.native,
         "native_files": depset(drivers, transitive = [cc.all_files]),
@@ -304,6 +306,12 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
     native.filegroup(name = "stdlib", srcs = native.glob([STDLIB + "/**"]))
     native.filegroup(name = "stdlib_cmis", srcs = native.glob([STDLIB + "/*.cmi"]))
     native.filegroup(name = "stdlib_mlis", srcs = native.glob([STDLIB + "/*.mli"]))
+    cc_library(
+        name = "headers",
+        hdrs = native.glob([STDLIB + "/caml/**/*.h"]),
+        includes = [STDLIB],
+        textual_hdrs = native.glob([STDLIB + "/caml/**/*.tbl"], allow_empty = True),
+    )
     native.filegroup(name = "stublibs", srcs = native.glob([STUBLIBS + ("/*.dll" if windows else "/*.so")]))
     native.filegroup(name = "runtime_libs", srcs = native.glob(runtime_lib_globs(compiled, windows), allow_empty = True))
     native.filegroup(

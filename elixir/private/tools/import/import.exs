@@ -122,19 +122,46 @@ defmodule DxImport do
 
     {held, left} =
       names
-      |> Enum.map(fn name ->
-        {to_string(name), setting(Enum.map(all, &value(&1, name)))}
-      end)
-      |> Enum.split_with(fn {_, value} -> value != nil end)
+      |> Enum.map(fn name -> kept(name, Enum.map(all, &value(&1, name))) end)
+      |> Enum.unzip()
+
+    held = for {name, value} when value != nil <- held, do: {name, value}
 
     {Map.new([{"defmodule", first.module} | held]),
-     Enum.map(left, fn {name, _} ->
+     Enum.map(Enum.concat(left), fn name ->
        %{
          what: "the setting `#{name}`",
          next: "its value is code, so copy it by hand if you still need it"
        }
      end)}
   end
+
+  defp kept(name, values) do
+    whole = setting(values)
+
+    if whole == nil and is_binary(name) and
+         Enum.all?(values, &match?({:ok, [_ | _]}, &1)) and
+         Enum.all?(values, fn {:ok, fields} -> Keyword.keyword?(fields) end) do
+      fields = Enum.map(values, &elem(&1, 1))
+      keys = fields |> Enum.concat() |> Keyword.keys() |> Enum.uniq()
+
+      {same, left} =
+        Enum.split_with(
+          keys,
+          &same?(Enum.map(fields, fn list -> value(list, &1) end))
+        )
+
+      same = Keyword.take(hd(fields), same)
+      {{name, if(same != [], do: written(same))}, left}
+    else
+      {{to_string(name), whole}, if(whole == nil, do: [name], else: [])}
+    end
+  end
+
+  defp same?([{:ok, value} = first | others]),
+    do: plain?(value) and Enum.all?(others, &(&1 == first))
+
+  defp same?(_), do: false
 
   defp value(fields, name) do
     Enum.find_value(fields, :absent, fn {key, value} ->

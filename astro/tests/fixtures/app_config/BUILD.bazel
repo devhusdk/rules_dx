@@ -1,4 +1,4 @@
-load("//astro:defs.bzl", "astro_build")
+load("//astro:defs.bzl", "astro_build", "astro_library")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//typescript:defs.bzl", "typescript_config")
@@ -45,4 +45,17 @@ starlark_library(
 json_library(
     name = "json_files",
     srcs = ["package.json"],
+)
+
+javascript_library(
+    name = "site_config",
+    testonly = True,
+    srcs = ["configs/astro.site.mjs"],
+    deps = ["//:node_modules/astro"],
+)
+
+astro_library(
+    name = "astro_files",
+    srcs = ["src/pages/index.astro"],
+    deps = [":tsconfig"],
 )

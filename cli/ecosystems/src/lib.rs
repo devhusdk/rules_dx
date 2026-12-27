@@ -18,7 +18,7 @@ const LOCK_FILES: &str = include_str!("../lock_files.json");
 
 const SOURCE_NAMES: &str = include_str!("../source_extensions.json");
 
-pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep, terraform";
+pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep, terraform, apt";
 
 const TABLE: &str = include_str!("../ecosystems.json");
 
@@ -47,6 +47,7 @@ pub enum Ecosystem {
     Ruby,
     SwiftPm,
     Terraform,
+    Apt,
     Uv,
     Zig,
 }
@@ -277,7 +278,7 @@ impl PartialOrd for Ecosystem {
 }
 
 impl Ecosystem {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Uv,
         Self::Npm,
         Self::Bazel,
@@ -299,6 +300,7 @@ impl Ecosystem {
         Self::Opam,
         Self::SwiftPm,
         Self::Terraform,
+        Self::Apt,
         Self::Cabal,
         Self::Ansible,
         Self::Bicep,

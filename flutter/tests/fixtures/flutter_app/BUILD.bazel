@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_l
 load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
+load("//swift:defs.bzl", "swift_library")
 
 exports_files(["pubspec.lock"])
 
@@ -87,4 +88,20 @@ starlark_library(
         "BUILD.bazel",
         "profile.bzl",
     ],
+)
+
+swift_library(
+    name = "runner_sources",
+    testonly = True,
+    srcs = [
+        "ios/Runner/AppDelegate.swift",
+        "ios/Runner/SceneDelegate.swift",
+    ],
+    tags = [
+        "issue-21225",
+        "manual",
+        "no-lint",
+        "no-typecheck",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
 )

@@ -1,0 +1,5 @@
+[libraries]
+org-playframework-twirl-twirl-api-2-13 = { module = "org.playframework.twirl:twirl-api_2.13", version = "2.0.9" }
+org-playframework-twirl-twirl-compiler-2-13 = { module = "org.playframework.twirl:twirl-compiler_2.13", version = "2.0.9" }
+org-playframework-twirl-twirl-parser-2-13 = { module = "org.playframework.twirl:twirl-parser_2.13", version = "2.0.9" }
+org-scala-lang-scala-library = { module = "org.scala-lang:scala-library", version = "2.13.18" }

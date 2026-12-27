@@ -706,6 +706,42 @@ func TestGenerateReportsUnreadableAutoloadFiles(t *testing.T) {
 	}
 }
 
+func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
+	build := `php_test(name = "a_test", srcs = ["ATest.php"], bootstrap = "own.php")`
+	for name, tc := range map[string]struct{ config, want, failure string }{
+		"no config keeps the attribute":     {want: "own.php"},
+		"a config without a bootstrap wins": {config: "<phpunit/>"},
+		"a broken config fails":             {config: "<phpunit", failure: "phpunit.xml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			files := map[string]string{"pkg/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", "pkg/BUILD.bazel": build}
+			if tc.config != "" {
+				files["phpunit.xml"] = tc.config
+			}
+			fixture.WriteAll(t, root, files)
+			file, err := rule.LoadFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			lang := common.MustAs[*phpLang](NewLanguage())
+			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"ATest.php"}})
+			if errors := strings.Join(lang.Errors(), "\n"); lang.Failed() != (tc.failure != "") || !strings.Contains(errors, tc.failure) {
+				t.Fatalf("errors = %q, want %q", errors, tc.failure)
+			}
+			if tc.failure != "" {
+				return
+			}
+			if len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules, want 1", len(result.Gen))
+			}
+			if got := result.Gen[0].AttrString(bootstrapAttr); got != tc.want {
+				t.Errorf("bootstrap = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateReportsInvalidComposerManifest(t *testing.T) {
 	files := map[string]string{"composer.json": "{", "pkg/A.php": "<?php\nclass A {}\n", "pkg/docs/notes.txt": ""}
 	for rel, want := range map[string]bool{"pkg": true, "pkg/docs": false} {

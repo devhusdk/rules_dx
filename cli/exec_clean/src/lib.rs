@@ -487,7 +487,7 @@ mod tests {
             &invocation,
             harness.env(&runner, &mut out, &mut err),
             &|_name| None,
-            Duration::from_millis(200),
+            Duration::ZERO,
         );
         let out = String::from_utf8(out).expect("stdout");
         let err = String::from_utf8(err).expect("stderr");

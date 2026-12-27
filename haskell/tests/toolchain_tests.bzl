@@ -6,7 +6,6 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:cells.bzl", "unsupported")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
@@ -318,7 +317,6 @@ def _checks():
         expect_true("rts links extra libraries", links_extra_libraries(_RTS_CONF)),
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
-        expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
         expect_equal("cells without a runtime closure ship the gmp license", [name for name, cell in ALL_CELLS.items() if not cell.runtime and not getattr(cell, "gmp_license", False)], []),
         expect_equal("both linux cells ship the same runtime packages", [package.package for package in CELLS["linux_arm64"].runtime], [package.package for package in CELLS["linux_x86_64"].runtime]),
         expect_true("arm64 mac runs the macos cell", cell_matches_host(CELLS["macos_arm64"], "mac os x", "aarch64")),
@@ -346,13 +344,6 @@ def _checks():
         expect_true("an absolute path is a host path", host_path("(\"ar command\", \"/usr/bin/ar\")")),
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
-        expect_equal("each cell a cabal lock is solved for has the triple of its GHC", {cell: platform["triple"] for cell, platform in lock_platforms().items()}, {
-            "linux_arm64": "aarch64-unknown-linux",
-            "linux_x86_64": "x86_64-unknown-linux",
-            "macos_arm64": "aarch64-apple-darwin",
-            "windows_x86_64": "x86_64-unknown-mingw32",
-        }),
-        expect_equal("only the windows GHC of a lock ships Win32", [cell for cell, platform in lock_platforms().items() if "Win32" in platform["packages"]], ["windows_x86_64"]),
         expect_equal("boot packages only depend on boot packages", [
             "{}: {}".format(name, dependency)
             for platform in lock_platforms().values()

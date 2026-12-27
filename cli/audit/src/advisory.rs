@@ -1,3 +1,5 @@
+use crate::ubuntu;
+use alloc::borrow::Cow;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,11 +35,15 @@ pub fn yanked_family(set: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn advisory_source(family: &str) -> Option<&'static str> {
-    match family {
-        "cran" => Some("https://osv-vulnerabilities.storage.googleapis.com/CRAN/all.zip"),
-        _ => dx_ecosystems::osv_source_of_family(family),
+pub fn advisory_source(family: &str) -> Option<Cow<'static, str>> {
+    if family == "cran" {
+        return Some("https://osv-vulnerabilities.storage.googleapis.com/CRAN/all.zip".into());
     }
+    if let Some(release) = ubuntu::family_release(family) {
+        return dx_ecosystems::osv_source_of_family(ubuntu::FAMILY)
+            .map(|template| template.replace("{release}", release).into());
+    }
+    dx_ecosystems::osv_source_of_family(family).map(Cow::Borrowed)
 }
 
 #[must_use]
@@ -158,6 +164,7 @@ mod tests {
             ("julia", "Julia"),
             ("opam", "opam"),
             ("cran", "CRAN"),
+            ("ubuntu-22.04", "Ubuntu%3A22.04%3ALTS"),
         ] {
             let url = advisory_source(set).unwrap_or_else(|| panic!("{set} needs a source"));
             assert!(url.starts_with("https://"), "{set} must be https");

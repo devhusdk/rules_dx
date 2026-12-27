@@ -87,6 +87,18 @@ def _checks():
             },
         ),
         expect_equal(
+            "shared objects link through their own linker line",
+            native_cc_env("clang", "as-clang", "ld-clang -pie", "llvm-ar", "bin/tc_cc", dll_linker = "ld-clang"),
+            {
+                "CONDA_OCAML_AR": "llvm-ar",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
+                "CONDA_OCAML_CC": "clang",
+                "CONDA_OCAML_MKDLL": "ld-clang -shared",
+                "CONDA_OCAML_MKEXE": "ld-clang -pie",
+                "PATH": "bin/tc_cc",
+            },
+        ),
+        expect_equal(
             "macOS links through lld after the plugin flags",
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, lld = True),
             {

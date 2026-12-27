@@ -28,12 +28,12 @@ JAVA_ERROR_PRONE_CHECKS = [
 ]
 
 def java_javacopts_with_warnings_as_errors(kwargs):
-    """Returns kwargs with -Xlint:all, the Error Prone checks and, unless turned off, -Werror on javacopts."""
-    on = ["-Werror"] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS]
-    off = ["-Xep:" + check + ":WARN" for check in JAVA_ERROR_PRONE_CHECKS]
-    out, warning_flags = dx_warnings_as_errors(kwargs, on, off)
-    out = dx_append_flags(out, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"])
-    return dx_append_flags(out, "javacopts", warning_flags)
+    """Returns kwargs with -Xlint:all, the Error Prone checks and, unless turned off, -Werror on javacopts, before the user's own javacopts."""
+    out, warning_flags = dx_warnings_as_errors(kwargs, ["-Werror"], ["-XepAllErrorsAsWarnings"])
+    own = out.pop("javacopts", None) or []
+    out = dx_append_flags(out, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS])
+    out = dx_append_flags(out, "javacopts", warning_flags)
+    return dx_append_flags(out, "javacopts", own)
 
 _ANDROID = Label("@platforms//os:android")
 

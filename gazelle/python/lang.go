@@ -178,6 +178,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	setDepGroup(c, r, from)
 }
 
 func stubSpec(module string) resolve.ImportSpec {
@@ -621,6 +622,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
 		}
+		if p.test {
+			needDepGroup(args, r, r)
+		}
 		if slices.Contains(p.srcs, "__init__.py") {
 			common.MarkProgramLibrary(r)
 		}
@@ -636,6 +640,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			bin.SetAttr("imports", imports)
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)
+			needDepGroup(args, bin, r)
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}

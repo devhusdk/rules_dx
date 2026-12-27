@@ -28,6 +28,7 @@ python_library(
 python_binary(
     name = "hello",
     srcs = ["main.py"],
+    dep_group = "hello",
     imports = ["."],
     main = "main.py",
     deps = [":hello_lib"],

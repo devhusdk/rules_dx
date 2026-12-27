@@ -1,0 +1,84 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//python:defs.bzl", "python_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":driver.bzl", "python_driver")
+
+# gazelle:dx_ignore_import python pip
+
+python_library(
+    name = "import_py",
+    srcs = ["import_requirements.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_driver(
+    name = "driver",
+    driver = "import_requirements.py",
+)
+
+rust_library(
+    name = "python_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "python_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
+    ],
+)
+
+rust_binary(
+    name = "python_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":python_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--python": ":driver"},
+    subcommand = "python_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
+    tags = ["block-network"],
+    deps = [
+        ":python_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "driver.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "import_py_bin",
+    imports = ["."],
+    main = "import_requirements.py",
+    deps = [":import_py"],
+)

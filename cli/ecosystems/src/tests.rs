@@ -261,3 +261,20 @@ fn a_set_lives_in_the_folder_above_the_folder_its_manifest_name_holds() {
         assert_eq!(set_folder(path), folder, "{path}");
     }
 }
+
+#[test]
+fn a_pattern_can_have_more_than_one_star() {
+    for (pattern, name, matches) in [
+        ("*requirements*.txt", "requirements.txt", true),
+        ("*requirements*.txt", "dev-requirements.txt", true),
+        ("*requirements*.txt", "requirements-dev.txt", true),
+        ("*requirements*.txt", "requirements.in", false),
+        ("*requirements*.txt", "notes.txt", false),
+        ("a*b*c*d", "abcd", true),
+        ("a*b*c*d", "acbd", false),
+        ("a*a", "a", false),
+        ("a*", "a", true),
+    ] {
+        assert_eq!(name_matches(pattern, name), matches, "{pattern} {name}");
+    }
+}

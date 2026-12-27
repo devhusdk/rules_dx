@@ -500,13 +500,20 @@ pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
 #[inline]
 pub fn name_matches(pattern: &str, name: &str) -> bool {
     let file = pattern.rsplit('/').next().unwrap_or(pattern);
-    file.split_once('*').map_or_else(
-        || file == name,
-        |(prefix, suffix)| {
-            name.strip_prefix(prefix)
-                .is_some_and(|rest| rest.ends_with(suffix))
-        },
-    )
+    let Some((prefix, file)) = file.split_once('*') else {
+        return file == name;
+    };
+    let Some(mut rest) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    let (middle, suffix) = file.rsplit_once('*').unwrap_or(("", file));
+    for part in middle.split('*') {
+        let Some((_, after)) = rest.split_once(part) else {
+            return false;
+        };
+        rest = after;
+    }
+    rest.ends_with(suffix)
 }
 
 #[must_use]

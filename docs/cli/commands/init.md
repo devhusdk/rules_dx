@@ -114,6 +114,16 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 
+### Python requirements files
+
+dx reads Python packages from one `pyproject.toml`. When the root has none, `dx init --apply` makes it from every `.txt` and `.in` file with `requirements` in its name:
+
+- The packages of `requirements.txt` go to `dependencies`. Another name gives a group: `requirements-dev.txt` and `dev-requirements.txt` both go to the group `dev`.
+- When a `.txt` file was compiled from a `.in` file beside it, dx takes the packages from the `.in` file and their versions from the `.txt` file.
+- Package indexes move without their user name and password.
+- dx names what it leaves out, such as a local folder, a URL without a package name, or a constraint for a package that no file lists.
+- A folder that needs its own versions gets its own `pyproject.toml`. Write it by hand and leave the folder's packages out of the root one.
+
 ### npm and Yarn locks
 
 dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:

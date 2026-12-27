@@ -31,7 +31,11 @@
 				"tag": "project",
 				"hub": "pypi",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": ["*requirements*.txt", "*requirements*.in"],
+					"tool": "@rules_dx//python/private/tools/import"
+				}
 			}
 		]
 	},

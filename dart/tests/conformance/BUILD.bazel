@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
@@ -195,9 +195,7 @@ dx_typecheck_error_test(
     target = ":type_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -77,7 +77,7 @@ def versions_contract_tests(name):
             "//javascript/private/quality:package.json": "\"typescript\": \"" + _TYPESCRIPT_VERSION + "\",",
             "//javascript/private/quality:pnpm-lock.yaml": "  vue-component-meta@" + _VUE_COMPONENT_META_VERSION + ":\n" +
                                                            "  typescript@" + _TYPESCRIPT_VERSION + ":\n    resolution: {integrity: " + _TYPESCRIPT_INTEGRITY + "}\n",
-            "//java/private/deps:scalafix/libs.versions.toml": "module = \"ch.epfl.scala:scalafix-cli_2.13." + _SCALA_VERSION.split(".")[2] + "\", version = \"",
+            "//java/private/deps:scalafix/gradle/libs.versions.toml": "module = \"ch.epfl.scala:scalafix-cli_2.13." + _SCALA_VERSION.split(".")[2] + "\", version = \"",
             "//scala/private/toolchain:config_extension.bzl": "SCALA_VERSION = \"" + _SCALA_VERSION + "\"",
             "//rust:lang.json": "\"@dx_rust_toolchains//rustc:default_{release}_" + _RUST_VERSION.replace(".", "_") + "_rust_toolchain\"",
             "//python:pins.json": "\"versions\": [\n    \"" + _PYTHON_VERSION + "\"",

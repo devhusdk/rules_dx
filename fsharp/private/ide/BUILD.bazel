@@ -1,4 +1,3 @@
-# gazelle:dx_rust_corpus false
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")

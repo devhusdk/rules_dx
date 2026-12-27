@@ -1,5 +1,3 @@
-# gazelle:dx_rust_corpus false
-
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
 load("//core:platform_key.bzl", "on_windows")

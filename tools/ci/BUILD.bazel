@@ -1,6 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -593,22 +592,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "foreign_repos.bzl",
-        "repos.bzl",
-        "repos_tests.bzl",
-        "test_tags_sources.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-        "deny.toml",
-    ],
-)
-
 repos_tests(name = "repos_walk_test")
 
 module_srcs(name = "module_srcs")
@@ -789,4 +772,31 @@ json_library(
 yaml_library(
     name = "yaml_sources",
     srcs = ["actionlint_fixtures/.github/workflows/reusable.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "foreign_repos.bzl",
+        "repos.bzl",
+        "repos_tests.bzl",
+        "test_tags_sources.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "deny.toml",
+    ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "actionlint_fixtures/.github/actions/broken/action.yml",
+        "actionlint_fixtures/.github/workflows/invalid.yml",
+    ],
 )

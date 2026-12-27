@@ -52,10 +52,6 @@ path = "repo_rule_closure_test.rs"
 name = "repo_watch_test"
 path = "repo_watch_test.rs"
 
-[[test]]
-name = "root_corpus_fresh_test"
-path = "root_corpus_fresh_test.rs"
-
 [dependencies]
 object = { version = "0.36", default-features = false, features = [
   "std",

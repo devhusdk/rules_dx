@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//deploy/private:debug_info.bzl", "dsym", "pdb", "split_debug_info")
 load(":gate_tests.bzl", "debug_info_gate_tests")
@@ -5,17 +6,6 @@ load(":gate_tests.bzl", "debug_info_gate_tests")
 package(
     default_testonly = True,
     default_visibility = ["//deploy/private/symbols:__subpackages__"],
-)
-
-exports_files(
-    [
-        "BUILD.bazel",
-        "gate_tests.bzl",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "//deploy/private/symbols:__subpackages__",
-    ],
 )
 
 exports_files(["known.c"])
@@ -146,3 +136,11 @@ filegroup(
 )
 
 debug_info_gate_tests(name = "gate")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "gate_tests.bzl",
+    ],
+)

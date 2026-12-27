@@ -439,7 +439,7 @@ fn a_hub_without_a_lock_is_an_error() {
         ),
         (
             format!(
-                "{maven}maven.from_toml(name = \"jars\", libs_versions_toml = \"//:libs.versions.toml\")\n"
+                "{maven}maven.from_toml(name = \"jars\", libs_versions_toml = \"//:gradle/libs.versions.toml\")\n"
             ),
             Some(("jars", 2)),
         ),
@@ -507,12 +507,12 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
         ),
         ("go.mod", "module x\n", false),
         (
-            "libs.versions.toml",
+            "gradle/libs.versions.toml",
             "[libraries]\nguava = \"com.google.guava:guava:33.4.0-jre\"\n",
             true,
         ),
         (
-            "libs.versions.toml",
+            "gradle/libs.versions.toml",
             "[versions]\nkotlin = \"2.0.0\"\n",
             false,
         ),

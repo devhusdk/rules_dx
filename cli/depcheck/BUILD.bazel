@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -210,7 +210,7 @@ rust_test(
         "//dotnet/private/deps:nuget.lock.json",
         "//go/private/deps:go.mod",
         "//go/private/deps:go.sum",
-        "//java/private/deps:libs.versions.toml",
+        "//java/private/deps:gradle/libs.versions.toml",
         "//java/private/deps:maven_install.json",
         "//python/tests/fixtures/hello:pyproject.toml",
         "//python/tests/fixtures/hello:uv.lock",
@@ -226,7 +226,7 @@ rust_test(
         "DX_GO_LOCK": "$(rootpath //go/private/deps:go.sum)",
         "DX_GO_MANIFEST": "$(rootpath //go/private/deps:go.mod)",
         "DX_MAVEN_LOCK": "$(rootpath //java/private/deps:maven_install.json)",
-        "DX_MAVEN_MANIFEST": "$(rootpath //java/private/deps:libs.versions.toml)",
+        "DX_MAVEN_MANIFEST": "$(rootpath //java/private/deps:gradle/libs.versions.toml)",
         "DX_NUGET_LOCK": "$(rootpath //dotnet/private/deps:nuget.lock.json)",
         "DX_NUGET_MANIFEST": "$(rootpath //dotnet/private/deps:Directory.Packages.props)",
         "DX_PNPM_LOCK": "$(rootpath //:pnpm-lock.yaml)",
@@ -285,11 +285,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

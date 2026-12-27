@@ -1,11 +1,11 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_application", "flutter_font_family", "flutter_gen_l10n", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
 load("@rules_dx//flutter/private:defs.bzl", "FLUTTER_COMPATIBLE_WITH")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//flutter/tests/fixtures/flutter_app:profile.bzl", "profile_app")
 
 package(default_visibility = ["//flutter/tests/fixtures/flutter_app:__subpackages__"])
@@ -165,15 +165,13 @@ flutter_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 json_library(
     name = "json_files",
     testonly = True,
     srcs = ["assets/items.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

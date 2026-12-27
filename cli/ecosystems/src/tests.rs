@@ -245,3 +245,19 @@ fn a_file_name_says_whether_a_generated_target_can_hold_it() {
         assert_eq!(is_generated_source_name(name), wanted, "{name}");
     }
 }
+
+#[test]
+fn a_set_lives_in_the_folder_above_the_folder_its_manifest_name_holds() {
+    let catalog = "gradle/libs.versions.toml";
+    for (path, matches, folder) in [
+        ("gradle/libs.versions.toml", true, ""),
+        ("jvm/app/gradle/libs.versions.toml", true, "jvm/app"),
+        ("libs.versions.toml", false, ""),
+        ("jvm/libs.versions.toml", false, "jvm"),
+        ("mygradle/libs.versions.toml", false, "mygradle"),
+        ("web/package.json", false, "web"),
+    ] {
+        assert_eq!(is_manifest_path(catalog, path), matches, "{path}");
+        assert_eq!(set_folder(path), folder, "{path}");
+    }
+}

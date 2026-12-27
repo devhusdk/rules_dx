@@ -98,7 +98,7 @@ target `server` in the directory `app`.
 `dx init` leaves Makefiles, `CMakeLists.txt`, `build.gradle`, `pom.xml`,
 justfiles, Taskfiles and the scripts in `package.json` unchanged, so the old
 build keeps working while you move. It moves only the packages of a Gradle or
-Maven build, into `libs.versions.toml`. See
+Maven build, into `gradle/libs.versions.toml`. See
 [Import](cli/commands/init.md#import).
 
 You or an AI agent can follow these steps:

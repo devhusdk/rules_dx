@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH")
 load("//fortran/private/quality:checks.bzl", "FORTRAN_EXTENSIONS")
@@ -103,10 +103,8 @@ fortran_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

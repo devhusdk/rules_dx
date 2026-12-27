@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -87,13 +87,7 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

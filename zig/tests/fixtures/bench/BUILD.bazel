@@ -1,8 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")
 load("@rules_dx//zig/tests:mode_tests.bzl", "zig_mode_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
@@ -62,10 +62,7 @@ check_results_tests(
     owner = "parse_bench_bin_unoptimized",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

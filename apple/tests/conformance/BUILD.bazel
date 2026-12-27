@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
 
 # gazelle:exclude format_dirty.m
@@ -8,7 +9,6 @@ load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app
 # gazelle:exclude test_typecheck_dirty.m
 # gazelle:exclude typecheck_dirty.m
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_quality_error_tests", "dx_typecheck_error_test")
@@ -201,9 +201,7 @@ dx_typecheck_error_test(
     target = ":ios_test_typecheck_dirty_sources.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

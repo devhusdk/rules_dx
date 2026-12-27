@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -300,9 +300,7 @@ dx_typecheck_error_test(
     target = ":lock_type_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

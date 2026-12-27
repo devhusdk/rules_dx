@@ -2,7 +2,7 @@
 
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//elixir/private:compile.bzl", "elixirc_arguments")
 load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
@@ -64,7 +64,7 @@ elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam"],
-    propagation_predicate = quality_helper_admits("beam"),
+    propagation_predicate = language_helper_admits("beam"),
     attrs = {
         "_driver": helper_attr("elixir_driver"),
     },

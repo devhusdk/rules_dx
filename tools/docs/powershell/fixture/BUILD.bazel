@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library")
 load("//tools/docs/powershell:defs.bzl", "powershell_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -55,12 +55,6 @@ powershell_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 powershell_source_library(
     name = "powershell_files",
     srcs = [
@@ -103,4 +97,9 @@ powershell_source_library(
         "no-format",
         "no-lint",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

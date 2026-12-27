@@ -13,7 +13,7 @@ load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
@@ -485,7 +485,7 @@ def _nvcc_impl(target, ctx):
 _nvcc_aspect = aspect(
     implementation = _nvcc_impl,
     doc = "Carries the nvcc of the resolved CUDA toolchain to the target, so no aspect with attributes visits the toolchain.",
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
 )
 
@@ -517,7 +517,7 @@ def _cuda_header_actions(target, ctx):
     flags += ["-D" + d for d in context.defines.to_list() + context.local_defines.to_list()]
     inputs = depset(transitive = [toolchain.all_files, context.headers])
     return [
-        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs)
+        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs, outputs = depset())
         for hdr in hdrs
     ]
 
@@ -723,7 +723,7 @@ clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     fragments = ["cpp"],
     requires = [
         _nvcc_aspect,

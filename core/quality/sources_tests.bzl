@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -78,8 +78,6 @@ _UNREGISTERED_KINDS = [
     _kind(Label("//newlang/private:rules.bzl"), "newlang_library"),
     _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
 ]
-
-_UNREGISTERED_UPSTREAM = _kind(Label("//newlang/private:rules.bzl"), "newlang_library", "//pkg:lib_upstream")
 
 _SOURCE_FIXTURE_KINDS = [
     _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
@@ -170,8 +168,8 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "bundle and quality helper aspects skip rules_dx kinds that no registry lists, and the guard aspect visits them",
-                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if quality_admits(k) or quality_helper_admits("rust")(k) or not unregistered_kind(k)],
+                "bundle aspects skip rules_dx kinds that no registry lists, and the guard aspect visits them",
+                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if quality_admits(k) or not unregistered_kind(k)],
                 [],
             ),
             expect_equal(
@@ -180,17 +178,7 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "a quality helper visits what its language helper does among the registered and foreign kinds",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _RUST_KINDS + _OTHER_LANGUAGE_KINDS if quality_helper_admits("rust")(k) != language_helper_admits("rust")(k)],
-                [],
-            ),
-            expect_equal(
-                "a quality helper still visits the upstream target of a forwarder",
-                quality_helper_admits("rust")(_UNREGISTERED_UPSTREAM),
-                True,
-            ),
-            expect_equal(
-                "docs aspects still visit unregistered kinds",
+                "a language helper visits rules_dx kinds that no registry lists",
                 [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if not language_helper_admits("rust")(k)],
                 [],
             ),

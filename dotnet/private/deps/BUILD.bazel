@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -16,16 +15,6 @@ exports_files([
     "referencetrimmer/nuget.lock.json",
     "nuget.lock.json",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "extension.bzl",
-        "framework.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -61,4 +50,13 @@ dx_lock_check(
     dir = "referencetrimmer",
     ecosystem = "nuget",
     set = "dx_nuget_referencetrimmer",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "extension.bzl",
+        "framework.bzl",
+    ],
 )

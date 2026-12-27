@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/docs/site:site.bzl", "docs_scope_tools")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
@@ -15,13 +15,12 @@ docs_scope_tools(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )

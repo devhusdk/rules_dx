@@ -1,8 +1,8 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_swift//swift:swift_import.bzl", "swift_import")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_library")
 
 # gazelle:resolve swift Greet :greet
@@ -50,9 +50,7 @@ build_test(
     targets = [":reception"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

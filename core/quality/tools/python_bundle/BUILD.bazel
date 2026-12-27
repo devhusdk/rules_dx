@@ -1,6 +1,5 @@
 load("@rules_dx//cli/prebuilt:tools.bzl", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name")
-load("@rules_dx//core:defs.bzl", "shell_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "only_on")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
@@ -111,15 +110,6 @@ filegroup(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "bundle.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 shell_library(
     name = "shell_files",
     srcs = [
@@ -128,3 +118,11 @@ shell_library(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bundle.bzl",
+    ],
+)

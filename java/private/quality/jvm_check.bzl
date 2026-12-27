@@ -5,7 +5,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
@@ -165,7 +165,7 @@ jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
     doc = "Type-checks a Java target with javac and records the diagnostics.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("jvm"),
+    propagation_predicate = language_helper_admits("jvm"),
     required_aspect_providers = [[JvmAndroidSdkInfo]],
     attrs = dict(_javac_check = helper_attr("javac_check"), _error_prone = helper_attr("error_prone"), _error_prone_dataflow = helper_attr("error_prone_dataflow"), _error_prone_config = attr.label(
         default = "//core/quality/configs/errorprone:config.flags",

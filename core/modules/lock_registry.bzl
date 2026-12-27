@@ -88,7 +88,7 @@ LOCK_REGISTRY = {
         "hub": "maven",
         "imports": "provides",
         "lock": "maven_install.json",
-        "manifest": "libs.versions.toml",
+        "manifest": "gradle/libs.versions.toml",
     },
     "npm": {
         "hub": "npm",

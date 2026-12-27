@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/tests/fixtures/negative:negative_tests.bzl", "elixir_compile_test", "elixir_undeclared_dep_test")
@@ -55,16 +55,6 @@ elixir_compile_test(
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "negative_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 filegroup(
     name = "broken_files",
     testonly = True,
@@ -84,4 +74,13 @@ elixir_library(
         "lib/base_dep.ex",
         "lib/needs_dep.ex",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "negative_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

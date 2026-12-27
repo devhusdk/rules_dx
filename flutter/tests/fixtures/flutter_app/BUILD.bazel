@@ -1,8 +1,7 @@
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 
 # gazelle:exclude ios/Runner
@@ -73,21 +72,23 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "profile.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 yaml_library(
     name = "yaml_files",
     srcs = [
         "l10n.yaml",
         "pubspec.yaml",
+    ],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "profile.bzl",
     ],
 )

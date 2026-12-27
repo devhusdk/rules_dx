@@ -269,11 +269,6 @@
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import erlang horse",
 				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
-			},
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import erlang quicer",
-				"reason": "the QUIC code under ifdef uses quicer, which rebar.config does not declare"
 			}
 		]
 	},

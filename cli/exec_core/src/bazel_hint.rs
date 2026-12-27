@@ -285,7 +285,7 @@ fn swift_strict(stderr: &str, repo: &str) -> Option<Hint> {
 fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "[-Werror",
-        ", -Werror=",
+        ", Werror=",
         "-Werror specified",
         "error C2220",
         "implied by `-D warnings`",
@@ -439,7 +439,7 @@ mod tests {
             "kilo.c:168:5: error: discards qualifiers [-Werror,-Wincompatible-pointer-types-discards-qualifiers]",
             "\u{1b}[1mkilo.c:168:5: \u{1b}[31merror: \u{1b}[0munused variable [\u{1b}[1m-Werror=unused-variable\u{1b}[0m]",
             "a.c(3): error C2220: the following warning is treated as an error",
-            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, -Werror=unused-imports]",
+            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]",
             "error: warnings found and -Werror specified",
             "  = note: `-D unused-imports` implied by `-D warnings`",
             "Error (warning 32 [unused-value-declaration]): unused value x.",

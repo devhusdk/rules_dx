@@ -1311,3 +1311,26 @@ func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestKotlinTestAnnotationOwners(t *testing.T) {
+	for _, tc := range []struct {
+		name, frameworks, imp string
+		want                  []string
+	}{
+		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", []string{"org.junit.jupiter.api.Test"}},
+		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", []string{"org.junit.Test"}},
+		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", nil},
+		{"none", `"k:other": ["other"]`, "kotlin.test.Test", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", `{"packages": {`+tc.frameworks+`}}`)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			if got := KotlinTestAnnotationOwners(cfg, []string{tc.imp}); !slices.Equal(got, tc.want) {
+				t.Errorf("owners = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

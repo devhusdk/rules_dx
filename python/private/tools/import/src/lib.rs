@@ -59,6 +59,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
             .map(|text| (lock::FILE.to_owned(), text))
             .into_iter()
             .collect(),
+        Err(_) if merged.locked.is_empty() => BTreeMap::new(),
         Err(error) => {
             unmoved.push(Unmoved {
                 file: MANIFEST.to_owned(),

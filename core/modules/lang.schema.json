@@ -45,7 +45,8 @@
 					"out": { "type": "string", "minLength": 1 },
 					"declarations": { "$ref": "#/$defs/strings" },
 					"sources": { "$ref": "#/$defs/strings" },
-					"configs": { "$ref": "#/$defs/strings" }
+					"configs": { "$ref": "#/$defs/strings" },
+					"modules": { "$ref": "#/$defs/strings" }
 				}
 			}
 		},

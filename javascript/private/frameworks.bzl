@@ -1,11 +1,11 @@
 """JS-framework library wrappers over js_library."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@dx_langs//:langs.bzl", "LANGS")
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary")
 load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
@@ -229,11 +229,15 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
 
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
-def javascript_framework_types(name, framework, srcs, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
+def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
     """Runs the command of the framework, an npm package, that writes its generated types into a directory of this package."""
     step = _TYPES_STEPS.get(framework)
     if step == None:
         fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
     command = {key: step[key] for key in ["command", "declarations", "out", "package"]}
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(name, "types", step["out"], srcs, shell.quote(json.encode(command)), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
+    _dx_framework_run(name, "types", step["out"], data, shell.quote(json.encode(command)), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
+
+def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
+    """Gives the files of one folder to the javascript_framework_types of a package above it."""
+    js_library(name = name, srcs = data, visibility = visibility, tags = dx_upstream_tags(tags), testonly = testonly)

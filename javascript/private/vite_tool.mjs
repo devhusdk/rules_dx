@@ -328,13 +328,146 @@ function packageBin(root, name) {
 		const manifest = path.join(folder, "package.json");
 		if (fs.existsSync(manifest)) {
 			const { bin } = JSON.parse(fs.readFileSync(manifest, "utf8"));
-			const [entry] = typeof bin === "string" ? [bin] : Object.values(bin ?? {});
+			const [entry] =
+				typeof bin === "string" ? [bin] : Object.values(bin ?? {});
 			return entry
 				? path.join(folder, entry)
 				: usage(`the package ${name} has no command`);
 		}
 	}
 	return usage(`cannot find '${name}' from ${root}; add it to node_modules`);
+}
+
+const SOURCE = /(?<!\.d)\.[cm]?[jt]sx?$/;
+const EXTENSION = /(?:\.d)?\.[cm]?[jt]sx?$/;
+
+function isInside(dir, file) {
+	return path.resolve(file).startsWith(`${dir}${path.sep}`);
+}
+
+function projectTypescript(root) {
+	try {
+		return createRequire(path.join(root, "package.json"))("typescript");
+	} catch (error) {
+		if (error.code !== "MODULE_NOT_FOUND") {
+			throw error;
+		}
+		return undefined;
+	}
+}
+
+function projectOptions(ts, root) {
+	const config = ["tsconfig.json", "jsconfig.json"]
+		.map((name) => path.join(root, name))
+		.find((file) => fs.existsSync(file));
+	return config
+		? ts.parseJsonConfigFileContent(
+				ts.readConfigFile(config, ts.sys.readFile).config,
+				ts.sys,
+				root,
+			).options
+		: {};
+}
+
+function pointAtDeclared({ ts, root, generated, options }, file) {
+	const declared = path.join(generated, "declared");
+	const text = fs.readFileSync(file, "utf8");
+	const sources = [];
+	let rewritten = text;
+	for (const { fileName } of ts.preProcessFile(text, true, true)
+		.importedFiles) {
+		const resolved = fileName.startsWith(".")
+			? ts.resolveModuleName(fileName, file, options, ts.sys).resolvedModule
+					?.resolvedFileName
+			: undefined;
+		if (
+			!resolved ||
+			!SOURCE.test(resolved) ||
+			!isInside(root, resolved) ||
+			isInside(generated, resolved)
+		) {
+			continue;
+		}
+		const target = path.join(
+			declared,
+			path.relative(root, path.dirname(resolved)),
+			path.basename(resolved).replace(EXTENSION, "") + path.extname(fileName),
+		);
+		const specifier = toPosix(path.relative(path.dirname(file), target));
+		const relative = specifier.startsWith(".") ? specifier : `./${specifier}`;
+		for (const quote of ['"', "'"]) {
+			rewritten = rewritten.replaceAll(
+				`${quote}${fileName}${quote}`,
+				`${quote}${relative}${quote}`,
+			);
+		}
+		sources.push(resolved);
+	}
+	if (rewritten !== text) {
+		fs.writeFileSync(file, rewritten);
+	}
+	return sources;
+}
+
+function declareSources(root, generated) {
+	const files = () =>
+		fs
+			.readdirSync(generated, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => path.join(entry.parentPath, entry.name));
+	const own = files().filter((file) => SOURCE.test(file));
+	const ts = projectTypescript(root);
+	if (ts) {
+		const options = {
+			...projectOptions(ts, root),
+			allowJs: true,
+			checkJs: false,
+			composite: false,
+			declaration: true,
+			declarationDir: undefined,
+			emitDeclarationOnly: true,
+			incremental: false,
+			noEmit: false,
+			noEmitOnError: false,
+			outDir: undefined,
+			rootDir: root,
+			skipLibCheck: true,
+		};
+		const emit = (roots) => {
+			const program = ts.createProgram(roots, options);
+			for (const source of program.getSourceFiles()) {
+				const file = path.resolve(source.fileName);
+				if (
+					SOURCE.test(file) &&
+					isInside(root, file) &&
+					!file.includes(`${path.sep}node_modules${path.sep}`)
+				) {
+					program.emit(source, (emitted, content) => {
+						const target = isInside(generated, emitted)
+							? emitted
+							: path.join(generated, "declared", path.relative(root, emitted));
+						ts.sys.writeFile(target, content);
+					});
+				}
+			}
+		};
+		if (own.length > 0) {
+			emit(own);
+		}
+		const project = { ts, root, generated, options };
+		const referenced = files()
+			.filter((file) => file.endsWith(".d.ts"))
+			.flatMap((file) => pointAtDeclared(project, file));
+		if (referenced.length > 0) {
+			emit([
+				...referenced,
+				...files().filter((file) => file.endsWith(".d.ts")),
+			]);
+		}
+	}
+	for (const file of own) {
+		fs.rmSync(file);
+	}
 }
 
 function generateTypes({ prefix, tree, out, config }) {
@@ -352,6 +485,7 @@ function generateTypes({ prefix, tree, out, config }) {
 		process.exit(DIAGNOSTICS);
 	}
 	const generated = path.join(root, out);
+	declareSources(root, generated);
 	const index = path.join(generated, "dx_types", "dx");
 	fs.mkdirSync(index, { recursive: true });
 	fs.writeFileSync(
@@ -407,7 +541,11 @@ async function main([builder, out, config, ssrEntry]) {
 	if (ssrEntry && !nonEmptyDir(built)) {
 		usage(`SSR build produced an empty ${out}`);
 	}
-	if (!ssrEntry && builder !== "types" && !fs.existsSync(path.join(built, "index.html"))) {
+	if (
+		!ssrEntry &&
+		builder !== "types" &&
+		!fs.existsSync(path.join(built, "index.html"))
+	) {
 		usage(`build produced no ${out}/index.html`);
 	}
 	fs.cpSync(built, outDir, { recursive: true, verbatimSymlinks: true });

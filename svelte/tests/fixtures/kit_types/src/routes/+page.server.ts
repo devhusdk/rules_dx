@@ -3,9 +3,11 @@ import { dev } from "$app/environment";
 import { greet } from "$lib/greet";
 import type { PageServerLoad } from "./$types";
 
+const temporaryRedirect = 307;
+
 export const load: PageServerLoad = ({ url }) => {
 	if (dev) {
-		redirect(307, "/");
+		redirect(temporaryRedirect, "/");
 	}
 	return { greeting: greet(url.pathname) };
 };

@@ -23,7 +23,8 @@
 			"out": ".svelte-kit",
 			"declarations": ["ambient.d.ts", "non-ambient.d.ts"],
 			"sources": ["src", "static"],
-			"configs": ["svelte.config", "vite.config"]
+			"configs": ["svelte.config", "vite.config"],
+			"modules": ["$types"]
 		}
 	],
 	"quality": {

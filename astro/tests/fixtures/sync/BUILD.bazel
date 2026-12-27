@@ -1,29 +1,50 @@
-load("//javascript:defs.bzl", "javascript_framework_types")
-load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
 
-package(default_testonly = True)
+javascript_library(
+    name = "astro_config",
+    testonly = True,
+    srcs = ["astro.config.mjs"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/astro",
+    ],
+)
 
 javascript_framework_types(
-    name = "types",
-    srcs = glob(["src/**"]) + [
+    name = "framework_types",
+    testonly = True,
+    data = [
         "astro.config.mjs",
         "package.json",
+        "tsconfig.json",
+        "//astro/tests/fixtures/sync/src:types_srcs",
     ],
     framework = "astro",
     node_modules = "//:node_modules",
+    packages = ["typescript"],
 )
 
 typescript_config(
     name = "tsconfig",
+    testonly = True,
     src = "tsconfig.json",
-    generated_types = ":types",
-    deps = ["//:node_modules/astro"],
+    generated_types = ":framework_types",
+    types = ["astro/client"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/astro",
+    ],
 )
 
-typescript_library(
-    name = "titles",
-    srcs = ["src/titles.ts"],
-    isolated_typecheck = False,
-    tsconfig = ":tsconfig",
-    deps = ["//:node_modules/astro"],
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

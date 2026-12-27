@@ -247,11 +247,12 @@ def _typed_options(typed, package, types, generated):
         return {"types": types}
     ups = len(package.split("/")) + 1 if package else 1
     return {
-        "typeRoots": ["../" * (up + 1) + "node_modules/@types" for up in range(ups)] + [
+        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + [
             relative_file(directory.path + "/dx_types", typed.path)
             for directory in generated
+            if directory.is_directory
         ],
-        "types": types + ["dx"],
+        "types": ["dx"] + types,
     }
 
 def _ts_config_impl(ctx):

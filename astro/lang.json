@@ -22,7 +22,7 @@
 			"command": ["sync"],
 			"out": ".astro",
 			"declarations": ["types.d.ts"],
-			"sources": ["public", "src"],
+			"sources": ["src"],
 			"configs": ["astro.config"]
 		}
 	],

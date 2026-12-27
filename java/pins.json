@@ -226,7 +226,8 @@
       "urls": [
         "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar"
       ]
-    },    "dx_sbt_test_interface": {
+    },
+    "dx_sbt_test_interface": {
       "version": "1.0",
       "type": "jar",
       "sha256": "15f70b38bb95f3002fec9aea54030f19bb4ecfbad64c67424b5e5fea09cd749e",

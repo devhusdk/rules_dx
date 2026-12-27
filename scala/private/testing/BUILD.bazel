@@ -23,7 +23,10 @@ java_library(
 
 java_library(
     name = "sbt_runner",
-    srcs = ["src/dx/scala/SbtRunner.java"],
+    srcs = [
+        "src/dx/scala/SbtRunner.java",
+        "src/dx/scala/Suites.java",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":test_jar",

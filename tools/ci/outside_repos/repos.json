@@ -4,7 +4,7 @@
 		"commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
 		"languages": ["cc", "make"],
 		"expect_findings": {
-			"tools": ["checkmake", "clang_tidy", "typos"],
+			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
 			"reason": "problems in kilo.c and the Makefile"
 		}
 	},
@@ -149,7 +149,39 @@
 	{
 		"url": "https://github.com/pallets/flask",
 		"commit": "49943b5a94413a530761350f04e896f76e8d620e",
-		"languages": ["python"]
+		"languages": ["python"],
+		"user_steps": [
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_module_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_package_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python installed_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python namespace",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/satnaing/astro-paper",

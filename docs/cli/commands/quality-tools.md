@@ -280,7 +280,7 @@ export default [mdx.flat];
 
 ### GraphQL
 
-`graphql_eslint` runs in the lint check by default. The shipped config names no schema, so it runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
+`graphql_eslint` runs in the lint and typecheck checks. The shipped config names no schema, so the lint check runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
 
 To check queries against your schema, name it in a `graphql_eslint` config, with a path from the workspace root:
 
@@ -288,7 +288,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 { "schema": "api/schema.graphql" }
 ```
 
-[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` is off by default because it always needs a schema.
+[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` checks the schema and your queries against it. Without a schema it checks nothing, and each file gets an `info` finding, `not-checked`, that does not fail the run.
 
 ## Config, data and build files
 

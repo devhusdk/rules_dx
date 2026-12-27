@@ -22,10 +22,9 @@ import (
 const (
 	languageName = "protobuf"
 	optionDeps   = "option_deps"
-	rustKind     = "rust_prost_library"
+	rustKind     = "rust_proto_library"
 	rustSuffix   = "_rs"
-	rustRepo     = "rules_rust_prost"
-	rustDefs     = "@rules_rust_prost//:defs.bzl"
+	rustDefs     = "@rules_dx//rust:proto.bzl"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
 	tsModule     = "aspect_rules_ts"
@@ -287,11 +286,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 }
 
 func addRustLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return addProtoRefs(args, result, common.ModuleRepos(args.Config.RepoRoot)[rustRepo], rustKind, rustSuffix)
+	return addProtoRefs(args, result, common.UsesCargo(args.Config.RepoRoot), rustKind, rustSuffix)
 }
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
-	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	tonic := common.UsesCargo(args.Config.RepoRoot)
 	tonicRuntime := common.RulesDxLabel(args.Config, "rust", "tonic_runtime").String()
 	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
@@ -387,7 +386,7 @@ func transformedCrate(f *rule.File, proto label.Label) string {
 	data := map[string][]string{}
 	for _, r := range f.Rules {
 		switch r.Kind() {
-		case "rust_prost_transform":
+		case "rust_proto_transform":
 			names[r.Name()] = r.AttrString("crate_name")
 		case LibraryKind, upstreamKind:
 			data[r.Name()] = r.AttrStrings("data")

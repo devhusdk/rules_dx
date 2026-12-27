@@ -56,19 +56,23 @@ func (n GeneratedNames) imports() []resolve.ImportSpec {
 }
 
 type IDLBinding struct {
-	Kind   string
-	Infix  string
-	Module string
-	Attr   string
+	Kind  string
+	Infix string
+	Used  func(repoRoot string) bool
+	Attr  string
+}
+
+func usesModule(name string) func(repoRoot string) bool {
+	return func(repoRoot string) bool { return ModuleDeps(repoRoot)[name] }
 }
 
 func IDLBindings(prefix string, rust bool) []IDLBinding {
 	bindings := []IDLBinding{
-		{prefix + "_cc_library", "_cc", "rules_cc", "deps"},
-		{prefix + "_java_library", "_java", "rules_java", "deps"},
+		{prefix + "_cc_library", "_cc", usesModule("rules_cc"), "deps"},
+		{prefix + "_java_library", "_java", usesModule("rules_java"), "deps"},
 	}
 	if rust {
-		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", "rules_rust", "library"})
+		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", UsesCargo, "library"})
 	}
 	return bindings
 }
@@ -93,10 +97,9 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 	if len(result.Gen) == 0 && len(result.Empty) == 0 {
 		return result
 	}
-	deps := ModuleDeps(args.Config.RepoRoot)
 	var active []IDLBinding
 	for _, b := range spec.Bindings {
-		if deps[b.Module] {
+		if b.Used(args.Config.RepoRoot) {
 			active = append(active, b)
 		}
 	}

@@ -91,7 +91,7 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 		{name: "an included file that is not listed keeps the deps", attrs: ui + extra, source: "include!(\"more.rs\");\n", want: ui + extra},
 		{name: "an included file with another ending keeps the deps", attrs: ui + extra, source: "include!(\"more.in\");\n", want: ui + extra},
 		{name: "a file that the build makes keeps the deps", attrs: ui + extra, source: "include!(concat!(env!(\"OUT_DIR\"), \"/made.rs\"));\n", want: ui + extra},
-		{name: "an include macro of a crate keeps the deps", attrs: ui + extra, source: "tonic::include_proto!(\"shop\");\n", want: ui + extra},
+		{name: "an include macro of a crate keeps the deps", attrs: ui + extra, source: "tonic::include_proto!(\"shop\");\n", want: ui + "    deps = [\n        \":extra\",\n        \"@rules_dx//rust:tonic\",\n    ],\n"},
 		{name: "included text keeps no dep", attrs: ui + extra, source: "pub const TEXT: &str = include_str!(\"more.txt\");\n", want: ui + extra, dropped: ui, notices: []string{unneededRust("rust_library", "ui", ":extra")}},
 		{name: "a macro crate in its own attribute keeps the deps", attrs: ui + "    proc_macro_deps = [\":derive\"],\n" + extra, source: none, more: files{"derive.rs": derive}, beside: macros, want: ui + "    proc_macro_deps = [\":derive\"],\n" + extra},
 		{name: "a macro crate in deps keeps the deps", attrs: ui + "    deps = [\n        \":derive\",\n        \":extra\",\n    ],\n", source: "use derive::Made;\n\n#[derive(Made)]\npub struct App;\n", more: files{"derive.rs": derive}, beside: macros, want: ui + "    deps = [\n        \":derive\",\n        \":extra\",\n    ],\n"},

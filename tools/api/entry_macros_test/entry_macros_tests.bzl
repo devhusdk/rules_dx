@@ -50,6 +50,7 @@ load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
 load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
+load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test")
 load("//sql:defs.bzl", "sql_library")
@@ -258,6 +259,8 @@ ENTRY_MACROS = {
     "rust_shared_library": _takes(rust_shared_library, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_static_library": _takes(rust_static_library, srcs = ["a.rs"]),
     "rust_test": _takes(rust_test, crate = ":a"),
+    "rust_proto_library": _refuses(rust_proto_library, proto = ":a_proto"),
+    "rust_proto_transform": _refuses(rust_proto_transform),
     "rust_wasm_bindgen_binary": _refuses(rust_wasm_bindgen_binary, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_wasm_bindgen_test": _refuses(rust_wasm_bindgen_test, crate = ":a"),
     "scala_bench": _takes(scala_bench, on = "_bin", srcs = ["A.scala"]),

@@ -17,7 +17,7 @@ func TestParseImports(t *testing.T) {
 
 func TestBindings(t *testing.T) {
 	fixture.CheckBindings(t, NewLanguage, LibraryKind, "user.thrift", map[string]string{
-		"MODULE.bazel":           "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"rules_rust\")\n",
+		"MODULE.bazel":           "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"rules_dx\")\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\n",
 		"tests/demo/user.thrift": "struct User {}\n",
 	})
 }

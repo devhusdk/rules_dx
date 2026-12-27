@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sync"
 )
 
@@ -25,7 +26,10 @@ func (h CargoHub) Imported() error {
 	return fmt.Errorf("MODULE.bazel declares the crate hub %q but does not import it; add %q to a use_repo call", h.Name, h.Name)
 }
 
-const cargoLockAttr = "cargo_lock"
+const (
+	cargoLockAttr = "cargo_lock"
+	fromCargo     = "from_cargo"
+)
 
 type cargoHubs struct {
 	hubs []CargoHub
@@ -44,6 +48,12 @@ func CargoHubs(repoRoot string) ([]CargoHub, error) {
 	return found.hubs, found.err
 }
 
+func UsesCargo(repoRoot string) bool {
+	return slices.ContainsFunc(ModuleTags(repoRoot), func(tag ModuleTag) bool {
+		return tag.Class == fromCargo && tag.Extension.readsCargo()
+	})
+}
+
 func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 	for _, use := range loadModule(repoRoot).unread {
 		if use.extension.readsCargo() {
@@ -52,7 +62,7 @@ func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 	}
 	var hubs []CargoHub
 	for _, tag := range ModuleTags(repoRoot) {
-		if tag.Class != "from_cargo" || !tag.Extension.readsCargo() {
+		if tag.Class != fromCargo || !tag.Extension.readsCargo() {
 			continue
 		}
 		if tag.Extension.Unread != "" {

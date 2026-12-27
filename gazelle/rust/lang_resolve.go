@@ -44,25 +44,23 @@ func resolveImportOverride(c *config.Config, name string) (bool, error) {
 	return false, nil
 }
 
-const rustProstRepo = "rules_rust_prost"
-
-var builtinCrates = map[string]bool{"runfiles": true, "wasm_bindgen": true, "wasm_bindgen_test": true}
-
-var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true, "tokio": true, "tokio_stream": true}
-
-func builtinCrate(c *config.Config, name string) bool {
-	if builtinCrates[name] {
-		return true
-	}
-	return builtinProstCrates[name] && c != nil && c.RepoRoot != "" && common.ModuleRepos(c.RepoRoot)[rustProstRepo]
+var builtinCrates = map[string]bool{
+	"prost":             true,
+	"prost_types":       true,
+	"runfiles":          true,
+	"tokio":             true,
+	"tokio_stream":      true,
+	"tonic":             true,
+	"wasm_bindgen":      true,
+	"wasm_bindgen_test": true,
 }
 
 func builtinLabel(c *config.Config, from label.Label, name string) string {
 	return common.RulesDxLabel(c, "rust", name).Rel(from.Repo, from.Pkg).String()
 }
 
-func builtinImport(c *config.Config, manifest *cargoManifest, name string) bool {
-	if !builtinCrate(c, name) {
+func builtinImport(manifest *cargoManifest, name string) bool {
+	if !builtinCrates[name] {
 		return false
 	}
 	_, normal := manifest.normalDeps[name]
@@ -71,7 +69,7 @@ func builtinImport(c *config.Config, manifest *cargoManifest, name string) bool 
 }
 
 func undeclaredImport(c *config.Config, manifest *cargoManifest, name string) bool {
-	if builtinImport(c, manifest, name) {
+	if builtinImport(manifest, name) {
 		return false
 	}
 	for _, scope := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
@@ -133,7 +131,7 @@ func validateImports(c *config.Config, manifest *cargoManifest, imports targetIm
 			if err != nil {
 				return err
 			}
-			if undeclaredImport(c, manifest, name) || (scope.rules.implicit && builtinImport(c, manifest, name)) {
+			if undeclaredImport(c, manifest, name) || (scope.rules.implicit && builtinImport(manifest, name)) {
 				continue
 			}
 			allowed, err := scope.rules.allow(manifest, name)
@@ -201,7 +199,7 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 	var result targetImports
 	result.libNames = libNameImports(c, manifest, importedCrates(imports, includeDev), includeDev)
 	for _, name := range imports.production {
-		if builtinImport(c, manifest, name) {
+		if builtinImport(manifest, name) {
 			result.production = append(result.production, name)
 			continue
 		}
@@ -232,7 +230,7 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 	}
 	if includeDev {
 		for _, name := range imports.test {
-			if builtinImport(c, manifest, name) {
+			if builtinImport(manifest, name) {
 				result.test = append(result.test, name)
 				continue
 			}
@@ -339,7 +337,7 @@ func (imports *targetImports) dropMirrorPathsOf(tested targetImports) {
 func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) targetImports {
 	var result targetImports
 	for _, name := range imports.production {
-		if builtinImport(c, manifest, name) {
+		if builtinImport(manifest, name) {
 			result.production = append(result.production, name)
 			continue
 		}
@@ -800,7 +798,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 				ignore.MarkUsed(from.Pkg)
 				continue
 			}
-			if builtinCrate(c, name) {
+			if builtinCrates[name] {
 				deps[builtinLabel(c, from, name)] = true
 				continue
 			}

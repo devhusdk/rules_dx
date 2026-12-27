@@ -20,8 +20,6 @@ const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
 const TS_BINDING: &str = "rules_ts";
-const RS_MODULE: &str = "rules_rs";
-const PROST_REPO: &str = "rules_rust_prost";
 
 fn refuse(detail: impl Display) -> AdoptError {
     refuse_at(DxError::failure(detail.to_string()))
@@ -71,14 +69,11 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .unwrap_or(name)
     };
     let defined = |repo: &str| modules.iter().any(|module| module.defines_repo(repo));
-    let needs_prost = loaded.contains(PROST_REPO) && !defined(PROST_REPO);
     let needs_ts_compiler =
         loaded.contains(TS_MODULE) && !is_rules_dx_root(root)? && !defined(TS_COMPILER);
     let mut new = text.clone();
     for &(name, version) in RULES_DX_DEPS {
-        let needed = loaded.contains(name)
-            || (name == JS_MODULE && links_npm)
-            || (name == RS_MODULE && needs_prost);
+        let needed = loaded.contains(name) || (name == JS_MODULE && links_npm);
         let label = named.contains(name) && !defined(name);
         if !(needed || label) || declared.contains(name) {
             continue;
@@ -121,26 +116,6 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .map_err(refuse)?;
         notes.push(format!(
             "BUILD files load TypeScript rules; {MODULE_FILE} needs use_repo {TS_COMPILER} from the {TS_MODULE} {TS_EXTENSION} extension"
-        ));
-    }
-    if needs_prost {
-        new = ModuleFile::parse(&new)
-            .and_then(|file| {
-                let rs_repo = repo_of_module(RS_MODULE);
-                file.insert_extension_block(
-                    ExtensionUse {
-                        binding: PROST_REPO,
-                        bzl: &format!("@{rs_repo}//rs:{PROST_REPO}.bzl"),
-                        isolate: false,
-                        name: PROST_REPO,
-                    },
-                    &[],
-                    &[RepoImport::unrenamed(PROST_REPO)],
-                )
-            })
-            .map_err(refuse)?;
-        notes.push(format!(
-            "BUILD files load from {PROST_REPO}; {MODULE_FILE} needs use_repo {PROST_REPO} from the {RS_MODULE} {PROST_REPO} extension"
         ));
     }
     let edit = (new != text).then(|| ModuleEdit {
@@ -398,58 +373,22 @@ mod tests {
         assert_eq!(hubs.edit, None);
     }
 
-    const PROST_BLOCK: &str = "\nrules_rust_prost = use_extension(\"@rules_rs//rs:rules_rust_prost.bzl\", \"rules_rust_prost\")\nuse_repo(rules_rust_prost, \"rules_rust_prost\")\n";
-    const PROST_LOAD: &str = "load(\"@rules_rust_prost//:defs.bzl\", \"rust_prost_library\")\n";
-
-    #[test]
-    fn prost_loads_get_rules_rs_and_the_compat_repo() {
-        let hubs = plan(&[("MODULE.bazel", MODULE), ("api/BUILD.bazel", PROST_LOAD)]);
-        let edit = hubs.edit.expect("edit");
-        assert_eq!(
-            edit.new,
-            format!(
-                "{MODULE}bazel_dep(name = \"rules_rs\", version = \"{}\")\n{PROST_BLOCK}",
-                version("rules_rs")
-            )
-        );
-        assert_eq!(hubs.notes.len(), 2, "{:?}", hubs.notes);
-    }
-
-    #[test]
-    fn an_imported_prost_repo_is_left_alone() {
-        let module = format!(
-            "{MODULE}bazel_dep(name = \"rules_rs\", version = \"{}\")\n{PROST_BLOCK}",
-            version("rules_rs")
-        );
-        let hubs = plan(&[
-            ("MODULE.bazel", module.as_str()),
-            ("api/BUILD.bazel", PROST_LOAD),
-        ]);
-        assert_eq!(hubs.edit, None);
-        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
-    }
-
     #[test]
     fn a_repository_name_another_owner_defines_is_not_imported_again() {
-        for (define, load) in [
-            (
-                "bazel_dep(name = \"rules_rust_prost\", version = \"0.70.0\")\n".to_owned(),
-                PROST_LOAD,
-            ),
-            (
-                format!(
-                    "bazel_dep(name = \"aspect_rules_ts\", version = \"{}\")\next = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"ext\")\nuse_repo(ext, \"npm_typescript\")\n",
-                    version("aspect_rules_ts")
+        let module = format!(
+            "{MODULE}bazel_dep(name = \"aspect_rules_ts\", version = \"{}\")\next = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"ext\")\nuse_repo(ext, \"npm_typescript\")\n",
+            version("aspect_rules_ts")
+        );
+        assert_eq!(
+            plan(&[
+                ("MODULE.bazel", module.as_str()),
+                (
+                    "api/BUILD.bazel",
+                    "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n",
                 ),
-                "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n",
-            ),
-        ] {
-            let module = format!("{MODULE}{define}");
-            assert_eq!(
-                plan(&[("MODULE.bazel", module.as_str()), ("api/BUILD.bazel", load)]),
-                LockHubs::default()
-            );
-        }
+            ]),
+            LockHubs::default()
+        );
     }
 
     #[test]

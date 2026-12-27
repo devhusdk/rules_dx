@@ -1,7 +1,7 @@
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
-load("@rules_rust_prost//:defs.bzl", "rust_prost_library", "rust_prost_transform")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 
-rust_prost_transform(
+rust_proto_transform(
     name = "naming",
     crate_name = "invoices",
 )
@@ -14,7 +14,7 @@ protobuf_library(
     visibility = ["//visibility:public"],
 )
 
-rust_prost_library(
+rust_proto_library(
     name = "billing_proto_rs",
     proto = ":billing_proto",
     visibility = ["//visibility:public"],

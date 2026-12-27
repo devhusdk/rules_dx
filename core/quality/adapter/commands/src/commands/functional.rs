@@ -49,20 +49,37 @@ const PKL_EVAL_ARGS: &[&str] = &[
     "--no-cache",
     "--no-project",
     "--allowed-modules",
-    "pkl:,file:",
-    "--allowed-resources",
-    "prop:,env:,file:",
-];
-
-const PKL_LOAD_ONLY_ARGS: &[&str] = &[
-    "eval",
-    "--no-cache",
-    "--no-project",
-    "--allowed-modules",
     "pkl:,file:,repl:",
     "--allowed-resources",
     "prop:,env:,file:",
 ];
+
+// Why: `pkl eval` stops at the first property without a value, which a template leaves to the modules that amend it. This renders every other module as `pkl eval` does, and in a template it checks all that has a value.
+pub const PKL_CHECK_EXPRESSION: &str = r##"let (reflect = import("pkl:reflect"))
+let (failure = (get) -> import("pkl:test").catchOrNull(get))
+let (unset = (message) ->
+  message != null && message.matches(Regex(#"(?s)Tried to read property `[^`]+` but its value is undefined\..*"#)))
+let (properties = (object) ->
+  (if (object is Module) reflect.Module(object).moduleClass else reflect.Class(object.getClass()))
+    .allProperties
+    .filter((name, property) -> !property.allModifiers.contains("hidden") && !(object is Module && name == "output")))
+let (check = (self, get) ->
+  let (message = failure.apply(get))
+    if (message == null || unset.apply(failure.apply(() -> get.apply() is Null))) true
+    else
+      let (value = get.apply())
+        if (value is Typed) properties.apply(value).keys.every((name) -> self.apply(self, () -> value.getProperty(name)))
+        else if (value is Mapping) value.keys.every((key) -> self.apply(self, () -> value[key]))
+        else if (value is Listing) IntSeq(0, value.length - 1).toList().every((at) -> self.apply(self, () -> value[at]))
+        else if (value is Map) value.values.every((item) -> self.apply(self, () -> item))
+        else if (value is Collection) value.every((item) -> self.apply(self, () -> item))
+        else unset.apply(message) || new PcfRenderer {}.renderValue(value) != null)
+let (template =
+  !reflect.Module(module).isAmend
+    && properties.apply(module).any((name, property) ->
+      property.type != reflect.unknownType && unset.apply(failure.apply(() -> module.getProperty(name)))))
+if (unset.apply(failure.apply(() -> module.output.bytes)) && template) check.apply(check, () -> module)
+else module.output.bytes != null"##;
 
 const PKL_FIX_ARGS: &[&str] = &["format", "-w"];
 
@@ -184,20 +201,14 @@ pub fn pkl_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_CHECK_ARGS, files, "")
 }
 
-pub fn pkl_eval(binary: &Path, module: &Path, root: &Path, load_only: bool) -> Invocation {
+#[must_use]
+pub fn pkl_eval(binary: &Path, module: &Path, root: &Path) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
-    let args = if load_only {
-        PKL_LOAD_ONLY_ARGS
-    } else {
-        PKL_EVAL_ARGS
-    };
-    head.extend(args.iter().map(OsString::from));
+    head.extend(PKL_EVAL_ARGS.iter().map(OsString::from));
     head.push(OsString::from("--root-dir"));
     head.push(root.as_os_str().to_owned());
-    if load_only {
-        head.push(OsString::from("-x"));
-        head.push(OsString::from("1"));
-    }
+    head.push(OsString::from("-x"));
+    head.push(OsString::from(PKL_CHECK_EXPRESSION));
     assemble(binary, head, &[module], "")
 }
 

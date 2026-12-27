@@ -14,6 +14,31 @@ pkl_library(
 )
 
 pkl_library(
+    name = "remote",
+    srcs = ["remote.pkl"],
+    tags = ["manual"],
+)
+
+pkl_library(
+    name = "remote_dep",
+    srcs = ["remote_dep.pkl"],
+    tags = ["manual"],
+    deps = [":remote"],
+)
+
+pkl_library(
+    name = "template",
+    srcs = ["template.pkl"],
+)
+
+pkl_library(
+    name = "unset",
+    srcs = ["unset.pkl"],
+    tags = ["manual"],
+    deps = [":template"],
+)
+
+pkl_library(
     name = "unused",
     srcs = ["unused.pkl"],
     tags = ["manual"],
@@ -30,6 +55,9 @@ filegroup(
     testonly = True,
     srcs = [
         "mismatch.pkl",
+        "remote.pkl",
+        "remote_dep.pkl",
+        "unset.pkl",
         "unused.pkl",
     ],
     tags = [

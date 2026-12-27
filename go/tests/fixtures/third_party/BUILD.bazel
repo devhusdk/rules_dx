@@ -17,7 +17,6 @@ go_test(
     name = "third_party_test",
     srcs = ["wrap_test.go"],
     embed = [":third_party"],
-    deps = ["@com_github_pkg_errors//:errors"],
 )
 
 go_library(

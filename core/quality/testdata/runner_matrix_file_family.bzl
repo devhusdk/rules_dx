@@ -890,7 +890,40 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:pkl",
         source_class = "pkl",
         generated = {
-            "matrix/pkl_tc_template.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_abstract.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_template.pkl": "module template\n\nname: String\nretries: Int = 3\ndb: Db\n\nclass Db {\n  host: String\n  port: Int = 5432\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_template_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_abstract_bad.pkl": "abstract module template\n\nname: String\nretries: Int = \"three\"\n",
+            "matrix/pkl_tc_template_bad.pkl": "module template\n\nname: String\nretries: Int = \"three\"\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_unset_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_unset/app.pkl": "amends \"base.pkl\"\n\nretries = 5\n",
+            "matrix/pkl_tc_unset/base.pkl": "module base\n\nname: String\nretries: Int = 3\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_remote_notice",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_remote.pkl": "import \"https://example.com/Remote.pkl\"\n\nname = Remote.name\n",
         },
     ),
     matrix_case(
@@ -3048,6 +3081,18 @@ FILE_FAMILY_CASES = [
         source_class = "rust",
         generated = {
             "matrix/typos_dirty.rs": "// receive the word\n".replace("ei", "ie"),
+        },
+        drop_messages = True,
+    ),
+    matrix_case(
+        name = "matrix_php_typos_shared_class_fail",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "php",
+        generated = {
+            "matrix/ReceiveTest.php": "<?php\nclass ReceiveTest {}\n".replace("ei", "ie"),
+            "matrix/typos_uses_class.php": "<?php\n$test = new ReceiveTest();\n".replace("ei", "ie"),
         },
         drop_messages = True,
     ),

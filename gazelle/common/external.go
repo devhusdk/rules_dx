@@ -159,6 +159,7 @@ func pathCause(err error) error {
 }
 
 type externalIndex struct {
+	parent   *externalIndex
 	rel      string
 	sources  map[string][]externalSource
 	directed map[string]bool
@@ -356,7 +357,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []GenerationE
 			errs = append(errs, GenerationError{Package: failed.Package(), Message: failed.Error()})
 		}
 	}
-	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, directed: directed, known: known}
+	c.Exts[ExternalDirective] = &externalIndex{parent: parent, rel: rel, sources: sources, directed: directed, known: known}
 	return errs
 }
 
@@ -458,7 +459,20 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 			hint = otherHint
 		}
 	}
+	if ecosystem == "npm" && strings.HasPrefix(name, typesScope) {
+		return inheritedExternal(c).typesAbove(name), hint
+	}
 	return nil, hint
+}
+
+// Why: TypeScript looks for a type package in the node_modules of every folder above the file.
+func (idx *externalIndex) typesAbove(name string) []label.Label {
+	for ; idx != nil && !idx.directed["npm"]; idx = idx.parent {
+		if found, _ := lookupAll(idx.sources["npm"], name); len(found) > 0 {
+			return found
+		}
+	}
+	return nil
 }
 
 func lookupAll(sources []externalSource, name string) ([]label.Label, string) {

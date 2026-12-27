@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library")
+
+pkl_library(
+    name = "mine",
+    srcs = ["used.pkl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib:notes",
+        "//lib:pkl",
+    ],
+)
+
+pkl_library(
+    name = "pkl",
+    srcs = [
+        "data.pkl",
+        "unused.pkl",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib:notes",  # keep
+        "//lib:pkl",
+        "//lib/extra:pkl",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

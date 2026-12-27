@@ -286,7 +286,7 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 		javascript = `load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test", "npm_package")
 
 `
-		typescript = `load("@rules_dx//typescript:defs.bzl", "npm_package", "typescript_binary", "typescript_library", "typescript_test")
+		typescript = `load("@rules_dx//typescript:defs.bzl", "npm_package", "typescript_bench", "typescript_binary", "typescript_library", "typescript_test")
 
 `
 	)
@@ -369,6 +369,20 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 				{Write: files{tsconfig: "{}\n", "a.ts": "export {};\n", "b.ts": "export {};\n"}, Want: files{"ui.srcs": `["a.ts","b.ts"]`, "a": "", "b": ""}},
 				{Write: files{"c.ts": "export {};\n"}, Want: files{"ui.srcs": `["a.ts","b.ts"]`, "a": "", "c.srcs": `["c.ts"]`}},
 				{Remove: []string{"a.ts", "b.ts"}, Want: files{"ui": "", "c.srcs": `["c.ts"]`}},
+			},
+		},
+		{
+			name: "another target of ours holds the name of the file it lists", lang: "typescript",
+			build: typescript + target("typescript_bench", "tool", `srcs = ["tool.ts"]`),
+			steps: []fixture.Step{
+				{Write: files{tsconfig: "{}\n", workspace: jest, "tool.ts": "export {};\n", "other.ts": "export {};\n"}, Want: files{"tool": "typescript_bench", "tool.srcs": `["tool.ts"]`, "other": "typescript_library"}},
+			},
+		},
+		{
+			name: "a declaration that a rule builds needs no dep", lang: "typescript",
+			build: "genrule(\n    name = \"made\",\n    outs = [\"made.d.ts\"],\n)\n\n" + typescript + target("typescript_library", "app", `srcs = ["app.ts"], declaration_srcs = [":made"]`),
+			steps: []fixture.Step{
+				{Write: files{tsconfig: "{}\n", "app.ts": "import type { A } from \"./made\";\nexport type B = A;\n"}, Want: files{"app": "typescript_library", "app.deps": ""}},
 			},
 		},
 		{

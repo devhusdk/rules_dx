@@ -327,7 +327,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 
 ### Spelling
 
-`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
+`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes the spelling in Markdown, reStructuredText, AsciiDoc and `.txt` files. In all other files, and in file names, a misspelled word can be a name that another file uses, so `typos` only reports it.
 
 ### JSON, YAML and TOML schemas
 
@@ -415,6 +415,14 @@ Manifests and rendered charts are checked against schemas once the target names 
 `trivy_config` and `terraform` typecheck follow local modules only. A `module` whose `source` is not a plain `./` or `../` path to files of the target gets a `dx/terraform-module-source` error, and the tools skip its directory. Copy the module into your repo and point `source` at it.
 
 A problem in a file of a dependency shows up on one of your files and names the other file.
+
+### Pkl
+
+`dx typecheck` evaluates each module. A module that names another one in `import`, `amends` or `extends` needs the target of that module in `deps`. [`dx generate`](generate.md#files-that-are-only-checked) adds it.
+
+- In a module that amends another one, each property needs a value.
+- Any other module can leave a typed property without a value, for the modules that amend it. The properties with a value are checked. A value you forgot in such a module gets no finding.
+- A module that imports or reads `https://`, `package://` or `@dependency/` gets an `info` finding, `not-checked`, because dx evaluates without the network. It does not fail the run.
 
 ## Schema languages
 

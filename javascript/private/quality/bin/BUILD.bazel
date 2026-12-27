@@ -11,6 +11,7 @@ exports_files(
         "asciidoctor.mjs",
         "astro_component_meta.mjs",
         "astro_tsc.mjs",
+        "component_meta_common.mjs",
         "eslint.mjs",
         "eslint_hooks.mjs",
         "eslint_rules.mjs",
@@ -29,6 +30,17 @@ exports_files(
         "vue_tsc.mjs",
     ],
     visibility = ["//javascript/private/quality/bin/tests:__pkg__"],
+)
+
+filegroup(
+    name = "checked_in_tests",
+    srcs = glob(["*.mjs"]),
+    tags = [
+        "issue-20864",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 js_library(

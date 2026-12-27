@@ -519,6 +519,39 @@ func TestExternalNpmWorkspaceImporters(t *testing.T) {
 	}
 }
 
+func TestExternalNpmTypesOfParentFolders(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1"}}`)
+	dotFile(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	dotFile(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
+	dotFile(t, root, "libs/ui/package.json", `{"dependencies":{"semver":"1"},"devDependencies":{"@types/semver":"2"}}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	at := func(rel, build string) *config.Config {
+		t.Helper()
+		c := cfg.Clone()
+		if errs := ConfigureExternal(c, rel, directiveFile(t, rel, build)); errs != nil {
+			t.Fatal(errs)
+		}
+		return c
+	}
+	ui := at("libs/ui", "")
+	for name, want := range map[string]string{
+		"@types/semver": "//libs/ui:node_modules/@types/semver",
+		"@types/react":  "//:node_modules/@types/react",
+		"@types/vue":    "",
+		"react":         "",
+	} {
+		if got, _ := ExternalLabels(ui, "npm", name); labelStrings(got) != want {
+			t.Errorf("%s: got %v, want %q", name, got, want)
+		}
+	}
+	if got, _ := ExternalLabels(at("off", "# gazelle:dx_external npm off\n"), "npm", "@types/react"); got != nil {
+		t.Errorf("npm off: got %v", got)
+	}
+}
+
 func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	for _, tc := range []struct {
 		name, yaml string

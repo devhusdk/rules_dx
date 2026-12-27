@@ -1,6 +1,7 @@
 use super::check_runs::CHECK_ONLY;
 use super::shard::{Shard, exit};
 use super::tool_case::ToolCase;
+use quality_commands::commands::PKL_CHECK_EXPRESSION;
 use quality_result::proto::Severity::{Error, Warning};
 
 pub(super) const REDOCLY: ToolCase = ToolCase {
@@ -165,14 +166,16 @@ const PKL: ToolCase = ToolCase {
         "--no-cache",
         "--no-project",
         "--allowed-modules",
-        "pkl:,file:",
+        "pkl:,file:,repl:",
         "--allowed-resources",
         "prop:,env:,file:",
         "--root-dir",
         "${scratch}",
+        "-x",
+        PKL_CHECK_EXPRESSION,
         "${scratch}/app/main.pkl",
     ],
-    clean: exit(0, "x = 1\n", ""),
+    clean: exit(0, "true", ""),
     dirty: exit(
         1,
         "",
@@ -195,28 +198,6 @@ const PKL: ToolCase = ToolCase {
         ..CHECK_ONLY.shard
     },
     ..CHECK_ONLY
-};
-
-const PKL_ABSTRACT: ToolCase = ToolCase {
-    args: &[
-        "eval",
-        "--no-cache",
-        "--no-project",
-        "--allowed-modules",
-        "pkl:,file:,repl:",
-        "--allowed-resources",
-        "prop:,env:,file:",
-        "--root-dir",
-        "${scratch}",
-        "-x",
-        "1",
-        "${scratch}/app/main.pkl",
-    ],
-    shard: Shard {
-        files: &[("app/main.pkl", "abstract module m\nname: String\n")],
-        ..PKL.shard
-    },
-    ..PKL
 };
 
 const TRIVY_CONFIG: ToolCase = ToolCase {
@@ -262,5 +243,4 @@ const TRIVY_CONFIG: ToolCase = ToolCase {
     ..CHECK_ONLY
 };
 
-pub(super) const EXPLICIT_CASES: &[ToolCase] =
-    &[REDOCLY, TFLINT, SQLFLUFF, PKL, PKL_ABSTRACT, TRIVY_CONFIG];
+pub(super) const EXPLICIT_CASES: &[ToolCase] = &[REDOCLY, TFLINT, SQLFLUFF, PKL, TRIVY_CONFIG];

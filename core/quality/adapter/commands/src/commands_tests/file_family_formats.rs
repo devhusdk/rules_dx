@@ -1,21 +1,21 @@
 use super::{BIN, argv_strings, assert_argv};
 use crate::commands::{
-    CHKTEX_FORMAT, PERLCRITIC_FORMAT, asciidoctor_check, bicep_format_check, bicep_format_fix,
-    bicep_lint_check, buf_breaking_check, buf_build_check, buf_format_check, buf_format_fix,
-    buf_lint_check, chktex_check, cue_check, cue_fix, cue_vet, dart_analyze, dart_format_check,
-    dart_format_fix, dart_summary_analyze, djlint_check, djlint_format_check, djlint_format_fix,
-    docstrfmt_check, docstrfmt_fix, elvis_check, erlfmt_check, erlfmt_fix, fortitude_check,
-    gersemi_check, gersemi_fix, jsonnet_lint_check, jsonnetfmt_check, jsonnetfmt_fix,
-    julia_format_check, julia_format_fix, latexindent_check, latexindent_fix, mbake_check,
-    mbake_fix, mix_format_check, mix_format_fix, modfmt_check, modfmt_fix, nixfmt_check,
-    nixfmt_fix, opa_check, opa_fmt_check, opa_fmt_fix, ormolu_check, ormolu_fix, perlcritic_check,
-    perltidy_check, perltidy_fix, pkl_check, pkl_eval, pkl_fix, pkl_lsp_check, qmlformat_check,
-    qmlformat_fix, qmllint_check, regal_lint, rubocop_format_check, rubocop_format_fix,
-    rubocop_lint_fix, selene_check, shfmt_check, shfmt_fix, stylua_check, stylua_fix,
-    swift_format_check, swift_format_fix, swift_lint, swiftlint, terraform_check, terraform_fix,
-    tinymist_lint, topiary_check, topiary_fix, typstyle_check, typstyle_fix, xml_check,
-    yamlfmt_check, yamlfmt_fix, yamllint_check, zanuda_check, zig_ast_check, zig_fmt_check,
-    zig_fmt_fix,
+    CHKTEX_FORMAT, PERLCRITIC_FORMAT, PKL_CHECK_EXPRESSION, asciidoctor_check, bicep_format_check,
+    bicep_format_fix, bicep_lint_check, buf_breaking_check, buf_build_check, buf_format_check,
+    buf_format_fix, buf_lint_check, chktex_check, cue_check, cue_fix, cue_vet, dart_analyze,
+    dart_format_check, dart_format_fix, dart_summary_analyze, djlint_check, djlint_format_check,
+    djlint_format_fix, docstrfmt_check, docstrfmt_fix, elvis_check, erlfmt_check, erlfmt_fix,
+    fortitude_check, gersemi_check, gersemi_fix, jsonnet_lint_check, jsonnetfmt_check,
+    jsonnetfmt_fix, julia_format_check, julia_format_fix, latexindent_check, latexindent_fix,
+    mbake_check, mbake_fix, mix_format_check, mix_format_fix, modfmt_check, modfmt_fix,
+    nixfmt_check, nixfmt_fix, opa_check, opa_fmt_check, opa_fmt_fix, ormolu_check, ormolu_fix,
+    perlcritic_check, perltidy_check, perltidy_fix, pkl_check, pkl_eval, pkl_fix, pkl_lsp_check,
+    qmlformat_check, qmlformat_fix, qmllint_check, regal_lint, rubocop_format_check,
+    rubocop_format_fix, rubocop_lint_fix, selene_check, shfmt_check, shfmt_fix, stylua_check,
+    stylua_fix, swift_format_check, swift_format_fix, swift_lint, swiftlint, terraform_check,
+    terraform_fix, tinymist_lint, topiary_check, topiary_fix, typstyle_check, typstyle_fix,
+    xml_check, yamlfmt_check, yamlfmt_fix, yamllint_check, zanuda_check, zig_ast_check,
+    zig_fmt_check, zig_fmt_fix,
 };
 use std::path::Path;
 
@@ -121,26 +121,16 @@ fn cue_vet_is_non_concrete_and_runs_from_the_module_root() {
 fn pkl_eval_is_offline_sealed_and_per_module() {
     let module = Path::new("/scratch/app/main.pkl");
     let root = Path::new("/scratch");
-    let full = pkl_eval(Path::new(BIN), module, root, false);
-    assert_eq!(full.cwd_rel, "");
+    let inv = pkl_eval(Path::new(BIN), module, root);
+    assert_eq!(inv.cwd_rel, "");
     assert_argv(
-        &full,
-        &["eval", "--no-cache", "--no-project"],
-        &[
-            ("--allowed-modules", "pkl:,file:"),
-            ("--allowed-resources", "prop:,env:,file:"),
-            ("--root-dir", "/scratch"),
-        ],
-    );
-    let load = pkl_eval(Path::new(BIN), module, root, true);
-    assert_argv(
-        &load,
+        &inv,
         &["eval", "--no-cache", "--no-project"],
         &[
             ("--allowed-modules", "pkl:,file:,repl:"),
             ("--allowed-resources", "prop:,env:,file:"),
             ("--root-dir", "/scratch"),
-            ("-x", "1"),
+            ("-x", &PKL_CHECK_EXPRESSION.replace('\\', "/")),
         ],
     );
 }

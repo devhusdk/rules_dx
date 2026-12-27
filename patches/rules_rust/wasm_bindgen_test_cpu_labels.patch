@@ -1,0 +1,18 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: `rust_wasm_bindgen_test` names the Wasm CPUs as labels of rules_rust. As strings they were looked up in the module that uses the macro, which failed to load when it has no `bazel_dep` on `platforms`.
+diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl b/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl
+--- a/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl
++++ b/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl
+@@ -70,9 +70,9 @@
+         tags = depset(tags + ["manual"]).to_list(),
+         visibility = ["//visibility:private"],
+         target_compatible_with = select({
+-            "@platforms//cpu:wasm32": [],
+-            "@platforms//cpu:wasm64": [],
+-            "//conditions:default": ["@platforms//:incompatible"],
++            Label("@platforms//cpu:wasm32"): [],
++            Label("@platforms//cpu:wasm64"): [],
++            "//conditions:default": [Label("@platforms//:incompatible")],
+         }),
+         **kwargs
+     )

@@ -397,6 +397,32 @@ def rust_browser_wasm_bindgen_tests(name, target, direct):
         target_under_test = target,
     )
 
+_OWN_BINDGEN_CLI = Label("//rust/private/tools/cargo")
+
+def _browser_own_cli_impl(ctx):
+    env = analysistest.begin(ctx)
+    tools = [
+        file.basename
+        for action in analysistest.target_actions(env)
+        if action.mnemonic == "RustWasmBindgen"
+        for file in action.inputs.to_list()
+    ]
+    asserts.true(env, _OWN_BINDGEN_CLI.name in [strip_exe(tool) for tool in tools], "the own wasm-bindgen program is not in {}".format(tools))
+    return analysistest.end(env)
+
+_browser_own_cli_test = analysistest.make(
+    _browser_own_cli_impl,
+    config_settings = {str(Label("//rust:wasm_bindgen_cli")): str(_OWN_BINDGEN_CLI)},
+)
+
+def rust_browser_own_cli_tests(name, target):
+    """Asserts the bundle is made by the program that //rust:wasm_bindgen_cli names."""
+    _browser_own_cli_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+    )
+
 def _shard_runner_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

@@ -1030,6 +1030,22 @@ typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = ":tsconfig")
 	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
 }
 
+func TestGenerateWithoutTSConfigForFilesOfOtherTargets(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
+	file, err := rule.LoadData("BUILD.bazel", "a", []byte(`filegroup(name = "samples", srcs = ["lib.ts"], tags = ["no-format", "no-lint", "no-typecheck"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: file})
+	fixture.WantErrors(t, l.Errors())
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v for a file that the filegroup owns", result.Gen)
+	}
+}
+
 func TestGenerateWithRootConfigTarget(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.base.json", "{}\n")

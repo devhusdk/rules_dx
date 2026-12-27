@@ -57,13 +57,13 @@ def rust_checks_tests(name):
         name = name + "_web_unit",
         srcs = ["web_test.rs"],
         tags = ["manual"],
-        deps = deps + ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
+        deps = deps + ["//rust:wasm_bindgen_test"],
     )
     rust_wasm_bindgen_test(
         name = name + "_web_unsafe",
         srcs = ["web_unsafe_test.rs"],
         allow_unsafe_code = True,
-        deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
+        deps = ["//rust:wasm_bindgen_test"],
     )
     rust_wasm_bindgen_test(name = name + "_web_crate", crate = ":" + web, tags = ["manual"])
 

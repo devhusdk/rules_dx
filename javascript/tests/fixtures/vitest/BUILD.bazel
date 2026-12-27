@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
 
@@ -21,6 +21,10 @@ javascript_library(
     name = "vitest_config",
     srcs = ["vitest.config.js"],
     data = ["//:node_modules/vitest"],
+    deps = [
+        ":setup",
+        "//:node_modules/vitest",
+    ],
 )
 
 javascript_test(
@@ -29,8 +33,8 @@ javascript_test(
     config = ":vitest_config",
     data = [
         ":greet",
-        ":setup",
         "//:node_modules/@vitest/coverage-v8",
+        "//:node_modules/vitest",
     ],
     runner = "vitest",
 )
@@ -44,6 +48,7 @@ dx_coverage_test(
 javascript_test(
     name = "failing_subject_test",
     srcs = ["failing.test.js"],
+    data = ["//:node_modules/vitest"],
     runner = "vitest",
     tags = ["manual"],
 )
@@ -58,4 +63,9 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["jsconfig.json"],
 )

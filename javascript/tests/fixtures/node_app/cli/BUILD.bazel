@@ -1,7 +1,7 @@
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library")
 load("//rust:defs.bzl", "rust_test")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
@@ -67,8 +67,19 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
+javascript_library(
+    name = "main",
     testonly = True,
-    srcs = ["tsconfig.json"],
+    srcs = ["main.js"],
+    deps = [
+        ":cli",
+        "//javascript/tests/fixtures/node_app:node_modules/semver",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

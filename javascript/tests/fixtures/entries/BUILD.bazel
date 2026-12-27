@@ -36,3 +36,8 @@ starlark_library(
     testonly = True,
     srcs = ["BUILD.bazel"],
 )
+
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+)

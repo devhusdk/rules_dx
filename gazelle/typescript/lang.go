@@ -254,6 +254,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	holders := make(map[string]*rule.Rule)
 	owners := common.FileOwners(args, typescriptKinds)
+	plans = naming.WithoutNameHolder(owners, plans)
 	naming.FindHolders(args, owners, plans)
 	for _, p := range plans {
 		if owners.Hidden(p.Src, naming.Kind(p), p.Name) {
@@ -323,7 +324,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, plans) {
+	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, slices.DeleteFunc(slices.Clone(plans), func(p common.JSSource) bool {
+		return dropped[p.Src] || !p.Test && !IsDeclaration(p.Src) && !keepsLibrary[p.Src] && !runs[p.Src] && !yielded[p.Src]
+	})) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
@@ -388,7 +391,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkProgramLibrary(r)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
 	}
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
@@ -400,6 +403,27 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result, tests.Left())
+}
+
+func withoutBuilt(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) []common.ImportRef {
+	if args.File == nil {
+		return refs
+	}
+	built := make(map[string]bool)
+	for _, src := range r.AttrStrings("declaration_srcs") {
+		name, local := common.LocalSource(args.Rel, src)
+		i := slices.IndexFunc(args.File.Rules, func(maker *rule.Rule) bool { return maker.Name() == name })
+		if !local || i < 0 {
+			continue
+		}
+		maker := args.File.Rules[i]
+		for _, out := range append(maker.AttrStrings("outs"), maker.AttrString("out")) {
+			if IsDeclaration(out) {
+				built[common.ModuleIdentity(args.Rel, ModuleName(out))] = true
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(refs), func(ref common.ImportRef) bool { return ref.Relative && built[ref.Root] })
 }
 
 func compilesItsOwnWay(args language.GenerateArgs, r *rule.Rule, tsconfig string) bool {

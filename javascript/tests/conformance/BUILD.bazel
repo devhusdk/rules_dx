@@ -1,7 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
@@ -206,4 +204,21 @@ dx_typecheck_error_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "lock_main",
+    srcs = ["lock_main.js"],
+    deps = ["//:node_modules/clsx"],
+)
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    deps = [":conformance"],
+)
+
+javascript_library(
+    name = "runfiles_main",
+    srcs = ["runfiles_main.js"],
 )

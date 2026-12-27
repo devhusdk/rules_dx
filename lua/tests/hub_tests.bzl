@@ -42,8 +42,8 @@ def _lock_checks():
         expect_equal("a lock whose modules end in their paths has no problem", _problems(_package("pkg", {"pkg": "src/pkg.lua", "pkg.sub": "src/pkg/sub.lua"})), []),
         expect_equal("a package without lua_modules fails", _problems({"extra": {}, "name": "pkg", "version": "1-1"}), ["package pkg has no lua_modules object"]),
         expect_equal("a package with empty lua_modules fails", _problems(_package("pkg", {})), ["package pkg has no lua_modules object"]),
-        expect_equal("a path that does not end in the module fails", _problems(_package("pkg", {"pkg.sub": "src/sub.lua"})), ['package pkg module pkg.sub has path "src/sub.lua", which does not end in pkg/sub.lua']),
-        expect_equal("a path that only ends in the module name fails", _problems(_package("pkg", {"pkg": "src/mypkg.lua"})), ['package pkg module pkg has path "src/mypkg.lua", which does not end in pkg.lua']),
+        expect_equal("a module may be any .lua file", _problems(_package("pkg", {"pkg.sub": "src/other.lua"})), []),
+        expect_equal("a module that is not a .lua file fails", _problems(_package("pkg", {"pkg": "src/pkg.moon"})), ['package pkg module pkg has path "src/pkg.moon", which is not a .lua file']),
         expect_equal("another ecosystem fails", _problems(_package("pkg", {"pkg": "pkg.lua"}), ecosystem = "npm"), ['has ecosystem "npm", not luarocks']),
     ]
 
@@ -60,13 +60,13 @@ def _native_checks():
 def _checks():
     return _lock_checks() + _native_checks() + [
         expect_equal("a package is a lua_library of its name", _target(_NESTED, "pkg").kind, "lua_library"),
-        expect_equal("the sources are the module files", _target(_NESTED, "pkg").kwargs["srcs"], ["src/pkg.lua", "src/pkg/sub.lua"]),
-        expect_equal("module names start below the source directory", _target(_NESTED, "pkg").kwargs["strip_import_prefix"], "/pkg/src"),
+        expect_equal("the sources are named by their module", _target(_NESTED, "pkg").kwargs["srcs"], ["_modules/pkg.lua", "_modules/pkg/sub.lua"]),
+        expect_equal("each module is copied from its file", _target(_NESTED, "pkg.sub_file").kwargs["src"], "src/pkg/sub.lua"),
+        expect_equal("module names start at the copies", _target(_NESTED, "pkg").kwargs["strip_import_prefix"], "/pkg/_modules"),
         expect_equal("a dependency is a label of the hub", _target(_NESTED, "pkg").kwargs["deps"], ["//inspect", "//known"]),
-        expect_equal("a flat package strips only its own directory", _target(_FLAT, "known").kwargs["strip_import_prefix"], "/known"),
         expect_equal("a package without dependencies has an empty list", _target(_FLAT, "known").kwargs["deps"], []),
         expect_equal("a package is public", _target(_FLAT, "known").kwargs["visibility"], ["//visibility:public"]),
-        expect_equal("the load is the lua defs", parse_build(_FLAT).calls[0].args, [str(Label("//lua:defs.bzl")), "lua_library"]),
+        expect_equal("the load is the lua defs", parse_build(_FLAT).calls[1].args, [str(Label("//lua:defs.bzl")), "lua_library"]),
     ]
 
 lua_hub_tests = load_tests(_checks)

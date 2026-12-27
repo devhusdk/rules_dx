@@ -1,0 +1,9 @@
+# gazelle:resolve lua busted.runner @lua_app_busted//:busted
+
+load("@rules_dx//lua:defs.bzl", "lua_test")
+
+lua_test(
+    name = "custom_spec",
+    srcs = ["custom_spec.lua"],
+    main = "runner.lua",
+)

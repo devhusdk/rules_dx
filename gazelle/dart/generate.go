@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	applicationKind = "flutter_application"
+	appKind         = "flutter_app"
 	applicationMain = "lib/main.dart"
 )
 
@@ -272,7 +272,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if emptyLibrary && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
 			continue
 		}
-		inPackage := e.kind == libKind || e.kind == FlutterTestKind && !namesApplication(args.File, e.name)
+		inPackage := e.kind == libKind || e.kind == FlutterTestKind && !namesApp(args.File, e.name)
 		if inPackage && !declared {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
@@ -294,8 +294,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
-	if spec.Flutter && libFiles[applicationMain] && !hasApplication(args.File) {
-		common.NoticeSkippedFile(path.Join(args.Rel, applicationMain), "is in no "+applicationKind+", and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it")
+	if spec.Flutter && libFiles[applicationMain] && !hasApp(args.File) {
+		common.NoticeSkippedFile(path.Join(args.Rel, applicationMain), "is in no "+appKind+", and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it")
 	}
 	noticeUnreached(left, kinds, entries, yielded, adopt.refused, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] || handNamed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
@@ -340,13 +340,13 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	}
 }
 
-func hasApplication(file *rule.File) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool { return r.Kind() == applicationKind })
+func hasApp(file *rule.File) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool { return r.Kind() == appKind })
 }
 
-func namesApplication(file *rule.File, name string) bool {
+func namesApp(file *rule.File, name string) bool {
 	existing := common.ExistingRule(file, FlutterTestKind, name)
-	return existing != nil && existing.Attr("application") != nil
+	return existing != nil && existing.Attr("app") != nil
 }
 
 func newMetadata(name string) *rule.Rule {

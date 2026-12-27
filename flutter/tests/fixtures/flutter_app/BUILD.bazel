@@ -10,13 +10,13 @@ exports_files(["pubspec.lock"])
 
 flutter_ios_app(
     name = "ios_app",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     bundle_id = "dk.devhus.flutterapp",
 )
 
 flutter_ios_app(
     name = "ios_draw",
-    application = "//flutter/tests/fixtures/draw_app:draw",
+    app = "//flutter/tests/fixtures/draw_app:draw",
     bundle_id = "dk.devhus.draw",
 )
 

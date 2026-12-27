@@ -125,8 +125,8 @@ _julia_package_checks_lib = dx_private_dep_rule(
     "Provides the DxPackageTest library julia_package_test links.",
 )
 
-def julia_package_test(name, lib, *, module = None, size = "medium", tags = None, **kwargs):
-    """A julia_test that runs the Aqua and ExplicitImports checks on lib, a julia_library with its Project.toml in data. module defaults to the name of lib."""
+def julia_package_test(name, library, *, module = None, size = "medium", tags = None, **kwargs):
+    """A julia_test that runs the Aqua and ExplicitImports checks on library, a julia_library with its Project.toml in data. module defaults to the name of library."""
     _julia_package_checks_lib(
         name = name + "_dx_package_checks",
         testonly = True,
@@ -139,8 +139,8 @@ def julia_package_test(name, lib, *, module = None, size = "medium", tags = None
         size = size,
         srcs = [main],
         main = main,
-        args = [module or native.package_relative_label(lib).name],
-        deps = [lib, ":" + name + "_dx_package_checks"],
+        args = [module or native.package_relative_label(library).name],
+        deps = [library, ":" + name + "_dx_package_checks"],
         tags = tags,
         **kwargs,
     )

@@ -52,7 +52,7 @@ def app_objc_library(name, **kwargs):
     declare_cc_objc_library(
         name = name,
         copts = _OBJC_WARNINGS,
-        tags = ["manual"],
+        tags = ["manual", "no-docs"],
         visibility = ["//visibility:private"],
         **kwargs,
     )

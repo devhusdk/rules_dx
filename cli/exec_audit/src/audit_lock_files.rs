@@ -5,6 +5,7 @@ use dx_adopt::dependency_sets::{Registry, Selectors, split_selectors};
 use dx_exec_core::failure::Failure;
 use dx_exec_core::lock_scope::{LockScope, LockScopeError, lock_scope};
 use dx_plan::args::Command;
+use dx_plan::plan::rules_dx_repo;
 use dx_plan::resolve::{QueryRunner, ResolveError};
 
 pub(crate) fn choose_lock_files<'registry>(
@@ -26,13 +27,15 @@ pub(crate) fn choose_lock_files<'registry>(
         )));
     }
     if has_no_sets && selectors == Selectors::default() {
-        return Err(Failure::invalid_arguments(&no_dependency_sets()));
+        return Err(Failure::invalid_arguments(&no_dependency_sets(
+            rules_dx_repo(),
+        )));
     }
     lock_scope(tree, runner, startup_options, registry, selectors).map_err(|error| match error {
         LockScopeError::Scope { error: cause, .. }
             if has_no_sets && matches!(*cause, ResolveError::PathNotFound { .. }) =>
         {
-            Failure::invalid_arguments(&no_dependency_sets())
+            Failure::invalid_arguments(&no_dependency_sets(rules_dx_repo()))
         }
         other => Failure::lock_scope(&other),
     })

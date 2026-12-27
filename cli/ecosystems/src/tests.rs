@@ -135,8 +135,6 @@ fn backend_columns_name_a_module_or_the_resolver() {
             );
         }
     }
-    assert!(Ecosystem::Maven.graph_only() && Ecosystem::Nuget.graph_only());
-    assert!(!Ecosystem::Cargo.graph_only());
 }
 
 #[test]

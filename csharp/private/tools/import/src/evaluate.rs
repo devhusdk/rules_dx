@@ -7,8 +7,8 @@ use std::thread;
 use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
-const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference";
-const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,ImplicitUsings,LangVersion,MaxSupportedLangVersion,Nullable,TreatWarningsAsErrors";
+const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content";
+const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,LangVersion,MaxSupportedLangVersion,Nullable,RootNamespace,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
 #[derive(Debug, Deserialize)]
@@ -23,14 +23,20 @@ pub(crate) struct Evaluation {
 pub(crate) struct Items {
     #[serde(rename = "DotNetCliToolReference")]
     pub(crate) cli_tools: Vec<Item>,
+    pub(crate) content: Vec<Item>,
     #[serde(rename = "PackageDownload")]
     pub(crate) downloads: Vec<Item>,
+    #[serde(rename = "EmbeddedResource")]
+    pub(crate) embedded: Vec<Item>,
     #[serde(rename = "GlobalPackageReference")]
     pub(crate) global: Vec<Item>,
     #[serde(rename = "Reference")]
     pub(crate) libraries: Vec<Item>,
+    pub(crate) none: Vec<Item>,
     #[serde(rename = "PackageReference")]
     pub(crate) packages: Vec<Item>,
+    #[serde(rename = "Using")]
+    pub(crate) usings: Vec<Item>,
     #[serde(rename = "PackageVersion")]
     pub(crate) versions: Vec<Item>,
 }
@@ -38,11 +44,17 @@ pub(crate) struct Items {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub(crate) struct Item {
+    pub(crate) alias: String,
+    pub(crate) copy_to_output_directory: String,
     #[serde(rename = "DefiningProjectFullPath")]
     pub(crate) defined_in: String,
     pub(crate) hint_path: String,
     pub(crate) identity: String,
     pub(crate) is_implicitly_defined: String,
+    #[serde(rename = "Static")]
+    pub(crate) is_static: String,
+    pub(crate) link: String,
+    pub(crate) logical_name: String,
     pub(crate) version: String,
     pub(crate) version_override: String,
 }
@@ -55,10 +67,10 @@ pub(crate) struct Properties {
     pub(crate) define_constants: String,
     #[serde(rename = "FSCorePackageVersion")]
     pub(crate) fsharp_core: String,
-    pub(crate) implicit_usings: String,
     pub(crate) lang_version: String,
     pub(crate) max_supported_lang_version: String,
     pub(crate) nullable: String,
+    pub(crate) root_namespace: String,
     pub(crate) target_framework: String,
     pub(crate) target_framework_version: String,
     pub(crate) target_frameworks: String,

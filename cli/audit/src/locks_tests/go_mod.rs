@@ -3,6 +3,7 @@ use crate::vuln;
 use crate::vuln::{Advisory, LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_gomod::GoSetting;
+use locks::{GoBuild, GoBuilds};
 
 fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     locks::go_locked_packages(text, &[])
@@ -245,4 +246,53 @@ fn go_mod_nonselected_replacement_reports_the_original_version() {
     assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].version, "v1.2.0");
+}
+
+#[test]
+fn go_built_packages_name_what_the_build_uses() {
+    let module = |name: &str, version: &str| GoBuild::Module {
+        module: name.to_owned(),
+        version: version.to_owned(),
+    };
+    for (name, build, want) in [
+        (
+            "raised",
+            Some(module("example.com/lib", "v1.1.0")),
+            Some(LockedPackage::new("go", "example.com/lib", "v1.1.0")),
+        ),
+        (
+            "replaced",
+            Some(module("example.com/fork", "v2.0.0")),
+            Some(LockedPackage::new("go", "example.com/fork", "v2.0.0")),
+        ),
+        (
+            "folder",
+            Some(GoBuild::Directory("vendored/lib".to_owned())),
+            Some(LockedPackage {
+                source: PackageSource::Directory("vendored/lib".to_owned()),
+                ..LockedPackage::new("go", "example.com/lib", "v1.0.0")
+            }),
+        ),
+        (
+            "archive",
+            Some(GoBuild::Url("https://example.com/lib.zip".to_owned())),
+            Some(LockedPackage {
+                source: PackageSource::Url("https://example.com/lib.zip".to_owned()),
+                ..LockedPackage::new("go", "example.com/lib", "v1.0.0")
+            }),
+        ),
+        ("not built from the set", None, None),
+    ] {
+        let builds: GoBuilds = build
+            .into_iter()
+            .map(|build| ("example.com/lib".to_owned(), build))
+            .collect();
+        let packages = locks::go_built_packages(
+            "module example.com/m\n\nrequire example.com/lib v1.0.0\n",
+            &[],
+            &builds,
+        )
+        .expect(name);
+        assert_eq!(packages, Vec::from_iter(want), "{name}");
+    }
 }

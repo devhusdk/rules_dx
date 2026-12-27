@@ -355,13 +355,6 @@ pub struct GoModFile<'life_a> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GoPin<'life_a> {
-    pub isolated: Option<&'life_a str>,
-    pub path: &'life_a str,
-    pub version: &'life_a str,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoRepoName<'life_a> {
     pub isolated: Option<&'life_a str>,
     pub name: &'life_a str,

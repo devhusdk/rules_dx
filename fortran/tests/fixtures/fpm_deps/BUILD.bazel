@@ -8,6 +8,7 @@ exports_files(
     ],
     visibility = [
         "//:__pkg__",
+        "//cli/depcheck:__pkg__",
         "//fortran/tests/conformance:__pkg__",
     ],
 )

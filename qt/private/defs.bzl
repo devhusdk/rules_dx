@@ -9,7 +9,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
-    "dx_declare_checked",
+    "dx_declare_library",
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
@@ -17,6 +17,7 @@ load(
     "dx_quality_sources",
     "dx_run_env_attrs",
     "dx_run_environment",
+    "dx_split_output_kwargs",
     "dx_symlink_default_info",
     "dx_test_cpu_attr",
     "dx_test_cpu_execution_info",
@@ -28,6 +29,7 @@ load(
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
@@ -83,7 +85,7 @@ _qt_library_forward = rule(
     implementation = _qt_library_forward_impl,
     doc = "Forwards a Qt library and owns only its hand-written sources.",
     provides = [CcInfo, DefaultInfo, InstrumentedFilesInfo, QtInfo, QualitySourcesInfo],
-    attrs = dict(_SOURCE_ATTRS, **{
+    attrs = dict(_SOURCE_ATTRS | CC_DOCS_ATTRS, **{
         "generated": attr.label(mandatory = True, providers = [QtInfo], doc = "Qt code generation target."),
         "upstream": attr.label(mandatory = True, providers = [CcInfo], doc = "Private rules_cc library."),
     }),
@@ -331,6 +333,8 @@ def _system_headers(kwargs):
     kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
 
 def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
+    outputs = {"docs": cc_library_docs} if owned else {}
+    options, kwargs = dx_split_output_kwargs(outputs, kwargs)
     _gate(kwargs)
     _system_headers(kwargs)
     _tidy_profile(kwargs, "test" in modules)
@@ -353,10 +357,11 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         visibility = ["//visibility:private"],
         **dx_without_platform_kwargs(kwargs),
     )
-    dx_declare_checked(
+    dx_declare_library(
         _qt_library_forward,
         name = name,
         checks = qt_library_checks(qml_srcs),
+        outputs = outputs,
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],
@@ -367,7 +372,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags)),
+        **(dx_wrap_forward_kwargs(dict(kwargs, tags = tags)) | options),
     )
 
 def qt_cc_library(

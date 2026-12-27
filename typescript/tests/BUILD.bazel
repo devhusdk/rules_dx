@@ -35,6 +35,7 @@ build_test(
         "//typescript/tests/fixtures/modes:isolated",
         "//typescript/tests/fixtures/modes:loose",
         "//typescript/tests/fixtures/modes:ok",
+        "//typescript/tests/fixtures/unnamed_types:title",
     ],
 )
 
@@ -121,6 +122,20 @@ javascript_test(
     env = {"DX_TSC_GATE": "$(rlocationpath //typescript/private/quality:tsc_gate.mjs)"},
     main = "tsc_gate_test.mjs",
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
+    runner = "node",
+)
+
+javascript_test(
+    name = "tsc_or_source_test",
+    size = "small",
+    srcs = [
+        "tsc_or_source_test.mjs",
+        "//javascript/private/quality/typescript:tsc_or_source.mjs",
+    ],
+    data = ["//javascript/private/quality:node_modules/typescript"],
+    env = {"DX_TSC_OR_SOURCE": "$(rlocationpath //javascript/private/quality/typescript:tsc_or_source.mjs)"},
+    main = "tsc_or_source_test.mjs",
+    no_copy_to_bin = ["//javascript/private/quality/typescript:tsc_or_source.mjs"],
     runner = "node",
 )
 
@@ -854,7 +869,10 @@ dx_wrapper_contract_tests(
                     typescript_scoped_tsconfig_rejection(kwargs),
                     dx_scoped_tsconfig_kwargs(kwargs),
                 )
-                for kwargs in [typescript_project_defaults({"extends": "//cfg:base"})]
+                for kwargs in [typescript_project_defaults({
+                    "declaration": True,
+                    "extends": "//cfg:base",
+                })]
             ],
             [
                 (
@@ -878,6 +896,21 @@ dx_wrapper_contract_tests(
             [
                 True,
                 True,
+                False,
+            ],
+        ),
+        expect_equal(
+            "a source stands in for its declarations unless the target asks for them",
+            ["tsc" in typescript_project_defaults(kwargs) for kwargs in [
+                {},
+                {"tsconfig": {"compilerOptions": {"strict": True}}},
+                {"declaration": True},
+                {"tsconfig": {"compilerOptions": {"declaration": True}}},
+            ]],
+            [
+                True,
+                True,
+                False,
                 False,
             ],
         ),

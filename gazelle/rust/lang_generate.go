@@ -336,7 +336,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		case binaryKind:
 			r.SetPrivateAttr(cargoNameAttr, target.logical)
 		case testKind:
-			r.SetPrivateAttr(namedBinariesAttr, binariesNamedIn(tree))
+			use := binariesUsedIn(tree)
+			if use.packageName {
+				use.names = append(use.names, manifest.packageName)
+				r.SetAttr("rustc_env", map[string]string{"CARGO_PKG_NAME": manifest.packageName})
+			}
+			r.SetPrivateAttr(usedBinariesAttr, use)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, resultImports)
@@ -1396,7 +1401,7 @@ const (
 
 	cargoBinariesAttr = "cargo_binaries"
 	cargoNameAttr     = "dx_cargo_name"
-	namedBinariesAttr = "dx_named_binaries"
+	usedBinariesAttr  = "dx_used_binaries"
 )
 
 func excludesTestOnly(target cargoTarget) bool {
@@ -1492,12 +1497,12 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	return t
 }
 
-func binariesNamedIn(tree map[string]*FileFacts) []string {
-	var names []string
+func binariesUsedIn(tree map[string]*FileFacts) binaryUse {
+	var use binaryUse
 	for _, facts := range tree {
-		names = append(names, facts.Binaries...)
+		use.add(facts.Binaries)
 	}
-	return names
+	return use
 }
 
 func unitTestOf(r *rule.Rule) string {

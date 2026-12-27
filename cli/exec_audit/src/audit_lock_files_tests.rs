@@ -156,7 +156,7 @@ fn a_target_scope_names_its_lock_files_and_every_gap() {
 fn a_scope_without_an_answer_is_refused() {
     let registry = sets();
     let none = Registry { sets: Vec::new() };
-    let hint = no_dependency_sets();
+    let hint = no_dependency_sets("rules_dx");
     let cases = [
         (
             &registry,

@@ -132,6 +132,7 @@ pub struct ScriptQuery {
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
+    pub repo_definitions: RefCell<BTreeMap<String, String>>,
     pub repo_mapping: RefCell<BTreeMap<String, String>>,
     pub rules: RefCell<Vec<u8>>,
     pub standing_inputs: RefCell<BTreeMap<String, Vec<String>>>,
@@ -237,6 +238,14 @@ impl ScriptQuery {
             .iter()
             .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
             .collect();
+    }
+
+    pub fn stand_repo_definition(&self, canonical: &str, attributes: &serde_json::Value) {
+        let definition = serde_json::json!({"canonicalName": canonical, "attribute": attributes});
+        let _previous = self
+            .repo_definitions
+            .borrow_mut()
+            .insert(format!("@@{canonical}"), definition.to_string());
     }
 
     pub fn stand_records(&self, code: i32, records: &[String]) {
@@ -373,6 +382,29 @@ impl QueryRunner for ScriptQuery {
                 stdout: records.into_bytes(),
             });
         }
+        if argv.iter().any(|arg| arg == "dump_repo_mapping")
+            && (self.outputs.borrow().is_empty() || !self.repo_mapping.borrow().is_empty())
+        {
+            return Ok(QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
+                    .map_err(io::Error::other)?,
+            });
+        }
+        if argv.iter().any(|arg| arg == "show_repo") {
+            let definitions = self.repo_definitions.borrow();
+            let shown: Option<Vec<&str>> = argv
+                .iter()
+                .filter(|arg| arg.starts_with("@@"))
+                .map(|name| definitions.get(name).map(String::as_str))
+                .collect();
+            return Ok(QueryResult {
+                code: Some(i32::from(shown.is_none())),
+                stderr: Vec::new(),
+                stdout: shown.unwrap_or_default().join("\n").into_bytes(),
+            });
+        }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
             if expression.starts_with("kind('rule', ") && !self.cannot_start.get() {
@@ -381,14 +413,6 @@ impl QueryRunner for ScriptQuery {
                     stderr: Vec::new(),
                     stdout: Vec::new(),
                 }));
-            }
-            if argv.iter().any(|arg| arg == "dump_repo_mapping") {
-                return Ok(QueryResult {
-                    code: Some(0),
-                    stderr: Vec::new(),
-                    stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
-                        .map_err(io::Error::other)?,
-                });
             }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
@@ -624,6 +648,7 @@ impl<C: Cli> Harness<C> {
                 rules: RefCell::new(checked_files(&["//src:a.py"])),
                 standing_inputs: RefCell::new(BTreeMap::new()),
                 standing_rules: RefCell::new(None),
+                repo_definitions: RefCell::new(BTreeMap::new()),
                 repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),

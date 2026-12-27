@@ -159,13 +159,14 @@ impl Collected {
     fn add_locked(
         &mut self,
         workspace: &Path,
-        set: &ResolvedSet,
+        target: &AuditTarget<'_>,
         policy: &Policy,
         build: &CrateLicenseBuild<'_>,
     ) {
+        let set = target.set;
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
-            parse_locked_for_configured(workspace, set, &locks).map(|parsed| (locks, parsed))
+            parse_locked_for_configured(workspace, target, &locks).map(|parsed| (locks, parsed))
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {
@@ -258,14 +259,14 @@ impl Collected {
     ) -> Self {
         let mut collected = Self::default();
         for target in sets {
-            let AuditTarget::Configured(set) = *target;
+            let set = target.set;
             if let Some(error) = set.unread.as_ref() {
                 collected.note_incomplete(&set.name, DxError::from(error));
             }
             if set.ecosystem == Ecosystem::Bazel {
                 collected.add_bazel(workspace, set, policy);
             } else {
-                collected.add_locked(workspace, set, policy, build);
+                collected.add_locked(workspace, target, policy, build);
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
@@ -477,7 +478,7 @@ fn exception_problems(
 ) -> Vec<DxError> {
     let mut selected: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        let AuditTarget::Configured(set) = *target;
+        let set = target.set;
         let family = if set.ecosystem == Ecosystem::Bazel {
             BAZEL_SET
         } else {

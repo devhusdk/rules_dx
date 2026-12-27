@@ -180,7 +180,7 @@ impl ModuleFile {
 
     fn go_deps_tags<'file>(&'file self, tag: &'file str) -> impl Iterator<Item = &'file Call> {
         self.tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", tag)
-            .chain(self.dx_tags("go", "go", tag))
+            .chain(self.dx_tags("go", "go_deps", tag))
     }
 
     #[inline]
@@ -208,7 +208,7 @@ impl ModuleFile {
             "pkg",
             "from_manifest",
         )
-        .chain(self.dx_tags("julia", "julia", "from_manifest"))
+        .chain(self.dx_tags("julia", "julia_pkg", "from_manifest"))
         .map(|call| {
             Ok(JuliaManifest {
                 line: call.line,

@@ -5,6 +5,7 @@
 		"lodash.kebabcase": "4.1.1"
 	},
 	"devDependencies": {
+		"@types/estree": "1.0.8",
 		"@types/lodash.kebabcase": "4.1.9",
 		"@types/node": "24.0.0",
 		"@types/scope__pkg": "1.0.0",

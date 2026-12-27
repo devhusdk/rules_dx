@@ -910,7 +910,7 @@ impl<C: Cli> Harness<C> {
             "MODULE.bazel",
             &format!(
                 "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
-                e = hub.ecosystem,
+                e = hub.extension_name(),
                 x = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),

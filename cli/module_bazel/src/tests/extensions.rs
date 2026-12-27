@@ -170,8 +170,8 @@ cabal.lock(name = "hackage", lock = "//app:cabal.lock.json")
         ),
         (
             |file| pairs(file.julia_manifests(), |entry| (entry.name, entry.lockfile)),
-            r#"julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
+            r#"julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
 "#,
             &[("deps", "//julia:Manifest.bazel.json")],
         ),
@@ -369,8 +369,8 @@ fn go_deps_files_follow_the_gazelle_and_rules_dx_extensions() {
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 go_deps.from_file(go_work = "//:go.work")
 "#,
-        r#"go = use_extension("@rules_dx//go:extensions.bzl", "go")
-go.from_file(go_mod = "//third_party/go:go.mod")
+        r#"go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//third_party/go:go.mod")
 "#,
     ] {
         assert_eq!(
@@ -544,7 +544,7 @@ fn extension_imports_join_every_binding_file_and_spelling() {
 fn an_isolated_use_keeps_its_own_tags_and_repositories() {
     let go = |binding: &str, isolate: &str| {
         format!(
-            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\"{isolate})\n{binding}.from_file(go_mod = \"//{binding}:go.mod\")\n{binding}.module(path = \"a.com/b\", version = \"v1.0.0\")\n{binding}.module_override(path = \"a.com/b\", repo_name = \"b\")\nuse_repo({binding}, {binding}_b = \"b\")\n"
+            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\"{isolate})\n{binding}.from_file(go_mod = \"//{binding}:go.mod\")\n{binding}.module(path = \"a.com/b\", version = \"v1.0.0\")\n{binding}.module_override(path = \"a.com/b\", repo_name = \"b\")\nuse_repo({binding}, {binding}_b = \"b\")\n"
         )
     };
     let file = parse(&format!(

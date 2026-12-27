@@ -61,7 +61,8 @@ Next to a `dub.json`:
 - With `"targetType": "executable"`, the package of the root that defines
   `main` becomes a `d_binary`.
 - An import resolves to the `@dub//<package>` that provides it in
-  `dub.lock.json`.
+  `dub.lock.json`. When several packages share the first part of their module
+  names, as the vibe.d packages do, the longer name decides.
 
 Gazelle reads the lock and the hub name from `dub.lock` in `MODULE.bazel`, so
 both can have another name. To override one import, put

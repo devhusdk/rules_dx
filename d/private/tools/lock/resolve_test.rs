@@ -395,6 +395,76 @@ mod tests {
         }
     }
 
+    fn provided(dir: &Path) -> Vec<Value> {
+        let hub = dx_families::hub("dub").expect("dub is registered");
+        let text = fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        Lock::from_json(&text)
+            .expect("json")
+            .packages
+            .iter()
+            .map(|package| json!([package.name, package.provides]))
+            .collect()
+    }
+
+    #[test]
+    fn packages_that_share_a_root_provide_the_modules_that_tell_them_apart() {
+        let catalog = Catalog(&[
+            (
+                "core",
+                "1.0.0",
+                &[
+                    ("dub.json", "{}"),
+                    ("source/vibe/core/file.d", ""),
+                    ("source/vibe/core/net/package.d", ""),
+                    ("source/vibe/internal/array.d", ""),
+                    ("source/eventcore/driver.d", ""),
+                ],
+            ),
+            (
+                "http",
+                "1.0.0",
+                &[
+                    ("dub.json", "{}"),
+                    ("source/vibe/http/package.d", ""),
+                    ("source/vibe/http/server.d", ""),
+                    ("source/vibe/internal/text.d", ""),
+                ],
+            ),
+            (
+                "alone",
+                "1.0.0",
+                &[("dub.json", "{}"), ("source/alone/part/one.d", "")],
+            ),
+        ]);
+        let apart = [
+            json!(["alone", ["alone"]]),
+            json!(["core", ["eventcore", "vibe.core", "vibe.internal.array"]]),
+            json!(["http", ["vibe.http", "vibe.internal.text"]]),
+        ];
+        let dir = set(r#"{"dependencies": {"alone": "*", "core": "*"}}"#);
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(
+            provided(dir.path()),
+            [
+                json!(["alone", ["alone"]]),
+                json!(["core", ["eventcore", "vibe"]]),
+            ]
+        );
+        for (dependencies, want) in [
+            (r#"{"alone": "*", "core": "*", "http": "*"}"#, &apart[..]),
+            (r#"{"core": "*", "http": "*"}"#, &apart[1..]),
+            (r#"{"http": "*"}"#, &[json!(["http", ["vibe"]])][..]),
+        ] {
+            fs::write(
+                dir.path().join("dub.json"),
+                format!("{{\"dependencies\": {dependencies}}}"),
+            )
+            .expect("manifest");
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+            assert_eq!(provided(dir.path()), want, "{dependencies}");
+        }
+    }
+
     fn packages(manifest: &str, catalog: &Catalog<'_>) -> Vec<Value> {
         let dir = set(manifest);
         assert_eq!(lock(dir.path(), catalog), Ok(Outcome::Written));

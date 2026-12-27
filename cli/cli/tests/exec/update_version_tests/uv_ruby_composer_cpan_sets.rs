@@ -118,7 +118,8 @@ fn seed_cpan_set(harness: &Harness) {
         "MODULE.bazel",
         &format!(
             "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"cpan_deps\", lock = \"//pl:{lock}\")\n",
-            hub.extension, hub.ecosystem
+            hub.extension,
+ hub.extension_name()
         ),
     );
     harness.write_source(&cpan_manifest(), CPANFILE);

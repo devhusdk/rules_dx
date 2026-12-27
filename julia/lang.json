@@ -16,6 +16,7 @@
 				"lock": "Manifest.bazel.json",
 				"state": "Manifest.toml",
 				"extension": "@rules_dx//julia:extensions.bzl",
+				"extension_name": "julia_pkg",
 				"tag": "from_manifest",
 				"hub": "julia",
 				"resolver": "@rules_dx//julia/private/tools/lock",

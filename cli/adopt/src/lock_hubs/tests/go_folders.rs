@@ -66,12 +66,12 @@ fn each_folder_gets_its_own_use_beside_the_root() {
                 &[]
             ),
             folder(
-                "go_app",
+                "go_deps_app",
                 "//app:go.mod",
                 &[("com_github_a_b_app", "com_github_a_b")]
             ),
             folder(
-                "go_deploy_my_svc",
+                "go_deps_deploy_my_svc",
                 "//deploy/my-svc:go.mod",
                 &[
                     ("com_example_t_deploy_my_svc", "com_example_t"),
@@ -112,9 +112,9 @@ fn folders_whose_names_collide_get_a_number() {
     assert_eq!(
         names,
         [
-            ("go_a_b", "com_github_a_b_a_b"),
-            ("go_a_b_2", "com_github_a_b_a_b_2"),
-            ("go_app", "com_github_a_b_app"),
+            ("go_deps_a_b", "com_github_a_b_a_b"),
+            ("go_deps_a_b_2", "com_github_a_b_a_b_2"),
+            ("go_deps_app", "com_github_a_b_app"),
         ]
         .map(|(binding, alias)| (binding.to_owned(), alias.to_owned()))
     );
@@ -124,7 +124,7 @@ fn folders_whose_names_collide_get_a_number() {
 fn a_wired_folder_gets_the_imports_it_lacks() {
     let app = "module example.com/app\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgithub.com/c/d v1.0.0\n\tgithub.com/e/f v1.0.0\n)\n";
     let own = format!(
-        "{MODULE}mine = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\nmine.from_file(go_mod = \"//app:go.mod\")\nmine.module_override(path = \"github.com/e/f\", repo_name = \"ef\")\nuse_repo(mine, ab = \"com_github_a_b\")\n"
+        "{MODULE}mine = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\", isolate = True)\nmine.from_file(go_mod = \"//app:go.mod\")\nmine.module_override(path = \"github.com/e/f\", repo_name = \"ef\")\nuse_repo(mine, ab = \"com_github_a_b\")\n"
     );
     let [block] = wired(&plan(&in_app(&own, app)))
         .try_into()
@@ -147,7 +147,7 @@ fn a_wired_folder_gets_the_imports_it_lacks() {
 #[test]
 fn a_folder_in_a_shared_use_is_left_alone() {
     let shared = format!(
-        "{MODULE}go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//app:go.mod\")\n"
+        "{MODULE}go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//app:go.mod\")\n"
     );
     let hubs = plan(&in_app(&shared, APP));
     assert_eq!((hubs.edit, hubs.notes), (None, Vec::new()));
@@ -156,7 +156,7 @@ fn a_folder_in_a_shared_use_is_left_alone() {
 #[test]
 fn the_root_go_mod_does_not_join_an_isolated_use() {
     let own = format!(
-        "{MODULE}go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\ngo.from_file(go_mod = \"//app:go.mod\")\nuse_repo(go, com_github_a_b_app = \"com_github_a_b\")\n"
+        "{MODULE}go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\", isolate = True)\ngo_deps.from_file(go_mod = \"//app:go.mod\")\nuse_repo(go_deps, com_github_a_b_app = \"com_github_a_b\")\n"
     );
     let mut files = in_app(&own, APP);
     files.extend([("go.mod", APP), ("go.sum", "")]);
@@ -221,7 +221,7 @@ fn a_go_work_that_leaves_the_folder_out_changes_nothing() {
 #[test]
 fn a_go_work_that_module_bazel_names_is_not_noted() {
     let named = format!(
-        "{MODULE}go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_work = \"//:go.work\")\n"
+        "{MODULE}go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_work = \"//:go.work\")\n"
     );
     let mut files = in_app(&named, APP);
     files.push(("go.work", "go 1.24\n\nuse ./app\n"));

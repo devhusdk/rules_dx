@@ -51,7 +51,13 @@ pub(super) fn block(
 
 pub(super) fn hub_block(ecosystem: &str, tags: Vec<NewTag>, repos: &[&str]) -> Block {
     let hub = hub_of(ecosystem).expect("hub");
-    block(&hub.ecosystem, &hub.extension, &hub.ecosystem, tags, repos)
+    block(
+        hub.extension_name(),
+        &hub.extension,
+        hub.extension_name(),
+        tags,
+        repos,
+    )
 }
 
 pub(super) fn blocks(text: &str) -> Vec<Block> {
@@ -133,7 +139,7 @@ pub(super) fn lock_stanza(ecosystem: &str, name: &str, dir: &str) -> String {
     let hub = dx_families::hub(ecosystem).expect("hub");
     format!(
         "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{name}\", lock = \"//{dir}:{lock}\")\n",
-        e = hub.ecosystem,
+        e = hub.extension_name(),
         x = hub.extension,
         tag = hub.tag.as_deref().expect("tag"),
         lock = hub.lock.as_deref().expect("lock"),

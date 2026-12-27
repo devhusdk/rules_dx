@@ -6,7 +6,10 @@ typescript_binary(
     srcs = ["main.ts"],
     isolated_typecheck = False,
     main = "main.ts",
-    deps = ["//:node_modules/react"],
+    deps = [
+        "//:node_modules/react",
+        "//react:index",
+    ],
 )
 
 starlark_library(

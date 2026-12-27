@@ -475,6 +475,21 @@ func (idx *externalIndex) typesAbove(name string) []label.Label {
 	return nil
 }
 
+func ExternalHubs(c *config.Config, ecosystem string) []string {
+	order, _ := sourcesFor(c, ecosystem)
+	var hubs []string
+	for _, src := range slices.Concat(order.groups...) {
+		hub := src.Repo
+		if src.Tag != nil {
+			if apparent, imported := src.Tag.Imported(hub); imported {
+				hub = apparent
+			}
+		}
+		hubs = append(hubs, hub)
+	}
+	return hubs
+}
+
 func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
 	var out []label.Label
 	seen := map[label.Label]bool{}

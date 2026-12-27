@@ -597,6 +597,13 @@ When a JSON, TOML or YAML file names a schema in the same package, the target li
 
 When a Pkl file names another module in `import`, `import*`, `amends` or `extends`, the target lists the target of that file in `deps`. Mark a dependency that Gazelle does not find, such as a path put together from strings, with `# keep`.
 
+A `terraform_library` lists what `terraform validate` needs:
+
+- `deps` lists the target of each folder that a `module` names with a plain `./` or `../` path.
+- `providers` lists each provider that the files need and that `terraform.lock.json` has. A provider without a lock is left out, and `dx typecheck` names it.
+- When the module has a provider in two hubs, `dx generate` adds neither. Add the one you want.
+- In the target named `terraform`, a provider that no file needs goes away. Mark one you want to keep with `# keep`.
+
 When you run `dx generate` on one directory, a file that a `_files` target in a parent directory outside the run lists stays there. Run it on the parent directory too to move the file.
 
 A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.

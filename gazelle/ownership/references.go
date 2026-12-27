@@ -32,10 +32,13 @@ func (f family) imports(args language.GenerateArgs, r *rule.Rule, rep common.Rep
 			files = append(files, common.SourceFile{Name: src, Content: content})
 		}
 	}
-	return f.referenced(args, files)
+	return f.referenced(args, r, files)
 }
 
-func (f family) referenced(args language.GenerateArgs, files []common.SourceFile) common.ImportSet {
+func (f family) referenced(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile) common.ImportSet {
+	if f.plan != nil {
+		f.plan(args, r, files)
+	}
 	found := make(map[string]bool)
 	for _, file := range files {
 		for _, name := range f.references(args.Config, path.Join(args.Rel, file.Name), file.Content) {
@@ -55,8 +58,8 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter) {
 		}
 		rep.Adopt(common.Adoption{
 			Kinds: map[string]rule.KindInfo{f.kind: kinds()[f.kind]},
-			Read: func(_ *rule.Rule, files []common.SourceFile) common.SourceImports {
-				return common.SourceImports{Imports: f.referenced(args, files), Partial: true}
+			Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
+				return common.SourceImports{Imports: f.referenced(args, r, files), Partial: true}
 			},
 		})
 	}

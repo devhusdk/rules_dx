@@ -1,0 +1,70 @@
+{
+  "ecosystem": "terraform",
+  "inputs": {},
+  "packages": [
+    {
+      "archives": [
+        {
+          "platform": "linux_x86_64",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": [
+            "https://example.com/p.zip"
+          ]
+        }
+      ],
+      "name": "registry.terraform.io/example/custom",
+      "provides": [
+        "registry.terraform.io/example/custom"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "archives": [
+        {
+          "platform": "linux_x86_64",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": [
+            "https://example.com/p.zip"
+          ]
+        }
+      ],
+      "name": "registry.terraform.io/hashicorp/aws",
+      "provides": [
+        "registry.terraform.io/hashicorp/aws"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "archives": [
+        {
+          "platform": "linux_x86_64",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": [
+            "https://example.com/p.zip"
+          ]
+        }
+      ],
+      "name": "registry.terraform.io/hashicorp/null",
+      "provides": [
+        "registry.terraform.io/hashicorp/null"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "archives": [
+        {
+          "platform": "linux_x86_64",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": [
+            "https://example.com/p.zip"
+          ]
+        }
+      ],
+      "name": "registry.terraform.io/hashicorp/time",
+      "provides": [
+        "registry.terraform.io/hashicorp/time"
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

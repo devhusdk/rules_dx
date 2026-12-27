@@ -416,6 +416,11 @@ Manifests and rendered charts are checked against schemas once the target names 
 
 A problem in a file of a dependency shows up on one of your files and names the other file.
 
+`terraform` typecheck reads only the `providers` of the target. [`dx generate`](generate.md#files-that-are-only-checked) adds those that `terraform.lock.json` has. In these cases it checks nothing and gives an `info` finding, `not-checked`, that does not fail the run:
+
+- A provider is missing from `providers`.
+- The module takes a provider configuration from its caller, with `configuration_aliases`. The typecheck of the caller covers it.
+
 ### Pkl
 
 `dx typecheck` evaluates each module. A module that names another one in `import`, `amends` or `extends` needs the target of that module in `deps`. [`dx generate`](generate.md#files-that-are-only-checked) adds it.

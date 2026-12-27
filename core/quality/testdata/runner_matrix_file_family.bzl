@@ -1091,7 +1091,7 @@ FILE_FAMILY_CASES = [
         tool_env = _TERRAFORM_ENV,
     ),
     matrix_case(
-        name = "matrix_terraform_typecheck_missing_provider",
+        name = "matrix_terraform_typecheck_missing_provider_notice",
         capability = "typecheck",
         tool = "terraform",
         binary = "@dx_tools//:terraform",
@@ -1103,7 +1103,6 @@ FILE_FAMILY_CASES = [
             "matrix/terraform_tc_missing_provider.tf": "resource \"null_resource\" \"sample\" {}\n",
         },
         tool_env = _TERRAFORM_ENV,
-        runner_failure = True,
     ),
     matrix_case(
         name = "matrix_terraform_format_module_syntax_error",

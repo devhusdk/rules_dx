@@ -1,0 +1,12 @@
+Upstream: none
+Why: rules_dx links Linux binaries with its own clang and compiler-rt, which do not read `-static-libgcc`, so every link warns that the argument is unused. A Swift toolchain that links with GCC needs the flag, so upstream keeps it
+--- a/swift/toolchains/swift_toolchain.bzl
++++ b/swift/toolchains/swift_toolchain.bzl
+@@ -497,7 +497,6 @@
+         "-lstdc++",
+         "-lrt",
+         "-ldl",
+-        "-static-libgcc",
+     ]
+ 
+     dynamic_platform_lib_dir = "{toolchain_root}/lib/swift/{os}".format(

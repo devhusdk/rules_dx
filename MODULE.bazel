@@ -2808,6 +2808,7 @@ single_version_override(
         "//patches:rules_swift/linux_link_deps_runtime_root.patch",
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
+        "//patches:rules_swift/no_unused_static_libgcc.patch",
     ],
     version = "4.5.0",
 )

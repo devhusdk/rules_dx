@@ -356,6 +356,10 @@ crate.from_cargo(
 use_repo(crate, "cargo")
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//third_party/jvm:gradle/libs.versions.toml",
+)
 maven.install(
     name = "maven",
     lock_file = "//third_party/jvm:{maven_lock}",

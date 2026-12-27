@@ -5,7 +5,11 @@ use crate::test_support::events_of_kind;
 use crate::test_support::json_events;
 use dx_update::backend;
 
-const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nmaven.install(\n    name = \"other\",\n    artifacts = [\"junit:junit:4.12\"],\n)\nuse_repo(maven, \"maven\", \"other\")\n";
+const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven\", libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(\n    name = \"maven\",\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\")\n";
+const MAVEN_CATALOG_PATH: &str = "third_party/gradle/libs.versions.toml";
+const MAVEN_CATALOG: &str =
+    "[libraries]\njunit = { module = \"junit:junit\", version = \"4.13.2\" }\n";
+const MAVEN_LOCK: &str = "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}\n";
 const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
 const NPM_PACKAGE: &str =
     "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n";
@@ -15,11 +19,12 @@ const NUGET_LOCK: &str = "{}\n";
 
 fn seed_maven_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", MAVEN_MODULE);
-    harness.write_source("third_party/maven_install.json", "{}\n");
+    harness.write_source(MAVEN_CATALOG_PATH, MAVEN_CATALOG);
+    harness.write_source("third_party/maven_install.json", MAVEN_LOCK);
 }
 
 #[test]
-fn consumer_maven_set_edits_only_its_own_install_and_repins() {
+fn consumer_maven_set_edits_only_its_own_catalog_and_repins() {
     let harness = Harness::new("update-consumer-maven");
     seed_maven_set(&harness);
     let (code, out, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
@@ -29,8 +34,8 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
         "{out}"
     );
     assert_eq!(
-        read(&harness, "MODULE.bazel"),
-        MAVEN_MODULE.replace("junit:junit:4.13.2", "junit:junit:4.13.3")
+        read(&harness, MAVEN_CATALOG_PATH),
+        MAVEN_CATALOG.replace("4.13.2", "4.13.3")
     );
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
@@ -49,7 +54,8 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
     seed_maven_set(&harness);
     let files = [
         ("MODULE.bazel", MAVEN_MODULE),
-        ("third_party/maven_install.json", "{}\n"),
+        (MAVEN_CATALOG_PATH, MAVEN_CATALOG),
+        ("third_party/maven_install.json", MAVEN_LOCK),
     ];
     let (code, _, err) = harness.run(&[
         "update",
@@ -70,7 +76,7 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
         unlocked_err.contains("no widen performed"),
         "{unlocked_err}"
     );
-    assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1]]);
+    assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1], files[2]]);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
 }
@@ -84,10 +90,10 @@ fn consumer_maven_set_refresh_failure_keeps_the_widen() {
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert_eq!(
-        read(&harness, "MODULE.bazel"),
-        MAVEN_MODULE.replace("junit:junit:4.13.2", "junit:junit:4.13.3")
+        read(&harness, MAVEN_CATALOG_PATH),
+        MAVEN_CATALOG.replace("4.13.2", "4.13.3")
     );
-    assert_eq!(read(&harness, "third_party/maven_install.json"), "{}\n");
+    assert_eq!(read(&harness, "third_party/maven_install.json"), MAVEN_LOCK);
 }
 
 #[test]

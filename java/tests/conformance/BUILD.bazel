@@ -180,7 +180,7 @@ dx_conformance_suite(
         "ecosystem": "java",
         "expected": "hello lock",
         "lockfile": "//java/private/deps:maven_install.json",
-        "manifest": "jvm_deps.toml",
+        "manifest": "libs.versions.toml",
         "package": "junit:junit",
         "stale": "maven_install.stale.json",
     },
@@ -213,5 +213,5 @@ starlark_library(
 
 toml_library(
     name = "toml_files",
-    srcs = ["jvm_deps.toml"],
+    srcs = ["libs.versions.toml"],
 )

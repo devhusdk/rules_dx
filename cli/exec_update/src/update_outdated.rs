@@ -766,16 +766,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
     .flatten()
     .map(|package| (package.name, package.version))
     .collect();
-    let (catalogs, modules): (Vec<String>, Vec<String>) =
-        target.set.manifests.iter().cloned().partition(|manifest| {
-            Path::new(manifest)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-        });
     for coordinates in read_files(
         workspace,
         name,
-        &catalogs,
+        &target.set.manifests,
         &mut acc.reads,
         maven::catalog_coordinates,
     ) {
@@ -788,24 +782,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             maven::DEFAULT_BASE,
             fetch,
         ));
-    }
-    for manifest in &modules {
-        match module_files(workspace) {
-            Ok(files) => {
-                if let Some(module) = files.first() {
-                    acc.found.merge(maven::outdated(
-                        name,
-                        module,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    ));
-                }
-            }
-            Err(error) => acc.found.fail(name, manifest, &error),
-        }
     }
 }
 
@@ -2475,7 +2451,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Maven => (
                 "junit:junit",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                "[libraries]\njunit = \"junit:junit:OLD\"\n",
                 &["1.0.0", "4.13.2"],
             ),
             Ecosystem::Nuget => (
@@ -3665,8 +3641,12 @@ pub(crate) mod tests {
         let named = case
             .broken
             .iter()
-            .map(|file| errors_at(&out, &format!("app/{}", file.0)));
-        assert_eq!((code, named.collect::<Vec<_>>()), (1, vec![1, 1]), "{out}");
+            .map(|file| errors_at(&out, &format!("app/{}", file.0)) > 0);
+        assert_eq!(
+            (code, named.collect::<Vec<_>>()),
+            (1, vec![true, true]),
+            "{out}"
+        );
     }
 
     #[test]

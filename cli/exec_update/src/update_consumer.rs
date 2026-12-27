@@ -102,9 +102,6 @@ pub(super) fn execute_configured(
             roll_back_failed(&mut outcomes, apply, workspace, &target.set.name);
         }
     }
-    if let Some(apply) = guard {
-        settle_shared(&mut outcomes, apply, workspace);
-    }
     let refresh_failure = guard
         .and_then(|apply| settle_root_lock(&outcomes, apply, runner, workspace, invocation, err));
     let selected: Vec<String> = resolved
@@ -168,23 +165,6 @@ fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Pat
     }
     if let Some(summary) = guard.restore_set(workspace, name).summary() {
         outcomes.note(name, &summary);
-    }
-}
-
-fn settle_shared(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path) {
-    let failed: Vec<&str> = guard
-        .sharing()
-        .filter(|name| outcomes.failed(name))
-        .collect();
-    let whole = (failed.len() == guard.sharing().count())
-        .then(|| guard.restore_shared(workspace).summary());
-    for name in failed {
-        let note = whole
-            .clone()
-            .unwrap_or_else(|| guard.restore_installs(workspace, name));
-        if let Some(text) = note {
-            outcomes.note(name, &text);
-        }
     }
 }
 
@@ -542,12 +522,9 @@ fn closure_for(
 
 fn check_wrote_hint(set: &ResolvedSet) -> String {
     match set.ecosystem {
-        Ecosystem::Cargo => format!(
-            "; refresh Cargo.lock with `{}` instead",
-            apply_command(set)
-        ),
+        Ecosystem::Cargo => format!("; refresh Cargo.lock with `{}` instead", apply_command(set)),
         Ecosystem::Maven => {
-            "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change".to_owned()
+            "; the maven.install lock_file must be listed in the set's locks".to_owned()
         }
         Ecosystem::Uv
         | Ecosystem::Npm

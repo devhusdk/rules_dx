@@ -2,33 +2,8 @@ use crate::merge::Entry;
 use crate::projects::Key;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
+use dx_manifest::{catalog_words, is_catalog_alias, long_catalog_alias};
 use serde_json::json;
-
-const RESERVED: [&str; 6] = [
-    "bundles",
-    "class",
-    "convention",
-    "extensions",
-    "plugins",
-    "versions",
-];
-
-fn clean(text: &str) -> String {
-    text.to_lowercase()
-        .split(|character: char| !character.is_ascii_alphanumeric())
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
-}
-
-fn allowed(alias: &str) -> bool {
-    alias.len() > 1
-        && alias.starts_with(|character: char| character.is_ascii_lowercase())
-        && alias
-            .split('-')
-            .next()
-            .is_some_and(|first| !RESERVED.contains(&first))
-}
 
 fn quoted(text: &str) -> String {
     json!(text).to_string()
@@ -44,7 +19,7 @@ fn names(wanted: &[(String, String)]) -> Vec<String> {
     wanted
         .iter()
         .map(|(short, long)| {
-            let base = if allowed(short) && count.get(short.as_str()) == Some(&1) {
+            let base = if is_catalog_alias(short) && count.get(short.as_str()) == Some(&1) {
                 short
             } else {
                 long
@@ -67,20 +42,13 @@ fn alias(key: &Key) -> (String, String) {
         key.classifier.as_deref(),
         key.packaging.as_deref(),
     ];
-    let short = clean(&parts.into_iter().flatten().collect::<Vec<_>>().join("-"));
-    let long = clean(&format!("{group}-{short}"));
-    (
-        short,
-        if allowed(&long) {
-            long
-        } else {
-            format!("lib-{long}")
-        },
-    )
+    let short = catalog_words(&parts.into_iter().flatten().collect::<Vec<_>>().join("-"));
+    let long = long_catalog_alias(group, &short);
+    (short, long)
 }
 
 fn shared_name(group: &str, artifacts: &[String]) -> (String, String) {
-    let long = clean(group);
+    let long = catalog_words(group);
     let mut words = artifacts.iter().map(|artifact| artifact.split('-'));
     let mut prefix: Vec<&str> = words.next().into_iter().flatten().collect();
     for other in words {
@@ -105,7 +73,7 @@ pub(crate) fn text(entries: &[Entry]) -> String {
             shared
                 .entry((group, &entry.version))
                 .or_default()
-                .push(clean(artifact));
+                .push(catalog_words(artifact));
         }
     }
     shared.retain(|_, artifacts| artifacts.len() > 1);

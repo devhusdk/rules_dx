@@ -39,15 +39,15 @@ pub fn placeable_files(
     let packages = package_dirs(&listing.files);
     let mut found = Placeable::default();
     let mut denied = Vec::new();
-    for path in &listing.files {
+    for path in listing.files.iter().filter(|path| is_wanted(path)) {
         let name = base_name(path);
-        let is_program = !dx_ecosystems::is_generated_source_name(name) && is_program_name(name);
-        let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
+        let is_generated = dx_ecosystems::is_generated_source_name(name);
+        let is_program = !is_generated && is_program_name(name);
+        let has_kind = is_generated || !name.contains('.');
         if (has_kind || is_program)
             && !is_left_alone(path)
             && !is_in_dot_folder(path, owning_package(path, &packages))
             && !locks.contains(path)
-            && is_wanted(path)
         {
             let files = if is_program {
                 &mut found.programs

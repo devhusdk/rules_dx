@@ -744,7 +744,7 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 		MarkUsed:            func(string) bool { return false },
 		External:            func(string) ([]label.Label, string) { return nil, "" },
 		MissingExternalHint: func(pkg, name string) string { return "declare " + name + " for " + pkg },
-		FailUnresolved:      func(_ label.Label, _ string, hint string) { hints = append(hints, hint) },
+		FailUnresolved:      func(_ label.Label, _, _, hint string) { hints = append(hints, hint) },
 	}
 	ResolveSingle(cfg, index, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"chalk"}), label.New("", "app", "app"), spec)
 	if strings.Join(hints, "|") != "declare chalk for app" {

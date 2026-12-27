@@ -1,4 +1,4 @@
-use super::{Block, MODULE, blocks, hub_block, plan};
+use super::{Block, MODULE, blocks, hub_block, plan, plan_for_init};
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{LockHubs, MODULE_FILE};
 use dx_module_bazel::{Arg, RepoImport};
@@ -405,4 +405,21 @@ fn folders_that_replace_each_other_share_one_use() {
         note.contains("lib/go.mod and svc/go.mod") && note.contains("Remove one of the two uses"),
         "{note}"
     );
+}
+
+#[test]
+fn init_wires_a_folder_when_it_adds_the_preset() {
+    let app = [("app/go.mod", APP), ("app/go.sum", ""), ("app/main.go", "")];
+    for (rc, blocked) in [
+        (None, false),
+        (Some("build --jobs=4\n"), false),
+        (Some("# try-import %workspace%/.dx/bazelrc\n"), true),
+    ] {
+        let mut files = app.to_vec();
+        files.extend(rc.map(|text| (".bazelrc", text)));
+        let hubs = plan_for_init(&files);
+        assert_eq!(hubs.edit.is_none(), blocked, "{rc:?}");
+        assert_eq!(!hubs.notes.is_empty(), blocked, "{rc:?} {:?}", hubs.notes);
+        assert!(!plan(&files).notes.is_empty(), "{rc:?}");
+    }
 }

@@ -18,4 +18,5 @@ copy="$(mktemp -d "${PWD}/runfiles_only.XXXXXX")"
 trap 'chmod -R u+w "${copy}"; rm -rf "${copy}"' EXIT
 cp -RL "${RUNFILES_DIR}/." "${copy}"
 unset RUNFILES_MANIFEST_FILE
-RUNFILES_DIR="${copy}" "${copy}/_main/tools/docs/dotnet/${language}/${language}_api_upstream/net10.0/${language}_api_upstream.dll.sh" "$@"
+framework="$(<"${copy}/_main/dotnet/target_framework")"
+RUNFILES_DIR="${copy}" "${copy}/_main/tools/docs/dotnet/${language}/${language}_api_upstream/${framework}/${language}_api_upstream.dll.sh" "$@"

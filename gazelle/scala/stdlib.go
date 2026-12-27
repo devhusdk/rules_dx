@@ -28,7 +28,7 @@ var externalPackages = []string{
 	"scala.xml",
 }
 
-func defaultImport(name string) string {
+func DefaultImport(name string) string {
 	full := scalaPackage + "." + name
 	named := strings.TrimSuffix(full, ".*")
 	if common.InPackages(named, externalPackages) || platformPackages[named] {

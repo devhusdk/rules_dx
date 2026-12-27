@@ -626,6 +626,8 @@ impl Runner {
         steps: &mut Vec<StepResult>,
         save: &Save<'_>,
     ) -> Result<(), String> {
+        self.add_user_flags(repo, workspace, steps)?;
+        save(steps)?;
         let own = self.own_files(workspace)?;
         let expected = repo.expect_findings.as_ref();
         let known = if expected.is_some() {
@@ -664,10 +666,6 @@ impl Runner {
                 &Rule::Tests(&repo.expect_failed_tests),
             ),
         ] {
-            if step == Step::Build {
-                self.add_user_flags(repo, workspace, steps)?;
-                save(steps)?;
-            }
             let mut cold = self.dx(repo, workspace, step, args, rule)?;
             if step == Step::Build && cold.passed {
                 cold.failure = self.nothing_built(repo, workspace)?;

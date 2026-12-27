@@ -21,6 +21,7 @@ pub struct ProjectedError {
     pub kind: Option<String>,
     pub language: String,
     pub message: String,
+    pub modules: Vec<String>,
     pub package: Option<String>,
 }
 
@@ -434,6 +435,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             kind: error.kind.clone(),
             import: error.import.clone(),
             fix: error.fix.as_ref().map(fix_pair),
+            modules: error.modules.clone(),
         })
         .collect();
     Ok(ProjectedManifest {
@@ -1086,6 +1088,7 @@ mod tests {
                 kind: None,
                 import: None,
                 fix: None,
+                modules: Vec::new(),
             }]
         );
     }

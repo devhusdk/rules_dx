@@ -788,8 +788,8 @@ single_version_override(
 )
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
-dotnet.toolchain(dotnet_version = "10.0.403")
-dotnet.bootstrap_toolchain(dotnet_version = "10.0.403")
+dotnet.toolchain(dotnet_version = "11.0.101")
+dotnet.bootstrap_toolchain(dotnet_version = "11.0.101")
 use_repo(
     dotnet,
     "dotnet.apphost_packs",
@@ -800,12 +800,12 @@ use_repo(
     "dotnet.targeting_packs",
     "dotnet.wasm_packs",
     "dotnet_bootstrap_toolchains",
-    "dotnet_sdk.10.0.403_aarch64-apple-darwin",
-    "dotnet_sdk.10.0.403_arm64-pc-windows-msvc",
-    "dotnet_sdk.10.0.403_arm64-unknown-linux-gnu",
-    "dotnet_sdk.10.0.403_x86_64-apple-darwin",
-    "dotnet_sdk.10.0.403_x86_64-pc-windows-msvc",
-    "dotnet_sdk.10.0.403_x86_64-unknown-linux-gnu",
+    "dotnet_sdk.11.0.101_aarch64-apple-darwin",
+    "dotnet_sdk.11.0.101_arm64-pc-windows-msvc",
+    "dotnet_sdk.11.0.101_arm64-unknown-linux-gnu",
+    "dotnet_sdk.11.0.101_x86_64-apple-darwin",
+    "dotnet_sdk.11.0.101_x86_64-pc-windows-msvc",
+    "dotnet_sdk.11.0.101_x86_64-unknown-linux-gnu",
     "dotnet_toolchains",
 )
 
@@ -1820,6 +1820,7 @@ dx_pins.archive(
         "//patches:rules_d/toolchain_macos_minimum_os.patch",
         "//patches:rules_d/interface_only_library.patch",
         "//patches:rules_d/compile_path_mapping.patch",
+        "//patches:rules_d/library_member_names.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2255,7 +2256,7 @@ dx_pins.archive(
     build = "//deploy/private/pins:apicompat.BUILD.bazel",
     key = "apicompat",
     pins = "//deploy/private/pins:pins.json",
-    required = ["tools/net8.0/any"],
+    required = ["tools/net10.0/any"],
 )
 dx_pins.archive(
     name = "cargo_semver_checks_linux_arm64",
@@ -3172,6 +3173,7 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
+    patches = ["//patches:carton/update_transitive_module.patch"],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 
@@ -3943,6 +3945,13 @@ use_repo(
 )
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.annotation(
+    crate = "cc",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches:cc/unix_archive_batches.patch"],
+    repositories = ["dx_crates"],
+    version = "1.11.0",
+)
 crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",

@@ -81,11 +81,11 @@ func newLang() *common.SingleLang {
 		DefsPackage: "javascript:defs.bzl",
 		ImportAttr:  "srcs",
 		IsImportSource: func(src string) bool {
-			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
+			return isSource(src) || common.IsAssetSource(src)
 		},
-		Places: func(src string) bool { return common.HasExt(src, SupportedExts) },
+		Places: isSource,
 		Identity: func(src string) string {
-			if common.HasExt(src, SupportedExts) {
+			if isSource(src) {
 				return ModuleName(src)
 			}
 			return src
@@ -140,7 +140,7 @@ var naming = common.JSNaming{
 	ModuleName:  ModuleName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
-	CanRun:      func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
+	CanRun:      func(src string) bool { return isSource(src) && !IsTestFile(src) },
 }
 
 const syncState = ".cache/dx/"
@@ -168,7 +168,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	rep.Adopt(adoption(args, rep))
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
+		if isSource(name) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
 			sources = append(sources, name)
 		}
 	}

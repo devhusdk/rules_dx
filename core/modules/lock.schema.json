@@ -127,6 +127,7 @@
 				"fpm_branch": { "type": "string", "minLength": 1 },
 				"fpm_defines": { "$ref": "#/$defs/strings" },
 				"fpm_include_dirs": { "$ref": "#/$defs/strings" },
+				"fpm_libs": { "$ref": "#/$defs/strings" },
 				"fpm_preprocess": { "const": true },
 				"fpm_source_dir": { "type": "string", "minLength": 1 },
 				"zig_main": { "type": "string", "minLength": 1 },

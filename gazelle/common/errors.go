@@ -24,6 +24,7 @@ type GenerationError struct {
 	Message    string
 	Kind       string
 	Import     string
+	Modules    []string
 	Fix        Fix
 }
 
@@ -99,16 +100,24 @@ func SortErrors(entries []GenerationError) []GenerationError {
 		}
 		return a.Message < b.Message
 	})
+	type failure struct {
+		pkg     PackageRef
+		message string
+		kind    string
+		name    string
+		fix     Fix
+	}
 	out := entries[:0]
-	seen := map[GenerationError]bool{}
+	seen := map[failure]int{}
 	for _, e := range entries {
-		anyLanguage := e
-		anyLanguage.Language = ""
-		anyLanguage.Generating = UnknownPackage
-		if !seen[anyLanguage] {
-			seen[anyLanguage] = true
+		key := failure{pkg: e.Package, message: e.Message, kind: e.Kind, name: e.Import, fix: e.Fix}
+		at, found := seen[key]
+		if !found {
+			seen[key] = len(out)
 			out = append(out, e)
+			continue
 		}
+		out[at].Modules = slices.Compact(slices.Sorted(slices.Values(slices.Concat(out[at].Modules, e.Modules))))
 	}
 	if len(out) == 0 {
 		return nil

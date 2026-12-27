@@ -54,10 +54,8 @@ List git dependencies in `fpm.toml`. Each one needs a
 `https://github.com/<owner>/<repo>` URL. A `tag` or `rev` is used as it is. A
 `branch`, or the default branch when you name nothing, is locked to its current
 commit, and `dx update` moves it. `stdlib = "*"` and `minpack = "*"` work as
-they do in fpm. Path dependencies are skipped. Packages of the fpm registry and
-the other `"*"` names, such as `openmp` and `mpi`, stop the lock. Give a
-registry package its git URL. Take the others out of `fpm.toml`, and add a
-`fortran_library` or `cc_library` that you write to `deps`.
+they do in fpm. Path dependencies are skipped. A package of the fpm registry
+stops the lock: give it its git URL and tag.
 
 Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and of
 every archive they name, writes `fpm.lock.json` and adds the hub to
@@ -73,6 +71,31 @@ packages that file lists. Its `include-dir` and the `macros` and `suffixes` of
 its `[preprocess.cpp]` table apply too. Modules in its tests, examples and programs are not
 provided. `dx security` and `dx license` list
 the locked packages.
+
+### System libraries
+
+fpm takes `blas`, `hdf5`, `mpi`, `netcdf` and `openmp`, and every name under
+`link` in `[build]`, from your machine. Here you say which target each one is.
+For your own code, put that target in `deps`. For the locked packages, name it
+in `MODULE.bazel`:
+
+```python
+fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
+fpm.lock(
+    name = "fpm",
+    libs = {"blas": "//third_party/blas"},
+    lock = "//:fpm.lock.json",
+)
+use_repo(fpm, "fpm")
+```
+
+Each key is a name that `fpm.lock.json` lists under `fpm_libs`. Each value is a
+`fortran_library`, `cc_library` or `cmake_library`. Every locked package that
+needs the name then gets the library. A name without a target is left out, and
+the build fails if a package uses it.
+
+`openmp = "*"` does not turn OpenMP on: `!$omp` lines stay comments, so the code
+runs on one thread.
 
 ## Quality
 

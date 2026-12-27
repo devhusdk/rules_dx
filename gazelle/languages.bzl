@@ -38,6 +38,7 @@ GAZELLE_LANGUAGES = [
     "svelte",
     "swift",
     "thrift",
+    "twirl",
     "typescript",
     "vue",
     "zig",

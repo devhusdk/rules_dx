@@ -123,21 +123,37 @@ defmodule DxElixirDriver do
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     srcs = Enum.map(srcs, &Path.expand/1)
 
-    System.cmd(
-      erl(),
-      [
-        "-eval",
-        "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
-        | elixir_args(["+elixirc", "-o", Path.expand(out) | opts ++ srcs])
-      ],
-      cd: if(File.dir?(package), do: package, else: "."),
-      env: [
-        {"ERL_COMPILER_OPTIONS", "deterministic"},
-        {"ERL_CRASH_DUMP_BYTES", "0"} | erl_libs_env(erl_libs)
-      ],
-      stderr_to_stdout: true
+    args_file = Path.expand(out <> ".args")
+
+    File.write!(
+      args_file,
+      Enum.map_join(
+        [
+          "-eval",
+          "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
+          | elixir_args(["+elixirc", "-o", Path.expand(out) | opts ++ srcs])
+        ],
+        "\n",
+        &escaped/1
+      )
     )
+
+    result =
+      System.cmd(erl(), ["-args_file", args_file],
+        cd: if(File.dir?(package), do: package, else: "."),
+        env: [
+          {"ERL_COMPILER_OPTIONS", "deterministic"},
+          {"ERL_CRASH_DUMP_BYTES", "0"} | erl_libs_env(erl_libs)
+        ],
+        stderr_to_stdout: true
+      )
+
+    File.rm!(args_file)
+    result
   end
+
+  defp escaped(arg),
+    do: String.replace(arg, ~r/[\s\\"'#$`]/, &("\\" <> &1))
 
   defp write_app(out, app_file, beams) do
     {:ok, [{:application, name, props}]} = :file.consult(app_file)

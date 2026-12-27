@@ -396,7 +396,7 @@ mod tests {
             .filter_map(|line| line.strip_prefix("| `"))
             .filter_map(|row| row.split_once(" |").map(|(names, _)| names))
             .flat_map(|names| names.split(", "))
-            .map(|name| name.trim_matches('`'))
+            .map(|name| name.trim().trim_matches('`'))
             .collect();
         for &tool_id in REAL_TOOLS {
             assert!(
@@ -434,7 +434,7 @@ mod tests {
         let mut in_table = false;
         let mut checked = 0;
         for line in QUALITY_TOOLS_DOC.lines() {
-            if line == "| Tool | Checks | Not on |" {
+            if line.split('|').map(str::trim).eq(["", "Tool", "Checks", "Not on", ""]) {
                 in_table = true;
                 continue;
             }
@@ -448,9 +448,9 @@ mod tests {
             let cell: BTreeSet<&str> = cells[2]
                 .split(", ")
                 .filter(|name| !name.is_empty())
-                .map(|name| name.trim_matches('`'))
+                .map(|name| name.trim().trim_matches('`'))
                 .collect();
-            for name in cells[0].split(", ").map(|name| name.trim_matches('`')) {
+            for name in cells[0].split(", ").map(|name| name.trim().trim_matches('`')) {
                 let sets = not_on
                     .get(name)
                     .unwrap_or_else(|| panic!("{name} is not in the tool registry"));

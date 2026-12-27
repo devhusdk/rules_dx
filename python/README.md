@@ -238,12 +238,12 @@ is ignored.
 
 ### Native extensions
 
-Build C and C++ extension modules with `py_extension`:
+Build C and C++ extension modules with `python_extension`:
 
 ```starlark
-load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("@rules_dx//python:defs.bzl", "python_extension")
 
-py_extension(
+python_extension(
     name = "fast",
     srcs = ["fast.cc"],
 )

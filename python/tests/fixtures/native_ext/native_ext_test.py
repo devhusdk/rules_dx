@@ -14,9 +14,11 @@ from typing import cast
 
 import dxlinked
 import dxnative
+import dxplain
 from python.runfiles import Runfiles
 
 LINKED_ADD_RESULT = 5
+C_ANSWER = 42
 BEYOND_C_INT = 2**31
 WINDOWS = sys.platform == "win32"
 CRT_DLLS = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
@@ -65,6 +67,10 @@ class NativeExtTest(unittest.TestCase):
         """The join extension joins strings."""
         assert dxnative.join(["a", "b", "c"], ", ") == "a, b, c"
         assert dxnative.join([], "-") == ""
+
+    def test_c_extension(self) -> None:
+        """An extension written in C loads."""
+        assert dxplain.ANSWER == C_ANSWER
 
     def test_join_rejects_bad_arguments(self) -> None:
         """The join extension raises TypeError for a wrong arity or a non-list."""

@@ -907,17 +907,17 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs,
     )
 
-def dx_declare_library(forward_rule, name, checks = None, outputs = None, **kwargs):
-    """Declares the public target of a wrapped library, its check targets and, when outputs maps kinds such as docs to a rule, the <name>.<kind> targets that build more from it. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the targets next to it."""
+def dx_declare_library(forward_rule, name, checks = None, outputs = None, checked_target = None, **kwargs):
+    """Declares the public target of a wrapped library, its check targets and, when outputs maps kinds such as docs to a rule, the <name>.<kind> targets that build more from it. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the targets next to it. checked_target is that of dx_declare_checked."""
     if "min_os" not in kwargs:
-        dx_declare_checked(forward_rule, name = name, checks = checks, **kwargs)
+        dx_declare_checked(forward_rule, name = name, checks = checks, checked_target = checked_target, **kwargs)
         _declare_outputs(name, name, outputs, kwargs)
         return
     built = name + LIBRARY_MIN_OS_SUFFIX
     owner_kwargs = _checked_owner_kwargs(name, checks, kwargs)
-    forward_rule(name = built, sets_min_os = True, **(owner_kwargs | {"visibility": ["//visibility:private"]}))
+    forward_rule(name = built, sets_min_os = True, **((kwargs if checked_target else owner_kwargs) | {"visibility": ["//visibility:private"]}))
     forward_rule(name = name, **(owner_kwargs | {"tags": dx_with_tag(owner_kwargs.get("tags"), "manual")}))
-    _declare_checks(name, built, checks, kwargs)
+    _declare_checks(name, checked_target or built, checks, kwargs)
     _declare_outputs(name, built, outputs, kwargs)
 
 def dx_split_output_kwargs(outputs, kwargs):

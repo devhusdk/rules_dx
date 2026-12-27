@@ -1,0 +1,27 @@
+producer //core/quality/testdata:matrix_python_lint_ignores_without_reasons
+capability LINT
+stages 3
+stage ast_grep classes=python sources=matrix/reasonless/blanket.py,matrix/reasonless/codes.py,matrix/reasonless/docstring.py,matrix/reasonless/file.py,matrix/reasonless/line.py,matrix/reasonless/range.py,matrix/reasonless/ty.py,matrix/reasonless/ty_in_type.py
+stage pydoclint classes=python sources=matrix/reasonless/blanket.py,matrix/reasonless/codes.py,matrix/reasonless/docstring.py,matrix/reasonless/file.py,matrix/reasonless/line.py,matrix/reasonless/range.py,matrix/reasonless/ty.py,matrix/reasonless/ty_in_type.py
+stage ruff classes=python sources=matrix/reasonless/blanket.py,matrix/reasonless/codes.py,matrix/reasonless/docstring.py,matrix/reasonless/file.py,matrix/reasonless/line.py,matrix/reasonless/range.py,matrix/reasonless/ty.py,matrix/reasonless/ty_in_type.py
+completed_rounds 1
+convergence STABLE
+initial 8
+initial WARNING ruff PGH004 matrix/reasonless/blanket.py 34 40 fixable=false "Use specific rule codes when using `noqa`"
+initial ERROR ast_grep ruff_suppression matrix/reasonless/codes.py 34 46 fixable=false "This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"
+initial ERROR ast_grep ruff_suppression matrix/reasonless/docstring.py 146 168 fixable=false "This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"
+initial ERROR ast_grep ruff_suppression matrix/reasonless/file.py 23 48 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+initial ERROR ast_grep ruff_suppression matrix/reasonless/line.py 34 54 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+initial ERROR ast_grep ruff_suppression matrix/reasonless/range.py 23 44 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+initial ERROR ast_grep ty_suppression matrix/reasonless/ty.py 44 76 fixable=false "This ty ignore gives no reason. Write: # ty: ignore[<rule>] <reason>"
+initial ERROR ast_grep ty_suppression matrix/reasonless/ty_in_type.py 44 81 fixable=false "This ty ignore gives no reason. Write: # type: ignore[ty:<rule>] <reason>"
+terminal 8
+terminal WARNING ruff PGH004 matrix/reasonless/blanket.py 34 40 fixable=false "Use specific rule codes when using `noqa`"
+terminal ERROR ast_grep ruff_suppression matrix/reasonless/codes.py 34 46 fixable=false "This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"
+terminal ERROR ast_grep ruff_suppression matrix/reasonless/docstring.py 146 168 fixable=false "This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"
+terminal ERROR ast_grep ruff_suppression matrix/reasonless/file.py 23 48 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+terminal ERROR ast_grep ruff_suppression matrix/reasonless/line.py 34 54 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+terminal ERROR ast_grep ruff_suppression matrix/reasonless/range.py 23 44 fixable=false "This ruff ignore gives no reason. Write: # ruff: ignore[<rule>] <reason>"
+terminal ERROR ast_grep ty_suppression matrix/reasonless/ty.py 44 76 fixable=false "This ty ignore gives no reason. Write: # ty: ignore[<rule>] <reason>"
+terminal ERROR ast_grep ty_suppression matrix/reasonless/ty_in_type.py 44 81 fixable=false "This ty ignore gives no reason. Write: # type: ignore[ty:<rule>] <reason>"
+replacements 0

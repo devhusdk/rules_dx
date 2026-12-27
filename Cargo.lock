@@ -4727,10 +4727,12 @@ version = "0.0.0"
 dependencies = [
  "line-index",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.20",
  "url",
+ "yaml_serde",
 ]
 
 [[package]]

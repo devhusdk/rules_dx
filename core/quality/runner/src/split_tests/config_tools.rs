@@ -423,6 +423,66 @@ fn the_bound_shfmt_config_decides_which_keys_are_refused() {
 }
 
 #[test]
+fn the_bound_ast_grep_config_decides_whether_a_reason_is_enough() {
+    let ast_grep = Tool {
+        class: "python",
+        file: "a.py",
+        id: "ast_grep",
+    };
+    let allowed = "id: ruff_suppression\n";
+    let banned = "id: ruff_suppression\nmetadata:\n  ignores: banned\n";
+    for (config, comment, messages) in [
+        (allowed, "# noqa: F401 the plugin loads it", &[][..]),
+        (
+            allowed,
+            "# noqa: F401",
+            &["This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"][..],
+        ),
+        (
+            banned,
+            "# noqa: F401 the plugin loads it",
+            &["the message of the rule"][..],
+        ),
+    ] {
+        let source = format!("{comment}\n");
+        let (dir, root, request) = batched_request(&ast_grep, "lint", &[("a.py", &source)]);
+        stage_tool_files(&root, &request, "ast_grep", &[("cfg/ast_grep.yml", config)]);
+        edited(&request, |doc| {
+            doc["tools"]["ast_grep"]["config"] = json!("cfg/ast_grep.yml");
+        });
+        let fixture = plan_fixture((dir, root, request)).0;
+        let report = json!({
+            "version": "2.1.0",
+            "runs": [{
+                "tool": {"driver": {"name": "ast-grep"}},
+                "results": [{
+                    "ruleId": "ruff_suppression",
+                    "level": "error",
+                    "message": {"text": "the message of the rule"},
+                    "locations": [{"physicalLocation": {
+                        "artifactLocation": {"uri": scratch_path(SCRATCH, "a.py")},
+                        "region": {
+                            "startLine": 1,
+                            "startColumn": 1,
+                            "endLine": 1,
+                            "endColumn": comment.len() + 1,
+                        },
+                    }}],
+                }],
+            }],
+        });
+        let reported = stable(vec![Run {
+            batch: vec!["a.py".to_owned()],
+            stdout: report.to_string().into_bytes(),
+            ..run(batch_args(&fixture, &["a.py"]), 1i32, Vec::new())
+        }]);
+        let found = parsed(&fixture, &reported).unwrap().initial_diagnostics;
+        let found: Vec<&str> = found.iter().map(|found| found.message.as_str()).collect();
+        assert_eq!(found, messages, "{config}: {comment}");
+    }
+}
+
+#[test]
 fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
     let fortran = Tool {
         class: "fortran",

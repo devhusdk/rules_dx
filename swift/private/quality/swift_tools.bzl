@@ -1,6 +1,6 @@
 """Quality tool rows for the swift family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
@@ -37,7 +37,7 @@ TOOLS = [
     ),
     tool(
         id = "swift_lint",
-        suppressions = markers(["swift-format-ignore"], [".swift"]),
+        suppressions = markers([ignore(["swift-format-ignore"], [".swift"])]),
         adapters = {"lint": ["swift"]},
         config = config(suffixes = [".swift-format", ".json"], ships_config = True),
         support = [

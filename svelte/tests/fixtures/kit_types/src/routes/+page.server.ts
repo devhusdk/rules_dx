@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
-import { dev } from "$app/environment";
-import { greet } from "$lib/greet";
+import { dev } from "$app/env";
+import { greet } from "../lib/greet.ts";
 import type { PageServerLoad } from "./$types";
 
 const temporaryRedirect = 307;

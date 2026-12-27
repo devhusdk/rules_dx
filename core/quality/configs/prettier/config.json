@@ -1,7 +1,7 @@
 {
 	"overrides": [
 		{
-			"files": "*.{xml,xsd,xsl,xslt,wsdl}",
+			"files": "*.{csproj,fsproj,wsdl,xml,xsd,xsl,xslt}",
 			"options": {
 				"xmlWhitespaceSensitivity": "strict",
 				"xmlQuoteAttributes": "preserve",

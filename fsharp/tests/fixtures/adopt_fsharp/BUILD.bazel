@@ -1,16 +1,4 @@
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
-
-filegroup(
-    name = "project",
-    testonly = True,
-    srcs = ["adopt-fsharp.fsproj"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "xml_library")
 
 markdown_library(
     name = "markdown_files",
@@ -20,4 +8,9 @@ markdown_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["adopt-fsharp.fsproj"],
 )

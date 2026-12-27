@@ -26,7 +26,7 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
-		"file_extensions": [".fs", ".fsproj", ".fsx"]
+		"file_extensions": [".fs", ".fsx"]
 	},
 	"docs": {
 		"bzl": "tools/docs/dotnet:aspect.bzl",

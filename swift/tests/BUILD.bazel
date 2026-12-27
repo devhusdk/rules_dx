@@ -216,6 +216,7 @@ starlark_library(
         "defs_tests.bzl",
         "host_swift_tests.bzl",
         "hub_tests.bzl",
+        "manifest.bzl",
         "platform_config_tests.bzl",
         "resolution_tests.bzl",
         "transition_tests.bzl",

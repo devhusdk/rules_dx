@@ -1,7 +1,7 @@
 """One clean and one dirty target for each rule that only lists files."""
 
 load("//api_spec:defs.bzl", "api_spec_library")
-load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//php:defs.bzl", "php_library")
 load("//ruby:defs.bzl", "ruby_library")
@@ -326,6 +326,34 @@ sql_library(
     tags = ["manual"],
 )
 
+xml_library(
+    name = "xml_csproj_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.csproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_csproj_unformatted",
+    testonly = True,
+    srcs = ["unformatted.csproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_fsproj_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.fsproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_fsproj_unformatted",
+    testonly = True,
+    srcs = ["unformatted.fsproj"],
+    tags = ["manual"],
+)
+
 check_target_tests(name = "check_targets")
 
 starlark_library(
@@ -338,7 +366,9 @@ filegroup(
     testonly = True,
     srcs = [
         ".github/workflows/misspelled.yaml",
+        "lint_dirty.csproj",
         "lint_dirty.css",
+        "lint_dirty.fsproj",
         "lint_dirty.graphql",
         "lint_dirty.less",
         "lint_dirty.scss",
@@ -363,9 +393,11 @@ filegroup(
         "suppressed.jsonc",
         "suppressed.rb",
         "unformatted.bzl",
+        "unformatted.csproj",
         "unformatted.css",
         "unformatted.cue",
         "unformatted.feature",
+        "unformatted.fsproj",
         "unformatted.md",
         "unformatted.pkl",
         "unformatted.xml",

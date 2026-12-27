@@ -10,8 +10,6 @@ use std::process::Command;
 
 use crate::{Request, Unmoved};
 
-const RUNFILES: &[&str] = &["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"];
-
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Project {
@@ -77,11 +75,7 @@ pub fn driver(request: &Request, program: &Path) -> Result<Vec<(String, Project)
         request,
         |scratch, source, out| {
             let mut run = scratch.command(program);
-            let _args = run.arg(source).arg(out).envs(
-                RUNFILES
-                    .iter()
-                    .filter_map(|name| Some((name, env::var_os(name)?))),
-            );
+            let _args = run.arg(source).arg(out);
             run
         },
         |written| {

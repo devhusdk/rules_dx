@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_dx//python:defs.bzl", "python_binary")
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -119,4 +120,11 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+python_binary(
+    name = "__main___bin",
+    imports = [".."],
+    main = "__main__.py",
+    deps = [":dx_native_probe"],
 )

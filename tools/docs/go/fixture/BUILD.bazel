@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", "go_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/docs/go:defs.bzl", "go_doc_shard")
+load("//tools/docs/go:defs.bzl", "go_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -27,20 +27,20 @@ go_library(
     importpath = "example.com/ledger/money",
 )
 
-go_doc_shard(
+go_docs(
     name = "money_docs",
-    lib = ":money",
+    library = ":money",
 )
 
-go_doc_shard(
+go_docs(
     name = "money_windows_docs",
     goos = "windows",
-    lib = ":money",
+    library = ":money",
 )
 
-go_doc_shard(
+go_docs(
     name = "money_changed_docs",
-    lib = ":money_changed",
+    library = ":money_changed",
 )
 
 write_file(
@@ -60,9 +60,9 @@ go_library(
     tags = ["manual"],
 )
 
-go_doc_shard(
+go_docs(
     name = "broken_docs",
-    lib = ":broken",
+    library = ":broken",
     tags = ["manual"],
 )
 
@@ -82,9 +82,9 @@ go_library(
     importpath = "example.com/ledger/empty",
 )
 
-go_doc_shard(
+go_docs(
     name = "empty_docs",
-    lib = ":empty",
+    library = ":empty",
     tags = ["manual"],
 )
 

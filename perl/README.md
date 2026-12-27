@@ -7,8 +7,10 @@ The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) sh
 
 ### CPAN packages
 
-List your dependencies in `cpanfile` and run `carton install`, which writes
-`cpanfile.snapshot`. Then:
+List your dependencies in `cpanfile`, each on its own line, such as
+`requires 'Moo', '2.005005';`. dx reads the file as a plain list and does not
+run it, so an `if` or a variable is an error that names the line. Run
+`carton install`, which writes `cpanfile.snapshot`. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -36,6 +38,7 @@ A wrong digest fails the fetch.
 
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
+- `use Runfiles` adds `@rules_dx//perl:runfiles` to `deps`.
 - The other files below `lib/` go in the `data` of the `perl_library`, so a
   module can read a file that stands beside it. Entries you added to `data`
   stay. These files are left out:

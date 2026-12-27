@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_library(
+    name = "b",
+    srcs = ["b.js"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "a",
+    srcs = ["a.ts"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":b",
+        "//both:same",
+        "//lib:c",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

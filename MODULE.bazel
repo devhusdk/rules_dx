@@ -1217,10 +1217,6 @@ dx.settings(
 )
 dx.tools(language = "api_spec")
 dx.tools(language = "jupyter")
-dx.tools(
-    language = "markdown",
-    lint = ["+vale"],
-)
 dx.tools(language = "oci_image")
 dx.tools(
     format = ["taplo"],

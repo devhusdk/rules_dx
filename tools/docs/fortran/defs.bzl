@@ -12,14 +12,14 @@ def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
     """Runs FORD and the extractor for one Fortran library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
-        fail("fortran_doc_shard " + str(ctx.label) + ": lib lists no Fortran srcs")
+        fail("fortran_docs " + str(ctx.label) + ": library lists no Fortran srcs")
     links = []
     lines = []
     staged = {}
     for src in own:
         rel = repo_relative_path(src.short_path)
         if rel in staged:
-            fail("fortran_doc_shard " + str(ctx.label) + ": " + staged[rel].path + " and " + src.path + " both stage as " + rel)
+            fail("fortran_docs " + str(ctx.label) + ": " + staged[rel].path + " and " + src.path + " both stage as " + rel)
         staged[rel] = src
         link = ctx.actions.declare_file(stem + ".fortran_root/" + rel)
         ctx.actions.symlink(output = link, target_file = src)
@@ -47,11 +47,11 @@ def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "fortran_extract", "Fortran", [("--json", json), ("--package", package)], [json])
     return struct(shard = shard, json = json, manifest = manifest)
 
-def _fortran_doc_shard_impl(ctx):
-    package = ctx.attr.package or ctx.attr.lib.label.name
+def _fortran_docs_impl(ctx):
+    package = ctx.attr.package or ctx.attr.library.label.name
     action = fortran_shard_action(
         ctx,
-        direct_srcs(ctx.attr.lib, FORTRAN_SOURCE_EXTENSIONS),
+        direct_srcs(ctx.attr.library, FORTRAN_SOURCE_EXTENSIONS),
         package,
         ctx.label.name,
         ctx.executable._driver,
@@ -66,17 +66,17 @@ def _fortran_doc_shard_impl(ctx):
         DocsShardInfo(language = "fortran", package = package, shard = action.shard),
     ]
 
-fortran_doc_shard = rule(
+fortran_docs = rule(
     doc = "Converts one Fortran library's public API into a DocIr shard with FORD.",
-    implementation = _fortran_doc_shard_impl,
+    implementation = _fortran_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [FortranInfo],
             aspects = [direct_srcs_aspect],
             doc = "The documented fortran_library; its direct Fortran srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_driver": attr.label(
             cfg = "exec",
             default = Label("//core/quality/tools/python:ford_dump"),

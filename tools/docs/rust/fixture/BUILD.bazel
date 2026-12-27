@@ -1,7 +1,7 @@
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config", upstream_rust_library = "rust_library")
 load("//core:defs.bzl", "starlark_library")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_docs", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -40,6 +40,16 @@ rust_library(
     crate_name = "docs_fixture",
     crate_root = "src/lib_changed.rs",
     deps = [":docs_fixture_build_script"],
+)
+
+rust_docs(
+    name = "docs_fixture_docs",
+    library = ":docs_fixture",
+)
+
+rust_docs(
+    name = "docs_fixture_changed_docs",
+    library = ":docs_fixture_changed",
 )
 
 rust_test(

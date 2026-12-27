@@ -198,12 +198,12 @@ is not named after its module. The test fails on:
 ## API docs
 
 `dx docs` documents every `julia_library` with no setup. It loads the library
-under the pinned Julia, reads the docstrings of the exported and `public`
-names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
+under the pinned Julia and reads the docstrings of the exported and `public`
+names through the pinned Documenter.jl 1.20.0.
 
 - The library is named after its root module.
 - Its dependencies must be `julia_library` targets in the same workspace.
-- To name the shard yourself, use `julia_doc_shard(name, lib, module, package)`
+- To declare a docs target yourself, use `julia_docs(name, library, module, package)`
   from `@rules_dx//julia:defs.bzl`.
 
 ## Platforms

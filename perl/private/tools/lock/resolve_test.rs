@@ -1,6 +1,5 @@
 use dx_lock::{Error, Outcome, Package, Spec};
 use dx_lock_testing::FixtureFetch;
-use dx_lockfiles::cpanfile;
 use perl_lock::Cpan;
 
 const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\nrequires \"Clone::PP\", '== 1.09';\n";
@@ -26,7 +25,7 @@ DISTRIBUTIONS
 
 fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
     perl_lock::packages(
-        &cpanfile::requirements(manifest).expect("cpanfile"),
+        &dx_cpanfile::parse(manifest).expect("cpanfile").modules,
         snapshot,
     )
 }
@@ -140,7 +139,10 @@ fn a_broken_cpanfile_is_named() {
         "requires 'Clone::PP';\nrequires 'Text::CSV;\n",
     );
     let error = lock(dir.path(), &archives()).expect_err("unclosed string");
-    assert_eq!(error.to_string(), "cpanfile: unclosed string on line 2");
+    assert!(
+        error.to_string().starts_with("cpanfile: line 2: "),
+        "{error}"
+    );
 }
 
 #[test]

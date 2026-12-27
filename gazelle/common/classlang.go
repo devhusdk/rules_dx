@@ -138,6 +138,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
+		spec.PackageClass = identity
 		spec.Source = func(path string) ([]string, SourceAPI, error) {
 			src, ok := parsed[path]
 			if ok {

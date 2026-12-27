@@ -43,7 +43,6 @@ _IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "
 _QUALITY_CONFIG = "default"
 
 _QUALITY_CONFIGS = {
-    "api_spec": {"format": "shared"},
     "apple": "objc",
     "astro": "shared",
     "avro": {"format": "shared", "typecheck": "shared"},
@@ -59,7 +58,6 @@ _QUALITY_CONFIGS = {
     "php": "tool_overrides",
     "powershell": "tool_overrides",
     "protobuf": {"format": "shared", "typecheck": "shared"},
-    "qt": {"format": "tool_overrides"},
     "ruby": "tool_overrides",
     "scala": {"lint": "shared"},
     "sql": "shared",

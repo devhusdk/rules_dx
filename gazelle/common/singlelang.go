@@ -95,6 +95,7 @@ type SingleLangSpec struct {
 	ExternalManifest string
 	UnreadLock       string
 	Source           func(path string) ([]string, SourceAPI, error)
+	PackageClass     func(name string) string
 	ConfigureExt     func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
@@ -237,6 +238,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
+	packages := make(map[string]bool)
 	add := func(imp string) {
 		if !seen[imp] {
 			seen[imp] = true
@@ -274,6 +276,18 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 		for _, id := range ids {
 			add(id)
+		}
+		if len(ids) > 0 {
+			packages[ids[0]] = true
+		}
+	}
+	if l.spec.PackageClass != nil && f != nil && len(packages) == 1 {
+		for name := range packages {
+			for _, src := range writtenSources(f, r, l.spec.ImportAttr) {
+				if isSource(src) {
+					add(name + "." + l.spec.PackageClass(src))
+				}
+			}
 		}
 	}
 	return l.Indexed(r, f, specs)

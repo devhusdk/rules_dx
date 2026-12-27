@@ -2,7 +2,6 @@ use crate::locks::sort_unique;
 use crate::registry::{all_sources, registry_source};
 use crate::vuln::{LockedPackage, PackageSource, split_gem_lock_version};
 use dx_error::DxError;
-use dx_lockfiles::gemfile::{self, Statement};
 use dx_lockfiles::gemfile_lock::{self, Gem};
 
 const RUBYGEMS: &str = "https://rubygems.org";
@@ -18,12 +17,12 @@ pub fn configured_gem_sources(
     gemfile: &str,
     bundle_config: Option<&str>,
 ) -> Result<Vec<PackageSource>, DxError> {
-    let statements = gemfile::statements(gemfile)
+    let contents = dx_gemfile::parse(gemfile)
         .map_err(|error| DxError::failure(format!("invalid Gemfile: {error}")))?;
-    let mut found: Vec<PackageSource> = statements
+    let mut found: Vec<PackageSource> = contents
+        .sources
         .iter()
-        .filter(|statement| statement.word == "source" && !statement.block)
-        .map(global_source)
+        .map(|source| global_source(&source.url))
         .collect();
     if found.is_empty() {
         found.push(PackageSource::Registry);
@@ -38,16 +37,11 @@ pub fn configured_gem_sources(
     Ok(found)
 }
 
-fn global_source(statement: &Statement<'_>) -> PackageSource {
-    let literals: Vec<&str> = statement
-        .args
-        .iter()
-        .flat_map(|arg| &arg.literals)
-        .map(|literal| literal.text.as_str())
-        .collect();
-    match *literals.as_slice() {
-        [url] if url.contains("://") => registry_source(url, &[RUBYGEMS]),
-        _ => PackageSource::UnnamedRegistry,
+fn global_source(url: &str) -> PackageSource {
+    if url.contains("://") {
+        registry_source(url, &[RUBYGEMS])
+    } else {
+        PackageSource::UnnamedRegistry
     }
 }
 

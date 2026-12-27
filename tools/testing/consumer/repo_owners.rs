@@ -24,9 +24,9 @@ impl RepoOwners {
                 && let Some(lang) = language(&label.value, manifests)
             {
                 pinned.extend(
-                    file.use_repos(binding)
+                    file.repo_imports(binding)
                         .into_iter()
-                        .map(|(repo, _)| (repo.to_owned(), lang.to_owned())),
+                        .map(|import| (import.repo, lang.to_owned())),
                 );
             }
             if let (Some(repo), Some(pins)) = (call.str("name"), call.str("pins"))

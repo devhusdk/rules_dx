@@ -106,6 +106,7 @@ members = [
   "cli/lcov",
   "cli/lock",
   "cli/lockfiles",
+  "cli/manifest",
   "tools/testing/lsp",
   "cli/merge",
   "cli/module_bazel",

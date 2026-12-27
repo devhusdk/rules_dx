@@ -118,6 +118,24 @@ pub(super) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) ->
     name
 }
 
+pub(super) fn identifier(name: &str) -> String {
+    name.replace(|ch: char| !ch.is_ascii_alphanumeric(), "_")
+}
+
+pub(super) fn joined(dir: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+    for part in rel.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                let _parent = parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(parts.join("/"))
+}
+
 pub(crate) fn skipped_dir(name: &str) -> bool {
     name.starts_with('.')
         || name.starts_with("bazel-")

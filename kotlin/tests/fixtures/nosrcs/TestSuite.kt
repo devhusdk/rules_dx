@@ -7,7 +7,7 @@ import org.junit.Test
 private const val EXPECTED = 42
 
 /** All tests. */
-class AllTests {
+class TestSuite {
     /** Test answer. */
     @Test
     fun testAnswer() {

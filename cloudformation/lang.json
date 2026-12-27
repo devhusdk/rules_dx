@@ -19,7 +19,7 @@
 		"bzl": "cloudformation/private/quality:cloudformation.bzl",
 		"defaults": {
 			"format": ["prettier"],
-			"lint": ["cfn_lint", "trivy_config", "typos"],
+			"lint": ["ast_grep", "cfn_lint", "trivy_config", "typos"],
 			"typecheck": ["schema_check"]
 		},
 		"file_extensions": [".yaml", ".yml", ".json", ".template"],

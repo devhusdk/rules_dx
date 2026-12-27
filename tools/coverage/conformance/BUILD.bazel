@@ -77,10 +77,18 @@ module_srcs(name = "module_srcs")
 
 shell_library(
     name = "shell_files",
+    srcs = ["clean.sh"],
+)
+
+shell_library(
+    name = "dirty_shell_files",
     srcs = [
-        "clean.sh",
         "extensionless_dirty",
         "lint_dirty.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
     ],
 )
 

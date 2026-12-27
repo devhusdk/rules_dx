@@ -12,6 +12,7 @@ php_library(
     name = "type_dirty",
     testonly = True,
     srcs = ["TypeDirty.php"],
+    tags = ["manual"],
 )
 
 starlark_library(
@@ -25,4 +26,5 @@ php_library(
     testonly = True,
     srcs = ["TypeDirty.php"],
     aspect_hints = ["//core/quality/configs/phpstan:config"],
+    tags = ["manual"],
 )

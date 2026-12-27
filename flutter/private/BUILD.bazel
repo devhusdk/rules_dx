@@ -18,5 +18,6 @@ starlark_library(
         "checks.bzl",
         "defs.bzl",
         "platforms.bzl",
+        "repo_label.bzl",
     ],
 )

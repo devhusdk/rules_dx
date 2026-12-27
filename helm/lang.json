@@ -19,7 +19,7 @@
 		"bzl": "kubernetes/private/quality:kubernetes.bzl",
 		"defaults": {
 			"format": ["prettier"],
-			"lint": ["helm", "trivy_config", "typos"],
+			"lint": ["ast_grep", "helm", "trivy_config", "typos"],
 			"typecheck": ["schema_check"]
 		},
 		"file_extensions": [],

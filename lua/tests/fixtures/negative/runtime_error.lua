@@ -1,5 +1,5 @@
 local function explode()
-  error("runtime boom")
+	error("runtime boom")
 end
 
 explode()

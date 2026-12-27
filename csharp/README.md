@@ -71,7 +71,8 @@ tests in `internals_visible_to`, so they can use its `internal` types. A
 Any other namespace resolves to the package in `nuget.lock.json` whose name, or
 whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
 `newtonsoft.json`. A version at the end of a package name does not count, so
-`Xunit` resolves to `xunit.v3`.
+`Xunit` resolves to `xunit.v3`. A target that lists packages of another major
+version, such as `xunit.assert`, keeps those.
 
 A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
 its subfolders join it. A subfolder with its own project or `BUILD.bazel` file

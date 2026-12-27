@@ -23,7 +23,7 @@
 		"family": "qml",
 		"defaults": {
 			"format": ["qmlformat"],
-			"lint": ["qmllint", "typos"],
+			"lint": ["ast_grep", "qmllint", "typos"],
 			"typecheck": ["qmllint"]
 		},
 		"file_extensions": [".qml"]

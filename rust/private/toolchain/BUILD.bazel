@@ -83,5 +83,6 @@ starlark_library(
         "bindings.bzl",
         "browser_pins.bzl",
         "browsers.bzl",
+        "installer_files.bzl",
     ],
 )

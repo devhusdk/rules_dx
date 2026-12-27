@@ -1444,7 +1444,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 						continue
 					}
 				}
-				addExternal(ext[0])
+				for _, dep := range writtenMajor(ext[0], dependedLabels(r, spec.Attr, from)) {
+					addExternal(dep)
+				}
 				continue
 			case len(ext) > 1:
 				placed = false
@@ -1486,8 +1488,8 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	}
 	for _, scope := range spec.Unqualified {
 		for _, name := range scope.Names {
-			if groups := lookupUnqualified(c, ix, spec, scope.Packages, name, from); len(groups) > 0 {
-				place(ImportRef{Spec: name, Root: name, Optional: true}, groups...)
+			if matches := lookupUnqualified(c, ix, spec, scope.Packages, name, from); len(matches) > 0 {
+				place(ImportRef{Spec: name, Root: name, Optional: true}, matches)
 			}
 		}
 	}
@@ -1697,24 +1699,21 @@ func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, 
 	return ownMatches{}, false
 }
 
-func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, packages []string, name string, from label.Label) [][]resolve.FindResult {
+func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, packages []string, name string, from label.Label) []resolve.FindResult {
 	for _, pkg := range packages {
-		var groups [][]resolve.FindResult
 		full := pkg + "." + name
+		if mapped, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: full}, spec.LanguageName); found {
+			return []resolve.FindResult{{Label: mapped.Abs(from.Repo, from.Pkg)}}
+		}
 		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
 			matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: full}, lang)
-			if slices.Contains(matchedLabels(matches), from) {
+			if len(matches) == 0 {
+				continue
+			}
+			if slices.Contains(matchedLabels(matches), from) || spec.MarkUsed(full) {
 				return nil
 			}
-			if len(matches) > 0 {
-				groups = append(groups, matches)
-			}
-		}
-		if len(groups) > 0 {
-			if spec.MarkUsed(full) {
-				return nil
-			}
-			return groups
+			return matches
 		}
 	}
 	return nil

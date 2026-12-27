@@ -2,19 +2,12 @@
 
 This page helps you stop lint suppressions, such as `# noqa`, `// NOLINT`, `eslint-disable` and `@SuppressWarnings`, from reaching your tree.
 
-## Turn it on
+## Run it
 
-Some languages run `ast_grep` by default; [Default tools](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists them. For another language, add it to the lint tools in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "java", lint = ["+ast_grep"])
-```
-
-Then run the check:
+`ast_grep` runs by default for every language it covers. Run the lint check:
 
 ```sh
-dx check
+dx lint
 ```
 
 Each suppression is a finding on its line, with the rule id `<tool>_suppression`, such as `ruff_suppression`. Remove it and fix what the linter reported instead.
@@ -26,6 +19,15 @@ Each suppression is a finding on its line, with the rule id `<tool>_suppression`
 - A marker inside a string is not a finding. In a file type that ast-grep has no parser for, such as Vue, TOML or a `Dockerfile`, this holds for a string on one line only.
 - Jupyter notebooks are not checked.
 - Some tools report their own suppressions, such as `buf`. `ast_grep` leaves those to the tool.
+
+## Turn it off
+
+Take it out of the lint tools of a language in `MODULE.bazel`:
+
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "java", lint = ["-ast_grep"])
+```
 
 ## Use your own rules
 

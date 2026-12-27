@@ -2409,6 +2409,7 @@ dx_pins.archive(
         "//patches/julia:nested_preserve_lifetime.patch",
         "//patches/julia:deterministic_codegen_order.patch",
         "//patches/julia:nonnull_for_analyzer.patch",
+        "//patches/julia:ordered_type_cache.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -2914,31 +2915,54 @@ single_version_override(
     version = "0.4.1",
 )
 
-flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")
+flutter = use_extension("//flutter:extensions.bzl", "flutter")
 flutter.toolchain(flutter_version = "3.50.0")
 use_repo(
     flutter,
+    "flutter_android_emulator_darwin_aarch64",
+    "flutter_android_emulator_linux_x64",
+    "flutter_android_engine_arm",
+    "flutter_android_engine_arm64",
+    "flutter_android_engine_x64",
+    "flutter_android_system_image_arm64_v8a",
+    "flutter_android_system_image_x86_64",
+    "flutter_chrome_for_testing_linux64",
+    "flutter_chrome_for_testing_linux_arm64",
+    "flutter_chrome_for_testing_mac_arm64",
+    "flutter_chrome_for_testing_mac_x64",
+    "flutter_chrome_for_testing_win64",
     "flutter_dev_root",
+    "flutter_ios_engine",
+    "flutter_ios_usb",
+    "flutter_linux_runtime_amd64",
+    "flutter_linux_runtime_arm64",
+    "flutter_macos_engine",
     "flutter_outline_tool",
     "flutter_sdk",
+    "flutter_sdks",
+    "flutter_sky_engine",
     "flutter_toolchains",
     "flutter_web_sdk",
+    "flutter_web_test_fonts",
 )
 
-flutter_pub = use_extension("//flutter:extensions.bzl", "pub", dev_dependency = True)
-flutter_pub.from_lock(
+flutter_pub = use_extension("//flutter:extensions.bzl", "pub")
+use_repo(flutter_pub, "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
+
+flutter_dev_pub = use_extension("//flutter:extensions.bzl", "pub", dev_dependency = True)
+flutter_dev_pub.from_lock(
     name = "dx_flutter_app_deps",
     lock = "//flutter/tests/fixtures/flutter_app:pubspec.lock",
 )
-flutter_pub.from_lock(
+flutter_dev_pub.from_lock(
     name = "dx_flutter_deps",
     lock = "//flutter/tests/runtime:pubspec.lock",
 )
-flutter_pub.from_lock(
+flutter_dev_pub.from_lock(
     name = "dx_flutter_padded_archive",
     lock = "//flutter/tests/runtime/padded_archive:pubspec.lock",
 )
-use_repo(flutter_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padded_archive")
+use_repo(flutter_dev_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padded_archive")
 
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")

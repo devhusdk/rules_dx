@@ -41,7 +41,7 @@
 		"bzl": "terraform/private/quality:terraform.bzl",
 		"defaults": {
 			"format": ["terraform"],
-			"lint": ["tflint", "trivy_config", "typos"],
+			"lint": ["ast_grep", "tflint", "trivy_config", "typos"],
 			"typecheck": []
 		},
 		"file_extensions": [".tf", ".tfvars"],

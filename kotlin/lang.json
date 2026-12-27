@@ -26,7 +26,7 @@
 		"bzl": "kotlin/private/quality:kotlin.bzl",
 		"defaults": {
 			"format": ["ktfmt"],
-			"lint": ["detekt", "typos"],
+			"lint": ["ast_grep", "detekt", "typos"],
 			"typecheck": ["kotlinc"]
 		},
 		"file_extensions": [".kt", ".kts"],

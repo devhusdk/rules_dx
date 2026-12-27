@@ -1,0 +1,17 @@
+# gazelle:resolve java greet.Greet //prebuilt:greet
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "mapped",
+    srcs = ["Mapped.java"],
+    visibility = ["//visibility:public"],
+    deps = ["//prebuilt:greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

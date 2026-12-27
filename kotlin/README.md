@@ -84,7 +84,7 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Check | Default tools |
 | --- | --- |
 | Format | `ktfmt` |
-| Lint | `detekt`, `typos` |
+| Lint | `ast_grep`, `detekt`, `typos` |
 | Typecheck | `kotlinc` |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a

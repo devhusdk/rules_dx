@@ -1,6 +1,5 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
-load("//core:cells.bzl", "unsupported")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
@@ -15,14 +14,20 @@ PLATFORM_TARGETS = {key: platform_name(key, "go") for key in HOST_PLATFORMS}
 TARGETS = {PLATFORM_TARGETS[key]: platform_constraints(key) for key in HOST_PLATFORMS}
 
 def hub_build(providers):
-    """Returns the hub BUILD file aliasing each provider to its platform repository."""
-    lines = ['package(default_visibility = ["//visibility:public"])', ""]
+    """Returns the hub BUILD file aliasing each provider to its platform repository, or to a provider without files where the lock has no archive."""
+    lines = [
+        "load(%s, \"missing_terraform_provider\")" % repr(str(Label("//terraform/private:missing_provider.bzl"))),
+        "",
+        'package(default_visibility = ["//visibility:public"])',
+        "",
+    ]
     lines += [render_config_settings(dict(sorted(TARGETS.items()))), ""]
     for name, entry in sorted(providers.items()):
         targets = sorted(entry["repos"].items())
-        actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], no_match_error = "provider %s has no artifact for this execution platform" % entry["source"])
-        compatible = render_select([(":" + t, []) for t, _ in targets], default = unsupported("terraform_provider"))
-        lines.append("alias(\n    name = \"%s\",\n    actual = %s,\n    target_compatible_with = %s,\n)\n" % (name, actual, compatible))
+        missing = name + ".missing"
+        actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], default = ":" + missing)
+        lines.append("missing_terraform_provider(\n    name = %s,\n    source = %s,\n    version = %s,\n)\n" % (repr(missing), repr(entry["source"]), repr(entry["version"])))
+        lines.append("alias(\n    name = \"%s\",\n    actual = %s,\n)\n" % (name, actual))
     return "\n".join(lines)
 
 def provider_repos(hub, lock):
@@ -54,7 +59,7 @@ def hub_providers(hub, lock):
         for archive in package["archives"]:
             target = PLATFORM_TARGETS[archive["platform"]]
             repos[target] = "%s_%s_%s" % (hub, kind, target)
-        providers[kind] = {"repos": repos, "source": package["name"]}
+        providers[kind] = {"repos": repos, "source": package["name"], "version": package["version"]}
     return providers
 
 def _extension_impl(mctx):

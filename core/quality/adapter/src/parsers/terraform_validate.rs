@@ -171,7 +171,7 @@ fn init_problems(
             known,
             NOT_CHECKED,
             format!(
-                "not checked, because the target has no provider {}: lock it in terraform.lock.json, then run dx generate or add it to providers",
+                "not checked, because the target has no provider {} for this platform: lock it in terraform.lock.json, then run dx generate or add it to providers",
                 sources.join(", ")
             ),
             ToolSeverity::Error,

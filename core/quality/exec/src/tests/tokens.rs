@@ -355,6 +355,11 @@ fn sorted_json_orders_keys_and_array_items_and_keeps_other_output() {
             r#"{"error_map": {"b.md": [{"url": "y"}, {"url": "x"}], "a.md": []}, "total": 2}"#,
             r#"{"error_map":{"a.md":[],"b.md":[{"url":"x"},{"url":"y"}]},"total":2}"#,
         ),
+        (
+            "{\"b\": 1, \"a\": 2}\n{\"a\": 1}\n",
+            "{\"a\":1}\n{\"a\":2,\"b\":1}",
+        ),
+        ("{\"b\": 1}\nnot json\n", "{\"b\": 1}\nnot json\n"),
         ("not json\n", "not json\n"),
         ("", ""),
     ];

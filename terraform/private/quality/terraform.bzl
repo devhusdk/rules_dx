@@ -61,7 +61,7 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
 
     lists = default_files_hook(["tf", "json", "hcl"])(target, ctx, resolved, capability, what, shared).resolve_lists
     providers = target[TerraformModuleInfo].providers.values() if TerraformModuleInfo in target else []
-    mirror_roots = {provider.mirror_root: True for provider in providers}
+    mirror_roots = {provider.mirror_root: True for provider in providers if provider.mirror_root}
     env = [real_request_tool_env("DX_TERRAFORM_PLUGIN_DIRS", "|".join(sorted(mirror_roots.keys())))]
     return real_context(
         transitive_inputs = [provider.files for provider in providers],

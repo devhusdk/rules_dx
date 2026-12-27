@@ -22,6 +22,7 @@ starlark_library(
         "defs.bzl",
         "extensions.bzl",
         "library.bzl",
+        "missing_provider.bzl",
         "provider_repo.bzl",
         "providers.bzl",
     ],

@@ -20,8 +20,8 @@
 		{
 			"package": "astro",
 			"command": ["sync"],
-			"out": ".astro",
-			"declarations": ["types.d.ts"],
+			"outs": [".astro"],
+			"declarations": [".astro/types.d.ts"],
 			"sources": ["src"],
 			"configs": ["astro.config"]
 		}

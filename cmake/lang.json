@@ -19,7 +19,7 @@
 		"bzl": "cmake/private/quality:cmake.bzl",
 		"defaults": {
 			"format": ["gersemi"],
-			"lint": ["cmakelint", "typos"],
+			"lint": ["ast_grep", "cmakelint", "typos"],
 			"typecheck": []
 		},
 		"file_extensions": [".cmake"],

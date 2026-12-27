@@ -60,7 +60,7 @@
 		"bzl": "php/private/quality:php.bzl",
 		"defaults": {
 			"format": ["prettier"],
-			"lint": ["phpcs", "typos"],
+			"lint": ["ast_grep", "phpcs", "typos"],
 			"typecheck": ["phpstan"]
 		},
 		"file_extensions": [".php"],

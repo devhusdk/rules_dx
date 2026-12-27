@@ -52,7 +52,7 @@
 		"bzl": "java/private/quality:jvm.bzl",
 		"defaults": {
 			"format": ["google_java_format"],
-			"lint": ["pmd", "spotbugs", "typos"],
+			"lint": ["ast_grep", "pmd", "spotbugs", "typos"],
 			"typecheck": ["javac"]
 		},
 		"file_extensions": [".java"],

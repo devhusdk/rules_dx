@@ -20,7 +20,7 @@
 		"bzl": "javascript/private/quality:js.bzl",
 		"defaults": {
 			"format": ["prettier"],
-			"lint": ["eslint", "typos"],
+			"lint": ["ast_grep", "eslint", "typos"],
 			"typecheck": ["tsc"]
 		},
 		"file_extensions": [".vue"]

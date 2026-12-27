@@ -177,7 +177,7 @@ no dx attribute of the same name:
 | Check | Default tools |
 | --- | --- |
 | Format | `erlfmt` |
-| Lint | `elvis`, `typos` |
+| Lint | `ast_grep`, `elvis`, `typos` |
 | Typecheck | `dialyzer`, `erlc` |
 
 To turn one off, remove it in `MODULE.bazel`:

@@ -93,7 +93,7 @@ def curated_defaults_unit_tests(name):
             expect_equal(
                 "the default tools table names each tool",
                 [row for row in default_tools_table() if row.startswith("| `core` ")],
-                ["| `core` | `yamlfmt` | `actionlint`, `zizmor` | `schema_check` |"],
+                ["| `core` | `yamlfmt` | `actionlint`, `ast_grep`, `zizmor` | `schema_check` |"],
             ),
         ],
     )

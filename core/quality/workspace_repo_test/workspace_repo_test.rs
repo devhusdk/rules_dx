@@ -14,6 +14,7 @@ dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
 "#;
 
@@ -376,10 +377,10 @@ def dx_generated_policy(name, **_kwargs):
 
         case.write("off_tools/BUILD.bazel", OFF_TOOLS_BUILD);
         let off_tools: [(&str, &[&str]); 4] = [
-            ("lua", &["tool_ast_grep", "tool_tombi"]),
-            ("css,lua", &["tool_tombi"]),
-            ("lua,toml", &["tool_ast_grep"]),
-            ("css,lua,toml", &[]),
+            ("go", &["tool_ast_grep", "tool_tombi"]),
+            ("css,go", &["tool_tombi"]),
+            ("go,toml", &["tool_ast_grep"]),
+            ("css,go,toml", &[]),
         ];
         for (families, want) in off_tools {
             let listed = format!("--repo_env=DX_FAMILIES={families}");

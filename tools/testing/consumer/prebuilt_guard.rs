@@ -15,6 +15,8 @@ pub const COMPILED: &[&str] = &[
 
 pub const DOCS_FOREIGN: &[(&str, &[&str])] = &[("java", &["scala", "dokka", "kotlin"])];
 
+pub const GO_SDK_REPOS: &str = "rules_dx++go_toolchain+";
+
 pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
@@ -185,7 +187,12 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
         }
         let label = rest.split_whitespace().next().unwrap_or_default();
         let repo = label_repo(label);
-        if bare == "java_binary" && repo == PREBUILT_HUB_REPO {
+        let upstream = match bare {
+            "go_tool_binary" => repo.starts_with(GO_SDK_REPOS),
+            "java_binary" => repo == PREBUILT_HUB_REPO,
+            _ => false,
+        };
+        if upstream {
             continue;
         }
         if repo.starts_with("rules_dx+") {
@@ -1084,6 +1091,24 @@ mod tests {
         drop(lazy_repos("rules_kotlin+  # no language\n").unwrap_err());
         drop(lazy_repos("@@rules_kotlin+ kotlin  # apparent\n").unwrap_err());
         drop(lazy_repos("rules_kotlin+ kotlin  # a\nrules_kotlin+ java  # b\n").unwrap_err());
+    }
+
+    #[test]
+    fn only_the_builder_of_the_go_sdk_is_upstream() {
+        let found = compiled_binaries(
+            "\
+go_tool_binary rule @@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:builder (exec)
+go_binary rule @@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:tool (exec)
+go_tool_binary rule @@rules_dx+//go/private/tools:tool (exec)
+",
+        );
+        assert_eq!(
+            found.keys().cloned().collect::<Vec<_>>(),
+            [
+                "@@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:tool",
+                "@@rules_dx+//go/private/tools:tool",
+            ]
+        );
     }
 
     #[test]

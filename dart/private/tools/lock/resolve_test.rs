@@ -2,9 +2,8 @@
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use dart_lock::{MARKER, Outcome, Parsed, Request, lock, parse, pub_args};
-    use dx_families as _;
-    use dx_lock as _;
+    use dart_lock::{pub_args, resolve};
+    use dx_lock::{INPUTS_MARKER as MARKER, MarkedSet, Outcome};
     use dx_lock_testing::TempDir;
 
     const PUBSPEC: &str = "name: app\nenvironment:\n  sdk: ^3.0.0\n";
@@ -17,15 +16,21 @@ mod tests {
         dx_lock_testing::dir_with(&[("pubspec.yaml", PUBSPEC)])
     }
 
-    fn request(dir: &Path, check: bool) -> Request {
-        Request {
+    fn request(dir: &Path, check: bool) -> MarkedSet {
+        MarkedSet {
             check,
             dir: dir.to_path_buf(),
+            ecosystem: "pub".to_owned(),
             lock: "pubspec.lock".to_owned(),
             manifest: "pubspec.yaml".to_owned(),
-            path: None,
+            state: None,
             upgrade: None,
         }
+    }
+
+    fn lock(program: &Path, set: &MarkedSet) -> Result<Outcome, String> {
+        set.refresh(|request, scratch| resolve(program, None, request, scratch))
+            .map_err(|error| error.to_string())
     }
 
     #[test]
@@ -96,9 +101,7 @@ mod tests {
         let name = program.file_name().expect("dart name").to_string_lossy();
         assert_eq!(
             command,
-            format!(
-                "dart pub get failed: {name} --suppress-analytics pub get failed with exit 66:"
-            )
+            format!("{name} --suppress-analytics pub get failed with exit 66:")
         );
         assert!(
             pub_output
@@ -115,26 +118,13 @@ mod tests {
         let dir = scratch.path();
         assert_eq!(lock(&dart(), &request(dir, false)), Ok(Outcome::Written));
         let written = dx_testing::read(&dir.join("pubspec.lock"));
-        let upgrade = Request {
+        let upgrade = MarkedSet {
             upgrade: Some(Vec::new()),
             ..request(dir, false)
         };
         assert_eq!(lock(&dart(), &upgrade), Ok(Outcome::Written));
         assert_eq!(dx_testing::read(&dir.join("pubspec.lock")), written);
         assert_eq!(lock(&dart(), &request(dir, true)), Ok(Outcome::Fresh));
-    }
-
-    #[test]
-    fn upgrade_with_check_is_refused_without_running_dart() {
-        let scratch = set();
-        let dir = scratch.path();
-        let missing = PathBuf::from("/nonexistent/dart");
-        let both = Request {
-            upgrade: Some(vec!["http".to_owned()]),
-            ..request(dir, true)
-        };
-        let error = lock(&missing, &both).expect_err("check and upgrade");
-        assert_eq!(error, "--check and --upgrade cannot be combined");
     }
 
     #[test]
@@ -149,34 +139,5 @@ mod tests {
             pub_args(Some(&names)),
             ["--suppress-analytics", "pub", "upgrade", "http", "path"]
         );
-    }
-
-    fn parsed(dir: &Path, tail: &[&str]) -> Result<Parsed, String> {
-        let mut args = vec![
-            format!("--dart={}", dir.join("dart").display()),
-            format!("--chmod={}", dir.join("chmod").display()),
-            "--dir".to_owned(),
-            dir.display().to_string(),
-        ];
-        args.extend(tail.iter().map(|arg| (*arg).to_owned()));
-        parse(&args).map_err(|error| error.to_string())
-    }
-
-    #[test]
-    fn parse_reads_upgrade_names_and_upgrade_all() {
-        let scratch = dx_lock_testing::dir_with(&[]);
-        let dir = scratch.path();
-        assert_eq!(parsed(dir, &[]).expect("get").upgrade, None);
-        assert_eq!(
-            parsed(dir, &["--upgrade", "http", "--upgrade=path"])
-                .expect("names")
-                .upgrade,
-            Some(vec!["http".to_owned(), "path".to_owned()])
-        );
-        let all = parsed(dir, &["--upgrade-all"]).expect("all");
-        assert_eq!(all.upgrade, Some(Vec::new()));
-        assert_eq!(all.args.dir, dir);
-        let error = parsed(dir, &["--upgrade-all", "--upgrade", "http"]).expect_err("both");
-        assert_eq!(error, "--upgrade-all and --upgrade cannot be combined");
     }
 }

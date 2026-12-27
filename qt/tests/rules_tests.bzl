@@ -755,7 +755,7 @@ def qt_rules_tests(name):
     _runtime_compile_test(
         name = name + "_probe_compile",
         size = "small",
-        target_under_test = ":probe",
+        target_under_test = ":probe_upstream",
         target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _compile_test(

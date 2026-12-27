@@ -49,8 +49,17 @@ public final class ScalaJar {
     try (URLClassLoader loader =
         URLClassLoader.newInstance(
             urls.toArray(new URL[0]), ClassLoader.getPlatformClassLoader())) {
-      loader.loadClass(compiler).getMethod("process", String[].class).invoke(null, (Object) options);
+      loader
+          .loadClass(compiler)
+          .getMethod("process", String[].class)
+          .invoke(null, (Object) options);
     }
+  }
+
+  private static ZipEntry entry(final Path name) {
+    final ZipEntry entry = new ZipEntry(name.toString().replace(File.separatorChar, '/'));
+    entry.setTimeLocal(ENTRY_TIME);
+    return entry;
   }
 
   private static void pack(final Path classes, final Path jar) throws IOException {
@@ -63,10 +72,7 @@ public final class ScalaJar {
     }
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
       for (final Path file : files) {
-        final ZipEntry entry =
-            new ZipEntry(classes.relativize(file).toString().replace(File.separatorChar, '/'));
-        entry.setTimeLocal(ENTRY_TIME);
-        zip.putNextEntry(entry);
+        zip.putNextEntry(entry(classes.relativize(file)));
         Files.copy(file, zip);
         zip.closeEntry();
       }

@@ -7,7 +7,7 @@ load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
-load("//julia:defs.bzl", "julia_binary", "julia_test")
+load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/quality:julia.bzl", "jet_package_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_COMPATIBLE_WITH", "SOURCE_EXEC_COMPATIBLE_WITH", "SOURCE_PLATFORMS", "source_exec_compatible_with")
@@ -533,6 +533,15 @@ test_suite(
     tests = [
         "//julia/tests/fixtures/bench:bench_report_test",
         "//julia/tests/fixtures/bench:sum_bench_default_size",
+    ],
+)
+
+julia_library(
+    name = "helper_scripts",
+    srcs = [
+        "launcher.jl",
+        "package_image.jl",
+        "system_image.jl",
     ],
 )
 

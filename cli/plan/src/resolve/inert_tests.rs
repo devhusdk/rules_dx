@@ -784,6 +784,19 @@ fn a_target_whose_sources_no_check_covers_is_named() {
     }
 }
 
+#[test]
+fn translation_files_are_settled_without_a_check_of_their_own() {
+    let line = holding_in(
+        "translations",
+        "//lib:translated",
+        "qt_generate",
+        &["//lib:de.ts"],
+        &["manual"],
+    );
+    let settled = settled_files(line.to_string().as_bytes()).unwrap();
+    assert!(settled.contains("lib/de.ts"));
+}
+
 fn with_inputs(mut rule: serde_json::Value, inputs: &[&str]) -> serde_json::Value {
     rule["rule"]["ruleInput"] = serde_json::json!(inputs);
     rule

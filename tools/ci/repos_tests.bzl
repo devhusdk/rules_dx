@@ -1,7 +1,7 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":repos.bzl", "api_skipped", "build_file_labels", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "rebased_labels", "skipped", "snapshot_paths", "walk", "with_default_modules")
+load(":repos.bzl", "api_skipped", "build_file_labels", "consumer_fixture_paths", "dx_ignored", "e2e_generated", "ignored_patterns", "link_files", "rebased_labels", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 visibility("private")
 
@@ -164,6 +164,8 @@ def _checks():
         ),
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),
         expect_equal("copied files are watched in one call", _link_events(copies = True), ["link snap/a", "watch /src/a /src/b /src/c", "link snap/b", "link snap/c"]),
+        expect_equal("dx ignore block", dx_ignored("a\n/b\n# dx:begin\n/ruff.toml\n/biome.json\n# dx:end\n/c\n"), {"biome.json": True, "ruff.toml": True}),
+        expect_equal("no dx ignore block", dx_ignored("/target\n"), {}),
         expect_true("e2e preset", e2e_generated("e2e/.dx")),
         expect_true("e2e sub-workspace preset", e2e_generated("e2e/root_only_tag/.dx")),
         expect_true("e2e lock", e2e_generated("e2e/root_only_tag/MODULE.bazel.lock")),

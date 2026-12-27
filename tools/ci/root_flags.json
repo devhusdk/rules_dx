@@ -34,7 +34,6 @@
 			"common --local_resources=nested_bazel=2",
 			"common --local_resources=msix_package_store=1",
 			"common --local_resources=android_emulator=1",
-			"common --local_resources=ios_simulator=1",
 			"build --test_env=DX_NESTED_BAZEL_HEAP",
 			"build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested",
 			"test:linux --sandbox_writable_path=/var/tmp",
@@ -54,12 +53,6 @@
 		"reason": "The rules_dx tests run a pinned Git, so using the one of the host must fail. A user's action may need its own Git."
 	},
 	{
-		"flags": [
-			"common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io"
-		],
-		"reason": "CI needs a second Go proxy when the first one fails. A user chooses which proxies to trust."
-	},
-	{
 		"flags": ["common --registry=https://bcr.bazel.build"],
 		"reason": "dx init writes this line into the .bazelrc of every user, because the user owns the registry list."
 	},
@@ -68,11 +61,8 @@
 		"reason": "The file names download mirrors for this repository's CI. A user chooses which mirrors to trust."
 	},
 	{
-		"flags": [
-			"startup:windows --output_user_root=C:/bz",
-			"startup:windows --windows_enable_symlinks"
-		],
-		"reason": "Symlinks need Developer Mode or a user right on Windows, and the output root is a directory at the root of a drive. The user of the machine chooses both, as the Windows page shows."
+		"flags": ["startup:windows --windows_enable_symlinks"],
+		"reason": "Symlinks need Developer Mode or a user right on Windows, and Bazel fails without one when this is on. The user of the machine turns it on, as the Windows page shows."
 	},
 	{
 		"flags": [
@@ -112,7 +102,7 @@
 	},
 	{
 		"config": "ci",
-		"reason": "It names the cache and build log service of the rules_dx CI, and what that CI measures."
+		"reason": "It names the cache, build log service and Go proxies of the rules_dx CI, and what that CI measures."
 	},
 	{
 		"config": "ci-cov",

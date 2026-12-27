@@ -24,6 +24,8 @@ const DATA: &str = "data";
 
 const UPSTREAM: &str = "upstream";
 
+const TRANSLATIONS: &str = "translations";
+
 const LINK_ATTRIBUTES: [&str; 2] = [DATA, UPSTREAM];
 
 const NO_INPUTS: &str = "--noproto:rule_inputs_and_outputs";
@@ -116,6 +118,13 @@ impl Rule {
             .map(String::as_str)
     }
 
+    fn translations(&self) -> impl Iterator<Item = &str> {
+        self.attribute(TRANSLATIONS)
+            .into_iter()
+            .flat_map(|translations| &translations.list)
+            .map(String::as_str)
+    }
+
     fn tags(&self) -> BTreeSet<&str> {
         self.attribute("tags")
             .into_iter()
@@ -204,6 +213,7 @@ pub(super) fn query_listed(
             name: &rule.name,
             tags: &tags,
         };
+        holders.note_translations(rule.translations());
         holders.note_listed(
             &holder,
             rule.held(&holder),
@@ -249,6 +259,13 @@ pub(super) fn query_inert(
         inert,
         placed: holders.placed(loaded),
     })
+}
+
+#[inline]
+pub fn settled_files(records: &[u8]) -> Result<BTreeSet<String>, ResolveError> {
+    let (_, mut checks, holders) = read_rules(records, true)?;
+    checks.hold(&holders);
+    Ok(checks.settled_files())
 }
 
 #[must_use]
@@ -335,6 +352,7 @@ fn read_rules(
             name: &rule.name,
             tags: &noted.tags,
         };
+        holders.note_translations(rule.translations());
         holders.note(
             &holder,
             rule.held(&holder),

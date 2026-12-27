@@ -167,5 +167,5 @@ rm(depot; force = true, recursive = true)
 pushfirst!(DEPOT_PATH, depot)
 pushfirst!(LOAD_PATH, root)
 flags = `--gcthreads=1,0 --heap-size-hint=1T --heap-target-increment=$increment`
-images = Base.compilecache(Base.identify_package(package), stderr, stdout; flags)
+images = Base.compilecache(something(Base.identify_package(package)), stderr, stdout; flags)
 foreach(println, Iterators.filter(!isnothing, images))

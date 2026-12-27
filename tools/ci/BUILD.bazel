@@ -673,12 +673,9 @@ rust_test(
     srcs = ["check_forwarding_test.rs"],
     data = [
         "check.sh",
-        "coverage_check.sh",
         "disk_watch.sh",
         "remote_cache_rc.sh",
-        "test_timings.sh",
         "//.github:workflows",
-        "//tools/ci/check_job:scripts",
         "//tools/ci/evidence:scripts",
         "//tools/ci/maintenance:scripts",
         "//tools/ci/outside_repos:scripts",
@@ -713,7 +710,6 @@ rust_test(
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
-        "//cli/plan:dx_plan",
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
@@ -729,7 +725,7 @@ rust_test(
         "disk_watch.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-check/action.yml",
-        "//.github:workflows/ci.yml",
+        "//.github:workflows/tested-merge-round.yml",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
@@ -757,34 +753,6 @@ rust_test(
         "DX_DISK_WATCH_SCRIPT": "$(rootpath disk_watch.sh)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
         "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "coverage_check_test",
-    srcs = ["coverage_check_test.rs"],
-    data = ["coverage_check.sh"],
-    env = {
-        "DX_COVERAGE_CHECK_SCRIPT": "$(rootpath coverage_check.sh)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "test_timings_test",
-    srcs = ["test_timings_test.rs"],
-    data = ["test_timings.sh"],
-    env = {
-        "DX_TEST_TIMINGS_SCRIPT": "$(rootpath test_timings.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -859,11 +827,6 @@ shell_binary(
 )
 
 shell_binary(
-    name = "coverage_check_bin",
-    srcs = ["coverage_check.sh"],
-)
-
-shell_binary(
     name = "disk_watch_bin",
     srcs = ["disk_watch.sh"],
 )
@@ -876,9 +839,4 @@ shell_binary(
 shell_binary(
     name = "remote_cache_rc_bin",
     srcs = ["remote_cache_rc.sh"],
-)
-
-shell_binary(
-    name = "test_timings_bin",
-    srcs = ["test_timings.sh"],
 )

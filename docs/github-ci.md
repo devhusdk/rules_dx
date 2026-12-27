@@ -81,6 +81,8 @@ When you open a pull request, you get one `checks (<platform>)` job per platform
 
 A target is one thing Bazel can build or test, such as a library or a test. A label names a target, like `//pkg:lib`. The pattern `//...` means every target in the repository.
 
+On GitHub-hosted Linux and macOS runners, the `checks` job first deletes preinstalled SDKs to make room on the disk.
+
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
 | Check           | Command               | Reports                                                     |

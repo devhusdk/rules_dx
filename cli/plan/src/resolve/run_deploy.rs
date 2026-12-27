@@ -67,6 +67,28 @@ mod tests {
     }
 
     #[test]
+    fn wildcard_run_scopes_probe_no_manual_target_or_test_suite() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-manual-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        for (scopes, universe) in [(&[][..], "//..."), (&["//app/..."], "//app/...")] {
+            let query = FakeQuery::new(vec![
+                FakeQuery::ok("//app:bin\n"),
+                FakeQuery::ok("@@//app:bin|True\n"),
+            ]);
+            let got = resolve_run(&strings(scopes), &workspace, &query, &[]).expect("one");
+            assert_eq!(got, strings(&["//app:bin"]), "{scopes:?}");
+            let expression = query.calls()[0].0.last().cloned().expect("expression");
+            let manual = exclude::with_tag("manual", &format!("kind('rule', {universe})"));
+            let suites = format!("kind('^test_suite rule$', kind('rule', {universe}))");
+            assert!(
+                expression.ends_with(&format!(" except {manual} except {suites}")),
+                "{expression}"
+            );
+        }
+    }
+
+    #[test]
     fn run_empty_scope_without_executables_is_no_runnable() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-empty-none-");
         let workspace = scratch.path().to_path_buf();
@@ -255,7 +277,12 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            r#"kind('rule', //app/...) except attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //app/...))"#
+            concat!(
+                "kind('rule', //app/...) except ",
+                r#"attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //app/...)) except "#,
+                r#"attr(tags, "[\[ ]manual[,\]]", kind('rule', //app/...)) except "#,
+                "kind('^test_suite rule$', kind('rule', //app/...))",
+            )
         );
     }
 
@@ -290,7 +317,9 @@ mod tests {
                 packages_expression(&strings(&["//app:main.py"])),
                 concat!(
                     "kind('rule', //svc/... + //tools/...) except ",
-                    r#"attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //svc/... + //tools/...))"#,
+                    r#"attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //svc/... + //tools/...)) except "#,
+                    r#"attr(tags, "[\[ ]manual[,\]]", kind('rule', //svc/... + //tools/...)) except "#,
+                    "kind('^test_suite rule$', kind('rule', //svc/... + //tools/...))",
                 )
                 .to_owned(),
                 "set(\"//app:lib\" \"//svc:lib\" \"//tools:bin\")".to_owned(),
@@ -600,7 +629,12 @@ pub struct DeployInfo {
 }
 
 fn dir_runnable_expression(pattern: &str) -> String {
-    exclude::without_checks(&format!("kind('rule', {pattern})"))
+    let rules = format!("kind('rule', {pattern})");
+    format!(
+        "{} except {} except kind('^test_suite rule$', {rules})",
+        exclude::without_checks(&rules),
+        exclude::with_tag("manual", &rules)
+    )
 }
 
 fn executable_probe_expr() -> String {

@@ -1,7 +1,7 @@
 """Finds the scalafmt dialect of a Scala target."""
 
 load("@rules_scala//scala:providers.bzl", "ScalaInfo")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "upstream_check")
 load(":scalac_check.bzl", "SCALA_TOOLCHAIN_TYPE")
 
@@ -32,6 +32,6 @@ scala_dialect_aspect = aspect(
     implementation = _scala_dialect_impl,
     doc = "Finds the scalafmt dialect of a Scala target.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("jvm"),
+    propagation_predicate = language_helper_admits("jvm"),
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
 )

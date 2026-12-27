@@ -22,6 +22,13 @@ _PLAIN = build_file({
     "version": "0.2.3",
 })
 
+_GROUP = build_file({
+    "deps": ["web-http"],
+    "extra": {"d_library": {"imports": [], "srcs": []}},
+    "name": "web.http",
+    "version": "0.2.3",
+})
+
 def _checks():
     return [
         expect_contains("a package is a d_library of its name", _FULL, 'd_library(\n    name = "silly",'),
@@ -33,6 +40,7 @@ def _checks():
         expect_contains("a package without string imports sets none", _PLAIN, "    imports = [\"lib\"],\n    visibility"),
         expect_contains("a package is public", _PLAIN, 'visibility = ["//visibility:public"],'),
         expect_contains("a package keeps its warnings as warnings", _PLAIN, "    warnings_as_errors = False,\n)"),
+        expect_contains("a package of only dependencies builds one empty module", _GROUP, 'srcs = ["package_group.d"],'),
         expect_equal("the load is the d defs", _PLAIN.split("\n")[0], 'load("%s", "d_library")' % str(Label("//d:defs.bzl"))),
     ]
 

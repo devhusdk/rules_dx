@@ -2,7 +2,6 @@ package ownership
 
 import (
 	"bytes"
-	"io/fs"
 	"maps"
 	"net/url"
 	"path"
@@ -15,8 +14,6 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/buildtools/build"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -44,7 +41,6 @@ const (
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
 
-	linkedFilesKind = "filegroup"
 	linkedFilesName = "markdown_linked_files"
 
 	linkPlanKey = "dx_link_plan"
@@ -65,21 +61,6 @@ func isPage(name string) bool {
 		}
 	}
 	return false
-}
-
-func linkedGroups(c *config.Config) map[string][]string {
-	return common.Cached(c, "markdown linked files", "", func() map[string][]string { return make(map[string][]string) })
-}
-
-func linkedGroup(c *config.Config, pkg string) []string {
-	if group, finished := linkedGroups(c)[pkg]; finished {
-		return group
-	}
-	file := common.BuildFile(c, pkg)
-	if existing := common.ExistingRule(file, linkedFilesKind, linkedFilesName); existing != nil {
-		return common.LocalSources(file, existing, "srcs")
-	}
-	return nil
 }
 
 type linkPlan struct {
@@ -104,7 +85,7 @@ func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
 			}
 		}
 		plan.known = onlyFiles(plan.entries, existing.Attr("srcs"))
-		plan.readLinks(l.args.Config, l.args.File, existing.Attr("links"))
+		plan.byHand = writtenByHand(l.args.Config, plan.from, l.args.File, existing.Attr("links"), linkedFilesName)
 	}
 	maps.Copy(plan.byHand, checked)
 	linked := make(map[string]bool)
@@ -118,44 +99,17 @@ func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
 	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
 }
 
-func (p *linkPlan) readLinks(c *config.Config, file *rule.File, links build.Expr) {
-	list, literal := links.(*build.ListExpr)
-	for _, entry := range common.ExprSources(file, links) {
-		target := common.CanonicalLabel(p.from, entry)
-		if target.Repo != "" || target.Name == linkedFilesName {
-			continue
-		}
-		if !literal || slices.ContainsFunc(list.List, func(item build.Expr) bool {
-			written, ok := item.(*build.StringExpr)
-			return ok && written.Value == entry && rule.ShouldKeep(item)
-		}) {
-			p.byHand[path.Join(target.Pkg, target.Name)] = true
-		}
-		written := common.BuildFile(c, target.Pkg)
-		if written == nil {
-			continue
-		}
-		for _, r := range written.Rules {
-			if r.Name() == target.Name {
-				for _, name := range common.LocalSources(written, r, "srcs") {
-					p.byHand[path.Join(target.Pkg, name)] = true
-				}
-			}
-		}
-	}
-}
-
 func (p *linkPlan) resolve(c *config.Config, r *rule.Rule) {
 	var links []string
 	grouped := make(map[string]bool)
 	for _, file := range p.files {
 		pkg, found := packageHolding(c, file)
-		name := strings.TrimPrefix(strings.TrimPrefix(file, pkg), "/")
+		name := nameIn(pkg, file)
 		if found && pkg == p.from.Pkg {
 			links = append(links, name)
 			continue
 		}
-		group := linkedGroup(c, pkg)
+		group := groupedFiles(c, linkedFilesName, pkg)
 		if !found || grouped[file] || !slices.Contains(group, name) || slices.ContainsFunc(group, func(member string) bool { return p.byHand[path.Join(pkg, member)] }) {
 			continue
 		}
@@ -177,15 +131,8 @@ func (p *linkPlan) resolve(c *config.Config, r *rule.Rule) {
 	})
 }
 
-func (l *leftovers) addLinkedFiles(merged language.GenerateArgs, entries *common.Entries, result language.GenerateResult) language.GenerateResult {
-	rules := common.MergedRules(merged)
-	shadowed := common.RuleOutputs(rules...)
-	taken := false
-	for _, r := range rules {
-		shadowed[r.Name()] = true
-		taken = taken || r.Name() == linkedFilesName && r.Kind() != linkedFilesKind
-	}
-	for _, r := range merged.OtherGen {
+func (l *leftovers) dropShadowedLinks(gen []*rule.Rule, shadowed map[string]bool) {
+	for _, r := range gen {
 		if plan := common.As[*linkPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
 			plan.files = slices.DeleteFunc(plan.files, func(file string) bool {
 				name, own := l.ownFile(file)
@@ -193,113 +140,6 @@ func (l *leftovers) addLinkedFiles(merged language.GenerateArgs, entries *common
 			})
 		}
 	}
-	var files []string
-	if !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
-		for _, file := range l.linkedFromElsewhere() {
-			if name, own := l.ownFile(file); own && !shadowed[name] {
-				files = append(files, name)
-			}
-		}
-	}
-	linkedGroups(l.args.Config)[l.args.Rel] = files
-	switch {
-	case len(files) > 0:
-		r := rule.NewRule(linkedFilesKind, linkedFilesName)
-		entries.SetInherited(r, "srcs", nil, files, func(_ string, kind common.EntryKind) bool {
-			return kind == common.FileEntry || kind == common.MissingEntry
-		})
-		r.SetAttr("visibility", []string{"//visibility:public"})
-		linkedGroups(l.args.Config)[l.args.Rel] = common.LocalSources(merged.File, r, "srcs")
-		result.Gen, result.Imports = append(result.Gen, r), append(result.Imports, nil)
-	case !taken && common.ExistingRule(l.args.File, linkedFilesKind, linkedFilesName) != nil:
-		result.Empty = append(result.Empty, rule.NewRule(linkedFilesKind, linkedFilesName))
-	}
-	return result
-}
-
-func (l *leftovers) ownFile(file string) (string, bool) {
-	name := strings.TrimPrefix(file, l.args.Rel+"/")
-	if l.args.Rel != "" && name == file {
-		return "", false
-	}
-	return name, !l.anyFolder(name, l.packaged)
-}
-
-func (l *leftovers) linkedFromElsewhere() []string {
-	var linked []string
-	for file, pages := range l.repositoryLinks() {
-		if slices.ContainsFunc(pages, func(page string) bool {
-			_, own := l.ownFile(page)
-			return !own && !l.listedByHand(page)
-		}) {
-			linked = append(linked, file)
-		}
-	}
-	slices.Sort(linked)
-	return linked
-}
-
-func (l *leftovers) listedByHand(page string) bool {
-	return common.Cached(l.args.Config, "markdown by hand", page, func() bool {
-		pkg, found := packageHolding(l.args.Config, page)
-		file := common.BuildFile(l.args.Config, pkg)
-		if !found || file == nil {
-			return false
-		}
-		name := strings.TrimPrefix(strings.TrimPrefix(page, pkg), "/")
-		return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-			target := pageTargets[r.Kind()]
-			return target != "" && r.Name() != target && slices.Contains(common.LocalSources(file, r, "srcs"), name)
-		})
-	})
-}
-
-func packageHolding(c *config.Config, file string) (string, bool) {
-	for dir := range common.Parents(file) {
-		if common.IsPackage(c, dir) {
-			return dir, !inNestedWorkspace(c, dir)
-		}
-	}
-	return "", false
-}
-
-func inNestedWorkspace(c *config.Config, pkg string) bool {
-	for dir := range common.Ancestors(pkg) {
-		if dir != "" && slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(c, path.Join(dir, name)) }) {
-			return true
-		}
-	}
-	return false
-}
-
-func (l *leftovers) repositoryLinks() map[string][]string {
-	c := l.args.Config
-	return common.Cached(c, "markdown links", "", func() map[string][]string {
-		pages := make(map[string][]string)
-		err := common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				common.NoteSkipped(languageName, rel, err)
-			case d.IsDir():
-				if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
-					return fs.SkipDir
-				}
-			case d.Type().IsRegular() && isPage(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
-				for _, file := range l.linksOf(rel) {
-					pages[file] = append(pages[file], rel)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			common.NoteSkipped(languageName, "", err)
-		}
-		return pages
-	})
-}
-
-func (l *leftovers) gitIgnored(rel string, dir bool) bool {
-	return common.GitIgnored(l.args.Config, rel, dir, languageName, l.rep.Fail)
 }
 
 func (l *leftovers) linksOf(page string) []string {
@@ -344,15 +184,6 @@ func (l *leftovers) linksOf(page string) []string {
 	})
 }
 
-func (l *leftovers) bazelIgnored(file string) bool {
-	for dir := range common.Parents(file) {
-		if l.ignored.Has(dir) {
-			return true
-		}
-	}
-	return false
-}
-
 const noSiteRoot = ".."
 
 func siteRoot(c *config.Config, page string) string {
@@ -374,7 +205,7 @@ func declaredSiteRoot(c *config.Config, page string) string {
 	if !found || file == nil {
 		return ""
 	}
-	name := strings.TrimPrefix(strings.TrimPrefix(page, pkg), "/")
+	name := nameIn(pkg, page)
 	var declared string
 	for _, r := range file.Rules {
 		switch {

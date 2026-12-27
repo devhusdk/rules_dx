@@ -105,7 +105,7 @@ When dx cannot read which sources a dx target builds, such as `srcs = my_functio
 
 When a macro or rule that dx cannot read names a file, dx prints `<file>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`, and creates no target for the file. This does not change the exit code. To let dx read the target, write the sources as above, or call the rule of the macro directly.
 
-When a file names a JSON Schema in another package, dx puts the file in no target and prints `<path> names the schema <label>, which is in another package; ...`. To let dx check the file, list it in a target with that label in `schemas`, and export the schema in its package with `exports_files`.
+When a file names a JSON Schema that dx cannot list in the package of the schema, dx puts the file in no target and prints `<path> names the schema <label>, but dx cannot list that schema in its package; ...`. Run `dx generate` on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in `schemas`.
 
 A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
 
@@ -122,7 +122,7 @@ With `--output json`:
 - Each file that dx knows but puts in no target emits an `info` notice `skipped_file` with the `path` of the file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each dx target that dx cannot read the sources of emits a `warning` notice `unreadable_sources` with the `path` of the `BUILD` file. Each file that a macro or rule dx cannot read names emits it with severity `info` and the `path` of the file. `message` holds the same text.
-- Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
+- Each file that names a JSON Schema that dx cannot list in its package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits a notice `unused_directive` with `path`. The severity is `warning` when the line fails the run, else `info`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
@@ -601,7 +601,7 @@ These targets leave out:
 - `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
 - Elixir files in `deps` and `_build` next to a `mix.exs`
 
-When a JSON, TOML or YAML file names a schema in the same package, the target lists the schema in `schemas`, with every file the schema refers to. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+When a JSON, TOML or YAML file names a schema, the target lists the schema in `schemas`, with every file the schema refers to. For a schema in another package, dx adds a public `filegroup` named `schema_linked_files` to that package. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
 
 When a Pkl file names another module in `import`, `import*`, `amends` or `extends`, the target lists the target of that file in `deps`. Mark a dependency that Gazelle does not find, such as a path put together from strings, with `# keep`.
 

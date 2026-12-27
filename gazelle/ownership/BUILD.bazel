@@ -58,6 +58,7 @@ go_library(
     name = "ownership",
     srcs = [
         "doc.go",
+        "file_groups.go",
         "lang.go",
         "leftovers.go",
         "links.go",
@@ -125,6 +126,10 @@ language_generation_test(
         "testdata/leftover_files/app/one.schema.json",
         "testdata/leftover_files/app/shared/s.json",
         "testdata/leftover_files/app/sub/two.schema.json",
+        "testdata/schema_groups/common/name.json",
+        "testdata/schema_groups/schemas/config.json",
+        "testdata/schema_groups/schemas/local.json",
+        "testdata/schema_groups/taken/s.json",
     ],
 )
 
@@ -230,6 +235,7 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "@gazelle//merger",
+        "@gazelle//resolve",
     ],
 )
 

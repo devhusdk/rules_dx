@@ -1,3 +1,5 @@
+package dx.toolchain;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -8,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -29,14 +32,20 @@ import javax.tools.ToolProvider;
  * <p>Usage: {@code java PatchJar.java <jar> <output> <release> <source>...}
  */
 public final class PatchJar {
+  /** Where the sources start among the arguments. */
+  private static final int FIRST_SOURCE = 3;
+
+  private PatchJar() {}
+
+  /** Writes the patched jar that the arguments describe. */
   public static void main(String[] args) throws IOException {
-    if (args.length < 4) {
-      System.err.println("usage: PatchJar <jar> <output> <release> <source>...");
-      System.exit(2);
+    if (args.length <= FIRST_SOURCE) {
+      throw new IllegalArgumentException("usage: PatchJar <jar> <output> <release> <source>...");
     }
     Path jar = Path.of(args[0]);
     Path output = Path.of(args[1]);
-    Map<String, byte[]> classes = compile(jar, args[2], List.of(args).subList(3, args.length));
+    Map<String, byte[]> classes =
+        compile(jar, args[2], List.of(args).subList(FIRST_SOURCE, args.length));
     write(jar, output, classes);
   }
 
@@ -46,7 +55,7 @@ public final class PatchJar {
     if (javac == null) {
       throw new IllegalStateException("the Java runtime has no compiler");
     }
-    Map<String, byte[]> classes = new TreeMap<>();
+    SortedMap<String, byte[]> classes = new TreeMap<>();
     try (StandardJavaFileManager files = javac.getStandardFileManager(null, null, null);
         InMemoryClasses memory = new InMemoryClasses(files, classes)) {
       List<String> options =
@@ -72,10 +81,11 @@ public final class PatchJar {
         paths.add(Path.of(source));
       }
       boolean ok =
-          javac.getTask(null, memory, null, options, null, files.getJavaFileObjectsFromPaths(paths))
+          javac
+              .getTask(null, memory, null, options, null, files.getJavaFileObjectsFromPaths(paths))
               .call();
       if (!ok) {
-        System.exit(1);
+        throw new IllegalStateException("the patched sources do not compile");
       }
     }
     return classes;
@@ -92,8 +102,7 @@ public final class PatchJar {
   }
 
   /** Copies the jar without the old classes of each compiled type, then adds the new ones. */
-  private static void write(Path jar, Path output, Map<String, byte[]> classes)
-      throws IOException {
+  private static void write(Path jar, Path output, Map<String, byte[]> classes) throws IOException {
     List<String> topLevel = new ArrayList<>();
     for (String name : classes.keySet()) {
       if (!name.contains("$")) {
@@ -110,9 +119,7 @@ public final class PatchJar {
           time = entry.getTime();
           continue;
         }
-        ZipEntry copy = new ZipEntry(entry.getName());
-        copy.setTime(entry.getTime());
-        out.putNextEntry(copy);
+        start(out, entry.getName(), entry.getTime());
         in.getInputStream(entry).transferTo(out);
         out.closeEntry();
       }
@@ -120,13 +127,17 @@ public final class PatchJar {
         throw new IllegalStateException(jar + " has none of the compiled classes " + topLevel);
       }
       for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
-        ZipEntry added = new ZipEntry(entry.getKey());
-        added.setTime(time);
-        out.putNextEntry(added);
+        start(out, entry.getKey(), time);
         out.write(entry.getValue());
         out.closeEntry();
       }
     }
+  }
+
+  private static void start(ZipOutputStream out, String name, long time) throws IOException {
+    ZipEntry entry = new ZipEntry(name);
+    entry.setTime(time);
+    out.putNextEntry(entry);
   }
 
   private static boolean replaced(String name, List<String> topLevel) {
@@ -142,6 +153,7 @@ public final class PatchJar {
   /** Keeps compiled classes in memory, keyed by jar entry name. */
   private static final class InMemoryClasses
       extends ForwardingJavaFileManager<StandardJavaFileManager> {
+    /** The compiled classes, by jar entry name. */
     private final Map<String, byte[]> classes;
 
     InMemoryClasses(StandardJavaFileManager files, Map<String, byte[]> classes) {

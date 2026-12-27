@@ -35,16 +35,23 @@ KNOWN_SEMANTIC_FILE_CLASSES = TAXONOMY_CLASSES
 SOURCE_HOLDING_ATTRIBUTES = [
     "additional_compiler_inputs",
     "crate_root",
+    "declaration_srcs",
+    "extra_srcs",
     "hdrs",
     "html",
+    "linkstamp",
     "main",
     "moc_hdrs",
+    "non_arc_srcs",
     "pyi_srcs",
     "refs",
     "sig",
     "src",
     "srcs",
+    "test_runner",
     "textual_hdrs",
+    "translations",
+    "types",
     "values",
 ] + [file_class + "_srcs" for file_class in KNOWN_SEMANTIC_FILE_CLASSES]
 

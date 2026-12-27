@@ -1,4 +1,3 @@
-load("//zig:defs.bzl", "zig_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -10,6 +9,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/coverage/kcov:kcov_tests.bzl", "dx_sancov_env_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load("//zig:defs.bzl", "zig_library")
 load("//zig/private:defs.bzl", "zig_import_name", "zig_test_module_rejection")
 load(":hub_tests.bzl", "zig_hub_tests")
 load(":mode_tests.bzl", "zig_macos_links_tests", "zig_mode_test", "zig_release_fast_failure_test", "zig_shared_configuration_test", "zig_zigopts_failure_test")
@@ -330,7 +330,7 @@ typecheck_outputs(
     visibility = ["//cli/exec_quality:__pkg__"],
 )
 
-zig_binary(
+zig_library(
     name = "test_runner",
     main = "//zig/private:test_runner.zig",
 )

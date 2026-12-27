@@ -24,6 +24,7 @@ csharp_binary(
         "@dx_nuget_docs_csharp//docfx.common",
         "@dx_nuget_docs_csharp//docfx.dotnet",
         "@dx_nuget_docs_csharp//docfx.yamlserialization",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis",
         "@dx_nuget_docs_csharp//microsoft.codeanalysis.common",
         "@dx_nuget_docs_csharp//microsoft.codeanalysis.csharp",
     ],

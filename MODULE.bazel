@@ -1707,6 +1707,7 @@ dx_pins.archive(
         "tests",
     ],
     files = {"githash.txt": "//d/private:dscanner_githash.txt"},
+    patches = ["//patches/d_scanner:always_curly_block.patch"],
     pins = "//d:pins.json",
 )
 dx_pins.archive(

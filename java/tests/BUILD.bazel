@@ -187,6 +187,7 @@ java_binary(
     name = "host_fixture_tool",
     srcs = [
         "src/dx/quality/host/FixtureCaller.java",
+        "src/dx/quality/host/FixtureFiles.java",
         "src/dx/quality/host/FixtureTool.java",
     ],
     javacopts = ["-Xep:SystemOut:OFF"],

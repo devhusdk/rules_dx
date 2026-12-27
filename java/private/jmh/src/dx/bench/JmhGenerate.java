@@ -10,19 +10,25 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+
 /** Runs the JMH bytecode generator over a compiled library. */
 public final class JmhGenerate {
+  /** The time of every entry, so that equal inputs give equal jars. */
   private static final long EPOCH = 315532800000L;
+
+  /** The number of arguments before the classpath jars. */
+  private static final int FIXED_ARGS = 3;
 
   private JmhGenerate() {}
 
   /** Generates the JMH sources and resources for the library. */
-  public static void main(final String[] args) throws Exception {
-    if (args.length < 3) {
+  public static void main(final String[] args) throws IOException, InterruptedException {
+    if (args.length < FIXED_ARGS) {
       throw new IllegalArgumentException(
           "usage: JmhGenerate lib.jar out.srcjar out.resources.jar classpath-jar...");
     }
@@ -36,7 +42,7 @@ public final class JmhGenerate {
     unzip(Paths.get(args[0]), classes);
 
     generate(
-        work, List.of(args).subList(3, args.length), List.of(classes, sources, resources));
+        work, List.of(args).subList(FIXED_ARGS, args.length), List.of(classes, sources, resources));
 
     zip(sources, Paths.get(args[1]));
     zip(resources, Paths.get(args[2]));
@@ -79,11 +85,17 @@ public final class JmhGenerate {
         if (entry.isDirectory()) {
           Files.createDirectories(target);
         } else {
-          Files.createDirectories(target.getParent());
+          Files.createDirectories(Objects.requireNonNull(target.getParent()));
           Files.copy(zip.getInputStream(entry), target);
         }
       }
     }
+  }
+
+  private static ZipEntry entry(final Path name) {
+    final ZipEntry entry = new ZipEntry(name.toString().replace('\\', '/'));
+    entry.setTime(EPOCH);
+    return entry;
   }
 
   private static void zip(final Path dir, final Path out) throws IOException {
@@ -94,9 +106,7 @@ public final class JmhGenerate {
     try (OutputStream raw = Files.newOutputStream(out);
         ZipOutputStream zip = new ZipOutputStream(raw)) {
       for (final Path file : files) {
-        final ZipEntry entry = new ZipEntry(dir.relativize(file).toString().replace('\\', '/'));
-        entry.setTime(EPOCH);
-        zip.putNextEntry(entry);
+        zip.putNextEntry(entry(dir.relativize(file)));
         try {
           Files.copy(file, zip);
         } catch (IOException e) {

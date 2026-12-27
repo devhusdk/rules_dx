@@ -1,11 +1,17 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//powershell:defs.bzl", "powershell_binary")
+load("@rules_powershell//powershell:defs.bzl", "pwsh_binary")
+load("//powershell:defs.bzl", "powershell_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-powershell_binary(
+pwsh_binary(
     name = "psscriptanalyzer",
     srcs = ["Invoke-Analyzer.ps1"],
     deps = ["//powershell/private/gallery:psscriptanalyzer"],
+)
+
+powershell_library(
+    name = "analyzer_script",
+    srcs = ["Invoke-Analyzer.ps1"],
 )
 
 alias(

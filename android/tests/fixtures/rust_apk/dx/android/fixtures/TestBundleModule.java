@@ -1,3 +1,5 @@
+package dx.android.fixtures;
+
 import com.android.aapt.Resources.Item;
 import com.android.aapt.Resources.Primitive;
 import com.android.aapt.Resources.XmlAttribute;
@@ -5,13 +7,21 @@ import com.android.aapt.Resources.XmlElement;
 import com.android.aapt.Resources.XmlNamespace;
 import com.android.aapt.Resources.XmlNode;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /** Writes a minimal base module zip with a proto manifest and one native library. */
 public final class TestBundleModule {
+  /** The XML namespace of Android attributes. */
   private static final String ANDROID = "http://schemas.android.com/apk/res/android";
+
+  /** The time of every entry, so that equal inputs give equal zips. */
+  private static final long ENTRY_TIME = 315532800000L;
+
+  /** The number of arguments the program takes. */
+  private static final int ARG_COUNT = 4;
 
   private TestBundleModule() {}
 
@@ -21,7 +31,8 @@ public final class TestBundleModule {
         .setName(name)
         .setResourceId(resourceId)
         .setValue(Integer.toString(value))
-        .setCompiledItem(Item.newBuilder().setPrim(Primitive.newBuilder().setIntDecimalValue(value)))
+        .setCompiledItem(
+            Item.newBuilder().setPrim(Primitive.newBuilder().setIntDecimalValue(value)))
         .build();
   }
 
@@ -48,26 +59,34 @@ public final class TestBundleModule {
     return XmlNode.newBuilder().setElement(element).build();
   }
 
-  public static void main(String[] args) throws Exception {
-    if (args.length != 4) {
-      System.err.println("usage: TestBundleModule <out.zip> <package> <min_sdk> <abi>");
-      System.exit(2);
+  /** Writes the module to the zip its first argument names. */
+  public static void main(String[] args) throws IOException {
+    if (args.length != ARG_COUNT) {
+      throw new IllegalArgumentException(
+          "usage: TestBundleModule <out.zip> <package> <min_sdk> <abi>");
     }
-    XmlNode usesSdk = element(XmlElement.newBuilder()
-        .setName("uses-sdk")
-        .addAttribute(androidInt("minSdkVersion", 0x0101020c, Integer.parseInt(args[2])))
-        .addAttribute(androidInt("targetSdkVersion", 0x01010270, 34)));
-    XmlNode application = element(XmlElement.newBuilder()
-        .setName("application")
-        .addAttribute(androidBool("hasCode", 0x0101000c, false)));
-    XmlNode manifest = element(XmlElement.newBuilder()
-        .setName("manifest")
-        .addNamespaceDeclaration(XmlNamespace.newBuilder().setPrefix("android").setUri(ANDROID))
-        .addAttribute(androidInt("versionCode", 0x0101021b, 1))
-        .addAttribute(androidString("versionName", 0x0101021c, "1.0"))
-        .addAttribute(XmlAttribute.newBuilder().setName("package").setValue(args[1]))
-        .addChild(usesSdk)
-        .addChild(application));
+    XmlNode usesSdk =
+        element(
+            XmlElement.newBuilder()
+                .setName("uses-sdk")
+                .addAttribute(androidInt("minSdkVersion", 0x0101020c, Integer.parseInt(args[2])))
+                .addAttribute(androidInt("targetSdkVersion", 0x01010270, 34)));
+    XmlNode application =
+        element(
+            XmlElement.newBuilder()
+                .setName("application")
+                .addAttribute(androidBool("hasCode", 0x0101000c, false)));
+    XmlNode manifest =
+        element(
+            XmlElement.newBuilder()
+                .setName("manifest")
+                .addNamespaceDeclaration(
+                    XmlNamespace.newBuilder().setPrefix("android").setUri(ANDROID))
+                .addAttribute(androidInt("versionCode", 0x0101021b, 1))
+                .addAttribute(androidString("versionName", 0x0101021c, "1.0"))
+                .addAttribute(XmlAttribute.newBuilder().setName("package").setValue(args[1]))
+                .addChild(usesSdk)
+                .addChild(application));
     try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(args[0]))) {
       zip.putNextEntry(fixed("manifest/AndroidManifest.xml"));
       manifest.writeTo(zip);
@@ -80,7 +99,7 @@ public final class TestBundleModule {
 
   private static ZipEntry fixed(String name) {
     ZipEntry entry = new ZipEntry(name);
-    entry.setTime(315532800000L);
+    entry.setTime(ENTRY_TIME);
     return entry;
   }
 }

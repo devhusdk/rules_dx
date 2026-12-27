@@ -191,6 +191,22 @@ rust_test(
 )
 ```
 
+## Debug symbols and SBOM
+
+Every `rust_binary` also has two targets that are built only when you name
+them:
+
+```sh
+bazel build //pkg:app.debug_symbols
+bazel build //pkg:app.sbom
+```
+
+- `<name>.debug_symbols`: the binary to ship and its
+  [debug symbols](../cc/README.md#debug-symbols) in a separate file. Compile
+  the binary with `rustc_flags = ["-Cdebuginfo=2", "-Cstrip=none"]`.
+- `<name>.sbom`: an SPDX [list of the crates](../deploy/README.md#sbom) in the
+  binary. Turn it off with the tag `no-sbom`.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:

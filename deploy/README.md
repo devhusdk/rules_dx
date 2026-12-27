@@ -59,9 +59,9 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 | opam | [`opam_deploy`](#opam_deploy) |
 | Packagist | [`packagist_deploy`](#packagist_deploy) |
 
-Debug symbols: [`split_debug_info`](#split_debug_info),
-[`dsym`](#dsym) and [`pdb`](#pdb). Files for the other rules: [`sbom`](#sbom)
-and [`resources`](#resources).
+Files that ship with a release: [the package list](#sbom), which every rule
+writes for you, [`resources`](#resources), and the
+[debug symbols](../cc/README.md#debug-symbols) of a native binary.
 
 ## Dry run and publish
 
@@ -82,8 +82,9 @@ of a deploy target publishes only with `DX_DEPLOY_LIVE=1`.
 build fails when the published files together are larger, and prints both sizes
 in bytes. Leave it out for no budget.
 
-`sbom` is optional. It is a [`sbom`](#sbom) target, and every `*_deploy` macro
-takes it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
+`sbom` is optional. It sets options for the [package list](#sbom) that the macro
+writes, such as `sbom = {"supplier": "Example Org"}`. Every `*_deploy` macro
+takes it except `homebrew_tap_deploy`. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
 
 Every `*_deploy` macro ends with the same four attributes: `tags`,
 `visibility`, `testonly` and `target_compatible_with`. Each one is passed on
@@ -683,7 +684,8 @@ github_deploy(
   (`Cargo.toml.orig` equal to the pinned `Cargo.toml`). Run the
   `crates_deploy` before the `github_deploy`; `reusable-release.yml` does.
   Defaults to `True`.
-- `sbom`: also uploaded as a release asset.
+- `sbom`: options for the [package list](#sbom), which is also uploaded as a
+  release asset.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 - `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 - `go_modules`: the workspace-relative module directories that `api_compat`
@@ -1257,10 +1259,12 @@ takes one of its `platforms`. The macro also makes:
 - `<name>_load`: loads the image into a local container runtime when you
   `dx run` it. With several platforms it loads the first one.
 - `<name>_binary`: the binary built for Linux.
-- `<image>_quality.format`, `<image>_quality.lint` and
-  `<image>_quality.typecheck`: the checks of each image. `<image>` is `<name>`
-  with one platform, and `<name>_image_<arch>`, such as `<name>_image_amd64`,
-  with several.
+- `<image>.format`, `<image>.lint` and `<image>.typecheck`: the checks of each
+  image. `<image>` is `<name>` with one platform, and `<name>_image_<arch>`,
+  such as `<name>_image_amd64`, with several. `dx lint //pkg:image` runs them
+  for every platform.
+- `<image>_quality`: the private target that holds the image config for those
+  checks.
 
 These names are reserved. If your `BUILD` file already has a target with one of
 them, Bazel stops with an error that the name is already used. Rename your
@@ -1355,6 +1359,38 @@ wildcard build on Windows skips them. A Windows exec platform still builds
 the Linux binary of an image, the `<name>_binary` target, with the
 Linux-target Rust and cc toolchains.
 
+## oci_image
+
+Use `oci_image` when you choose the layers of a container image yourself. It is
+the `oci_image` of the `rules_oci` module, and also checks the image config.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "oci_image")
+
+oci_image(
+    name = "image",
+    base = "@distroless_static",
+    entrypoint = ["/app/hello"],
+    structure_tests = ["image_test.yaml"],
+    tars = [":hello_layer"],
+)
+```
+
+Check it:
+
+```sh
+dx lint //pkg:image
+dx typecheck //pkg:image
+```
+
+The macro makes `<name>.format`, `<name>.lint` and `<name>.typecheck`. Turn one
+off with the tag `no-format`, `no-lint` or `no-typecheck`. An `oci_image` that
+you load from `rules_oci` builds the same image and gets no checks.
+
+- `structure_tests`: container-structure-test config files, `.yaml`, `.yml` or
+  `.json`, that `<name>.typecheck` runs against the image. Defaults to `[]`.
+- Every other attribute goes to the `oci_image` of `rules_oci`.
+
 ## oci_deploy
 
 Use `oci_deploy` to stage one image as a local OCI layout and push it to a
@@ -1386,7 +1422,8 @@ oci_deploy(
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 - `size_budget`: optional, such as `500MB`. The build fails when the image,
   the archive file or the layout directory tree, is larger.
-- `sbom`: optional. A `sbom` target, attested to the pushed digest.
+- `sbom`: optional. Options for the [package list](#sbom), which is attested to
+  the pushed digest.
 - `scan`: `off`, `warn` or `fail`. Defaults to `fail`. Scans the staged
   image for vulnerabilities with `trivy`. See below.
 - `scan_severity`: the lowest severity the scan reports: `LOW`, `MEDIUM`,
@@ -1402,7 +1439,8 @@ findings or a scan error make the run exit 1.
 With `sign` set to `auto` or `required`, a live run signs the pushed image
 with the pinned cosign when `COSIGN_KEY` is set or the run has a GitHub OIDC
 token (`ACTIONS_ID_TOKEN_REQUEST_URL`). After the push it runs
-`cosign sign --yes <registry>/<repository>@<digest>` and, with `sbom`,
+`cosign sign --yes <registry>/<repository>@<digest>` and, unless the target has
+the tag `no-sbom`,
 `cosign attest --yes --type spdxjson --predicate <sbom> <ref>`. A keyless run
 then checks both with `cosign verify` and `cosign verify-attestation`. Set
 `COSIGN_REPOSITORY` to store the signatures in another repository, and
@@ -1730,171 +1768,62 @@ Exit codes:
 - `1`: a version mismatch, a lint or package failure, a refused live run, or
   a failed push.
 
-## split_debug_info
-
-Use `split_debug_info` to split the debug info out of a Linux `cc_binary`,
-so you can ship the stripped binary and keep the symbols. It only builds
-files.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "split_debug_info")
-
-split_debug_info(
-    name = "app_split",
-    binary = ":app",
-)
-```
-
-Compile the binary with `-g` and do not strip it at link time. Build the
-`symbols` output group:
-
-```sh
-bazel build --output_groups=symbols //pkg:app_split
-```
-
-The target itself builds the stripped binary. The `symbols` output group
-holds:
-
-- `app_split.debug`: the debug info.
-- `app_split.symbols.json`: a manifest with the build-id, arch, sha256 of the
-  stripped binary, debug file name and `llvm-objcopy` version.
-
-The build fails if the stripped binary and the debug file differ in build-id
-or arch.
-
-- `binary`: required. The Linux `cc_binary`.
-- `target_compatible_with`: more constraints. The target always needs Linux.
-- Bazel's common attributes, such as `tags` and `visibility`.
-
-Look up an address with `llvm-symbolizer`:
-
-```sh
-llvm-symbolizer --obj=app_split.debug 0x401136
-```
-
-## dsym
-
-Use `dsym` to pair the dSYM of a macOS `cc_binary` with that binary. It
-only builds files.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "dsym")
-
-dsym(
-    name = "app_dsym",
-    binary = ":app",
-)
-```
-
-Build the `symbols` output group:
-
-```sh
-bazel build --output_groups=symbols //pkg:app_dsym
-```
-
-The `binary` is built again with `apple_generate_dsym` set, so the link
-writes the dSYM bundle. The `symbols` output group holds:
-
-- `app_dsym.dSYM`: the bundle, with its DWARF file under
-  `Contents/Resources/DWARF/`.
-- `app_dsym.dsym.json`: a manifest with the Mach-O UUID, arch, sha256 of the
-  binary, DWARF path and `dsymutil` version.
-
-The build fails if the bundle has no DWARF file, or if its UUID or arch
-differ from the binary.
-
-- `binary`: required. The macOS `cc_binary`.
-- `target_compatible_with`: more constraints. The target always needs macOS.
-- Bazel's common attributes, such as `tags` and `visibility`.
-
-Look up an address in the bundle with `llvm-symbolizer`:
-
-```sh
-llvm-symbolizer --obj=app_dsym.dSYM/Contents/Resources/DWARF/app 0x100003f40
-```
-
-## pdb
-
-Use `pdb` to pair the PDB of a Windows `cc_binary` with that binary. It
-only builds files.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "pdb")
-
-pdb(
-    name = "app_pdb",
-    binary = ":app",
-)
-```
-
-Build the `symbols` output group:
-
-```sh
-bazel build --output_groups=symbols //pkg:app_pdb
-```
-
-The `binary` is built again with the `generate_pdb_file` feature added, so
-the link writes the PDB. The `symbols` output group holds:
-
-- The PDB the link wrote, such as `app.pdb`.
-- `app_pdb.pdb.json`: a manifest with the CodeView GUID and age, arch, sha256
-  of the binary, PDB name, CodeView path and linker version.
-
-The build fails if the PDB is not a PDB, or if its GUID, age or machine
-differ from the binary.
-
-- `binary`: required. The Windows `cc_binary`.
-- `target_compatible_with`: more constraints. The target always needs Windows.
-- Bazel's common attributes, such as `tags` and `visibility`.
-
-Look up an address, a relative virtual address, with `llvm-symbolizer`:
-
-```sh
-llvm-symbolizer --obj=app.exe --pdb=app.pdb --relative-address 0x1000
-```
-
 ## sbom
 
-Use `sbom` to list the packages inside something you ship, as an SPDX JSON
-file. It only builds a file. Pass the target to a deploy rule's `sbom`
-attribute to publish it.
+An SBOM (software bill of materials) lists the packages inside something you
+ship. Every `*_deploy` macro that ships files, and every `rust_binary`, has one
+as `<name>.sbom`. You declare nothing:
 
 ```starlark
-load("@rules_dx//deploy:defs.bzl", "github_deploy", "sbom")
-
-sbom(
-    name = "app_sbom",
-    artifact = ":app",
-    package_name = "app",
-    supplier = "Example Org",
-)
+load("@rules_dx//deploy:defs.bzl", "github_deploy")
 
 github_deploy(
     name = "app_release",
     artifacts = [":app"],
-    sbom = ":app_sbom",
 )
 ```
 
 Build it:
 
 ```sh
-bazel build //pkg:app_sbom
+bazel build //pkg:app_release.sbom
 ```
 
-This writes `app.spdx.json`. It lists the Rust crates that `artifact` depends
-on, and the packages of each lock file you name.
+This writes `app_release.spdx.json`, an SPDX JSON file. `dx deploy` builds it
+and stages it with the deployment. `github_deploy` uploads it, and `oci_deploy`
+attests it to the image. A build of `//...` skips it.
 
-- `artifact`: required. The one file you ship.
+It finds the Rust crates that your files depend on by itself. It does not find
+the packages of other languages: name their lock files in the `sbom` options.
+A package that is in neither place is missing from the list.
+
+```starlark
+github_deploy(
+    name = "app_release",
+    artifacts = [":app"],
+    sbom = {
+        "package_name": "app",
+        "pnpm_lock": "//web:pnpm-lock.yaml",
+        "supplier": "Example Org",
+    },
+)
+```
+
 - `package_name`: the name of the described package and of the file. Defaults
-  to `name`.
+  to the target's name.
+- `supplier`: who ships the package. Defaults to `NOASSERTION`, the SPDX word
+  for "not stated".
 - `go_mod`: a `go.mod`.
 - `maven_lock`: a Maven lock file.
 - `pip_lock`: a Python lock file.
 - `pnpm_lock`: a `pnpm-lock.yaml`. Any other file name is an error. Each package
   is listed with its version, checksum and npm package URL.
-- `supplier`: who ships the package. Defaults to `rules_dx`, so set it to your
-  own organization.
+
+Turn it off with the tag `no-sbom`. `homebrew_tap_deploy` has none, because the
+GitHub release it points at carries it.
+
+A `deployment` that you write yourself takes a label instead, such as
+`sbom = ":app.sbom"`.
 
 ## resources
 

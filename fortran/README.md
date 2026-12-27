@@ -120,6 +120,13 @@ Each Fortran target that takes sources also declares its checks as targets: `<na
 file already has a target with one of them, Bazel stops with an error that the
 name is already used. Rename your target, or turn that check off with its tag.
 
+## Debug symbols
+
+`bazel build //pkg:app.debug_symbols` gives you the `fortran_binary` to ship and its
+debug symbols in separate files. Compile with `copts = ["-g"]` and set
+`features = ["-strip_debug_symbols"]`. See what each file holds and how to use
+it in [Debug symbols](../cc/README.md#debug-symbols).
+
 ## API docs
 
 `dx docs` documents every `fortran_library` that lists its own sources, with

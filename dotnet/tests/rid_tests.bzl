@@ -2,6 +2,7 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platforms_transition")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
@@ -67,7 +68,7 @@ def rid_tests(name, binary, upstream_binary, **kwargs):
     upstream_binary(
         name = name + "_upstream_binary",
         tags = ["manual"],
-        target_frameworks = ["net10.0"],
+        target_frameworks = [DOTNET_FRAMEWORK],
         **kwargs,
     )
     _rid_subject(

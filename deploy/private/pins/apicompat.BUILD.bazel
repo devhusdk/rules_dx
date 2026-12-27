@@ -1,5 +1,5 @@
 filegroup(
     name = "files",
-    srcs = glob(["tools/net8.0/any/**"]),
+    srcs = glob(["tools/net10.0/any/**"]),
     visibility = ["//visibility:public"],
 )

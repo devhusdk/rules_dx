@@ -1072,12 +1072,12 @@ QUALITY_NAMES = [
 
 ARCHIVES = {
     "apicompat_tool": {
-        "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
+        "sha256": "5b2684fd9984e706d33b5731484db04b87b6848c0bf2fd506c2920f9c714fe64",
         "type": "zip",
         "urls": [
-            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/10.0.403/microsoft.dotnet.apicompat.tool.10.0.403.nupkg",
+            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/11.0.101/microsoft.dotnet.apicompat.tool.11.0.101.nupkg",
         ],
-        "version": "10.0.403",
+        "version": "11.0.101",
     },
     "c_app_cjson": {
         "sha256": "7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562",

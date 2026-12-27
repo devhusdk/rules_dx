@@ -1328,7 +1328,8 @@ image runs the base's own, or the `runtime` layer's.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
   `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
-  base defaults to `<pkg>/<name>/net10.0/<name>.dll`.
+  base defaults to `<pkg>/<name>/net11.0/<name>.dll`, so set `main` when the
+  binary builds for another framework.
 - `main_class`: the class of a `java` base. Defaults to the `main_class` of
   the `java_binary`, written to an argument file next to the jars.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and

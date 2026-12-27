@@ -2,7 +2,7 @@
   "ecosystem": "nuget",
   "inputs": {
     "Directory.Packages.props": "9d06397fe1d079de10333439439ec4cbec2c029ed0136132159aa79697ebd008",
-    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+    "target_framework": "1deed2da8e01d678a85ca593ddeed74463f49a0aaee5b7a85f3e17610cad14f2"
   },
   "packages": [
     {

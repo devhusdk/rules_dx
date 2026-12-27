@@ -30,7 +30,12 @@ func parseNamespaceList(text string) map[string]struct{} {
 
 func IsDotnetPlatform(spec string) bool {
 	_, ok := dotnetNamespaces[spec]
-	return ok
+	return ok && !isRuntimeExtension(spec)
+}
+
+func isRuntimeExtension(spec string) bool {
+	_, ok := dotnetNamespaces[spec]
+	return ok && strings.HasPrefix(spec+".", "Microsoft.Extensions.")
 }
 
 func IsFSharpCorePlatform(spec string) bool {

@@ -188,15 +188,16 @@ public static class DotnetPlatformDump
 
     public static int Main(string[] args)
     {
+        var framework = $"net{Environment.Version.Major}.{Environment.Version.Minor}";
         var fw = Render(
-            "Public namespaces of Microsoft.NETCore.App (net10.0).",
+            $"Public namespaces of Microsoft.NETCore.App ({framework}).",
             Framework(RuntimeEnvironment.GetRuntimeDirectory())
         );
         var web = Render(
-            "Public namespaces of Microsoft.AspNetCore.App (net10.0).",
+            $"Public namespaces of Microsoft.AspNetCore.App ({framework}).",
             Framework(Path.GetDirectoryName(typeof(WebApplication).Assembly.Location)!)
         );
-        var fs = Render("Namespaces and modules of FSharp.Core (10.1.201).", FSharpCore());
+        var fs = Render($"Namespaces and modules of FSharp.Core ({typeof(Microsoft.FSharp.Core.Unit).Assembly.GetName().Version!.ToString(3)}).", FSharpCore());
         var mode = args.Length > 0 ? args[0] : "";
         if (mode == "--write")
         {

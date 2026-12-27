@@ -19,6 +19,7 @@ type ProjectFolders struct {
 	Exts    []string
 	Outputs []string
 	IsRoot  func(c *config.Config, rel string) bool
+	Outside func(c *config.Config, rel string) bool
 
 	fileExt string
 	circles *sourceCircles
@@ -79,6 +80,9 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (names []string,
 }
 
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
+	if p.Outside != nil && p.Outside(c, rel) {
+		return "", false
+	}
 	for dir := range Ancestors(rel) {
 		if p.IsRoot(c, dir) {
 			return dir, p.closes == nil || joinsCircles(c, dir)
@@ -102,7 +106,7 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 				return nil
 			}
 			if dir {
-				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) {
+				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) || p.Outside != nil && p.Outside(c, rel) {
 					return fs.SkipDir
 				}
 				return nil
@@ -122,12 +126,16 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 	})
 }
 
+func ProjectLibraryName(args language.GenerateArgs) (string, error) {
+	return dirLibraryName(args, SingleDirSpec{DirName: DirTargetName})
+}
+
 func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 	root, ok := p.root(c, rel)
 	if !ok || root == rel || !p.sources(c, root).folders[rel] {
 		return "", false
 	}
-	name, err := dirLibraryName(language.GenerateArgs{Config: c, Rel: root, File: BuildFile(c, root)}, SingleDirSpec{DirName: DirTargetName})
+	name, err := ProjectLibraryName(language.GenerateArgs{Config: c, Rel: root, File: BuildFile(c, root)})
 	if err != nil {
 		return "", false
 	}

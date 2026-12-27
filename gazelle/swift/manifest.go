@@ -1,0 +1,332 @@
+package swift
+
+import (
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+)
+
+const manifestFile = "Package.swift"
+
+var (
+	sourceFolders = []string{"Sources", "Source", "src", "srcs"}
+	testFolders   = append([]string{"Tests"}, sourceFolders...)
+)
+
+var targetKinds = map[string]string{
+	"target":           LibraryKind,
+	"executableTarget": BinaryKind,
+	"testTarget":       TestKind,
+	"macro":            "",
+	"plugin":           "",
+	"systemLibrary":    "",
+	"binaryTarget":     "",
+}
+
+type manifestTarget struct {
+	name     string
+	kind     string
+	bare     bool
+	computed []string
+	path     string
+	sources  []string
+	exclude  []string
+}
+
+type packageTargets struct {
+	roots    map[string]manifestTarget
+	computed []manifestTarget
+	err      error
+}
+
+var targetFolders = &common.ProjectFolders{
+	Exts:    SupportedExts,
+	IsRoot:  func(c *config.Config, rel string) bool { _, ok := targetAt(c, rel); return ok },
+	Outside: func(c *config.Config, rel string) bool { return !inTarget(c, rel) },
+}
+
+func inTarget(c *config.Config, rel string) bool {
+	_, targets, found := targetsAbove(c, rel)
+	if !found {
+		return false
+	}
+	for dir := range common.Ancestors(rel) {
+		if target, ok := targets.roots[dir]; ok {
+			return target.reaches(below(dir, rel))
+		}
+	}
+	return false
+}
+
+func targetAt(c *config.Config, rel string) (manifestTarget, bool) {
+	_, targets, _ := targetsAbove(c, rel)
+	target, ok := targets.roots[rel]
+	return target, ok
+}
+
+func targetsAbove(c *config.Config, rel string) (string, packageTargets, bool) {
+	dir, found := common.NearestDir(c, rel, manifestFile)
+	if !found {
+		return "", packageTargets{}, false
+	}
+	return dir, common.Cached(c, "swiftpm targets", dir, func() packageTargets {
+		content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), manifestFile))
+		if err != nil {
+			return packageTargets{err: err}
+		}
+		return locateTargets(c, dir, ParseManifest(content))
+	}), true
+}
+
+func locateTargets(c *config.Config, dir string, targets []manifestTarget) packageTargets {
+	found := packageTargets{roots: make(map[string]manifestTarget)}
+	isDir := func(folder string) bool {
+		parent, name := path.Split(path.Join(dir, folder))
+		return slices.Contains(common.Folders(c, strings.TrimSuffix(parent, "/")), name)
+	}
+	folderOf := func(kind string) string {
+		folders := sourceFolders
+		if kind == TestKind {
+			folders = testFolders
+		}
+		if i := slices.IndexFunc(folders, isDir); i >= 0 {
+			return folders[i]
+		}
+		return folders[0]
+	}
+	named, tests, unnamed := make(map[string]bool), 0, false
+	for _, target := range targets {
+		if target.name == "" {
+			unnamed = true
+			continue
+		}
+		named[target.name] = true
+		if target.kind == TestKind {
+			tests++
+		}
+	}
+	for _, target := range targets {
+		if target.name == "" || target.kind == "" {
+			continue
+		}
+		if len(target.computed) > 0 {
+			found.computed = append(found.computed, target)
+			continue
+		}
+		folder := target.path
+		if folder == "" {
+			parent := folderOf(target.kind)
+			alone := tests == 1
+			if target.kind != TestKind {
+				alone = len(named)-tests == 1
+			}
+			folder = path.Join(parent, target.name)
+			if !isDir(folder) && alone && !unnamed {
+				folder = parent
+			}
+		}
+		found.roots[path.Join(dir, folder)] = target
+	}
+	if unnamed {
+		for _, kind := range []string{LibraryKind, TestKind} {
+			parent := folderOf(kind)
+			for _, name := range common.Folders(c, path.Join(dir, parent)) {
+				root := path.Join(dir, parent, name)
+				if _, known := found.roots[root]; !known && !named[name] {
+					found.roots[root] = manifestTarget{name: name, kind: kind}
+				}
+			}
+		}
+	}
+	return found
+}
+
+func below(root, rel string) string {
+	if root == "" {
+		return rel
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(rel, root), "/")
+}
+
+func within(folder, name string) bool {
+	return folder == "." || name == folder || strings.HasPrefix(name, folder+"/")
+}
+
+func (t manifestTarget) holds(name string) bool {
+	inside := func(entry string) bool { return within(path.Clean(entry), name) }
+	return !slices.ContainsFunc(t.exclude, inside) && (len(t.sources) == 0 || slices.ContainsFunc(t.sources, inside))
+}
+
+func (t manifestTarget) reaches(folder string) bool {
+	return folder == "" || t.holds(folder) || !slices.ContainsFunc(t.exclude, func(entry string) bool { return within(path.Clean(entry), folder) }) &&
+		slices.ContainsFunc(t.sources, func(entry string) bool { return within(folder, path.Clean(entry)) })
+}
+
+type manifestToken struct {
+	text    string
+	literal bool
+	quoted  bool
+}
+
+func manifestTokens(s string) []manifestToken {
+	var tokens []manifestToken
+	for i := 0; i < len(s); {
+		switch {
+		case strings.HasPrefix(s[i:], "//"):
+			end := strings.IndexByte(s[i:], '\n')
+			if end < 0 {
+				return tokens
+			}
+			i += end
+		case strings.HasPrefix(s[i:], "/*"):
+			i = skipBlockComment(s, i)
+		case s[i] == '"' || s[i] == '#' && rawStringStart(s, i):
+			end := skipString(s, i)
+			text := strings.TrimSuffix(strings.TrimPrefix(s[i:end], `"`), `"`)
+			tokens = append(tokens, manifestToken{text: text, quoted: true, literal: s[i] == '"' && !strings.ContainsAny(text, "\\\"\n")})
+			i = end
+		case isIdentifier(rune(s[i])):
+			end := i
+			for end < len(s) && isIdentifier(rune(s[end])) {
+				end++
+			}
+			tokens = append(tokens, manifestToken{text: s[i:end]})
+			i = end
+		default:
+			if !strings.ContainsRune(" \t\r\n", rune(s[i])) {
+				tokens = append(tokens, manifestToken{text: s[i : i+1]})
+			}
+			i++
+		}
+	}
+	return tokens
+}
+
+func (t manifestToken) is(text string) bool { return !t.quoted && t.text == text }
+
+func ParseManifest(content []byte) []manifestTarget {
+	tokens := manifestTokens(string(content))
+	var targets []manifestTarget
+	byName := make(map[string]int)
+	for i := 0; i+2 < len(tokens); i++ {
+		if !tokens[i].is(".") || !tokens[i+2].is("(") || tokens[i+1].quoted {
+			continue
+		}
+		kind, known := targetKinds[tokens[i+1].text]
+		if !known {
+			continue
+		}
+		arguments, end := callArguments(tokens, i+3)
+		if _, isTarget := arguments["name"]; !isTarget {
+			continue
+		}
+		target := readTarget(kind, arguments)
+		i = end
+		at, repeated := byName[target.name]
+		switch {
+		case target.name == "":
+			targets = append(targets, target)
+		case !repeated:
+			byName[target.name] = len(targets)
+			targets = append(targets, target)
+		case targets[at].bare && !target.bare:
+			targets[at] = target
+		}
+	}
+	return targets
+}
+
+func callArguments(tokens []manifestToken, start int) (map[string][]manifestToken, int) {
+	arguments := make(map[string][]manifestToken)
+	label, depth := "", 0
+	for i := start; i < len(tokens); i++ {
+		token := tokens[i]
+		switch {
+		case token.is("(") || token.is("[") || token.is("{"):
+			depth++
+		case token.is(")") || token.is("]") || token.is("}"):
+			if depth == 0 {
+				return arguments, i
+			}
+			depth--
+		case depth == 0 && token.is(","):
+			label = ""
+			continue
+		case depth == 0 && label == "" && i+1 < len(tokens) && tokens[i+1].is(":"):
+			label = token.text
+			arguments[label] = nil
+			i++
+			continue
+		}
+		if label != "" {
+			arguments[label] = append(arguments[label], token)
+		}
+	}
+	return arguments, len(tokens)
+}
+
+func readTarget(kind string, arguments map[string][]manifestToken) manifestTarget {
+	target := manifestTarget{kind: kind, bare: kind == LibraryKind}
+	for label, value := range arguments {
+		target.bare = target.bare && (label == "name" || label == "condition")
+		known := true
+		switch label {
+		case "name":
+			target.name, _ = literalText(value)
+		case "path":
+			target.path, known = literalText(value)
+			if known && !value[0].is("nil") {
+				target.path = path.Clean(target.path)
+			}
+		case "sources":
+			target.sources, known = literalList(value)
+		case "exclude":
+			var excluded []string
+			excluded, known = literalList(value)
+			target.exclude = append(target.exclude, excluded...)
+		case "resources":
+			for i := 0; i+2 < len(value); i++ {
+				if value[i].is("copy") && value[i+1].is("(") && value[i+2].literal {
+					target.exclude = append(target.exclude, value[i+2].text)
+				}
+			}
+		}
+		if !known {
+			target.computed = append(target.computed, label)
+		}
+	}
+	slices.Sort(target.computed)
+	return target
+}
+
+func literalText(value []manifestToken) (string, bool) {
+	if len(value) == 1 && value[0].literal {
+		return value[0].text, true
+	}
+	return "", len(value) == 1 && value[0].is("nil")
+}
+
+func literalList(value []manifestToken) ([]string, bool) {
+	if len(value) == 1 && value[0].is("nil") {
+		return nil, true
+	}
+	if len(value) < 2 || !value[0].is("[") || !value[len(value)-1].is("]") {
+		return nil, false
+	}
+	var texts []string
+	for i, token := range value[1 : len(value)-1] {
+		switch {
+		case i%2 == 1 && token.is(","):
+		case i%2 == 0 && token.literal:
+			texts = append(texts, token.text)
+		default:
+			return nil, false
+		}
+	}
+	return texts, true
+}

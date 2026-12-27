@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//fsharp:defs.bzl", "fsharp_test")
 
 package(

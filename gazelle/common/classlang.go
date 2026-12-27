@@ -41,6 +41,8 @@ type ClassLangSpec struct {
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
+	Mask           func(content []byte) []byte
+	Runtime        string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -188,6 +190,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					enclosing = slices.DeleteFunc(enclosing, func(name string) bool { return !slices.Contains(references, name) })
 				}
 				set = set.withOptional(enclosing...)
+				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
+				if s.Runtime != "" {
+					set.Qualified = append(set.Qualified, s.Runtime)
+				}
 				if r.Kind() == tests.Kind {
 					if project {
 						keepLibrarySettings(args, r, s.LibraryKind)

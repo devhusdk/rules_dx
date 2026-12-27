@@ -1,5 +1,7 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 
+# gazelle:resolve csharp Xunit @nuget//xunit.v3.assert
+
 package(default_visibility = ["//:__subpackages__"])
 
 filegroup(

@@ -980,7 +980,20 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix")
+maven_tools.from_toml(
+    name = "dx_twirl",
+    libs_versions_toml = "//java/private/deps:twirl/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_twirl",
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:twirl/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix", "dx_twirl")
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [

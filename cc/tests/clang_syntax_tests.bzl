@@ -95,7 +95,7 @@ def clang_syntax_unit_tests(name, **kwargs):
             expect_equal(
                 "clang-tidy drops gcc-only flags under gcc",
                 clang_tidy_argv("tidy", ["/usr/bin/gcc", "-fno-canonical-system-headers", "-DX=1", "-c", "a.c"], "a.c", _GCC).argv,
-                ["tidy", "--header-filter=", "a.c", "--", "-DX=1", "-c"],
+                ["tidy", "--header-filter=", "a.c", "--", "-DX=1", "-c", "-Wno-unknown-warning-option"],
             ),
             expect_equal(
                 "clang-tidy keeps Apple placeholders for the runner and Objective-C flags",

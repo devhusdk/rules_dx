@@ -258,6 +258,8 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
             dropped_src = True
             continue
         flags.append(arg)
+    if identity.family == "gcc":
+        flags.append("-Wno-unknown-warning-option")
     return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "")
 
 def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = [], resource_dir = ""):

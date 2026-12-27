@@ -260,6 +260,16 @@ fn with_licenses(root: &Path, text: String, ids: &BTreeSet<String>) -> Result<St
     Ok(format!("{text}{gap}{accept}"))
 }
 
+fn above_rules_cc(text: &str) -> Result<Option<String>, AdoptError> {
+    ModuleFile::parse(text)
+        .and_then(|module| module.move_bazel_dep_above("rules_dx", "rules_cc"))
+        .map_err(|error| AdoptError::ModulePin {
+            detail: DxError::failure(error.to_string())
+                .with_location(Some(Location::new(MODULE_BAZEL))),
+            path: MODULE_BAZEL.to_owned(),
+        })
+}
+
 fn plan_module(
     root: &Path,
     prefix: &str,
@@ -282,6 +292,12 @@ fn plan_module(
         if let Some(edit) = hubs.edit {
             text = edit.new;
         }
+    }
+    if let Some(moved) = above_rules_cc(&text)? {
+        plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: rules_dx goes above rules_cc, so rules_cc does not pick the compiler of this computer"
+        ));
+        text = moved;
     }
     text = with_licenses(root, text, licenses)?;
     if let Some(modules) = patches {

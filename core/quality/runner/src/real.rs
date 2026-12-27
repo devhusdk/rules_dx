@@ -434,7 +434,11 @@ mod tests {
         let mut in_table = false;
         let mut checked = 0;
         for line in QUALITY_TOOLS_DOC.lines() {
-            if line.split('|').map(str::trim).eq(["", "Tool", "Checks", "Not on", ""]) {
+            if line
+                .split('|')
+                .map(str::trim)
+                .eq(["", "Tool", "Checks", "Not on", ""])
+            {
                 in_table = true;
                 continue;
             }
@@ -450,7 +454,10 @@ mod tests {
                 .filter(|name| !name.is_empty())
                 .map(|name| name.trim().trim_matches('`'))
                 .collect();
-            for name in cells[0].split(", ").map(|name| name.trim().trim_matches('`')) {
+            for name in cells[0]
+                .split(", ")
+                .map(|name| name.trim().trim_matches('`'))
+            {
                 let sets = not_on
                     .get(name)
                     .unwrap_or_else(|| panic!("{name} is not in the tool registry"));

@@ -1,0 +1,18 @@
+---
+name: ci-proof
+on:
+  push:
+    branches: [claude/project-thread-n1hxkq]
+permissions: {}
+jobs:
+  dx:
+    uses: ./.github/workflows/reusable-consumer.yml
+    with:
+      coverage_may_fail: true
+      platforms: '["macos_arm64"]'
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    permissions:
+      actions: read  # Why: the last job reads the results of the other jobs.
+      contents: read  # Why: each job checks out the repository.
+      pull-requests: write  # Why: the checks job comments its report on the pull request.

@@ -22,8 +22,7 @@ func moduleLockAttrs() map[string]bool {
 }
 
 func LeftAlone(slash string) bool {
-	return strings.HasPrefix(slash, "paket.") && strings.HasSuffix(slash, ".bzl") ||
-		strings.HasSuffix(slash, ".lock") ||
+	return strings.HasSuffix(slash, ".lock") ||
 		strings.Contains(path.Base(slash), ".local.")
 }
 

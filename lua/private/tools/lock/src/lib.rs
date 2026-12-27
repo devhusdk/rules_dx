@@ -295,7 +295,6 @@ impl Resolver for Lua<'_> {
             }
         }
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: chosen.into_values().collect(),
         })
     }

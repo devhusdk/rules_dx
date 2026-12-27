@@ -15,9 +15,9 @@ fsharp_binary(
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
         "//tools/docs/dotnet/csharp:reference_sdk",
-        "@nuget.docs_fsharp//fsharp.compiler.service",
-        "@nuget.docs_fsharp//fsharp.core",
-        "@nuget.docs_fsharp//fsharp.formatting",
+        "@dx_nuget_docs_fsharp//fsharp.compiler.service",
+        "@dx_nuget_docs_fsharp//fsharp.core",
+        "@dx_nuget_docs_fsharp//fsharp.formatting",
     ],
 )
 

@@ -1,4 +1,6 @@
-use crate::{CargoToml, DEV, Error, Format, GoMod, NORMAL, New, PackageJson, Pyproject};
+use crate::{
+    CargoToml, DEV, Error, Format, GoMod, NORMAL, New, PackageJson, PackagesProps, Pyproject,
+};
 
 const CARGO: &str = r#"[package]
 name = "demo"
@@ -30,6 +32,17 @@ const NPM: &str = r#"{
   "type": "module"
 }
 "#;
+const NUGET: &str = r#"<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <XunitVersion>4.0.4</XunitVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="$(XunitVersion)" />
+    <PackageVersion Include="NUnit" Version="[5.0.0]" /> <!-- why -->
+  </ItemGroup>
+</Project>
+"#;
 const PY: &str = r#"[project]
 name = "demo"
 dependencies = [
@@ -44,11 +57,12 @@ web = ["flask==3.0.0"]
 dev = ["pytest==8.0.0", "ruff>=0.1"]
 "#;
 
-fn formats() -> [(&'static dyn Format, &'static str); 4] {
+fn formats() -> [(&'static dyn Format, &'static str); 5] {
     [
         (&CargoToml, CARGO),
         (&GoMod, GO),
         (&PackageJson, NPM),
+        (&PackagesProps, NUGET),
         (&Pyproject, PY),
     ]
 }
@@ -63,7 +77,7 @@ type EditCase = (
 
 #[test]
 fn reads_group_name_requirement_and_line() {
-    let cases: [(&dyn Format, &str, &[&str]); 4] = [
+    let cases: [(&dyn Format, &str, &[&str]); 5] = [
         (
             &CargoToml,
             CARGO,
@@ -93,6 +107,11 @@ fn reads_group_name_requirement_and_line() {
                 "7|dev|react|19|",
                 "7|dev|vitest|1|",
             ],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            &["7||xunit.v3|4.0.4|", "8||NUnit|[5.0.0]|"],
         ),
         (
             &Pyproject,
@@ -269,6 +288,51 @@ fn edits_change_only_the_named_package() {
             vec![("\"^19.0.0\"", "\"20\""), ("\"19\"", "\"20\"")],
         ),
         (
+            &PackagesProps,
+            NUGET,
+            Box::new(add(NORMAL, "Moq", "4.20.72")),
+            vec![(
+                "\"[5.0.0]\" />",
+                "\"[5.0.0]\" />\n    <PackageVersion Include=\"Moq\" Version=\"4.20.72\" />",
+            )],
+        ),
+        (
+            &PackagesProps,
+            "<Project>\n</Project>\n",
+            Box::new(add(NORMAL, "Moq", "4.20.72")),
+            vec![(
+                "<Project>\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Moq\" Version=\"4.20.72\" />\n  </ItemGroup>\n",
+            )],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(add(NORMAL, "nunit", "5.1.0")),
+            vec![("[5.0.0]", "[5.1.0]")],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(set("xunit.v3", "4.1.0")),
+            vec![("4.0.4", "4.1.0")],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(remove("XUnit.v3")),
+            vec![(
+                "    <PackageVersion Include=\"xunit.v3\" Version=\"$(XunitVersion)\" />\n",
+                "",
+            )],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(remove("NUnit")),
+            vec![("<PackageVersion Include=\"NUnit\" Version=\"[5.0.0]\" />", "")],
+        ),
+        (
             &Pyproject,
             PY,
             Box::new(add(NORMAL, "attrs", ">=25")),
@@ -356,7 +420,7 @@ fn what_a_format_cannot_hold_is_refused() {
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 6] = [
+    let cases: [(&str, Result<String, Error>); 8] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
@@ -365,6 +429,18 @@ fn what_a_format_cannot_hold_is_refused() {
         (
             "use one of: dev, peer, optional",
             PackageJson.add(NPM, &new),
+        ),
+        ("no dependency groups", PackagesProps.add(NUGET, &new)),
+        (
+            "on line 9",
+            PackagesProps.add(
+                NUGET,
+                &New {
+                    group: NORMAL,
+                    name: "a\"b",
+                    requirement: "1.0.0",
+                },
+            ),
         ),
         (
             "inherits the workspace version",

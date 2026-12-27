@@ -276,7 +276,6 @@ impl Resolver for Hex {
             )));
         };
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages,
         })
     }

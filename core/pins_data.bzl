@@ -1569,15 +1569,6 @@ ARCHIVES = {
         ],
         "version": "691408b00730fcedbd3e30ccdb42c388a83fd304",
     },
-    "dx_paket": {
-        "path": "paket.nupkg",
-        "sha256": "d0820de913117826fb6b34a6bab3a71a0085d07b4f4f49589f114366caa8aff8",
-        "type": "file",
-        "urls": [
-            "https://api.nuget.org/v3-flatcontainer/paket/10.0.0-alpha011/paket.10.0.0-alpha011.nupkg",
-        ],
-        "version": "10.0.0-alpha011",
-    },
     "dx_penlight": {
         "sha256": "b7a2c3e65799a649d29e9927a337f99cca2a5fc46367a0ce101435be74e53b39",
         "strip_prefix": "Penlight-1.15.0",

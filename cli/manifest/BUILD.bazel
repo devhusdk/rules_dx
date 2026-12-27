@@ -15,11 +15,13 @@ rust_library(
         "src/lib.rs",
         "src/list.rs",
         "src/package_json.rs",
+        "src/packages_props.rs",
         "src/pyproject.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 
@@ -32,6 +34,7 @@ rust_test(
         "src/lib.rs",
         "src/list.rs",
         "src/package_json.rs",
+        "src/packages_props.rs",
         "src/pyproject.rs",
         "src/tests.rs",
     ],
@@ -43,6 +46,7 @@ rust_test(
     ) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 

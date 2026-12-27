@@ -98,7 +98,6 @@ mod tests {
         let found = revisions(index().as_slice(), &wanted).expect("revisions");
         let lock = Lock {
             ecosystem: "cabal".to_owned(),
-            groups: BTreeMap::new(),
             inputs: BTreeMap::new(),
             packages: lock_packages(&both(&plan()), &found),
             schema: SCHEMA,
@@ -455,7 +454,6 @@ mod tests {
     fn a_tarball_that_differs_from_the_lock_fails() {
         let old = Lock {
             ecosystem: "cabal".to_owned(),
-            groups: BTreeMap::new(),
             inputs: BTreeMap::new(),
             packages: vec![Package {
                 archives: vec![Archive {

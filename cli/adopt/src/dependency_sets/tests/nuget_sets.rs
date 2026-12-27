@@ -3,23 +3,20 @@ use crate::dependency_sets::validation::{NUGET_PACKAGE_CHARSET, hub_set};
 use crate::dependency_sets::{DependencySet, DependencySetsError, Ecosystem, Registry};
 use dx_testing::cli::strings;
 
-const NUGET_LOCKS: [&str; 2] = [
-    "third_party/dotnet/nuget.lock.json",
-    "third_party/dotnet/paket.lock",
-];
+const NUGET_LOCKS: [&str; 1] = ["third_party/dotnet/nuget.lock.json"];
 
 fn nuget_set(locks: &[&str]) -> DependencySet {
     hub_set(
         "dotnet",
         Ecosystem::Nuget,
-        strings(&["third_party/dotnet/paket.dependencies"]),
+        strings(&["third_party/dotnet/Directory.Packages.props"]),
         strings(locks),
     )
     .expect("valid")
 }
 
 #[test]
-fn nuget_sets_load_with_paket_manifests() {
+fn nuget_sets_load_with_the_props_beside_the_lock() {
     let set = nuget_set(&NUGET_LOCKS);
     let registry = Registry {
         sets: vec![set.clone()],
@@ -27,7 +24,7 @@ fn nuget_sets_load_with_paket_manifests() {
     let dotnet = &set;
     assert_eq!(dotnet.ecosystem, Ecosystem::Nuget);
     assert_eq!(Ecosystem::parse("nuget"), Some(Ecosystem::Nuget));
-    assert_eq!(Ecosystem::Nuget.manifest_name(), "paket.dependencies");
+    assert_eq!(Ecosystem::Nuget.manifest_name(), "Directory.Packages.props");
     assert_eq!(
         Ecosystem::Nuget.supported_operations(),
         "check, update, audit"

@@ -1,4 +1,6 @@
-use super::support::{consistency, exit_code, js_consistency, js_fixture, testdata_root};
+use super::support::{
+    consistency, exit_code, js_consistency, js_fixture, packages_props, testdata_root,
+};
 use crate::{WorkspaceLocks, cmd_consistency, cmd_locks, consistency};
 use dx_ecosystems::Language;
 use dx_error::{ErrorKind, Location};
@@ -402,8 +404,8 @@ fn locks_case(dir: &Path, stale_cargo: bool) -> i32 {
         dir.join("go.sum"),
         dir.join("MODULE.bazel"),
         dir.join("maven_install.json"),
-        dir.join("paket.dependencies"),
-        dir.join("paket.lock"),
+        dir.join("Directory.Packages.props"),
+        dir.join("nuget.lock.json"),
         dir.join("Gemfile"),
         dir.join("Gemfile.lock"),
     ]
@@ -416,8 +418,8 @@ fn locks_case(dir: &Path, stale_cargo: bool) -> i32 {
         go_manifest: &owned[6],
         maven_artifacts: &owned[8],
         maven_lock: &owned[9],
-        paket_lock: &owned[11],
-        paket_manifest: &owned[10],
+        nuget_lock: &owned[11],
+        nuget_manifest: &owned[10],
         pnpm_lock: &owned[5],
         pnpm_manifest: &owned[4],
         ruby_lock: &owned[13],
@@ -470,8 +472,8 @@ fn locks_from(paths: &[PathBuf; 14]) -> WorkspaceLocks<'_> {
         go_manifest: &paths[6],
         maven_artifacts: &paths[8],
         maven_lock: &paths[9],
-        paket_lock: &paths[11],
-        paket_manifest: &paths[10],
+        nuget_lock: &paths[11],
+        nuget_manifest: &paths[10],
         pnpm_lock: &paths[5],
         pnpm_manifest: &paths[4],
         ruby_lock: &paths[13],
@@ -494,8 +496,8 @@ fn locks_missing_file_is_actionable() {
     let go_lock = dir.path().join("go.sum");
     let maven_artifacts = dir.path().join("MODULE.bazel");
     let maven_lock = dir.path().join("maven_install.json");
-    let paket_manifest = dir.path().join("paket.dependencies");
-    let paket_lock = dir.path().join("paket.lock");
+    let nuget_manifest = dir.path().join("Directory.Packages.props");
+    let nuget_lock = dir.path().join("nuget.lock.json");
     let ruby_manifest = dir.path().join("Gemfile");
     let ruby_lock = dir.path().join("Gemfile.lock");
     let cargo_manifest = dir.path().join("Cargo.toml");
@@ -506,8 +508,8 @@ fn locks_missing_file_is_actionable() {
         go_manifest: &go_manifest,
         maven_artifacts: &maven_artifacts,
         maven_lock: &maven_lock,
-        paket_lock: &paket_lock,
-        paket_manifest: &paket_manifest,
+        nuget_lock: &nuget_lock,
+        nuget_manifest: &nuget_manifest,
         pnpm_lock: &pnpm_lock,
         pnpm_manifest: &pnpm_manifest,
         ruby_lock: &ruby_lock,
@@ -546,72 +548,41 @@ fn parity_consistency_missing_lock_is_actionable() {
 }
 
 #[test]
-fn paket_requirements_are_compared_whole_and_within_their_group() {
-    let two_groups = "nuget A 11.0.102\ngroup Lint\nnuget A 10.1.201\nnuget B 1.0.0\n";
-    for (manifest, main, lint, want) in [
-        ("nuget A = 3.2.4\n", "3.2.4", "", 0),
-        ("nuget A = 3.2.4\n", "3.2.5", "", 1),
-        ("nuget A >= 1.0 < 2.0\n", "1.5.0", "", 0),
-        ("nuget A >= 1.0 < 2.0\n", "2.5.0", "", 1),
-        ("nuget A ~> 1.0 >= 1.0.3\n", "1.0.2", "", 1),
-        ("nuget A @~> 1.2 framework: net10.0\n", "1.3.0", "", 0),
-        ("nuget A !~> 1.2 rc // note\n", "2.0.0", "", 1),
-        ("nuget A prerelease\n", "2.0.0", "", 0),
-        ("nuget A >= 4.0 prerelease\n", "4.0.0-beta1", "", 0),
-        ("nuget A >= 4.0 prerelease\n", "4.1.0", "", 0),
-        ("nuget A >= 4.0 prerelease\n", "3.9.0-beta1", "", 1),
-        ("nuget A >= 4.0 < 5.0 prerelease\n", "4.0.0-beta1", "", 0),
-        ("nuget A >= 4.0 < 5.0 prerelease\n", "5.1.0-beta1", "", 1),
-        ("nuget A ~> 4.0 prerelease // note\n", "4.0.0-beta1", "", 0),
-        ("nuget A > 4.0 prerelease\n", "4.0.0-beta1", "", 1),
-        ("nuget A == 4.0 prerelease\n", "4.0.0-beta1", "", 1),
-        ("nuget A == 4.0 prerelease\n", "4.0.0", "", 0),
-        ("nuget A 4.0 prerelease\n", "4.0.0-beta1", "", 0),
-        ("nuget A >= 4.0 alpha beta\n", "4.0.0-beta1", "", 0),
-        ("nuget A >= 4.0 rc\n", "4.0.0-beta1", "", 1),
-        ("nuget A >= 4.0\n", "4.0.0-beta1", "", 1),
-        ("nuget A 1.0.0$\n", "1.0.0", "", 1),
-        (
-            two_groups,
-            "11.0.102",
-            "    A (10.1.201)\n    B (1.0.0)\n",
-            0,
-        ),
-        (
-            two_groups,
-            "10.1.201",
-            "    A (10.1.201)\n    B (1.0.0)\n",
-            1,
-        ),
-        (
-            two_groups,
-            "11.0.102",
-            "    A (11.0.102)\n    B (1.0.0)\n",
-            1,
-        ),
-        (two_groups, "11.0.102", "    B (1.0.0)\n", 1),
+fn a_nuget_package_is_locked_at_its_declared_version() {
+    for (declared, locked, want) in [
+        ("3.2.4", "3.2.4", 0),
+        ("3.2.4", "3.2.5", 1),
+        ("3.2.4", "3.2.3", 1),
+        ("[3.2.4]", "3.2.4", 0),
+        ("[3.2.4]", "3.2.5", 1),
+        ("1.62", "1.62.0", 0),
+        ("1.2.3.0", "1.2.3", 0),
+        ("1.2.3.4", "1.2.3", 1),
+        ("4.0.0-Beta1", "4.0.0-beta1", 0),
+        ("4.0.0", "4.0.0-beta1", 1),
     ] {
-        let dir = dx_test_scratch::tempdir("dx-depcheck-");
-        let paths = [
-            dir.path().join("paket.dependencies"),
-            dir.path().join("paket.lock"),
-        ];
-        let source = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n";
-        dx_testing::write(&paths[0], manifest);
-        dx_testing::write(
-            &paths[1],
-            format!("{source}    A ({main})\n\nGROUP Lint\n{source}{lint}"),
-        );
-        let mut out = String::new();
-        let mut err = String::new();
-        let code = exit_code(cmd_consistency(
-            Language::Csharp,
-            &paths[0],
-            &paths[1],
-            &mut out,
-            &mut err,
-        ));
-        assert_eq!(code, want, "{manifest}{main} {lint}{err}");
+        for (name, code) in [("a", want), ("B", 1)] {
+            let dir = dx_test_scratch::tempdir("dx-depcheck-");
+            let paths = [
+                dir.path().join("Directory.Packages.props"),
+                dir.path().join("nuget.lock.json"),
+            ];
+            dx_testing::write(&paths[0], packages_props(&[("A", declared)]));
+            dx_testing::write(
+                &paths[1],
+                format!("{{\"packages\": [{{\"name\": \"{name}\", \"version\": \"{locked}\"}}]}}"),
+            );
+            let mut out = String::new();
+            let mut err = String::new();
+            let found = exit_code(cmd_consistency(
+                Language::Csharp,
+                &paths[0],
+                &paths[1],
+                &mut out,
+                &mut err,
+            ));
+            assert_eq!(found, code, "{declared} {name} {locked}: {err}");
+        }
     }
 }
 
@@ -778,8 +749,8 @@ fn workspace_paths(dir: &Path) -> [PathBuf; 14] {
         dir.join("go.sum"),
         dir.join("MODULE.bazel"),
         dir.join("maven_install.json"),
-        dir.join("paket.dependencies"),
-        dir.join("paket.lock"),
+        dir.join("Directory.Packages.props"),
+        dir.join("nuget.lock.json"),
         dir.join("Gemfile"),
         dir.join("Gemfile.lock"),
     ]
@@ -825,12 +796,12 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
         "{\"artifacts\": {\"junit:junit\": {\"version\": \"4.13.2\"}}}",
     );
     dx_testing::write(
-        &dir.join("paket.dependencies"),
-        "source https://nuget.org/api/v2\nnuget FSharp.Core 10.1.201\n",
+        &dir.join("Directory.Packages.props"),
+        packages_props(&[("FSharp.Core", "10.1.201")]),
     );
     dx_testing::write(
-        &dir.join("paket.lock"),
-        "NUGET\n  remote: https://nuget.org/api/v2\n    FSharp.Core (10.1.201)\n",
+        &dir.join("nuget.lock.json"),
+        r#"{"packages": [{"name": "FSharp.Core", "version": "10.1.201"}]}"#,
     );
     dx_testing::write(
         &dir.join("Gemfile"),

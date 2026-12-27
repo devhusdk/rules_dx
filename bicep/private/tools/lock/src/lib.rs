@@ -148,7 +148,6 @@ impl Resolver for Bicep<'_> {
             });
         }
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages,
         })
     }

@@ -13,9 +13,9 @@ fsharp_binary(
     srcs = ["Program.fs"],
     target_frameworks = [DOTNET_FRAMEWORK],
     deps = [
-        "@nuget.fsharplint//fsharp.compiler.service",
-        "@nuget.fsharplint//fsharp.core",
-        "@nuget.fsharplint//fsharplint.core",
+        "@dx_nuget_fsharplint//fsharp.compiler.service",
+        "@dx_nuget_fsharplint//fsharp.core",
+        "@dx_nuget_fsharplint//fsharplint.core",
     ],
 )
 

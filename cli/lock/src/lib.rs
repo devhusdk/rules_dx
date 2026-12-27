@@ -347,13 +347,10 @@ mod tests {
         other_version.version = "2.0.0".to_owned();
         other_version.archives[0].sha256 = "1".repeat(64);
         let old = lock_of(vec![kept, other_version]);
-        let mut lock = lock_of(
-            vec![
-                package("a", "https://example.com/a"),
-                package("a", "https://example.com/a2"),
-            ],
-            BTreeMap::new(),
-        );
+        let mut lock = lock_of(vec![
+            package("a", "https://example.com/a"),
+            package("a", "https://example.com/a2"),
+        ]);
         let fetch = Counting::default();
         fill_all_digests(&mut lock, Some(&old), &fetch).expect("filled");
         assert_eq!(

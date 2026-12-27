@@ -1,6 +1,6 @@
 use crate::locks::{
     parse_cabal_freeze, parse_cpanfile_snapshot, parse_gemfile_lock, parse_julia_manifest,
-    parse_maven_install, parse_opam_locked, parse_paket_lock, parse_stack_lock,
+    parse_maven_install, parse_nuget_lock, parse_opam_locked, parse_stack_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -60,10 +60,10 @@ fn a_merge_conflict_marker_between_two_packages_fails_closed() {
             "    rake (13.0.6)\n",
         ),
         (
-            "paket lock",
-            parse_paket_lock,
-            "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (4.7.2)\n",
-            "    Newtonsoft.Json (13.0.3)\n",
+            "nuget lock",
+            parse_nuget_lock,
+            "{\"packages\": [\n{\"name\": \"FSharp.Core\", \"version\": \"4.7.2\"},\n",
+            "{\"name\": \"Newtonsoft.Json\", \"version\": \"13.0.3\"}\n]}\n",
         ),
         (
             "opam.locked",
@@ -87,24 +87,6 @@ fn a_merge_conflict_marker_between_two_packages_fails_closed() {
             }
         }
     }
-}
-
-#[test]
-fn paket_lock_reads_packages_with_restrictions_and_skips_group_options() {
-    let text = "RESTRICTION: == net45\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Microsoft.NETCore.Platforms (5.0) - restriction: || (&& (>= net461) (< netstandard2.0)) (>= netcoreapp2.0)\n      System.Runtime (>= 4.3)\nGROUP Build\nSTORAGE: NONE\nRESTRICTION: || (== net6.0)\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    FAKE (5.0.0)\nGITHUB\n  remote: fsharp/FAKE\n    src/app/FakeLib/Globbing/Globbing.fs (0341a2e614eb2a7f34607cec914eb0ed83ce9add)\n";
-    let packages = parse_paket_lock(text).expect("parses");
-    let found: Vec<(&str, &str)> = packages
-        .iter()
-        .map(|package| (package.name.as_str(), package.version.as_str()))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("FAKE", "5.0.0"),
-            ("fsharp/FAKE", ""),
-            ("Microsoft.NETCore.Platforms", "5.0")
-        ]
-    );
 }
 
 #[test]

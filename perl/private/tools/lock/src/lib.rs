@@ -31,7 +31,6 @@ impl Resolver for Cpan {
         let packages = packages(&requirements, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages,
         })
     }

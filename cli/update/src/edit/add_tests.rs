@@ -16,7 +16,7 @@ fn parse(selector: &str, version: &str) -> UpdateRequest {
         "npm" => (ConfiguredKind::Npm, "package.json"),
         "nuget" => (
             ConfiguredKind::Nuget,
-            "third_party/dotnet/paket.dependencies",
+            "third_party/dotnet/Directory.Packages.props",
         ),
         "uv" => (ConfiguredKind::Uv, "pyproject.toml"),
         "ruby" => (ConfiguredKind::Ruby, "Gemfile"),
@@ -259,42 +259,39 @@ fn go_inserts_a_direct_require() {
 }
 
 #[test]
-fn nuget_inserts_after_the_last_main_group_line() {
-    let before = "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n\ngroup lint\nsource https://api.nuget.org/v3/index.json\n\nnuget Other 1.0.0\n";
+fn nuget_inserts_after_the_last_package() {
+    let before = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"FSharp.Core\" Version=\"10.1.201\" />\n    <PackageVersion Include=\"xunit.v3\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n";
     let after = add("nuget:Demo.Lib", "1.2.3", before).expect("insert");
     assert_eq!(
         after,
-        "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\nnuget Demo.Lib 1.2.3\n\ngroup lint\nsource https://api.nuget.org/v3/index.json\n\nnuget Other 1.0.0\n"
+        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"FSharp.Core\" Version=\"10.1.201\" />\n    <PackageVersion Include=\"xunit.v3\" Version=\"4.0.0\" />\n    <PackageVersion Include=\"Demo.Lib\" Version=\"1.2.3\" />\n  </ItemGroup>\n</Project>\n"
     );
     assert_edit_round_trip("nuget:Demo.Lib", "1.2.3", "2.0.0", &after);
-    assert_declared(
-        "nuget:fsharp.core",
-        before,
-        "third_party/dotnet/paket.dependencies",
-    );
-    assert_declared(
-        "nuget:Other",
-        before,
-        "third_party/dotnet/paket.dependencies",
-    );
-    let bare = add(
-        "nuget:Demo.Lib",
-        "1.2.3",
-        "source https://api.nuget.org/v3/index.json\r\n",
-    )
-    .expect("insert");
+    for declared in ["nuget:fsharp.core", "nuget:xunit.v3"] {
+        assert_declared(
+            declared,
+            before,
+            "third_party/dotnet/Directory.Packages.props",
+        );
+    }
+    let first = add("nuget:Demo.Lib", "1.2.3", "<Project>\r\n</Project>\r\n").expect("insert");
     assert_eq!(
-        bare,
-        "source https://api.nuget.org/v3/index.json\r\n\r\nnuget Demo.Lib 1.2.3\r\n"
+        first,
+        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Demo.Lib\" Version=\"1.2.3\" />\n  </ItemGroup>\n</Project>\n".replace('\n', "\r\n")
     );
-    assert!(matches!(
-        add("nuget:Demo.Lib", "1.2.3", "# only a comment\n"),
-        Err(AddError::UnsupportedManifest { .. })
-    ));
-    assert!(matches!(
-        add("nuget:Demo.Lib", "1.2.3", "nuget Demo.Lib >= ~ 1\n"),
-        Err(AddError::UnsupportedManifest { .. })
-    ));
+    for unsupported in [
+        "<!-- only a comment -->\n",
+        "<Project><ItemGroup></Project>\n",
+        "<Project><ItemGroup><PackageVersion Include=\"Other\" /></ItemGroup></Project>\n",
+    ] {
+        assert!(
+            matches!(
+                add("nuget:Demo.Lib", "1.2.3", unsupported),
+                Err(AddError::UnsupportedManifest { .. })
+            ),
+            "{unsupported}"
+        );
+    }
 }
 
 fn configured(
@@ -334,7 +331,7 @@ fn configured_foreign_sets_insert_like_their_builtin_grammar() {
         (
             ConfiguredKind::Nuget,
             "nuget:Demo.Lib",
-            "source https://api.nuget.org/v3/index.json\nnuget Other.Lib >= 1.0.0\n",
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Other.Lib\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n",
         ),
     ] {
         let package = builtin.split_once(':').expect("head").1;

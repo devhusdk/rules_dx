@@ -12,8 +12,7 @@ const CARGO_B: &str =
     "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
 const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs/a:Cargo.lock\", cargo_toml = \"//rs/a:Cargo.toml\")\ncrate.from_cargo(name = \"tools\", cargo_lock = \"//rs/b:Cargo.lock\", cargo_toml = \"//rs/b:Cargo.toml\")\nuse_repo(crate, \"crates\", \"tools\")\n";
 const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n)\nmaven.install(\n    name = \"maven_tools\",\n    artifacts = [\"junit:junit:4.12\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\", \"maven_tools\")\n";
-const PAKET_DEPS: &str =
-    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
+const PACKAGES_PROPS: &str = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"12.0.1\" />\n  </ItemGroup>\n</Project>\n";
 const NPM_SET_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
 const PACKAGE_JSON: &str = "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n";
 
@@ -233,28 +232,49 @@ fn configured_maven_set_adds_to_its_repository_install_only() {
     );
 }
 
-#[test]
-fn configured_nuget_set_adds_without_claiming_a_refresh() {
-    let harness = Harness::new("update-add-consumer-nuget");
+fn seed_nuget_set(harness: &Harness) {
     harness.write_source(
         "MODULE.bazel",
         "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dotnet:nuget.lock.json\")\n",
     );
-    harness.write_source("dotnet/paket.dependencies", PAKET_DEPS);
-    harness.write_source("dotnet/paket.lock", "NUGET\n");
-    let (code, out, err) =
-        harness.run(&["update", "nuget:Serilog", "3.0.0", "--offline", "--apply"]);
+    harness.write_source("dotnet/Directory.Packages.props", PACKAGES_PROPS);
+    harness.write_source("dotnet/nuget.lock.json", "{}\n");
+}
+
+#[test]
+fn configured_nuget_set_adds_and_refreshes_its_lock() {
+    let harness = Harness::new("update-add-consumer-nuget");
+    seed_nuget_set(&harness);
+    let (code, out, err) = harness.run(&["update", "nuget:Serilog", "3.0.0", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         out,
-        "Widen nuget:Serilog to 3.0.0 in dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`) (offline, cache-only)\n\
-         added nuget:Serilog at 3.0.0 to dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`)\n"
+        "Widen nuget:Serilog to 3.0.0 in dotnet/Directory.Packages.props (then refresh via `dx update --apply nuget` automatically)\n\
+         added nuget:Serilog at 3.0.0 to dotnet/Directory.Packages.props and refreshed nuget via `dx update --apply nuget` automatically (resolver-owned)\n"
     );
     assert_eq!(
-        read(&harness, "dotnet/paket.dependencies"),
-        format!("{PAKET_DEPS}nuget Serilog 3.0.0\n")
+        read(&harness, "dotnet/Directory.Packages.props"),
+        PACKAGES_PROPS.replace(
+            "  </ItemGroup>\n",
+            "    <PackageVersion Include=\"Serilog\" Version=\"3.0.0\" />\n  </ItemGroup>\n"
+        )
     );
-    assert_unchanged(&harness, &[("dotnet/paket.lock", "NUGET\n")]);
+    assert_eq!(harness.build_argv.borrow().len(), 1);
+}
+
+#[test]
+fn configured_nuget_set_add_refuses_offline_and_writes_nothing() {
+    let harness = Harness::new("update-add-consumer-nuget-offline");
+    seed_nuget_set(&harness);
+    let (code, _, err) = harness.run(&["update", "nuget:Serilog", "3.0.0", "--offline", "--apply"]);
+    assert_eq!(code, 1i32, "{err}");
+    assert_unchanged(
+        &harness,
+        &[
+            ("dotnet/Directory.Packages.props", PACKAGES_PROPS),
+            ("dotnet/nuget.lock.json", "{}\n"),
+        ],
+    );
     assert!(harness.build_argv.borrow().is_empty());
 }
 

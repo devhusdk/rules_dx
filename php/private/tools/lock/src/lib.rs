@@ -575,7 +575,6 @@ impl Resolver for Php<'_> {
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages,
         })
     }

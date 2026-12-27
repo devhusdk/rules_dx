@@ -155,7 +155,7 @@ HELPER_DEFAULTS = {
     "helper_quality_exec": "@dx_prebuilt//:quality_exec",
     "helper_quality_parse": "@dx_prebuilt//dx:quality_parse",
     "helper_quality_plan": "@dx_prebuilt//dx:quality_plan",
-    "helper_reference_trimmer": "@nuget.referencetrimmer//referencetrimmer:files",
+    "helper_reference_trimmer": "@dx_nuget_referencetrimmer//referencetrimmer:files",
     "helper_roslyn_worker": "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",
     "helper_rst2html": "//core/quality/tools/python:rst2html",
     "helper_scala_dependency_analyzer": "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",

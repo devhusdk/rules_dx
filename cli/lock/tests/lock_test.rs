@@ -1078,17 +1078,17 @@ mod tests {
 
     #[test]
     fn a_conflicted_input_stops_the_run_before_the_resolver() {
-        let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Serilog (3.0)\n";
+        let pods = "PODS:\n  - Alamofire (5.9.1)\n\n";
         let gems = "GEM\r\n  specs:\r\n    rake (13.0.6)\r\n";
         for (name, before, marker, line) in [
             ("fixture.json", "", "<<<<<<< HEAD\n{}\n", 1),
-            ("paket.part", paket, "||||||| 1a2b3c4\n", 4),
+            ("fixture.part", pods, "||||||| 1a2b3c4\n", 4),
             ("fixture.state", gems, "<<<<<<<\r\n", 4),
             ("fixture.state", "=======\n", ">>>>>>> branch", 2),
         ] {
             let set = dx_lock_testing::dir_with(&[
                 ("fixture.json", "{}"),
-                ("paket.part", paket),
+                ("fixture.part", pods),
                 ("fixture.state", gems),
             ]);
             fs::write(set.path().join(name), format!("{before}{marker}")).expect(name);

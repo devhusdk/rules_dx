@@ -80,13 +80,6 @@ var externalParsers = map[string]externalParser{
 		Tag:         &lockTag{Ecosystem: "julia", Upstream: []extensionFile{{"rules_julia", "//julia/pkg:extensions.bzl"}}, Hub: "name", Lock: "lockfile"},
 		Parse:       parseJuliaLockManifest,
 	},
-	"nuget": {
-		Discover:    registryEntry("nuget").Lock,
-		DefaultRepo: registryEntry("nuget").Hub,
-		HubPerSet:   true,
-		Tag:         &lockTag{Ecosystem: "nuget", Hub: "name", Lock: "lock"},
-		Parse:       parseNugetLockManifest,
-	},
 	"npm": {
 		Discover: registryEntry("npm").Manifest,
 		Below:    npmBelow,

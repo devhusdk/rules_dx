@@ -200,7 +200,6 @@
 		],
 		"dotnet/pins.json": [
 			"archives/csharpier",
-			"archives/dx_paket",
 			"archives/fantomas",
 			"archives/libfuzzer_dotnet",
 			"archives/rules_dotnet"

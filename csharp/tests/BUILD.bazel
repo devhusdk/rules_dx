@@ -137,9 +137,9 @@ test_suite(
     tests = [
         "//csharp/tests/fixtures/adopt_csharp/greet:greet_test",
         "//csharp/tests/fixtures/adopt_csharp/solo:pure_test",
-        "//csharp/tests/fixtures/nuget:docs_csharp_group_test",
-        "//csharp/tests/fixtures/nuget:fsharplint_group_test",
-        "//csharp/tests/fixtures/nuget:main_group_test",
+        "//csharp/tests/fixtures/nuget:docs_csharp_set_test",
+        "//csharp/tests/fixtures/nuget:fsharplint_set_test",
+        "//csharp/tests/fixtures/nuget:main_set_test",
     ],
 )
 

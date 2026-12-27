@@ -1,5 +1,4 @@
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use std::collections::BTreeMap;
 use std::fs;
 
 pub const SOURCE: &str =
@@ -39,7 +38,6 @@ impl Resolver for Ansible {
             })
             .collect();
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages,
         })
     }

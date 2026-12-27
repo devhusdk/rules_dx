@@ -432,7 +432,7 @@ pub(crate) fn write_and_refresh(
     let manifest_ref = manifest.as_str();
     if !request.needs_update_refresh() {
         let edited = format!("{}{}", edit.edited, sources.note());
-        return report_edit_only(edit, &edited, invocation, (out, err), manifest_ref, verbose);
+        return report_edit_only(edit, &edited, invocation, out, manifest_ref, verbose);
     }
     let Some((update_name, planned_refresh)) =
         refresh_plan(workspace, invocation, request, Some((runner, query_runner)))
@@ -528,21 +528,11 @@ fn report_edit_only(
     edit: &DepEdit<'_>,
     edited: &str,
     invocation: &Invocation,
-    (out, err): (&mut dyn Write, &mut dyn Write),
+    out: &mut dyn Write,
     manifest: &str,
     verbose: bool,
 ) -> i32 {
-    let request = edit.target;
-    let verb = edit.verb;
-    let message = match request.follow_up() {
-        Err(error) => {
-            return operational(invocation, out, err, verb.failure_code, &error.to_string());
-        }
-        Ok(Some(follow_up)) => format!("{edited} ({follow_up})"),
-        Ok(None) => {
-            format!("{edited} (then run preset flag-diff review plus `bazel build //...`)")
-        }
-    };
+    let message = format!("{edited} (then run preset flag-diff review plus `bazel build //...`)");
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(out, notice_event(&edited_notice(edit, manifest, &message))) {
             return exit;
@@ -1030,9 +1020,10 @@ fn refresh_plan(
                 _ => UvClosure::default(),
             },
         ),
-        ConfiguredKind::Maven | ConfiguredKind::Cabal | ConfiguredKind::Go => {
-            (Selection::Full, UvClosure::default())
-        }
+        ConfiguredKind::Maven
+        | ConfiguredKind::Cabal
+        | ConfiguredKind::Go
+        | ConfiguredKind::Nuget => (Selection::Full, UvClosure::default()),
         ConfiguredKind::Ruby => {
             let plan = backend::plan_ruby_lock(
                 workspace,
@@ -1043,7 +1034,6 @@ fn refresh_plan(
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
-        ConfiguredKind::Nuget => return None,
         ConfiguredKind::Uv => (
             Selection::Full,
             match tools {

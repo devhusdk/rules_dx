@@ -9,16 +9,14 @@ use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
-use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
-use dx_manifest::{CargoToml, GoMod, PackageJson, Pyproject};
+use dx_manifest::{CargoToml, GoMod, PackageJson, PackagesProps, Pyproject};
 use format::plan_requirement;
 use opam::plan_opam;
 use plans::{
     is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
     plan_gemfile, plan_github_workflow, plan_julia_project, plan_maven_module_bazel, plan_mix_exs,
-    plan_module_bazel, plan_oci_pull, plan_package_swift, plan_paket_dependencies, plan_pubspec,
-    validate_package,
+    plan_module_bazel, plan_oci_pull, plan_package_swift, plan_pubspec, validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -166,26 +164,6 @@ pub struct DepTarget {
 }
 
 impl DepTarget {
-    #[inline]
-    pub fn follow_up(&self) -> Result<Option<String>, EditError> {
-        let Some(set) = self.configured.as_ref() else {
-            return Ok(None);
-        };
-        if set.kind != ConfiguredKind::Nuget {
-            return Ok(None);
-        }
-        let dir = set
-            .manifests
-            .first()
-            .and_then(|manifest| manifest.rsplit_once('/'))
-            .map_or(".", |(dir, _)| dir);
-        Ok(Some(format!(
-            "{} is not re-resolved: run `paket update` in {dir}, then `dx update --apply {}`",
-            lock_hubs::state_of("nuget")?,
-            set.name
-        )))
-    }
-
     #[must_use]
     #[inline]
     pub fn is_configured_bazel(&self) -> bool {
@@ -200,10 +178,7 @@ impl DepTarget {
     #[must_use]
     #[inline]
     pub fn needs_update_refresh(&self) -> bool {
-        self.configured.as_ref().map_or_else(
-            || self.set.needs_update_refresh(),
-            |set| set.kind != ConfiguredKind::Nuget,
-        )
+        self.configured.is_some() || self.set.needs_update_refresh()
     }
 
     #[must_use]
@@ -466,9 +441,13 @@ impl UpdateRequest {
                     .as_ref()
                     .and_then(|set| set.repository.as_deref()),
             ),
-            UpdateSet::NuGet => {
-                plan_paket_dependencies(manifest, content, &self.package, &self.version)
-            }
+            UpdateSet::NuGet => plan_requirement(
+                &PackagesProps,
+                manifest,
+                content,
+                &self.package,
+                &self.version,
+            ),
             UpdateSet::Ruby => plan_gemfile(manifest, content, &self.package, &self.version),
             UpdateSet::Cpan => plan_cpanfile(manifest, content, &self.package, &self.version),
             UpdateSet::Pub => plan_pubspec(manifest, content, &self.package, &self.version),
@@ -511,18 +490,17 @@ impl UpdateRequest {
         self.target().refresh_selector()
     }
 
+    #[must_use]
     #[inline]
-    pub fn summary(&self) -> Result<String, EditError> {
-        let through = self.target().follow_up()?.unwrap_or_else(|| {
-            if self.needs_update_refresh() {
-                format!(
-                    "then refresh via `{}` automatically",
-                    self.target().refresh_command()
-                )
-            } else {
-                "then preset flag-diff review plus `bazel build //...`".to_owned()
-            }
-        });
+    pub fn summary(&self) -> String {
+        let through = if self.needs_update_refresh() {
+            format!(
+                "then refresh via `{}` automatically",
+                self.target().refresh_command()
+            )
+        } else {
+            "then preset flag-diff review plus `bazel build //...`".to_owned()
+        };
         let place = self
             .configured
             .as_ref()
@@ -537,11 +515,11 @@ impl UpdateRequest {
                 },
                 |set| format!("every manifest of set {} that declares the crate", set.name),
             );
-        Ok(format!(
+        format!(
             "Widen {} to {} in {place} ({through})",
             self.selector,
             self.version.display(),
-        ))
+        )
     }
 
     #[must_use]

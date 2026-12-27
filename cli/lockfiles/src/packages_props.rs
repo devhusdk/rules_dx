@@ -48,7 +48,7 @@ struct Value {
 #[derive(Debug)]
 struct Element {
     attributes: Vec<(String, Value)>,
-    children: Vec<Element>,
+    children: Vec<Self>,
     name: String,
     span: Range<usize>,
     value: Value,
@@ -140,7 +140,10 @@ impl<'text> Document<'text> {
             ));
         }
         if root.attribute("Sdk").is_some() {
-            return Err(self.error(start, "an Sdk on <Project>, which belongs in a project file"));
+            return Err(self.error(
+                start,
+                "an Sdk on <Project>, which belongs in a project file",
+            ));
         }
         self.unconditional(&root)?;
         let mut properties = Vec::new();
@@ -257,7 +260,10 @@ impl<'text> Document<'text> {
             if item.attribute(name).is_some() {
                 return Err(self.error(
                     start,
-                    &format!("{name} on <{}>; name each package once with Include", item.name),
+                    &format!(
+                        "{name} on <{}>; name each package once with Include",
+                        item.name
+                    ),
                 ));
             }
         }
@@ -278,7 +284,11 @@ impl<'text> Document<'text> {
             }
         }
         let [version] = *versions.as_slice() else {
-            let count = if versions.is_empty() { "no" } else { "more than one" };
+            let count = if versions.is_empty() {
+                "no"
+            } else {
+                "more than one"
+            };
             return Err(self.error(start, &format!("{id} has {count} Version")));
         };
         let value = self.resolved(version, properties)?;
@@ -358,7 +368,7 @@ impl<'text> Document<'text> {
                 Event::Empty(start) => Some(self.element(&start, from..to)?),
                 Event::End(_) => open.pop().map(|mut element| {
                     element.span.end = to;
-                    element.value = self.trimmed(element.value, from);
+                    element.value = self.trimmed(&element.value, from);
                     element
                 }),
                 Event::Text(text) => {
@@ -426,7 +436,16 @@ impl<'text> Document<'text> {
                 .map_err(|error| self.error(at, &error.to_string()))?
                 .into_owned();
             let end = at.saturating_add(attribute.value.len());
-            attributes.push((key, self.trimmed(Value { span: at..end, text }, end)));
+            attributes.push((
+                key,
+                self.trimmed(
+                    &Value {
+                        span: at..end,
+                        text,
+                    },
+                    end,
+                ),
+            ));
         }
         let end = span.end;
         Ok(Element {
@@ -441,7 +460,7 @@ impl<'text> Document<'text> {
         })
     }
 
-    fn trimmed(&self, value: Value, end: usize) -> Value {
+    fn trimmed(&self, value: &Value, end: usize) -> Value {
         let start = value.span.start;
         let raw = self.text.get(start..end).unwrap_or_default();
         let lead = raw.len().saturating_sub(raw.trim_start().len());
@@ -487,6 +506,7 @@ fn is_word(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{env, fs};
 
     const PROPS: &str = "\
 <?xml version=\"1.0\" encoding=\"utf-8\"?>
@@ -567,7 +587,10 @@ mod tests {
 
     #[test]
     fn frameworks_are_listed_once_and_are_optional() {
-        assert_eq!(parse(PROPS).expect("props").frameworks, ["net10.0", "net8.0"]);
+        assert_eq!(
+            parse(PROPS).expect("props").frameworks,
+            ["net10.0", "net8.0"]
+        );
         for text in ["<Project/>", "<Project></Project>"] {
             let props = parse(text).expect(text);
             assert!(props.frameworks.is_empty() && props.packages.is_empty());
@@ -581,38 +604,128 @@ mod tests {
         for (from, to, message, line) in [
             ("<Project>", "<Projects>", "", 18),
             ("<Project>", "<Project Sdk=\"x\">", "an Sdk on <Project>", 2),
-            ("<!-- shared -->", "<Import Project=\"x\" />", "<Import>, which dx", 3),
-            ("<!-- shared -->", "<Choose></Choose>", "<Choose>, which dx", 3),
+            (
+                "<!-- shared -->",
+                "<Import Project=\"x\" />",
+                "<Import>, which dx",
+                3,
+            ),
+            (
+                "<!-- shared -->",
+                "<Choose></Choose>",
+                "<Choose>, which dx",
+                3,
+            ),
             ("<!-- shared -->", "<!-- a -- b -->", "", 3),
             ("<!-- shared -->", "<<<<<<< HEAD", "", 3),
-            ("<PropertyGroup>", "<PropertyGroup Condition=\"true\">", "a Condition on <PropertyGroup>", 4),
+            (
+                "<PropertyGroup>",
+                "<PropertyGroup Condition=\"true\">",
+                "a Condition on <PropertyGroup>",
+                4,
+            ),
             (" 4.0.4 ", "$(Other)", "cannot read \"$(xunitversion)\"", 10),
-            (" 4.0.4 ", "<A/>", "<A> inside the property <XunitVersion>", 7),
-            ("$(xunitversion)", "$(Missing)", "cannot read \"$(Missing)\"", 10),
-            ("$(xunitversion)", "$(xunitversion).1", "cannot read \"$(xunitversion).1\"", 10),
+            (
+                " 4.0.4 ",
+                "<A/>",
+                "<A> inside the property <XunitVersion>",
+                7,
+            ),
+            (
+                "$(xunitversion)",
+                "$(Missing)",
+                "cannot read \"$(Missing)\"",
+                10,
+            ),
+            (
+                "$(xunitversion)",
+                "$(xunitversion).1",
+                "cannot read \"$(xunitversion).1\"",
+                10,
+            ),
             ("$(xunitversion)", "4.*", "xunit.v3 asks for \"4.*\"", 10),
-            ("$(xunitversion)", "[4.0,5.0)", "xunit.v3 asks for \"[4.0,5.0)\"", 10),
+            (
+                "$(xunitversion)",
+                "[4.0,5.0)",
+                "xunit.v3 asks for \"[4.0,5.0)\"",
+                10,
+            ),
             ("$(xunitversion)", "", "xunit.v3 asks for \"\"", 10),
             ("$(xunitversion)", "1.2.3.4.5", "xunit.v3 asks for", 10),
             ("$(xunitversion)", "1.2.3-", "xunit.v3 asks for", 10),
             ("$(xunitversion)", "&nope;", "", 10),
             ("$(xunitversion)", "<", "'<' in the value of Version", 10),
             ("'[5.0.0-beta.1]'", "'5.x'", "NUnit asks for \"5.x\"", 12),
-            (include, "Include=\"nunit\"", "a second version for NUnit, already named on line 10,", 11),
-            (include, "Include=\"a;b\"", "\"a;b\" is not the name of one NuGet package", 10),
+            (
+                include,
+                "Include=\"nunit\"",
+                "a second version for NUnit, already named on line 10,",
+                11,
+            ),
+            (
+                include,
+                "Include=\"a;b\"",
+                "\"a;b\" is not the name of one NuGet package",
+                10,
+            ),
             (include, "Include=\"\"", "\"\" is not the name", 10),
             (include, "", "<PackageVersion> without Include", 10),
-            (include, "Update=\"xunit.v3\"", "Update on <PackageVersion>", 10),
-            (include, "Include=\"x\" Condition=\"true\"", "a Condition on <PackageVersion>", 10),
+            (
+                include,
+                "Update=\"xunit.v3\"",
+                "Update on <PackageVersion>",
+                10,
+            ),
+            (
+                include,
+                "Include=\"x\" Condition=\"true\"",
+                "a Condition on <PackageVersion>",
+                10,
+            ),
             (include, "Include=\"x\" Include=\"y\"", "", 10),
-            ("<PackageVersion Include='NUnit'", "<PackageReference Include='NUnit'", "", 12),
-            ("<GlobalPackageReference", "<GlobalPackageReference Version=\"1.0.0\"", "ReferenceTrimmer has more than one Version", 13),
-            ("<Version>3.5&#46;13</Version>", "", "ReferenceTrimmer has no Version", 13),
-            ("<Version>3.5&#46;13</Version>", "<Version><A/>1.0.0</Version>", "", 14),
-            ("net10.0; net8.0;net10.0", " ; ", "an empty <TargetFrameworks>", 6),
-            ("net10.0; net8.0;net10.0", "net 10", "\"net 10\" is not a target framework", 6),
+            (
+                "<PackageVersion Include='NUnit'",
+                "<PackageReference Include='NUnit'",
+                "",
+                12,
+            ),
+            (
+                "<GlobalPackageReference",
+                "<GlobalPackageReference Version=\"1.0.0\"",
+                "ReferenceTrimmer has more than one Version",
+                13,
+            ),
+            (
+                "<Version>3.5&#46;13</Version>",
+                "",
+                "ReferenceTrimmer has no Version",
+                13,
+            ),
+            (
+                "<Version>3.5&#46;13</Version>",
+                "<Version><A/>1.0.0</Version>",
+                "",
+                14,
+            ),
+            (
+                "net10.0; net8.0;net10.0",
+                " ; ",
+                "an empty <TargetFrameworks>",
+                6,
+            ),
+            (
+                "net10.0; net8.0;net10.0",
+                "net 10",
+                "\"net 10\" is not a target framework",
+                6,
+            ),
             ("</Project>", "", "<Project> is never closed", 2),
-            ("</Project>", "</Project><Project/>", "a second root element", 18),
+            (
+                "</Project>",
+                "</Project><Project/>",
+                "a second root element",
+                18,
+            ),
             ("</Project>", "</Project>x", "text outside <Project>", 18),
             ("<Project>", "<!DOCTYPE a><Project>", "a DOCTYPE", 2),
         ] {
@@ -626,10 +739,22 @@ mod tests {
         }
         for (text, message) in [
             ("", "no <Project> element"),
-            ("<packages/>", "the root element is <packages>, not <Project> on line 1"),
+            (
+                "<packages/>",
+                "the root element is <packages>, not <Project> on line 1",
+            ),
         ] {
             assert_eq!(parse(text).expect_err(text).to_string(), message);
         }
+    }
+
+    #[test]
+    fn the_file_of_this_repository_is_read() {
+        let path = env::var_os("PACKAGES_PROPS").expect("PACKAGES_PROPS");
+        let props = parse(&fs::read_to_string(path).expect("text")).expect("props");
+        let entry = |name: &str| props.package(name).expect("package");
+        assert!(!entry("BenchmarkDotNet").exact);
+        assert!(entry("Pragmastat").exact);
     }
 
     #[test]

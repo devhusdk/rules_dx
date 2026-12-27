@@ -1,4 +1,4 @@
-module DocsFsharpGroupTest
+module DocsFsharpSetTest
 
 [<EntryPoint>]
 let main _ =

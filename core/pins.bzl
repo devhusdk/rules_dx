@@ -78,7 +78,7 @@ def read_lock(mctx, tag, validate = None):
     if not problems and validate:
         problems = validate(lock)
     if problems:
-        fail(" %s" % (tag.lock, "; ".join(problems)))
+        fail("%s %s" % (tag.lock, "; ".join(problems)))
     return lock
 
 def create_hubs(mctx, kind, create, direct = [], dev = []):
@@ -91,7 +91,7 @@ def create_hubs(mctx, kind, create, direct = [], dev = []):
         for tag in module.tags.lock:
             if tag.name in declared:
                 first = declared[tag.name]
-                fail(" hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
+                fail("%s hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
             declared[tag.name] = struct(module = module.name, tag = tag)
             names = create(tag)
             if module.is_root:
@@ -104,7 +104,7 @@ def create_hubs(mctx, kind, create, direct = [], dev = []):
 
 def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
-    return "[" + ", ".join(['""' % item for item in items]) + "]"
+    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
 def _lock_hub(mctx, kind, build_file, validate):
     def create(tag):

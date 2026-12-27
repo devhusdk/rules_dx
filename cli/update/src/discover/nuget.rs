@@ -1,7 +1,8 @@
 use dx_error::DxError;
-use dx_lockfiles::paket;
+use dx_lockfiles::packages_props::Props;
+use dx_version_order::NugetVersion;
 
-use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp, semver_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared};
 use core::cmp::Ordering;
 use serde_json::Value;
 
@@ -10,7 +11,7 @@ pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 #[inline]
 pub fn outdated(
     set: &str,
-    files: &[String],
+    files: &[Props],
     scope: Scope<'_>,
     prereleases: bool,
     base: &str,
@@ -18,9 +19,9 @@ pub fn outdated(
 ) -> Findings {
     let declared = files
         .iter()
-        .flat_map(|text| text.lines())
-        .filter_map(declaration);
-    compare_declared(set, declared, scope, release_cmp, |id| {
+        .flat_map(|props| &props.packages)
+        .map(|entry| (entry.name.clone(), entry.version.clone()));
+    compare_declared(set, declared, scope, nuget_cmp, |id| {
         let url = format!("{base}/{}/index.json", id.to_ascii_lowercase());
         let latest = fetch
             .get(&url)
@@ -34,28 +35,8 @@ pub fn outdated(
     })
 }
 
-fn declaration(line: &str) -> Option<(String, String)> {
-    let tokens = paket::words(line);
-    let [(_, _, kind), (_, _, id), ref rest @ ..] = *tokens.as_slice() else {
-        return None;
-    };
-    if !kind.eq_ignore_ascii_case("nuget") {
-        return None;
-    }
-    let mut best: Option<&str> = None;
-    for entry in rest {
-        let token = entry.2;
-        if token.contains(':') {
-            break;
-        }
-        let literal = token.trim_start_matches(['>', '<', '=', '~', '@']);
-        if literal.starts_with(|ch: char| ch.is_ascii_digit())
-            && best.is_none_or(|second| semver_cmp(literal, second) == Ordering::Greater)
-        {
-            best = Some(literal);
-        }
-    }
-    best.map(|current| ((*id).to_owned(), current.to_owned()))
+fn nuget_cmp(left: &str, right: &str) -> Ordering {
+    NugetVersion::parse(left).cmp(&NugetVersion::parse(right))
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
@@ -67,10 +48,9 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
         .flatten()
         .filter_map(Value::as_str)
         .filter(|value| {
-            (prereleases || !value.contains('-'))
-                && value.starts_with(|ch: char| ch.is_ascii_digit())
+            (prereleases || !value.contains('-')) && NugetVersion::parse(value).is_some()
         })
-        .max_by(|first, second| release_cmp(first, second))
+        .max_by(|first, second| nuget_cmp(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no stable version"))
 }
@@ -80,8 +60,35 @@ mod tests {
     use super::*;
     use crate::discover::Candidate;
     use core::cell::RefCell;
+    use dx_lockfiles::packages_props::parse;
 
-    const PAKET: &str = "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json ~> 12.0 >= 11.0.1\nnuget Fresh 2.0.0\nnuget Gone 1.0.0\nnuget Unversioned\ngithub owner/repo\n# nuget Commented 1.0\n";
+    const DECLARED: [(&str, &str); 4] = [
+        ("Newtonsoft.Json", "12.0"),
+        ("Fresh", "2.0.0"),
+        ("Four.Part", "1.0.0.9"),
+        ("Gone", "1.0.0"),
+    ];
+
+    fn props(declared: &[(&str, &str)]) -> Props {
+        let entries: Vec<_> = declared
+            .iter()
+            .map(|&(name, version)| {
+                [
+                    "<PackageVersion Include=\"",
+                    name,
+                    "\" Version=\"",
+                    version,
+                    "\" />",
+                ]
+                .concat()
+            })
+            .collect();
+        parse(&format!(
+            "<Project><ItemGroup>{}</ItemGroup></Project>",
+            entries.concat()
+        ))
+        .expect("props")
+    }
 
     fn feed(url: &str) -> Result<String, DxError> {
         let path = url
@@ -92,6 +99,7 @@ mod tests {
                 r#"{"versions":["12.0.1","13.0.1","13.0.3","14.0.0-beta1"]}"#
             }
             "fresh/index.json" => r#"{"versions":["2.0.0","2.1.0-rc.1"]}"#,
+            "four.part/index.json" => r#"{"versions":["1.0.0.10","1.0.0.9","latest"]}"#,
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())
@@ -100,7 +108,7 @@ mod tests {
     fn run(only: &[String]) -> Findings {
         outdated(
             "nuget",
-            &[PAKET.to_owned()],
+            &[props(&DECLARED)],
             Scope::public(only),
             false,
             DEFAULT_BASE,
@@ -113,7 +121,7 @@ mod tests {
         let only = ["Fresh".to_owned()];
         let found = outdated(
             "nuget",
-            &[PAKET.to_owned()],
+            &[props(&DECLARED)],
             Scope::public(&only),
             true,
             DEFAULT_BASE,
@@ -124,8 +132,8 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_stable_version_is_listed_against_the_highest_literal() {
-        let found = run(&[]);
+    fn the_newest_stable_version_is_listed_against_the_declared_one() {
+        let found = run(&["Newtonsoft.Json".to_owned()]);
         assert_eq!(
             found.candidates,
             [Candidate {
@@ -142,17 +150,51 @@ mod tests {
     }
 
     #[test]
-    fn the_highest_literal_pads_short_versions_and_ranks_prereleases_below_releases() {
-        let current = |line: &str| declaration(line).map(|(_, version)| version);
-        assert_eq!(current("nuget Foo >= 1.2 < 1.2.0").as_deref(), Some("1.2"));
-        assert_eq!(
-            current("nuget Foo >= 1.2.3-rc1 < 1.2.3").as_deref(),
-            Some("1.2.3")
+    fn versions_are_ordered_the_nuget_way() {
+        for (declared, versions, latest) in [
+            ("1.2", r#"["1.2.0"]"#, None),
+            ("1.2.3", r#"["1.2.3-rc1"]"#, None),
+            ("1.2.3-rc1", r#"["1.2.3"]"#, Some("1.2.3")),
+            ("1.0.0.9", r#"["1.0.0.10","1.0.0.9"]"#, Some("1.0.0.10")),
+            (
+                "1.0.0-beta.2",
+                r#"["1.0.0-beta.10"]"#,
+                Some("1.0.0-beta.10"),
+            ),
+        ] {
+            let found = outdated(
+                "nuget",
+                &[props(&[("Demo", declared)])],
+                Scope::public(&[]),
+                true,
+                DEFAULT_BASE,
+                &|_: &str| Ok(["{\"versions\":", versions, "}"].concat()),
+            );
+            assert_eq!(
+                found.candidates.first().map(|cand| cand.latest.as_str()),
+                latest,
+                "{declared}"
+            );
+            assert!(found.errors.is_empty(), "{declared}");
+        }
+    }
+
+    #[test]
+    fn every_file_and_every_entry_is_compared() {
+        let found = outdated(
+            "nuget",
+            &[props(&DECLARED[..2]), props(&DECLARED[2..3])],
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &feed,
         );
-        assert_eq!(
-            current("nuget Foo >= 1.2.3 < 1.2.3-rc1").as_deref(),
-            Some("1.2.3")
-        );
+        let packages: Vec<_> = found
+            .candidates
+            .iter()
+            .map(|cand| cand.package.as_str())
+            .collect();
+        assert_eq!(packages, ["Four.Part", "Newtonsoft.Json"]);
     }
 
     #[test]
@@ -173,7 +215,7 @@ mod tests {
         let seen = RefCell::new(Vec::new());
         drop(outdated(
             "nuget",
-            &[PAKET.to_owned()],
+            &[props(&DECLARED)],
             Scope::public(&["Gone".to_owned()]),
             false,
             "https://n",

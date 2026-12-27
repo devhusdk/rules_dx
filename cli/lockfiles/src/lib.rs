@@ -22,7 +22,6 @@ pub mod npm_registries;
 pub mod opam;
 pub mod package_resolved;
 pub mod packages_props;
-pub mod paket;
 mod perl;
 pub mod pnpm;
 pub mod pubspec_lock;

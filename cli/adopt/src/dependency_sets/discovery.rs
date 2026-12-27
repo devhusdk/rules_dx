@@ -1,7 +1,7 @@
 use super::file_checks::{in_dir, optional_toml, read_failed, read_or};
 use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
-    julia_manifest, mix_lock, package_resolved, paket_lock,
+    julia_manifest, mix_lock, package_resolved,
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
@@ -662,13 +662,12 @@ fn julia_swiftpm_nuget_sets(
     }
     for nuget in module.file.nuget_locks().map_err(hub)? {
         let lock = path(nuget.lock)?;
-        let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(module.hub_set(
             nuget.line,
             nuget.name,
             Ecosystem::Nuget,
-            vec![in_dir(&dir, manifest_of("nuget")?)],
-            vec![lock, in_dir(&dir, paket_lock()?)],
+            vec![beside(&lock, manifest_of("nuget")?)],
+            vec![lock],
         )?);
     }
     Ok(())

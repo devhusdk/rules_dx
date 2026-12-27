@@ -911,15 +911,29 @@ nuget.lock(
     name = "dx_nuget",
     lock = "//dotnet/private/deps:nuget.lock.json",
 )
+nuget.lock(
+    name = "dx_nuget_docs_csharp",
+    lock = "//dotnet/private/deps:docs_csharp/nuget.lock.json",
+)
+nuget.lock(
+    name = "dx_nuget_docs_fsharp",
+    lock = "//dotnet/private/deps:docs_fsharp/nuget.lock.json",
+)
+nuget.lock(
+    name = "dx_nuget_fsharplint",
+    lock = "//dotnet/private/deps:fsharplint/nuget.lock.json",
+)
+nuget.lock(
+    name = "dx_nuget_referencetrimmer",
+    lock = "//dotnet/private/deps:referencetrimmer/nuget.lock.json",
+)
 use_repo(
     nuget,
-    **{
-        "nuget": "dx_nuget",
-        "nuget.docs_csharp": "dx_nuget.docs_csharp",
-        "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
-        "nuget.fsharplint": "dx_nuget.fsharplint",
-        "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
-    },
+    "dx_nuget_docs_csharp",
+    "dx_nuget_docs_fsharp",
+    "dx_nuget_fsharplint",
+    "dx_nuget_referencetrimmer",
+    nuget = "dx_nuget",
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -1626,10 +1640,6 @@ dx_pins.archive(
     name = "cuda_redistrib_json",
     key = "redist_manifest",
     pins = "//cuda:pins.json",
-)
-dx_pins.archive(
-    name = "dx_paket",
-    pins = "//dotnet:pins.json",
 )
 dx_pins.archive(
     name = "dx_csharpier",
@@ -2591,7 +2601,6 @@ use_repo(
     "dx_msys2__windows_x86_64",
     "dx_ocaml_dune",
     "dx_opam_repository",
-    "dx_paket",
     "dx_penlight",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",

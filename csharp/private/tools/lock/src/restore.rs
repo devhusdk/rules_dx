@@ -18,7 +18,7 @@ const ROUNDS: usize = 32;
 
 const TOOL_TYPE: &str = "DotnetTool";
 
-const SETTINGS: [(&str, &str); 12] = [
+const SETTINGS: [(&str, &str); 13] = [
     ("AutomaticallyUseReferenceAssemblyPackages", "false"),
     ("DisableImplicitFrameworkReferences", "true"),
     ("EnableWindowsTargeting", "true"),
@@ -31,6 +31,7 @@ const SETTINGS: [(&str, &str); 12] = [
     ("RestorePackagesWithLockFile", "true"),
     ("RestoreUseStaticGraphEvaluation", "false"),
     ("UseSharedCompilation", "false"),
+    ("WarningsAsErrors", "NU1603"),
 ];
 
 pub(crate) type Resolved = BTreeMap<String, (String, Vec<String>)>;
@@ -198,7 +199,7 @@ impl<'run> Project<'run> {
     }
 
     fn write(&self, name: &str, text: &str) -> Result<(), Error> {
-        fs::write(self.dir.join(name), text)
+        dx_atomic_fs::write_scratch(&self.dir.join(name), text.as_bytes())
             .map_err(|error| Error::new(format!("{name}: {error}")))
     }
 }

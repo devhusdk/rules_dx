@@ -79,11 +79,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(request) => request,
         Err(exit) => return exit,
     };
-    let request_summary = match request.summary() {
-        Ok(summary) => summary,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    let summary = offline_summary(request_summary, invocation.offline);
+    let summary = offline_summary(request.summary(), invocation.offline);
     let verbose = invocation.chatty();
     if !invocation.applies() {
         return check_edit(

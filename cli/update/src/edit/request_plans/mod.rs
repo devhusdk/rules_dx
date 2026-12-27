@@ -1,7 +1,6 @@
 mod bazel;
 mod cabal_pub;
 mod composer;
-mod paket;
 mod ruby_cpan;
 mod swift_hex_julia;
 mod validation;
@@ -12,7 +11,6 @@ pub(super) use bazel::{
 };
 pub(super) use cabal_pub::{plan_cabal, plan_pubspec};
 pub(super) use composer::plan_composer_json;
-pub(super) use paket::plan_paket_dependencies;
 pub(super) use ruby_cpan::{plan_cpanfile, plan_gemfile};
 pub(super) use swift_hex_julia::{plan_julia_project, plan_mix_exs, plan_package_swift};
 pub(super) use validation::{is_target_shape, validate_package};

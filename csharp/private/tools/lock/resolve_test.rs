@@ -20,10 +20,11 @@ mod tests {
     fn feed() -> TempDir {
         let feed = dx_test_scratch::tempdir("dx-nuget-feed-");
         let framework = |name: &str, deps: &[(&str, &str)]| {
-            let listed: String = deps
+            let listed = deps
                 .iter()
                 .map(|&(id, version)| format!("<dependency id=\"{id}\" version=\"{version}\" />"))
-                .collect();
+                .collect::<Vec<_>>()
+                .concat();
             format!("<group targetFramework=\"{name}\">{listed}</group>")
         };
         let library = "<dependencies />".to_owned();
@@ -57,12 +58,13 @@ mod tests {
     }
 
     fn props(frameworks: &str, packages: &[(&str, &str)]) -> String {
-        let listed: String = packages
+        let listed = packages
             .iter()
             .map(|&(id, version)| {
                 format!("    <PackageVersion Include=\"{id}\" Version=\"{version}\" />\n")
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         format!(
             "<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n{frameworks}  </PropertyGroup>\n  <ItemGroup>\n{listed}  </ItemGroup>\n</Project>\n"
         )
@@ -152,9 +154,9 @@ mod tests {
     #[test]
     fn a_manifest_that_cannot_be_read_names_the_file_and_line() {
         let error = lock(&props("", &[("Beta", "2.*")])).expect_err("a floating version");
-        assert!(
-            error.to_string().starts_with("Directory.Packages.props: line 6"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            "Directory.Packages.props: Beta asks for \"2.*\", not for one version; write a version such as 1.2.3, which dx update raises, on line 6"
         );
     }
 

@@ -21,11 +21,11 @@ csharp_binary(
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
         ":reference_sdk",
-        "@nuget.docs_csharp//docfx.common",
-        "@nuget.docs_csharp//docfx.dotnet",
-        "@nuget.docs_csharp//docfx.yamlserialization",
-        "@nuget.docs_csharp//microsoft.codeanalysis.common",
-        "@nuget.docs_csharp//microsoft.codeanalysis.csharp",
+        "@dx_nuget_docs_csharp//docfx.common",
+        "@dx_nuget_docs_csharp//docfx.dotnet",
+        "@dx_nuget_docs_csharp//docfx.yamlserialization",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis.common",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis.csharp",
     ],
 )
 

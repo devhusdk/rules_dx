@@ -3,6 +3,7 @@ mod go_mod;
 mod json;
 mod list;
 mod package_json;
+mod packages_props;
 mod pyproject;
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,7 @@ pub use cargo::CargoToml;
 pub use go_mod::GoMod;
 pub use json::JsonScan;
 pub use package_json::PackageJson;
+pub use packages_props::PackagesProps;
 pub use pyproject::Pyproject;
 
 pub const DEV: &str = "dev";

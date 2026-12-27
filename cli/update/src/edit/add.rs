@@ -4,7 +4,7 @@ mod plans;
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::version::WidenVersion;
 use dx_ecosystems::UpdateSet;
-use dx_manifest::{CargoToml, Format, GoMod, NORMAL, New, PackageJson, Pyproject};
+use dx_manifest::{CargoToml, Format, GoMod, NORMAL, New, PackageJson, PackagesProps, Pyproject};
 use dx_module_bazel::ModuleFile;
 
 const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
@@ -125,8 +125,7 @@ impl AddRequest {
             UpdateSet::Go => self.declare(&GoMod, content, version),
             UpdateSet::Cargo => self.declare(&CargoToml, content, version),
             UpdateSet::Npm => self.declare(&PackageJson, content, version),
-            UpdateSet::NuGet => plans::insert_paket_dependency(content, package, version)
-                .map_err(|error| self.unsupported(error.to_string())),
+            UpdateSet::NuGet => self.declare(&PackagesProps, content, version),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
                 hint: GITHUB_ACTIONS_HINT,
                 selector: self.selector.clone(),

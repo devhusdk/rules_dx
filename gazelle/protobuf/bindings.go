@@ -1,6 +1,7 @@
 package protobuf
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +21,8 @@ const (
 	pyKind   = "py_proto_library"
 	javaKind = "java_proto_library"
 	ccKind   = "cc_proto_library"
+
+	javaModule = "rules_java"
 )
 
 type binding struct {
@@ -46,7 +49,7 @@ var bindings = []binding{
 			return map[string]any{"proto": proto, "py_proto": binding}
 		},
 	}},
-	{"rules_java", javaKind, "_java", "@protobuf//bazel:java_proto_library.bzl", &grpcBinding{
+	{javaModule, javaKind, "_java", "@protobuf//bazel:java_proto_library.bzl", &grpcBinding{
 		"grpc-java", "java_grpc_library", "@grpc-java//:java_grpc_library.bzl", "srcs",
 		func(proto, binding string) map[string]any {
 			return map[string]any{"srcs": []string{proto}, "deps": []string{binding}}
@@ -109,8 +112,18 @@ func bindingKindDefs() map[string]string {
 	return defs
 }
 
+func usedModules(repoRoot string) map[string]bool {
+	deps := common.ModuleDeps(repoRoot)
+	if deps[javaModule] || !common.ModuleRepos(repoRoot)[common.HubName("maven")] {
+		return deps
+	}
+	deps = maps.Clone(deps)
+	deps[javaModule] = true
+	return deps
+}
+
 func addBindings(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {
-	deps := common.ModuleDeps(args.Config.RepoRoot)
+	deps := usedModules(args.Config.RepoRoot)
 	libs := result.Gen
 	desired := map[string]bool{}
 	for i, lib := range libs {
@@ -318,14 +331,20 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 		return specs
 	}
 	for _, src := range common.LocalSources(f, lib, "srcs") {
-		stem := common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src)))
+		stem := importPath(lib, f.Pkg, common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src))))
 		switch r.Kind() {
 		case pyKind:
 			add(keyPython, strings.ReplaceAll(stem, "/", ".")+"_pb2")
 		case ccKind:
 			add(keyCC, stem+".pb.h")
 		case javaKind:
-			add(keyJava, l.source(c, f.Pkg, src).JavaPackage)
+			file := l.source(c, f.Pkg, src)
+			add(keyJava, file.JavaPackage)
+			for _, class := range file.Java.classes(src) {
+				if file.JavaPackage != "" {
+					add(keyJava, file.JavaPackage+"."+class)
+				}
+			}
 		}
 	}
 	return specs

@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package b;
+
+import "rooted/src/main/proto/a/a.proto";
+
+message B {
+  a.A a = 1;
+}

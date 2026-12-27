@@ -1545,6 +1545,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			}
 		}
 	}
+	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
+	if settled == nil {
+		settled = make(map[string]label.Label)
+	}
 	if spec.SourceSets != nil {
 		imported, depended := canonicalLabels(from, slices.Collect(maps.Keys(deps))), dependedLabels(r, spec.Attr, from)
 		ambiguous = slices.DeleteFunc(ambiguous, func(imp ambiguousImport) bool {
@@ -1552,14 +1556,13 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			for _, dep := range chosen {
 				add(dep)
 			}
+			if len(chosen) == 1 {
+				settled[imp.ref.Root] = chosen[0]
+			}
 			return len(chosen) > 0
 		})
 	}
 	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
-	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
-	if settled == nil {
-		settled = make(map[string]label.Label)
-	}
 	var providers []label.Label
 	for _, imp := range ambiguous {
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)

@@ -109,6 +109,7 @@
 							"ecosystem": { "type": "string", "minLength": 1 },
 							"manifest": { "type": "string", "minLength": 1 },
 							"lock": { "type": ["string", "null"], "minLength": 1 },
+							"lock_attr": { "type": "string", "minLength": 1 },
 							"declares": { "type": "string", "minLength": 1 },
 							"state": { "type": ["string", "null"], "minLength": 1 },
 							"sources": { "$ref": "#/$defs/strings" },

@@ -34,7 +34,7 @@ const NPMRC: &str = ".npmrc";
 pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
     dx_families::hubs()
         .iter()
-        .filter(|hub| hub.tag.as_deref() == Some("lock"))
+        .filter(|hub| hub.tag.as_deref() == Some("lock") || hub.lock_attr.is_some())
         .map(|hub| hub.ecosystem.as_str())
 }
 
@@ -647,7 +647,7 @@ impl Planner<'_> {
             tag_name,
             vec![
                 ("name", string(&eco.hub)),
-                ("lock", string(&root_label(&lock))),
+                (eco.lock_attr(), string(&root_label(&lock))),
             ],
         )];
         self.add(eco, &tags, &[eco.hub.as_str()])

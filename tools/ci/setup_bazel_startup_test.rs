@@ -185,10 +185,7 @@ mod tests {
     fn the_dx_build_reads_the_remote_cache_of_its_job() {
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             for (job, value) in ci_workflow::jobs_of(&document) {
-                let has_remote_cache = [value, &document]
-                    .iter()
-                    .any(|scope| scope.pointer("/env/BUILDBUDDY_API_KEY").is_some());
-                if !has_remote_cache || !ci_workflow::steps_of(value).iter().any(builds_dx) {
+                if !ci_workflow::steps_of(value).iter().any(builds_dx) {
                     continue;
                 }
                 let config = value

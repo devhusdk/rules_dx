@@ -1,0 +1,19 @@
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+
+ocaml_dune_library(
+    name = "typed",
+    srcs = glob(["src/*"]) + [
+        "dune-project",
+        "typed.opam",
+    ],
+    dune = "//ocaml:dune",
+    libraries = ["typed"],
+    package = "typed",
+    workspace = "dune-project",
+)
+
+ocaml_test(
+    name = "typed_test",
+    main = "typed_test.ml",
+    deps = [":typed"],
+)

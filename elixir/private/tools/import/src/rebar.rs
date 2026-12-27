@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::Unmoved;
 use dx_import::code::{Left, Package, Project};
 use dx_lock::Error;
@@ -11,6 +11,14 @@ use std::path::Path;
 const PACKAGE: &str = "the package ";
 const APP_SOURCE: &str = ".app.src";
 const CONFIG: &str = "rebar.config";
+const GIT: &str = "git: ";
+const GITHUB: &[&str] = &[
+    "https://github.com/",
+    "http://github.com/",
+    "git://github.com/",
+    "ssh://git@github.com/",
+    "git@github.com:",
+];
 const LOCK: &str = "rebar.lock";
 const PLUGINS: &[&str] = &["plugins", "project_plugins"];
 const SCRIPT: &str = "rebar.config.script";
@@ -155,8 +163,15 @@ fn package(entry: &Term) -> Result<Package, Left> {
                 .into_iter()
                 .collect();
         }
-        Some([kind, .., reference]) if kind.text() == Some("git") => {
-            let version = tagged_version(reference).unwrap_or("<version>");
+        Some([kind, url, reference @ ..]) if kind.text() == Some("git") => {
+            if let Some(git) = github(url, reference.first()) {
+                package.requirement = git;
+                return Ok(package);
+            }
+            let version = reference
+                .first()
+                .and_then(tagged_version)
+                .unwrap_or("<version>");
             return Err(left(&format!(
                 "{}. If Hex has {name}, check yourself that it is the same code. To use it, add {{:{name}, \"{version}\"}} to mix.exs. When dx wrote no mix.exs, write {{{name}, \"{version}\"}} in rebar.config and run dx init --apply again",
                 outside("git")
@@ -172,7 +187,52 @@ fn package(entry: &Term) -> Result<Package, Left> {
 
 fn outside(kind: &str) -> String {
     let kind = if kind == "git_subdir" { "git" } else { kind };
-    format!("it comes from {kind}, and dx takes only packages from Hex")
+    format!(
+        "it comes from {kind}, and dx takes only packages from Hex and whole repositories from github.com"
+    )
+}
+
+fn github(url: &Term, reference: Option<&Term>) -> Option<String> {
+    let url = url.text()?;
+    let path = GITHUB
+        .iter()
+        .find_map(|host| url.strip_prefix(host))?
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    let (owner, repository) = path.split_once('/')?;
+    if owner.is_empty() || repository.is_empty() || repository.contains('/') {
+        return None;
+    }
+    let at = format!("{GIT}\"https://github.com/{path}\"");
+    let (key, value) = match reference {
+        None => return Some(at),
+        Some(term) => match pair(term) {
+            Some((key @ ("branch" | "ref" | "tag"), value)) => (key, value.text()?),
+            Some(_) => return None,
+            None => ("ref", term.text()?),
+        },
+    };
+    Some(if value.is_empty() {
+        at
+    } else {
+        format!("{at}, {key}: {value:?}")
+    })
+}
+
+pub(crate) fn git_packages(projects: &[(String, Project)]) -> BTreeMap<String, String> {
+    projects
+        .iter()
+        .flat_map(|(_, project)| &project.packages)
+        .filter_map(|package| {
+            let git = package.requirement.strip_prefix(GIT)?;
+            Some((package.name.clone(), git.to_owned()))
+        })
+        .collect()
+}
+
+fn git_line(name: &str, git: &str, commit: &str) -> String {
+    let (url, asked) = git.split_once(", ").unwrap_or((git, ""));
+    format!("  {name:?}: {{:git, {url}, {commit:?}, [{asked}]}},\n")
 }
 
 fn tagged_version(reference: &Term) -> Option<&str> {
@@ -257,7 +317,11 @@ fn application(root: &Path, file: &str) -> Result<(String, String), Error> {
     Ok((name, written.unwrap_or(first)))
 }
 
-pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec<Unmoved>), Error> {
+pub(crate) fn lock(
+    root: &Path,
+    files: &[String],
+    git: &BTreeMap<String, String>,
+) -> Result<(Option<String>, Vec<Unmoved>), Error> {
     let mut found = Vec::new();
     for file in files {
         let path = format!("{}{LOCK}", folder(file));
@@ -266,7 +330,7 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
         }
     }
     if let [(path, terms)] = found.as_slice() {
-        return mix_lock(path, terms);
+        return mix_lock(path, terms, git);
     }
     let left = found
         .into_iter()
@@ -281,7 +345,11 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
     Ok((None, left))
 }
 
-fn mix_lock(path: &str, terms: &[Term]) -> Result<(Option<String>, Vec<Unmoved>), Error> {
+fn mix_lock(
+    path: &str,
+    terms: &[Term],
+    git: &BTreeMap<String, String>,
+) -> Result<(Option<String>, Vec<Unmoved>), Error> {
     let entries = match terms.first() {
         None => &[][..],
         Some(Term::Tuple(items)) => match items.as_slice() {
@@ -309,19 +377,29 @@ fn mix_lock(path: &str, terms: &[Term]) -> Result<(Option<String>, Vec<Unmoved>)
                 name.text().unwrap_or_default(),
                 version.text().unwrap_or_default()
             ));
+        } else if let [_, _, reference] = source
+            && let Some(("ref", commit)) = pair(reference)
+            && let Some(asked) = git.get(name_of(entry))
+        {
+            lines.push(git_line(
+                name_of(entry),
+                asked,
+                commit.text().unwrap_or_default(),
+            ));
         } else {
+            let kind = source.first().and_then(Term::text);
             left.push(Unmoved {
                 file: path.to_owned(),
                 line: None,
-                next: outside(
-                    source
-                        .first()
-                        .and_then(Term::text)
-                        .unwrap_or("an unknown source"),
-                ),
+                next: match source.get(1) {
+                    Some(url) if kind == Some("git") && github(url, None).is_some() => {
+                        "mix picks its commit again from the package that needs it".to_owned()
+                    }
+                    _ => outside(kind.unwrap_or("an unknown source")),
+                },
                 what: match source.last().and_then(pair) {
-                    Some((kind, locked)) => format!(
-                        "the locked {kind} {} of {}",
+                    Some((part, locked)) => format!(
+                        "the locked {part} {} of {}",
                         locked.text().unwrap_or_default(),
                         name_of(entry)
                     ),

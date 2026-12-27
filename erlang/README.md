@@ -66,9 +66,10 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   dx names the others.
 - Versions stay as they are locked when there is one `rebar.lock`. With more
   than one, mix picks new versions.
-- dx names what it can't move: packages from git, their commits in `rebar.lock`,
+- Packages from GitHub move with their tag, branch or commit.
+- dx names what it can't move: packages from other git hosts, `git_subdir`,
   rebar3 plugins, and settings such as `relx`.
-- A package from git never moves to Hex by itself. Anyone can publish a package
+- A package from another git host never moves to Hex by itself. Anyone can publish a package
   with that name on Hex, so check that the one there is the same code. Then add
   it to `mix.exs`, for example `{:ranch, "1.8.0"}`. When dx wrote no `mix.exs`,
   write `{ranch, "1.8.0"}` in `rebar.config` and run `dx init --apply` again.

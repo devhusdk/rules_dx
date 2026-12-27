@@ -30,9 +30,20 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 2. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. An entry that is not from
-`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
-names it.
+The hub holds one `elixir_app` per locked package.
+
+### Packages from git
+
+A package from GitHub works like one from Hex:
+
+```elixir
+{:cowlib, github: "ninenines/cowlib", tag: "2.16.0"}
+```
+
+The lock pins its commit and a checksum. A package that follows a branch keeps
+the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
+hosts, `:path` packages and private Hex repositories fail with a message that
+names the package.
 
 ### Your own BUILD file for a package
 

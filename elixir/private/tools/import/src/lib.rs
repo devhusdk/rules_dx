@@ -28,6 +28,7 @@ pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
     for file in &erlang {
         projects.push((file.clone(), rebar::project(&request.root, file)?));
     }
+    let git = rebar::git_packages(&projects);
     if mix.files.is_empty()
         && projects
             .iter()
@@ -45,11 +46,11 @@ pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
     for lock in extra.values_mut() {
         *lock = lock
             .split_inclusive('\n')
-            .filter(|line| !line.contains(": {:git, "))
+            .filter(|line| !line.contains(": {:git, ") || is_whole_from_github(line))
             .collect();
     }
     if mix.files.is_empty() {
-        let (lock, left) = rebar::lock(&request.root, &erlang)?;
+        let (lock, left) = rebar::lock(&request.root, &erlang, &git)?;
         extra.extend(lock.map(|text| (STATE.to_owned(), text)));
         unmoved.extend(left);
     }
@@ -59,6 +60,13 @@ pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
         unmoved,
         ..Imported::default()
     })
+}
+
+fn is_whole_from_github(line: &str) -> bool {
+    line.contains(": {:git, \"https://github.com/")
+        && !["sparse: ", "subdir: ", "submodules: "]
+            .iter()
+            .any(|option| line.contains(option))
 }
 
 fn manifest(mut projects: Vec<(String, Project)>) -> Result<(String, Vec<Unmoved>), Error> {
@@ -120,10 +128,11 @@ fn indented(value: &str, indent: &str) -> String {
 
 fn package(package: &Package) -> String {
     let requirement = match package.requirement.as_str() {
-        "" => MixExs::ANY_VERSION,
-        requirement => requirement,
+        "" => format!("{:?}", MixExs::ANY_VERSION),
+        git if git.starts_with("git: ") || git.starts_with("github: ") => git.to_owned(),
+        requirement => format!("{requirement:?}"),
     };
-    let mut parts = vec![format!(":{}", package.name), format!("{requirement:?}")];
+    let mut parts = vec![format!(":{}", package.name), requirement];
     let groups: Vec<String> = package
         .groups
         .iter()

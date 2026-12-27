@@ -8,13 +8,20 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "ocaml_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/libraries.rs",
+        "src/meta.rs",
+        "src/sexp.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "ocaml_lock",
     rustc_env = {"OCAML_VERSION": OCAML_VERSION},
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -47,12 +54,10 @@ rust_test(
     size = "small",
     srcs = ["resolve_test.rs"],
     data = [
-        "testdata/fmt-lite.txt",
         "testdata/golden.lock.json",
         "//ocaml/private/tools:opam_binary",
     ],
     env = {
-        "FMT_LITE": "$(rootpath testdata/fmt-lite.txt)",
         "GOLDEN": "$(rootpath testdata/golden.lock.json)",
         "OPAM": "$(rootpath //ocaml/private/tools:opam_binary)",
     },
@@ -62,12 +67,25 @@ rust_test(
         normal_dev = True,
     ) + [
         ":ocaml_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
         "//cli/lockfiles:dx_lockfiles",
         "//tools/testing:dx_testing",
     ],
+)
+
+rust_test(
+    name = "ocaml_lock_test",
+    size = "small",
+    crate = ":ocaml_lock_lib",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 module_srcs(name = "module_srcs")

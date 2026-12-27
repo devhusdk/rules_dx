@@ -17,15 +17,17 @@
       ],
       "deps": [],
       "extra": {
-        "opam_unpinned": [
-          "ocamlbuild",
-          "ocamlfind",
-          "topkg"
-        ]
+        "opam_dune": "(subdir src\n (library\n  (name astring)\n  (public_name astring)\n  (wrapped false)\n  (modules Astring_unsafe Astring_base Astring_escape Astring_char Astring_sub Astring_string Astring)))\n"
       },
       "name": "astring",
       "provides": [
-        "Astring"
+        "Astring",
+        "Astring_base",
+        "Astring_char",
+        "Astring_escape",
+        "Astring_string",
+        "Astring_sub",
+        "Astring_unsafe"
       ],
       "version": "0.8.5"
     },

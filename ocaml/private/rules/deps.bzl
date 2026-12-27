@@ -16,7 +16,6 @@ _DEPS_FIELDS = [
     "archives",
     "afiles",
     "ofiles",
-    "paths",
     "cc_dsos",
 ]
 

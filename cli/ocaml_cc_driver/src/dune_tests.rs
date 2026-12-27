@@ -48,10 +48,8 @@ fn parses_library_archives_and_stubs() {
         "d",
         "--package",
         "p",
-        "--stubs-name",
-        "libp_stubs.a",
         "--stubs",
-        "out/libp_stubs.a",
+        "sub/libq_stubs.a=out/sub/libq_stubs.a",
         "--tree",
         "t",
         "--archive",
@@ -68,7 +66,13 @@ fn parses_library_archives_and_stubs() {
         Step::Library {
             stubs, archives, ..
         } => {
-            assert_eq!(stubs.as_deref(), Some("out/libp_stubs.a"));
+            assert_eq!(
+                stubs,
+                vec![(
+                    "sub/libq_stubs.a".to_owned(),
+                    "out/sub/libq_stubs.a".to_owned()
+                )]
+            );
             assert_eq!(
                 archives,
                 vec![
@@ -79,6 +83,43 @@ fn parses_library_archives_and_stubs() {
         }
         other @ (Step::Bootstrap { .. } | Step::Build { .. }) => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn stubs_next_to_a_linked_library_must_be_listed() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let lib = scratch.path();
+    dx_test_scratch::write_file(lib, "unix/libp_unix_stubs.a", "");
+    let pair = |name: &str| (name.to_owned(), format!("out/{name}"));
+    let archives = [pair("p.cmxa"), pair("unix/p_unix.cmxa")];
+    assert_eq!(
+        unlisted_stubs(lib, &archives, &[]).as_deref(),
+        Some("unix/libp_unix_stubs.a")
+    );
+    assert_eq!(
+        unlisted_stubs(lib, &archives, &[pair("unix/libp_unix_stubs.a")]),
+        None
+    );
+}
+
+#[test]
+fn programs_of_the_deps_come_first_on_the_path() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let base = scratch.path();
+    dx_test_scratch::write_file(base, "one/cppo/_bin/cppo", "");
+    dx_test_scratch::write_file(base, "two/greet/META", "");
+    let join = |dirs: &[&str]| {
+        std::env::join_paths(dirs.iter().map(|dir| base.join(dir)))
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let mut env = BTreeMap::from([
+        ("OCAMLPATH".to_owned(), join(&["one", "two"])),
+        ("PATH".to_owned(), join(&["cc"])),
+    ]);
+    add_package_tools(&mut env).unwrap();
+    assert_eq!(env["PATH"], join(&["one/cppo/_bin", "cc"]));
 }
 
 #[test]
@@ -262,6 +303,49 @@ fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
     assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
 }
 
+#[test]
+fn a_vendored_package_loses_vendored_dirs_and_the_workspaces_own_package_keeps_it() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let text = "(vendored_dirs vendor)\n";
+    let after_build = |state: &str| {
+        let error = build_without_dune(scratch.path());
+        assert!(error.contains("no-such-dune"), "{state}: {error}");
+        fs::read_to_string(scratch.path().join("dune")).unwrap()
+    };
+    dx_test_scratch::write_file(scratch.path(), "dune", text);
+    assert_eq!(after_build("own"), text);
+    dx_test_scratch::write_file(scratch.path(), "p/dune-project", "(lang dune 3.0)\n");
+    assert_eq!(after_build("vendored"), "");
+}
+
+#[test]
+fn packages_that_are_part_of_ocaml_are_found_after_those_of_the_deps() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let dir = scratch.path().join("standard");
+    let mut env = BTreeMap::from([("OCAMLPATH".to_owned(), "deps".to_owned())]);
+    add_standard_packages(&mut env, &dir).unwrap();
+    let dirs: Vec<_> = std::env::split_paths(&env["OCAMLPATH"]).collect();
+    assert_eq!(dirs, [Path::new("deps"), dir.as_path()]);
+    assert!(dir.join("bytes/META").is_file());
+    let mut alone = BTreeMap::new();
+    add_standard_packages(&mut alone, &dir).unwrap();
+    assert_eq!(alone["OCAMLPATH"], dir.to_string_lossy());
+}
+
+#[test]
+fn the_shell_is_found_as_bash_and_sh() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    dx_test_scratch::write_file(scratch.path(), "pinned", "shell");
+    let dir = scratch.path().join("shell");
+    let mut env = BTreeMap::from([("PATH".to_owned(), "tools".to_owned())]);
+    add_shell(&mut env, &dir, &scratch.path().join("pinned")).unwrap();
+    let dirs: Vec<_> = std::env::split_paths(&env["PATH"]).collect();
+    assert_eq!(dirs, [Path::new("tools"), dir.as_path()]);
+    for name in ["bash", "sh"] {
+        assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "shell");
+    }
+}
+
 fn build_without_dune(dir: &Path) -> String {
     build_library(dir, dir, &BTreeMap::new(), "1", "no-such-dune", "p")
         .expect_err("there is no dune to run")
@@ -279,6 +363,7 @@ fn dune_runs_whatever_the_package_has_under_the_name_dune() {
     fs::create_dir_all(&dune).unwrap();
     runs_dune("folder");
     fs::remove_dir(&dune).unwrap();
+    dx_test_scratch::write_file(scratch.path(), "p/dune-project", "(lang dune 3.0)\n");
     fs::write(&dune, b"; caf\xe9\n(vendored_dirs vendor)\n").unwrap();
     runs_dune("latin1");
     assert!(
@@ -291,6 +376,7 @@ fn dune_runs_whatever_the_package_has_under_the_name_dune() {
 #[test]
 fn a_dune_file_it_cannot_read_stops_the_build_and_names_the_package() {
     let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    dx_test_scratch::write_file(scratch.path(), "p/dune-project", "(lang dune 3.0)\n");
     std::os::unix::fs::symlink("dune", scratch.path().join("dune")).unwrap();
     let error = build_without_dune(scratch.path());
     assert!(

@@ -1,0 +1,59 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//svelte:defs.bzl", "svelte_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_library(
+    name = "both",
+    srcs = ["both.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lib",
+        ":lib_mjs",
+    ],
+)
+
+javascript_library(
+    name = "lib",
+    srcs = ["lib.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "lib_mjs",
+    srcs = ["lib.mjs"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "module",
+    srcs = ["module.js"],
+    visibility = ["//visibility:public"],
+    deps = [":other"],
+)
+
+javascript_library(
+    name = "other_js",
+    srcs = ["other.js"],
+    visibility = ["//visibility:public"],
+)
+
+svelte_library(
+    name = "alias",
+    srcs = ["alias.svelte"],
+    visibility = ["//visibility:public"],
+    deps = [":other_js"],
+)
+
+typescript_library(
+    name = "other",
+    srcs = ["other.mts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

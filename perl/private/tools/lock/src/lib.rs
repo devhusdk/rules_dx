@@ -3,8 +3,8 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
+use dx_cpanfile::{Module, Need};
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use dx_lockfiles::cpanfile::{self, Requirement};
 use dx_lockfiles::cpanfile_snapshot;
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
@@ -26,9 +26,9 @@ impl Resolver for Cpan {
             .state
             .as_deref()
             .ok_or_else(|| Error::new("cpan has no state file"))?;
-        let requirements = cpanfile::requirements(&read(&hub.manifest)?)
+        let contents = dx_cpanfile::parse(&read(&hub.manifest)?)
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let packages = packages(&requirements, &read(state)?)
+        let packages = packages(&contents.modules, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
@@ -38,7 +38,7 @@ impl Resolver for Cpan {
 }
 
 #[inline]
-pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Package>, Error> {
+pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Error> {
     let distributions = cpanfile_snapshot::distributions(snapshot)
         .map_err(|error| Error::new(error.to_string()))?;
     let mut by_module: BTreeMap<&str, &str> = BTreeMap::new();
@@ -52,9 +52,9 @@ pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Pack
             let _kept = by_module.entry(&module.name).or_insert(name);
         }
     }
-    for requirement in requirements {
-        let module = requirement.module.as_str();
-        if requirement.keyword == "requires" && !by_module.contains_key(module) {
+    for wanted in modules {
+        let module = wanted.name.as_str();
+        if wanted.need == Need::Requires && !by_module.contains_key(module) {
             return Err(Error::new(format!(
                 "{module} is in no distribution of the snapshot; run carton install"
             )));

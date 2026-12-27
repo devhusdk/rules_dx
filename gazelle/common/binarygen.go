@@ -16,16 +16,17 @@ import (
 )
 
 type BinarySpec struct {
-	AltKinds  []string
-	MainAttr  bool
-	Clashes   func(name, libName string) bool
-	MainClass bool
-	Shared    func(src string, parsed ParsedSource) bool
-	FileClass func(stem string) string
-	Generated func(attr string, value build.Expr) bool
-	Imports   func(src string, parsed ParsedSource) []string
-	Drops     func(binary, src string) bool
-	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
+	AltKinds          []string
+	MainAttr          bool
+	Clashes           func(name, libName string) bool
+	MainClass         bool
+	DepsFollowImports bool
+	Shared            func(src string, parsed ParsedSource) bool
+	FileClass         func(stem string) string
+	Generated         func(attr string, value build.Expr) bool
+	Imports           func(src string, parsed ParsedSource) []string
+	Drops             func(binary, src string) bool
+	Make              func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
 type ExistingBinary struct {
@@ -205,6 +206,10 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 	var deps []string
 	if old != nil {
 		kind, name, deps = old.Kind(), old.Name(), ListedStrings(old.Attr("deps"))
+		if spec.Binaries.DepsFollowImports && !existing.optionalImports() {
+			library := ruleLabel(args, lib.name)
+			deps = slices.DeleteFunc(deps, func(dep string) bool { return !isTarget(dep, library) })
+		}
 	} else {
 		var holder *rule.Rule
 		if name, holder = spec.binaryName(left, lib, main.src, lib.mains, generated, named); holder != nil {

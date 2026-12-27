@@ -5,6 +5,7 @@ use core::fmt;
 use std::fs;
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::bicep::strings;
 
 const LAYER: &str = "application/vnd.ms.bicep.module.layer.v1+json";
 
@@ -151,73 +152,10 @@ impl Resolver for Bicep<'_> {
     }
 }
 
-fn strings(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '/' if chars.peek() == Some(&'/') => {
-                for next in chars.by_ref() {
-                    if next == '\n' {
-                        break;
-                    }
-                }
-            }
-            '/' if chars.next_if_eq(&'*').is_some() => {
-                let mut star = false;
-                for next in chars.by_ref() {
-                    if star && next == '/' {
-                        break;
-                    }
-                    star = next == '*';
-                }
-            }
-            '\'' if chars.next_if_eq(&'\'').is_some() => {
-                if chars.next_if_eq(&'\'').is_some() {
-                    out.push(multi_line_string(&mut chars));
-                } else {
-                    out.push(String::new());
-                }
-            }
-            '\'' => {
-                let mut value = String::new();
-                while let Some(next) = chars.next() {
-                    match next {
-                        '\\' => value.extend(chars.next()),
-                        '\'' => break,
-                        other => value.push(other),
-                    }
-                }
-                out.push(value);
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
-fn multi_line_string(chars: &mut impl Iterator<Item = char>) -> String {
-    let mut value = String::new();
-    let mut quotes = 0usize;
-    for next in chars {
-        if next == '\'' {
-            quotes += 1;
-            if quotes == 3 {
-                break;
-            }
-            continue;
-        }
-        value.extend(core::iter::repeat_n('\'', quotes));
-        quotes = 0;
-        value.push(next);
-    }
-    value
-}
-
 #[inline]
 pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
     let mut found = Vec::new();
-    for value in strings(text) {
+    for value in strings(text).map_err(|error| Error::new(error.to_string()))? {
         if value.starts_with("br:") || value.starts_with("br/public:") {
             found.push(Reference::parse(&value)?);
         } else if let Some(alias) = module_alias(&value) {

@@ -1,5 +1,6 @@
 """Writes the versions dx init scaffolds as a Rust source file."""
 
+load("//core/pins:dx_playwright.bzl", "DATA")
 load(":cuda.bzl", "CUDA_VERSION", "RULES_CUDA_VERSION")
 load(
     ":versions.bzl",
@@ -17,7 +18,6 @@ load(
     "RUST_EDITION",
     "RUST_VERSION",
     "TESTED_APPLE_SUPPORT",
-    "TYPESCRIPT_INTEGRITY",
     "TYPESCRIPT_VERSION",
 )
 
@@ -40,7 +40,7 @@ _CONSTS = [
     ("RUST_EDITION", RUST_EDITION),
     ("RUST_VERSION", RUST_VERSION),
     ("TESTED_APPLE_SUPPORT", TESTED_APPLE_SUPPORT),
-    ("TYPESCRIPT_INTEGRITY", TYPESCRIPT_INTEGRITY),
+    ("TYPESCRIPT_INTEGRITY", DATA["typescript"]["integrity"]),
     ("TYPESCRIPT_VERSION", TYPESCRIPT_VERSION),
 ]
 

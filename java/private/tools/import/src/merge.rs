@@ -207,7 +207,10 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
     if project.makes_plugins {
         unmoved.push(note(
             file,
-            "it builds plugins for Gradle, so it was not imported".to_owned(),
+            format!(
+                "{} builds plugins for Gradle or sbt, so it was not imported",
+                project.module.as_deref().unwrap_or("it")
+            ),
             "use a Bazel rule for the ones you still need",
         ));
         return;

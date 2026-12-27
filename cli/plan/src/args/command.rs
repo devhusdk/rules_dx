@@ -470,7 +470,7 @@ static DOCS: CommandMeta = CommandMeta {
     scope_policy: "default-repo",
     describe: "build and serve the mdBook documentation site, or an API index of the Rust libraries in scope (non-mutating)",
     usage: "Usage: dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects every docs site, shard and API target in the repository (//...). Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects the whole repository (//...). A book.toml in the repository or directory in scope, or in its docs folder, adds your own pages. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
     is_managed: false,
     is_adoption: false,
     default_release: false,

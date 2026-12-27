@@ -1,0 +1,74 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "julia_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "julia_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = ["//cli/lock:dx_lock"],
+)
+
+rust_binary(
+    name = "julia_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":julia_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    path_args = {
+        "--julia": "//julia/private/runtime:julia_runtime_files",
+        "--script": "lock.jl",
+        "--generator": "@rules_julia//julia/pkg/private:pkg_resolve.jl",
+    },
+    subcommand = "julia_lock",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "medium",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "lock.jl",
+        "//julia/private/runtime:julia_runtime_files",
+        "@rules_julia//julia/pkg/private:pkg_resolve.jl",
+    ],
+    env = {
+        "DX_GENERATOR": "$(rootpath @rules_julia//julia/pkg/private:pkg_resolve.jl)",
+        "DX_JULIA": "$(rootpath //julia/private/runtime:julia_runtime_files)",
+        "DX_SCRIPT": "$(rootpath lock.jl)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    deps = [
+        ":julia_lock_lib",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

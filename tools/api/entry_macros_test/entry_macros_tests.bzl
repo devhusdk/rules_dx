@@ -31,7 +31,7 @@ load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_library",
 load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
-load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_pkg_resolve", "julia_pkg_resolve_test", "julia_standalone_binary", "julia_test")
+load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
@@ -188,8 +188,6 @@ ENTRY_MACROS = {
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
     "julia_package_test": _takes(julia_package_test, lib = ":a"),
-    "julia_pkg_resolve": _refuses(julia_pkg_resolve, manifest_bazel_json = "Manifest.bazel.json", manifests = {"Manifest.toml": "1.13"}, project_toml = "Project.toml"),
-    "julia_pkg_resolve_test": _refuses(julia_pkg_resolve_test, resolver = ":a"),
     "julia_standalone_binary": _refuses(julia_standalone_binary, binary = ":a"),
     "julia_test": _takes(julia_test, srcs = ["a.jl"]),
     "kotlin_bench": _takes(kotlin_bench, on = "_bin", srcs = ["A.kt"]),

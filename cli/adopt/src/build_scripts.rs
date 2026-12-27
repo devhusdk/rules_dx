@@ -5,7 +5,7 @@ use crate::{SourceTree, old_formats};
 
 const NPM_MANIFEST: &str = "package.json";
 
-const SCRIPT_NAMES: [&str; 15] = [
+const SCRIPT_NAMES: [&str; 16] = [
     ".justfile",
     "CMakeLists.txt",
     "GNUmakefile",
@@ -15,6 +15,7 @@ const SCRIPT_NAMES: [&str; 15] = [
     "Taskfile.yml",
     "build.gradle",
     "build.gradle.kts",
+    "build.sbt",
     "justfile",
     "makefile",
     NPM_MANIFEST,

@@ -21,9 +21,9 @@ const LISTS: &[&str] = &["dependencies", "build_dependencies", "test_dependencie
 pub fn import(lua: &Path, request: &Request) -> Result<Imported, Error> {
     let (manifest, unmoved) = manifest(code::driver(request, lua)?)?;
     Ok(Imported {
-        extra: BTreeMap::new(),
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

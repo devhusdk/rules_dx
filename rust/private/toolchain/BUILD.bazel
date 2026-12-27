@@ -8,7 +8,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 string_flag(
     name = "test_browser",
-    build_setting_default = "chrome",
+    build_setting_default = "firefox",
     values = [
         "chrome",
         "firefox",
@@ -33,7 +33,7 @@ rust_wasm_bindgen_toolchain(
     name = "default_wasm_bindgen_impl",
     browser = select({
         ":test_browser_chrome": "@chrome",
-        ":test_browser_firefox": "@firefox",
+        ":test_browser_firefox": "@dx_firefox//:firefox",
         ":test_browser_safari": None,
     }),
     browser_type = select({
@@ -46,7 +46,7 @@ rust_wasm_bindgen_toolchain(
     wasm_bindgen_test_runner = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
     webdriver = select({
         ":test_browser_chrome": "@chromedriver",
-        ":test_browser_firefox": "@geckodriver",
+        ":test_browser_firefox": "@dx_geckodriver//:geckodriver",
         ":test_browser_safari": "@safaridriver",
     }),
     webdriver_args = select({
@@ -81,6 +81,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "bindings.bzl",
+        "browser_pins.bzl",
         "browsers.bzl",
     ],
 )

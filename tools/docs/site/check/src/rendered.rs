@@ -229,9 +229,17 @@ pub fn split_target(target: &str) -> (String, String) {
 pub fn is_internal(target: &str) -> bool {
     !target.is_empty()
         && !target.starts_with('#')
-        && !target.starts_with("mailto:")
-        && !target.contains("://")
         && !target.starts_with("//")
+        && !has_scheme(target)
+}
+
+fn has_scheme(target: &str) -> bool {
+    target.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|item: char| item.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|item| item.is_ascii_alphanumeric() || matches!(item, '+' | '-' | '.'))
+    })
 }
 
 #[must_use]
@@ -356,6 +364,16 @@ fn check_page(
             errors.push(RenderedFinding::NoNavigation { route: route() });
         }
     }
+    check_links(root, page, ids, errors);
+}
+
+fn check_links(
+    root: &Path,
+    page: &Page,
+    ids: &BTreeMap<String, Vec<String>>,
+    errors: &mut Vec<RenderedFinding>,
+) {
+    let route = || page.route.clone();
     for link in &page.links {
         if !is_internal(link) && !link.starts_with('#') && !link.starts_with('?') {
             continue;
@@ -421,6 +439,27 @@ fn check_page(
     }
 }
 
+#[inline]
+pub fn broken_links(root: &Path) -> Result<Vec<RenderedFinding>, PathIoError> {
+    let mut pages = pages(root)?;
+    let ids = page_ids(&pages);
+    let mut findings = Vec::new();
+    pages.retain(|page| !is_fragment(&page.route) && !page.route.starts_with("api/"));
+    for page in &mut pages {
+        page.links.retain(|link| !link.starts_with('/'));
+        page.assets.retain(|asset| !asset.starts_with('/'));
+        check_links(root, page, &ids, &mut findings);
+    }
+    Ok(findings)
+}
+
+fn page_ids(pages: &[Page]) -> BTreeMap<String, Vec<String>> {
+    pages
+        .iter()
+        .map(|page| (page.route.clone(), page.ids.clone()))
+        .collect()
+}
+
 #[must_use]
 #[inline]
 pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFinding> {
@@ -432,10 +471,7 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
     if pages.is_empty() {
         return vec![RenderedFinding::NoPages];
     }
-    let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for page in &pages {
-        let _unused2 = ids.insert(page.route.clone(), page.ids.clone());
-    }
+    let ids = page_ids(&pages);
 
     if !root.join("index.html").is_file() {
         return vec![RenderedFinding::NoIndex];

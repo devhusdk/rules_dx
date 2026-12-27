@@ -5,7 +5,6 @@ mod composer;
 mod cpan;
 mod go;
 mod hex;
-mod julia;
 mod maven;
 mod npm;
 mod opam;
@@ -306,27 +305,9 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct JuliaTargets {
-    pub resolve: Option<String>,
-    pub resolve_test: Option<String>,
-    pub unread: Option<DxError>,
-}
-
-impl JuliaTargets {
-    fn readable(&self) -> Result<&Self, BackendError> {
-        self.unread.as_ref().map_or(Ok(self), |detail| {
-            Err(BackendError::Graph {
-                detail: detail.clone(),
-            })
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
-    pub julia: JuliaTargets,
     pub rustc: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
@@ -826,7 +807,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "cpan" => (cpan::plan, cpan::check),
         "go" => (go::plan, go::check),
         "hex" => (hex::plan, hex::check),
-        "julia" => (julia::plan, julia::check),
         "maven" => (maven::plan, maven::check),
         "npm" => (npm::plan, npm::check),
         "opam" => (opam::plan, opam::check),
@@ -1210,13 +1190,6 @@ fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> 
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
         tool_cache(&set.name, "carton", "local")?,
-    )])
-}
-
-fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
-    Ok(vec![(
-        "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(&set.name, "julia", "depot")?,
     )])
 }
 

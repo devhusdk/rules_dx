@@ -55,6 +55,15 @@
 					}
 				},
 				"flags": { "$ref": "#/$defs/strings" },
+				"import": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["files", "tool"],
+					"properties": {
+						"files": { "$ref": "#/$defs/strings" },
+						"tool": { "type": "string", "minLength": 1 }
+					}
+				},
 				"hubs": {
 					"type": "array",
 					"items": {

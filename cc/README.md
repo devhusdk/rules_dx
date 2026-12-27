@@ -5,13 +5,34 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 
 ## Dependencies
 
+### Packages
+
+Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
+Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "fmt", version = "11.0.2")
+```
+
+Then list it in `deps`. dx does not add these labels for you. The page of the
+module in the registry links to its targets:
+
+```starlark
+cc_binary(
+    name = "app",
+    srcs = ["main.cpp"],
+    deps = ["@fmt//:fmt"],
+)
+```
+
+If you come from Conan or vcpkg, `dx init --apply` adds your packages to
+`MODULE.bazel`, see
+[Conan and vcpkg packages](../docs/cli/commands/init.md#conan-and-vcpkg-packages).
+
 ### CMake and Make projects
 
-Many C and C++ libraries are not in the
-[Bazel Central Registry](https://registry.bazel.build), Bazel's public index of
-ready-made modules. Look there first. If the library is missing, let
-`cmake_library` build it from its own CMake files. You don't install or pin
-CMake or Ninja, rules_dx brings both.
+If the registry does not have a library, let `cmake_library` build it from its
+own CMake files. You don't install or pin CMake or Ninja, rules_dx brings both.
 
 Download the source in `MODULE.bazel`:
 

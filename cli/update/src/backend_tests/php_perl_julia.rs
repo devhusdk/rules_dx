@@ -1,11 +1,8 @@
 use super::{no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, JuliaTargets, Request, UvClosure, check_configured,
-    plan_configured,
+    BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
-use dx_error::DxError;
-use dx_error::code::ErrorCode;
 use dx_process::rc;
 use std::env;
 use std::path::Path;
@@ -244,113 +241,64 @@ fn julia_set() -> ResolvedSet {
     }
 }
 
-fn julia_targets(julia: JuliaTargets) -> UvClosure {
-    UvClosure {
-        julia,
-        ..UvClosure::default()
-    }
-}
-
-fn julia_found() -> UvClosure {
-    julia_targets(JuliaTargets {
-        resolve: Some("//app:resolve".to_owned()),
-        resolve_test: Some("//app:resolve_test".to_owned()),
-        unread: None,
-    })
-}
-
-fn julia_unread() -> UvClosure {
-    julia_targets(JuliaTargets {
-        unread: Some(DxError::failure("query failed: bad syntax")),
-        ..JuliaTargets::default()
-    })
-}
-
-fn julia_update(
-    closure: &UvClosure,
-    request: &Selection,
-    offline: bool,
-) -> Result<BackendPlan, BackendError> {
+fn julia_update(request: &Selection, offline: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace: ws(),
         set: &julia_set(),
         selection: request,
         offline,
         head: &no_head(),
-        closure,
+        closure: &UvClosure::default(),
     })
 }
 
-fn julia_check(closure: &UvClosure, offline: bool) -> Result<CheckPlan, BackendError> {
+fn julia_check(request: &Selection, offline: bool) -> Result<CheckPlan, BackendError> {
     check_configured(&Request {
         workspace: ws(),
         set: &julia_set(),
-        selection: &Selection::Full,
+        selection: request,
         offline,
         head: &no_head(),
-        closure,
+        closure: &UvClosure::default(),
     })
 }
 
 #[test]
-fn julia_update_runs_pkg_update_then_the_resolver() {
+fn julia_runs_the_lock_step() {
     let app = ws().join("app").to_string_lossy().into_owned();
-    for (request, package) in [
-        (Selection::Packages(vec!["JSON".to_owned()]), Some("JSON")),
-        (Selection::Full, None),
+    let ends_with = |argv: &[String], flags: &str| {
+        let want = format!("run @rules_dx//julia/private/tools/lock -- --dir {app} {flags}");
+        assert!(argv.join(" ").ends_with(&want), "{argv:?}");
+    };
+    for (request, flags) in [
+        (
+            Selection::Packages(vec!["JSON".to_owned(), "CSV".to_owned()]),
+            "--upgrade JSON --upgrade CSV",
+        ),
+        (Selection::Full, "--upgrade-all"),
     ] {
-        let BackendPlan::Sequence(runs) =
-            julia_update(&julia_found(), &request, false).expect("plan")
-        else {
-            panic!("expected a sequence");
+        let BackendPlan::Run { argv, .. } = julia_update(&request, false).expect("plan") else {
+            panic!("expected a run");
         };
-        assert_eq!(runs.len(), 2);
-        let mut tail = vec![
-            "@rules_dx//julia/private/tools:pkg_update",
-            "--",
-            app.as_str(),
-        ];
-        tail.extend(package);
-        let argv: Vec<&str> = runs[0].argv.iter().map(String::as_str).collect();
-        assert!(argv.ends_with(&tail), "{argv:?}");
-        assert!(runs[0].env.iter().any(|entry| {
-            let name = &entry.0;
-            name == "JULIA_DEPOT_PATH"
-        }));
-        assert_eq!(
-            runs[1].argv.last().map(String::as_str),
-            Some("//app:resolve")
-        );
+        ends_with(&argv, flags);
     }
-}
-
-#[test]
-fn julia_check_runs_the_resolve_test() {
-    let CheckPlan::Run { argv, .. } = julia_check(&julia_found(), false).expect("plan") else {
+    let CheckPlan::Run { argv, .. } = julia_check(&Selection::Full, false).expect("plan") else {
         panic!("expected a run");
     };
-    assert_eq!(argv.last().map(String::as_str), Some("//app:resolve_test"));
+    ends_with(&argv, "--check");
 }
 
 #[test]
-fn julia_refuses_without_a_target_offline_and_when_the_graph_is_unread() {
-    let refused = |closure: &UvClosure, offline: bool| {
-        [
-            julia_update(closure, &Selection::Full, offline).expect_err("update"),
-            julia_check(closure, offline).expect_err("check"),
-        ]
-    };
-    for (error, want) in refused(&UvClosure::default(), false).into_iter().zip([
-        "add a julia_pkg_resolve from",
-        "add a julia_pkg_resolve_test from",
-    ]) {
-        assert!(error.to_string().contains(want), "{error}");
-    }
-    for error in refused(&julia_unread(), false) {
-        assert_eq!(error.code(), ErrorCode::QueryFailed);
-        assert_eq!(error.to_string(), "query failed: bad syntax");
-    }
-    for error in refused(&julia_found(), true) {
+fn julia_refuses_offline_and_a_check_of_one_package() {
+    for error in [
+        julia_update(&Selection::Full, true).expect_err("update"),
+        julia_check(&Selection::Full, true).expect_err("check"),
+    ] {
         assert!(matches!(error, BackendError::OfflineRequired { .. }));
     }
+    let one = Selection::Packages(vec!["JSON".to_owned()]);
+    assert!(matches!(
+        julia_check(&one, false),
+        Err(BackendError::Unsupported { .. })
+    ));
 }

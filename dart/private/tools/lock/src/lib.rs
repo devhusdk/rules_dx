@@ -1,38 +1,7 @@
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use dx_lock::{RESOLVER_TIMEOUT, Scratch};
+use dx_lock::{Error, MarkedSet, RESOLVER_TIMEOUT, Scratch, run_marked};
 use std::env;
-use std::fs;
-
-pub const MARKER: &str = dx_lock::check::PUB_MARKER;
-
-pub const UPGRADE_ALL: &str = "--upgrade-all";
-
-#[derive(Debug)]
-pub struct Request {
-    pub check: bool,
-    pub dir: PathBuf,
-    pub lock: String,
-    pub manifest: String,
-    pub path: Option<PathBuf>,
-    pub upgrade: Option<Vec<String>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    Fresh,
-    Stale,
-    Written,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Parsed {
-    pub args: dx_lock::Args,
-    pub chmod: PathBuf,
-    pub dart: PathBuf,
-    pub upgrade: Option<Vec<String>>,
-}
 
 #[must_use]
 #[inline]
@@ -48,140 +17,34 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     args
 }
 
-fn without_marker(lock: &str) -> String {
-    lock.split_inclusive('\n')
-        .filter(|line| !line.starts_with(MARKER))
-        .collect()
-}
-
-fn with_marker(lock: &str, digest: &str) -> String {
-    let mut out = String::with_capacity(lock.len() + MARKER.len() + digest.len() + 1);
-    let mut placed = false;
-    for line in lock.split_inclusive('\n') {
-        if !placed && !line.starts_with('#') {
-            out.push_str(&[MARKER, digest, "\n"].concat());
-            placed = true;
-        }
-        out.push_str(line);
-    }
-    if !placed {
-        out.push_str(&[MARKER, digest, "\n"].concat());
-    }
-    out
-}
-
 #[inline]
-pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
-    let manifest_path = request.dir.join(&request.manifest);
-    let manifest = fs::read(&manifest_path)
-        .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
-    let digest = dx_digest::sha256_hex(&manifest);
-    let lock_path = request.dir.join(&request.lock);
-    let current = fs::read_to_string(&lock_path).ok();
-    let upgrade = request.upgrade.as_deref();
-    if request.check && upgrade.is_some() {
-        return Err("--check and --upgrade cannot be combined".to_owned());
-    }
-    if upgrade.is_none()
-        && current.as_deref().and_then(dx_lock::check::pub_recorded) == Some(digest.as_str())
-    {
-        return Ok(Outcome::Fresh);
-    }
-    if request.check {
-        return Ok(Outcome::Stale);
-    }
-    let scratch = Scratch::new().map_err(|error| error.to_string())?;
-    dx_atomic_fs::write_scratch(&scratch.set().join(&request.manifest), &manifest)
-        .map_err(|error| format!("{}: {error}", request.manifest))?;
-    if let Some(text) = current.as_ref() {
-        dx_atomic_fs::write_scratch(
-            &scratch.set().join(&request.lock),
-            without_marker(text).as_bytes(),
-        )
-        .map_err(|error| format!("{}: {error}", request.lock))?;
-    }
+pub fn resolve(
+    dart: &Path,
+    path: Option<&Path>,
+    set: &MarkedSet,
+    scratch: &Scratch,
+) -> Result<(), Error> {
     let mut command = scratch.command(dart);
-    let args = pub_args(upgrade);
-    let verb = if upgrade.is_some() { "upgrade" } else { "get" };
+    let args = pub_args(set.upgrade.as_deref());
     let _output: Vec<u8> = Scratch::run(
         command
             .env("PUB_CACHE", scratch.tmp().join("pub-cache"))
-            .envs(request.path.as_ref().map(|path| ("PATH", path)))
+            .envs(path.map(|dir| ("PATH", dir)))
             .envs(env::var_os("SYSTEMROOT").map(|root| ("SYSTEMROOT", root)))
             .args(&args),
         RESOLVER_TIMEOUT,
-    )
-    .map_err(|error| format!("dart pub {verb} failed: {error}"))?;
-    let resolved_path = scratch.set().join(&request.lock);
-    let resolved = fs::read_to_string(&resolved_path)
-        .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;
-    let marked = with_marker(&without_marker(&resolved), &digest);
-    dx_atomic_fs::write_atomic(&lock_path, marked.as_bytes())
-        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
-    Ok(Outcome::Written)
+    )?;
+    Ok(())
 }
 
-#[inline]
-pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
-    let ([dart, chmod], rest) = dx_lock::tool_paths(args, ["--dart", "--chmod"])?;
-    let all = rest.iter().any(|arg| arg == UPGRADE_ALL);
-    let parsed_args = dx_lock::Args::parse(rest.into_iter().filter(|arg| arg != UPGRADE_ALL))?;
-    let upgrade = match (all, parsed_args.upgrade.is_empty()) {
-        (true, false) => {
-            return Err(dx_lock::Error::new(
-                "--upgrade-all and --upgrade cannot be combined",
-            ));
-        }
-        (true, true) => Some(Vec::new()),
-        (false, false) => Some(parsed_args.upgrade.clone()),
-        (false, true) => None,
-    };
-    Ok(Parsed {
-        args: parsed_args,
-        chmod,
-        dart,
-        upgrade,
-    })
-}
-
+#[must_use]
 #[inline]
 pub fn run_process(argv: &[String]) -> i32 {
-    let Parsed {
-        args,
-        chmod,
-        dart,
-        upgrade,
-    } = match parse(argv) {
-        Ok(parsed) => parsed,
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "dart_lock: {error}");
-            return 2;
-        }
-    };
-    let Some(hub) = dx_families::hub("pub") else {
-        return dx_lock::missing_hub("pub");
-    };
-    let request = Request {
-        check: args.check,
-        dir: args.dir,
-        lock: hub.lock.clone().unwrap_or_default(),
-        manifest: hub.manifest.clone(),
-        path: chmod.parent().map(Path::to_path_buf),
-        upgrade,
-    };
-    match lock(&dart, &request) {
-        Ok(Outcome::Fresh | Outcome::Written) => 0,
-        Ok(Outcome::Stale) => {
-            let _ignored: io::Result<()> = writeln!(
-                io::stderr(),
-                "{} is stale; run dx generate --apply",
-                request.lock
-            );
-            1
-        }
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "{}: {error}", request.lock);
-            2
-        }
-    }
+    run_marked(
+        "dart_lock",
+        "pub",
+        ["--dart", "--chmod"],
+        argv,
+        |[dart, chmod], set, scratch| resolve(dart, chmod.parent(), set, scratch),
+    )
 }

@@ -336,6 +336,7 @@
 		"msix/pins.json": ["archives/buildtools"],
 		"ocaml/pins.json": [
 			"archives/dune",
+			"archives/dx_ocaml_src",
 			"archives/ocaml__linux_arm64",
 			"archives/ocaml__linux_x86_64",
 			"archives/ocaml__macos_arm64",

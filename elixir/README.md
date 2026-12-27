@@ -109,6 +109,28 @@ What `dx generate` reads and skips:
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
+## Run a program
+
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
+an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
+
+elixir_escript_archive(
+    name = "tally_cli",
+    app = ":tally",
+    main_module = "Tally.CLI",
+)
+```
+
+```sh
+dx run //:tally_cli -- one two one
+```
+
+`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
+and it keeps the one you write.
+
 ## Quality
 
 `dx check` runs these tools on Elixir:

@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_consumer_fixtures//:langs.bzl", "CONSUMER_LANGS")
 load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:linters_gen.bzl", "linters_gen")
@@ -341,6 +342,36 @@ nested_bazel_test(
     env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/toolchain_library_consumer.json)"},
     deps = PREBUILT_GUARD_DEPS,
 )
+
+[
+    run_binary(
+        name = lang + "_fetch_guard_consumer",
+        testonly = True,
+        srcs = ["@dx_consumer_fixtures//:consumer.json"],
+        outs = ["generated/%s_fetch_guard_consumer.json" % lang],
+        args = [
+            "consumer",
+            "$(execpath generated/%s_fetch_guard_consumer.json)" % lang,
+            "$(execpath @dx_consumer_fixtures//:consumer.json)",
+            lang,
+        ],
+        tool = ":guard_consumer_tool",
+    )
+    for lang in CONSUMER_LANGS
+]
+
+[
+    nested_bazel_test(
+        name = lang + "_fetch_guard_test",
+        srcs = ["fetch_guard_test.rs"],
+        crate_name = "fetch_guard_test",
+        crate_root = "fetch_guard_test.rs",
+        data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + ["generated/%s_fetch_guard_consumer.json" % lang],
+        env = PREBUILT_GUARD_ENV | {"DX_GUARD_CONSUMER": "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang},
+        deps = PREBUILT_GUARD_DEPS,
+    )
+    for lang in CONSUMER_LANGS
+]
 
 filegroup(
     name = "prebuilt_guard_closure",

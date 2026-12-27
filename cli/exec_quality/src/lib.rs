@@ -676,8 +676,7 @@ fn find_unplaced(
         &request.bazel_startup_options,
     )?;
     notified.unplaced = true;
-    notified.unplaced_fails = !unplaced.is_uncertain
-        && !unplaced.files.is_empty()
+    notified.unplaced_fails = unplaced.is_failing
         && dx_adopt::root_loads_rules_dx(env.tree).map_err(|error| ResolveError::adopt(&error))?;
     Ok(unplaced)
 }
@@ -724,7 +723,7 @@ fn notify_unsourced_files(
     unsourced: &BTreeMap<String, Vec<String>>,
 ) -> Result<(), i32> {
     const NAMED: usize = 3;
-    const NEXT: &str = "to check such a file, list it in a rule of its language. To leave it out, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`";
+    const NEXT: &str = "run `dx generate --apply`. If that adds the file to no target, list it in a rule of its language. To leave it out, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`";
     for (target, files) in unsourced {
         let named: Vec<&str> = files.iter().take(NAMED).map(String::as_str).collect();
         let more = match files.len().saturating_sub(NAMED) {

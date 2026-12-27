@@ -35,6 +35,7 @@ fn answer(lines: &[serde_json::Value]) -> FakeQuery {
     FakeQuery::new(vec![
         FakeQuery::ok(&format!("{}\n", lines.join("\n"))),
         FakeQuery::ok(""),
+        FakeQuery::ok(""),
     ])
 }
 
@@ -575,7 +576,11 @@ fn a_folder_scope_finds_an_owner_that_no_build_file_shows() {
     write_file(root, "docs/b.yaml", "b: 1\n");
     write_file(root, "far/BUILD.bazel", "load(\":files.bzl\", \"files\")\n");
     let owner = holding("//far:files", "yaml_library", &["//:docs/a.yaml"], &[]);
-    let query = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok(&owner.to_string())]);
+    let query = FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        FakeQuery::ok(&owner.to_string()),
+        FakeQuery::ok(&owner.to_string()),
+    ]);
     let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
     assert_eq!(found.files, ["docs/b.yaml"]);
     assert!(!found.is_uncertain, "{found:?}");
@@ -941,6 +946,8 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
     let root = scratch.path();
     let rows = [
         ("lib/checked_elsewhere.go", None),
+        ("lib/checked_elsewhere.json", None),
+        ("lib/config.json", Some("//lib:app")),
         ("lib/data.go", None),
         ("lib/data_and_embedded.go", None),
         ("lib/embedded.go", Some("//lib:app")),
@@ -950,6 +957,7 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
         ("lib/template.rs", Some("//lib:app")),
         ("lib/used_twice.go", Some("//lib:app")),
         ("lib/user.go", Some("//lib:user")),
+        ("lib/user.xml", Some("//lib:web")),
     ];
     write_file(root, "lib/BUILD.bazel", "");
     for (path, _) in rows {
@@ -982,6 +990,8 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
             ),
             &[
                 "//lib:checked_elsewhere.go",
+                "//lib:checked_elsewhere.json",
+                "//lib:config.json",
                 "//lib:data.go",
                 "//lib:data_and_embedded.go",
                 "//lib:embedded.go",
@@ -997,6 +1007,11 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
             holding("//lib:user_upstream", "go_library", &[], &["manual"]),
             &["//lib:used_twice.go", "//lib:user.go"],
         ),
+        forward("//lib:web", &[]),
+        with_inputs(
+            holding("//lib:web_upstream", "java_library", &[], &["manual"]),
+            &["//lib:user.xml"],
+        ),
         with_inputs(
             holding("//lib:own", "own_rule", &[], &[]),
             &["//lib:of_an_own_rule.go"],
@@ -1011,27 +1026,63 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
                 .push(path.to_owned());
         }
     }
+    let texts = ["lib/config.json", "lib/user.xml"];
+    let is_text = |file: &String| texts.contains(&file.as_str());
+    let programs_only: BTreeMap<String, Vec<String>> = want
+        .iter()
+        .map(|(target, files)| {
+            let programs = files.iter().filter(|file| !is_text(file)).cloned();
+            (target.clone(), programs.collect::<Vec<_>>())
+        })
+        .filter(|(_, files)| !files.is_empty())
+        .collect();
+    for files in want.values_mut() {
+        files.sort_by_key(|file| !is_text(file));
+    }
     let every_file: Vec<String> = want.values().flatten().cloned().collect();
     let text = lines.each_ref().map(ToString::to_string).join("\n");
-    for (everywhere, files, unsourced) in [
-        (FakeQuery::ok(&text), Vec::new(), want),
-        (partial_result(&lines), every_file, BTreeMap::new()),
+    let checked = [
+        "MODULE.bazel",
+        "lib/BUILD.bazel",
+        "lib/checked_elsewhere.json",
+    ];
+    for (everywhere, placed, files, unsourced, is_failing) in [
+        (FakeQuery::ok(&text), &[][..], Vec::new(), want, true),
+        (
+            FakeQuery::ok(&text),
+            &texts,
+            Vec::new(),
+            programs_only,
+            false,
+        ),
+        (
+            partial_result(&lines),
+            &[],
+            every_file,
+            BTreeMap::new(),
+            false,
+        ),
     ] {
+        let query = FakeQuery::new(vec![FakeQuery::ok(&text), everywhere]);
         let found = crate::resolve::unplaced_files(
             &dx_adopt::SourceTree::settled(root),
             &scope(&["//..."]),
             &Placed {
                 complete: true,
-                files: ["MODULE.bazel", "lib/BUILD.bazel"]
-                    .map(str::to_owned)
-                    .into(),
+                files: checked
+                    .iter()
+                    .chain(placed)
+                    .map(|file| (*file).to_owned())
+                    .collect(),
                 ..Placed::default()
             },
-            &FakeQuery::new(vec![FakeQuery::ok(&text), everywhere]),
+            &query,
             &[],
         )
         .expect("files");
         assert_eq!(BTreeSet::from_iter(found.files), BTreeSet::from_iter(files));
         assert_eq!(found.unsourced, unsourced);
+        assert_eq!(found.is_failing, is_failing);
+        assert_eq!(query.expressions().len(), 2);
     }
 }

@@ -634,17 +634,29 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
 }
 
 #[test]
-fn a_target_that_uses_unchecked_files_gets_one_line_and_check_still_passes() {
-    for (used, named) in [
-        (&["a.rs"][..], "test/a.rs"),
-        (&["a.rs", "b.rs", "c.rs"], "test/a.rs test/b.rs test/c.rs"),
+fn a_target_that_uses_unchecked_files_gets_one_line() {
+    for (used, named, want) in [
+        (&["a.rs"][..], "test/a.rs", 0i32),
+        (
+            &["a.rs", "b.rs", "c.rs"],
+            "test/a.rs test/b.rs test/c.rs",
+            0,
+        ),
         (
             &["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"],
             "test/a.rs test/b.rs test/c.rs and 2 more",
+            0,
+        ),
+        (&["a.rs", "z.json"], "test/z.json test/a.rs", 1),
+        (
+            &["a.json", "b.xml", "c.html", "d.md"],
+            "test/a.json test/b.xml test/c.html and 1 more",
+            1,
         ),
     ] {
         for output in ["text", "json"] {
-            let harness = Harness::umbrella_clean(&format!("unsourced-{}-{output}", used.len()));
+            let harness =
+                Harness::umbrella_clean(&format!("unsourced-{}-{}-{output}", used.len(), used[0]));
             harness.write_source(
                 "BUILD.bazel",
                 "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n",
@@ -679,7 +691,7 @@ fn a_target_that_uses_unchecked_files_gets_one_line_and_check_still_passes() {
             *harness.query.rules.borrow_mut() = lines.join("\n").into_bytes();
             let (code, out, err) =
                 harness.run(&["check", "//test/...", &format!("--output={output}")]);
-            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(code, want, "{out}{err}");
             let message = format!("//test:corpus uses files that no target checks: {named}");
             if output == "json" {
                 let events = json_events(&out);

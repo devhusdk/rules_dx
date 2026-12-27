@@ -9,7 +9,7 @@ mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::{Range, RangeInclusive};
 use form::{Existing, gives_reason};
-pub use form::{Form, Place, TemplateError, refusing_form};
+pub use form::{Form, Place, TemplateError, reason_rule, refusing_form};
 use python::Layout;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -160,7 +160,7 @@ pub fn insert(
         let rules = rules.into_iter().collect::<Vec<_>>().join(", ");
         let is_new = existing.is_none();
         let (range, text) = match existing {
-            Some(existing) => source.extend(&comment, &existing, form, forms, &rules, reason),
+            Some(existing) => source.extend(&comment, &existing, form, &rules, reason),
             None => (at..at, format!("  {}", form.write(&rules, reason))),
         };
         edits.push((
@@ -225,6 +225,11 @@ impl Source<'_> {
         let at = match form.place {
             Place::LineEnd => self.line_end(start),
         };
+        let (order, form) = forms
+            .iter()
+            .enumerate()
+            .find(|(_, first)| first.shares_ignore(form))
+            .unwrap_or((order, form));
         Ok(Placed {
             at: at.ok_or(LeftReason::NoSafePlace)?,
             form,
@@ -275,14 +280,13 @@ impl Source<'_> {
         comment: &Range<usize>,
         existing: &Existing<'_>,
         form: &Form,
-        forms: &[Form],
         rules: &str,
         reason: &str,
     ) -> (Range<usize>, String) {
         let start = comment.start.saturating_add(existing.rules_end);
         let after = comment.start.saturating_add(existing.after);
         let rest = self.text.get(after..comment.end).unwrap_or_default();
-        if gives_reason(rest, forms) {
+        if gives_reason(rest) {
             return (start..start, format!(", {rules}"));
         }
         let close = self.text.get(start..after).unwrap_or_default();

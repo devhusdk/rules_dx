@@ -2,6 +2,8 @@ use crate::LeftReason;
 use core::error;
 use core::fmt;
 
+const REASON_MARKS: &str = ".,;'()/-_!?";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Place {
     LineEnd,
@@ -96,8 +98,8 @@ impl Form {
             && !rule.contains(|ch: char| ch == ',' || ch.is_whitespace() || ch.is_control())
     }
 
-    fn takes_reason(&self, reason: &str) -> bool {
-        !self.close.is_empty() || code_length(reason.trim_start_matches(',')).is_none()
+    pub(crate) fn shares_ignore(&self, other: &Self) -> bool {
+        (&self.marker, &self.list, &self.close) == (&other.marker, &other.list, &other.close)
     }
 
     fn marker_length(&self, text: &str) -> Option<usize> {
@@ -197,25 +199,34 @@ fn code_length(text: &str) -> Option<usize> {
         .then(|| text.len().saturating_sub(rest.len()))
 }
 
-pub(crate) fn gives_reason(after: &str, forms: &[Form]) -> bool {
-    let end = forms
-        .iter()
-        .filter_map(|form| form.find(after))
-        .map(|(at, _)| at)
-        .min()
-        .unwrap_or(after.len());
-    after
-        .get(..end)
-        .is_some_and(|reason| reason.contains(char::is_alphabetic))
+pub(crate) fn gives_reason(after: &str) -> bool {
+    let own = after.split('#').next().unwrap_or_default();
+    own.contains(char::is_alphabetic)
+}
+
+fn is_sentence(reason: &str) -> bool {
+    let first = reason.split(' ').next().unwrap_or_default();
+    first.starts_with(char::is_alphabetic)
+        && !first.contains(char::is_numeric)
+        && !reason.ends_with(' ')
+        && reason
+            .chars()
+            .all(|ch| ch == ' ' || ch.is_alphanumeric() || REASON_MARKS.contains(ch))
+}
+
+#[inline]
+#[must_use]
+pub fn reason_rule() -> String {
+    format!(
+        "a reason starts with a word without digits, contains only letters, digits, spaces and {REASON_MARKS}, does not end with a space, and names no ignore marker"
+    )
 }
 
 #[inline]
 #[must_use]
 pub fn refusing_form<'forms>(reason: &str, forms: &'forms [Form]) -> Option<&'forms Form> {
-    let broken = reason.trim() != reason
-        || reason.contains(char::is_control)
-        || !reason.contains(char::is_alphabetic);
+    let sentence = is_sentence(reason);
     forms
         .iter()
-        .find(|form| broken || !form.takes_reason(reason) || form.find(reason).is_some())
+        .find(|form| !sentence || form.find(reason).is_some())
 }

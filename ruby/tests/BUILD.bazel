@@ -231,6 +231,7 @@ test_suite(
         "//ruby/tests/fixtures/native_gem:native_gem_test",
         "//ruby/tests/fixtures/rspec:greeter_spec",
         "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
+        "//ruby/tests/fixtures/rust_gem:digest_test",
         "//ruby/tests/fixtures/spec_without_main:generated_refused_test",
         "//ruby/tests/fixtures/spec_without_main:listed_refused_test",
         "//ruby/tests/fixtures/spec_without_main:on_disk_refused_test",

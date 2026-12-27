@@ -189,6 +189,7 @@ test_suite(
         "//kotlin/tests/fixtures/junit:hello_jupiter_coverage_test",
         "//kotlin/tests/fixtures/junit:hello_jupiter_test",
         "//kotlin/tests/fixtures/ksp:greeting_test",
+        "//kotlin/tests/fixtures/multiplatform:greeting_test",
         "//kotlin/tests/fixtures/nosrcs:AllTests",
         "//kotlin/tests/fixtures/nosrcs:all_tests_sources_test",
         "//kotlin/tests/fixtures/nosrcs:api_sources_test",

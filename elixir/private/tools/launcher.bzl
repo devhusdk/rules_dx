@@ -9,7 +9,7 @@ MIX_HOME = "/nonexistent/dx_mix_format"
 
 WINDOWS_MIX_HOME = "C:/dx_nonexistent/dx_mix_format"
 
-_CALLER_HOMES = ["HEX_HOME", "HOME", "MIX_HOME"]
+_CALLER_VARIABLES = ["HEX_HOME", "HEX_OFFLINE", "MIX_ARCHIVES", "MIX_ENV", "MIX_HOME"]
 
 def _mix_env(home):
     return {
@@ -59,10 +59,8 @@ def elixir_descriptor(otp_key, elixir, ebins, script, windows, script_args = [],
     lines = erl_descriptor_lines(otp_key, elixir, ebins, script, windows, ["arg=" + arg for arg in script_args])
     env = _mix_env(WINDOWS_MIX_HOME if windows else MIX_HOME)
     if caller_homes:
-        homes = {key: env.pop(key) for key in _CALLER_HOMES}
-        env.pop("HEX_OFFLINE")
-        env.pop("MIX_ARCHIVES")
-        env.pop("MIX_ENV")
-        lines += ["env_default={}\t{}".format(key, value) for key, value in sorted(homes.items())]
+        lines.append("env_default=HOME\t" + env.pop("HOME"))
+        for key in _CALLER_VARIABLES:
+            env.pop(key)
     lines += ["env={}\t{}".format(key, value) for key, value in sorted(env.items())]
     return "\n".join(lines) + "\n"

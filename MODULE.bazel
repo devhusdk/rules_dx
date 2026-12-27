@@ -3065,7 +3065,7 @@ pub.from_lock(
 )
 use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")
 
-pub_tools = use_extension("//dart:extensions.bzl", "pub")
+pub_tools = use_extension("//dart/private/tools:extensions.bzl", "tool_pub")
 pub_tools.from_lock(
     name = "dart_apitool_deps",
     lock = "//dart/private/tools/dart_apitool:pubspec.lock",

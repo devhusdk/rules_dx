@@ -49,6 +49,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "dart_tool.bzl",
+        "extensions.bzl",
     ],
 )
 

@@ -486,9 +486,15 @@ def erlang_bytecode(name, srcs, visibility = None, **kwargs):
     kwargs["erlc_opts"] = ":" + name + "_erlc_opts"
     dx_wrap(name, _erlang_bytecode, _erlang_bytecode_forward, srcs, checks = ERLANG_CHECKS, visibility = visibility, **kwargs)
 
+def _escript_main_headers(module):
+    """Returns the escript headers that run main/1 of module."""
+    return ["shebang", "comment", "{emu_args, \"-escript main %s\"}" % module]
+
 def erlang_escript_archive(name, visibility = None, **kwargs):
-    """Packs srcs, hdrs, beam and app into an escript archive that runs on the resolved OTP runtime."""
+    """Packs srcs, hdrs, beam and app into an escript archive that runs on the resolved OTP runtime. Without headers it runs main/1 of the module named like the target."""
     kwargs = erlang_kwargs(kwargs)
+    if kwargs.get("headers") == None:
+        kwargs["headers"] = _escript_main_headers(name.split("/")[-1])
     srcs = kwargs.get("srcs", [])
     data = kwargs.pop("data", None)
     _escript_archive(name = name + "_upstream", **dx_binary_upstream_kwargs(kwargs, srcs))

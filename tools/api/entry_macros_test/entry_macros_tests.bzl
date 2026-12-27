@@ -61,7 +61,7 @@ load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_t
 load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test", "twirl_library")
 load("//sql:defs.bzl", "sql_library")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library", "svelte_test")
-load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_test")
+load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_source_library", "swift_test")
 load("//terraform:defs.bzl", "terraform_library")
 load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
 load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
@@ -290,6 +290,7 @@ ENTRY_MACROS = {
     "swift_binary": _takes(swift_binary, srcs = ["a.swift"]),
     "swift_fuzz_test": _takes(swift_fuzz_test, on = "_bin", srcs = ["a.swift"]),
     "swift_library": _takes(swift_library, srcs = ["a.swift"], module_name = "A"),
+    "swift_source_library": _wraps(swift_source_library, srcs = [":a.swift"], deps = [":b"]),
     "swift_test": _takes(swift_test, srcs = ["a.swift"]),
     "terraform_library": _wraps(terraform_library, srcs = [":a.tf"], deps = [":b"]),
     "thrift_library": _wraps(thrift_library, srcs = [":a.thrift"], deps = [":b"]),

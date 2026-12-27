@@ -49,6 +49,24 @@ func ModuleLocks(c *config.Config) map[string]bool {
 	})
 }
 
+func PackagesOfModuleFiles(c *config.Config) map[string]bool {
+	return Cached(c, "packages_of_module_files", "", func() map[string]bool {
+		packages := make(map[string]bool)
+		if !Exists(c, "MODULE.bazel") {
+			return packages
+		}
+		for _, tag := range ModuleTags(c.RepoRoot) {
+			for _, label := range tag.localLabels() {
+				_, pkg, name := splitLabel(label)
+				if IsFile(c, path.Join(pkg, name)) {
+					packages[pkg] = true
+				}
+			}
+		}
+		return packages
+	})
+}
+
 type IgnoredDirs struct {
 	paths    map[string]bool
 	patterns []string

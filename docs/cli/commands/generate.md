@@ -222,7 +222,8 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - dx skips directories named `testdata`, `fixtures`, `fixture`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`, directories you exclude with `# gazelle:exclude`, and other Bazel modules.
 - A `go.mod` in another directory is wired when a `.go` file in or below that directory has it as its nearest `go.mod`. It gets its own `use_extension` with `isolate = True`, so two directories can have different versions of one module. The repository of a module it requires is named after the directory, such as `@com_github_pkg_errors_app` for `app`. When a name is taken, dx adds a number.
-- dx leaves such a `go.mod` alone and prints why when its `go.sum` is missing, when a `go.work` lists its directory, or when no `.bazelrc` line sets `--experimental_isolated_extension_usages`. The preset of `dx init --apply` sets it.
+- dx leaves such a `go.mod` alone and prints why when its `go.sum` is missing or when no `.bazelrc` line sets `--experimental_isolated_extension_usages`. The preset of `dx init --apply` sets it.
+- When a `go.work` uses a `go.mod`, dx wires the `go.work` instead, once for all its modules. Imports between those modules resolve to the targets in your repository. When two of the modules require different versions of a package, all of them get the highest one, as in Go. dx prints why when it can't wire a `go.work`, such as when a `use` line leaves its directory. `dx update` does not update the packages of a `go.work`: run `go get` in the module, then `go work sync`.
 - The Cargo, npm or Python hub of another directory is named after it, such as `@crates_tools` for `tools`, `@npm_apps_web` for `apps/web` or `@pypi_svc` for `svc`. So two directories can have different versions of one package. When that name is taken, dx adds a number, such as `@crates_tools_2`.
 - Cargo reads one `Cargo.lock` for a whole workspace. When a directory with a `Cargo.lock` belongs to a workspace above it, dx adds no hub for it and prints which workspace covers it.
 - A stanza you wrote is left alone.
@@ -575,7 +576,7 @@ yaml_library(
 | `cue_library` | `cue` | `*.cue` |
 | `elixir_library` | `elixir_files` | `*.ex`, `*.exs`, such as `mix.exs`, `.formatter.exs` and `config/*.exs` |
 | `gherkin_library` | `gherkin` | `*.feature` |
-| `go_module_library` | `go_module_files` | `go.mod` |
+| `go_module_library` | `go_module_files` | `go.mod`, `go.work` |
 | `graphql_library` | `graphql_files` | `*.graphql`, `*.gql` |
 | `html_library` | `html_files` | `*.html`, `*.htm`, except templates |
 | `html_template_library` | `html_template_files` | `*.html` and `*.htm` files that contain `{{`, `{%` or `<%`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |

@@ -10,6 +10,7 @@ pub mod error;
 mod exclude;
 pub mod families;
 pub mod git_changes;
+mod go_work;
 pub mod includes;
 pub mod init_dir;
 pub mod licenses;

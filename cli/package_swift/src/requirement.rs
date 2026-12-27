@@ -127,3 +127,14 @@ pub(crate) fn write(requirement: &str) -> Result<(String, String), Error> {
     };
     Ok((format!(">= {low}, < {high}"), code))
 }
+
+pub(crate) fn moved(requirement: &str, version: &str) -> Option<String> {
+    if requirement.starts_with('=') {
+        return Some(format!("= {version}"));
+    }
+    let (low, high) = requirement.strip_prefix(">= ")?.split_once(", < ")?;
+    let bump = [Bump::Major, Bump::Minor]
+        .into_iter()
+        .find(|bump| bumped(low, bump).as_deref() == Some(high))?;
+    Some(format!(">= {version}, < {}", bumped(version, &bump)?))
+}

@@ -389,7 +389,7 @@ func listsOnlySources(r *rule.Rule) bool {
 func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateResult {
 	cargo := hasCargoManifest(args)
 	if !cargo && args.File == nil && ownedByAncestorCrate(args.Config, args.Rel) {
-		return l.finish(args, nil, rulesDxEdition, language.GenerateResult{})
+		return l.finish(args, nil, crateDefaults{edition: rulesDxEdition}, language.GenerateResult{})
 	}
 	walked, err := sourceFiles(args.Config, args.Rel, func(match func(src string) bool) bool { return common.Lists(args.File, rustKinds, match) })
 	if err != nil {
@@ -401,7 +401,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		return l.generateCargo(args, walked, files)
 	}
 	if len(files) == 0 {
-		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
+		return l.finish(args, walked, crateDefaults{edition: rulesDxEdition}, language.GenerateResult{})
 	}
 
 	excluded := func(name string) bool { return common.Excluded(args.Config, name) }
@@ -416,7 +416,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		roots.RootName = args.Config.RepoName
 	}
 	if !roots.HasRoots() && len(packageTests) == 0 {
-		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
+		return l.finish(args, walked, crateDefaults{edition: rulesDxEdition}, language.GenerateResult{})
 	}
 	read := func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
@@ -456,7 +456,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		tree := trees[roots.LibRoot]
 		split := hasTestOnly(tree)
 		r := crateRule(libraryKind, shape.LibTarget, shape.Name, roots.LibRoot, tree, args.Rel, split)
-		setInitialAttrs(args, r, rulesDxEdition)
+		setInitialAttrs(args, r, crateDefaults{edition: rulesDxEdition})
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(tree))
 		if needsUnitTest(args, r, tree) {
@@ -484,7 +484,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
-	return l.finish(args, walked, rulesDxEdition, result)
+	return l.finish(args, walked, crateDefaults{edition: rulesDxEdition}, result)
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {
@@ -499,14 +499,14 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, shadowedRefs: imports.shadowedRefs, shadowedTest: imports.shadowedTest, libraryRefs: imports.pathRefs, libraryUses: imports.production, declared: imports.declared}
 }
 
-func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
-	return l.finishCrates(args, walked, edition, result, nil)
+func (l *rustLang) finish(args language.GenerateArgs, walked []string, defaults crateDefaults, result language.GenerateResult) language.GenerateResult {
+	return l.finishCrates(args, walked, defaults, result, nil)
 }
 
-func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult, leftOut []leftOutCrate) language.GenerateResult {
+func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, defaults crateDefaults, result language.GenerateResult, leftOut []leftOutCrate) language.GenerateResult {
 	result, elsewhere := l.withoutPlaced(args, result)
 	result = holdersFirst(args.File, result)
-	names := adoptExistingNames(args, edition, result.Gen)
+	names := adoptExistingNames(args, defaults, result.Gen)
 	result = withoutCovered(args, names, result)
 	for _, r := range result.Gen {
 		if tie, tied := names.ties[unitTestOf(r)]; tied && !names.adopted[r] {
@@ -520,7 +520,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 		return language.GenerateResult{}
 	}
 	names.crates, names.leftOut = crates, leftOut
-	separateTestNames(args, walked, edition, names, result.Gen)
+	separateTestNames(args, walked, defaults, names, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
 	}
@@ -529,6 +529,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
+	defaults.setTestFeatures(args.File, result.Gen)
 	if setErr := setIncludes(args, result.Gen); setErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}
@@ -597,7 +598,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)
 	common.MarkFixtureTestonly(args, result.Gen...)
-	left := withoutStale(args, walked, edition, names, result.Gen)
+	left := withoutStale(args, walked, defaults, names, result.Gen)
 	result = yieldBinaries(args, left, result)
 	setCargoBinaries(args.Config, result.Gen)
 	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
@@ -608,7 +609,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, edition, names, result)
+	return mergeStale(args, walked, defaults, names, result)
 }
 
 type placedCrate struct {
@@ -821,7 +822,7 @@ func (a adoption) addRivals(file *rule.File, kind, conventional string, owners [
 	return rivals
 }
 
-func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.Rule) adoption {
+func adoptExistingNames(args language.GenerateArgs, defaults crateDefaults, gen []*rule.Rule) adoption {
 	result := adoption{renamed: make(map[string]string), adopted: make(map[*rule.Rule]bool), rivals: make(map[*rule.Rule]bool), ties: make(map[string]tie)}
 	file := args.File
 	if file == nil {
@@ -850,7 +851,7 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 	}
 	owned := make(map[*rule.Rule]bool)
 	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
-		found := closestRule(args, edition, r, func(existing *rule.Rule) bool {
+		found := closestRule(args, defaults, r, func(existing *rule.Rule) bool {
 			return match(existing) && !owned[existing] && (existing.Name() == r.Name() || !taken[existing.Name()])
 		})
 		if found == nil {

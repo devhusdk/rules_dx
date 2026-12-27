@@ -939,6 +939,10 @@ func TestImportsForModuleScope(t *testing.T) {
 		{"fn local use of module", map[string]string{"src/lib.rs": "mod util;\nfn f() { use util::X; }\n"}, "", ""},
 		{"fn local enum glob", map[string]string{"src/lib.rs": "fn f() { enum Kind { A } use Kind::*; }\n"}, "", ""},
 		{"chained use alias", map[string]string{"src/lib.rs": "use foo as bar;\nuse bar::X;\n"}, "foo", ""},
+		{"macro shared by path", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\npub(crate) use kind;\n"}, "", ""},
+		{"macro renamed in a module", map[string]string{"src/lib.rs": "mod m {\n    macro_rules! kind { () => {}; }\n    pub(crate) use kind as other;\n}\n"}, "", ""},
+		{"macro of the parent file", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\nmod a;\n", "src/a.rs": "pub(crate) use {kind, serde};\n"}, "serde", ""},
+		{"crate with the name of a macro", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\nuse kind::Thing;\nuse ::kind as other;\n"}, "kind", ""},
 	}
 	for _, c := range cases {
 		tree := map[string]*FileFacts{}

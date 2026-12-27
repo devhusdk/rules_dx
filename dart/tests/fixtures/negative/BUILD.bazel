@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:failure_test.bzl", "failure_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata")
 load(":negative_tests.bzl", "dart_kernel_input_test")
 
@@ -16,20 +16,6 @@ dart_package_metadata(
 dart_package_metadata(
     name = "other-metadata",
     package_name = "other",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "negative_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
 )
 
 filegroup(
@@ -87,4 +73,13 @@ dart_kernel_input_test(
     file = "lib/base.dart",
     present = False,
     target = ":uses_other_upstream",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "negative_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

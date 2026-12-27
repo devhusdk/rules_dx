@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":include_tests.bzl", "grpc_include_tests")
 load(":plugin_tests.bzl", "grpc_plugin_tests")
@@ -7,16 +7,6 @@ exports_files(glob(
     ["*.patch"],
     allow_empty = True,
 ))
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "include_tests.bzl",
-        "plugin_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -28,4 +18,14 @@ grpc_include_tests(
 grpc_plugin_tests(
     name = "plugin_test",
     target = "@grpc//src/compiler:grpc_cpp_plugin",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "include_tests.bzl",
+        "plugin_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
@@ -37,10 +37,7 @@ capnproto_rust_library(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

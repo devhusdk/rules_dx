@@ -178,6 +178,19 @@ impl Planner<'_> {
         self.root.join(rel).is_file()
     }
 
+    fn file_label(&self, rel: &str) -> String {
+        rel.rsplit_once('/')
+            .filter(|(folder, _)| {
+                ["BUILD.bazel", "BUILD"]
+                    .iter()
+                    .any(|build| self.exists(&format!("{folder}/{build}")))
+            })
+            .map_or_else(
+                || root_label(rel),
+                |(folder, name)| format!("//{folder}:{name}"),
+            )
+    }
+
     fn free_hub_name(&self, hub: &str, dir: &str, names: &[String]) -> String {
         hub_name(hub, dir, &|name| {
             names.iter().any(|used| used == name)
@@ -425,7 +438,10 @@ impl Planner<'_> {
                 tag_name,
                 vec![
                     ("name", string(&maven.hub)),
-                    ("libs_versions_toml", string(&root_label(&maven.manifest))),
+                    (
+                        "libs_versions_toml",
+                        string(&self.file_label(&maven.manifest)),
+                    ),
                 ],
             ),
             tag(

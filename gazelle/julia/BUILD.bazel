@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("@rules_julia//julia:defs.bzl", "julia_binary", "julia_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -74,21 +74,9 @@ go_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "testdata/packages/env/Project.toml",
-        "testdata/packages/nested/Project.toml",
-        "testdata/packages/nested/src/sub/Project.toml",
-        "testdata/packages/pkg/App/Project.toml",
-        "testdata/packages/pkg/App/test/Project.toml",
-        "testdata/packages/pkg/Stats/Project.toml",
-        "testdata/packages/stale/Project.toml",
-        "testdata/packages/starter/Project.toml",
-        "testdata/root/Project.toml",
-    ],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

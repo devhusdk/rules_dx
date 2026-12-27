@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:sdk_selection.bzl", "other_sdk_toolchain")
 load(":defs.bzl", "probe", "resolves_test", "unregistered_test")
 
@@ -39,12 +39,11 @@ unregistered_test(
     target_under_test = "//dart/private/toolchain:other_sdk_needs_register_toolchains",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

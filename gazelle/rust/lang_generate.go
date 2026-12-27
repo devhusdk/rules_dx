@@ -1693,9 +1693,6 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if existing.Kind() == corpusKind {
-			return true
-		}
 		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
@@ -2028,4 +2025,21 @@ func sameValue(a, b bzl.Expr) bool {
 		return slices.Equal(x, y)
 	}
 	return bzl.FormatString(a) == bzl.FormatString(b)
+}
+
+func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {
+	if entry.Type().IsRegular() {
+		return nil
+	}
+	if err := common.CheckRegular(filepath.Join(c.RepoRoot, filepath.FromSlash(name))); errors.Is(err, common.ErrNotRegular) {
+		return err
+	}
+	return nil
+}
+
+func relativeTo(base, rel string) string {
+	if base == "" {
+		return rel
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }

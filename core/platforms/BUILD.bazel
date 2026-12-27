@@ -1,6 +1,6 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core:test_runner.bzl", "test_runner_flag")
 load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
@@ -137,12 +137,12 @@ config_setting(
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "limits.bzl",
         "settings.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

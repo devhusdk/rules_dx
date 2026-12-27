@@ -1,14 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//fortran:defs.bzl", "fortran_library")
 load("//tools/docs/fortran:defs.bzl", "fortran_docs")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = VIS_TOOLS + ["//:__pkg__"],
-)
 
 fortran_library(
     name = "geom",
@@ -29,4 +25,9 @@ dx_extract_test(
     mnemonic = "DxDocsFortranExtract",
     subcommand = "fortran_extract",
     target_under_test = ":geom_docs",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

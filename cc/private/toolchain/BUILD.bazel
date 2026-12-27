@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pins.bzl", "GCC_GLIBC", "GCC_VERSION")
@@ -39,27 +39,6 @@ gcov_tool(
     name = "gcov_tool",
     target_compatible_with = platform_constraints("linux_x86_64"),
     visibility = ["//visibility:private"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "apple_platforms.bzl",
-        "bindings.bzl",
-        "pins.bzl",
-        "extensions.bzl",
-        "gcc_files.bzl",
-        "windows_extensions.bzl",
-        "hub.bzl",
-        "hub_repo.bzl",
-        "select.bzl",
-        "unavailable.bzl",
-        "runtime_libs.bzl",
-        "runtime_notice.bzl",
-        "xcode.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 native_runtime(
@@ -117,3 +96,23 @@ native_runtime(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "apple_platforms.bzl",
+        "bindings.bzl",
+        "extensions.bzl",
+        "gcc_files.bzl",
+        "hub.bzl",
+        "hub_repo.bzl",
+        "pins.bzl",
+        "runtime_libs.bzl",
+        "runtime_notice.bzl",
+        "select.bzl",
+        "unavailable.bzl",
+        "windows_extensions.bzl",
+        "xcode.bzl",
+    ],
+)

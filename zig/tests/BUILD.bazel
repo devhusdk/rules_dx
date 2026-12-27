@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
@@ -306,18 +306,16 @@ typecheck_outputs(
     visibility = ["//cli/exec_quality:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "skip_notes_tests.bzl",
         "hub_tests.bzl",
         "mode_tests.bzl",
         "opt_files.bzl",
         "resolution_tests.bzl",
+        "skip_notes_tests.bzl",
         "translate_c_tests.bzl",
         "typecheck_outputs.bzl",
     ],
-    tags = ["corpus"],
 )

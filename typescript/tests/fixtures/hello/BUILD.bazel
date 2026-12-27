@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 package(
@@ -46,13 +46,6 @@ dx_coverage_test(
     subject = ":real_path_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
@@ -71,4 +64,9 @@ typescript_binary(
     main = "main.ts",
     tsconfig = ":tsconfig",
     deps = [":hello"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

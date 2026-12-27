@@ -101,13 +101,13 @@ A `pyproject.toml` can hold only the settings of tools such as ruff. dx then wri
 Without `--apply`, the check names the files and starts nothing:
 
 ```text
-would import app/pom.xml, pom.xml into libs.versions.toml
+would import app/pom.xml, pom.xml into gradle/libs.versions.toml
 ```
 
 With `--apply`, dx asks the old build's own tool which packages and versions the projects use. This runs the code in those build files. It then writes the manifest and says on stderr what you must move by hand:
 
 ```text
-wrote libs.versions.toml
+wrote gradle/libs.versions.toml
 dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for it
 ```
 

@@ -91,3 +91,33 @@ func TestGenerateReadsOnlyTheSniffedFilesItNeeds(t *testing.T) {
 		})
 	}
 }
+
+func TestLeftoversSkipAFolderThatCannotBeRead(t *testing.T) {
+	args := fixture.Args(t, "pkg", map[string]string{"pkg/BUILD.bazel": "", "pkg/open/notes.md": ""}, nil)
+	if err := os.Mkdir(filepath.Join(args.Dir, "shut"), 0); err != nil {
+		t.Fatal(err)
+	}
+	file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	want := []string{"ownership: skipped pkg/shut: "}
+	if os.Geteuid() == 0 {
+		want = nil
+	}
+	lang := NewLanguage()
+	var notes []string
+	warnings := captureStderr(t, func() {
+		for _, r := range fixture.GenerateAndFinish(lang, args).Gen {
+			if r.Name() == "markdown_files" {
+				notes = r.AttrStrings("srcs")
+			}
+		}
+	})
+	fixture.WantRefusals(t, lang, nil)
+	fixture.WantMessages(t, warnings, want)
+	if !slices.Equal(notes, []string{"open/notes.md"}) {
+		t.Errorf("markdown_files lists %q, want the note of the readable folder", notes)
+	}
+}

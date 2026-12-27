@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//msix/private:toolchain.bzl", "NEEDS_TOOLS_ON_WINDOWS", "msix_signtool", "msix_tools_flag")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -24,19 +24,6 @@ msix_signtool(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "pins.bzl",
-        "repos.bzl",
-        "toolchain.bzl",
-        "validate.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([
@@ -54,4 +41,16 @@ powershell_source_library(
         "sign.ps1",
     ],
     deps = ["@rules_powershell//powershell/runfiles"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "pins.bzl",
+        "repos.bzl",
+        "toolchain.bzl",
+        "validate.bzl",
+    ],
 )

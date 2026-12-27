@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_aarch64", "on_os", "platform_constraints", "platform_name")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -129,21 +129,20 @@ alias(
     ),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "swift_tool.bzl",
-        "swift_tool_tests.bzl",
-        "xcode_swift.bzl",
-        "host_swift.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"] + ["swift_format_windows_test.ps1"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "host_swift.bzl",
+        "swift_tool.bzl",
+        "swift_tool_tests.bzl",
+        "xcode_swift.bzl",
+    ],
 )

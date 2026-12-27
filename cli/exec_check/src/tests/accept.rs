@@ -230,6 +230,19 @@ impl Repo for Harness {
                 &[],
             )
             .map(|form| form.with_separator(",")),
+            Form::new(
+                "dart",
+                "// ignore: {rules} -- {reason}",
+                Place::LineAbove,
+                &[],
+            )
+            .map(Form::without_errors),
+            Form::new(
+                "phpstan",
+                "// @phpstan-ignore {rule} ({reason})",
+                Place::LineAbove,
+                &[],
+            ),
         ]
         .map(|form| form.expect("form"));
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -405,6 +418,43 @@ fn a_go_finding_that_an_ignore_above_moves_down_is_accepted() {
         (0, vec![LeftReason::NotSilenced])
     );
     assert_eq!(harness.source(GO), written);
+}
+
+#[test]
+fn a_php_error_is_accepted_and_a_dart_error_is_left() {
+    const DART: &str = "src/a.dart";
+    const PHP: &str = "src/a.php";
+    let harness = repo("accept-errors");
+    harness.track(&[(DART, "f();\n"), (PHP, "<?php\nf();\n")]);
+    let lint = |_: usize, path: &str, text: &str| {
+        let ignore = "// @phpstan-ignore return.type (accepted as existing by dx)";
+        let rule = if path == PHP {
+            ("phpstan", "phpstan/return.type")
+        } else {
+            ("dart", "return_of_invalid_type")
+        };
+        let mut found = on_lines(path, text, rule, |line| {
+            line == "f();\n" && !text.contains(ignore)
+        });
+        for diagnostic in &mut found {
+            diagnostic.severity = proto::Severity::Error as i32;
+        }
+        Some(found)
+    };
+    let setup = Setup {
+        checked: vec![DART, PHP],
+        ..Setup::default()
+    };
+    let (accepted, _) = harness.accept(&lint, setup);
+    assert_eq!(
+        accepted_and_left(&accepted.expect("accept")),
+        (1, vec![LeftReason::Insert(InsertReason::NeverAccepted)])
+    );
+    assert_eq!(harness.source(DART), "f();\n");
+    assert_eq!(
+        harness.source(PHP),
+        "<?php\n// @phpstan-ignore return.type (accepted as existing by dx)\nf();\n"
+    );
 }
 
 #[test]

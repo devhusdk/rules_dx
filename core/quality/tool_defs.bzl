@@ -111,8 +111,8 @@ _FORM_LISTS = ["accepts", "ignores"]
 
 _PLACES = ["line_above", "line_end"]
 
-def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = [], separator = ""):
-    return struct(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
+def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = [], never_errors = False, separator = ""):
+    return struct(enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
 
 def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
     """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
@@ -132,13 +132,13 @@ def markers(ignores):
         fail("markers: name the ignores")
     return _suppressions(ignores = ignores)
 
-def own_guard(rule, template = "", place = "", separator = "", never = []):
-    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never."""
+def own_guard(rule, template = "", place = "", separator = "", never = [], never_errors = False):
+    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never, and with never_errors for errors. A template that ends in {rule} ({reason}) repeats that part for each finding."""
     if not rule:
         fail("own_guard: name the rule")
-    if bool(template) != bool(place) or ((separator or never) and not template) or (place and place not in _PLACES):
+    if bool(template) != bool(place) or ((separator or never or never_errors) and not template) or (place and place not in _PLACES):
         fail("own_guard: %s needs both a template and a place of %s, or neither" % (rule, _PLACES))
-    return _suppressions(accepts = [_ignore(never = never, place = place, separator = separator, template = template)] if template else [], guard = rule)
+    return _suppressions(accepts = [_ignore(never = never, never_errors = never_errors, place = place, separator = separator, template = template)] if template else [], guard = rule)
 
 def unguarded(texts, why):
     """Returns the markers of a tool that nothing reports, and why."""

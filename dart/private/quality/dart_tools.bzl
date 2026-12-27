@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "dart",
-        suppressions = own_guard("dart_guard"),
+        suppressions = own_guard("dart_guard", template = "// ignore: {rules} -- {reason}", place = "line_above", never_errors = True),
         adapters = {
             "format": ["dart"],
             "lint": ["dart"],

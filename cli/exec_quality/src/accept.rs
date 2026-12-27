@@ -9,7 +9,7 @@ use dx_error::DxError;
 use dx_exec_core::common::{FileChange, apply_to_bytes, git_output};
 use dx_generate::made_by_dx;
 use dx_ignore_insert::{Edit, Finding, Form, LeftReason as InsertReason, Span, Syntax, insert};
-use dx_output::DiagnosticEvent;
+use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::in_dx_dirs;
 use dx_path_resolve::workspace::resolve_target_in_workspace;
 use dx_plan::args::Command;
@@ -853,12 +853,22 @@ where
 
 fn wanted(finding: &DiagnosticEvent) -> Finding<'_> {
     Finding {
-        rule: finding.rule.as_deref(),
+        is_error: finding.severity == Severity::Error,
+        rule: finding
+            .rule
+            .as_deref()
+            .map(|rule| name_in_tool(rule, &finding.tool)),
         span: finding
             .range
             .map(|(start, end)| Span::Bytes(offset_of(start)..offset_of(end))),
         tool: &finding.tool,
     }
+}
+
+fn name_in_tool<'rule>(rule: &'rule str, tool: &str) -> &'rule str {
+    rule.strip_prefix(tool)
+        .and_then(|name| name.strip_prefix('/'))
+        .unwrap_or(rule)
 }
 
 fn offset_of(offset: u64) -> usize {
@@ -871,8 +881,12 @@ fn has_extension(path: &str, wanted: &[&str]) -> bool {
 }
 
 fn syntax_of(path: &str) -> Option<Syntax> {
-    if has_extension(path, &["go"]) {
-        return Some(Syntax::Go);
-    }
-    has_extension(path, &["py", "pyi", "pyw"]).then_some(Syntax::Python)
+    let syntaxes: [(&[&str], Syntax); 4] = [
+        (&["dart"], Syntax::Dart),
+        (&["go"], Syntax::Go),
+        (&["php"], Syntax::Php),
+        (&["py", "pyi", "pyw"], Syntax::Python),
+    ];
+    let mut known = syntaxes.into_iter();
+    known.find_map(|(extensions, syntax)| has_extension(path, extensions).then_some(syntax))
 }

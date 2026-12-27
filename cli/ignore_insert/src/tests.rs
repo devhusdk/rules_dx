@@ -21,6 +21,7 @@ fn forms(ty_first: bool) -> Vec<Form> {
 
 fn finding<'text>(tool: &'text str, rule: &'text str, line: usize) -> Finding<'text> {
     Finding {
+        is_error: false,
         rule: Some(rule),
         span: Some(Span::Lines(line..=line)),
         tool,
@@ -530,6 +531,7 @@ fn a_template_needs_a_marker_rules_and_a_reason_at_the_end() {
         "{rules} {reason}",
         "# noqa: {rules}{reason}",
         "# noqa: {rules} {reason} #",
+        "# noqa: {rule} {reason}",
     ] {
         let error = Form::new("ruff", template, Place::LineEnd, &[]).unwrap_err();
         assert!(error.to_string().contains(template), "{template:?}");
@@ -709,6 +711,236 @@ fn the_registered_go_forms_share_one_ignore_and_leave_compile_errors() {
         "\t//lint:ignore SA5009,errcheck,printf legacy\n\tf()\n"
     );
     assert_eq!(reasons(&found), [LeftReason::NeverAccepted; 3]);
+}
+
+fn registered(syntax: Syntax, source: &str, findings: &[Finding<'_>]) -> Insertion {
+    let forms = crate::registered_forms().expect("forms");
+    insert(syntax, source.as_bytes(), findings, &forms, REASON)
+}
+
+fn dart(line: usize) -> Finding<'static> {
+    finding("dart", "dead_code", line)
+}
+
+fn stan(line: usize) -> Finding<'static> {
+    finding("phpstan", "return.type", line)
+}
+
+fn written_once(syntax: Syntax, cases: Vec<(&str, Vec<Finding<'_>>, &str)>) {
+    for (source, findings, expected) in cases {
+        let first = registered(syntax, source, &findings);
+        let written = apply(source, &first.edits);
+        assert_eq!(written, expected.replace("REASON", REASON), "{source:?}");
+        assert_eq!(first.left, [], "{source:?}");
+
+        let moved: Vec<_> = findings
+            .iter()
+            .map(|found| {
+                let Some(Span::Lines(lines)) = &found.span else {
+                    panic!("{source:?}: no lines");
+                };
+                let code = source.lines().nth(lines.start() - 1).unwrap();
+                let line = written.lines().position(|line| line == code).unwrap() + 1;
+                finding(found.tool, found.rule.unwrap(), line)
+            })
+            .collect();
+        let second = registered(syntax, &written, &moved);
+        assert_eq!(second.edits, [], "{source:?}: second run");
+        assert_eq!(
+            reasons(&second),
+            vec![LeftReason::AlreadyIgnored; findings.len()],
+            "{source:?}: second run"
+        );
+    }
+}
+
+#[test]
+fn a_dart_ignore_is_written_once_on_the_line_above() {
+    written_once(
+        Syntax::Dart,
+        vec![
+            (
+                "  f();\n",
+                vec![finding("dart", "unused_import", 1), dart(1), dart(1)],
+                "  // ignore: dead_code, unused_import -- REASON\n  f();\n",
+            ),
+            (
+                "/// F.\nvoid f() {}\n",
+                vec![dart(2)],
+                "/// F.\n// ignore: dead_code -- REASON\nvoid f() {}\n",
+            ),
+            (
+                "  // ignore: avoid_print -- why\n  f();\n",
+                vec![dart(2)],
+                "  // ignore: avoid_print, dead_code -- why\n  f();\n",
+            ),
+            (
+                "  // ignore: avoid_print -- why\n  // more\n  f();\n",
+                vec![dart(3)],
+                "  // ignore: avoid_print -- why\n  // more\n  // ignore: dead_code -- REASON\n  f();\n",
+            ),
+            (
+                "  } else if (a) {\n",
+                vec![dart(1)],
+                "    // ignore: dead_code -- REASON\n  } else if (a) {\n",
+            ),
+            (
+                "a = '${b['\"']}' + r'\\' + r\"${\";\nf();\n",
+                vec![dart(2)],
+                "a = '${b['\"']}' + r'\\' + r\"${\";\n// ignore: dead_code -- REASON\nf();\n",
+            ),
+            (
+                "a = \"\"\"\n\" ${b(() {})}\n\"\"\"; /* /* */ '\n*/\nf();\n",
+                vec![dart(5)],
+                "a = \"\"\"\n\" ${b(() {})}\n\"\"\"; /* /* */ '\n*/\n// ignore: dead_code -- REASON\nf();\n",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_php_ignore_with_a_reason_for_each_finding_is_written_once() {
+    written_once(
+        Syntax::Php,
+        vec![
+            (
+                "<?php\n    f();\n",
+                vec![stan(2), finding("phpstan", "argument.type", 2), stan(2)],
+                "<?php\n    // @phpstan-ignore argument.type (REASON), return.type (REASON), return.type (REASON)\n    f();\n",
+            ),
+            (
+                "<?php\n// @phpstan-ignore a.b (why (12)), c.d (so)\nf();\n",
+                vec![stan(3)],
+                "<?php\n// @phpstan-ignore a.b (why (12)), c.d (so), return.type (REASON)\nf();\n",
+            ),
+            (
+                "<?php\n    } elseif ($a) {\n",
+                vec![stan(2)],
+                "<?php\n        // @phpstan-ignore return.type (REASON)\n    } elseif ($a) {\n",
+            ),
+            (
+                "<?php\n\t} elseif ($a) {\n",
+                vec![stan(2)],
+                "<?php\n\t\t// @phpstan-ignore return.type (REASON)\n\t} elseif ($a) {\n",
+            ),
+            (
+                "<?php\n$a = \"{$b[\"c\"]} ${d} \\\"\" . '\\'' . `\"`; # it's\nf();\n",
+                vec![stan(3)],
+                "<?php\n$a = \"{$b[\"c\"]} ${d} \\\"\" . '\\'' . `\"`; # it's\n// @phpstan-ignore return.type (REASON)\nf();\n",
+            ),
+            (
+                "<?php\n$a = <<<\"END\"\n  ENDED \" {$b['c']}\n  END . 'd';\nf(<<<'X'\n{$\nX);\n#[A('b')]\ng();\n",
+                vec![stan(5), stan(9)],
+                "<?php\n$a = <<<\"END\"\n  ENDED \" {$b['c']}\n  END . 'd';\n// @phpstan-ignore return.type (REASON)\nf(<<<'X'\n{$\nX);\n#[A('b')]\n// @phpstan-ignore return.type (REASON)\ng();\n",
+            ),
+            (
+                "<p>it's</p>\r\n<?php // a ?>\r\n<?= $b ?>\r\n<?php\r\nf();\r\n",
+                vec![stan(5)],
+                "<p>it's</p>\r\n<?php // a ?>\r\n<?= $b ?>\r\n<?php\r\n// @phpstan-ignore return.type (REASON)\r\nf();\r\n",
+            ),
+        ],
+    );
+}
+
+fn left(syntax: Syntax, cases: Vec<(&str, Finding<'_>, LeftReason)>) {
+    for (source, finding, reason) in cases {
+        let found = registered(syntax, source, core::slice::from_ref(&finding));
+        let expected = Insertion {
+            edits: Vec::new(),
+            left: vec![Left { finding: 0, reason }],
+        };
+        assert_eq!(found, expected, "{source:?} {finding:?}");
+    }
+}
+
+#[test]
+fn a_dart_finding_without_a_safe_ignore_is_left_with_the_reason() {
+    let error = Finding {
+        is_error: true,
+        ..dart(1)
+    };
+    left(
+        Syntax::Dart,
+        vec![
+            ("f();\n", error, LeftReason::NeverAccepted),
+            ("a = '''\nb''';\n", dart(2), LeftReason::NoSafePlace),
+            ("a = '''${\nb}''';\n", dart(2), LeftReason::NoSafePlace),
+            ("/* /* */\n*/ f();\n", dart(2), LeftReason::NoSafePlace),
+            ("#!/bin/dart\n", dart(1), LeftReason::NoSafePlace),
+            ("// ignore: a\nf();\n", dart(2), LeftReason::UnclearIgnore),
+            ("a = 'b\n';\n", dart(1), LeftReason::UnreadableSource),
+            ("a = '${b';\n", dart(1), LeftReason::UnreadableSource),
+            ("f(); /* b\n", dart(1), LeftReason::UnreadableSource),
+        ],
+    );
+}
+
+#[test]
+fn a_php_finding_without_a_safe_ignore_is_left_with_the_reason() {
+    left(
+        Syntax::Php,
+        vec![
+            (
+                "<?php\nf(\n",
+                finding("phpstan", "phpstan.parse", 2),
+                LeftReason::NeverAccepted,
+            ),
+            ("<?php f();\n", stan(1), LeftReason::NoSafePlace),
+            ("<p>\n<?= f() ?>\n", stan(2), LeftReason::NoSafePlace),
+            (
+                "<?php\nf(); // a ?>\n<?php g();\n",
+                stan(3),
+                LeftReason::NoSafePlace,
+            ),
+            (
+                "<?php\n$a = \"\n{$b->c()}\";\n",
+                stan(3),
+                LeftReason::NoSafePlace,
+            ),
+            (
+                "<?php\n$a = <<<END\n{$b->c()}\nEND;\n",
+                stan(3),
+                LeftReason::NoSafePlace,
+            ),
+            (
+                "<?php\n$a = <<<END\nb\nEND . f();\n",
+                stan(4),
+                LeftReason::NoSafePlace,
+            ),
+            (
+                "<?php\n// @phpstan-ignore-next-line\nf();\n",
+                stan(3),
+                LeftReason::UnclearIgnore,
+            ),
+            (
+                "<?php\n// @phpstan-ignore a.b (why\nf();\n",
+                stan(3),
+                LeftReason::UnclearIgnore,
+            ),
+            (
+                "<?php\n$a = <<<END\nb\n",
+                stan(2),
+                LeftReason::UnreadableSource,
+            ),
+            (
+                "<?php\nf();\n__halt_compiler();'\n",
+                stan(2),
+                LeftReason::UnreadableSource,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_reason_in_parentheses_closes_each_one_it_opens() {
+    let forms = crate::registered_forms().expect("forms");
+    for (reason, refused) in [
+        ("old (see issue 12) code", None),
+        ("old (code", Some("phpstan")),
+        ("old) code (", Some("phpstan")),
+    ] {
+        assert_eq!(refusing_form(reason, &forms).map(Form::tool), refused);
+    }
 }
 
 #[test]

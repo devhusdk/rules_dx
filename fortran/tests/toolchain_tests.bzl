@@ -3,14 +3,33 @@
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//fortran/private/lock:hub.bzl", "fpm_problems", fpm_build_file = "build_file")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT", "FLANG_VERSION")
+load("//fortran/private/toolchain:repos.bzl", "flang_rt_sources")
 load("//fortran/private/toolchain:toolchain.bzl", "target_flags")
 
 visibility("private")
 
 _PACKAGE = {"deps": ["stdlib"], "extra": {"fpm_source_dir": "lib/core"}, "name": "app"}
 
+_SOURCE = {"sha256": "llvm", "strip_prefix": "llvm-project", "urls": ["https://a.test/llvm.tar.zst"]}
+
+_ARCHIVE_URLS = ["https://a.test/flang-rt.tar.gz"]
+
+def _archive(inputs_sha256):
+    return struct(inputs_sha256 = inputs_sha256, sha256 = "archive", urls = _ARCHIVE_URLS)
+
 def _checks():
     return [
+        expect_equal(
+            "flang-rt comes from the prebuilt archive of the pinned sources",
+            flang_rt_sources(_SOURCE, _archive("llvm")),
+            struct(sha256 = "archive", strip_prefix = "", urls = _ARCHIVE_URLS),
+        ),
+        expect_equal(
+            "an archive of other sources is not used",
+            flang_rt_sources(_SOURCE, _archive("older")),
+            struct(sha256 = "llvm", strip_prefix = "llvm-project", urls = _SOURCE["urls"]),
+        ),
+        expect_equal("without an archive flang-rt comes from the sources", flang_rt_sources(_SOURCE, None).urls, _SOURCE["urls"]),
         expect_contains("fpm packages link their locked dependencies", fpm_build_file(_PACKAGE), 'deps = ["//stdlib"]'),
         expect_contains("fpm packages compile their library source directory", fpm_build_file(_PACKAGE), 'source_dir = "lib/core"'),
         expect_equal("a lock with source directories has no problems", fpm_problems({"packages": [_PACKAGE]}), []),

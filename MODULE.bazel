@@ -3214,6 +3214,9 @@ register_toolchains("//toolchains/ocaml:all")
 fortran = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
 
+fortran_dev = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran", dev_dependency = True)
+use_repo(fortran_dev, "dx_fortran_flang_rt_source")
+
 fpm = use_extension("//fortran:extensions.bzl", "fpm", dev_dependency = True)
 fpm.lock(
     name = "fpm_fortran.tests.fixtures.fpm_deps",

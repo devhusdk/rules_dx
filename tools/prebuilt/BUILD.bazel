@@ -218,6 +218,20 @@ pkg_files(
     tags = ["manual"],
 )
 
+pkg_files(
+    name = "flang_rt_set",
+    srcs = ["@dx_fortran_flang_rt_source//:files"],
+    strip_prefix = strip_prefix.from_pkg(),
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "flang_rt",
+    srcs = [":flang_rt_set"],
+    extension = "tar.gz",
+    tags = ["manual"],
+)
+
 pkg_tar(
     name = "source_files",
     srcs = [":source_file_set"],

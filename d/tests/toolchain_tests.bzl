@@ -3,10 +3,10 @@
 load("//core:seven_zip.bzl", "decode_seven_zip")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
-load("//d/private/toolchain:archives.bzl", "decode_ldc", "ldc_build", "ldc_unused")
+load("//d/private/toolchain:archives.bzl", "decode_ldc", "ldc_bootstrap", "ldc_build", "ldc_unused")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
-load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
-load("//d/private/toolchain:repos.bzl", "cross_build", "ldc_pin", "ldc_repository_name", "ldc_runtime")
+load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS", "LDC_RUNTIME_KEY")
+load("//d/private/toolchain:repos.bzl", "cross_build", "ldc_pin", "ldc_repository_name", "ldc_runtime", "ldc_runtime_archive")
 
 def _cross_toolchain(cross):
     """Returns the attributes of the toolchain in the BUILD file of one cross cell."""
@@ -24,6 +24,24 @@ def _cross_labels(name):
 def _seven_zip_hosts(cell):
     """Returns the hosts the LDC rule of one cell gets a 7-Zip extractor for."""
     return sorted(decode_seven_zip(getattr(decode_ldc(ldc_pin(cell)), "seven_zip", "{}")).keys())
+
+def _runtime_urls(key):
+    """Returns the archive each cell takes from a prebuilt.json whose LDC runtime pins were built from key, or None."""
+    prebuilt = {
+        "tools": {"ldc_runtime": {
+            "inputs_sha256": key,
+            "release": "r",
+            "sha256": {"linux_x86_64": "1" * 64, "windows_x86_64": "2" * 64},
+        }},
+        "urls": ["https://host/{release}/{asset}"],
+    }
+    archives = {cell: ldc_runtime_archive(prebuilt, cell) for cell in ["linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]}
+    return {cell: archive.urls if archive else None for cell, archive in archives.items()}
+
+def _bootstrap(release):
+    """Returns the kind of the bootstrap_dmd target of a linux LDC repository that takes it from release, and the label it aliases."""
+    target = build_targets(ldc_bootstrap(LDC_CELLS["linux_x86_64"], release))["bootstrap_dmd"]
+    return (target.kind, target.kwargs.get("actual"))
 
 visibility("private")
 
@@ -54,6 +72,14 @@ def _checks():
         ]), ["bin/rdmd.exe", "lib/druntime-ldc-shared.dll", "lib/druntime-ldc.lib"]),
         expect_equal("a cross compiler gets only its own triple", {name: [flag for flag in _cross_toolchain(cross)["compiler_flags"] if flag.startswith("-mtriple=")] for name, cross in LDC_CROSS_CELLS.items()}, {name: ["-mtriple=" + cross.triple] for name, cross in LDC_CROSS_CELLS.items()}),
         expect_equal("a cross cell runs its host's compiler and links its target's runtime", {name: (_cross_toolchain(cross)["d_compiler"].args[0], _cross_toolchain(cross)["druntime"]) for name, cross in LDC_CROSS_CELLS.items()}, {name: _cross_labels(name) for name in LDC_CROSS_CELLS}),
+        expect_equal("a cell takes the prebuilt files of its own upstream release, and windows arm64 those of the release it shares", _runtime_urls(LDC_RUNTIME_KEY), {
+            "linux_x86_64": ["https://host/r/dx-ldc-runtime-linux_x86_64.tar.gz"],
+            "macos_arm64": None,
+            "windows_arm64": ["https://host/r/dx-ldc-runtime-windows_x86_64.tar.gz"],
+            "windows_x86_64": ["https://host/r/dx-ldc-runtime-windows_x86_64.tar.gz"],
+        }),
+        expect_equal("prebuilt files of another LDC release are not used", sorted({str(urls): None for urls in _runtime_urls("stale").values()}), ["None"]),
+        expect_equal("a repository without upstream's compiler takes it from the whole release", _bootstrap("whole"), ("alias", "@whole//:bootstrap_dmd")),
         expect_equal("descriptor with closure", ldmd2_descriptor("k", "c"), "program=k\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
         expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
     ]

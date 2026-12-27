@@ -7,7 +7,7 @@ load("@rules_perl//perl:platforms.bzl", PERL_PLATFORMS = "PLATFORMS")
 load("//cc/private/toolchain/msvc:repos.bzl", MSVC_HUB = "HUB_NAME", MSVC_RUNTIME = "RUNTIME_NAME", WINDOWS_SDK = "SDK_NAME")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
-load("//d/private/toolchain:repos.bzl", "ldc_repository_name")
+load("//d/private/toolchain:repos.bzl", "ldc_release_repository_name", "ldc_repository_name")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_TAG")
 
@@ -28,6 +28,7 @@ def foreign_repos(host_os):
         [platform_resource_dir(os, cpu).repo_name for os, cpu in SUPPORTED_EXECS if host_os != os] +
         [_repo_name("cosign_" + key) for key, pin in COSIGN_PLATFORMS.items() if host_os != pin["os"]] +
         [_repo_name(ldc_repository_name(cell)) for cell in LDC_CELLS if host_os != PLATFORMS[cell]["os"]] +
+        [_repo_name(ldc_release_repository_name(cell)) for cell in ["macos_arm64", "windows_x86_64"] if host_os != PLATFORMS[cell]["os"]] +
         [_repo_name(ldc_repository_name(name)) for name, cross in LDC_CROSS_CELLS.items() if host_os != PLATFORMS[cross.host]["os"]] +
         [_repo_name("perl_" + p.name) for p in PERL_PLATFORMS if host_os != _perl_os(p)] +
         [_repo_name(name) for name in [MSVC_HUB, MSVC_RUNTIME, WINDOWS_SDK]],

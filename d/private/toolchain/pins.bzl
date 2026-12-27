@@ -3,7 +3,7 @@
 load("//core/pins:dx_d.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
-visibility(["//core/tests", "//d/private", "//d/private/lock", "//d/tests", "//tools/ci"])
+visibility(["//core/tests", "//d/private", "//d/private/lock", "//d/tests", "//tools/ci", "//tools/prebuilt"])
 
 _PINS = DATA
 
@@ -78,6 +78,15 @@ LDC_CELLS = {
     ),
     "windows_x86_64": _windows_cell("windows_x86_64", "lib"),
 }
+
+LDC_RUNTIME_FILES = ["LICENSE"]
+
+LDC_RUNTIME_GLOBS = ["etc/ldc2.conf/**", "import/**"]
+
+LDC_RUNTIME_KEY = "-".join(sorted({cell.sha256: None for cell in LDC_CELLS.values()}) + [str(hash(str([
+    LDC_RUNTIME_FILES,
+    LDC_RUNTIME_GLOBS,
+] + [(cell.compiler, cell.data_globs, cell.druntime, cell.dub, cell.phobos) for _, cell in sorted(LDC_CELLS.items())])))])
 
 LDC_CROSS_CELLS = {
     "linux_arm64_to_linux_x86_64": struct(host = "linux_arm64", target = "linux_x86_64", triple = "x86_64-linux-gnu"),

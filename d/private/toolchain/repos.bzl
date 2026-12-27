@@ -1,11 +1,13 @@
 """LDC cell repository names and the cross cell BUILD files."""
 
+load("//cli/prebuilt:hub.bzl", "archive_pin")
+load("//cli/prebuilt:tools.bzl", "ARCHIVES")
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
 load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "IMPORT_FLAGS", "d_compiler")
-load(":pins.bzl", "LDC_CELLS")
+load(":pins.bzl", "LDC_CELLS", "LDC_RUNTIME_KEY")
 
 visibility(["//d/tests", "//tools/ci"])
 
@@ -14,6 +16,19 @@ HUB_NAME = "dx_d_toolchains"
 def ldc_repository_name(cell):
     """Returns the repository name one qualified cell's LDC is acquired into."""
     return cell_repo(HUB_NAME, cell)
+
+def ldc_release_repository_name(cell):
+    """Returns the repository name of the whole LDC release of one cell."""
+    return cell_repo("dx_d_ldc_release", cell)
+
+def ldc_runtime_archive(prebuilt, cell):
+    """Returns struct(sha256, urls) of the prebuilt files of one cell's release, or None without a pin built from the pinned releases."""
+    if prebuilt["tools"].get("ldc_runtime", {}).get("inputs_sha256") != LDC_RUNTIME_KEY:
+        return None
+    for platform in ARCHIVES["ldc_runtime"].platforms:
+        if LDC_CELLS[platform].sha256 == LDC_CELLS[cell].sha256:
+            return archive_pin(prebuilt, "ldc_runtime", platform)
+    return None
 
 def ldc_runtime(cell):
     """Returns the pinned runtime closure packages one LDC cell needs."""

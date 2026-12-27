@@ -8,6 +8,11 @@ load(":pins.bzl", "LDC_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files([
+    "notices/dub.txt",
+    "notices/libcurl.txt",
+])
+
 cell_settings(
     name = "cell",
     cells = LDC_CELLS,
@@ -36,7 +41,7 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "msvc_iso_stdio.c",
-    ],
+    ] + glob(["notices/*.txt"]),
 )
 
 starlark_library(

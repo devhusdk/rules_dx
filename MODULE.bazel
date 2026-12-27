@@ -3587,6 +3587,10 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_ldc_release__linux_arm64",
+    "dx_d_ldc_release__linux_x86_64",
+    "dx_d_ldc_release__macos_arm64",
+    "dx_d_ldc_release__windows_x86_64",
     "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",

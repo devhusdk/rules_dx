@@ -1,7 +1,8 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
-load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("//cli/prebuilt:tools.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -224,6 +225,53 @@ pkg_files(
     strip_prefix = strip_prefix.from_pkg(),
     tags = ["manual"],
 )
+
+[
+    pkg_files(
+        name = "ldc_runtime_files_%s_set" % platform,
+        srcs = ["@dx_d_ldc_release__%s//:runtime_files" % platform],
+        strip_prefix = strip_prefix.from_pkg(),
+        tags = ["manual"],
+    )
+    for platform in ARCHIVES["ldc_runtime"].platforms
+]
+
+[
+    pkg_files(
+        name = "ldc_runtime_binaries_%s_set" % platform,
+        srcs = ["@dx_d_ldc_release__%s//:runtime_binaries" % platform],
+        attributes = pkg_attributes(mode = "0755"),
+        strip_prefix = strip_prefix.from_pkg(),
+        tags = ["manual"],
+    )
+    for platform in ARCHIVES["ldc_runtime"].platforms
+]
+
+[
+    pkg_files(
+        name = "ldc_runtime_notices_%s_set" % platform,
+        srcs = ["//d/private/toolchain:notices/dub.txt"] + (
+            ["//d/private/toolchain:notices/libcurl.txt"] if platform.startswith("windows") else []
+        ),
+        prefix = "licenses",
+        tags = ["manual"],
+    )
+    for platform in ARCHIVES["ldc_runtime"].platforms
+]
+
+[
+    pkg_tar(
+        name = "ldc_runtime_files_%s" % platform,
+        srcs = [
+            ":ldc_runtime_binaries_%s_set" % platform,
+            ":ldc_runtime_files_%s_set" % platform,
+            ":ldc_runtime_notices_%s_set" % platform,
+        ],
+        extension = "tar.gz",
+        tags = ["manual"],
+    )
+    for platform in ARCHIVES["ldc_runtime"].platforms
+]
 
 pkg_files(
     name = "flang_rt_set",

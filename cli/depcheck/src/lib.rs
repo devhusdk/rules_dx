@@ -14,7 +14,7 @@ mod usage;
 mod version;
 
 pub use consistency::{cmd_consistency, cmd_locks, own_deps};
-pub use ecosystem::ansible::parse_ansible_lock;
+pub use ecosystem::ansible::{parse_ansible_lock, parse_ansible_manifest};
 pub use ecosystem::cc::{parse_cc_lock, parse_cc_lock_sha};
 pub use ecosystem::common::{normalize_lower, normalize_snake};
 pub use ecosystem::dart::{

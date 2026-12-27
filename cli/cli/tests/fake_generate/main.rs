@@ -79,10 +79,20 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
         && !intended.is_empty()
     {
         let mode = env::var("DX_GENERATE_MODE").unwrap_or_else(|_| "default".into());
+        let unresolved = env::var("DX_FAKE_UNRESOLVED").unwrap_or_default();
+        let listed = env::var("DX_GENERATE_LIST_UNRESOLVED").is_ok_and(|value| !value.is_empty());
+        if !unresolved.is_empty() && !listed {
+            return Ok(Some(1));
+        }
+        let notices = if unresolved.is_empty() {
+            String::new()
+        } else {
+            format!("{{\"path\":\"BUILD.bazel\",\"message\":\"{unresolved}\"}}")
+        };
         write(
             &intended,
             &format!(
-                "{{\"mode\":\"{mode}\",\"result\":\"clean\",\"scopes\":[{{\"value\":\"//...\",\"results_complete\":true}}],\"files\":[],\"ignored_imports\":[]}}"
+                "{{\"mode\":\"{mode}\",\"result\":\"clean\",\"scopes\":[{{\"value\":\"//...\",\"results_complete\":true}}],\"files\":[],\"dep_notices\":[{notices}],\"ignored_imports\":[]}}"
             ),
         )?;
     }

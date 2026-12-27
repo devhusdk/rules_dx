@@ -38,6 +38,10 @@ const (
 	KindAmbiguousImport  = "ambiguous_import"
 )
 
+func (e GenerationError) IsUnplacedImport() bool {
+	return e.Kind == KindUnresolvedImport || e.Kind == KindAmbiguousImport
+}
+
 type Fix struct {
 	File      string `json:"file"`
 	Directive string `json:"directive"`

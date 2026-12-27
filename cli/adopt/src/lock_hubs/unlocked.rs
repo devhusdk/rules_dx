@@ -1,14 +1,14 @@
+use super::MODULE_FILE;
 use super::folders::folders_with;
 use super::lookup::{hub_of, lock_of, manifest_of, state_of};
-use super::paths::{in_dir, root_match};
+use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
-use super::{MODULE_FILE, RESOLVER_LOCKS};
 use crate::AdoptError;
 use crate::dependency_sets::{PNPM_WORKSPACE, below_uv_workspace, shares_pnpm_lock};
 use crate::includes::included_modules;
 use crate::module_pin::{parse_error, read_if_exists, read_listed};
 use crate::source_tree::SourceTree;
-use dx_depcheck::declares_any;
+use dx_depcheck::{declares_any, parse_ansible_manifest};
 use dx_ecosystems::Ecosystem;
 use dx_error::line_at;
 use serde_json::Value;
@@ -50,6 +50,10 @@ fn pubspec_declares_dependency(path: &Path) -> bool {
 }
 
 fn may_declare_dependency(ecosystem: &str, path: &Path) -> bool {
+    if ecosystem == "ansible" {
+        return !fs::read_to_string(path)
+            .is_ok_and(|text| parse_ansible_manifest(&text).is_ok_and(|deps| deps.is_empty()));
+    }
     Ecosystem::parse(ecosystem).is_none_or(|known| declares_any(known, path).unwrap_or(true))
 }
 
@@ -140,35 +144,44 @@ fn unlocked_at_root(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
     if wants_pnpm_lock(root, "")? {
         out.push(manifest_of("npm")?);
     }
-    for ecosystem in RESOLVER_LOCKS {
-        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
-            Ok(Some(manifest)) => match ecosystem {
-                "cabal" => !binds_extension(root, ecosystem)?,
-                "hex" => wants_hex_lock(root)?,
-                "fpm" | "powershell" | "zig" => {
-                    may_declare_dependency(ecosystem, &root.join(manifest))
-                        && !binds_extension(root, ecosystem)?
-                }
-                "pub" => pubspec_declares_dependency(&root.join(manifest)),
-                _ => true,
-            },
-            Ok(None) => false,
-            Err(_) => true,
-        };
-        if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {
-            out.push(manifest_of(ecosystem)?);
+    for hub in dx_families::hubs() {
+        if hub.resolver.is_some()
+            && matches!(root_match(root, lock_of(&hub.ecosystem)?), Ok(None))
+            && wants_resolver_lock(root, &hub.ecosystem)?
+        {
+            out.push(manifest_of(&hub.ecosystem)?);
         }
     }
     Ok(out)
 }
 
-fn wants_hex_lock(root: &Path) -> Result<bool, AdoptError> {
-    if matches!(root_match(root, state_of("hex")?), Ok(None))
-        || unsupported_mix_lock(root)?.is_some()
-    {
-        return Ok(false);
-    }
-    Ok(!binds_extension(root, "hex")?)
+fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {
+    let manifests = match root_matches(root, manifest_of(ecosystem)?) {
+        Ok(found) if found.is_empty() => return Ok(false),
+        Ok(found) => found,
+        Err(_) => return Ok(true),
+    };
+    let declares = |test: fn(&str, &Path) -> bool| {
+        manifests
+            .iter()
+            .any(|manifest| test(ecosystem, &root.join(manifest)))
+    };
+    Ok(match ecosystem {
+        "maven" => true,
+        "cabal" => !binds_extension(root, ecosystem)?,
+        "pub" => declares(|_, path| pubspec_declares_dependency(path)),
+        "hex" => {
+            has_state(root, ecosystem)?
+                && unsupported_mix_lock(root)?.is_none()
+                && !binds_extension(root, ecosystem)?
+        }
+        "cpan" | "opam" => has_state(root, ecosystem)? && !binds_extension(root, ecosystem)?,
+        _ => declares(may_declare_dependency) && !binds_extension(root, ecosystem)?,
+    })
+}
+
+fn has_state(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {
+    Ok(!matches!(root_match(root, state_of(ecosystem)?), Ok(None)))
 }
 
 fn binds_extension(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {

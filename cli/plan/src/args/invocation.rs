@@ -103,6 +103,7 @@ pub struct GenerateRequest {
     pub bazel_startup_options: Vec<String>,
     pub common: CommonOptions,
     pub drop_deps: bool,
+    pub list_unresolved: bool,
     pub mode: OperationMode,
     pub targets: Vec<String>,
     pub workspace: Option<String>,
@@ -215,6 +216,7 @@ impl UmbrellaRequest {
     ) -> GenerateRequest {
         GenerateRequest {
             drop_deps: self.command == Command::Check && mode == OperationMode::Apply,
+            list_unresolved: false,
             mode,
             targets: self.targets.clone(),
             bazel_options: self.generate_bazel_options.clone(),
@@ -501,15 +503,31 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        Ok(GenerateRequest {
+        Ok(self.own_generate_request(false))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn init_generate_request(&self) -> GenerateRequest {
+        Self {
+            command: Command::Generate,
+            targets: Vec::new(),
+            ..self.clone()
+        }
+        .own_generate_request(true)
+    }
+
+    fn own_generate_request(&self, list_unresolved: bool) -> GenerateRequest {
+        GenerateRequest {
             drop_deps: false,
+            list_unresolved,
             mode: self.operation(),
             targets: self.targets.clone(),
             bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),
-        })
+        }
     }
 
     #[must_use]

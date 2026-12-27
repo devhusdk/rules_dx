@@ -29,7 +29,7 @@ func recordRun(updated []string, errs []common.GenerationError) []common.Generat
 	run := report{Updated: append([]string{}, updated...), Failures: []failure{}}
 	var fatal []common.GenerationError
 	for _, err := range errs {
-		if err.Kind == common.KindUnresolvedImport || err.Kind == common.KindAmbiguousImport {
+		if err.IsUnplacedImport() {
 			continue
 		}
 		pkg := err.Generating

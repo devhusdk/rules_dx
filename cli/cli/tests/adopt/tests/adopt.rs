@@ -138,6 +138,22 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
+fn init_lists_the_imports_that_generate_cannot_place() {
+    let (_guard, root, home) = setup("adopt-unresolved");
+    let env = [("DX_FAKE_UNRESOLVED", "unresolved import Acme.Tools")];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_eq!(out.code, 0i32, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("unresolved import Acme.Tools"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+    let generated = dx_with_env(&root, &home, &["generate", "--apply"], &env);
+    assert_ne!(generated.code, 0i32, "{}", generated.stdout);
+}
+
+#[test]
 fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
     let agent = [("CLAUDECODE", "1")];

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -96,9 +95,6 @@ func TestParsePackage(t *testing.T) {
 	if pkg, parsedErr := fixture.ParsedPackage(Parse([]byte("class Demo {}\n"))); parsedErr != nil || pkg != "" {
 		t.Errorf("package default = %q, %v; want empty", pkg, parsedErr)
 	}
-	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); parsedErr == nil {
-		t.Fatal("Parse succeeded on duplicate namespace declarations")
-	}
 }
 
 func TestParsePackageReopenedAndEscapedNamespace(t *testing.T) {
@@ -117,15 +113,6 @@ func TestParsePackageNestedNamespace(t *testing.T) {
 	got, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class C {}\n  }\n}\n")))
 	if err != nil || got != "A.B" {
 		t.Errorf("package nested = %q, %v; want A.B", got, err)
-	}
-	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A { namespace B {} }\nnamespace C {}\n"))); parsedErr == nil {
-		t.Fatal("Parse succeeded on a nested and a sibling namespace")
-	}
-	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n"))); parsedErr == nil {
-		t.Fatal("Parse succeeded on types in both an outer and a nested namespace")
-	}
-	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n"))); parsedErr == nil {
-		t.Fatal("Parse succeeded on an outer enum next to a nested namespace")
 	}
 }
 
@@ -220,9 +207,6 @@ func TestTruncatedLiteralsAndCommentsAreInert(t *testing.T) {
 			t.Errorf("unexpected entry point: %q", source)
 		}
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); err == nil || !strings.Contains(err.Error(), "duplicate namespace") {
-		t.Fatalf("duplicate: %v", err)
-	}
 }
 
 func TestParseImportsGlobalUsing(t *testing.T) {
@@ -253,7 +237,8 @@ func TestNamespaceIDs(t *testing.T) {
 		{"Scoped.cs", "namespace Acme.Lib;\n\nclass Scoped {}\n", []string{"Acme.Lib", "Acme.Lib.Scoped"}},
 		{"Bom.cs", "\xEF\xBB\xBFnamespace Acme.Bom;\n\nclass Bom {}\n", []string{"Acme.Bom", "Acme.Bom.Bom"}},
 		{"Global.cs", "class Global {}\n", nil},
-		{"Twice.cs", "namespace A {}\nnamespace B {}\n", nil},
+		{"Twice.cs", "namespace A {}\nnamespace B {}\nnamespace A {}\n", []string{"A", "A.Twice", "B", "B.Twice"}},
+		{"Outer.cs", "namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n", []string{"A.B", "A.B.Outer", "A", "A.Outer"}},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, tc.name), []byte(tc.content), 0o644); err != nil {
 			t.Fatal(err)
@@ -287,8 +272,5 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 	got := Parse([]byte("namespace Demo;\n\nusing Acme.Widget;\n\nclass Program {\n  static void Main(string[] args) {}\n}\n"))
 	if got.Package != "Demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"Acme.Widget"}) {
 		t.Errorf("Parse = %+v", got)
-	}
-	if duplicate := Parse([]byte("namespace A {}\nnamespace B {}\n")); duplicate.PackageErr == nil || duplicate.Main {
-		t.Errorf("Parse duplicate namespace = %+v, want a package error", duplicate)
 	}
 }

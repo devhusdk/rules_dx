@@ -120,6 +120,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
 			}
+			args.RegularFiles = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+				return leftOutByCompiler(args.Config, path.Join(args.Rel, name))
+			})
 			mixed := s.MixedPackages
 			if s.Projects != nil {
 				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)

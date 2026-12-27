@@ -156,7 +156,7 @@ pub(crate) fn text(mut doc: DocumentMut, merged: &Merged) -> Result<String, Erro
         settings.set_implicit(true);
         uv(settings, merged)?;
     }
-    code::checked(&Pyproject, doc.to_string())
+    code::checked(&Pyproject, doc.to_string().trim_start().to_owned())
 }
 
 fn uv(uv: &mut Table, merged: &Merged) -> Result<(), Error> {

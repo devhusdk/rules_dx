@@ -1,9 +1,12 @@
 load("@dx_crates//python_import:data.bzl", "all_crate_deps")
-load("@rules_py//py:defs.bzl", "py_binary")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:resolve python poetry @dx_quality_pypi//poetry_core
+# gazelle:resolve python yaml @dx_quality_pypi//pyyaml
 
 exports_files(
     [
@@ -13,11 +16,10 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-py_binary(
-    name = "driver",
-    srcs = ["import.py"],
+python_binary(
+    name = "read_project",
+    srcs = ["read_project.py"],
     dep_group = "dx-python-import",
-    main = "import.py",
     deps = [
         "@dx_quality_pypi//packaging",
         "@dx_quality_pypi//pip",
@@ -40,6 +42,7 @@ rust_library(
     crate_name = "python_import",
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/code_manifests:dx_code_manifests",
         "//cli/import:dx_import",
         "//cli/lock:dx_lock",
@@ -60,7 +63,7 @@ rust_binary(
 dx_subcommand(
     name = "import",
     path_args = {
-        "--driver": ":driver",
+        "--driver": ":read_project",
         "--uv": "//core/quality/artifacts:uv",
     },
     subcommand = "python_import",
@@ -69,18 +72,21 @@ dx_subcommand(
 
 rust_test(
     name = "import_test",
-    size = "medium",
+    size = "small",
     srcs = ["import_test.rs"],
     data = [
-        ":driver",
+        ":read_project",
         "//core/quality/artifacts:uv",
     ],
     env = {
-        "DRIVER": "$(rootpath :driver)",
+        "DRIVER": "$(rootpath :read_project)",
         "UV": "$(rootpath //core/quality/artifacts:uv)",
     },
     tags = ["block-network"],
-    deps = all_crate_deps(normal = True) + [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         ":python_import_lib",
         "//cli/archive/testing:dx_archive_testing",
         "//cli/import:dx_import",
@@ -91,7 +97,6 @@ rust_test(
 
 real_source_target(
     name = "corpus_sources",
-    python_srcs = ["import.py"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [

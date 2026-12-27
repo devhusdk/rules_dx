@@ -22,8 +22,10 @@ fn kind_of(file: &str) -> Kind {
         "Pipfile" => Kind::Pipfile,
         "setup.cfg" => Kind::SetupCfg,
         "setup.py" => Kind::SetupPy,
-        name if name.ends_with(".txt") || name.ends_with(".in") => Kind::Requirements,
-        _ => Kind::Other,
+        name => match name.rsplit_once('.') {
+            Some((_, "txt" | "in")) => Kind::Requirements,
+            _ => Kind::Other,
+        },
     }
 }
 

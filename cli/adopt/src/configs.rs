@@ -187,8 +187,7 @@ mod tests {
         write(root, "vendor/pom.xml", "").unwrap();
         dx_test_git::init_main(root, root);
         drop(dx_test_git::git_ok(root, root, &["add", "."]));
-        let patterns =
-            ["build.gradle", "pom.xml", "*.csproj", "deps/*.txt"].map(str::to_owned);
+        let patterns = ["build.gradle", "pom.xml", "*.csproj", "deps/*.txt"].map(str::to_owned);
         for (together, more) in [(false, None), (true, Some("app/pom.xml"))] {
             let mut expected = vec![
                 "app/build.gradle",

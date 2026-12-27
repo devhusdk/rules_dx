@@ -96,6 +96,8 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
 
+A `pyproject.toml` can hold only the settings of tools such as ruff. dx then writes a new one with those settings and the packages, and keeps yours as `pyproject.toml.old`.
+
 Without `--apply`, the check names the files and starts nothing:
 
 ```text

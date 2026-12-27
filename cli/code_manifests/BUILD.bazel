@@ -32,6 +32,10 @@ rust_library(
 rust_test(
     name = "dx_code_manifests_test",
     crate = ":dx_code_manifests",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 module_srcs(name = "module_srcs")

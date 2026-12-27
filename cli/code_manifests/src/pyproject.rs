@@ -36,14 +36,23 @@ mod tests {
     fn a_pyproject_is_code_when_another_tool_owns_its_packages() {
         for (text, expected) in [
             ("[project]\nname = \"a\"\n", Content::Plain),
-            ("[project]\nname = \"a\"\ndynamic = [\"version\"]\n", Content::Plain),
-            ("[project]\nname = \"a\"\ndynamic = [\"dependencies\"]\n", Content::Code),
+            (
+                "[project]\nname = \"a\"\ndynamic = [\"version\"]\n",
+                Content::Plain,
+            ),
+            (
+                "[project]\nname = \"a\"\ndynamic = [\"dependencies\"]\n",
+                Content::Code,
+            ),
             ("[dependency-groups]\ndev = []\n", Content::Plain),
             ("[tool.uv]\npackage = false\n", Content::Plain),
             ("[tool.poetry]\nname = \"a\"\n", Content::Code),
             ("[project]\nname = \"a\"\n\n[tool.pdm]\n", Content::Code),
             ("[tool.ruff]\nline-length = 100\n", Content::Settings),
-            ("[build-system]\nrequires = [\"setuptools\"]\n", Content::Settings),
+            (
+                "[build-system]\nrequires = [\"setuptools\"]\n",
+                Content::Settings,
+            ),
             ("[project\n", Content::Code),
         ] {
             assert_eq!(content(text), expected, "{text}");

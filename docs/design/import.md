@@ -10,7 +10,10 @@ This page fixes how `dx init` moves the packages of an existing project into the
 
 ## Flow
 
-- `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root, unless that file is a code manifest.
+- `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root, unless that file is a code manifest or holds only the settings of tools.
+- A manifest with only settings goes to the adapter as a base. The adapter keeps its text and adds the packages.
+- With `together`, a plain manifest below the root owns its folder and everything below. The adapter gets no file from there.
+- An adapter that finds no package returns an empty manifest, and dx writes nothing.
 - Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
 - With `--apply` it writes its own files, runs the adapters, writes the manifests, and then runs `dx generate --apply`, which makes the locks.
 - An adapter reads all projects of the repository in one run, so they share one manifest.
@@ -21,7 +24,8 @@ This page fixes how `dx init` moves the packages of an existing project into the
 ## Registry
 
 - An adapter is the `import` field of a hub in `<lang>/lang.json`: `files`, the names of the old formats, and `tool`, a runnable rules_dx target.
-- `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches.
+- `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches. With `together`, it passes the matches of every name.
+- A name can hold a folder, such as `requirements/*.txt`.
 - The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
 - Nothing else names an adapter. `dx init` and the docs read the field.
 

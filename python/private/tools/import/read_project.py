@@ -14,31 +14,41 @@ import tomllib
 import types
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from typing import Any, NoReturn
+from typing import Any, override
 
+import setuptools
+import yaml
 from packaging.dependency_groups import resolve_dependency_groups
 from packaging.markers import Marker
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
+from pip._internal.network.session import PipSession
+from pip._internal.req import req_file
+from poetry.core.constraints.version import Version
+from poetry.core.factory import Factory
+from setuptools import build_meta
+from setuptools._reqs import parse_strings
 
 type Dynamic = Any
 type Table = Mapping[str, Dynamic]
 
-MAIN_NAMES = frozenset({
-    "",
-    "base",
-    "common",
-    "core",
-    "default",
-    "install",
-    "lock",
-    "main",
-    "prod",
-    "production",
-    "requirements",
-    "runtime",
-})
+MAIN_NAMES = frozenset(
+    {
+        "",
+        "base",
+        "common",
+        "core",
+        "default",
+        "install",
+        "lock",
+        "main",
+        "prod",
+        "production",
+        "requirements",
+        "runtime",
+    }
+)
 PLATFORMS = tuple(
     {
         "os_name": os_name,
@@ -93,9 +103,11 @@ class Project:
     def scripts(self, names: Iterable[str]) -> None:
         """Name the commands that the old tool ran."""
         if listed := ", ".join(names):
-            self.leave(f"the scripts {listed}", "write a python_binary for the ones you need")
+            self.leave(
+                f"the scripts {listed}", "write a python_binary for the ones you need"
+            )
 
-    def name(self, name: str | None) -> None:
+    def name(self, name: str) -> None:
         """Set the name of the project itself."""
         if name:
             self.own = canonicalize_name(name)
@@ -104,21 +116,25 @@ class Project:
     def add(self, text: str, group: str = "", line: int | None = None) -> None:
         """Add one requirement as pip writes it to one group; main has no name."""
         requirement = Requirement(text)
-        if requirement.url and not self.reachable(requirement.name, requirement.url, line):
+        if requirement.url is not None and not self.reachable(
+            requirement.name, requirement.url, line
+        ):
             return
         needed, marker = where_needed(requirement.marker)
         if not needed:
             return
-        self.packages.append({
-            "groups": [group] if group else [],
-            "line": line,
-            "name": canonicalize_name(requirement.name),
-            "options": sorted(requirement.extras),
-            "requirement": f" @ {requirement.url}"
-            if requirement.url
-            else str(requirement.specifier),
-            "when": marker,
-        })
+        self.packages.append(
+            {
+                "groups": [group] if group else [],
+                "line": line,
+                "name": canonicalize_name(requirement.name),
+                "options": sorted(requirement.extras),
+                "requirement": f" @ {requirement.url}"
+                if requirement.url is not None
+                else str(requirement.specifier),
+                "when": marker,
+            }
+        )
 
     def reachable(self, name: str, url: str, line: int | None = None) -> bool:
         """Return whether a direct reference works outside this computer."""
@@ -126,7 +142,10 @@ class Project:
         if parts.scheme in {"", "file"}:
             self.local(name, parts.path or url, line)
             return False
-        if parts.password or (parts.username and parts.scheme.endswith("https")):
+        has_password = parts.password is not None
+        if has_password or (
+            parts.username is not None and parts.scheme.endswith("https")
+        ):
             self.leave(
                 f"{name} from {without_login(url)}",
                 "its address holds a login; add it by hand without the login",
@@ -140,12 +159,16 @@ class Project:
         below = path.partition("[")[0].removeprefix("/${PROJECT_ROOT}/")
         folder = self.source.parent / below
         names = ("pyproject.toml", "setup.py", "setup.cfg")
-        if folder == self.source.parent or any((folder / own).is_file() for own in names):
+        if folder == self.source.parent or any(
+            (folder / own).is_file() for own in names
+        ):
             return
         what = f"the path {below}" if name == path else f"{name} from the path {below}"
         self.leave(what, "build it with Bazel instead", line)
 
-    def index(self, url: str, name: str = "", *, default: bool = False, explicit: bool = False) -> str:
+    def index(
+        self, url: str, name: str = "", *, default: bool = False, explicit: bool = False
+    ) -> str:
         """Add one package index without its login and return its name."""
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname or ""
@@ -157,7 +180,7 @@ class Project:
             self.settings["default-index"] = name
         if explicit:
             self.settings[f"explicit:{name}"] = "true"
-        if parts.username or parts.password:
+        if parts.netloc != parts.netloc.rpartition("@")[2]:
             variable = name.upper().replace("-", "_")
             self.leave(
                 f"the login of the package index {name}",
@@ -185,20 +208,28 @@ class Project:
         others = [each for each in self.packages if each["name"] != self.own]
         for _ in own:
             for each in own:
-                wanted = {f"extra:{canonicalize_name(extra)}" for extra in each["options"]}
+                wanted = {
+                    f"extra:{canonicalize_name(extra)}" for extra in each["options"]
+                }
                 for other in itertools.chain(own, others):
                     if wanted.intersection(other["groups"]):
-                        other["groups"] = [] if not each["groups"] else sorted({*other["groups"], *each["groups"]})
+                        other["groups"] = (
+                            []
+                            if not each["groups"]
+                            else sorted({*other["groups"], *each["groups"]})
+                        )
         self.packages = others
 
     def text(self) -> str:
         """Return the project as JSON."""
         self.expand_own_extras()
-        return json.dumps({
-            "packages": self.packages,
-            "settings": self.settings,
-            "unmoved": self.unmoved,
-        })
+        return json.dumps(
+            {
+                "packages": self.packages,
+                "settings": self.settings,
+                "unmoved": self.unmoved,
+            }
+        )
 
 
 def where_needed(marker: Marker | None) -> tuple[bool, str]:
@@ -219,7 +250,9 @@ def where_needed(marker: Marker | None) -> tuple[bool, str]:
 def without_login(url: str) -> str:
     """Return an address without user name and password."""
     parts = urllib.parse.urlsplit(url)
-    return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    return urllib.parse.urlunsplit(
+        parts._replace(netloc=parts.netloc.rpartition("@")[2])
+    )
 
 
 def index_name(name: str) -> str:
@@ -259,6 +292,7 @@ class MissingType(type):
             raise AttributeError(name)
         return cls
 
+    @override
     def __call__(cls, *_args: Dynamic, **_named: Dynamic) -> "MissingType":
         """Answer each call."""
         return cls
@@ -283,6 +317,7 @@ class MissingModules(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         """Start with no stand-ins."""
         self.names: set[str] = set()
 
+    @override
     def find_spec(
         self, fullname: str, path: Dynamic = None, target: Dynamic = None
     ) -> importlib.machinery.ModuleSpec:
@@ -291,25 +326,27 @@ class MissingModules(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         self.names.add(fullname.partition(".")[0])
         return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
 
+    @override
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> types.ModuleType:
         """Make a module whose every name is a stand-in."""
         module = types.ModuleType(spec.name)
         module.__dict__["__getattr__"] = functools.partial(getattr, Missing)
         return module
 
+    @override
     def exec_module(self, module: types.ModuleType) -> None:
         """Run nothing."""
 
 
 def setup_script(project: Project, script: pathlib.Path) -> Dynamic:
     """Run a setup.py up to the point where setuptools knows the project."""
-    from distutils.core import run_setup
-
     folder = str(script.parent)
     sys.path.insert(0, folder)
 
     def run() -> Dynamic:
-        return run_setup(str(script), ["--name"], stop_after="config")
+        return setuptools.distutils.core.run_setup(
+            str(script), ["--name"], stop_after="config"
+        )
 
     loaded = set(sys.modules)
     try:
@@ -332,23 +369,14 @@ def setup_script(project: Project, script: pathlib.Path) -> Dynamic:
 
 def read_setuptools(project: Project) -> None:
     """Read setup.py, setup.cfg or a pyproject.toml that setuptools fills in."""
-    import setuptools
-    from setuptools._reqs import parse_strings
-
-    build: list[str] = []
-
-    def keep_setup_requires(attrs: Table) -> None:
-        build.extend(parse_strings(attrs.get("setup_requires") or ()))
-
-    setuptools._install_setup_requires = keep_setup_requires
     script = project.source.with_name("setup.py")
     if script.is_file():
-        found = setup_script(project, script)
+        with build_meta.no_install_setup_requires():
+            found = setup_script(project, script)
     else:
         found = setuptools.Distribution()
         found.parse_config_files()
-        build.extend(parse_strings(getattr(found, "setup_requires", None) or ()))
-    project.name(found.metadata.name)
+    project.name(found.metadata.name or "")
     project.runs_on(str(found.python_requires or ""))
     for text in parse_strings(found.install_requires or ()):
         project.add(text)
@@ -361,7 +389,7 @@ def read_setuptools(project: Project) -> None:
             )
     for text in parse_strings(getattr(found, "tests_require", None) or ()):
         project.add(text, "test")
-    for text in dict.fromkeys(build):
+    for text in parse_strings(getattr(found, "setup_requires", None) or ()):
         if canonicalize_name(Requirement(text).name) not in {"setuptools", "wheel"}:
             project.add(text, "build")
     if project.source.name == "pyproject.toml":
@@ -393,12 +421,14 @@ def read_pyproject(project: Project) -> None:
         read_poetry(project, data)
         return
     standard = table(data, "project")
-    dynamic = {"dependencies", "optional-dependencies"}.intersection(standard.get("dynamic", ()))
+    dynamic = {"dependencies", "optional-dependencies"}.intersection(
+        standard.get("dynamic", ())
+    )
     backend = table(data, "build-system").get("build-backend", "setuptools")
     if dynamic and backend.startswith("setuptools"):
         read_setuptools(project)
         return
-    project.name(standard.get("name"))
+    project.name(standard.get("name", ""))
     project.runs_on(standard.get("requires-python", ""))
     for key in sorted(dynamic):
         project.leave(f"the {key} that {backend} fills in", "add them by hand")
@@ -412,33 +442,30 @@ def read_pyproject(project: Project) -> None:
     for group, listed in pdm.get("dev-dependencies", {}).items():
         add_lines(project, "\n".join(listed), canonicalize_name(group))
     for source in pdm.get("source", ()):
-        project.index(source["url"], source.get("name", ""), default=source.get("name") == "pypi")
+        project.index(
+            source["url"], source.get("name", ""), default=source.get("name") == "pypi"
+        )
     project.scripts(name for name in pdm.get("scripts", {}) if name != "_")
     sibling_lock(project, "pdm.lock")
 
 
 def read_poetry(project: Project, data: Table) -> None:
     """Read a Poetry project with the parser of Poetry."""
-    from poetry.core.constraints.version import Version
-    from poetry.core.factory import Factory
-
     poetry = Factory().create_poetry(project.source.parent)
     package = poetry.package
-    project.name(table(data, "project").get("name") or table(data, "tool", "poetry").get("name"))
+    project.name(
+        table(data, "project").get("name")
+        or table(data, "tool", "poetry").get("name", "")
+    )
     if not package.python_constraint.allows(Version.parse(PINNED)):
         project.leave(f"Python {package.python_versions}", f"dx runs Python {PINNED}")
-    for source in table(data, "tool", "poetry").get("source", ()):
-        if "url" in source:
-            project.index(
-                source["url"],
-                source["name"],
-                default=source.get("default", False) or source.get("priority") == "default",
-                explicit=source.get("priority") == "explicit",
-            )
+    add_poetry_sources(project, table(data, "tool", "poetry").get("source", ()))
     extras: dict[str, list[str]] = {}
     for extra, listed in package.extras.items():
         for dependency in listed:
-            extras.setdefault(dependency.name, []).append(f"extra:{canonicalize_name(extra)}")
+            extras.setdefault(dependency.name, []).append(
+                f"extra:{canonicalize_name(extra)}"
+            )
     for group in package.dependency_group_names(include_optional=True):
         for dependency in package.dependency_group(group).dependencies:
             if group != "main":
@@ -451,6 +478,19 @@ def read_poetry(project: Project, data: Table) -> None:
                 add_poetry(project, dependency, each)
     project.scripts(table(data, "tool", "poetry", "scripts"))
     sibling_lock(project, "poetry.lock")
+
+
+def add_poetry_sources(project: Project, sources: Iterable[Table]) -> None:
+    """Add the package indexes of a Poetry project."""
+    for source in sources:
+        if "url" in source:
+            project.index(
+                source["url"],
+                source["name"],
+                default=source.get("default", False)
+                or source.get("priority") == "default",
+                explicit=source.get("priority") == "explicit",
+            )
 
 
 def add_poetry(project: Project, dependency: Dynamic, group: str) -> None:
@@ -468,21 +508,25 @@ def add_table(project: Project, name: str, value: Dynamic, group: str) -> str:
     """Add one entry of the kind that Pipfile and pixi.toml share."""
     if isinstance(value, str):
         value = {"version": value}
-    path = value.get("path") or value.get("file")
+    path = str(value.get("path", value.get("file", "")))
     if path and "://" not in path:
         project.local(name, path)
         return ""
     extras = f"[{','.join(value['extras'])}]" if value.get("extras") else ""
-    url = path or value.get("url")
+    url = path or str(value.get("url", ""))
     if "git" in value:
-        revision = next((value[key] for key in ("ref", "rev", "tag", "branch") if key in value), "")
+        revision = next(
+            (value[key] for key in ("ref", "rev", "tag", "branch") if key in value), ""
+        )
         subdirectory = value.get("subdirectory", "")
-        url = "".join((
-            "" if value["git"].startswith("git+") else "git+",
-            value["git"],
-            f"@{revision}" if revision else "",
-            f"#subdirectory={subdirectory}" if subdirectory else "",
-        ))
+        url = "".join(
+            (
+                "" if value["git"].startswith("git+") else "git+",
+                value["git"],
+                f"@{revision}" if revision else "",
+                f"#subdirectory={subdirectory}" if subdirectory else "",
+            )
+        )
     version = value.get("version", "*").strip()
     if version == "*":
         version = ""
@@ -503,16 +547,18 @@ def read_pipfile(project: Project) -> None:
         names[source.get("name", "")] = project.index(
             source["url"], source.get("name", ""), default=position == 0
         )
-    python = table(data, "requires").get("python_full_version") or table(data, "requires").get(
-        "python_version", ""
-    )
-    if python:
-        project.runs_on(f"=={python}.*" if python.count(".") < 2 else f"=={python}")
+    requires = table(data, "requires")
+    if "python_full_version" in requires:
+        project.runs_on(f"=={requires['python_full_version']}")
+    elif "python_version" in requires:
+        project.runs_on(f"=={requires['python_version']}.*")
     tables = {"source", "requires", "scripts", "pipenv", "pipfile"}
     for category in data.keys() - tables:
-        group = {"packages": "", "dev-packages": "dev"}.get(category, canonicalize_name(category))
+        group = {"packages": "", "dev-packages": "dev"}.get(
+            category, canonicalize_name(category)
+        )
         for name, value in data[category].items():
-            index = names.get(add_table(project, name, value, group))
+            index = names.get(add_table(project, name, value, group), "")
             if index:
                 project.settings[f"source:{canonicalize_name(name)}"] = index
     project.scripts(data.get("scripts", {}))
@@ -520,7 +566,9 @@ def read_pipfile(project: Project) -> None:
     if lock.is_file():
         project.lock(
             (name, package["version"].removeprefix("=="))
-            for category, packages in json.loads(lock.read_text(encoding="utf-8")).items()
+            for category, packages in json.loads(
+                lock.read_text(encoding="utf-8")
+            ).items()
             if category != "_meta"
             for name, package in packages.items()
             if "version" in package
@@ -533,7 +581,9 @@ def group_of(path: pathlib.Path) -> str | None:
     is_named = stem.startswith("requirements") or stem.endswith("requirements")
     if not is_named and path.parent.name != "requirements":
         return None
-    words = [word for word in re.split(r"[-_.]+", stem) if word not in {"requirements", "in"}]
+    words = [
+        word for word in re.split(r"[-_.]+", stem) if word not in {"requirements", "in"}
+    ]
     name = "-".join(words)
     return "" if name in MAIN_NAMES else canonicalize_name(name)
 
@@ -543,27 +593,32 @@ def is_compiled(path: pathlib.Path) -> bool:
     head = path.read_text(encoding="utf-8", errors="replace")[:400]
     if "autogenerated by" not in head:
         return False
-    sources = (path.with_suffix(".in"), *(path.with_name(name) for name in ("setup.py", "setup.cfg", "pyproject.toml")))
+    sources = (
+        path.with_suffix(".in"),
+        *(path.with_name(name) for name in ("setup.py", "setup.cfg", "pyproject.toml")),
+    )
     return any(source.is_file() for source in sources)
 
 
 def requirement_lines(project: Project, text: str | None) -> Iterator[Dynamic]:
     """Yield each line that pip reads from a file, or from a text in its folder."""
-    from pip._internal.network.session import PipSession
-    from pip._internal.req import req_file
-
+    parse_line = req_file.get_line_parser(None)
+    parser = req_file.RequirementsFileParser(PipSession(), parse_line)
     source = str(project.source)
-
-    class Parser(req_file.RequirementsFileParser):
-        def _parse_file(self, filename: str, constraint: bool) -> Iterator[Dynamic]:
-            if text is None or filename != source:
-                yield from super()._parse_file(filename, constraint)
-                return
-            for line, content in req_file.preprocess(text):
-                words, options = self._line_parser(content)
-                yield req_file.ParsedLine(filename, line, words, options, constraint)
-
-    yield from Parser(PipSession(), req_file.get_line_parser(None)).parse(source, constraint=False)
+    if text is None:
+        yield from parser.parse(source, constraint=False)
+        return
+    for number, content in req_file.preprocess(text):
+        words, options = parse_line(content)
+        nested = [
+            *((name, False) for name in options.requirements or ()),
+            *((name, True) for name in options.constraints or ()),
+        ]
+        for name, constraint in nested:
+            path = name if "://" in name else str(project.source.parent / name)
+            yield from parser.parse(path, constraint=constraint)
+        if not nested:
+            yield req_file.ParsedLine(source, number, words, options, constraint=False)
 
 
 def add_lines(project: Project, text: str | None, group: str) -> None:
@@ -599,16 +654,20 @@ def add_line(project: Project, line: Dynamic, group: str, number: int | None) ->
     text = line.requirement
     address, _, marker = text.partition(" ;") if "://" in text else text.partition(";")
     parts = urllib.parse.urlsplit(address)
-    is_path = address.startswith((".", "/", "~", "file:")) or re.search(r"\.(whl|zip|tar\.\w+)$", address)
-    if is_path:
+    is_archive = re.search(r"\.(whl|zip|tar\.\w+)$", address) is not None
+    if is_archive or address.startswith((".", "/", "~", "file:")):
         project.local(parts.path, parts.path, number)
         return
     if parts.scheme and " @ " not in address and "://" in address:
         egg = urllib.parse.parse_qs(parts.fragment).get("egg", [""])[0]
         if not egg:
-            project.leave(without_login(address), "add it by hand with its package name", number)
+            project.leave(
+                without_login(address), "add it by hand with its package name", number
+            )
             return
-        rest = "&".join(each for each in parts.fragment.split("&") if not each.startswith("egg="))
+        rest = "&".join(
+            each for each in parts.fragment.split("&") if not each.startswith("egg=")
+        )
         text = f"{egg} @ {urllib.parse.urlunsplit(parts._replace(fragment=rest))}"
         text = f"{text} ;{marker}" if marker else text
     elif line.is_editable:
@@ -617,7 +676,7 @@ def add_line(project: Project, line: Dynamic, group: str, number: int | None) ->
     if line.constraint:
         requirement = Requirement(text)
         needed, _ = where_needed(requirement.marker)
-        if needed and not requirement.url:
+        if needed and requirement.url is None:
             name = canonicalize_name(requirement.name)
             project.settings[f"constraint:{name}"] = str(requirement)
         return
@@ -632,15 +691,17 @@ def read_requirements(project: Project) -> None:
     for line in requirement_lines(project, None):
         if line.requirement is None or line.is_editable or "://" in line.requirement:
             continue
-        exact = re.fullmatch(r"==([^,*]+)", str(Requirement(line.requirement).specifier))
+        exact = re.fullmatch(
+            r"==([^,*]+)", str(Requirement(line.requirement).specifier)
+        )
         if exact:
-            project.settings[f"locked:{canonicalize_name(Requirement(line.requirement).name)}"] = exact[1]
+            project.settings[
+                f"locked:{canonicalize_name(Requirement(line.requirement).name)}"
+            ] = exact[1]
 
 
 def read_conda(project: Project) -> None:
     """Read the pip part of a conda environment."""
-    import yaml
-
     data = yaml.safe_load(project.source.read_text(encoding="utf-8"))
     listed = data.get("dependencies") if isinstance(data, dict) else None
     conda = []
@@ -654,7 +715,10 @@ def read_conda(project: Project) -> None:
 
 def leave_conda(project: Project, entries: Iterable[str]) -> None:
     """Name the conda packages, which may have another name on PyPI."""
-    names = [re.split(r"[\s=<>!~\[]", entry.rpartition("::")[2], maxsplit=1)[0] for entry in entries]
+    names = [
+        re.split(r"[\s=<>!~\[]", entry.rpartition("::")[2], maxsplit=1)[0]
+        for entry in entries
+    ]
     kept = sorted(set(names) - {"pip", "python"})
     if kept:
         project.leave(
@@ -668,7 +732,10 @@ def read_pixi(project: Project) -> None:
     data = toml(project.source)
     conda: list[str] = []
     parts = [("", data)]
-    parts.extend((canonicalize_name(name), part) for name, part in data.get("feature", {}).items())
+    parts.extend(
+        (canonicalize_name(name), part)
+        for name, part in data.get("feature", {}).items()
+    )
     for group, part in parts:
         for each in (part, *part.get("target", {}).values()):
             conda.extend(each.get("dependencies", {}))
@@ -691,22 +758,22 @@ def reader(name: str) -> Callable[[Project], None]:
     return read_conda if name.endswith((".yml", ".yaml")) else read_requirements
 
 
-def refuse(error: BaseException) -> NoReturn:
-    """Stop with the reason in one line."""
-    sys.exit(f"{type(error).__name__}: {error}")
+def refuse(
+    kind: type[BaseException], error: BaseException, _trace: types.TracebackType | None
+) -> None:
+    """Give the reason in one line."""
+    sys.stderr.write(f"{kind.__name__}: {error}\n")
 
 
 def main(source: str, out: str) -> None:
     """Read one project file and write what it lists."""
     sys.dont_write_bytecode = True
+    sys.excepthook = refuse
     path = pathlib.Path(source)
     os.chdir(path.parent)
     project = Project(path)
-    try:
-        with contextlib.redirect_stdout(sys.stderr):
-            reader(path.name)(project)
-    except Exception as error:
-        refuse(error)
+    with contextlib.redirect_stdout(sys.stderr):
+        reader(path.name)(project)
     pathlib.Path(out).write_text(project.text(), encoding="utf-8")
 
 

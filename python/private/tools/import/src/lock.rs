@@ -1,5 +1,6 @@
 use crate::merge::Merged;
 use crate::{MANIFEST, Tools};
+use dx_atomic_fs::write_scratch;
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
 use std::env;
 use std::fs;
@@ -44,8 +45,8 @@ pub(crate) fn uv_lock(
     let failed = |error: std::io::Error| Error::new(error.to_string());
     let scratch = Scratch::new()?;
     let folder = scratch.set();
-    fs::write(folder.join(MANIFEST), manifest).map_err(failed)?;
-    fs::write(folder.join(FILE), wanted(merged)).map_err(failed)?;
+    write_scratch(&folder.join(MANIFEST), manifest.as_bytes()).map_err(failed)?;
+    write_scratch(&folder.join(FILE), wanted(merged).as_bytes()).map_err(failed)?;
     let mut run = scratch.command(&tools.uv);
     let _args = run
         .args(["lock", "--no-config", "--no-cache", "--no-python-downloads"])

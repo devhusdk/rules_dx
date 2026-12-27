@@ -206,7 +206,7 @@ rebuilt_identical_test(
     compiles = ["Dcompile"],
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
     targets = ["@dx_d_libdparse//:dparse"],
-    tools = ["//d/tests/fixtures/d_app/diagnostics:ldc"],
+    tools = ["//d/tests/fixtures/d_app/diagnostics:compiler"],
 )
 
 starlark_library(

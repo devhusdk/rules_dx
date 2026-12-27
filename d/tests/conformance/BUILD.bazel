@@ -94,7 +94,7 @@ dx_conformance_suite(
             "cc",
             "d",
         ],
-        "tools": ["//d/tests/fixtures/d_app/diagnostics:ldc"],
+        "tools": ["//d/tests/fixtures/d_app/diagnostics:compiler"],
     },
     lang = "d",
     lock = {

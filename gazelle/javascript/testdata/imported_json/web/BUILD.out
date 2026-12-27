@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+load("@rules_dx//vue:defs.bzl", "vue_library")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+vue_library(
+    name = "Page",
+    srcs = ["Page.vue"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tsconfig",
+        "//src/data:rates_json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

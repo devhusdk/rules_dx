@@ -365,6 +365,7 @@ fn scoped_sources(
         checks.add(mem::take(&mut records.checks));
         holders.add(mem::take(&mut records.holders));
     }
+    checks.hold(&holders);
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
     let unseen = reach_owners(&graph, &mut checks)
@@ -764,8 +765,10 @@ impl Records {
                 );
                 let holder = Holder {
                     class: &rule.rule_class,
+                    class_key: &rule.rule_class_key,
                     inert: records.inert.contains(&rule.name),
                     name: &rule.name,
+                    rules_dx_root,
                     tags: &noted.tags,
                 };
                 records.holders.note(

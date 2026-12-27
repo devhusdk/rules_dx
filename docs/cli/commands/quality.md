@@ -69,6 +69,7 @@ A scope is a Bazel target, a pattern, a file or a directory. A target is somethi
 - Targets that do not fit the target platform are skipped.
 - A target tagged `dx-has-checks` has its own check targets, named after it, such as `mylib.lint` for `mylib`. dx runs them when you check the target and reports the results under its name. To turn one command off for a target, tag it `no-format`, `no-lint` or `no-typecheck`. A tagged target that has no check target for a command, and no such tag, fails that command with `invalid_config`.
 - A pattern leaves out the check targets of a target tagged `manual`. Name the target to check it. dx prints a `targets_skipped` note for each target it leaves out this way, by a `no-` tag, because the target does not fit the platform, because its package has errors, or because a Bazel filter such as `--build_tag_filters` leaves out its check target.
+- dx prints a `targets_skipped` note for a target of a dx rule that has no check targets, when it lists a source file that dx can check and no selected target checks. The exit code does not change. To check the file, list it in a library target too. A `no-format`, `no-lint` or `no-typecheck` tag turns the note off for that command.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.
 
 See [Scope defaults](scope-defaults.md).

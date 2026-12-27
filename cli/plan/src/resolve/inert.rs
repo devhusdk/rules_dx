@@ -143,6 +143,7 @@ pub(super) fn query_inert(
     )?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
     let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
+    checks.hold(&holders);
     let loaded = result.code == Some(0i32);
     if !loaded {
         checks.find_unsure(workspace, runner, startup_options)?;
@@ -229,8 +230,10 @@ fn read_rules(
         );
         let holder = Holder {
             class: &rule.class,
+            class_key: &rule.class_key,
             inert: inert.contains(&rule.name),
             name: &rule.name,
+            rules_dx_root,
             tags: &noted.tags,
         };
         holders.note(

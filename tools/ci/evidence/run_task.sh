@@ -82,7 +82,7 @@ check_list)
 check_scale_*)
   measured="${DX_TASK#check_scale_}"
   case "${measured}" in
-  go | mixed) size=(200 "${measured}" 8192) ;;
+  go | mixed | mixed_files) size=(200 "${measured}" 8192) ;;
   *) size=("${measured}" go 8192 -- --nobuild) ;;
   esac
   unfinished="${RUNNER_TEMP}/check-scale/check-scale.json"

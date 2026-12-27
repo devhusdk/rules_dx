@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 15] = [
+        let cases: [Case<'_>; 16] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -297,6 +297,13 @@ mod tests {
             (
                 &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_mixed")],
                 ["//...", "check_scale_mixed", "", "false"],
+            ),
+            (
+                &[
+                    ("DX_SCOPE", "//..."),
+                    ("DX_TASK", "check_scale_mixed_files"),
+                ],
+                ["//...", "check_scale_mixed_files", "", "false"],
             ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
@@ -572,6 +579,7 @@ mod tests {
             ("check_scale_50000", "50000 go 8192 -- --nobuild"),
             ("check_scale_go", "200 go 8192"),
             ("check_scale_mixed", "200 mixed 8192"),
+            ("check_scale_mixed_files", "200 mixed_files 8192"),
         ] {
             let harness = Harness::new("bazel", RECORDS);
             dx_testing::assert_success(&task(

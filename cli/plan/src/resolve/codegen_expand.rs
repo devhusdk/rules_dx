@@ -15,6 +15,16 @@ pub fn expand_codegen_roots(
     Ok(dx_codegen::expand_roots(label, &projections))
 }
 
+#[inline]
+pub fn repository_codegen_roots(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let graph = RuleGraph::load_main(workspace, runner, startup_options)?.require_complete()?;
+    Ok(graph.wildcard_rules_of_kind(dx_codegen::is_library_kind))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

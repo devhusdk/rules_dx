@@ -2,8 +2,10 @@
 mod tests {
     use dx_testing::{env_file, path_text, run_command, write};
     use quality_adapter::parsers::sarif::parse_sarif;
+    use quality_adapter::suppression_guard::{MARKERS, bans_ignores, without_reasoned};
     use quality_commands::commands::ast_grep_check;
     use quality_finding::ColumnEncoding;
+    use quality_finding::common::FileFinding;
     use std::collections::BTreeSet;
     use std::process::Command;
 
@@ -26,7 +28,7 @@ mod tests {
         },
         Case {
             name: "stub.pyi",
-            text: "def f() -> int: ...  # noqa\n",
+            text: "def f() -> int: ...  # noqa: F821\n",
             want: &[(1, "ruff_suppression")],
         },
         Case {
@@ -67,12 +69,6 @@ mod tests {
     ];
 
     const SAMPLES: &[(&str, &str, &str, &str)] = &[
-        (
-            "pydoclint_suppression",
-            "python",
-            "doc.py",
-            "a = 1  # noqa: DOC101\n",
-        ),
         (
             "ansible_lint_suppression",
             "yaml",
@@ -286,6 +282,12 @@ mod tests {
             "// swift-format-ignore\nlet a = 1\n",
         ),
         (
+            "ty_suppression",
+            "python",
+            "a.py",
+            "a: int = \"\"  # ty: ignore[invalid-assignment]\n",
+        ),
+        (
             "tflint_suppression",
             "hcl",
             "a.tf",
@@ -327,13 +329,14 @@ mod tests {
         ("a.ex", "a = \"@dialyzer\"\n"),
     ];
 
-    fn scan(name: &str, text: &str) -> Vec<(u64, String)> {
-        let pack = env_file("PACK");
+    const PACKS: [&str; 2] = ["PACK", "BAN"];
+
+    fn findings(pack: &str, name: &str, text: &str) -> Vec<FileFinding> {
         let scratch = dx_test_scratch::tempdir("dx-ast-grep-pack-");
         let file = scratch.path().join(name);
         write(&file, text);
         let shown = path_text(&file);
-        let invocation = ast_grep_check(&env_file("AST_GREP"), &[file.as_path()], &pack);
+        let invocation = ast_grep_check(&env_file("AST_GREP"), &[file.as_path()], &env_file(pack));
         let (program, args) = invocation.argv.split_first().expect("program");
         let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
             .expect("run ast-grep");
@@ -347,7 +350,11 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{name}: ast-grep SARIF does not parse: {error:?}"));
         assert_eq!(code, Some(i32::from(!found.is_empty())), "{name}: {out:?}");
-        let mut got: Vec<(u64, String)> = found
+        found
+    }
+
+    fn scan(pack: &str, name: &str, text: &str) -> Vec<(u64, String)> {
+        let mut got: Vec<(u64, String)> = findings(pack, name, text)
             .into_iter()
             .map(|hit| (hit.finding.start.line, hit.finding.rule_id))
             .collect();
@@ -358,20 +365,17 @@ mod tests {
     #[test]
     fn the_pack_flags_each_suppression_comment_and_nothing_else() {
         for Case { name, text, want } in CASES {
-            let got = scan(name, text);
-            let got: Vec<(u64, &str)> = got.iter().map(|hit| (hit.0, hit.1.as_str())).collect();
-            assert_eq!(got, *want, "{name}");
+            for pack in PACKS {
+                let got = scan(pack, name, text);
+                let got: Vec<(u64, &str)> = got.iter().map(|hit| (hit.0, hit.1.as_str())).collect();
+                assert_eq!(got, *want, "{pack}: {name}");
+            }
         }
     }
 
-    #[test]
-    fn every_rule_of_the_pack_finds_its_marker() {
-        for (rule, _, name, text) in SAMPLES {
-            let got: BTreeSet<String> = scan(name, text).into_iter().map(|hit| hit.1).collect();
-            assert!(got.contains(*rule), "{name}: {text}: {got:?}");
-        }
-        let pack = std::fs::read_to_string(env_file("PACK")).expect("read the pack");
-        let rules: BTreeSet<(String, String)> = pack
+    fn rules(pack: &str) -> BTreeSet<(String, String)> {
+        std::fs::read_to_string(env_file(pack))
+            .expect("read the pack")
             .split("---\n")
             .filter(|document| !document.is_empty())
             .map(|document| {
@@ -380,18 +384,93 @@ mod tests {
                 let text = |key: &str| rule[key].as_str().expect("a string").to_owned();
                 (text("id"), text("language"))
             })
-            .collect();
+            .collect()
+    }
+
+    #[test]
+    fn every_rule_of_the_packs_finds_its_marker() {
         let sampled: BTreeSet<(String, String)> = SAMPLES
             .iter()
             .map(|&(rule, language, ..)| (rule.to_owned(), language.to_owned()))
             .collect();
-        assert_eq!(sampled, rules);
+        for pack in PACKS {
+            for (rule, _, name, text) in SAMPLES {
+                let got: BTreeSet<String> = scan(pack, name, text)
+                    .into_iter()
+                    .map(|hit| hit.1)
+                    .collect();
+                assert!(got.contains(*rule), "{pack}: {name}: {text}: {got:?}");
+            }
+            assert_eq!(rules(pack), sampled, "{pack}");
+        }
+    }
+
+    #[test]
+    fn only_the_ban_pack_bans_every_ignore() {
+        for (pack, banned) in [("PACK", false), ("BAN", true)] {
+            let text = std::fs::read_to_string(env_file(pack)).expect("read the pack");
+            assert_eq!(bans_ignores(&text), Ok(banned), "{pack}");
+        }
+    }
+
+    #[test]
+    fn a_blanket_ignore_that_the_linter_reports_is_only_in_the_ban_pack() {
+        for (rule, text) in [
+            ("ruff_suppression", "import os  # noqa\n"),
+            ("ruff_suppression", "import os  # NOQA F401 a reason\n"),
+            ("ruff_suppression", "# ruff: noqa\n"),
+            ("ty_suppression", "a: int = \"\"  # ty: ignore\n"),
+        ] {
+            assert_eq!(scan("PACK", "a.py", text), [], "{text}");
+            assert_eq!(scan("BAN", "a.py", text), [(1, rule.to_owned())], "{text}");
+        }
+    }
+
+    const CODES: &[(&str, &str)] = &[
+        ("ruff_suppression", "F401"),
+        ("ty_suppression", "invalid-assignment"),
+    ];
+
+    #[test]
+    fn the_form_in_a_message_passes_when_it_is_filled_in() {
+        let mut filled = BTreeSet::new();
+        for markers in MARKERS {
+            for form in markers.forms.iter().filter(|form| !form.reason.is_empty()) {
+                let (_, code) = CODES
+                    .iter()
+                    .find(|codes| codes.0 == markers.rule)
+                    .unwrap_or_else(|| panic!("{} needs a code to fill in", markers.rule));
+                filled.extend([markers.rule]);
+                let (_, template) = form.reasonless.split_once("Write: ").expect("a template");
+                let name = format!("a{}", form.parsed[0]);
+                for (reason, message) in [
+                    ("the plugin needs it", None),
+                    ("", Some(form.reasonless)),
+                    ("- 1.", Some(form.reasonless)),
+                ] {
+                    let comment = template.replace("<rule>", code).replace("<reason>", reason);
+                    let text = format!("{comment}\n");
+                    let found = findings("PACK", &name, &text);
+                    assert_eq!(found.len(), 1, "{text}");
+                    let left: Vec<String> = found
+                        .into_iter()
+                        .filter_map(|entry| without_reasoned(entry, &text))
+                        .map(|entry| entry.finding.message)
+                        .collect();
+                    let left: Vec<&str> = left.iter().map(String::as_str).collect();
+                    assert_eq!(left, Vec::from_iter(message), "{text}");
+                }
+            }
+        }
+        assert_eq!(filled, CODES.iter().map(|codes| codes.0).collect());
     }
 
     #[test]
     fn a_marker_inside_a_string_is_no_finding() {
         for (name, text) in QUOTED {
-            assert_eq!(scan(name, text), [], "{name}: {text}");
+            for pack in PACKS {
+                assert_eq!(scan(pack, name, text), [], "{pack}: {name}: {text}");
+            }
         }
     }
 }

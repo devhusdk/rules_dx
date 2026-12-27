@@ -1,0 +1,73 @@
+Upstream: held (tweag/rules_haskell)
+Why: a haskell_binary could not find the data files of a haskell_cabal_library, because the Paths module looks beside the directory of the executable.
+
+--- a/haskell/private/actions/link.bzl
++++ b/haskell/private/actions/link.bzl
+@@ -126,7 +126,8 @@
+         extra_ldflags_file,
+         dynamic,
+         with_profiling,
+-        version):
++        version,
++        directory = ""):
+     """Link Haskell binary from static object files.
+ 
+     Returns:
+@@ -134,7 +135,7 @@
+     """
+ 
+     exe_name = hs.name + (".exe" if hs.toolchain.is_windows else "")
+-    executable = hs.actions.declare_file(exe_name)
++    executable = hs.actions.declare_file(paths.join(directory, paths.basename(exe_name)) if directory else exe_name)
+ 
+     args = hs.actions.args()
+     args.add_all(cc.linker_flags, format_each = "-optl%s")
+--- a/haskell/private/haskell_impl.bzl
++++ b/haskell/private/haskell_impl.bzl
+@@ -156,6 +156,20 @@
+             return True
+     return False
+ 
++def _link_cabal_data_dirs(ctx, hs, deps, data_root):
++    """Links the data directories of Cabal packages where their Paths modules look: beside the directory of the executable."""
++    if hs.toolchain.is_windows:
++        return []
++    links = {}
++    for dep in deps:
++        for data_dir in dep[DefaultInfo].default_runfiles.files.to_list():
++            if not data_dir.is_directory or not data_dir.basename.endswith("_data") or data_dir.dirname.split("/")[-1] != "_install" or data_dir.basename in links:
++                continue
++            link = hs.actions.declare_directory(paths.join(data_root, data_dir.basename))
++            ctx.actions.symlink(output = link, target_file = data_dir)
++            links[data_dir.basename] = link
++    return links.values()
++
+ def _haskell_binary_common_impl(ctx, is_test):
+     hs = haskell_context(ctx)
+     deps = ctx.attr.deps + ctx.attr.narrowed_deps
+@@ -267,6 +281,8 @@
+             coverage_data = list.dedup_on(_get_mix_filepath, coverage_data)
+ 
+     user_compile_flags = haskell_library_expand_make_variables("ghcopts", ctx, ctx.attr.ghcopts)
++    data_root = paths.join("_cabal_data", hs.name)
++    cabal_data_dirs = _link_cabal_data_dirs(ctx, hs, deps, data_root)
+     (binary, solibs) = link_binary(
+         hs,
+         cc,
+@@ -280,6 +296,7 @@
+         dynamic = dynamic,
+         with_profiling = with_profiling,
+         version = ctx.attr.version,
++        directory = paths.join(data_root, "bin") if cabal_data_dirs else "",
+     )
+ 
+     hs_info = HaskellInfo(
+@@ -379,7 +396,7 @@
+             executable = executable,
+             files = target_files,
+             runfiles = ctx.runfiles(
+-                files = extra_runfiles + solibs,
++                files = extra_runfiles + solibs + cabal_data_dirs,
+                 collect_data = True,
+             ).merge_all([ctx.attr._bash_runfiles[DefaultInfo].default_runfiles] if hasattr(ctx.attr, "_bash_runfiles") else []),
+         ),

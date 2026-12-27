@@ -237,6 +237,7 @@ Unused dependencies:
 
 - Every set except `bicep` is checked, in the same way for every language. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
 - An entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`), and an npm package through the ESLint config that imports it. The dependencies of a workspace package count as used when a target uses that package.
+- A Maven artifact also counts as used when a target uses something it brings in and no used artifact brings in too, and what it brought in is then not listed as missing. The JUnit engine and launcher and the `kotlin-test` framework that dx adds to the lock are not listed as missing. `phpunit/phpunit` counts as used, because `php_test` brings its own PHPUnit.
 - An `npm` package that a used package needs as a peer counts as used too, also when the peer is optional. dx reads the peers from `pnpm-lock.yaml`.
 - The line names the label to add if you need the package:
 

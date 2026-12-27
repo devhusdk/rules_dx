@@ -1311,6 +1311,18 @@ dx_pins.archive(
     key = "libclang_macos_x86_64",
     pins = "//ruby:pins.json",
 )
+dx_pins.archive(
+    name = "dx_libclang_windows_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_windows_arm64",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_windows_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_windows_x86_64",
+    pins = "//ruby:pins.json",
+)
 dx_pins.pin(
     name = "dx_coreutils",
     build = "//core/coreutils:coreutils.build",
@@ -1490,6 +1502,16 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_ldoc",
     build = "//lua/private:ldoc.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
+    name = "dx_luacats_busted",
+    build = "//lua/private:luacats.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
+    name = "dx_luacats_luassert",
+    build = "//lua/private:luacats.BUILD.bazel",
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
@@ -2077,6 +2099,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_versioned_libraries.patch",
         "//patches:rules_haskell/cabal_dependency_versions.patch",
         "//patches:rules_haskell/th_cxx_runtimes.patch",
+        "//patches:rules_haskell/binary_cabal_data.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2294,6 +2317,7 @@ dx_pins.archive(
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
+        "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2744,7 +2768,11 @@ use_repo(
     "dx_libclang_linux_x86_64",
     "dx_libclang_macos_arm64",
     "dx_libclang_macos_x86_64",
+    "dx_libclang_windows_arm64",
+    "dx_libclang_windows_x86_64",
     "dx_libfuzzer_dotnet",
+    "dx_luacats_busted",
+    "dx_luacats_luassert",
     "dx_luacov",
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
@@ -3167,7 +3195,7 @@ pub.from_lock(
 )
 use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")
 
-pub_tools = use_extension("//dart:extensions.bzl", "pub")
+pub_tools = use_extension("//dart/private/tools:extensions.bzl", "tool_pub")
 pub_tools.from_lock(
     name = "dart_apitool_deps",
     lock = "//dart/private/tools/dart_apitool:pubspec.lock",
@@ -3495,7 +3523,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_launcher", "php_phpunit")
+use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -3834,6 +3862,10 @@ pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_exclude_package_contents(
+    package = "@sveltejs/kit",
+    presets = [],
+)
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
@@ -5019,7 +5051,7 @@ qt.msvc_runtime(
     notice = "@dx_msvc//:vcruntime_NOTICE.txt",
     runtime = "@dx_msvc_runtime//:BUILD.bazel",
 )
-use_repo(qt, "dx_qt", "qt_host", "qt_launcher")
+use_repo(qt, "dx_qt", "qt_host")
 
 rules_kotlin_extensions = use_extension("@rules_kotlin//src/main/starlark/core/repositories:bzlmod_setup.bzl", "rules_kotlin_extensions")
 use_repo(rules_kotlin_extensions, "btapi_impl", "com_github_google_ksp", "com_github_jetbrains_kotlin", "com_github_jetbrains_kotlin_git", "com_github_pinterest_ktlint", "jarjar", "kotlin_build_tools_api", "kotlinx_coroutines_core_jvm", "kotlinx_serialization_core_jvm", "kotlinx_serialization_json", "kotlinx_serialization_json_jvm")

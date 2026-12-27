@@ -144,7 +144,7 @@ def _scalac_check(target, ctx, attrs):
         return skipped_check(ScalacCheckInfo, "the check cannot expand the scalac option " + unexpanded[0] + "; write its value out")
     deps = [d for d in getattr(attrs, "deps", []) if JavaInfo in d]
     library = depset(transitive = [jars.library] + _implicit_jars(attrs))
-    classpath = depset(transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps] + [library])
+    classpath = depset(transitive = [jars.library] + [d[JavaInfo].transitive_compile_time_jars for d in deps] + [library])
     plugin_targets = list(toolchain.plugins) + list(getattr(attrs, "plugins", []))
     plugin_jars = depset(transitive = _scala_plugin_jars(plugin_targets))
 

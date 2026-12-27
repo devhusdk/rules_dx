@@ -30,6 +30,7 @@ module_srcs(
 lua_library(
     name = "dx_ldoc_json",
     srcs = ["dx_ldoc_json.lua"],
+    deps = ["@rocks_lua.tests.luarocks//luafilesystem"],
 )
 
 starlark_library(

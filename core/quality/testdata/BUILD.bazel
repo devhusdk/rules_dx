@@ -30,10 +30,12 @@ load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
+load("//php:defs.bzl", "php_library")
 load("//python:defs.bzl", "python_library")
 load("//qt:defs.bzl", "qt_qml_module")
 load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
+load("//ruby:defs.bzl", "ruby_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//scala:defs.bzl", "scala_library")
 load("//thrift:defs.bzl", "thrift_library")
@@ -2630,12 +2632,31 @@ yaml_library(
         "redocly_cfg/unknown_rule.yaml",
         "regal_off_cfg/config.yaml",
         "regal_warning_cfg/config.yaml",
+        "rubocop_cfg/base.yml",
+        "rubocop_cfg/cop_off.yml",
+        "rubocop_cfg/excluded.yml",
+        "rubocop_cfg/extends_todo.yml",
+        "rubocop_cfg/missing_inherited_gem.yml",
+        "rubocop_cfg/missing_required_gem.yml",
+        "rubocop_cfg/todo.yml",
         "rubocop_root.yml",
         "schema_check/clean.yaml",
         "styles/Dx/Markers.yml",
         "yamllint_profile/yamllint.yaml",
     ],
     schemas = ["schema_check/schema.json"],
+)
+
+php_library(
+    name = "php_files",
+    testonly = True,
+    srcs = ["phpstan_cfg/baseline.php"],
+)
+
+ruby_library(
+    name = "ruby_files",
+    testonly = True,
+    srcs = ["rubocop_cfg/acme_cop.rb"],
 )
 
 typescript_library(

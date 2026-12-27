@@ -4,7 +4,9 @@ mod tests {
         fetched_linter_of, foreign_linters, placeholder_inputs,
     };
     use dx_diff::{FilePatch, PatchKind, render_patch};
-    use dx_nested::{Case, bazel_in, compose, shared_case};
+    use dx_nested::{
+        Case, bazel_in, case, compose, consumer_module, seed_rules_dx_lock, shared_case,
+    };
     use dx_testing::Run;
     use dx_testing::cli::{events_of_kind, finished_event, json_events};
     use std::collections::{BTreeMap, BTreeSet};
@@ -455,16 +457,33 @@ rust_binary(
         [dx_asset(), gazelle_asset()].concat()
     }
 
-    fn prebuilt_assets() -> String {
-        let release_tools: String = dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
+    fn release_assets() -> String {
+        dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
             .split_whitespace()
             .map(|entry| {
                 let (name, key) = entry.split_once('=').expect("DX_E2E_RELEASE_TOOLS");
                 let path = dx_testing::rlocation(key).expect("DX_E2E_RELEASE_TOOLS");
                 asset_tag("dx_prebuilt", name, &path)
             })
-            .collect();
-        [dx_asset(), release_tools, gazelle_asset()].concat()
+            .collect()
+    }
+
+    fn prebuilt_assets() -> String {
+        [dx_asset(), release_assets(), gazelle_asset()].concat()
+    }
+
+    fn first_run_files() -> BTreeMap<String, String> {
+        dx_testing::env_text("DX_E2E_FIRST_RUN")
+            .split_whitespace()
+            .map(|key| {
+                let rel = key
+                    .split_once("tools/ci/first_run/")
+                    .and_then(|(_, rel)| rel.strip_suffix(".txt"))
+                    .expect("DX_E2E_FIRST_RUN");
+                let path = dx_testing::rlocation(key).expect("DX_E2E_FIRST_RUN");
+                (rel.to_owned(), dx_testing::read(&path))
+            })
+            .collect()
     }
 
     fn consumer_files(setup: &Setup) -> BTreeMap<String, String> {
@@ -772,6 +791,56 @@ rust_binary(
             }
         }
         found
+    }
+
+    #[test]
+    fn a_fresh_project_passes_from_init_to_check() {
+        let case = case("first_run");
+        let rules = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let version = dx_testing::must(
+            dx_testing::rules_dx_version(&rules),
+            "read the rules_dx version",
+        );
+        for (rel, text) in first_run_files() {
+            case.write(rel, &text);
+        }
+        case.write(
+            ".bazelversion",
+            &dx_testing::read(&rules.join(".bazelversion")),
+        );
+        case.write(
+            "MODULE.bazel",
+            &consumer_module(&rules, &version, &prebuilt_assets()),
+        );
+        seed_rules_dx_lock(case.root(), &rules);
+        let flags = iter::once(SPAWN_STRATEGY)
+            .chain(upload_flag(&case))
+            .collect::<Vec<_>>();
+        let host = host_path();
+        let steps: [(&[&str], bool); 5] = [
+            (&["init", "--apply"], false),
+            (&["generate", "--apply"], true),
+            (&["build", "//..."], true),
+            (&["test", "//..."], true),
+            (&["check"], true),
+        ];
+        for (verb, takes_flags) in steps {
+            let mut command = case.command(&dx_testing::dx_binary(), &[("PATH", &host)]);
+            let _configured = command
+                .current_dir(case.root())
+                .args(verb)
+                .stdin(Stdio::null());
+            if takes_flags {
+                let _flags = command.arg("--").args(&flags);
+            }
+            let done = case.capture(command, "dx");
+            assert!(
+                done.status.success(),
+                "dx {}:\n{}",
+                verb.join(" "),
+                done.combined()
+            );
+        }
     }
 
     #[test]

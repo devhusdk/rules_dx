@@ -342,7 +342,7 @@ mod tests {
             phpcs::parse_phpcs(input, code, files)
         }),
         ("phpstan", |input, code, files| {
-            phpstan::parse_phpstan(input, code, files)
+            phpstan::parse_phpstan(input, input, code, files)
         }),
         ("pmd", |input, code, files| {
             pmd::parse_pmd(input, code, files)
@@ -1409,7 +1409,7 @@ mod tests {
             "phpstan",
             1i32,
             r#"{"totals":{},"files":[],"errors":[]}"#,
-            |out, code, files| phpstan::parse_phpstan(out, code, files),
+            |out, code, files| phpstan::parse_phpstan(out, b"", code, files),
         ),
         (
             "psscriptanalyzer",

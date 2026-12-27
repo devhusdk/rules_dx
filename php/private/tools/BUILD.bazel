@@ -4,6 +4,9 @@ load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":phar.bzl", "php_phar_tool")
 
+# gazelle:dx_ignore_import php PHPStan\DependencyInjection\ContainerFactory
+# gazelle:dx_ignore_import php PHPStan\File\FileHelper
+
 exports_files(["phpstan_autoload.php"])
 
 php_phar_tool(

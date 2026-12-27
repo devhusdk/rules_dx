@@ -184,6 +184,7 @@
 			"uses_repository": false,
 			"native_lock": true,
 			"osv_source": "https://osv-vulnerabilities.storage.googleapis.com/Packagist/all.zip",
+			"bundled_packages": ["phpunit/phpunit"],
 			"lock_required": false
 		},
 		{

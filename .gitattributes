@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.ps1 text eol=crlf
 tools/docs/ruby/fixture/crlf/shapes.rb -text
 tools/docs/powershell/fixture/Ledger/Public/Test-LedgerBalance.ps1 -text
 patches/rules_julia/precompiled_entrypoint.patch -text
@@ -58,6 +59,7 @@ core/modules/quality_members.bzl linguist-generated=true
 core/modules/toolchain_files.bzl linguist-generated=true
 core/pins/*.bzl linguist-generated=true
 core/pins_data.bzl linguist-generated=true
+core/quality/configs/ast_grep/ban.yml linguist-generated=true
 core/quality/configs/ast_grep/config.yml linguist-generated=true
 core/quality/configs/clippy/flags.bzl linguist-generated=true
 core/quality/configs/gopls/gopls.json linguist-generated=true

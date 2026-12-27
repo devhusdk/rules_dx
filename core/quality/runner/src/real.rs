@@ -166,7 +166,7 @@ pub(crate) fn parse_subject(tool_id: &str, tool: &RealTool) -> Option<String> {
                 .to_owned(),
         ),
         "helm" | "trivy_config" => config_tools::helm_chart_root(tool),
-        "shfmt" => Some(String::from_utf8_lossy(tool.bound_config()?).into_owned()),
+        "ast_grep" | "shfmt" => Some(String::from_utf8_lossy(tool.bound_config()?).into_owned()),
         _ => None,
     }
 }

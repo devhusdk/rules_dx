@@ -96,7 +96,7 @@ use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::perl_guard::perl_guard;
-use quality_adapter::suppression_guard::suppression_guard;
+use quality_adapter::suppression_guard::{bans_ignores, suppression_guard, without_reasoned};
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
@@ -238,19 +238,7 @@ pub fn parse_output(
         }
         "ast_grep" => {
             let inputs = inputs(tool_id, batch)?;
-            parse_sarif(
-                "ast_grep",
-                &out.stdout,
-                out.code,
-                names,
-                ColumnEncoding::Scalars,
-            )
-            .map(|mut found| {
-                for (name, text) in inputs {
-                    found.extend(suppression_guard(name, &String::from_utf8_lossy(text)));
-                }
-                found
-            })
+            ast_grep(out, &inputs, names, batch.subject.unwrap_or_default())
         }
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "avro_tools" => return avro(tool_id, out, batch),
@@ -431,7 +419,7 @@ pub fn parse_output(
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
         "phpcs" => parse_phpcs(&out.stdout, out.code, names),
-        "phpstan" => parse_phpstan(&out.stdout, out.code, names),
+        "phpstan" => parse_phpstan(&out.stdout, &out.stderr, out.code, names),
         "perltidy" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)
@@ -1871,6 +1859,39 @@ fn inputs<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<Vec<(&'a str, &'a [u8]
         .iter()
         .copied()
         .zip(batch.texts.iter().copied())
+        .collect())
+}
+
+fn ast_grep(
+    out: &Output,
+    inputs: &[(&str, &[u8])],
+    names: &[&str],
+    pack: &str,
+) -> Result<Vec<FileFinding>, ParseError> {
+    let banned = bans_ignores(pack)?;
+    let mut found = parse_sarif(
+        "ast_grep",
+        &out.stdout,
+        out.code,
+        names,
+        ColumnEncoding::Scalars,
+    )?;
+    let sources: BTreeMap<&str, Cow<'_, str>> = inputs
+        .iter()
+        .map(|&(name, text)| (name, String::from_utf8_lossy(text)))
+        .collect();
+    for (name, source) in &sources {
+        found.extend(suppression_guard(name, source, banned));
+    }
+    if banned {
+        return Ok(found);
+    }
+    Ok(found
+        .into_iter()
+        .filter_map(|entry| match sources.get(entry.file.as_str()) {
+            Some(source) => without_reasoned(entry, source),
+            None => Some(entry),
+        })
         .collect())
 }
 

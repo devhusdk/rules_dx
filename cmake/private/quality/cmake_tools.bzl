@@ -1,13 +1,13 @@
 """Quality tool rows for the cmake family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "cmakelint",
-        suppressions = markers(["lint_cmake:"], [".cmake", "CMakeLists.txt"]),
+        suppressions = markers([ignore(["lint_cmake:"], [".cmake", "CMakeLists.txt"])]),
         adapters = {"lint": ["cmake"]},
         config = config(
             suffixes = [".cmakelintrc"],

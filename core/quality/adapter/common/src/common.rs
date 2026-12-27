@@ -793,8 +793,12 @@ pub fn rubocop_json(
             .iter()
             .find(|line| !line.is_empty())
             .map_or("no stderr", String::as_str);
+        let hint = lines
+            .iter()
+            .find_map(|line| rubocop_missing(line))
+            .map_or_else(String::new, |missing| format!("; {missing}"));
         return Err(ParseError::Shape {
-            detail: format!("exit {} : {first}", code_name(code)),
+            detail: format!("exit {} : {first}{hint}", code_name(code)),
             tool,
         });
     }
@@ -854,6 +858,21 @@ pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
     inspecting
         .or_else(|| lines.iter().find(|line| rubocop_error_summary(line)))
         .cloned()
+}
+
+fn rubocop_missing(line: &str) -> Option<String> {
+    let name = match line.split_once("cannot load such file -- ") {
+        Some((_, name)) => name.trim(),
+        None => line.strip_prefix("Unable to find gem ")?.split_once(';')?.0,
+    };
+    if name.starts_with(['.', '/']) {
+        return Some(format!(
+            "the check does not have the file {name}: list it below `require` in your RuboCop config, with a path that starts with `./`"
+        ));
+    }
+    Some(format!(
+        "the RuboCop of dx does not have the gem `{name}`: to use the RuboCop of your Gemfile.lock, add `common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop` to .bazelrc"
+    ))
 }
 
 fn rubocop_error_summary(line: &str) -> bool {

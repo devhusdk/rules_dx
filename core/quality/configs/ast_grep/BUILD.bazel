@@ -31,13 +31,23 @@ filegroup(
 write_file(
     name = "pack_gen",
     out = "config.yml.out",
-    content = ast_grep_pack() + [""],
+    content = ast_grep_pack(banned = False) + [""],
+    newline = "unix",
+)
+
+write_file(
+    name = "ban_gen",
+    out = "ban.yml.out",
+    content = ast_grep_pack(banned = True) + [""],
     newline = "unix",
 )
 
 write_source_files(
     name = "pack",
-    files = {"config.yml": ":pack_gen"},
+    files = {
+        "ban.yml": ":ban_gen",
+        "config.yml": ":pack_gen",
+    },
     visibility = ["//core/modules:__pkg__"],
 )
 
@@ -48,11 +58,21 @@ dx_tool_config(
     visibility = ["//visibility:public"],
 )
 
+dx_tool_config(
+    name = "ban",
+    src = "ban.yml",
+    tool = "ast_grep",
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 yaml_library(
     name = "yaml_files",
-    srcs = ["config.yml"],
+    srcs = [
+        "ban.yml",
+        "config.yml",
+    ],
     visibility = ["//visibility:public"],
 )
 

@@ -59,7 +59,7 @@ It keeps:
 - `bench/`: your benchmark baselines.
 - `advisory/`: it keeps `dx security --offline` working. Delete it by hand if you want it gone.
 - `launcher/`: the running `dx` may be using it.
-- `remote_cache.bazelrc`: your remote cache settings.
+- `remote_cache.bazelrc`: dx does not read it. Put its lines in `user.bazelrc`.
 - `timings/`: your build traces.
 
 When the workspace is your home directory, `.cache/dx/` is also the cache that every workspace shares, with the downloaded `dx` binaries. `dx clean` then stops and removes nothing. Set `DX_CACHE_DIR` to another directory in every shell, then run it again.

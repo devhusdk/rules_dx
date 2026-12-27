@@ -3,6 +3,9 @@ mod portal;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use dx_lock::check::{
+    MAVEN_JUNIT_ENGINE, MAVEN_JUNIT_LAUNCHER, MAVEN_KOTLIN_TEST_JUNIT4, MAVEN_KOTLIN_TEST_JUPITER,
+};
 use dx_lock::{Download, HttpFetch, RESOLVER_TIMEOUT, Scratch};
 use portal::Portal;
 use serde_json::{Value, json};
@@ -22,23 +25,20 @@ const GOOGLE_GROUPS: [&str; 4] = [
 ];
 const GRADLE_PLUGINS: &str = "https://plugins.gradle.org/m2/";
 const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
-const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
-    (JUPITER_API, "org.junit.jupiter", "junit-jupiter-engine"),
+const JUNIT_RUNNER: [(&str, &str); 2] = [
+    (JUPITER_API, MAVEN_JUNIT_ENGINE),
     (
         "org.junit.platform:junit-platform-commons",
-        "org.junit.platform",
-        "junit-platform-launcher",
+        MAVEN_JUNIT_LAUNCHER,
     ),
 ];
 const JUNIT4: &str = "junit:junit";
 const KOTLIN: &str = "org.jetbrains.kotlin";
 const KOTLIN_TEST: &str = "kotlin-test";
-const KOTLIN_TEST_JUNIT4: &str = "kotlin-test-junit";
-const KOTLIN_TEST_JUPITER: &str = "kotlin-test-junit5";
 const KOTLIN_TEST_FRAMEWORKS: [&str; 3] = [
-    KOTLIN_TEST_JUNIT4,
-    KOTLIN_TEST_JUPITER,
-    "kotlin-test-testing",
+    MAVEN_KOTLIN_TEST_JUNIT4,
+    MAVEN_KOTLIN_TEST_JUPITER,
+    "org.jetbrains.kotlin:kotlin-test-testing",
 ];
 const RUNNER_ROUNDS: usize = 2;
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
@@ -367,15 +367,9 @@ pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>
         .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?;
     let mut missing = Vec::new();
     if version(JUPITER_API).is_some() {
-        missing.extend(
-            JUNIT_RUNNER
-                .into_iter()
-                .filter_map(|(api, group, artifact)| {
-                    version(&format!("{group}:{artifact}"))
-                        .is_none()
-                        .then_some((group, artifact, version(api)?))
-                }),
-        );
+        missing.extend(JUNIT_RUNNER.into_iter().filter_map(|(api, runner)| {
+            version(runner).is_none().then_some((runner, version(api)?))
+        }));
     }
     let is_kotlin_test = |entry: &Value| {
         entry.get("group").and_then(Value::as_str) == Some(KOTLIN)
@@ -385,23 +379,22 @@ pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>
         && let Some(kotlin) = version(&format!("{KOTLIN}:{KOTLIN_TEST}"))
         && KOTLIN_TEST_FRAMEWORKS
             .into_iter()
-            .all(|artifact| version(&format!("{KOTLIN}:{artifact}")).is_none())
+            .all(|framework| version(framework).is_none())
     {
         let framework = if version(JUPITER_API).is_none() && version(JUNIT4).is_some() {
-            KOTLIN_TEST_JUNIT4
+            MAVEN_KOTLIN_TEST_JUNIT4
         } else {
-            KOTLIN_TEST_JUPITER
+            MAVEN_KOTLIN_TEST_JUPITER
         };
-        missing.push((KOTLIN, framework, kotlin));
+        missing.push((framework, kotlin));
     }
     if missing.is_empty() {
         return Ok(None);
     }
-    listed.extend(
-        missing.into_iter().map(|(group, artifact, pinned)| {
-            json!({"group": group, "artifact": artifact, "version": pinned})
-        }),
-    );
+    listed.extend(missing.into_iter().filter_map(|(module, pinned)| {
+        let (group, artifact) = module.split_once(':')?;
+        Some(json!({"group": group, "artifact": artifact, "version": pinned}))
+    }));
     serde_json::to_string_pretty(&config)
         .map(Some)
         .map_err(|error| error.to_string())

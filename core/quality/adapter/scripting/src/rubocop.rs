@@ -160,6 +160,37 @@ mod tests {
         );
     }
     #[test]
+    fn rubocop_without_a_gem_or_file_says_what_to_do() {
+        const FLAG: &str = "tool_rubocop=@gems//bin:rubocop";
+        for (stderr, wanted) in [
+            (
+                "cannot load such file -- rubocop-rails\n/gems/rubocop/cli.rb:58:in 'run'\n",
+                ["gem `rubocop-rails`", FLAG, "Gemfile.lock"],
+            ),
+            (
+                "a warning\nUnable to find gem acme-style; is the gem installed? Could not find 'acme-style'\n",
+                ["gem `acme-style`", FLAG, "Gemfile.lock"],
+            ),
+            (
+                "cannot load such file -- /scratch/tools/cop\n",
+                ["file /scratch/tools/cop", "`require`", "`./`"],
+            ),
+        ] {
+            let err = parse_rubocop(b"", stderr.as_bytes(), Some(2i32), &["a.rb"], Path::new(""))
+                .expect_err("exit 2")
+                .to_string();
+            for part in wanted {
+                assert!(err.contains(part), "no {part}: {err}");
+            }
+        }
+    }
+    #[test]
+    fn rubocop_reports_no_file_when_the_config_excludes_all() {
+        let report = br#"{"files": []}"#;
+        let findings = parse_rubocop(report, b"", Some(0i32), &["a.rb"], Path::new(""));
+        assert_eq!(findings.expect("parsed").len(), 0);
+    }
+    #[test]
     fn rubocop_warnings_on_stderr_do_not_fail() {
         let root = Path::new("");
         let stderr = b"Warning: Lint/Foo has the wrong namespace - should be Style\n\

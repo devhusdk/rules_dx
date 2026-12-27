@@ -5,6 +5,7 @@ load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:providers.bzl", "PhpInfo", "PhpTestInfo")
+load(":php_tools.bzl", "PHPSTAN_EXTENSIONS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
@@ -22,9 +23,8 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
-    "_phpstan_autoload": helper_attr("phpstan_autoload"),
-    "_phpstan_deprecation_rules": helper_attr("phpstan_deprecation_rules"),
-    "_phpstan_strict_rules": helper_attr("phpstan_strict_rules"),
+    "_" + helper: helper_attr(helper)
+    for helper in ["phpstan_autoload"] + [name.replace("-", "_") for name in PHPSTAN_EXTENSIONS]
 }
 
 SHARD_SPECS = {
@@ -52,10 +52,9 @@ def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     if PhpTestInfo in target:
         for phar in target[PhpTestInfo].framework_phars:
             stage(tool_files, inputs, "dx-phpstan/ext/phars/" + phar.basename, phar)
-    for f in helper_target(ctx.attr._phpstan_deprecation_rules).files.to_list():
-        stage(tool_files, inputs, "vendor/phpstan/phpstan-deprecation-rules/" + f.short_path.split("/", 2)[2], f)
-    for f in helper_target(ctx.attr._phpstan_strict_rules).files.to_list():
-        stage(tool_files, inputs, "vendor/phpstan/phpstan-strict-rules/" + f.short_path.split("/", 2)[2], f)
+    for name, folder in PHPSTAN_EXTENSIONS.items():
+        for f in helper_target(getattr(ctx.attr, "_" + name.replace("-", "_"))).files.to_list():
+            stage(tool_files, inputs, folder + f.short_path.split("/", 2)[2], f)
     return real_context(
         tool_files = tool_files,
         inputs = inputs,

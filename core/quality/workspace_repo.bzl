@@ -32,6 +32,16 @@ _JS_IMPORTS = ["from", "import", "import(", "require("]
 
 _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
 
+_YAML_EMPTY = ["", "null", "~"]
+
+_YAML_UNREADABLE = ["*", "?", "[", "{", "<%", "://"]
+
+_YAML_UNREADABLE_START = ["&", "!", "|", ">"]
+
+_NEON_UNREADABLE = ["%", "("]
+
+_FLOW_ENDS = {"[": "]", "{": "}"}
+
 _MAX_ENTRIES = 1000000
 
 _BASES = {
@@ -157,6 +167,110 @@ def _js_imports(text):
                     found.append(value)
     return found
 
+def _yaml_text(line):
+    return "" if line.strip().startswith("#") else line.partition(" #")[0].strip()
+
+def _yaml_item(value):
+    value = value.strip()
+    quote = value[:1]
+    if len(value) > 1 and quote in ["\"", "'"] and value.endswith(quote):
+        return value[1:-1]
+    return value
+
+def _yaml_block(key, text):
+    """Lists the lines of a top-level key of a YAML file, the text beside the key first."""
+    found = []
+    inside = False
+    for line in text.splitlines():
+        content = _yaml_text(line)
+        if not content:
+            continue
+        name, colon, value = content.partition(":")
+        flow_end = _FLOW_ENDS.get(found[0][:1]) if inside else None
+        in_flow = flow_end and not _yaml_text(found[-1]).endswith(flow_end)
+        indented = line[0] in " \t"
+        continues = indented or content.startswith("<%") or (content + " ").startswith("- ")
+        if in_flow or (inside and continues):
+            found.append(line)
+        elif colon and not indented and value[:1] in ["", " ", "\t"] and _yaml_item(name) == key:
+            inside = True
+            found.append(value.strip())
+        else:
+            inside = False
+    return [line for line in found if line]
+
+def _yaml_values(block, separator = " "):
+    lines = [_yaml_text(line) for line in block]
+    joined = separator.join(lines)
+    if joined.startswith("["):
+        items = joined[1:].removesuffix("]").split(",")
+    elif (joined + " ").startswith("- "):
+        items = []
+        for line in lines:
+            if (line + " ").startswith("- "):
+                items.append(line[1:])
+            else:
+                items[-1] += " " + line
+    else:
+        items = [joined]
+    return [item for item in [_yaml_item(item) for item in items] if item not in _YAML_EMPTY]
+
+def _is_unreadable_yaml(value):
+    return bool(
+        [part for part in _YAML_UNREADABLE if part in value] or
+        [start for start in _YAML_UNREADABLE_START if value.startswith(start)],
+    )
+
+def _yaml_paths(key, suffix, text):
+    values = _yaml_values(_yaml_block(key, text))
+    if not suffix:
+        return values
+    return [
+        value if _is_unreadable_yaml(value) or value.endswith(suffix) else value + suffix
+        for value in values
+        if value.startswith(".") or _is_unreadable_yaml(value)
+    ]
+
+def _neon_line(line):
+    """Returns a NEON line as YAML: no tabs, and a key that ends in `: `."""
+    line = line.replace("\t", " ")
+    name, colon, value = line.partition(":")
+    before, assigned, after = name.partition("=")
+    if assigned:
+        name, colon, value = before, assigned, after + colon + value
+    if not colon or not (assigned or _yaml_item(name) != name.strip()):
+        return line.replace("!:", ":", 1) if name.endswith("!") else line
+    return "%s: %s" % (name.rstrip().removesuffix("!"), value)
+
+def _neon_paths(path, text):
+    """Lists the values of a dotted key of a NEON file; a flow map that holds the key counts as one value."""
+    lines = [_neon_line(line) for line in text.splitlines()]
+    for key in path.split("."):
+        lines = [line for line in lines if _yaml_text(line)]
+        if not lines:
+            return []
+        if lines[0].strip().startswith("{"):
+            flow = " ".join([_yaml_text(line) for line in lines])
+            return [flow] if key in flow else []
+        margin = len(lines[0]) - len(lines[0].lstrip(" "))
+        lines = _yaml_block(key, "\n".join([line[margin:] for line in lines]))
+    return _yaml_values(lines, ",")
+
+def is_unreadable(spec, value):
+    """Returns whether a value of a YAML or NEON reference spec is more than a plain path: a glob, a URL, a tag, an anchor, a block or ERB, and in NEON a parameter or an entity."""
+    syntax = spec.partition(":")[0]
+    if syntax == "neon" and [part for part in _NEON_UNREADABLE if part in value]:
+        return True
+    return syntax in ["neon", "yaml"] and _is_unreadable_yaml(value)
+
+def provided_reference(tool, value, path):
+    """Returns whether dx or the tool supplies a reference, and why it does not when the reference is in a folder that dx fills itself."""
+    if [start for start in tool.config.provided if value.startswith(start) or (path or "").startswith(start)]:
+        return True, ""
+    filled = [start for start in tool.config.provided if path and "://" not in start and start.partition("/")[0] == path.partition("/")[0]]
+    problem = "the %s of dx does not have it, only %s" % (tool.id, " and ".join(filled)) if filled else ""
+    return False, problem
+
 def imported_packages(text):
     """Lists the packages that the imports of a JavaScript file name, without subpaths and `node:` modules."""
     packages = {}
@@ -173,12 +287,17 @@ def links_package(package, manifest, build):
     return "npm_link_all_packages(" in build or "\"node_modules/%s\"" % package in build
 
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>` or `js` reference spec in a config file; TOML keys count above the first table, JSON values and JavaScript imports that name a package do not count."""
+    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>`, `neon:<key>.<key>` or `js` reference spec in a config file; TOML keys count above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix."""
     syntax, _, key = spec.partition(":")
     if syntax == "js":
         return [value for value in _js_imports(text) if value.startswith(".")]
     if syntax == "json":
         return _json_paths(key, text)
+    if syntax == "yaml":
+        name, _, suffix = key.partition(":")
+        return _yaml_paths(name, suffix, text)
+    if syntax == "neon":
+        return _neon_paths(key, text)
     found = []
     for line in text.splitlines():
         line = line.strip()
@@ -360,7 +479,7 @@ def _package_labels(rctx, text, folder):
     return [label for label in labels if label]
 
 def _binding(rctx, tool, file, given):
-    """Returns the tool_binding() of one config: the files it names, through other configs too for a tool that extends its base; given lists files the repo makes itself."""
+    """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
     if not tool.config.references:
         return tool_binding(file)
     found = {}
@@ -380,11 +499,15 @@ def _binding(rctx, tool, file, given):
         folder = current.rpartition("/")[0]
         if "js" in tool.config.references:
             packages.update({label: True for label in _package_labels(rctx, text, folder)})
-        for value in [value for spec in tool.config.references for value in referenced_paths(spec, text)]:
+        for spec, value in [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]:
             path = normalized(value, folder)
-            problem = ""
+            supplied, problem = provided_reference(tool, value, path)
             files = []
-            if path == None:
+            if supplied or problem:
+                pass
+            elif is_unreadable(spec, value):
+                problem = "dx reads only a plain path here, no glob, URL, anchor, parameter or code"
+            elif path == None:
                 problem = "it points outside the repo"
             elif bases_at(path) or path in given:
                 files = bases_at(path) or [path]
@@ -395,7 +518,7 @@ def _binding(rctx, tool, file, given):
                 files = _files_under(rctx, path)
                 if not files:
                     problem = "no such file or directory in the workspace"
-                elif tool.config.extend_base and files == [path]:
+                elif files == [path]:
                     pending.append(path)
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))

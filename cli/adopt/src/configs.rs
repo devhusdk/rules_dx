@@ -139,7 +139,9 @@ mod tests {
         let dir = tempdir("dx-configs-");
         let root = dir.path();
         for (rel, text) in [
+            (".config/rubocop/config.yml", ""),
             (".gitignore", "/hidden/\n"),
+            (".regal/config.yaml", ""),
             ("BUILD.bazel", ""),
             ("gone/ruff.toml", ""),
             ("hidden/ruff.toml", ""),
@@ -163,6 +165,8 @@ mod tests {
         assert_eq!(
             found.configs.iter().map(String::as_str).collect::<Vec<_>>(),
             [
+                ".config/rubocop/config.yml",
+                ".regal/config.yaml",
                 "pkg/deep/biome.json",
                 "pkg/deep/go.mod",
                 "pyproject.toml",

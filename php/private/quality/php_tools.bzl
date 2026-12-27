@@ -1,13 +1,18 @@
 """Quality tool rows for the php family."""
 
-load("//core/quality:tool_defs.bzl", "config", "markers", "own_guard", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
+
+PHPSTAN_EXTENSIONS = {
+    name: "vendor/phpstan/%s/" % name
+    for name in ["phpstan-deprecation-rules", "phpstan-strict-rules"]
+}
 
 TOOLS = [
     tool(
         id = "phpcs",
-        suppressions = markers(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"]),
+        suppressions = markers([ignore(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"])]),
         adapters = {"lint": ["php"]},
         config = config(suffixes = [".xml", ".xml.dist"], ships_config = True),
         severity = severity(default = "warning"),
@@ -26,7 +31,16 @@ TOOLS = [
         adapters = {
             "typecheck": ["php"],
         },
-        config = config(suffixes = [".neon", ".neon.dist"], ships_config = True, config_source = "phpstan level 0 plus an explicit rule list from level 1 to max, phpstan-strict-rules and phpstan-deprecation-rules"),
+        config = config(
+            suffixes = [".neon", ".neon.dist"],
+            files = [".phpstan.neon", "phpstan.neon", ".phpstan.neon.dist", "phpstan.neon.dist", ".phpstan.dist.neon", "phpstan.dist.neon"],
+            ext = "neon",
+            comment = "#",
+            references = ["neon:includes", "neon:parameters.bootstrapFiles", "neon:parameters.scanFiles", "neon:parameters.stubFiles"],
+            provided = PHPSTAN_EXTENSIONS.values() + ["phar://phpstan.phar/"],
+            ships_config = True,
+            config_source = "phpstan level 0 plus an explicit rule list from level 1 to max, phpstan-strict-rules and phpstan-deprecation-rules",
+        ),
         severity = severity(default = "error"),
         support = [
             row(

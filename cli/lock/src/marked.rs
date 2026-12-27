@@ -10,8 +10,6 @@ use std::io;
 
 pub const INPUTS_MARKER: &str = "# dx inputs sha256: ";
 
-const UPGRADE_ALL: &str = "--upgrade-all";
-
 #[must_use]
 #[inline]
 pub fn recorded(text: &str) -> Option<&str> {
@@ -148,19 +146,13 @@ struct MarkedArgs {
 
 impl MarkedArgs {
     fn parse(args: Vec<String>) -> Result<Self, Error> {
-        let all = args.iter().any(|arg| arg == UPGRADE_ALL);
         let Args {
             check,
             dir,
             upgrade: names,
-        } = Args::parse(args.into_iter().filter(|arg| arg != UPGRADE_ALL))?;
-        let upgrade = match (all, names.is_empty()) {
-            (true, false) => {
-                return Err(Error::new("--upgrade-all and --upgrade cannot be combined"));
-            }
-            (false, true) => None,
-            (true, true) | (false, false) => Some(names),
-        };
+            upgrade_all,
+        } = Args::parse(args)?;
+        let upgrade = (upgrade_all || !names.is_empty()).then_some(names);
         if check && upgrade.is_some() {
             return Err(Error::new("--check and --upgrade cannot be combined"));
         }
@@ -256,10 +248,6 @@ mod tests {
             (
                 &["--upgrade", "http", "--upgrade=path"],
                 Ok(Some(strings(&["http", "path"]))),
-            ),
-            (
-                &["--upgrade-all", "--upgrade", "http"],
-                Err("--upgrade-all and --upgrade cannot be combined".to_owned()),
             ),
             (
                 &["--check", "--upgrade", "http"],

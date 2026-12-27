@@ -1,6 +1,6 @@
 """Thin Fortran wrappers over rules_fortran, linked by the C++ toolchain."""
 
-load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
+load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
@@ -95,17 +95,35 @@ def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
 
-def fpm_package(name, source_dir, deps = []):
-    """Builds a locked fpm package from every Fortran source under its library source directory."""
+def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], preprocess = False):
+    """Builds a locked fpm package from every Fortran and C source under its library source directory."""
+    srcs = native.glob([source_dir + "/**/*" + ext for ext in _SOURCE_EXTS], allow_empty = True)
+    c_srcs = native.glob([source_dir + "/**/*.c"], allow_empty = True)
+    directories = [source_dir] + include_dirs
+    c_deps = []
+    if c_srcs:
+        c_deps = [":" + name + "_c"]
+        _cc_library(
+            name = name + "_c",
+            srcs = c_srcs,
+            hdrs = native.glob([directory + "/**/*.h" for directory in directories], allow_empty = True),
+            includes = directories,
+            linkopts = ["-ldl"],
+            target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+        )
+    preprocessed = preprocess or [src for src in srcs if src.rpartition(".")[2].startswith("F")]
     dx_wrap(
         name,
         _fortran_library,
         _library_forward,
-        native.glob([source_dir + "/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
+        srcs,
         visibility = ["//visibility:public"],
         checks = FORTRAN_CHECKS,
         **fortran_package_kwargs({
-            "deps": deps,
-            "includes": [source_dir],
+            "copts": ["-cpp"] if preprocess else [],
+            "defines": defines if preprocessed else [],
+            "deps": deps + c_deps,
+            "hdrs": native.glob([directory + "/**" for directory in directories], allow_empty = True, exclude = srcs + c_srcs),
+            "includes": directories,
         }),
     )

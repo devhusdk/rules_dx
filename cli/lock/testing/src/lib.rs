@@ -12,6 +12,7 @@ pub fn args(dir: &Path, check: bool) -> Args {
         check,
         dir: dir.to_owned(),
         upgrade: Vec::new(),
+        upgrade_all: false,
     }
 }
 

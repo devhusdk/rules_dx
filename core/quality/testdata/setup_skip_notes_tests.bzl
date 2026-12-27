@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
-load(":all_languages.bzl", "real_cc_lint_aspect", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect", "real_yaml_format_aspect")
+load(":all_languages.bzl", "real_cc_lint_aspect", "real_cc_typecheck_aspect", "real_fortran_lint_aspect", "real_fortran_typecheck_aspect", "real_haskell_lint_aspect", "real_haskell_typecheck_aspect", "real_js_typecheck_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect", "real_yaml_format_aspect", "real_zig_typecheck_aspect")
 load(":request_args.bzl", "quality_requests")
 
 visibility("private")
@@ -42,6 +42,12 @@ def _setup_test(aspect, flags):
         extra_target_under_test_aspects = [aspect],
     )
 
+_flang_setup_test = _setup_test(real_fortran_typecheck_aspect, TEST_CONFIGS["default"])
+_fortitude_setup_test = _setup_test(real_fortran_lint_aspect, TEST_CONFIGS["default"])
+_ghc_setup_test = _setup_test(real_haskell_typecheck_aspect, TEST_CONFIGS["default"])
+_tsc_setup_test = _setup_test(real_js_typecheck_aspect, TEST_CONFIGS["default"])
+_weeder_setup_test = _setup_test(real_haskell_lint_aspect, TEST_CONFIGS["default"])
+_zig_setup_test = _setup_test(real_zig_typecheck_aspect, TEST_CONFIGS["default"])
 _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
 _clang_syntax_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default"])
 _clang_tidy_setup_test = _setup_test(real_cc_lint_aspect, TEST_CONFIGS["default"])
@@ -131,10 +137,43 @@ _VALE_CASES = {
     "rst_without_converter": dict(target = ":fixture_real_rst_no_converter", tool = "vale", skipped = ["vale on core/quality/testdata/real_clean.rst"], fix = "rst_library"),
 }
 
+_SOURCE_ATTRS = "core/quality/testdata/source_attrs/"
+
+def _source_attr(tool, target, checked, skipped = None, fix = "does not compile by itself"):
+    """Returns the case of a file that the target lists in another attribute than srcs."""
+    return dict(
+        target = "//core/quality/testdata/source_attrs:" + target,
+        tool = tool,
+        checked = [_SOURCE_ATTRS + name for name in checked],
+        skipped = ["%s on %s%s" % (tool, _SOURCE_ATTRS, skipped)] if skipped else [],
+        fix = fix,
+    )
+
+_SOURCE_ATTR_CASES = [
+    (_clang_syntax_setup_test, {
+        "clang_syntax_linkstamp": _source_attr("clang_syntax", "stamped", ["stamped.cc", "stamped.h"], "stamp.cc", "when a binary is linked"),
+        "clang_syntax_swift_hdrs": _source_attr("clang_syntax", "counter", ["counter.h"]),
+    }),
+    (_clang_tidy_setup_test, {"clang_tidy_linkstamp": _source_attr("clang_tidy", "stamped", ["stamped.cc", "stamped.h"], "stamp.cc", "when a binary is linked")}),
+    (_flang_setup_test, {"flang_hdrs": _source_attr("flang", "limits", ["limits.F90"], "limits.inc")}),
+    (_fortitude_setup_test, {"fortitude_hdrs": _source_attr("fortitude", "limits", ["limits.F90"], "limits.inc")}),
+    (_ghc_setup_test, {"ghc_extra_srcs": _source_attr("ghc", "table", ["Table.hs"], "Rows.hs")}),
+    (_tsc_setup_test, {
+        "tsc_declaration_srcs": _source_attr("tsc", "shape", ["shape.d.ts"]),
+        "tsc_framework_types": _source_attr("tsc", "page", ["page.d.ts", "page.mdx"]),
+        "tsc_types": _source_attr("tsc", "area", ["area.d.ts", "area.js"]),
+    }),
+    (_weeder_setup_test, {"weeder_extra_srcs": _source_attr("weeder", "table", ["Table.hs"], "Rows.hs")}),
+    (_zig_setup_test, {
+        "zig_extra_srcs": _source_attr("zig", "embedded_test", ["embedded.zig"], "embedded_part.zig"),
+        "zig_test_runner": _source_attr("zig", "runner_test", ["runner.zig", "runner_test.zig"]),
+    }),
+]
+
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES | _CUDA_TIDY_CASES), (_clang_tidy_msvc_setup_test, _CUDA_TIDY_MSVC_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_lychee_setup_test, _LYCHEE_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
+    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES | _CUDA_TIDY_CASES), (_clang_tidy_msvc_setup_test, _CUDA_TIDY_MSVC_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_lychee_setup_test, _LYCHEE_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)] + _SOURCE_ATTR_CASES:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(

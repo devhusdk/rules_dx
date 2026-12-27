@@ -43,6 +43,6 @@ _ZIG_AND_C_CHECKS = {
     "typecheck": _zig_and_c_typecheck_check,
 }
 
-def zig_checks(csrcs = None):
-    """Returns the check rule of each kind for a target with these csrcs, with the C and C++ tools when it has any."""
-    return _ZIG_AND_C_CHECKS if csrcs else _ZIG_CHECKS
+def zig_checks(c_files):
+    """Returns the check rule of each kind for a target with these files that can be C or C++, with the tools of those languages when it has any."""
+    return _ZIG_AND_C_CHECKS if c_files else _ZIG_CHECKS

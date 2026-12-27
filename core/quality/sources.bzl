@@ -116,16 +116,15 @@ def language_source_class(extension):
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
 
 def spec_extensions(spec):
-    """Returns the extensions that a (class, extension or extensions, optional excluded suffixes) spec names."""
+    """Returns the extensions that a (class, extension or extensions) spec names."""
     return spec[1] if type(spec[1]) == "list" else [spec[1]]
 
 def spec_source_files(files, spec):
-    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches, or the files named like a class in a (class,) spec."""
+    """Returns the source files that a (class, extension or extensions) spec matches, or the files named like a class in a (class,) spec."""
     if len(spec) == 1:
         return [f for f in files if f.is_source and is_named_source(spec[0], f.basename)]
     extensions = spec_extensions(spec)
-    excluded = tuple(spec[2]) if len(spec) > 2 else ()
-    return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
+    return [f for f in files if f.is_source and f.extension in extensions]
 
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""

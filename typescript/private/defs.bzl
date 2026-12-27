@@ -228,13 +228,13 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
         checks = TYPESCRIPT_CHECKS,
         outputs = _OUTPUTS,
         upstream = name + "_upstream",
-        srcs = list(srcs or []),
+        srcs = upstream_srcs,
         visibility = visibility,
         **(dx_wrap_forward_kwargs(scoped) | options),
     )
 
 def typescript_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration inputs outside quality ownership. The upstream is manual with the rewritten tags."""
+    """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration files, which dx checks too. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
 def _ts_config_impl(ctx):
@@ -423,7 +423,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
         )
 
 def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs are outside quality ownership."""
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too."""
     srcs = srcs or []
     _require_source_kinds("typescript_test", srcs, declaration_srcs)
     runner_rejection = typescript_test_rejection(name, runner, node_modules, main, kwargs)
@@ -444,7 +444,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = typescript_upstream_srcs(srcs, declaration_srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for an entry that is not a .ts, .mts or .cts file of the package, or None."""

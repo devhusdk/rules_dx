@@ -357,6 +357,30 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_version_downloads_its_archive_and_keeps_the_older_binary() {
+        const NEWER: &str = "1.3.0";
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (asset, file) = release_server::host_asset().expect("supported host");
+        let newer = [fake_dx(), b"newer".to_vec()].concat();
+        dx_testing::assert_success(&fixture.run(&["old"]));
+        fixture
+            .server
+            .release(NEWER, &asset, &newer)
+            .expect("release");
+        fs::write(root.join("MODULE.bazel"), module(NEWER)).expect("module");
+        write_lock(root, NEWER, &newer);
+        let hits = fixture.server.hits();
+        let output = fixture.run(&["new"]);
+        dx_testing::assert_success(&output);
+        assert_eq!(stdout(&output), "shim=1\narg=[new]\n");
+        assert_eq!(fixture.server.hits(), hits + 1);
+        let installed = fixture.cache.path().join("bin").join(NEWER).join(file);
+        assert_eq!(fs::read(installed).expect("newer dx"), newer);
+        assert_eq!(fs::read(fixture.cached_dx()).expect("older dx"), fake_dx());
+    }
+
+    #[test]
     fn a_source_override_or_the_rules_dx_repo_runs_bazel_from_source() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();

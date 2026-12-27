@@ -36,6 +36,15 @@ gazelle_binary(
     visibility = ["//tools/quality/call_count:__pkg__"],
 )
 
+genquery(
+    name = "gazelle_deps",
+    expression = "deps(filter('^(@@)?//', deps(//gazelle/dispatch:partial_gazelle)), 1)",
+    opts = ["--noimplicit_deps"],
+    scope = [":partial_gazelle"],
+    tags = ["no-coverage"],
+    visibility = ["//core/modules:__pkg__"],
+)
+
 language_generation_test(name = "generation_test")
 
 second_run_test(

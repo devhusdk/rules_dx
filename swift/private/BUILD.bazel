@@ -7,6 +7,11 @@ exports_files([
     "defs.bzl",
 ])
 
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob([
@@ -22,6 +27,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "library.bzl",
         "module_name.bzl",
         "providers.bzl",
         "source_specs.bzl",

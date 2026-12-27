@@ -19,15 +19,14 @@ var (
 )
 
 const (
-	languageName    = "javascript"
-	libraryKind     = "javascript_library"
-	testKind        = "javascript_test"
-	binaryKind      = "javascript_binary"
-	linkKind        = "npm_link_all_packages"
-	linkName        = "node_modules"
-	packageKind     = "npm_package"
-	packageJSONName = "package_json"
-	packageName     = "pkg"
+	languageName = "javascript"
+	libraryKind  = "javascript_library"
+	testKind     = "javascript_test"
+	binaryKind   = "javascript_binary"
+	linkKind     = "npm_link_all_packages"
+	linkName     = "node_modules"
+	packageKind  = "npm_package"
+	packageName  = "pkg"
 )
 
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
@@ -197,8 +196,13 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			return language.GenerateResult{}
 		}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest {
-		pj := rule.NewRule(libraryKind, packageJSONName)
+	exported, err := common.ExportsItself(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest || exported {
+		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, pj)

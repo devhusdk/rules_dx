@@ -2,17 +2,18 @@
 
 load("@rules_foreign_cc//foreign_cc:cmake.bzl", "cmake")
 load("//cmake/private/quality:checks.bzl", "CMAKE_CHECKS")
-load("//core:platform_key.bzl", "on_os", "on_windows")
+load("//core:platform_key.bzl", "on_os")
 load("//core:wrapper.bzl", "dx_declare_checked")
-load("//core/foreign_cc:library.bzl", "MACOS_AR", "foreign_library", "foreign_library_error", "foreign_library_rule")
+load("//core/foreign_cc:library.bzl", "MACOS_AR", "WINDOWS_RC", "foreign_library", "foreign_library_error", "foreign_library_rule")
 load(":library.bzl", "CMAKE", _cmake_library = "cmake_library")
 
 visibility(["//cmake"])
 
 _cmake_project = foreign_library_rule(CMAKE)
 
-_NO_LINK_ERRORS = {
+_WINDOWS_ENTRIES = {
     "CMAKE_EXE_LINKER_FLAGS": "/WX:NO",
+    "CMAKE_RC_COMPILER": WINDOWS_RC,
     "CMAKE_SHARED_LINKER_FLAGS": "/WX:NO",
     "CMAKE_STATIC_LINKER_FLAGS": "/WX:NO",
 }
@@ -22,7 +23,7 @@ def _cache_entries(user, shared):
         "BUILD_SHARED_LIBS": "ON" if shared else "OFF",
         "BUILD_TESTING": "OFF",
         "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",
-    } | on_windows(_NO_LINK_ERRORS, {}) | on_os({}, macos = {"CMAKE_AR": MACOS_AR}) | (user or {})
+    } | on_os({}, macos = {"CMAKE_AR": MACOS_AR}, windows = _WINDOWS_ENTRIES) | (user or {})
 
 def cmake_library(name, lib_source = None, **kwargs):
     """Builds the CMake project in lib_source as a C or C++ library, and owns the CMake files in srcs for dx format (gersemi) and dx lint (cmakelint). Without lib_source it builds nothing."""

@@ -14,7 +14,11 @@ visibility([
 
 _LLVM_AR = Label("@llvm//tools:llvm-ar")
 
+_LLVM_RC = Label("@llvm//tools:llvm-rc")
+
 MACOS_AR = "$(execpath %s)" % _LLVM_AR
+
+WINDOWS_RC = "$(execpath %s)" % _LLVM_RC
 
 def foreign_library_rule(class_id):
     """Creates the public rule of the libraries that one build system builds, which also owns its build files."""
@@ -50,6 +54,6 @@ def foreign_library(name, build_rule, forward_rule, checks, srcs = None, build_d
         forward_rule = forward_rule,
         quality_srcs = srcs or [],
         checks = checks if srcs else None,
-        build_data = (build_data or []) + on_os([], macos = [_LLVM_AR]),
+        build_data = (build_data or []) + on_os([], macos = [_LLVM_AR], windows = [_LLVM_RC]),
         **({"lib_name": name} | kwargs),
     )

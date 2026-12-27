@@ -72,7 +72,7 @@ var externalParsers = map[string]externalParser{
 	"pub": {
 		Discover:    registryEntry("pub").Lock,
 		DefaultRepo: registryEntry("pub").Hub,
-		Tag:         &lockTag{Ecosystem: "pub", Upstream: []extensionFile{{"rules_dart", "//dart/pub:extensions.bzl"}, {"rules_flutter", "//flutter/pub:extensions.bzl"}, {"rules_dx", "//flutter:extensions.bzl"}}, Hub: "name", Lock: "lock"},
+		Tag:         &lockTag{Ecosystem: "pub", Upstream: []extensionFile{{"rules_dart", "//dart/pub:extensions.bzl"}, {"rules_flutter", "//flutter/pub:extensions.bzl"}, {"rules_dx", "//flutter:extensions.bzl"}, {"rules_dx", "//dart/private/tools:extensions.bzl"}}, Hub: "name", Lock: "lock"},
 		Parse:       parsePubLockManifest,
 	},
 	"julia": {

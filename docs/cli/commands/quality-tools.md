@@ -19,7 +19,7 @@ dx config override taplo
 
 This writes `.taplo.toml` in the workspace root. Edit it and run `dx lint` again.
 
-Not every tool runs by default. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the defaults of each language. To pick others, see [Choose tools](quality.md#choose-tools).
+Every tool runs by default for each language it supports, except the few that [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists with the reason. To pick others, see [Choose tools](quality.md#choose-tools).
 
 ## Change a rule
 

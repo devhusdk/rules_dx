@@ -40,6 +40,7 @@ _MISSPELLED = {
 CONFIG_CASES = [
     shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]) | {"config": "default"},
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
+    shipped_dirty_case("zizmor", "github_workflow", "workflow", ["dirty.yaml", "template-injection"], ["Fatal error"]) | {"config": "default"},
     dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), config = "default", name = "real_result_sqlfluff_shipped_dirty_strict"),
     {
         "name": "real_result_yamllint_shipped_clean",

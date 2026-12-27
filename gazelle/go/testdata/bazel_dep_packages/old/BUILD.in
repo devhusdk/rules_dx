@@ -1,0 +1,11 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "old",
+    srcs = ["old.go"],
+    importpath = "example.test/demo/old",
+    deps = [
+        "@gazelle//rule",
+        "@gazelle//v2/rule",
+    ],
+)

@@ -30,6 +30,7 @@ cc_library(
     testonly = True,
     srcs = ["service.cc"],
     hdrs = ["service.h"],
+    visibility = ["//visibility:public"],
     deps = [":greeter_cc_grpc"],
 )
 
@@ -37,4 +38,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

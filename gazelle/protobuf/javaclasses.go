@@ -20,6 +20,7 @@ const oneClassPerFile = "2024"
 
 type JavaNames struct {
 	Declared   []string
+	Services   []string
 	TopLevel   []string
 	Outer      string
 	Multiple   string
@@ -33,7 +34,9 @@ func parseJavaNames(text string) JavaNames {
 		switch {
 		case m[1] != "":
 			names.Declared = append(names.Declared, m[2])
-			if depth == 0 && m[1] != "service" {
+			if m[1] == "service" {
+				names.Services = append(names.Services, m[2])
+			} else if depth == 0 {
 				names.TopLevel = append(names.TopLevel, m[2])
 				if m[1] == "message" {
 					names.TopLevel = append(names.TopLevel, m[2]+"OrBuilder")
@@ -70,6 +73,14 @@ func (n JavaNames) classes(src string) []string {
 		return append([]string{outer}, n.TopLevel...)
 	}
 	return []string{outer}
+}
+
+func (n JavaNames) grpcClasses() []string {
+	classes := make([]string, 0, len(n.Services))
+	for _, service := range n.Services {
+		classes = append(classes, service+"Grpc")
+	}
+	return classes
 }
 
 func outerClass(stem string) string {

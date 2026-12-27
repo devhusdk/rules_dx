@@ -17,12 +17,14 @@ var statement = regexp.MustCompile(common.QuotedString +
 	`|\bimport\s*(?:(?:public|weak|(option))\b\s*)?(` + common.QuotedString + `)\s*;` +
 	`|\b(service)\s+[A-Za-z_][A-Za-z0-9_]*\s*\{` +
 	`|\bpackage\s+([A-Za-z0-9_.]+)\s*;` +
-	`|\boption\s+(go_package|java_package|csharp_namespace)\s*=\s*(` + common.QuotedString + `)\s*;`)
+	`|\boption\s+(go_package|java_package|csharp_namespace)\s*=\s*(` + common.QuotedString + `)\s*;` +
+	`|\b(edition)\s*=\s*` + common.QuotedString + `\s*;`)
 
 type File struct {
 	Imports         []string
 	OptionImports   []string
 	HasService      bool
+	HasEdition      bool
 	GoImportPath    string
 	JavaPackage     string
 	Java            JavaNames
@@ -48,6 +50,8 @@ func Parse(content []byte) File {
 			pkg = cmp.Or(pkg, m[4])
 		case m[5] != "":
 			options[m[5]] = unquote(m[6])
+		case m[7] != "":
+			file.HasEdition = true
 		}
 	}
 	option := func(name, fallback string) string {
@@ -93,6 +97,7 @@ func (c fileCache) library(dir string, lib *rule.Rule) File {
 		file := c[filepath.Join(dir, src)]
 		all.OptionImports = common.UnionStrings(all.OptionImports, file.OptionImports)
 		all.HasService = all.HasService || file.HasService
+		all.HasEdition = all.HasEdition || file.HasEdition
 		all.GoImportPath = cmp.Or(all.GoImportPath, file.GoImportPath)
 	}
 	return all

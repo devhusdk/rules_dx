@@ -107,14 +107,14 @@ func TestBindingImports(t *testing.T) {
 	if err := os.MkdirAll(pkg, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := "package api;\noption java_package = \"com.x\";\n"
-	if err := os.WriteFile(filepath.Join(pkg, "user.proto"), []byte(src), 0o644); err != nil {
+	src := "package api;\noption java_package = \"com.x\";\nservice Users {}\n"
+	if err := os.WriteFile(filepath.Join(pkg, "user-name.proto"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := &config.Config{RepoRoot: dir}
 	f := rule.EmptyFile("api/BUILD.bazel", "api")
 	lib := rule.NewRule(LibraryKind, "api_proto")
-	lib.SetAttr("srcs", []string{"user.proto"})
+	lib.SetAttr("srcs", []string{"user-name.proto"})
 	lib.Insert(f)
 
 	binding := func(kind, attr string) *rule.Rule {
@@ -127,10 +127,13 @@ func TestBindingImports(t *testing.T) {
 		return r
 	}
 	cases := map[string][]string{
-		goKind:   {"go:example.com/gen/api", "go_proto://api:api_proto"},
-		pyKind:   {"python:api.user_pb2"},
-		javaKind: {"java:com.x", "java:com.x.User"},
-		ccKind:   {"cc:api/user.pb.h"},
+		goKind:       {"go:example.com/gen/api", "go_proto://api:api_proto"},
+		pyKind:       {"python:api.user_name_pb2"},
+		pyGRPCKind:   {"python:api.user_name_pb2_grpc"},
+		javaKind:     {"java:com.x", "java:com.x.UserName"},
+		javaGRPCKind: {"java:com.x.UsersGrpc"},
+		ccKind:       {"cc:api/user-name.pb.h"},
+		ccGRPCKind:   {"cc:api/user-name.grpc.pb.h"},
 	}
 	for kind, want := range cases {
 		var got []string

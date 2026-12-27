@@ -99,6 +99,15 @@ func (p externalParser) inDefaultHub(src externalSource) bool {
 	return p.Tag != nil && p.Tag.DefaultHub != "" && src.Repo == p.Tag.DefaultHub
 }
 
+func (s externalSource) apparentRepo() string {
+	if s.Tag != nil {
+		if apparent, imported := s.Tag.Imported(s.Repo); imported {
+			return apparent
+		}
+	}
+	return s.Repo
+}
+
 func (s externalSource) provides(name string) bool {
 	labels, _ := s.Manifest.Lookup(s.Repo, name)
 	return len(labels) > 0
@@ -512,7 +521,7 @@ func distributionsNamedAfter(c *config.Config, ecosystem, name string, depended 
 	}
 	hubs := make(map[string]bool, len(sources))
 	for _, src := range sources {
-		hubs[src.Repo] = true
+		hubs[src.apparentRepo()] = true
 	}
 	var same, near []label.Label
 	for _, dep := range depended {
@@ -557,13 +566,7 @@ func ExternalHubs(c *config.Config, ecosystem string) []string {
 	order, _ := sourcesFor(c, ecosystem)
 	var hubs []string
 	for _, src := range slices.Concat(order.groups...) {
-		hub := src.Repo
-		if src.Tag != nil {
-			if apparent, imported := src.Tag.Imported(hub); imported {
-				hub = apparent
-			}
-		}
-		hubs = append(hubs, hub)
+		hubs = append(hubs, src.apparentRepo())
 	}
 	return hubs
 }

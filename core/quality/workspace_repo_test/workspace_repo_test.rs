@@ -34,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=cloudformation,dockerfile,gherkin,javascript,json,kotlin,lua,markdown,perl,php,python,ruby,swift";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=cloudformation,csharp,css,dockerfile,gherkin,javascript,json,kotlin,latex,lua,markdown,perl,php,python,ruby,swift";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -377,9 +377,13 @@ def dx_generated_policy(name, **_kwargs):
 
         for (tool, file) in [
             ("cfn_lint", ".cfnlintrc.yml"),
+            ("csharpier", ".csharpierrc.yml"),
             ("gplint", ".gplintrc"),
             ("hadolint", ".hadolint.yml"),
+            ("latexindent", ".latexindent.yaml"),
             ("perlcritic", ".perlcriticrc"),
+            ("prettier", ".prettierrc"),
+            ("prettier", ".prettierrc.toml"),
             ("stylua", ".stylua.toml"),
             ("swift_format", ".swift-format"),
             ("swift_lint", ".swift-format"),

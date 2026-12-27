@@ -283,12 +283,12 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
             &["read .config/ansible-lint.yml for ansible_lint; wrap it"],
         ),
         (
-            "csharp",
+            "css",
             "format",
-            "csharpier",
-            ".csharpierrc",
+            "prettier",
+            "prettier.config.ts",
             "",
-            &["read .csharpierrc for csharpier; move its rules to a file that ends in .yaml"],
+            &["read prettier.config.ts for prettier; move its rules to a file that ends in"],
         ),
         (
             "css",
@@ -455,6 +455,32 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.cfnlintrc", "cfnlintrc.yaml"],
         ),
         (
+            "csharp",
+            "format",
+            "csharpier",
+            &[
+                ".csharpierrc",
+                ".csharpierrc.json",
+                ".csharpierrc.yaml",
+                ".csharpierrc.yml",
+            ][..],
+            ["app/.csharpierrc", "csharpierrc.json"],
+        ),
+        (
+            "css",
+            "format",
+            "prettier",
+            &[
+                ".prettierrc",
+                ".prettierrc.json",
+                ".prettierrc.yml",
+                ".prettierrc.yaml",
+                ".prettierrc.json5",
+                ".prettierrc.toml",
+            ][..],
+            ["app/.prettierrc", "prettierrc.json"],
+        ),
+        (
             "dockerfile",
             "lint",
             "hadolint",
@@ -467,6 +493,18 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "gplint",
             &[".gplintrc"][..],
             ["app/.gplintrc", "gplintrc.json"],
+        ),
+        (
+            "latex",
+            "format",
+            "latexindent",
+            &[
+                "localSettings.yaml",
+                "latexindent.yaml",
+                ".localSettings.yaml",
+                ".latexindent.yaml",
+            ][..],
+            ["app/localSettings.yaml", "localSettings.yml"],
         ),
         (
             "lua",

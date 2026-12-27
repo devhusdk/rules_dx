@@ -24,7 +24,12 @@ TOOLS = [
         id = "csharpier",
         suppressions = unguarded(["csharpier-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["csharp"]},
-        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False, unread = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"]),
+        config = config(
+            suffixes = [".csharpierrc", ".json", ".yaml", ".yml"],
+            files = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"],
+            ships_config = True,
+            binds_base = False,
+        ),
         support = [
             row(
                 capability = "format",

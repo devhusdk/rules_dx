@@ -63,7 +63,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - dx writes the shipped config to `.cache/dx/config/<tool>/base.*`. For vale it writes a styles folder, `.cache/dx/config/vale/styles`. Vale reads the files in its `.vale-config` before the root file.
 - For a tool whose row in `core/quality/tool_defs.bzl` sets `extend_base`, dx writes a root file that extends the base. dx compares the file with the text it last wrote, in `.cache/dx/config/<tool>/root.*`, to notice an edit.
 - `dx sync` links the npm packages the shipped ESLint config imports next to that base, only when a selected language runs eslint.
-- For every other tool, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- For every other tool with a base, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
 - The user's config replaces the shipped one, unless it extends the base.
 - Bazel binds each file a config names, and the files those name. A name that dx can't read or find fails that tool. dx never skips it silently.
 - A file that no config names, such as a detekt baseline, has its paths in the `beside` list of its tool. Bazel binds the first that exists and notices one you add later.

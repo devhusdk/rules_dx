@@ -114,6 +114,16 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 
+### Configs of csharpier, latexindent and prettier
+
+When your repo has a config for one of these formatters in the root, such as `.csharpierrc`, `localSettings.yaml` or `.prettierrc`, `dx format` uses it instead of the config rules_dx ships. Run `dx sync` after you add the file, and commit `.dx/bazelrc` with it. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the files that dx reads for each tool. When you have more than one of them, dx uses the first.
+
+- Your file replaces the shipped one, so an option you leave out has the default of the tool. dx reads none of these files in a subfolder.
+- `dx config override` does not work for these tools. Write the file yourself.
+- `latexindent`: the plain tool reads these files only with `-l`, and then merges all of them. `dx format` reads the first one only.
+- `prettier`: dx does not read a JavaScript or TypeScript config, the `prettier` key in `package.json`, or `.prettierignore`.
+- `prettier`: `dx format` fails when your config has a `plugins` key that names an npm package. dx loads the plugins for XML, Gherkin, PHP, Astro, Svelte and Dockerfiles itself, so remove the key. If your editor needs it, give dx a second config without `plugins` through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

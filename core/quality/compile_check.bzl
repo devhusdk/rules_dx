@@ -13,6 +13,8 @@ CompileCheckInfo = provider(
     doc = "Check-only replays of the compile actions of one target.",
     fields = {
         "diagnostics": "list of File: compiler stderr, one per replayed compile action.",
+        "hidden_modules": "list of string: the modules of a Haskell library that no other target can import; empty for other targets.",
+        "main_function": "string: the entry point of a Haskell binary or test; empty for other targets.",
         "scratch": "list of File: the directory each replayed Haskell action wrote its .hie files to; empty for other tools.",
         "skipped": "string: why nothing was replayed and what to change, empty when something was.",
         "sources": "list of string: the first source path (execroot relative) per replayed action.",
@@ -296,7 +298,7 @@ def _compile_check_impl(target, ctx):
     ppx = getattr(attrs, "ppx", None)
     if ppx != None and any([_SPECS[a.mnemonic].tool == "ocaml" for a in actions]):
         reason = "the check cannot run the ppx rewriter %s; move code that does not need it to a module without ppx" % str(ppx.label).replace("@@//", "//")
-        return [CompileCheckInfo(diagnostics = [], scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
+        return [CompileCheckInfo(diagnostics = [], hidden_modules = [], main_function = "", scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
     if len(actions) == 0:
         upstream = None
         if hasattr(attrs, "checked_upstream"):
@@ -368,7 +370,16 @@ def _compile_check_impl(target, ctx):
         diagnostics.append(log)
         statuses.append(status)
         sources.append(source)
-    return _forwarded(CompileCheckInfo(diagnostics = diagnostics, skipped = "", sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
+    return _forwarded(CompileCheckInfo(
+        diagnostics = diagnostics,
+        hidden_modules = getattr(attrs, "hidden_modules", []),
+        main_function = getattr(attrs, "main_function", ""),
+        skipped = "",
+        sources = sources,
+        scratch = scratch_dirs,
+        statuses = statuses,
+        tool = tool,
+    ))
 
 def _compile_check_edges(ctx):
     """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""

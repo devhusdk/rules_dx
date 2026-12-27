@@ -46,11 +46,13 @@ SHARD_SPECS = {
 def _weeder_hook(target, _ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
         return without(resolved, "weeder", LISTED_ONLY)
+    info = target[CompileCheckInfo]
     tool_files = []
     inputs = []
-    for i, hie in enumerate(target[CompileCheckInfo].scratch):
+    for i, hie in enumerate(info.scratch):
         stage(tool_files, inputs, "%s/%d" % (HIE_REL, i), hie)
-    return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs)
+    roots = ["main", info.main_function] if info.main_function else ["library"] + info.hidden_modules
+    return real_context(early_inputs = list(info.scratch), tool_files = tool_files, inputs = inputs, options = {"args": roots})
 
 _CFG = real_config(
     tools = TOOLS,

@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
-load("//haskell:defs.bzl", "haskell_library")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_library")
 
 package(
     default_testonly = True,
@@ -60,7 +60,12 @@ haskell_library(
 
 haskell_library(
     name = "weeds",
-    srcs = ["Weeds.hs"],
+    srcs = [
+        "Facade.hs",
+        "Weeds.hs",
+    ],
+    hidden_modules = ["Weeds"],
+    tags = ["manual"],
     deps = ["//haskell/lib:base"],
 )
 
@@ -82,12 +87,30 @@ haskell_library(
         "Weeds.hs",
         ":generated_weeds_hs",
     ],
+    hidden_modules = [
+        "GeneratedWeeds",
+        "Weeds",
+    ],
+    tags = ["manual"],
     deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "rooted",
-    srcs = ["Main.hs"],
+    srcs = [
+        "Clean.hs",
+        "Main.hs",
+    ],
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_binary(
+    name = "weedy_binary",
+    srcs = [
+        "Main.hs",
+        "Weeds.hs",
+    ],
+    tags = ["manual"],
     deps = ["//haskell/lib:base"],
 )
 
@@ -130,6 +153,12 @@ check_target_result_test(
     name = "weeder_check_target_test",
     contains = ["unused is unused"],
     target = ":weeds.lint",
+)
+
+check_target_result_test(
+    name = "weeder_binary_check_target_test",
+    contains = ["unused is unused"],
+    target = ":weedy_binary.lint",
 )
 
 starlark_library(

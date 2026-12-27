@@ -112,7 +112,7 @@ def _ruby_docs_impl(ctx):
             srcs_manifest = depset([own_manifest]),
             yard_json = depset([yard_json]),
         ),
-        DocsShardInfo(language = "ruby", package = package, shard = shard),
+        DocsShardInfo(package = package, shard = shard),
         _RubyDocShardInfo(files = own, package = package),
     ]
 

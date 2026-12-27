@@ -13,6 +13,8 @@ use crate::plan::QUALITY_COMMANDS;
 
 pub(super) const CHECK_TAG: &str = "dx-check";
 
+const OUTPUT_TAG: &str = "dx-output";
+
 const OWNER_TAG: &str = "dx-has-checks";
 
 const MANUAL_OWNER_TAG: &str = "dx-manual-owner";
@@ -152,6 +154,9 @@ impl Checks {
             return Ok(false);
         };
         let in_package = |short: &str| format!("//{}:{short}", label.package);
+        if tags.contains(OUTPUT_TAG) {
+            return Ok(true);
+        }
         if tags.contains(CHECK_TAG) {
             let command = QUALITY_COMMANDS
                 .into_iter()

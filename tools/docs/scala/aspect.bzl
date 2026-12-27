@@ -1,10 +1,13 @@
 """Scala documentation shard aspect."""
 
 load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "docs_rule")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "jvm_docs_aspect_result")
 load("//tools/docs/scala:version.bzl", "SCALA_VERSION_ATTRS", "unsupported_scala_version")
 
-visibility(["//core/quality/testdata", "//tools/docs/jvm"])
+visibility(["//core/quality/testdata", "//scala/private", "//tools/docs/jvm"])
+
+SCALA_DOCS_ATTRS = DOCS_ATTRS
 
 def _real_scala_docs_aspect_impl(target, ctx):
     if unsupported_scala_version(ctx):
@@ -32,3 +35,5 @@ real_scala_docs_aspect = aspect(
         config_common.toolchain_type(JAVA_TOOLCHAIN, mandatory = False),
     ],
 )
+
+scala_library_docs = docs_rule(real_scala_docs_aspect)

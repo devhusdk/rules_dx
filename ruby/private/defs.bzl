@@ -9,6 +9,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
 load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_SOURCE_SPECS")
+load("//tools/docs/ruby:aspect.bzl", "RUBY_DOCS_ATTRS", "ruby_library_docs")
 
 visibility(["//ruby", "//ruby/tests"])
 
@@ -29,6 +30,7 @@ _ruby_library_forward = dx_library_forward_rule(
         provides = _DX_RUBY_LIBRARY_PROVIDES,
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
         upstream_providers = [[RubyFilesInfo]],
+        extra_attrs = RUBY_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -127,7 +129,7 @@ _ruby_forward_test = dx_executable_forward_rule(
 
 def ruby_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_library; takes .rb srcs."""
-    dx_wrap(name, _rb_library, _ruby_library_forward, srcs, checks = RUBY_CHECKS, visibility = visibility, **kwargs)
+    dx_wrap(name, _rb_library, _ruby_library_forward, srcs, checks = RUBY_CHECKS, outputs = {"docs": ruby_library_docs}, visibility = visibility, **kwargs)
 
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""

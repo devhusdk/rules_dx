@@ -19,6 +19,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
+load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
@@ -40,6 +41,7 @@ _flutter_library_forward = dx_library_forward_rule(
         provides = [DartAnalyzableInfo, DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartInfo, "DartInfo"), (DartAnalyzableInfo, "DartAnalyzableInfo"), (FlutterInfo, "FlutterInfo")],
         upstream_providers = [[DartInfo, DartAnalyzableInfo, FlutterInfo]],
+        extra_attrs = DART_DOCS_ATTRS,
         runtime = "besteffort",
     ),
 )
@@ -98,7 +100,7 @@ def _declare_invalid(name, message, kwargs, visibility):
 
 def flutter_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_library."""
-    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
+    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, outputs = {"docs": dart_library_docs}, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
 def flutter_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_test. main is name.dart, then test/name.dart, else the single src."""

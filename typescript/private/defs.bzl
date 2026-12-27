@@ -9,13 +9,14 @@ load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS")
+load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
@@ -65,6 +66,7 @@ _typescript_library_forward = dx_library_forward_rule(
         provides = _DX_TS_LIBRARY_PROVIDES,
         required_providers = [(_JsInfo, "JsInfo"), (_TsConfigInfo, "TsConfigInfo")],
         upstream_providers = [[_JsInfo]],
+        extra_attrs = TYPESCRIPT_DOCS_ATTRS,
     ),
 )
 
@@ -163,12 +165,15 @@ def _dx_scoped_tsconfig(kwargs):
         fail(rejection)
     return dx_scoped_tsconfig_kwargs(kwargs)
 
+_OUTPUTS = {"docs": typescript_library_docs}
+
 def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):
     empty_rejection = typescript_empty_library_rejection(srcs, declaration_srcs)
     if empty_rejection != None:
         fail(empty_rejection)
     _require_source_kinds("typescript_library", srcs, declaration_srcs)
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
+    options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     scoped = _dx_scoped_tsconfig(typescript_project_defaults(kwargs))
     upstream_kwargs = dx_wrap_upstream_kwargs(scoped, upstream_srcs)
     upstream_kwargs["transpiler"] = typescript_transpiler(scoped.get("transpiler", None))
@@ -180,10 +185,11 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
         _typescript_library_forward,
         name = name,
         checks = TYPESCRIPT_CHECKS,
+        outputs = _OUTPUTS,
         upstream = name + "_upstream",
         srcs = list(srcs or []),
         visibility = visibility,
-        **dx_wrap_forward_kwargs(scoped),
+        **(dx_wrap_forward_kwargs(scoped) | options),
     )
 
 def typescript_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):

@@ -64,7 +64,7 @@ def _dart_docs_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(dartdoc_html = depset([action.html])),
-        DocsShardInfo(language = "dart", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 dart_docs = rule(

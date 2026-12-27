@@ -19,6 +19,7 @@ load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wa
 load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
 visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
 
@@ -41,7 +42,7 @@ _cc_library_forward = dx_library_forward_rule(
         provides = _DX_CC_LIBRARY_PROVIDES,
         required_providers = [(CcInfo, "CcInfo")],
         upstream_providers = [[CcInfo]],
-        extra_attrs = {
+        extra_attrs = CC_DOCS_ATTRS | {
             "hdrs": attr.label_list(
                 doc = "Header files exported to dependent targets.",
                 allow_files = True,
@@ -288,7 +289,7 @@ def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, **kwargs)
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, outputs = {"docs": cc_library_docs}, **kwargs)
 
 def declare_cc_objc_library(name, checks = None, **kwargs):
     """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""

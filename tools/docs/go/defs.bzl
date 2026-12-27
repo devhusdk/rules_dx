@@ -46,7 +46,7 @@ def _go_docs_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(godoc_json = depset([action.json]), srcs_manifest = depset([action.manifest])),
-        DocsShardInfo(language = "go", package = action.package, shard = action.shard),
+        DocsShardInfo(package = action.package, shard = action.shard),
     ]
 
 go_docs = rule(

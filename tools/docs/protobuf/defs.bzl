@@ -67,7 +67,7 @@ def _protobuf_docs_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(descriptor_set = depset([action.descriptor])),
-        DocsShardInfo(language = "protobuf", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 protobuf_docs = rule(

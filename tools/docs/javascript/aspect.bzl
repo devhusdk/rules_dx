@@ -5,11 +5,13 @@ load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typedoc_inputs_file", "typescript_shard_action")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//javascript/private"])
+
+JAVASCRIPT_DOCS_ATTRS = DOCS_ATTRS
 
 _TS_TEST_MARKERS = [".test.", ".spec.", "_test."]
 
@@ -52,7 +54,7 @@ def _javascript_docs_shard(target, ctx):
     return typescript_shard_action(ctx, typedoc_json, docs_package(ctx), package, config, stem, ctx.executable._ts_extract)
 
 def _real_javascript_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_javascript_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _javascript_docs_shard(target, ctx))
 
 real_javascript_docs_aspect = aspect(
     implementation = _real_javascript_docs_aspect_impl,
@@ -73,3 +75,5 @@ real_javascript_docs_aspect = aspect(
     fragments = ["cpp"],
     requires = [js_docs_tsconfig_aspect],
 )
+
+javascript_library_docs = docs_rule(real_javascript_docs_aspect)

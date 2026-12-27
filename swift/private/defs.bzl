@@ -23,6 +23,7 @@ load("//swift/private:source_specs.bzl", "SWIFT_SOURCE_SPECS")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
 load("//swift/private/quality:checks.bzl", "SWIFT_CHECKS")
+load("//tools/docs/swift:aspect.bzl", "SWIFT_DOCS_ATTRS", "swift_library_docs")
 
 visibility(["//swift", "//swift/private/lock", "//swift/tests"])
 
@@ -78,7 +79,7 @@ _swift_library_forward = dx_library_forward_rule(
         upstream_aspects = [swift_modules_aspect, swift_symbol_graph_aspect],
         required_providers = [(SwiftInfo, "SwiftInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[SwiftInfo]],
-        extra_attrs = SWIFT_PLATFORM_ATTRS,
+        extra_attrs = SWIFT_PLATFORM_ATTRS | SWIFT_DOCS_ATTRS,
         runtime = "besteffort",
         upstream_cfg = swift_platforms_transition,
     ),
@@ -165,7 +166,7 @@ def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
-    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs, checks = SWIFT_CHECKS)
+    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs, checks = SWIFT_CHECKS, outputs = {"docs": swift_library_docs})
 
 _LANGUAGE_MODES = {
     "4": struct(copts = ["-swift-version", "4"], features = []),
@@ -205,8 +206,8 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
     _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
 
-def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None):
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
+def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""

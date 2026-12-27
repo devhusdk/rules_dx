@@ -35,6 +35,16 @@ fn cpan_module_names_allow_double_colons() {
 }
 
 #[test]
+fn composer_names_are_a_vendor_and_a_name() {
+    for good in ["monolog/monolog", "symfony/polyfill-mbstring", "a_b/c.d"] {
+        validate_package(Ecosystem::Composer, good).expect(good);
+    }
+    for bad in ["monolog", "a/", "/b", "a/b/c", "-a/b", "a/..", ""] {
+        assert!(validate_package(Ecosystem::Composer, bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn ruby_and_powershell_sets_load_as_ecosystems() {
     let registry = pinned();
     assert_eq!(registry.names(), vec!["gems", "modules"]);

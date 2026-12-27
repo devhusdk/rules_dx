@@ -62,6 +62,7 @@ pub struct ToolConfig {
     pub ships_config: bool,
     pub stage_native: bool,
     pub suffixes: &'static [&'static str],
+    pub unread: &'static [&'static str],
 }
 """
 
@@ -133,6 +134,7 @@ def _config_row(tool):
         ("root_text", _str(root_text(tool))),
         ("rule_keys", _strs(config.rule_keys)),
         ("shipped", _shipped(tool)),
+        ("unread", _strs(config.unread)),
     ]
     return "    ToolConfig {\n" + "".join([_field(name, value) for name, value in sorted(fields)]) + "    },\n"
 

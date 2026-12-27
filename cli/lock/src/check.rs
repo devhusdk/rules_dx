@@ -8,6 +8,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const MAVEN_MARKER: &str = "__DX_INPUTS_SHA256";
+pub const MAVEN_JUNIT_ENGINE: &str = "org.junit.jupiter:junit-jupiter-engine";
+pub const MAVEN_JUNIT_LAUNCHER: &str = "org.junit.platform:junit-platform-launcher";
+pub const MAVEN_KOTLIN_TEST_JUNIT4: &str = "org.jetbrains.kotlin:kotlin-test-junit";
+pub const MAVEN_KOTLIN_TEST_JUPITER: &str = "org.jetbrains.kotlin:kotlin-test-junit5";
+pub const MAVEN_ADDED_BY_DX: [&str; 4] = [
+    MAVEN_JUNIT_ENGINE,
+    MAVEN_JUNIT_LAUNCHER,
+    MAVEN_KOTLIN_TEST_JUNIT4,
+    MAVEN_KOTLIN_TEST_JUPITER,
+];
 
 const SUBCOMMAND: &str = "lock_check";
 

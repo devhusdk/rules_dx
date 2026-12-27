@@ -83,6 +83,10 @@ typescript_binary(
 
 Set `deps`, `tsconfig` and the other compile settings on the library.
 
+A `.ts` file with no `package.json` or `tsconfig.json` here or above gets no
+target, and `dx generate` names it in a notice. Add a `tsconfig.json` at the
+workspace root to build it.
+
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example
 for a file with another name, add this to the root `BUILD.bazel`:

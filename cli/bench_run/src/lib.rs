@@ -28,6 +28,8 @@ pub struct Format {
     pub csv: Option<PathBuf>,
     pub empty: &'static str,
     pub env: Vec<(&'static str, PathBuf)>,
+    pub once_args: Vec<&'static str>,
+    pub once_env: Vec<(&'static str, &'static str)>,
     pub parse: fn(&str) -> Vec<Row>,
 }
 
@@ -90,14 +92,21 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
         .ok_or_else(|| (2, "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned()))?;
     let program = path::absolute(binary)
         .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
-    let output = run_captured(
-        Command::new(program)
-            .args(&format.args)
-            .args(rest)
-            .envs(format.env.clone()),
-        BENCH_TIMEOUT,
-    )
-    .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
+    let measuring = env::var_os("DX_BENCH").is_some_and(|value| value == "1");
+    let mut command = Command::new(program);
+    let (once_args, once_env) = if measuring {
+        (&[][..], &[][..])
+    } else {
+        (&*format.once_args, &*format.once_env)
+    };
+    let _configured: &mut Command = command
+        .args(&format.args)
+        .args(rest)
+        .args(once_args)
+        .envs(format.env.clone())
+        .envs(once_env.iter().copied());
+    let output = run_captured(&mut command, BENCH_TIMEOUT)
+        .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
     let _ignored: io::Result<()> = io::stderr().write_all(&output.stderr);
     let stdout = output.stdout_text();
     let _shown: io::Result<()> = io::stdout().write_all(stdout.as_bytes());
@@ -105,7 +114,13 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
         return Err((failure_byte(output.shell_code()), String::new()));
     }
     let text = bench_text(format.csv.as_deref(), stdout)?;
-    let json = render(&(format.parse)(&text)).ok_or_else(|| (1, format.empty.to_owned()))?;
+    let Some(json) = render(&(format.parse)(&text)) else {
+        return if measuring {
+            Err((1, format.empty.to_owned()))
+        } else {
+            Ok(())
+        };
+    };
     fs::create_dir_all(&outputs).map_err(|error| (1, error.to_string()))?;
     dx_atomic_fs::write_scratch(&outputs.join("dx-bench.json"), json.as_bytes())
         .map_err(|error| (1, format!("could not write dx-bench.json: {error}")))

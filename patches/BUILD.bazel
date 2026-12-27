@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 
 _PATCH_DIRS = subpackages(include = ["*"]) + sorted({
     path.partition("/")[0]: None
@@ -74,6 +75,17 @@ python_test(
     },
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
+)
+
+nested_bazel_test(
+    name = "consumer_patches_test",
+    srcs = ["consumer_patches_test.rs"],
+    data = ["//tools/testing/consumer:guard_module_srcs"],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
 )
 
 python_test(

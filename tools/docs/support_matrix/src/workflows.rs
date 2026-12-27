@@ -46,11 +46,6 @@ pub enum Problem {
     Yaml(#[source] yaml_serde::Error),
 }
 
-#[derive(Debug)]
-pub struct CheckJob {
-    pub platforms: Vec<String>,
-    pub skipped_tags: Vec<String>,
-}
 fn error(path: &str, problem: Problem) -> WorkflowError {
     WorkflowError {
         path: path.to_owned(),
@@ -86,47 +81,16 @@ fn quoted_platforms(path: &str, expression: &str) -> Result<Vec<String>, Workflo
 }
 
 #[inline]
-pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
+pub fn ci_platforms(path: &str, text: &str) -> Result<Vec<String>, WorkflowError> {
     let document = document(path, text)?;
-    let job = field(field(&document, "jobs"), "check");
-    let Some(axis) = field(field(field(job, "strategy"), "matrix"), "platform").as_str() else {
-        return Err(error(
-            path,
-            Problem::NotString("jobs.check.strategy.matrix.platform"),
-        ));
+    let listed = field(
+        field(field(field(&document, "jobs"), "dx"), "with"),
+        "platforms",
+    );
+    let Some(list) = listed.as_str() else {
+        return Err(error(path, Problem::NotString("jobs.dx.with.platforms")));
     };
-    let platforms = quoted_platforms(path, axis)?;
-    let mut skipped: Option<Vec<String>> = None;
-    for value in field(job, "env")
-        .as_object()
-        .into_iter()
-        .flat_map(|env| env.values())
-    {
-        let Some(env_text) = value.as_str() else {
-            continue;
-        };
-        for filter in env_text.split("--test_tag_filters=").skip(1) {
-            let excluded: Vec<String> = filter
-                .split(|ch: char| ch.is_whitespace() || ch == '\'')
-                .next()
-                .unwrap_or_default()
-                .split(',')
-                .filter_map(|tag| tag.strip_prefix('-'))
-                .map(str::to_owned)
-                .collect();
-            skipped = Some(match skipped {
-                None => excluded,
-                Some(kept) => kept
-                    .into_iter()
-                    .filter(|tag| excluded.contains(tag))
-                    .collect(),
-            });
-        }
-    }
-    Ok(CheckJob {
-        platforms,
-        skipped_tags: skipped.unwrap_or_default(),
-    })
+    serde_json::from_str(list).map_err(|source| error(path, Problem::PlatformList(source)))
 }
 
 #[inline]
@@ -352,12 +316,10 @@ mod tests {
 
     const CI: &str = r#"
 jobs:
-  check:
-    strategy:
-      matrix:
-        platform: ${{ fromJSON(github.event_name == 'pull_request' && '["linux_x86_64"]' || '["linux_x86_64","macos_arm64"]') }}
-    env:
-      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-a,-nested --build_tag_filters=-nested' || '--test_tag_filters=-a,-b' }}
+  dx:
+    uses: ./w.yml
+    with:
+      platforms: '["linux_x86_64","macos_arm64"]'
 "#;
 
     fn hosts() -> BTreeMap<String, String> {
@@ -365,16 +327,15 @@ jobs:
     }
 
     #[test]
-    fn reads_the_check_platforms_and_skipped_tags() {
-        let check = check_job("ci.yml", CI).expect("check");
-        assert_eq!(check.platforms, ["linux_x86_64", "macos_arm64"]);
-        assert_eq!(check.skipped_tags, ["a"]);
+    fn reads_the_platforms_ci_passes_to_the_called_workflow() {
+        let platforms = ci_platforms("ci.yml", CI).expect("platforms");
+        assert_eq!(platforms, ["linux_x86_64", "macos_arm64"]);
     }
 
     #[test]
-    fn rejects_a_check_list_that_is_not_json() {
-        let broken = CI.replace("'[\"linux_x86_64\"]'", "'[linux_x86_64]'");
-        let error = check_job("ci.yml", &broken).expect_err("not json");
+    fn rejects_a_platform_list_that_is_not_json() {
+        let broken = CI.replace("\"linux_x86_64\",", "linux_x86_64,");
+        let error = ci_platforms("ci.yml", &broken).expect_err("not json");
         assert!(matches!(error.problem, Problem::PlatformList(_)), "{error}");
     }
 

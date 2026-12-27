@@ -62,6 +62,15 @@ pub(super) fn read_bytes(harness: &Harness, rel: &str) -> Vec<u8> {
     fs::read(harness.workspace.join(rel)).unwrap_or_else(|error| panic!("{rel}: {error}"))
 }
 
+pub(super) fn rewrite_lock(runner: &ScriptRunner, harness: &Harness, rel: &str) {
+    let mut bytes = read_bytes(harness, rel);
+    bytes.extend_from_slice(b"\n");
+    runner
+        .writes
+        .borrow_mut()
+        .push((harness.workspace.join(rel), bytes));
+}
+
 pub(super) fn stage(runner: &ScriptRunner, files: &[(&str, &str)]) {
     runner.staged_outputs.borrow_mut().extend(
         files

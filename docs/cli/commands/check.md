@@ -13,6 +13,8 @@ dx check --report results=results.json
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing. When a fix changes a file that a dx lock is made from, such as `pubspec.yaml`, dx writes that lock again before the next check.
 
+When a run without `--apply` fails and `--apply` can change files, the output ends with a `next:` line that names the command. Fix by hand what is left after it.
+
 ## Run it in CI without installing dx
 
 `bazel build //...` and `bazel test //...` do not run the formatters, linters and type checkers of dx. Add this command to your CI job, in a repo where you ran [`dx init --apply`](init.md) and committed what it wrote:

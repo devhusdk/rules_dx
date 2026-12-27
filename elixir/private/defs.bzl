@@ -15,6 +15,7 @@ load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 load(":library.bzl", _elixir_library = "elixir_library")
+load(":providers.bzl", "ElixirTestInfo")
 load(":sources.bzl", "ELIXIR_SOURCE_GLOBS")
 
 visibility("public")
@@ -34,7 +35,8 @@ _EXTS = [".ex", ".exs", ".erl", ".hrl"]
 def _app_providers(ctx, upstream):
     plts = [dep[DialyzerPltInfo].plt for dep in ctx.attr._dialyzer_plts if DialyzerPltInfo in dep]
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
-    return beam_providers(ctx, upstream, plts, code, plt_apps = ["elixir"] if plts else [])
+    test = [upstream[ElixirTestInfo]] if ElixirTestInfo in upstream else []
+    return beam_providers(ctx, upstream, plts, code, plt_apps = ["elixir"] if plts else []) + test
 
 _ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 

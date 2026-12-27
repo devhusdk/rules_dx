@@ -37,7 +37,10 @@ mod tests {
         let bench = run(
             &program,
             &args,
-            &[("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text)],
+            &[
+                ("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text),
+                ("DX_BENCH", "1"),
+            ],
         )
         .expect("bench command must execute");
         assert!(bench.status.success(), "bench failed: {}", bench.combined());
@@ -53,5 +56,26 @@ mod tests {
             "bench check failed: {}",
             checked.combined()
         );
+
+        let once = dx_test_scratch::tempdir("once");
+        let once_text = once.path().display().to_string();
+        let tried = run(
+            &program,
+            &args,
+            &[("TEST_UNDECLARED_OUTPUTS_DIR", &once_text)],
+        )
+        .expect("bench command must execute");
+        assert!(tried.status.success(), "bench failed: {}", tried.combined());
+        if env::var_os("BENCH_ONCE").is_some() {
+            let written = once.path().join("dx-bench.json");
+            let text = if written.exists() {
+                fs::read_to_string(written).expect("read dx-bench.json")
+            } else {
+                String::new()
+            };
+            for count in text.split("\"iterations\":").skip(1) {
+                assert!(count.starts_with("1}"), "measured without DX_BENCH: {text}");
+            }
+        }
     }
 }

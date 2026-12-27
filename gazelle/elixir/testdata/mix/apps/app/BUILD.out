@@ -16,6 +16,12 @@ elixir_app(
         "lib/app/templates/page.html.eex",
     ],
     extra_apps = ["logger"],
+    mix_config = [
+        "config/config.exs",
+        "config/dev.exs",
+        "config/prod.exs",
+        "config/test.exs",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//apps/shared",
@@ -40,6 +46,13 @@ starlark_library(
 
 elixir_library(
     name = "elixir_files",
-    srcs = ["mix.exs"],
+    srcs = [
+        "config/config.exs",
+        "config/dev.exs",
+        "config/prod.exs",
+        "config/runtime.exs",
+        "config/test.exs",
+        "mix.exs",
+    ],
     visibility = ["//visibility:public"],
 )

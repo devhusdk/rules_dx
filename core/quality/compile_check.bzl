@@ -238,6 +238,9 @@ def ocaml_check_argv(argv, scratch):
     check = [argv[0]] + _OCAML_FLAGS + common + ["-c", "-impl" if impl else "-intf", source, "-o", scratch + "/" + _basename(output)]
     return struct(argv = check, error = "", source = source, staged = [source])
 
+def _interface_dir(file):
+    return file.dirname if file.extension == "cmi" else None
+
 def ocaml_aliases(staged, owned):
     """Maps staged source paths in compiler messages back to the files a target owns."""
     out = []
@@ -354,6 +357,11 @@ def _compile_check_impl(target, ctx):
             for pair in ocaml_aliases(rewritten.staged, owned):
                 command += ["--alias", pair[0], pair[1]]
         command += ["--"] + rewritten.argv
+        if spec.tool == "ocaml":
+            # Why: the command line that Bazel shows an aspect names a directory output once, while the compile names each folder in it that has an interface.
+            folders = ctx.actions.args()
+            folders.add_all(action.inputs, before_each = "-I", map_each = _interface_dir, uniquify = True)
+            command.append(folders)
         ctx.actions.run(
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,

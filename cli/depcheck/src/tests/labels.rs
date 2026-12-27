@@ -189,7 +189,7 @@ fn a_hub_label_names_its_locked_package() {
                 ("@hub//inspect", Some("inspect")),
                 ("@hub//:inspect", None),
                 ("@hub//inspector", None),
-                ("@hub//penlight", None),
+                ("@hub//luasocket", None),
             ],
         ),
         (

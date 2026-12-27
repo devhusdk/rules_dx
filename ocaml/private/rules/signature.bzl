@@ -23,6 +23,7 @@ def _ocaml_signature_impl(ctx):
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
             ofiles = deps_depset(transitive = deps.ofiles),
+            dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc_common.merge_cc_infos(cc_infos = merged.ccinfos),
         OutputGroupInfo(cmti = depset([signature.cmti] if signature.cmti else [])),

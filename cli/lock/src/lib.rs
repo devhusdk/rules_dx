@@ -557,6 +557,28 @@ pub trait Resolver {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         Vec::new()
     }
+
+    #[inline]
+    fn upgrade(&self, _scratch: &Scratch, _upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Upgrade<'args> {
+    All,
+    Packages(&'args [String]),
+}
+
+impl Upgrade<'_> {
+    #[inline]
+    #[must_use]
+    pub fn includes(&self, name: &str) -> bool {
+        match *self {
+            Self::All => true,
+            Self::Packages(names) => names.iter().any(|wanted| wanted == name),
+        }
+    }
 }
 
 pub trait Download {
@@ -583,6 +605,13 @@ pub struct Args {
 }
 
 impl Args {
+    fn upgrade(&self) -> Option<Upgrade<'_>> {
+        if self.upgrade_all {
+            return Some(Upgrade::All);
+        }
+        (!self.upgrade.is_empty()).then_some(Upgrade::Packages(&self.upgrade))
+    }
+
     #[inline]
     pub fn parse<I>(args: I) -> Result<Self, Error>
     where
@@ -930,8 +959,8 @@ pub fn run(
         .as_deref()
         .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
-    let upgrading = args.upgrade_all || !args.upgrade.is_empty();
-    if !upgrading
+    let upgrade = args.upgrade();
+    if upgrade.is_none()
         && old.as_ref().is_some_and(|lock| {
             inputs
                 .digests(dir, &toolchain)
@@ -952,10 +981,13 @@ pub fn run(
         dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
+    if let Some(wanted) = &upgrade {
+        resolver.upgrade(&scratch, wanted)?;
+    }
     let upgraded = old
         .as_ref()
-        .filter(|_| upgrading)
-        .map(|lock| without(lock, args));
+        .zip(upgrade)
+        .map(|(lock, wanted)| without(lock, &wanted));
     let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
@@ -998,14 +1030,14 @@ pub fn run(
     Ok(Outcome::Written)
 }
 
-fn without(lock: &Lock, args: &Args) -> Lock {
+fn without(lock: &Lock, upgrade: &Upgrade<'_>) -> Lock {
     Lock {
         ecosystem: lock.ecosystem.clone(),
         inputs: lock.inputs.clone(),
         packages: lock
             .packages
             .iter()
-            .filter(|package| !args.upgrade_all && !args.upgrade.contains(&package.name))
+            .filter(|package| !upgrade.includes(&package.name))
             .cloned()
             .collect(),
         schema: lock.schema,

@@ -472,6 +472,10 @@ fn notify_left_out(
         "without a {} check, whose package has errors",
         request.command.name()
     );
+    let unchecked = format!(
+        "with source files that no {} check covers",
+        request.command.name()
+    );
     let groups = [
         (
             "tagged manual",
@@ -483,6 +487,11 @@ fn notify_left_out(
             unsure.as_str(),
             &checks.unsure,
             "; fix the package to check them",
+        ),
+        (
+            unchecked.as_str(),
+            &checks.unchecked,
+            "; list the files in a library target to check them",
         ),
     ];
     for group in groups {
@@ -1134,7 +1143,8 @@ pub(crate) fn quality_marks(
     tree: &SourceTree,
     runner: &dyn QueryRunner,
 ) -> Result<Marked, ResolveError> {
-    let widened = sources.widen(targets, tree.root(), runner, startup)?;
+    let mut widened = sources.widen(targets, tree.root(), runner, startup)?;
+    widened.checks.keep_unchecked_sources(tree)?;
     let marks = match &widened.owned_files {
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
         None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),

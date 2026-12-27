@@ -5,6 +5,7 @@ mod tests {
     use alloc::collections::BTreeMap;
     use core::cell::{Cell, RefCell};
     use core::time::Duration;
+    use std::ffi::OsStr;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
@@ -183,6 +184,17 @@ mod tests {
         let _configured = command.arg("--hang");
         let error = Scratch::run(&mut command, Duration::from_secs(1)).expect_err("hang");
         assert!(error.to_string().contains("timed out after 1s"), "{error}");
+    }
+
+    #[test]
+    fn a_resolver_downloads_through_the_proxy_of_the_caller() {
+        let scratch = Scratch::new().expect("scratch");
+        let command = scratch.command("resolver");
+        let proxy = command
+            .get_envs()
+            .find_map(|(name, value)| (name == "HTTPS_PROXY").then_some(value))
+            .flatten();
+        assert_eq!(proxy, Some(OsStr::new("http://proxy.test:3128")));
     }
 
     #[test]

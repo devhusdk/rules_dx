@@ -285,7 +285,13 @@ pub(super) fn plan(
                 .iter()
                 .map(|name| {
                     let file = staged_path(input.scratch_root, name);
-                    commands::flatc_check(binary, &file, input.scratch_root, &out)
+                    commands::flatc_check(
+                        binary,
+                        &file,
+                        input.scratch_root,
+                        &out,
+                        input.capability == "lint",
+                    )
                 })
                 .collect()
         }

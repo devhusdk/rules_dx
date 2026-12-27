@@ -111,7 +111,7 @@ dx_typecheck_error_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["terraform"],
         "lint": [
             "terraform",
             "text",

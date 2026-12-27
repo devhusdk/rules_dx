@@ -399,7 +399,7 @@ fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String
     Ok(argv)
 }
 
-fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
+pub(super) fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }

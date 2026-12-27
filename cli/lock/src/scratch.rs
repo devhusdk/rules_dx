@@ -19,6 +19,8 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
+const RESOLVER_NETWORK: [&str; 3] = ["ALL_PROXY", "JAVA_TOOL_OPTIONS", "all_proxy"];
+
 #[derive(Debug)]
 pub struct Scratch {
     root: OwnedDir,
@@ -39,7 +41,7 @@ impl Scratch {
                 configured = configured.env(variable, self.root.path().join(dir));
             }
         }
-        for variable in NETWORK_ENV {
+        for variable in NETWORK_ENV.into_iter().chain(RESOLVER_NETWORK) {
             if let Some(value) = env::var_os(variable) {
                 configured = configured.env(variable, value);
             }

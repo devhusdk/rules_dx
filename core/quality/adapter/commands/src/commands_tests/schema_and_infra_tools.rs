@@ -47,12 +47,23 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             kubeconform_check(bin, &loose, &[doc]).expect("argv"),
         ),
         (
-            "flatc",
+            "flatc lint",
             flatc_check(
                 bin,
                 Path::new("/scratch/a/x.fbs"),
                 Path::new("/scratch"),
                 Path::new("/scratch/out"),
+                true,
+            ),
+        ),
+        (
+            "flatc typecheck",
+            flatc_check(
+                bin,
+                Path::new("/scratch/a/x.fbs"),
+                Path::new("/scratch"),
+                Path::new("/scratch/out"),
+                false,
             ),
         ),
         (
@@ -287,12 +298,26 @@ fn each_schema_and_infra_tool_runs_its_exact_argv() {
             "",
         ),
         (
-            "flatc",
+            "flatc lint",
             vec![
                 BIN,
                 "-M",
                 "--cpp",
                 "--warnings-as-errors",
+                "-o",
+                "/scratch/out",
+                "-I",
+                "/scratch",
+                "/scratch/a/x.fbs",
+            ],
+            "",
+        ),
+        (
+            "flatc typecheck",
+            vec![
+                BIN,
+                "-M",
+                "--cpp",
                 "-o",
                 "/scratch/out",
                 "-I",

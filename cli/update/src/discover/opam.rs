@@ -30,6 +30,11 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, snapshot: &Path) -> Result<String, DxError> {
+    newest(snapshot, name, false)
+}
+
 fn newest(snapshot: &Path, name: &str, prereleases: bool) -> Result<String, DxError> {
     let dir = snapshot.join("packages").join(name);
     let entries = fs::read_dir(&dir).map_err(|error| {

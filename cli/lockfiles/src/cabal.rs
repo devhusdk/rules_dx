@@ -16,7 +16,15 @@ pub struct Depend {
     pub bound: Range<usize>,
     pub constraint: String,
     pub dev: bool,
+    pub field: usize,
+    pub item: Range<usize>,
     pub name: String,
+}
+
+struct Field<'text> {
+    at: usize,
+    dev: bool,
+    items: Items<'text>,
 }
 
 #[inline]
@@ -26,11 +34,11 @@ pub fn package(text: &str) -> Result<Package, Error> {
     let mut name = String::new();
     let mut dev = false;
     let mut open = None;
-    let mut fields: Vec<(bool, Items<'_>)> = Vec::new();
+    let mut fields: Vec<Field<'_>> = Vec::new();
     for line in lines(body).filter(|line| !line.code.is_empty()) {
         if open.is_some_and(|indent| line.indent > indent) {
-            if let Some((_, items)) = fields.last_mut() {
-                items.extend(&line, line.code);
+            if let Some(last) = fields.last_mut() {
+                last.items.extend(&line, line.code);
             }
             continue;
         }
@@ -48,19 +56,28 @@ pub fn package(text: &str) -> Result<Package, Error> {
             open = Some(line.indent);
             let mut items = Items::default();
             items.extend(&line, value);
-            fields.push((dev, items));
+            let head = line.code.strip_suffix(value).unwrap_or_default();
+            let key = head.rfind('{').map_or(head, |brace| {
+                head.get(brace.saturating_add(1)..).unwrap_or_default()
+            });
+            let start = head.len().saturating_sub(key.trim_start().len());
+            fields.push(Field {
+                at: line.offset.saturating_add(start).saturating_add(skipped),
+                dev,
+                items,
+            });
         }
     }
     let mut depends = Vec::new();
-    for (dev_only, items) in &fields {
-        for item in items.iter() {
-            depends.push(depend(item, skipped, *dev_only).ok_or_else(|| item.unreadable(DEPENDS))?);
+    for field in &fields {
+        for item in field.items.iter() {
+            depends.push(depend(item, skipped, field).ok_or_else(|| item.unreadable(DEPENDS))?);
         }
     }
     Ok(Package { depends, name })
 }
 
-fn depend(item: &Item<'_>, skipped: usize, dev: bool) -> Option<Depend> {
+fn depend(item: &Item<'_>, skipped: usize, field: &Field<'_>) -> Option<Depend> {
     let text = item.text();
     let (name, rest) = split_name(&text);
     let bound = match rest.strip_prefix(':') {
@@ -72,10 +89,13 @@ fn depend(item: &Item<'_>, skipped: usize, dev: bool) -> Option<Depend> {
         return None;
     }
     let start = item.offset(text.len().saturating_sub(constraint.len()));
+    let end = item.end().saturating_add(skipped);
     Some(Depend {
-        bound: start.saturating_add(skipped)..item.end().saturating_add(skipped),
+        bound: start.saturating_add(skipped)..end,
         constraint: constraint.to_owned(),
-        dev,
+        dev: field.dev,
+        field: field.at,
+        item: item.offset(0).saturating_add(skipped)..end,
         name: name.to_owned(),
     })
 }
@@ -170,6 +190,9 @@ mod tests {
             for item in &found {
                 let bound: Vec<_> = text[item.bound.clone()].split_whitespace().collect();
                 assert_eq!(bound.join(" "), item.constraint, "{text}");
+                assert!(text[item.item.clone()].starts_with(&item.name), "{text}");
+                let field = &text[item.field..];
+                assert!(field.to_ascii_lowercase().starts_with(DEPENDS), "{field}");
             }
         }
     }

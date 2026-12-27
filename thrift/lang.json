@@ -20,7 +20,7 @@
 		"defaults": {
 			"format": [],
 			"lint": ["thrift", "typos"],
-			"typecheck": []
+			"typecheck": ["thrift"]
 		},
 		"file_extensions": [".thrift"],
 		"capabilities": ["lint", "typecheck"]

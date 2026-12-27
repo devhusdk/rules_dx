@@ -267,12 +267,12 @@ codegen_shard_argv_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["prettier"],
         "lint": [
             "avro",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["avro"],
     },
     owner = "shape",
 )

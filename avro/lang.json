@@ -18,9 +18,9 @@
 	"quality": {
 		"bzl": "avro/private/quality:avro.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["prettier"],
 			"lint": ["avro_tools", "typos"],
-			"typecheck": []
+			"typecheck": ["avro_tools"]
 		},
 		"file_extensions": [".avdl", ".avsc"],
 		"capabilities": ["lint", "typecheck"]

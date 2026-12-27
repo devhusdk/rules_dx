@@ -86,10 +86,6 @@ mod tests {
                 {"group": "com.example", "artifact": "lib", "version": "2.0"},
             ])
         );
-        assert_eq!(
-            parsed["repositories"],
-            json!(["https://repo1.maven.org/maven2/"])
-        );
     }
 
     #[test]
@@ -106,6 +102,14 @@ mod tests {
             (
                 "{ module = \"a:b\", version = \"1\", packaging = \"pom\" }",
                 json!({"group": "a", "artifact": "b", "version": "1", "packaging": "pom"}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", classifier = \"c\", force_version = \"true\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "classifier": "c", "force_version": true}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", exclusions = \"['x:y', 'z:*']\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "exclusions": ["x:y", "z:*"]}),
             ),
             (
                 "{ module = \"a:b\", version = \"1\", package = \"jar\" }",

@@ -133,7 +133,10 @@ To run one check of one target, name both:
 dx lint //hello:hello
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
+`clang_tidy` and `typos` lint, and `clang_syntax` typechecks: it reruns your compile
+commands without writing objects. On Objective-C, `clang_tidy` and `clang_syntax`
+run on macOS only.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 

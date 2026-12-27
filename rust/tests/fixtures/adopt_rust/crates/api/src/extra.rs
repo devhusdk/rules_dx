@@ -1,5 +1,6 @@
 use super::digest;
 
+#[must_use]
 pub fn digest_pair(first: &str, second: &str) -> u64 {
     digest((first, second))
 }

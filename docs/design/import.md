@@ -30,7 +30,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches, and a root manifest that `files` names and dx can't read. With `together`, it passes the matches of every name.
 - A name can hold a folder, such as `requirements/*.txt`.
 - The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
-- `locks` marks an adapter whose old formats are locks beside a manifest that dx already reads, such as `yarn.lock` beside `package.json`.
+- `locks` marks an adapter whose old formats are locks beside a manifest that dx already reads, such as `yarn.lock` beside `package.json`. A lock without that manifest in its folder is skipped.
 - `unlocked` lets a manifest in `files` count without a lock: only where it has `key`, and `not_beside` is not in its folder. Below another file that is imported, it is skipped.
 - Nothing else names an adapter. `dx init` and the docs read the field.
 

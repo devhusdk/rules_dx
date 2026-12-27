@@ -36,12 +36,16 @@ func Parse(content []byte) common.ParsedSource {
 	if class != "" {
 		class = common.JoinDot(pkg, class)
 	}
-	imports, origins := treeImports(tree, enclosingPackages(clauses))
+	enclosing := enclosingPackages(clauses)
+	imports, origins := treeImports(tree, enclosing)
 	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: imports, Origins: origins}
 	if tree.Root == nil {
 		return src
 	}
 	src.Definitions = treeDefinitions(tree, tree.Root)
+	names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_clause", "import_declaration"}, []string{"class_definition", "object_definition", "trait_definition", "enum_definition", "function_definition", "class_parameter", "parameter", "_type_parameter"})
+	src.Unqualified = common.UnqualifiedNames(enclosing, names, imports)
+	src.TestHelper = onlyAbstract(tree)
 	if object := onlyPackageObject(tree); object != nil && err == nil {
 		inside := src
 		inside.Package = common.JoinDot(pkg, defName(tree, object))
@@ -52,6 +56,25 @@ func Parse(content []byte) common.ParsedSource {
 		src.PackageObject = &inside
 	}
 	return src
+}
+
+func onlyAbstract(tree *treesitter.Tree) bool {
+	abstract := false
+	for _, n := range tree.Root.Children() {
+		switch tree.Type(n) {
+		case "trait_definition":
+			abstract = true
+		case "class_definition":
+			modifiers := tree.FirstChild(n, "modifiers")
+			if modifiers == nil || tree.FirstChild(modifiers, "abstract") == nil {
+				return false
+			}
+			abstract = true
+		case "object_definition":
+			return false
+		}
+	}
+	return abstract
 }
 
 func onlyPackageObject(tree *treesitter.Tree) *treesitter.Node {

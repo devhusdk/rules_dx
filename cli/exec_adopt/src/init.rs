@@ -1846,6 +1846,7 @@ mod tests {
             .expect("module");
             if let Some(lock) = old_lock {
                 fs::write(root.join(lock), "").expect("lock");
+                fs::write(root.join("package.json"), "{}").expect("package.json");
             }
             let (code, out, err) = run_shipped(&invocation(words), root);
             assert_eq!(code, 0i32, "{err}");

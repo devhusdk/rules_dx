@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "use_test",
+    srcs = ["UseTest.scala"],
+    deps = [
+        "//src/main/scala/shop",
+        "//src/test/scala/shop",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -496,7 +496,7 @@ def add_poetry_sources(project: Project, sources: Iterable[Table]) -> None:
 def add_poetry(project: Project, dependency: Dynamic, group: str) -> None:
     """Add one dependency that Poetry parsed."""
     if dependency.is_directory() or dependency.is_file():
-        project.local(dependency.pretty_name, str(dependency.path))
+        project.local(dependency.pretty_name, dependency.path.as_posix())
         return
     project.add(dependency.to_pep_508(with_extras=False), group)
     index = index_name(dependency.source_name or "")

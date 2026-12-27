@@ -42,7 +42,7 @@ def _macos_objc_env_impl(env, target):
 _macos_objc_env_test = target_test(_macos_objc_env_impl)
 
 def _objc_header_tidy_impl(env, target):
-    """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage and says so."""
+    """Checks clang_tidy on an Objective-C target whose sources do not run it drops its header-only stage and says so."""
     groups = target[OutputGroupInfo]
     asserts.equals(env, [], groups.dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
     asserts.equals(
@@ -53,7 +53,10 @@ def _objc_header_tidy_impl(env, target):
 
 _objc_header_tidy_test = platform_target_test(
     _objc_header_tidy_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
+    config_settings = {
+        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+        str(Label("//config:workspace")): str(Label("//core/quality/testdata/clang_syntax:objc_without_tidy_policy")),
+    },
     extra_target_under_test_aspects = [real_cc_lint_aspect],
 )
 
@@ -239,7 +242,7 @@ _shared_header_tool_test = platform_target_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-_cuda_note_test = skip_notes_test(real_cc_typecheck_aspect, flags = {"//config:workspace": "//core/quality/testdata/clang_syntax:cc_syntax_policy"})
+_cuda_note_test = skip_notes_test(real_cc_typecheck_aspect)
 
 def _unread_config_impl(ctx):
     """Fails: the aspect read a config flag it must not."""
@@ -299,7 +302,7 @@ def clang_syntax_analysis_tests(name):
     )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",
-        config = "cc_syntax",
+        config = "cc_tidy",
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:dirty",
         testonly = True,

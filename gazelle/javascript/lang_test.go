@@ -916,7 +916,7 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
 	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, Rel: ""})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != packageJSONName {
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != common.PackageJSONName {
 		t.Fatalf("generated %v, want javascript_library(package_json)", result.Gen)
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "package.json" {

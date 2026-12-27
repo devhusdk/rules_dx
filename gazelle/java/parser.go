@@ -24,7 +24,31 @@ func Parse(content []byte) common.ParsedSource {
 	if class != "" && pkg != "" {
 		class = pkg + "." + class
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
+	if tree.Root != nil && pkg != "" {
+		names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_declaration", "import_declaration", "scoped_identifier", "scoped_type_identifier"}, append([]string{"type_parameter"}, typeKinds...))
+		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
+	}
+	src.TestHelper = onlyAbstract(tree)
+	return src
+}
+
+var typeKinds = []string{"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"}
+
+func onlyAbstract(tree *treesitter.Tree) bool {
+	if tree.Root == nil {
+		return false
+	}
+	types := 0
+	for _, n := range tree.Root.Children() {
+		if kind := tree.Type(n); slices.Contains(typeKinds, kind) {
+			if kind == "class_declaration" && !hasModifier(tree, n, "abstract") {
+				return false
+			}
+			types++
+		}
+	}
+	return types > 0
 }
 
 func treeImports(tree *treesitter.Tree) []string {

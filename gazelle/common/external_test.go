@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -1122,5 +1123,30 @@ func TestUnresolvedHintNamesTheLockWhenNoneIsInScope(t *testing.T) {
 				t.Errorf("errors = %v, want one with %q and without %q", l.errors, tc.want, tc.absent)
 			}
 		})
+	}
+}
+
+func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
+	module, err := os.ReadFile(filepath.Join(os.Getenv("TEST_SRCDIR"), filepath.FromSlash(os.Getenv("MODULE_FILE"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	dotFile(t, root, "MODULE.bazel", string(module))
+	for eco, parser := range externalParsers {
+		if parser.Tag == nil {
+			continue
+		}
+		read := map[string]bool{}
+		for _, lock := range readHubLocks(root, *parser.Tag).locks {
+			read[lock.path] = true
+		}
+		for _, tag := range ModuleTags(root) {
+			lock, _ := tag.String(parser.Tag.Lock)
+			file, local := tag.LocalFile(lock)
+			if local && path.Base(file) == parser.Discover && !read[file] {
+				t.Errorf("%s: %s.%s of %v names %s, which the %s reader leaves out", tag.Position(), tag.Proxy, tag.Class, tag.Extension, file, eco)
+			}
+		}
 	}
 }

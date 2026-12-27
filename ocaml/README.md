@@ -73,10 +73,12 @@ writes the lock.
   their lock yourself.
 - A `dune-project` without a `(package ...)` lists no packages, so dx has
   nothing to import.
-- dx does not read `dune` files, so it doesn't know the name of a library. If
-  your code uses `Inventory.Stock` or `open Inventory`, and the library
-  `inventory` has no `inventory.ml`, add that file with one line for each
-  module. Dune accepts it too:
+- `dx generate` reads your `dune` files to pick the right target for each `.ml`
+  file. See [Generate](#generate).
+- dx doesn't use the name of a dune library yet. If your code uses
+  `Inventory.Stock` or `open Inventory`, and the library `inventory` has no
+  `inventory.ml`, add that file with one line for each module. Dune accepts it
+  too:
 
   ```ocaml
   module Stock = Stock
@@ -134,6 +136,19 @@ A `main.ml` gets an `ocaml_module` instead when there is a `main.mli`, or when
 another file in the directory names the module `Main`. For a program in a file
 with another name, change its `ocaml_module` into an `ocaml_binary`, and its
 `src` into `main`. Generate keeps the `deps` of that target up to date too.
+
+When the directory has a `dune` file, that file decides instead:
+
+- Each name in an `executable` or `executables` stanza gets an `ocaml_binary`,
+  and each name in a `test` or `tests` stanza gets an `ocaml_test`.
+- The other modules of a stanza get an `ocaml_module`. A file that no stanza
+  builds gets no target.
+- A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
+  from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
+  your compiler.
+
+A `dune` file written in OCaml syntax is not read. Targets you already have in
+the BUILD file stay as they are.
 
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the

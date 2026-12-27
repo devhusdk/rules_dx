@@ -60,10 +60,7 @@ ocaml_test(
     name = "greet_dune_run_test",
     main = "greet_dune_test.ml",
     target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
-    deps = [
-        ":farewell",
-        ":parting",
-    ],
+    deps = [":farewell"],
 )
 
 sys_cell_test(
@@ -113,6 +110,7 @@ ocaml_module(
 ocaml_module(
     name = "parting",
     src = "src/parting.ml",
+    module_name = "parting_module",
     deps = [":farewell_module"],
 )
 

@@ -2,17 +2,12 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
-load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS")
+load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS", "NO_LINTER")
 load(":tool_config_docs.bzl", "default_tools_table", "tool_config_table")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
-
-LINT_DEBT = {
-    "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
-    "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
-}
 
 def _families():
     found = {family: True for family in CURATED_DEFAULTS}
@@ -22,7 +17,7 @@ def _families():
                 found[REAL_CLASS_TO_FAMILY[class_id]] = True
     return sorted(found.keys())
 
-def _lint_debt():
+def _without_linter():
     """Returns the families with no default linter besides typos."""
     return [
         family
@@ -50,14 +45,9 @@ def curated_defaults_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "every family's default lint holds more than typos, or is lint debt",
-                [family for family in _lint_debt() if family not in LINT_DEBT],
-                [],
-            ),
-            expect_equal(
-                "every lint debt entry is still needed",
-                [family for family in LINT_DEBT if family not in _lint_debt()],
-                [],
+                "each family with no default linter besides typos, and no other, says why in no_linter",
+                _without_linter(),
+                sorted(NO_LINTER),
             ),
             expect_equal(
                 "curated manifest schema validates",

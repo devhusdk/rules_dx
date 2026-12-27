@@ -10,6 +10,12 @@ CORE_DEFAULTS = {
     if "defaults" in row
 }
 
+NO_LINTER = {
+    family: row["no_linter"]
+    for family, row in CORE_FAMILIES.items()
+    if "no_linter" in row
+}
+
 LANG_JSON_DEFAULTS = {
     row["quality"].get("family", lang): row["quality"]["defaults"]
     for lang, row in LANGS.items()

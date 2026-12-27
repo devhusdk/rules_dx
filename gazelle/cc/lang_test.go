@@ -643,3 +643,67 @@ cc_library(
 		})
 	}
 }
+
+func TestImportsIndexVirtualIncludePaths(t *testing.T) {
+	cases := []struct {
+		name string
+		pkg  string
+		attr map[string]any
+		want string
+	}{
+		{"strip from the root", "include/geometry", map[string]any{"strip_include_prefix": "/include"}, "geometry/shape.h"},
+		{"strip from the package", "lib", map[string]any{"strip_include_prefix": "public"}, "geometry/shape.h"},
+		{"added prefix", "lib", map[string]any{"include_prefix": "geometry"}, "geometry/public/geometry/shape.h"},
+		{"includes dir", "lib", map[string]any{"includes": []string{"public"}}, "geometry/shape.h"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			header := "shape.h"
+			if tc.pkg == "lib" {
+				header = "public/geometry/shape.h"
+			}
+			r := rule.NewRule(LibraryKind, "geometry")
+			r.SetAttr("hdrs", []string{header})
+			for key, value := range tc.attr {
+				r.SetAttr(key, value)
+			}
+			specs := NewLanguage().Imports(&config.Config{}, r, rule.EmptyFile(path.Join(tc.pkg, "BUILD.bazel"), tc.pkg))
+			if !slices.Contains(strings.Split(importNames(specs), ","), tc.want) {
+				t.Errorf("imports = %s, want %s", importNames(specs), tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateLibraryUnderIncludeStripsThePrefix(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "include", "geometry")
+	regular := treetest.Write(t, dir, map[string]string{"shape.h": "#pragma once\n"})
+	cfg := &config.Config{RepoRoot: root, Exts: map[string]any{}}
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "include/geometry", RegularFiles: regular})
+	if len(res.Gen) != 1 || res.Gen[0].AttrString("strip_include_prefix") != "/include" {
+		t.Fatalf("generated %d rules, want one library stripping /include", len(res.Gen))
+	}
+}
+
+func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, filepath.Join(root, "src"), map[string]string{"shape.cpp": "#include \"geometry/shape.h\"\n"})
+	treetest.Write(t, filepath.Join(root, "include", "geometry"), map[string]string{"shape.h": "#pragma once\n"})
+	l := common.MustAs[*ccLang](NewLanguage())
+	l.Before(context.Background())
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	header := rule.NewRule(LibraryKind, "geometry")
+	header.SetAttr("hdrs", []string{"shape.h"})
+	header.SetAttr("strip_include_prefix", "/include")
+	index.AddRule(config.New(), header, rule.EmptyFile(filepath.Join(root, "include/geometry/BUILD.bazel"), "include/geometry"))
+	source := rule.NewRule(LibraryKind, "src")
+	source.SetAttr("srcs", []string{"shape.cpp"})
+	index.AddRule(config.New(), source, rule.EmptyFile(filepath.Join(root, "src/BUILD.bazel"), "src"))
+	index.Finish()
+	r := rule.NewRule(TestKind, "shape_test")
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, common.WrapImportSet([]string{"geometry/shape.h"}), label.New("", "tests", "shape_test"))
+	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//include/geometry,//src" {
+		t.Errorf("test deps = %q, want the header library and its implementation", got)
+	}
+}

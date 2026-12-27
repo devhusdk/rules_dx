@@ -9,6 +9,7 @@ load("//core:entry.bzl", "dx_rejection", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
+load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/pins:dx_rust.bzl", PINS = "DATA")
@@ -122,9 +123,11 @@ def _rust_browser_forward_impl(ctx):
     """Forwards the bindgen bundle with the crate the browser test reads."""
     upstream = ctx.attr.upstream
     crate = ctx.attr.wasm_file[0]
+    bundle = upstream[RustWasmBindgenInfo]
     providers = [
         upstream[DefaultInfo],
-        upstream[RustWasmBindgenInfo],
+        bundle,
+        DxWasmBindgenInfo(js = bundle.js, snippets = bundle.snippets, ts = bundle.ts, wasm = bundle.wasm),
         crate[_rust_common.crate_info],
         crate[_rust_common.dep_info],
         dx_quality_sources(ctx.files.srcs, RUST_SOURCE_SPECS, str(ctx.label)),

@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
+load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect", "jvm_check_skip_aspect")
 
 visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance"])
 
@@ -49,7 +49,7 @@ SHARD_SPECS = {
         },
     },
     "real_jvm_typecheck": {
-        "requires": [jvm_check_aspect],
+        "requires": [jvm_check_skip_aspect, jvm_check_aspect],
     },
 }
 

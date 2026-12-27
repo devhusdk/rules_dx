@@ -3,11 +3,11 @@
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_library = "js_library", _js_test = "js_test")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
-load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWasmBindgenInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
+load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
@@ -79,9 +79,9 @@ def _javascript_wasm_bindgen_library_impl(ctx):
     """Adapts one browser rust_binary to JsInfo without rerunning bindgen."""
     bindgen = ctx.attr.bindgen
     what = "javascript_wasm_bindgen_library " + str(ctx.label) + ": "
-    if _RustWasmBindgenInfo not in bindgen:
-        fail(what + "requires bindgen to provide RustWasmBindgenInfo")
-    info = bindgen[_RustWasmBindgenInfo]
+    if DxWasmBindgenInfo not in bindgen:
+        fail(what + "requires bindgen to be a rust_wasm_bindgen_binary")
+    info = bindgen[DxWasmBindgenInfo]
     js = info.js.to_list()
     if len(js) == 0:
         fail(what + display_label(bindgen.label) + " produces no JavaScript output")
@@ -124,7 +124,7 @@ def _javascript_wasm_bindgen_library_impl(ctx):
 _javascript_wasm_bindgen_library = rule(
     implementation = _javascript_wasm_bindgen_library_impl,
     doc = "Adapts one browser rust_binary to JsInfo.",
-    provides = [_JsInfo, DefaultInfo, _RustWasmBindgenInfo],
+    provides = [_JsInfo, DefaultInfo, DxWasmBindgenInfo],
     attrs = {
         "bindgen": attr.label(
             doc = "rust_wasm_bindgen_binary target whose output is adapted.",

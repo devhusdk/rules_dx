@@ -30,10 +30,10 @@ fn backend_error_names_its_code_once() {
         (
             BackendError::NoCacheDir {
                 set: set(),
-                tool: "opam",
+                tool: "composer",
             },
             ErrorCode::NoCacheDir,
-            "no_cache_dir: cannot run opam for go: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
+            "no_cache_dir: cannot run composer for go: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
         ),
         (
             BackendError::BackendUnavailable {

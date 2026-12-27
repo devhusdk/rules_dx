@@ -149,9 +149,11 @@ fn the_objects_of_a_test_become_one_report() {
     let runfiles = "bazel-out/k8/bin/app/app_test.runfiles";
     let in_runfiles = "bazel-out/k8/bin/app/app_test.runfiles/_main/app/app_test";
     let in_outputs = "bazel-out/k8/bin/app/app_test";
+    let tool_runfiles = "bazel-out/k8-exec/bin/tools/collect.runfiles";
     for (runfiles_dir, test) in [
         (Some(runfiles), in_runfiles),
         (Some(runfiles), in_outputs),
+        (Some(tool_runfiles), in_outputs),
         (None, in_outputs),
     ] {
         let exec = Exec::new("collect-report-");

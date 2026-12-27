@@ -20,13 +20,22 @@ javascript_binary(
     data = ["//javascript/private:vite_tool_entry"],
 )
 
+filegroup(
+    name = "apps",
+    srcs = glob([
+        "build_fail/**",
+        "bundler_checks/**",
+        "import_fail/**",
+        "shared/**",
+        "undeclared_input/**",
+    ]),
+)
+
 [
     js_run_binary(
         name = app + "_build",
-        srcs = glob([
-            app + "/**",
-            "shared/**",
-        ]) + [
+        srcs = [
+            ":apps",
             "//:node_modules/astro",
             "//javascript/private:vite_tool_entry",
         ],

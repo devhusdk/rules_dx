@@ -25,17 +25,23 @@ javascript_binary(
     data = ["//javascript/private:vite_tool_entry"],
 )
 
+filegroup(
+    name = "apps",
+    srcs = glob([
+        "build_fail/**",
+        "bundler_checks/**",
+        "meeting/**",
+        "output_link/**",
+        "shared_classes/**",
+        "undeclared_input/**",
+    ]),
+)
+
 [
     js_run_binary(
         name = build + "_build",
-        srcs = glob([
-            "build_fail/**",
-            "bundler_checks/**",
-            "meeting/**",
-            "output_link/**",
-            "shared_classes/**",
-            "undeclared_input/**",
-        ]) + [
+        srcs = [
+            ":apps",
             "//:node_modules/@sveltejs/vite-plugin-svelte",
             "//:node_modules/@tailwindcss/vite",
             "//:node_modules/svelte",

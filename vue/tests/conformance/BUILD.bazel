@@ -1,8 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
-
-# gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 

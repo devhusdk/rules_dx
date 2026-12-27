@@ -1,4 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
 
@@ -10,13 +11,21 @@ package(
     ],
 )
 
+mdx_library(
+    name = "bad",
+    srcs = ["bad.mdx"],
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+mdx_library(
+    name = "broken",
+    srcs = ["broken.mdx"],
+    tags = ["manual"],
+)
+
 tsc_framework_cases(
-    name = "lib",
-    srcs = {
-        "bad": "bad.mdx",
-        "broken": "broken.mdx",
-        "clean": "clean.mdx",
-    },
+    name = "cases",
     diagnostics = {
         "bad": """bad.mdx(1,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.mdx(3,27): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
@@ -30,13 +39,26 @@ bad.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to para
         "broken": "broken.exit.expected",
         "clean": "clean.exit.expected",
     },
-    lib = "lib.js",
-    library_rule = mdx_library,
+    libraries = {
+        "bad": ":bad",
+        "broken": ":broken",
+        "clean": ":clean",
+    },
     stdout_expected = {"clean": "clean.stdout.expected"},
-    deps = [],
 )
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "lib",
+    srcs = ["lib.js"],
+)
+
+mdx_library(
+    name = "clean",
+    srcs = ["clean.mdx"],
+    deps = [":lib"],
 )

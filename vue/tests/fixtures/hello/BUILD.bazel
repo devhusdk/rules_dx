@@ -2,30 +2,13 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
-# gazelle:exclude Hello.test.js
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-vue_library(
-    name = "hello_lib",
-    testonly = True,
-    srcs = [
-        "HelloGreeting.vue",
-        "OptionsGreeting.vue",
-        "StaticGreeting.vue",
-        "TypedGreeting.vue",
-    ],
-    deps = [
-        ":helper_lib",
-        "//:node_modules/vue",
-    ],
-)
-
 javascript_library(
-    name = "helper_lib",
+    name = "helper",
     srcs = ["helper.js"],
 )
 
@@ -37,7 +20,7 @@ vue_test(
         ":OptionsGreeting.vue",
         ":StaticGreeting.vue",
         ":TypedGreeting.vue",
-        ":helper_lib",
+        ":helper",
     ],
     node_modules = "//:node_modules",
     package_json = "//:package_json",
@@ -46,7 +29,7 @@ vue_test(
 vue_library(
     name = "HelloGreeting",
     srcs = ["HelloGreeting.vue"],
-    deps = [":helper_lib"],
+    deps = [":helper"],
 )
 
 vue_library(

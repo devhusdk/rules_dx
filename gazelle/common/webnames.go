@@ -28,6 +28,17 @@ var webFamilies = []webFamily{
 	{tag: "ts", exts: declarationSuffixes},
 }
 
+func isWebFrameworkKind(kind, suffix string) bool {
+	return slices.ContainsFunc(webFamilies, func(f webFamily) bool { return !f.script && kind == f.tag+suffix })
+}
+
+func isWebLibrary(kind string) bool {
+	return kind == "javascript_library" || kind == "typescript_library" || isWebFrameworkKind(kind, "_library")
+}
+
+// Why: a web build bundles its files without checking them, so the pages and style sheets it lists still need a library.
+func isWebBuild(kind string) bool { return isWebFrameworkKind(kind, "_build") }
+
 type webName struct {
 	plain, tagged string
 	family        int

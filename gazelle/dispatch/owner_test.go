@@ -106,6 +106,20 @@ func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
 	}
 }
 
+func TestThePagesOfAWebBuildGetATarget(t *testing.T) {
+	type files = map[string]string
+	for _, framework := range []string{"astro", "mdx", "svelte", "vue"} {
+		t.Run(framework, func(t *testing.T) {
+			kind := framework + "_build"
+			fixture.Rerun(t, composedByName()["ownership"], "load(\"@rules_dx//"+framework+":defs.bzl\", \""+kind+"\")\n\n"+kind+"(\n    name = \"site\",\n    srcs = glob([\"src/**\"]) + [\"index.html\"],\n)\n",
+				fixture.Step{
+					Write: files{"index.html": "<p>hi</p>\n", "src/site.css": "p { color: red; }\n"},
+					Want:  files{"site": kind, "html_files.srcs": `["index.html"]`, "css_files.srcs": `["src/site.css"]`},
+				})
+		})
+	}
+}
+
 func TestAFileThatMovesToAnUncheckedFilegroupLeavesItsTarget(t *testing.T) {
 	type files = map[string]string
 	for _, tc := range []struct {

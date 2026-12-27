@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases", "tsc_report")
 load("//vue:defs.bzl", "vue_library")
 
@@ -11,13 +12,21 @@ package(
     ],
 )
 
+vue_library(
+    name = "bad",
+    srcs = ["bad.vue"],
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+vue_library(
+    name = "broken",
+    srcs = ["broken.vue"],
+    tags = ["manual"],
+)
+
 tsc_framework_cases(
-    name = "lib",
-    srcs = {
-        "bad": "bad.vue",
-        "broken": "broken.vue",
-        "clean": "CleanDouble.vue",
-    },
+    name = "cases",
     diagnostics = {
         "bad": """bad.vue(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.vue(4,28): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
@@ -31,10 +40,12 @@ broken.vue(5,1): error vue/x_missing_end_tag: Element is missing end tag.
         "broken": "broken.exit.expected",
         "clean": "clean.exit.expected",
     },
-    lib = "lib.js",
-    library_rule = vue_library,
+    libraries = {
+        "bad": ":bad",
+        "broken": ":broken",
+        "clean": ":CleanDouble",
+    },
     stdout_expected = {"clean": "clean.stdout.expected"},
-    deps = ["//:node_modules/vue"],
 )
 
 vue_library(
@@ -64,4 +75,15 @@ diff_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "lib",
+    srcs = ["lib.js"],
+)
+
+vue_library(
+    name = "CleanDouble",
+    srcs = ["CleanDouble.vue"],
+    deps = [":lib"],
 )

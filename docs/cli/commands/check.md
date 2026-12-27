@@ -1,6 +1,6 @@
 # `dx check`
 
-Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push.
+Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push. With no scope, or with `//...`, it also runs every test. `--apply` runs no tests.
 
 ```sh
 dx check //pkg/...

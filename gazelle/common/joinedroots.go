@@ -19,7 +19,7 @@ func (p *ProjectFolders) WithSourceSets(sets *SourceSets) *ProjectFolders {
 }
 
 func (p *ProjectFolders) leavesOut(c *config.Config, rel string) bool {
-	return p.sets != nil && p.sets.LeftOut(c, rel) || p.circles != nil && buildCode(c, rel).found
+	return p.sets != nil && p.sets.LeftOut != nil && p.sets.LeftOut(c, rel) || p.circles != nil && buildCode(c, rel).found
 }
 
 func (p *ProjectFolders) joinedRoots(c *config.Config, base string) []string {
@@ -46,6 +46,9 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 	var sources []circleSource
 	for _, root := range roots {
 		rel := path.Join(base, root)
+		if p.declaresModule(c, rel) && !p.holdsTests(c, rel) {
+			return true
+		}
 		joins := joinsCircles(c, rel)
 		shared := p.sharedTests(c, rel)
 		for _, file := range p.filesAt(c, rel, nil) {

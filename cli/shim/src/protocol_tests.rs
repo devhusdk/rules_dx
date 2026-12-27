@@ -405,6 +405,17 @@ fn a_module_whose_lock_does_not_pin_the_binary_runs_bazel() {
 }
 
 #[test]
+fn the_shims_own_release_starts_before_the_lock_pins_it() {
+    let version = SHIM_VERSION;
+    let dir = workspace(&module(version));
+    assert_release(&launch(&[], dir.path(), Some(PINNED)), version, LINUX_ASSET);
+    assert!(matches!(
+        launch(&[], dir.path(), None),
+        Launch::Bazel { own: false }
+    ));
+}
+
+#[test]
 fn a_lock_that_cannot_be_used_is_an_error_that_says_what_to_do() {
     let dir = workspace(&module("1.2.3"));
     let path = dir.path().join("MODULE.bazel.lock");

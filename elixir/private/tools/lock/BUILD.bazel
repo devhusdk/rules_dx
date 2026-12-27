@@ -12,6 +12,7 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/modules.rs",
+        "src/requirements.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     compile_data = ["github.ex"],
@@ -23,10 +24,12 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/code_manifests:dx_code_manifests",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/semver:dx_semver",
     ],
 )
 
@@ -101,7 +104,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ),
+    ) + ["//cli/lockfiles:dx_lockfiles"],
 )
 
 module_srcs(name = "module_srcs")

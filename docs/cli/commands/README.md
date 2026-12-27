@@ -342,14 +342,16 @@ How it picks and runs dx:
    with no network access.
 3. The shim runs only a binary with the expected sha256. The sha256 comes from
    your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
-   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, it is built into
+   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, or for the shim's
+   own version before the lock records it, it is built into
    a released shim, and a shim you built yourself stops with an error. A
    download with another sha256 is deleted. A cached binary that changed is
    refused until you delete it.
 4. The shim runs `bazel run @rules_dx//dx/launch:dx -- ...` when it cannot tell
    which release you use:
-   - `MODULE.bazel.lock` has no sha256 for the version. Bazel then checks dx
-     itself and updates the lock, so the next run uses the release binary.
+   - `MODULE.bazel.lock` has no sha256 for the version, and it is not the
+     shim's own version. Bazel then checks dx itself and updates the lock, so
+     the next run uses the release binary.
    - A `local_path_override`, `git_override`, `archive_override` or
      `multiple_version_override` names `rules_dx`.
    - The version is missing, computed, or not semver, such as `1.2.3.bcr.1`.

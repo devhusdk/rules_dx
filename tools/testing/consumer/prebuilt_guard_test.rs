@@ -2,12 +2,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
-    BundleTool, DOCS_FOREIGN, LinterClasses, TargetRoot, allowlist, bundle_tools,
-    checks_alone_build, command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos,
-    eager_repos, fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query,
-    lazy_repos, linter_repos, linters, missing_target_repos, problems, real_input,
-    recorded_rules_dx_inputs, release_platform, stale_repos, stub_bundle, stub_url,
-    target_guard_build, target_guard_bzl, unrecognized_linters, upstream_rust_repos, wrapper_build,
+    BundleTool, DOCS_FOREIGN, LinterClasses, TargetRoot, allowlist, bundle_tools, command_roots,
+    compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
+    fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
+    linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
+    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
+    unrecognized_linters, upstream_rust_repos, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -95,6 +95,53 @@ const CHECKS_IN_TURN: &[(&str, &[&str])] = &[
     ("//:all", &["javascript", "python"]),
 ];
 
+const OTHER_LANGUAGES: [(&str, &str); 7] = [
+    (
+        "BUILD.bazel",
+        r#"load("@rules_dx//ansible:defs.bzl", "ansible_library")
+load("@rules_dx//cloudformation:defs.bzl", "cloudformation_library")
+load("@rules_dx//core:defs.bzl", "jupyter_library", "text_library", "toml_library")
+load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
+
+ansible_library(
+    name = "ansible",
+    srcs = ["site.yml"],
+)
+
+cloudformation_library(
+    name = "cloudformation",
+    srcs = ["template.yaml"],
+)
+
+jupyter_library(
+    name = "jupyter",
+    srcs = ["notes.ipynb"],
+)
+
+qt_cc_binary(
+    name = "qt",
+    srcs = ["main.cc"],
+)
+
+text_library(
+    name = "text",
+    srcs = ["notes.txt"],
+)
+
+toml_library(
+    name = "toml",
+    srcs = ["settings.toml"],
+)
+"#,
+    ),
+    ("main.cc", "int main() { return 0; }\n"),
+    ("notes.ipynb", "{}\n"),
+    ("notes.txt", "a\n"),
+    ("settings.toml", "a = 1\n"),
+    ("site.yml", "- hosts: all\n"),
+    ("template.yaml", "Resources: {}\n"),
+];
+
 const NO_LANGUAGE_BUILD: &str = r#"load(":defs.bzl", "no_language")
 
 toolchain_type(
@@ -171,11 +218,11 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         "the checks of //:all fetched no linter"
     );
     expunge(&case);
-    let queried = repos_after_query(&case, &external, "deps(//...)");
+    let checks_alone = repos_only_the_checks_load(&case, &external);
+    let queried = fetched_repos(&external);
     let mut plain = fetched_linter_problems("bazel query 'deps(//...)'", &linters_in(&queried));
     expunge(&case);
     eager_alone.extend(eager_repos_in_turn(&case, &lazy, langs[0]));
-    let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
     for command in ["build", "test", "coverage"] {
         plan(&case, command, None, &["//..."]);
         plain.extend(fetched_linter_problems(
@@ -212,8 +259,13 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let query = format!("deps({})", roots.join(" + "));
     let run = cquery(&case, "--output=label_kind", &query);
     assert!(run.status.success(), "bazel cquery: {}", run.combined());
-    let command_labels: Vec<String> = command_roots("@@rules_dx+", &guard.commands);
-    assert_cquery_reaches(&run.stdout, &command_labels);
+    let mut reached: Vec<String> = command_roots("@@rules_dx+", &guard.commands);
+    reached.extend(
+        check_targets(&case, None, "//...")
+            .iter()
+            .map(|check| format!("@@{check}")),
+    );
+    assert_cquery_reaches(&run.stdout, &reached);
     let mut found = compiled_binaries(&run.stdout);
     let rule_set_repos = list.repos_for(&langs);
     let matched_repos = drop_rule_set_repos(&mut found, &rule_set_repos);
@@ -408,6 +460,9 @@ fn guard_roots(
 
 fn write_guard_packages(case: &Case, targets: &[&str], target_roots: &[TargetRoot]) {
     case.write("dx_prebuilt_guard/BUILD.bazel", &wrapper_build(targets));
+    for (file, text) in OTHER_LANGUAGES {
+        case.write(format!("dx_other_languages/{file}"), text);
+    }
     let target_guard = case.root().join("dx_target_guard");
     dx_testing::write(
         &target_guard.join("defs.bzl"),
@@ -419,14 +474,10 @@ fn write_guard_packages(case: &Case, targets: &[&str], target_roots: &[TargetRoo
     );
 }
 
-fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
-    for label in [
-        "@@//dx_prebuilt_guard:check",
-        "@@//dx_prebuilt_guard:docs",
-        "@@//dx_target_guard:targets",
-    ]
-    .into_iter()
-    .chain(command_labels.iter().map(String::as_str))
+fn assert_cquery_reaches(stdout: &str, labels: &[String]) {
+    for label in ["@@//dx_prebuilt_guard:docs", "@@//dx_target_guard:targets"]
+        .into_iter()
+        .chain(labels.iter().map(String::as_str))
     {
         assert!(
             stdout
@@ -561,12 +612,15 @@ fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
         .map(|file| format!("a consumer package loads {file}, the pins of every quality tool"))
 }
 
-fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
-    let off = settings_off(langs);
+fn checks_in(pattern: &str) -> String {
     let tagged = |tag: &str| format!("attr(tags, \"[\\[ ]{tag}[,\\]]\", {pattern})");
-    let query = format!("{} except {}", tagged("dx-check"), tagged("dx-output"));
+    format!("({} except {})", tagged("dx-check"), tagged("dx-output"))
+}
+
+fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> {
+    let query = checks_in(pattern);
     let mut args = QUERY.to_vec();
-    args.extend(off.as_deref());
+    args.extend(flag);
     args.push(&query);
     let listed = case.bazel(&args);
     assert!(
@@ -574,9 +628,20 @@ fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
         "bazel query: {}",
         listed.combined()
     );
-    let checks: Vec<&str> = listed.stdout.split_whitespace().collect();
+    let checks: Vec<String> = listed
+        .stdout
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
     assert!(!checks.is_empty(), "{pattern} has no check target");
-    plan(case, "build", off.as_deref(), &checks);
+    checks
+}
+
+fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
+    let off = settings_off(langs);
+    let checks = check_targets(case, off.as_deref(), pattern);
+    let labels: Vec<&str> = checks.iter().map(String::as_str).collect();
+    plan(case, "build", off.as_deref(), &labels);
 }
 
 fn expunge(case: &Case) {
@@ -610,14 +675,15 @@ fn repos_after_query(case: &Case, external: &Path, query: &str) -> BTreeSet<Stri
     fetched_repos(external)
 }
 
-fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
-    case.write("dx_checks_alone/BUILD.bazel", &checks_alone_build());
-    let external = external_dir(case);
-    let loaded = repos_after_query(case, &external, "//dx_checks_alone:no_sources");
-    let checked = repos_after_query(case, &external, "deps(//dx_checks_alone:check)");
-    fs::remove_dir_all(case.root().join("dx_checks_alone")).expect("remove dx_checks_alone");
+fn repos_only_the_checks_load(case: &Case, external: &Path) -> Vec<String> {
+    let unchecked = repos_after_query(
+        case,
+        external,
+        &format!("deps(//... except {})", checks_in("//...")),
+    );
+    let checked = repos_after_query(case, external, "deps(//...)");
     checked
-        .difference(&loaded)
+        .difference(&unchecked)
         .map(|repo| format!("a plain query of the checks fetches @@{repo}; reach it through a helper or tool of //config"))
         .collect()
 }

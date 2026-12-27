@@ -182,6 +182,7 @@ pub(super) fn query_listed(
         let tags = rule.tags();
         let holder = Holder {
             class: &rule.class,
+            class_key: &rule.class_key,
             inert: is_inert(
                 &rule.class,
                 &rule.class_key,
@@ -189,6 +190,7 @@ pub(super) fn query_listed(
                 rules_dx_root,
             ),
             name: &rule.name,
+            rules_dx_root,
             tags: &tags,
         };
         holders.note_listed(
@@ -212,6 +214,7 @@ pub(super) fn query_inert(
     let result = query_rules(patterns, NO_INPUTS, workspace, runner, startup_options)?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
     let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
+    checks.hold(&holders);
     let loaded = result.code == Some(0i32);
     if !loaded {
         checks.find_unsure(workspace, runner, startup_options)?;
@@ -303,8 +306,10 @@ fn read_rules(
         );
         let holder = Holder {
             class: &rule.class,
+            class_key: &rule.class_key,
             inert: inert.contains(&rule.name),
             name: &rule.name,
+            rules_dx_root,
             tags: &noted.tags,
         };
         holders.note(&holder, rule.held(&holder));

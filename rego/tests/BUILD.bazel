@@ -34,6 +34,15 @@ transitive_context_test(
 )
 
 rego_library(
+    name = "exec_files",
+    testonly = True,
+    srcs = [
+        "fixtures/policy/empty/empty_test.rego",
+        "fixtures/policy/fail/fail_test.rego",
+    ],
+)
+
+rego_library(
     name = "bad_src",
     srcs = ["fixtures/policy/notes.txt"],
     tags = ["manual"],

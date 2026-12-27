@@ -33,7 +33,6 @@ starlark_library(
         "defs.bzl",
         "gems.bzl",
         "gems_repo.bzl",
-        "seven_zip.bzl",
         "sorbet.BUILD.bazel",
         "toolchain.bzl",
     ],

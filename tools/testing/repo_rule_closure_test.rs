@@ -93,8 +93,8 @@ mod tests {
             "writes the platform name of the host",
         ),
         (
-            "ruby/private/seven_zip.bzl",
-            "ruby_seven_zip",
+            "core/seven_zip_host.bzl",
+            "seven_zip_host",
             "fetches the 7-Zip extractor of the host",
         ),
         (

@@ -51,6 +51,7 @@ impl<'download> Fpm<'download> {
                 kind: String::new(),
                 platform: String::new(),
                 sha256: dx_digest::sha256_hex(&bytes),
+                sha512: String::new(),
                 strip_prefix: contents.top_dir,
                 urls: vec![dependency.url.clone()],
             }],

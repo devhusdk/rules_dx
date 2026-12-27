@@ -1,6 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "on_os")

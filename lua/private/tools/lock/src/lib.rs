@@ -275,6 +275,7 @@ impl Resolver for Lua<'_> {
                         kind: String::new(),
                         platform: String::new(),
                         sha256: String::new(),
+                        sha512: String::new(),
                         strip_prefix: described.strip_prefix,
                         urls: described.urls,
                     }],

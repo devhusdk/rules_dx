@@ -47,7 +47,7 @@ use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::repo_mapping::RepoMapping;
 use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
-use dx_exec_reports::skipped_targets::skipped_notice;
+use dx_exec_reports::skipped_targets::{gap_reason, skipped_notice};
 use dx_output::{
     ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
     Severity, command_finished, meets_threshold, notice_event, quality_started,
@@ -64,7 +64,7 @@ use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, Placed, QueryRunner, ResolveError, ResolvedScope,
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
-    opt_out_tag, unchecked_files, unplaced_files,
+    named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -472,6 +472,10 @@ fn notify_left_out(
         "without a {} check, whose package has errors",
         request.command.name()
     );
+    let unchecked = format!(
+        "with source files that no {} check covers",
+        request.command.name()
+    );
     let groups = [
         (
             "tagged manual",
@@ -483,6 +487,11 @@ fn notify_left_out(
             unsure.as_str(),
             &checks.unsure,
             "; fix the package to check them",
+        ),
+        (
+            unchecked.as_str(),
+            &checks.unchecked,
+            "; list the files in a library target to check them",
         ),
     ];
     for group in groups {
@@ -534,6 +543,85 @@ fn notify_incompatible(
     }
     for (host, gaps) in hosts {
         skipped_notice(request.common.output, host, env.out, env.err, &gaps)?;
+    }
+    Ok(())
+}
+
+fn incompatible_files(
+    files: BTreeSet<String>,
+    owners: &BTreeMap<String, BTreeSet<String>>,
+    collected: &Collected,
+    hosts: usize,
+) -> Vec<(String, Vec<String>)> {
+    let mut skipped: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    for (host, gap) in &collected.unfit {
+        if let Some(label) = &gap.label {
+            let _new = skipped.entry(label).or_default().insert(host.as_deref());
+        }
+    }
+    files
+        .into_iter()
+        .filter(|file| !collected.original_digests.contains_key(file))
+        .filter_map(|file| {
+            let labels = owners.get(&file)?;
+            labels
+                .iter()
+                .all(|label| {
+                    skipped
+                        .get(label.as_str())
+                        .is_some_and(|on| on.len() >= hosts.max(1))
+                })
+                .then(|| (file, labels.iter().cloned().collect()))
+        })
+        .collect()
+}
+
+fn notify_incompatible_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    files: Vec<(String, Vec<String>)>,
+    skipped: &[(Option<String>, dx_bep::EventGap)],
+    notified: &mut BTreeSet<(String, String)>,
+) -> Result<(), i32> {
+    for (file, labels) in files {
+        if !notified.insert(("incompatible file".to_owned(), file.clone())) {
+            continue;
+        }
+        let reasons: BTreeSet<String> = skipped
+            .iter()
+            .filter(|(_, gap)| {
+                gap.label
+                    .as_ref()
+                    .is_some_and(|label| labels.contains(label))
+            })
+            .map(|(host, gap)| {
+                gap_reason(gap, host.as_deref()).unwrap_or_else(|| {
+                    format!(
+                        "incompatible with {}",
+                        host.as_deref().unwrap_or("this platform")
+                    )
+                })
+            })
+            .collect();
+        let message = format!(
+            "dx did not check {file}, because no target that lists it fits the platform: {}: {}",
+            labels.join(" "),
+            reasons.into_iter().collect::<Vec<_>>().join("; ")
+        );
+        if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                labels: Some(labels),
+                related_command: Some(request.command.name().to_owned()),
+                scope: Some(vec![file]),
+                ..NoticeEvent::warning(NoticeCode::FilesUnchecked, message)
+            };
+            emit_built(env.out, notice_event(&notice))?;
+        } else {
+            dx_output::write_stderr(
+                env.err,
+                format_args!("dx: {}: {message}\n", NoticeCode::FilesUnchecked.name()),
+            );
+        }
     }
     Ok(())
 }
@@ -734,6 +822,21 @@ fn run_quality_request(
     if let Err(exit) =
         notify_incompatible(request, &mut env, &collected.skipped, &mut notified.skipped)
     {
+        return exit;
+    }
+    let files = incompatible_files(
+        named_files(&request.targets, env.workspace),
+        &marked.owners,
+        &collected,
+        request.hosts.len(),
+    );
+    if let Err(exit) = notify_incompatible_files(
+        request,
+        &mut env,
+        files,
+        &collected.unfit,
+        &mut notified.skipped,
+    ) {
         return exit;
     }
     let left_out = format!(
@@ -961,7 +1064,7 @@ fn run_round(
         checks.finish_read();
     }
     let mut collected = collected?;
-    for (on, _) in &mut collected.skipped {
+    for (on, _) in collected.skipped.iter_mut().chain(&mut collected.unfit) {
         *on = host.map(str::to_owned);
     }
     Ok((collected, build_run))
@@ -1018,6 +1121,7 @@ pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
+    owners: BTreeMap<String, BTreeSet<String>>,
     placed: Option<Placed>,
     pub(crate) unread: BTreeMap<String, String>,
 }
@@ -1039,7 +1143,8 @@ pub(crate) fn quality_marks(
     tree: &SourceTree,
     runner: &dyn QueryRunner,
 ) -> Result<Marked, ResolveError> {
-    let widened = sources.widen(targets, tree.root(), runner, startup)?;
+    let mut widened = sources.widen(targets, tree.root(), runner, startup)?;
+    widened.checks.keep_unchecked_sources(tree)?;
     let marks = match &widened.owned_files {
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
         None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
@@ -1052,6 +1157,7 @@ pub(crate) fn quality_marks(
         extensions: marks.found,
         inert: widened.inert,
         owned_files: widened.owned_files,
+        owners: widened.owners,
         placed: widened.placed,
         unread: marks.unread,
     })

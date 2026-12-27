@@ -102,10 +102,11 @@ PyObject *BuildInfo(PyObject * /*self*/, PyObject * /*unused*/) {
       PyUnicode_FromString(version.c_str()),
   };
   for (Py_ssize_t index = 0; index < kBuildInfoFields; ++index) {
-    if (items.at(index) == nullptr ||
-        PyTuple_SetItem(result, index, items.at(index)) != 0) {
+    if (items.at(static_cast<std::size_t>(index)) == nullptr ||
+        PyTuple_SetItem(result, index,
+                        items.at(static_cast<std::size_t>(index))) != 0) {
       for (Py_ssize_t rest = index + 1; rest < kBuildInfoFields; ++rest) {
-        Py_DecRef(items.at(rest));
+        Py_DecRef(items.at(static_cast<std::size_t>(rest)));
       }
       Py_DecRef(result);
       return nullptr;
@@ -130,7 +131,15 @@ PyMODINIT_FUNC PyInit_dxnative() {
       },
   };
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "dxnative", nullptr, -1, methods.data(),
+      PyModuleDef_HEAD_INIT,
+      "dxnative",
+      nullptr,
+      -1,
+      methods.data(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
   };
   return PyModule_Create(&module);
 }

@@ -27,7 +27,7 @@ _RUNTIME_LIBRARIES = [
 ]
 
 _CONSUMER_LIBRARIES = [
-    Label(":mapped_consumer"),
+    Label(":mapped_consumer_upstream"),
 ]
 
 _MAPPED_ACTIONS = [

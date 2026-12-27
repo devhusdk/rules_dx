@@ -8,6 +8,10 @@ rust_library(
         "src/extra.rs",
         "src/lib.rs",
     ],
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     crate_name = "api",
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -18,12 +22,20 @@ rust_library(
 rust_test(
     name = "api_test",
     crate = ":api",
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     deps = [":api_build_script"],
 )
 
 rust_test(
     name = "helper_test",
     srcs = ["tests/helper.rs"],
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     crate_name = "helper_test",
     crate_root = "tests/helper.rs",
     edition = "2021",
@@ -41,6 +53,10 @@ rust_test(
         "tests/cases/mod.rs",
         "tests/cases/one.rs",
     ],
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     crate_name = "api_roundtrip_test",
     crate_root = "tests/api_roundtrip.rs",
     edition = "2021",
@@ -54,6 +70,10 @@ rust_test(
 rust_test(
     name = "common_test",
     srcs = ["tests/common.rs"],
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     crate_name = "common_test",
     crate_root = "tests/common.rs",
     edition = "2021",
@@ -67,7 +87,10 @@ rust_test(
 cargo_build_script(
     name = "api_build_script",
     srcs = ["build.rs"],
-    crate_features = [],
+    crate_features = [
+        "default",
+        "digest_extra",
+    ],
     crate_name = "api_build_script",
     crate_root = "build.rs",
     edition = "2021",

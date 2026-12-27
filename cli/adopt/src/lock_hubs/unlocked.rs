@@ -171,7 +171,7 @@ fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError>
         "cabal" => !binds_extension(root, ecosystem)?,
         "pub" => declares(|_, path| pubspec_declares_dependency(path)),
         "hex" => {
-            has_state(root, ecosystem)?
+            (has_state(root, ecosystem)? || declares(may_declare_dependency))
                 && unsupported_mix_lock(root)?.is_none()
                 && !binds_extension(root, ecosystem)?
         }
@@ -179,7 +179,11 @@ fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError>
             !terraform_lock::read_requirements(root).is_ok_and(|wanted| wanted.is_empty())
                 && !binds_extension(root, ecosystem)?
         }
-        "cpan" | "opam" => has_state(root, ecosystem)? && !binds_extension(root, ecosystem)?,
+        "cpan" => has_state(root, ecosystem)? && !binds_extension(root, ecosystem)?,
+        "opam" => {
+            (has_state(root, ecosystem)? || declares(may_declare_dependency))
+                && !binds_extension(root, ecosystem)?
+        }
         _ => declares(may_declare_dependency) && !binds_extension(root, ecosystem)?,
     })
 }

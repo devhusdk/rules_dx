@@ -77,7 +77,7 @@
 		"defaults": {
 			"format": ["clang_format"],
 			"lint": ["clang_tidy", "typos"],
-			"typecheck": []
+			"typecheck": ["clang_syntax"]
 		},
 		"file_extensions": [
 			".c",

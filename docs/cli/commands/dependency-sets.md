@@ -396,10 +396,10 @@ opam.lock(
 use_repo(opam, "opam")
 ```
 
-An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
+An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
-- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Run `opam lock`.
+- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Delete the `.opam.locked` files and run `dx generate --apply`, or run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
 - A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.

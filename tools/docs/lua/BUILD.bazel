@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

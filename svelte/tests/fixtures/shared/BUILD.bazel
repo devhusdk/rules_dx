@@ -1,6 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//svelte:defs.bzl", "svelte_library")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -19,6 +20,18 @@ svelte_library(
     name = "shared",
     srcs = ["Badge.svelte"],
     deps = [":support"],
+)
+
+typescript_library(
+    name = "typescript_files",
+    srcs = ["index.ts"],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {"declaration": True}},
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
 )
 
 starlark_library(

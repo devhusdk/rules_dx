@@ -1,12 +1,14 @@
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
 load("//python:defs.bzl", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
+# gazelle:resolve cc Python.h @rules_python//python/cc:current_py_cc_headers
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
@@ -18,7 +20,7 @@ py_extension(
     imports = ["."],
 )
 
-cc_library(
+upstream_cc_library(
     name = "dxhelper",
     srcs = ["dxhelper.cc"],
 )

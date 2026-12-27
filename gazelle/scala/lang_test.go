@@ -239,7 +239,7 @@ func resolveSource(t *testing.T, pkg, directives string, srcs map[string]string,
 	t.Helper()
 	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	parsed := Parse([]byte(source))
-	r := fixture.ResolveSet(t, lang, LibraryKind, pkg, directives, srcs, common.ImportSet{Names: parsed.Imports, Origins: parsed.Origins})
+	r := fixture.ResolveSet(t, lang, LibraryKind, pkg, directives, srcs, common.ImportSet{Names: parsed.Imports, ImportScope: parsed.ImportScope})
 	return strings.Join(r.AttrStrings("deps"), " "), lang.Errors()
 }
 

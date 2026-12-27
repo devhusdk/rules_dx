@@ -21,7 +21,7 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
-use dx_process::Runner;
+use dx_process::{Runner, redact_url_credentials};
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use serde_json::Value;
@@ -111,6 +111,13 @@ fn is_below(file: &str, manifest: &str) -> bool {
 
 fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn has_manifest(root: &Path, hub: &Hub, lock: &str) -> Result<bool, DxError> {
+    let manifest = root.join(folder(lock)).join(base(&hub.manifest));
+    manifest
+        .try_exists()
+        .map_err(|error| DxError::infra(format!("could not read {}: {error}", manifest.display())))
 }
 
 fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool, DxError> {
@@ -214,7 +221,9 @@ fn found_hubs<'hub>(
             .map_err(|error| DxError::infra(error.to_string()))?
         {
             if !name_matches(base(&hub.manifest), base(&file)) {
-                files.push(file);
+                if lock.is_none() || has_manifest(root, hub, &file)? {
+                    files.push(file);
+                }
                 continue;
             }
             if let Some(unlocked) = &import.unlocked {
@@ -270,7 +279,11 @@ fn found_hubs<'hub>(
             continue;
         };
         let manifest = if hub.manifest.contains('*') {
-            there.first().map_or_else(|| base(first), String::as_str)
+            there
+                .first()
+                .map(String::as_str)
+                .or_else(|| Some(base(first)).filter(|name| name_matches(&hub.manifest, name)))
+                .unwrap_or(&hub.manifest)
         } else {
             &hub.manifest
         };
@@ -353,15 +366,19 @@ impl Done {
         imported: &Imported,
         graph: &Graph<'_>,
     ) -> Result<(), String> {
-        if !imported.manifest.is_empty() {
+        if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
             self.place(root, found, imported)?;
         }
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
         }
         self.attributes.extend(imported.attributes.clone());
-        self.notes
-            .extend(imported.unmoved.iter().map(ToString::to_string));
+        self.notes.extend(
+            imported
+                .unmoved
+                .iter()
+                .map(|note| redact_url_credentials(&note.to_string())),
+        );
         Ok(())
     }
 
@@ -441,9 +458,10 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in
-            extras.chain((!is_same).then(|| (manifest.to_owned(), &imported.manifest)))
-        {
+        for (rel, text) in extras.chain(
+            (!is_same && !imported.manifest.is_empty())
+                .then(|| (manifest.to_owned(), &imported.manifest)),
+        ) {
             let path = root.join(&rel);
             if path.exists() {
                 self.notes.push(format!(
@@ -672,6 +690,7 @@ mod tests {
     #[derive(Clone, Copy, Default)]
     struct Adapter {
         empty: bool,
+        extra_only: bool,
         fails: &'static str,
         graph: &'static str,
         modules: &'static [(&'static str, &'static str)],
@@ -714,8 +733,11 @@ mod tests {
                 .collect();
             Imported {
                 attributes: [("app".to_owned(), Vec::new())].into(),
-                extra: [("notes.txt".to_owned(), "extra\n".to_owned())].into(),
-                manifest: if self.empty {
+                extra: (!self.empty)
+                    .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
+                    .into_iter()
+                    .collect(),
+                manifest: if self.empty || self.extra_only {
                     String::new()
                 } else {
                     files.join("\n")
@@ -729,7 +751,7 @@ mod tests {
                     file: files[0].to_owned(),
                     line: Some(4),
                     next: "write it by hand".to_owned(),
-                    what: "a plugin".to_owned(),
+                    what: "a plugin from https://me:token@example.invalid/x".to_owned(),
                 }],
             }
             .write(Path::new(&argv[at + 1]))
@@ -905,7 +927,7 @@ mod tests {
         );
         assert_eq!(
             err,
-            "dx: lib/one.old:4: a plugin; write it by hand\ndx: two.new:4: a plugin; write it by hand\n"
+            "dx: lib/one.old:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\ndx: two.new:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         for (rel, text) in [
             ("deps/one.toml", "lib/one.old\none.old"),
@@ -1036,8 +1058,30 @@ mod tests {
         };
         let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &pyprojects());
         assert_eq!((code, out.as_str()), (0i32, ""));
-        assert_eq!(err, "dx: pyproject.toml:4: a plugin; write it by hand\n");
+        assert_eq!(
+            err,
+            "dx: pyproject.toml:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
+        );
         assert!(root.join("pyproject.toml").exists());
+    }
+
+    #[test]
+    fn an_adapter_can_name_the_manifests_itself() {
+        let dir = tempdir("dx-import-named-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        assert_eq!(
+            planned(root, "", &hubs).unwrap(),
+            ["would import dune-project into *.opam"]
+        );
+        let adapter = Adapter {
+            extra_only: true,
+            ..Adapter::default()
+        };
+        let (code, out, _) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!((code, out.as_str()), (0i32, "wrote notes.txt\n"));
+        assert!(!root.join("*.opam").exists());
     }
 
     #[test]
@@ -1118,6 +1162,16 @@ mod tests {
                 ],
                 Some("app/yarn.lock, web/package.json"),
             ),
+            (&[("kotlin-js-store/yarn.lock", "")], None),
+            (
+                &[
+                    ("app/package.json", "{}"),
+                    ("app/yarn.lock", ""),
+                    ("kotlin-js-store/yarn.lock", ""),
+                    ("yarn.lock", ""),
+                ],
+                Some("app/yarn.lock"),
+            ),
             (
                 &[("package.json", LISTS), ("pnpm-workspace.yaml", "")],
                 None,
@@ -1148,20 +1202,13 @@ mod tests {
         let locks = [locks];
         let apply = ["init", "--apply"];
         for (manifest, wrote, kept) in [
-            (None, "wrote notes.txt\nwrote package.json\n", None),
-            (Some("yarn.lock"), "wrote notes.txt\n", None),
-            (
-                Some("{}"),
-                "wrote notes.txt\nwrote package.json\n",
-                Some("{}"),
-            ),
+            ("yarn.lock", "wrote notes.txt\n", None),
+            ("{}", "wrote notes.txt\nwrote package.json\n", Some("{}")),
         ] {
             let dir = tempdir("dx-import-locks-");
             let root = dir.path();
             write(root, "yarn.lock", "old\n").unwrap();
-            if let Some(text) = manifest {
-                write(root, "package.json", text).unwrap();
-            }
+            write(root, "package.json", manifest).unwrap();
             assert_eq!(
                 planned(root, "", &locks).unwrap(),
                 ["would import yarn.lock into notes.txt"]
@@ -1200,6 +1247,7 @@ mod tests {
         "module(name = \"shop\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
     const FMT: Adapter = Adapter {
         empty: true,
+        extra_only: false,
         fails: "",
         graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
@@ -1242,7 +1290,7 @@ mod tests {
         );
         assert_eq!(
             err,
-            "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\ndx: lib/vcpkg.json:4: a plugin; write it by hand\n"
+            "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\ndx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         let module = ModuleFile::parse(&read(root)).unwrap();
         for (name, version) in [("rules_dx", "1.0.0"), ("fmt", "11.0.2"), ("zlib", "1.3")] {

@@ -13,7 +13,7 @@ DEPENDENCY_CASES = [
     split_case("clang_tidy", "lint", "c", "dependency", "//core/quality/testdata/clang_syntax:external_type_dirty", "external_type_dirty.c", "incompatible type", "cc_tidy"),
     _dependency_case("dart", "dart", "//dart/tests/conformance:lock_type_dirty", "lock_type_dirty.dart", "invalid_assignment"),
     _dependency_case("gotype", "go", "//go/tests/conformance:lock_type_dirty", "lock_type_dirty.go", "cannot use", typecheck_subject = True),
-    _dependency_case("jet", "julia", "//julia/tests/conformance:LockTypeDirty", "LockTypeDirty.jl", "MethodError") | EVERY_PLATFORM,
+    _dependency_case("jet", "julia", "//julia/tests/conformance:LockTypeDirty", "LockTypeDirty.jl", "MethodError", config = "default") | EVERY_PLATFORM,
     _dependency_case("luals", "lua", "//lua/tests/conformance:lock_type_dirty", "lock_type_dirty.lua", "redundant-parameter") | EVERY_PLATFORM,
     _dependency_case("phpstan", "php", "//php/tests/fixtures/composer:factory_type_dirty", "FactoryTypeDirty.php", "expects string, int given", config = "default"),
     _dependency_case("terraform", "terraform", "//terraform/tests/conformance:provider_type_dirty", "provider_type_dirty/main.tf", "Unsupported argument"),

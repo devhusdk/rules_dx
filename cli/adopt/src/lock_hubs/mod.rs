@@ -16,7 +16,7 @@ pub(crate) use paths::{Excludes, hub_name, in_dir, root_match, skipped_dir};
 pub use planner::{
     plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, wires_npm_folder,
 };
-pub use resolvers::resolver_sets;
+pub use resolvers::{lock_inputs, resolver_sets};
 pub(crate) use resolvers::{pinned_by_rules_jvm_external, sets_refused};
 pub use unlocked::{Unlocked, UnlockedManifest, unlocked_manifests};
 

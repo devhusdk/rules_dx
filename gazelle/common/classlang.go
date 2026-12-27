@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -37,7 +36,7 @@ type ClassLangSpec struct {
 	Peers          []string
 	CompileDeps    []string
 	DefaultImport  func(name string) string
-	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets     SourceSetPicker
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
@@ -46,6 +45,7 @@ type ClassLangSpec struct {
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
+	helpers := testHelpers{parse: s.Parse, read: make(map[string]ParsedSource)}
 	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
@@ -55,7 +55,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
-			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) }
+			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) && !helpers.in(name) }
 		}
 		if s.TestClass {
 			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -86,6 +86,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
 		IsTestSource:   isTest,
+		IsTestHelper:   helpers.is,
 		IsStdLib:       s.IsStdLib,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
@@ -102,13 +103,14 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return language.GenerateResult{}
 				}
 			}
-			parse := s.Parse
+			helpers.start(args, isTest)
+			parse := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
 				parse = func(content []byte) ParsedSource {
 					src, ok := seen[string(content)]
 					if !ok {
-						src = s.Parse(content)
+						src = helpers.take(content)
 						seen[string(content)] = src
 					}
 					return src
@@ -118,7 +120,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				MixedPackages: s.MixedPackages,
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
-				IsSource:      func(name string) bool { return isSource(name) && !isTest(name) },
+				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },
 				DirName:       DirTargetName,
 				Parse:         parse,
 				MainRule:      s.MainRule,
@@ -218,7 +220,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content).in(filepath.Dir(path))
+				src = helpers.take(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

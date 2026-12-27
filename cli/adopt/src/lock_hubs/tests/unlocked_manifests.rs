@@ -47,12 +47,22 @@ fn a_missing_or_empty_cargo_lock_is_unlocked() {
 }
 
 #[test]
-fn a_mix_project_is_unlocked_only_with_a_mix_lock_to_read() {
+fn a_mix_project_is_unlocked_with_a_mix_lock_or_a_package() {
     let manifest = expand("<hex:manifest>");
     let state = state_of("hex").expect("hub");
+    let listed = |deps: &str| {
+        format!(
+            "defmodule Own.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :own, deps: [{deps}]]\n  end\nend\n"
+        )
+    };
     assert_eq!(unlocked(&[(manifest, ""), (state, "%{}\n")]), [manifest]);
+    assert_eq!(
+        unlocked(&[(manifest, &listed("{:jason, \"~> 1.4\"}"))]),
+        [manifest]
+    );
+    let bare = listed("");
     for files in [
-        vec![(manifest, "")],
+        vec![(manifest, bare.as_str())],
         vec![(state, "%{}\n")],
         vec![(manifest, ""), (state, "%{}\n"), (expand("<hex:lock>"), "")],
     ] {
@@ -171,7 +181,7 @@ fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
 }
 
 #[test]
-fn a_manifest_locked_from_a_state_file_is_unlocked_only_beside_it() {
+fn a_manifest_that_declares_nothing_is_unlocked_beside_its_state_file() {
     for ecosystem in ["cpan", "opam"] {
         let manifest = manifest_of(ecosystem).expect("hub").replace('*', "app");
         let state = state_of(ecosystem).expect("hub").replace('*', "app");
@@ -244,6 +254,11 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
             "name = \"app\"\n[dependencies]\nstdlib = \"*\"\n",
             "name = \"app\"\n",
         ),
+        (
+            "opam",
+            "depends: [ \"ocaml\" \"fmt\" ]\n",
+            "depends: [ \"ocaml\" \"dune\" {>= \"3.0\"} ]\n",
+        ),
         ("powershell", "@{\n  Pester = '5.7.1'\n}\n", "@{\n}\n"),
         (
             "zig",
@@ -251,11 +266,14 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
             ".{ .name = .app, .dependencies = .{} }\n",
         ),
     ] {
-        let manifest = manifest_of(ecosystem).expect("hub");
+        let pattern = manifest_of(ecosystem).expect("hub");
+        let named = |name: &str| pattern.replace('*', name);
+        let (manifest, other) = (&named("app"), &named("a"));
         let lock = lock_of(ecosystem).expect("hub");
         let nested = format!("{MODULE}{}", lock_stanza(ecosystem, ecosystem, "nested"));
         for (files, wanted) in [
-            (vec![(manifest, packages)], vec![manifest]),
+            (vec![(manifest.as_str(), packages)], vec![pattern]),
+            (vec![(other, none), (manifest, packages)], vec![pattern]),
             (vec![(manifest, none)], vec![]),
             (vec![(manifest, packages), (lock, "")], vec![]),
             (

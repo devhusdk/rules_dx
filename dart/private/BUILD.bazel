@@ -12,5 +12,6 @@ starlark_library(
         "dart_config.bzl",
         "defs.bzl",
         "platforms.bzl",
+        "pubspec_readers.bzl",
     ],
 )

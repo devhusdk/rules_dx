@@ -64,7 +64,15 @@ PyMODINIT_FUNC PyInit_dxlinked() {
       },
   };
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "dxlinked", nullptr, -1, methods.data(),
+      PyModuleDef_HEAD_INIT,
+      "dxlinked",
+      nullptr,
+      -1,
+      methods.data(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
   };
   return PyModule_Create(&module);
 }

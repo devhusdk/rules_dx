@@ -112,8 +112,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### C, C++, CUDA and Objective-C
 
-- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. To turn one on, set `typecheck = ["clang_syntax"]` for `cc` or `typecheck = ["nvcc_syntax"]` for `cuda` in a [`dx.tools` tag](config.md#dxtools). `nvcc_syntax` still compiles the device code, so it is slow.
-- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them.
+- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
+- `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
+- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
 - `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.
 
@@ -248,6 +249,7 @@ The lint check of `dart` also fails on these comments:
 
 - `shellcheck` follows `source` lines and reports its findings as warnings.
 - `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
+- Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces.
 
 ### Erlang
 

@@ -1,7 +1,8 @@
 load("//core:defs.bzl", "starlark_library")
 load("//java:defs.bzl", "java_library")
+load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/testing:android_rebuilt_identical.bzl", "android_rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "java_format_subject", "java_lint_subject")
 
 package(
@@ -27,6 +28,41 @@ java_library(
     srcs = ["FormatDirty.java"],
     platforms = ["android"],
     tags = ["manual"],
+)
+
+java_library(
+    name = "typecheck_dirty",
+    srcs = ["TypecheckDirty.java"],
+    platforms = ["android"],
+    tags = ["manual"],
+)
+
+kotlin_library(
+    name = "kotlin_typecheck_dirty",
+    srcs = ["KotlinTypecheckDirty.kt"],
+    platforms = ["android"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+dx_typecheck_error_test(
+    name = "java_android_api_typecheck_test",
+    size = "small",
+    lang = "java",
+    line = 11,
+    rule = "StringCaseLocaleUsage",
+    source = "TypecheckDirty.java",
+    target = ":typecheck_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "kotlin_android_api_typecheck_test",
+    size = "small",
+    lang = "kotlin",
+    line = 8,
+    rule = "REDUNDANT_CALL_OF_CONVERSION_METHOD",
+    source = "KotlinTypecheckDirty.kt",
+    target = ":kotlin_typecheck_dirty.typecheck",
 )
 
 dx_conformance_suite(

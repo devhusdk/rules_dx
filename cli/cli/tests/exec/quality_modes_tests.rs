@@ -372,6 +372,94 @@ fn filegroup_only_harness(name: &str) -> Harness {
     harness
 }
 
+const UNMET: &str = "target platform (@@//p:linux) didn't satisfy constraint @@//os:windows";
+
+fn incompatible_harness(name: &str, compatible: &[&str]) -> Harness {
+    let harness = Harness::new(name);
+    harness.write_source("pkg/BUILD.bazel", "");
+    harness.write_source("pkg/a.py", "x = 1\n");
+    let owners = [&["//pkg:win"], compatible].concat();
+    let rules: Vec<String> = owners
+        .iter()
+        .map(|owner| cli::graph_rule_from(owner, "@@//python:defs.bzl%py_library", &["//pkg:a.py"]))
+        .collect();
+    harness.query.script_graph(&rules);
+    let source = serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": "//pkg:a.py"}});
+    harness
+        .query
+        .stand_records(0, &[cli::graph_stdout(&rules), source.to_string()]);
+    let mut events: Vec<String> = owners
+        .iter()
+        .map(|owner| {
+            serde_json::json!({
+                "id": {"targetConfigured": {"label": owner}},
+                "configured": {"targetKind": "py_library rule"},
+            })
+            .to_string()
+        })
+        .collect();
+    events.push(
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": "//pkg:win", "configuration": {"id": "c1"}}},
+            "aborted": {
+                "reason": "SKIPPED",
+                "description": format!("Target //pkg:win is incompatible.\n    //pkg:win   <-- {UNMET}"),
+            },
+        })
+        .to_string(),
+    );
+    Harness {
+        raw_bep: Some(events),
+        ..harness
+    }
+}
+
+#[test]
+fn a_named_file_whose_targets_do_not_fit_the_platform_is_named_with_the_reason() {
+    let message = format!(
+        "dx did not check pkg/a.py, because no target that lists it fits the platform: //pkg:win: {UNMET}"
+    );
+    for (row, (words, compatible, want)) in [
+        (&["lint", "pkg/a.py"][..], &[][..], 1),
+        (&["typecheck", "pkg/a.py"], &[], 1),
+        (&["lint", "pkg/a.py"], &["//pkg:any"], 0),
+        (&["lint", "//pkg:win"], &[], 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for output in ["text", "json"] {
+            let harness = incompatible_harness(&format!("unfit-{row}-{output}"), compatible);
+            let format = format!("--output={output}");
+            let (code, out, err) = harness.run(&[words, &[format.as_str()]].concat());
+            assert_eq!(code, 0i32, "{words:?}: {out}{err}");
+            if output == "text" {
+                let line = format!("dx: files_unchecked: {message}\n");
+                assert_eq!(err.matches(&line).count(), want, "{words:?}: {out}{err}");
+                continue;
+            }
+            let events = json_events(&out);
+            let notices: Vec<_> = events_of_kind(&events, "notice")
+                .into_iter()
+                .filter(|notice| notice["code"] == "files_unchecked")
+                .map(|notice| (&notice["scope"], &notice["labels"], &notice["message"]))
+                .collect();
+            assert_eq!(
+                notices,
+                vec![
+                    (
+                        &serde_json::json!(["pkg/a.py"]),
+                        &serde_json::json!(["//pkg:win"]),
+                        &serde_json::json!(message)
+                    );
+                    want
+                ],
+                "{words:?}: {out}{err}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_file_that_no_selected_target_checks_is_named_with_the_scope_that_covers_it() {
     for (row, words) in [

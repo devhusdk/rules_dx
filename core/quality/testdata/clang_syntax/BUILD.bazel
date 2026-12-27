@@ -19,44 +19,19 @@ exports_files(
 )
 
 quality_family(
-    name = "cc_syntax_family",
-    testonly = False,
-    disabled = [
-        "format",
-        "lint",
-    ],
-    family_id = "cc",
-    typecheck = ["clang_syntax"],
-)
-
-workspace_policy(
-    name = "cc_syntax_policy",
-    testonly = False,
-    families = [
-        ":cc_syntax_family",
-        "//core/quality/testdata/nvcc_syntax:cuda_family",
-    ],
-    visibility = [
-        "//core/quality/testdata:__pkg__",
-        "//core/quality/tests:__pkg__",
-    ],
-)
-
-quality_family(
-    name = "objc_family",
+    name = "objc_without_tidy_family",
     family_id = "objc",
-    format = ["clang_format"],
-    lint = ["clang_tidy"],
-    typecheck = ["clang_syntax"],
+    lint = ["typos"],
 )
 
 workspace_policy(
-    name = "objc_policy",
-    configs = [
-        "//core/quality/configs/clang_format:config",
-        "//core/quality/configs/clang_tidy:config",
+    name = "objc_without_tidy_policy",
+    configs = ["//core/quality/configs/clang_tidy:config"],
+    families = [
+        ":cc_tidy_family",
+        ":objc_without_tidy_family",
     ],
-    families = [":objc_family"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 dx_tool_config(
@@ -89,6 +64,11 @@ cc_library(
     srcs = [],
     hdrs = ["dep.h"],
     includes = ["."],
+)
+
+cc_library(
+    name = "textual_only",
+    hdrs = ["textual.inl"],
 )
 
 cc_library(
@@ -359,6 +339,19 @@ consumer_cc_forward(
     tags = ["manual"],
     upstream = ":clean",
     visibility = ["//core/quality/tests:__pkg__"],
+)
+
+dx_cc_library(
+    name = "c_files",
+    srcs = ["c_only.c"],
+    aspect_hints = [":tidy_config"],
+)
+
+dx_cc_library(
+    name = "crt_files",
+    srcs = ["tidy_crt.c"],
+    aspect_hints = [":tidy_config"],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 starlark_library(

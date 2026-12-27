@@ -11,7 +11,7 @@ dx check --output json --report sarif=out.sarif //pkg/...
 dx check --report results=results.json
 ```
 
-`dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
+`dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing. When a fix changes a file that a dx lock is made from, such as `pubspec.yaml`, dx writes that lock again before the next check.
 
 ## Run it in CI without installing dx
 
@@ -79,6 +79,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
 - A file selects the targets in its own package that use it, and the tests and other targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports every finding of all these targets, also in their other files, and `--apply` writes those fixes.
 - When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
+- When no target that lists the file fits the platform, dx warns with `files_unchecked` and names the file, the targets and the reason. The exit code stays `0`. Check the file on a platform that the target supports.
 - `dx check` exits `1` for a dx target in scope whose sources dx [cannot read](generate.md#output), such as `srcs = my_function()`.
 - With `//...`, `dx check` exits `1` for an [unused `resolve` line](generate.md#unused-directives).
 - With `//...`, `dx check` exits `1` with `mixed_dependency_sets` when one binary or test uses packages from two [dependency sets of the same language](dependency-sets.md#keep-one-set-per-program). The message names both sets and the targets that use them. Not with `--apply`.
@@ -95,6 +96,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
 - A target tagged `dx-has-checks` has its own check targets, named after it, such as `mylib.lint` for `mylib`. dx runs them when you check the target and reports the results under its name. To turn one command off for a target, tag it `no-format`, `no-lint` or `no-typecheck`. A tagged target that has no check target for a command, and no such tag, fails that command with `invalid_config`.
 - A pattern leaves out the check targets of a target tagged `manual`. Name the target to check it. dx prints a `targets_skipped` note for each target it leaves out this way, by a `no-` tag, because the target does not fit the platform, because its package has errors, or because a Bazel filter such as `--build_tag_filters` leaves out its check target.
+- dx prints a `targets_skipped` note for a target of a dx rule that has no check targets, when it lists a source file that dx can check and no selected target checks. The exit code does not change. To check the file, list it in a library target too. A `no-format`, `no-lint` or `no-typecheck` tag turns the note off for that command.
 - A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, add it to `ignore_directories` in `REPO.bazel`.
 
 Read [Scope defaults](scope-defaults.md) for details.

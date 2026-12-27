@@ -2,7 +2,7 @@ load("@dx_crates//opam_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//ocaml/private/toolchain:pins.bzl", "OPAM_REPOSITORY_COMMIT")
+load("//ocaml/private/toolchain:pins.bzl", "OCAML_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -11,11 +11,12 @@ rust_library(
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
     crate_name = "ocaml_lock",
-    rustc_env = {"OPAM_REPOSITORY_COMMIT": OPAM_REPOSITORY_COMMIT},
+    rustc_env = {"OCAML_VERSION": OCAML_VERSION},
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/path:dx_path",
     ],
 )
 
@@ -31,6 +32,10 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
+    path_args = {
+        "--opam": "//ocaml/private/tools:opam_binary",
+        "--repository": "@dx_opam_repository//:repo",
+    },
     subcommand = "ocaml_lock",
     visibility = ["//:__subpackages__"],
 )
@@ -42,10 +47,12 @@ rust_test(
     data = [
         "testdata/fmt-lite.txt",
         "testdata/golden.lock.json",
+        "//ocaml/private/tools:opam_binary",
     ],
     env = {
         "FMT_LITE": "$(rootpath testdata/fmt-lite.txt)",
         "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "OPAM": "$(rootpath //ocaml/private/tools:opam_binary)",
     },
     tags = ["block-network"],
     deps = all_crate_deps(
@@ -56,6 +63,8 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
+        "//cli/lockfiles:dx_lockfiles",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -6,10 +6,10 @@ use dx_path::label::Label;
 
 use crate::plan::QUALITY_COMMANDS;
 
-use super::checks::opt_out_tag;
+use super::checks::{OWNER_TAG, Unchecked, opt_out_tag, opt_outs};
 use super::config_scope::EVERYTHING;
 use super::exclude::covered;
-use super::inert::{query_inert, query_listed};
+use super::inert::{query_inert, query_listed, rule_file};
 use super::{QueryRunner, ResolveError, ResolvedScope};
 
 const TREE_WILDCARD: &str = "/...";
@@ -59,8 +59,10 @@ pub(super) fn read_attributes() -> impl Iterator<Item = &'static str> {
 
 pub(super) struct Holder<'rule> {
     pub(super) class: &'rule str,
+    pub(super) class_key: &'rule str,
     pub(super) inert: bool,
     pub(super) name: &'rule str,
+    pub(super) rules_dx_root: bool,
     pub(super) tags: &'rule BTreeSet<&'rule str>,
 }
 
@@ -71,6 +73,13 @@ impl Holder<'_> {
         } else {
             holding_attributes().contains(attribute)
         }
+    }
+
+    fn has_rules_dx_rule(&self) -> bool {
+        self.class_key
+            .split_once('%')
+            .and_then(|(file, _)| rule_file(file, self.rules_dx_root))
+            .is_some_and(|file| file.starts_with("//"))
     }
 
     fn lists(&self) -> bool {
@@ -185,35 +194,70 @@ fn without_owners(
     })
 }
 
+fn file_paths<'label>(
+    labels: impl IntoIterator<Item = &'label String>,
+) -> impl Iterator<Item = String> {
+    labels
+        .into_iter()
+        .filter_map(|label| Label::parse(label))
+        .map(|label| label.file_path())
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Holders {
+    checked: BTreeSet<String>,
     listed: BTreeSet<String>,
     passing: BTreeMap<String, BTreeSet<String>>,
     placing: BTreeSet<String>,
+    unchecked: BTreeMap<String, Unchecked>,
 }
 
 impl Holders {
     pub(super) fn add(&mut self, other: Self) {
+        self.checked.extend(other.checked);
         self.listed.extend(other.listed);
         self.passing.extend(other.passing);
         self.placing.extend(other.placing);
+        self.unchecked.extend(other.unchecked);
+    }
+
+    pub(super) fn checked_files(&self) -> BTreeSet<String> {
+        self.files(&self.checked)
     }
 
     pub(super) fn placed(&self, complete: bool) -> Placed {
+        Placed {
+            complete,
+            files: self
+                .files(&self.placing)
+                .into_iter()
+                .chain(file_paths(&self.listed))
+                .collect(),
+        }
+    }
+
+    pub(super) fn unchecked(&self) -> BTreeMap<String, Unchecked> {
+        self.unchecked
+            .iter()
+            .map(|(name, found)| {
+                let unchecked = Unchecked {
+                    files: self.files(&found.files),
+                    opted_out: found.opted_out.clone(),
+                };
+                (name.clone(), unchecked)
+            })
+            .collect()
+    }
+
+    fn files(&self, held: &BTreeSet<String>) -> BTreeSet<String> {
         let mut reached = BTreeSet::new();
-        let mut pending: Vec<&String> = self.placing.iter().collect();
+        let mut pending: Vec<&String> = held.iter().collect();
         while let Some(label) = pending.pop() {
             if reached.insert(label) {
                 pending.extend(self.passing.get(label).into_iter().flatten());
             }
         }
-        let files = reached
-            .into_iter()
-            .chain(&self.listed)
-            .filter_map(|label| Label::parse(label))
-            .map(|label| label.file_path())
-            .collect();
-        Placed { complete, files }
+        file_paths(reached).collect()
     }
 
     pub(super) fn note<'held>(
@@ -248,6 +292,15 @@ impl Holders {
             .collect();
         if places {
             self.placing.extend(held.iter().cloned());
+        }
+        if holder.tags.contains(OWNER_TAG) {
+            self.checked.extend(held.iter().cloned());
+        } else if holder.places() && holder.has_rules_dx_rule() {
+            let unchecked = Unchecked {
+                files: held.clone(),
+                opted_out: opt_outs(holder.tags),
+            };
+            drop(self.unchecked.insert(holder.name.to_owned(), unchecked));
         }
         if PASSING_CLASSES.contains(&holder.class) {
             drop(self.passing.insert(holder.name.to_owned(), held));

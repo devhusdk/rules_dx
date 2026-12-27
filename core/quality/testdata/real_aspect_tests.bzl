@@ -5,13 +5,13 @@ load("//core/testing:defs.bzl", "starlark_test")
 visibility("private")
 
 EXPECTED_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_cc_hinted_subject
-field dx_count=3
-field dx_results=fixture_real_cc_hinted-real-format-cc.pb,fixture_real_cc_hinted-real-lint-cc.pb,fixture_real_cc_hinted-real-lint-text.pb
+field dx_count=4
+field dx_results=fixture_real_cc_hinted-real-format-cc.pb,fixture_real_cc_hinted-real-lint-cc.pb,fixture_real_cc_hinted-real-lint-text.pb,fixture_real_cc_hinted-real-typecheck-cc.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_cc_hinted
 subject //core/quality/testdata:fixture_real_cc_subject
-field dx_count=3
-field dx_results=fixture_real_cc-real-format-cc.pb,fixture_real_cc-real-lint-cc.pb,fixture_real_cc-real-lint-text.pb
+field dx_count=4
+field dx_results=fixture_real_cc-real-format-cc.pb,fixture_real_cc-real-lint-cc.pb,fixture_real_cc-real-lint-text.pb,fixture_real_cc-real-typecheck-cc.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_cc
 subject //core/quality/testdata:fixture_real_delim_python_subject
@@ -175,8 +175,8 @@ field dx_results=(none)
 field has_quality_sources=False
 field label=//core/quality/testdata:fixture_upstream_cc_sourceless
 subject //core/quality/testdata:fixture_upstream_cc_subject
-field dx_count=2
-field dx_results=fixture_upstream_cc-real-format-cc.pb,fixture_upstream_cc-real-lint-cc.pb
+field dx_count=3
+field dx_results=fixture_upstream_cc-real-format-cc.pb,fixture_upstream_cc-real-lint-cc.pb,fixture_upstream_cc-real-typecheck-cc.pb
 field has_quality_sources=False
 field label=//core/quality/testdata:fixture_upstream_cc
 subject //core/quality/testdata:fixture_upstream_rust_subject
@@ -185,8 +185,8 @@ field dx_results=fixture_upstream_rust-real-format-rust.pb,fixture_upstream_rust
 field has_quality_sources=False
 field label=//core/quality/testdata:fixture_upstream_rust
 subject //core/quality/testdata:fixture_wrapped_cc_no_format_subject
-field dx_count=2
-field dx_results=fixture_wrapped_cc_no_format-real-lint-cc.pb,fixture_wrapped_cc_no_format-real-lint-text.pb
+field dx_count=3
+field dx_results=fixture_wrapped_cc_no_format-real-lint-cc.pb,fixture_wrapped_cc_no_format-real-lint-text.pb,fixture_wrapped_cc_no_format-real-typecheck-cc.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_wrapped_cc_no_format
 subject //core/quality/testdata:fixture_wrapped_cc_no_format_upstream_subject

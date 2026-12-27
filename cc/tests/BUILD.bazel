@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//cc_tests:data.bzl", "all_crate_deps")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
@@ -852,6 +852,7 @@ write_file(
     content = [
         "#pragma once",
         "inline int mapped_consumer_dep() { return 1; }",
+        "",
     ],
 )
 
@@ -863,6 +864,7 @@ write_file(
         "#pragma once",
         "#include \"cc/tests/mapped_consumer_dep.h\"",
         "int mapped_consumer_value();",
+        "",
     ],
 )
 
@@ -890,7 +892,7 @@ cc_library(
 
 path_mapping_tests(
     name = "path_mapping",
-    consumer = ":mapped_consumer",
+    consumer = ":mapped_consumer_upstream",
     runtimes = [
         "@llvm-project//compiler-rt:clang_rt.builtins.static",
         "@llvm-project//libcxx:libcxx.static",

@@ -61,10 +61,10 @@ sub _record {
     my $counts = $hits{$file};
     my %lines  = map { $_ => 0 } grep { _runs( $source[$_] ) } 1 .. $#source;
     @lines{ keys %{$counts} } = values %{$counts};
-    my @rows = map  { "DA:$_,$lines{$_}" } sort { $a <=> $b } keys %lines;
+    my @rows = map  {"DA:$_,$lines{$_}"} sort { $a <=> $b } keys %lines;
     my $hit  = grep { $lines{$_} > 0 } keys %lines;
     return join "\n", "SF:$path", @rows, 'LF:' . scalar(@rows), "LH:$hit",
-      'end_of_record', q{};
+        'end_of_record', q{};
 }
 
 sub _runs {
@@ -87,7 +87,7 @@ sub write_report {
     return if !length $report;
     open my $fh, '>', "$dir/perl.$PID.dat" or return;
     print {$fh} $report or return;
-    close $fh or return;
+    close $fh           or return;
     return 1;
 }
 

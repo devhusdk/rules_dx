@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
 load("//core:defs.bzl", "starlark_library")
+load("//rust:defs.bzl", dx_rust_library = "rust_library", dx_rust_proc_macro = "rust_proc_macro")
 
 package(
     default_testonly = True,
@@ -72,6 +73,47 @@ rust_test(
     crate = ":user",
     edition = "2024",
     tags = ["no_clippy"],
+)
+
+dx_rust_proc_macro(
+    name = "derive_files",
+    srcs = ["derive.rs"],
+    crate_name = "dep_srcs_derive_files",
+    crate_root = "derive.rs",
+)
+
+dx_rust_library(
+    name = "generated_files",
+    srcs = ["generated.rs"],
+    crate_name = "dep_srcs_generated_files",
+    crate_root = "generated.rs",
+    deps = [":derive"],
+)
+
+dx_rust_library(
+    name = "inner_files",
+    srcs = ["inner.rs"],
+    crate_name = "dep_srcs_inner_files",
+    crate_root = "inner.rs",
+)
+
+dx_rust_library(
+    name = "outer_files",
+    srcs = ["outer.rs"],
+    crate_name = "dep_srcs_outer_files",
+    crate_root = "outer.rs",
+    deps = [":inner"],
+)
+
+dx_rust_library(
+    name = "user_files",
+    srcs = ["user.rs"],
+    crate_name = "dep_srcs_user_files",
+    crate_root = "user.rs",
+    deps = [
+        ":generated",
+        ":outer",
+    ],
 )
 
 starlark_library(

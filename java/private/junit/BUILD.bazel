@@ -1,7 +1,11 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_java//java:defs.bzl", "java_library")
+load("@rules_dx//java:defs.bzl", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:resolve java org.junit.platform.commons :platform
+# gazelle:resolve java org.junit.platform.engine :platform
+# gazelle:resolve java org.junit.platform.launcher :platform
+# gazelle:resolve java org.junit.platform.launcher.core :platform
 package(default_visibility = ["//:__subpackages__"])
 
 java_library(

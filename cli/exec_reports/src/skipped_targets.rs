@@ -47,6 +47,13 @@ fn skip_reason(detail: &str, host: &str) -> Option<String> {
     })
 }
 
+#[inline]
+#[must_use]
+pub fn gap_reason(gap: &EventGap, platform: Option<&str>) -> Option<String> {
+    let host = host_platform_key().unwrap_or_default();
+    skip_reason(gap.detail.as_ref()?, platform.unwrap_or(&host))
+}
+
 fn subject_reason(message: &str, host: &str) -> Option<String> {
     let subject = skip_subjects().find(|subject| {
         message.contains(&format!("//core/platforms:{}_unsupported", subject.name))
@@ -139,16 +146,12 @@ pub fn skipped_notice(
     );
     match output {
         OutputMode::Json => {
-            let host = host_platform_key().unwrap_or_default();
             let mut reasons: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
             for gap in skipped {
                 let Some(label) = gap.label.clone() else {
                     continue;
                 };
-                let reason = gap
-                    .detail
-                    .as_ref()
-                    .and_then(|detail| skip_reason(detail, platform.unwrap_or(&host)));
+                let reason = gap_reason(gap, platform);
                 let _new = reasons.entry(reason).or_default().insert(label);
             }
             let groups: Vec<SkippedTargets> = reasons

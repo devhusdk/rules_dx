@@ -155,7 +155,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
-- dx names each repository other than Maven Central, because the lock reads Maven Central only.
+- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`.
 - Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
 
 ### Conan and vcpkg packages
@@ -182,6 +182,7 @@ wrote pnpm-lock.yaml
 wrote pnpm-workspace.yaml
 ```
 
+- A lock without a `package.json` in its folder is left alone, such as the `kotlin-js-store/yarn.lock` that Kotlin writes.
 - A `package.json` that lists `workspaces` and has no lock is imported too. It gets the newest versions that fit its ranges.
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.

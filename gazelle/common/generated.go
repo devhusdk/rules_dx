@@ -172,6 +172,20 @@ var binaryAttrs = map[string]attrCheck{
 	}),
 }
 
+var rustCrateKinds = []string{"rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"}
+
+var omittedCrateFeatures = ofKinds(onlyValue([]string{}), "rust_build_script")
+
+func defaultCrateFeatures(_ language.GenerateArgs, r *rule.Rule, _ build.Expr) bool {
+	return slices.Contains(r.AttrStrings("crate_features"), "default")
+}
+
+func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	return r.Kind() == "rust_test" && args.File != nil && slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+		return crate.Kind() != "rust_test" && slices.Contains(rustCrateKinds, crate.Kind()) && SameExpr(crate.Attr("crate_features"), value)
+	})
+}
+
 var writtenAttrs = map[string]attrCheck{
 	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
@@ -189,11 +203,11 @@ var writtenAttrs = map[string]attrCheck{
 	}, "ruby_test"),
 	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
-	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
+	"compile_data": ofKinds(anyValue, rustCrateKinds...),
 	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
-	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
+	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
 	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	},
@@ -235,7 +249,7 @@ var writtenAttrs = map[string]attrCheck{
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 
 var omittedDefaults = map[string]attrCheck{
-	"crate_features": writtenAttrs["crate_features"],
+	"crate_features": omittedCrateFeatures,
 	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
 	"emit_warnings":  writtenAttrs["emit_warnings"],
 	"node_modules":   ofKinds(onlyValue(RootNodeModules), "javascript_test", "typescript_test"),

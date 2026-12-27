@@ -36,9 +36,9 @@
 	"quality": {
 		"bzl": "julia/private/quality:julia.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["julia_format"],
 			"lint": ["julialint", "typos"],
-			"typecheck": []
+			"typecheck": ["jet"]
 		},
 		"file_extensions": [".jl"],
 		"capabilities": ["format", "lint", "typecheck"]

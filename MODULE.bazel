@@ -83,6 +83,7 @@ rules_rust.patch(
         "//patches/rules_rust:env_path_mapping.patch",
         "//patches/rules_rust:ambiguous_lib_names.patch",
         "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
+        "//patches/rules_rust:wasm_bindgen_test_driver_args.patch",
         "//patches/rules_rust:wasm_bindgen_test_lints.patch",
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
@@ -366,8 +367,6 @@ single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
     patches = [
-        "//patches/rules_go:root_sdk_toolchains.patch",
-        "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:tool_nogo_bootstrap.patch",
         "//patches/rules_go:pure_attribute_target_scope.patch",
         "//patches/rules_go:builder_cc_copy_windows.patch",
@@ -381,6 +380,9 @@ single_version_override(
         "//patches/rules_go:empty_test_fails.patch",
         "//patches/rules_go:cgo_toolchain_when_needed.patch",
         "//patches/rules_go:proto_deps_replace_compiler_deps.patch",
+        "//patches/rules_go:go_sdk_from_any_module.patch",
+        "//patches/rules_go:nogo_from_rules_dx.patch",
+        "//patches/rules_go:extensions_bzl_library.patch",
     ],
     version = "0.66.0",
 )
@@ -399,6 +401,7 @@ single_version_override(
         "//patches/gazelle:old_go_mod.patch",
         "//patches/gazelle:canonical_repo_names.patch",
         "//patches/gazelle:share_protobuf.patch",
+        "//patches/gazelle:host_sdk_from_rules_dx.patch",
     ],
     version = "0.54.0",
 )
@@ -580,8 +583,8 @@ reexported_go_deps.module(
 )
 use_repo(reexported_go_deps, reexported_pkg_errors = "com_github_pkg_errors")
 
-go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
-go_sdk_dev.download(
+go_toolchain = use_extension("//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(
     sdks = {
         "darwin_amd64": [
             "go1.27.5.darwin-amd64.tar.gz",
@@ -610,11 +613,7 @@ go_sdk_dev.download(
     },
     version = "1.27.5",
 )
-go_sdk_dev.ignore_shadowed_dependency_sdks()
-use_repo(go_sdk_dev, "go_host_compatible_sdk_label")
-
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-use_repo(go_sdk, "go_toolchains")
+use_repo(go_toolchain, "go_host_compatible_sdk_label", "go_toolchains", "io_bazel_rules_nogo")
 
 register_toolchains("//toolchains/go:all")
 
@@ -2888,11 +2887,20 @@ single_version_override(
     version = "0.12.1",
 )
 
-dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
+dart = use_extension("//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
-use_repo(dart, "dart_toolchains")
+use_repo(
+    dart,
+    "dart_toolchains",
+    "pubspec_reader-linux-arm64",
+    "pubspec_reader-linux-x64",
+    "pubspec_reader-macos-arm64",
+    "pubspec_reader-macos-x64",
+    "pubspec_reader-windows-arm64",
+    "pubspec_reader-windows-x64",
+)
 
-dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
 use_repo(dart_dev, "dart_analyzer_source")
 
 # floor: equals tested
@@ -3213,7 +3221,6 @@ opam_dev.lock(
 opam_dev.annotation(
     build_file = "//ocaml/tests/fixtures/ocaml_app:astring.BUILD.bazel",
     package = "astring",
-    strip_prefix = "astring-0.8.5",
 )
 opam_dev.lock(
     name = "ocaml_fuzz",
@@ -3883,6 +3890,10 @@ toolchains.toolchain(
 use_repo(toolchains, "dx_rust_toolchains")
 
 register_toolchains("//toolchains/rust:all")
+
+_seven_zip_host = use_repo_rule("//core:seven_zip_host.bzl", "seven_zip_host")
+
+_seven_zip_host(name = "dx_seven_zip_host")
 
 wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(

@@ -5,8 +5,8 @@ use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 
-use Cwd qw(realpath);
-use English qw(-no_match_vars);
+use Cwd           qw(realpath);
+use English       qw(-no_match_vars);
 use File::Compare qw(compare);
 
 use Test::More tests => 6;
@@ -20,12 +20,11 @@ unlike( $perl, qr{\A/(?:usr|bin|opt)/}msx,
     "interpreter is not a host perl: $perl" );
 my $toolchain_perl = $runfiles->rlocation( $ENV{TOOLCHAIN_PERL} );
 if ( $OSNAME eq 'MSWin32' ) {
-    is( compare( $perl, $toolchain_perl ), 0,
-        "interpreter is the rules_perl toolchain's runfiles copy: $perl" );
+    is( compare( $perl, $toolchain_perl ),
+        0, "interpreter is the rules_perl toolchain's runfiles copy: $perl" );
 }
 else {
-    is(
-        realpath($perl),
+    is( realpath($perl),
         realpath($toolchain_perl),
         "interpreter comes from the rules_perl toolchain: $perl"
     );
@@ -43,8 +42,7 @@ my $status = system $perl, '-c', $module;
 is( $status, 0, "perl -c compiles $module" );
 
 my $data = $runfiles->rlocation( $ENV{DATA_FILE} );
-is(
-    DxProbe::read_text($data),
+is( DxProbe::read_text($data),
     "Hello from dx perl\n",
     'data.txt resolves through runfiles'
 );

@@ -7,11 +7,12 @@ The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html
 
 ### Hex packages from a lock
 
-This is the usual way to get Hex packages. You need a `mix.exs` with its
-`mix.lock`. Then:
+This is the usual way to get Hex packages. List them in the `deps` of a
+`mix.exs`. Then:
 
-1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`. When
-   both files are at the workspace root, it also adds this to `MODULE.bazel`:
+1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
+   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
+   root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")

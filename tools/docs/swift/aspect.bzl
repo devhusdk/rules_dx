@@ -1,5 +1,6 @@
 """Swift documentation shard aspect."""
 
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_package", "docs_rule", "docs_shard_groups")
@@ -15,7 +16,7 @@ def _swift_docs_shard(target, ctx):
     info = target[SwiftDocsInfo]
     if len(info.graphs) != 1 or not info.srcs:
         return None
-    return swift_shard_action(ctx, info, docs_package(ctx), docs_option(ctx, "config", ""), "_dx_docs/" + ctx.label.name, ctx.executable._swift_extract)
+    return swift_shard_action(ctx, info, docs_package(ctx), docs_option(ctx, "config", ""), "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._swift_extract).files_to_run)
 
 def _real_swift_docs_aspect_impl(target, ctx):
     action = _swift_docs_shard(target, ctx)
@@ -26,11 +27,7 @@ real_swift_docs_aspect = aspect(
     doc = "Puts the Swift docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("swift"),
     attrs = {
-        "_swift_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:swift_extract"),
-            executable = True,
-        ),
+        "_swift_extract": helper_attr("swift_extract"),
     },
     fragments = ["cpp"],
 )

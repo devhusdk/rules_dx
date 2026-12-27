@@ -1,0 +1,73 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "ocaml_import_lib",
+    srcs = [
+        "src/csexp.rs",
+        "src/lib.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "ocaml_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+    ],
+)
+
+rust_binary(
+    name = "ocaml_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ocaml_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--dune": "//ocaml:dune"},
+    subcommand = "ocaml_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = ["//ocaml:dune"],
+    env = {"DUNE": "$(rootpath //ocaml:dune)"},
+    tags = ["block-network"],
+    deps = [
+        ":ocaml_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "ocaml_import_lib_test",
+    size = "small",
+    crate = ":ocaml_import_lib",
+    deps = [],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

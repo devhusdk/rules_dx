@@ -10,18 +10,19 @@ use English qw(-no_match_vars);
 use Runfiles;
 use Text::CSV;
 
-my $UNITS_CSV = 'perl/tests/fixtures/perl_app/report/data/units.csv';
+my $UNITS_CSV   = 'perl/tests/fixtures/perl_app/report/data/units.csv';
 my @UNITS_REPOS = ('_main');
 
 sub units_table {
     my $runfiles = Runfiles->create();
-    my ($path) = grep { defined && -e } map { $runfiles->rlocation("$_/$UNITS_CSV") } @UNITS_REPOS;
+    my ($path) = grep { defined && -e }
+        map { $runfiles->rlocation("$_/$UNITS_CSV") } @UNITS_REPOS;
     if ( !defined $path ) {
         die "error: cannot locate $UNITS_CSV in runfiles\n";
     }
     my $csv = Text::CSV->new( { binary => 1, auto_diag => 1 } );
     open my $fh, '<:encoding(UTF-8)', $path
-      or die "error: cannot open $path: $OS_ERROR\n";
+        or die "error: cannot open $path: $OS_ERROR\n";
     $csv->header($fh);
     my %table;
     while ( my $row = $csv->getline_hr($fh) ) {

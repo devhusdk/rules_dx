@@ -663,6 +663,88 @@ fn a_partial_answer_keeps_what_it_knows_and_says_that_it_is_partial() {
     assert!(found.is_uncertain, "{found:?}");
 }
 
+#[test]
+fn a_rules_dx_target_whose_sources_no_check_covers_is_named() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "app/BUILD.bazel", "");
+    for file in ["bare.json", "bundled.json", "data.bin", "held.json"] {
+        write_file(root, &format!("app/{file}"), "{}");
+    }
+    let rules_dx = "@@rules_dx+//deploy/private:pub.bzl%_pub_config";
+    let holder = |name: &str, key: &str, srcs: &[&str], tags: &[&str]| {
+        let mut rule = holding(&format!("//app:{name}"), "_pub_config", srcs, tags);
+        rule["rule"]["ruleClassKey"] = serde_json::json!(key);
+        rule
+    };
+    let bare = &["//app:bare.json"][..];
+    let mut check = holder(
+        "lib.lint",
+        rules_dx,
+        &[],
+        &["dx-check", "dx-lint", "manual"],
+    );
+    if let Some(attributes) = check["rule"]["attribute"].as_array_mut() {
+        attributes.extend([
+            serde_json::json!({"name": "owner", "type": "STRING", "stringValue": "lib"}),
+            serde_json::json!({"name": "target", "type": "LABEL", "stringValue": "//app:lib"}),
+        ]);
+    }
+    let lines = [
+        holder(
+            "lib",
+            rules_dx,
+            &["//app:held.json", "//app:bundle"],
+            &["dx-has-checks"],
+        ),
+        check,
+        holding("//app:bundle", "filegroup", &["//app:bundled.json"], &[]),
+        holding("//app:more", "filegroup", bare, &[]),
+        holder("bare", rules_dx, bare, &[]),
+        holder("through_a_filegroup", rules_dx, &["//app:more"], &[]),
+        holder("no_lint", rules_dx, bare, &["no-lint"]),
+        holder("by_hand", rules_dx, bare, &["manual"]),
+        holder("of_the_owner", rules_dx, &["//app:held.json"], &[]),
+        holder(
+            "of_the_owner_in_a_filegroup",
+            rules_dx,
+            &["//app:bundled.json"],
+            &[],
+        ),
+        holder("no_source", rules_dx, &["//app:data.bin"], &[]),
+        holder("generated", rules_dx, &["//app:generated.json"], &[]),
+        holder(
+            "third_party",
+            "@@rules_other+//:defs.bzl%other_library",
+            bare,
+            &[],
+        ),
+        holder("local", "//:defs.bzl%local_library", bare, &[]),
+    ];
+    let unchecked = |targets: &[&str], excluded: &[&str]| {
+        let resolved = ResolvedScope {
+            excluded: strings(excluded),
+            ..scope(targets)
+        };
+        let mut checks = ScopedSources::default()
+            .widen(&resolved.targets, root, &answer(&lines), &[])
+            .expect("query")
+            .checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let selected = checks
+            .select(&resolved, &resolved.excluded, crate::args::Command::Lint)
+            .expect("select");
+        Vec::from_iter(selected.unchecked)
+    };
+    let both = strings(&["//app:bare", "//app:through_a_filegroup"]);
+    assert_eq!(unchecked(&["//..."], &[]), both);
+    assert_eq!(unchecked(&["//app:all"], &[]), both);
+    assert_eq!(unchecked(&["//app:bare"], &[]), both[..1]);
+    assert_eq!(unchecked(&["//..."], &["//app/..."]), [""; 0]);
+}
+
 fn with_inputs(mut rule: serde_json::Value, inputs: &[&str]) -> serde_json::Value {
     rule["rule"]["ruleInput"] = serde_json::json!(inputs);
     rule

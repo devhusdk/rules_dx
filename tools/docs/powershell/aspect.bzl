@@ -2,6 +2,7 @@
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
 load("//tools/docs/powershell:shard.bzl", "powershell_shard_action")
@@ -27,7 +28,7 @@ def _real_powershell_docs_aspect_impl(target, ctx):
     manifest = manifests[0] if manifests else None
     package = docs_option(ctx, "package", manifest.basename.removesuffix(".psd1") if manifest else ctx.label.name)
     pwsh = ctx.attr._pwsh[platform_common.ToolchainInfo]
-    action = powershell_shard_action(ctx, sources, manifest, package, docs_option(ctx, "config", ""), "_dx_docs/" + ctx.label.name, pwsh, ctx.file._pwsh_script, ctx.executable._pwsh_extract)
+    action = powershell_shard_action(ctx, sources, manifest, package, docs_option(ctx, "config", ""), "_dx_docs/" + ctx.label.name, pwsh, ctx.file._pwsh_script, helper_target(ctx.attr._pwsh_extract).files_to_run)
     return docs_shard_groups(ctx, action.shard, groups = action.groups, package = package)
 
 real_powershell_docs_aspect = aspect(
@@ -39,11 +40,7 @@ real_powershell_docs_aspect = aspect(
             cfg = "exec",
             default = Label("@rules_powershell//powershell:current_pwsh_toolchain"),
         ),
-        "_pwsh_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:powershell_extract"),
-            executable = True,
-        ),
+        "_pwsh_extract": helper_attr("powershell_extract"),
         "_pwsh_script": attr.label(
             allow_single_file = True,
             default = Label("//tools/docs/powershell:extract.ps1"),

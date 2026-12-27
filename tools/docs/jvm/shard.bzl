@@ -3,6 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path")
+load("//core/quality:quality_tool.bzl", "helper_target")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_package", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
 
 visibility(["//tools/docs/kotlin", "//tools/docs/scala"])
@@ -101,7 +102,7 @@ def jvm_docs_aspect_result(target, ctx, language):
         return []
     if ctx.toolchains[JAVA_TOOLCHAIN] == None:
         return []
-    adapter = getattr(ctx.executable, "_" + language + "_extract")
+    adapter = helper_target(getattr(ctx.attr, "_" + language + "_extract")).files_to_run
     package = docs_package(ctx)
-    action = _jvm_shard_action(ctx, language, target[JavaInfo], srcs, package, _dep_shards(ctx, package), "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
+    action = _jvm_shard_action(ctx, language, target[JavaInfo], srcs, package, _dep_shards(ctx, package), "_dx_docs/" + ctx.label.name, adapter, helper_target(ctx.attr._jvm_convert).files_to_run)
     return docs_shard_groups(ctx, action.shard, {"api_json": depset([action.api_json]), "srcs_manifest": depset([action.manifest])})

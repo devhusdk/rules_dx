@@ -121,6 +121,7 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 		"new package":      {"", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
 		"old helper lists": {"dart_test(name = \"plain_test\", srcs = [\"test/listed.dart\", \"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
 		"own name":         {"dart_test(name = \"mine\", srcs = [\"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"dart_test mine main=test/plain_test.dart srcs=test/unused.dart"}, []string{"test/listed.dart"}},
+		"default main":     {"dart_test(name = \"listed\")\n", []string{"dart_test listed main= srcs=", plain}, []string{"test/unused.dart"}},
 		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", []string{plain, "dart_library listed main= srcs=test/listed.dart"}, []string{"test/unused.dart"}},
 	} {
 		t.Run(name, func(t *testing.T) {

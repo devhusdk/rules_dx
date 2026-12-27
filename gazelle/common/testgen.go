@@ -15,6 +15,16 @@ type TestSpec struct {
 	Name       func(src string) (string, error)
 	Make       func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error)
 	IsImplicit func(imp string) bool
+
+	PackageNames []string
+}
+
+func (t *TestSpec) scope(parsed ParsedSource) ImportScope {
+	scope := parsed.ImportScope
+	if parsed.Package != "" && len(t.PackageNames) > 0 {
+		scope.Unqualified = append(slices.Clone(scope.Unqualified), Unqualified{Packages: []string{parsed.Package}, Names: t.PackageNames})
+	}
+	return scope
 }
 
 func (t *TestSpec) makeRule(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {

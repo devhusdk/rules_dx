@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tool = path.join(here, "../private/quality/bin/eslint.mjs");
+const tool = path.join(here, "../private/quality/bin/eslint_rules.mjs");
 const shipped = path.join(here, "shipped_eslint");
 const config = path.join(shipped, "config.mjs");
 const excluded = fs
@@ -26,10 +26,25 @@ const unreplaced = (rules) =>
 			.filter((rule) => !isOn(rules[`@typescript-eslint/${rule}`])),
 	);
 
-const effectiveRules = (extension) => {
+const EXTENSIONS = [
+	".js",
+	".jsx",
+	".mjs",
+	".cjs",
+	".ts",
+	".tsx",
+	".mts",
+	".cts",
+	".astro",
+	".mdx",
+	".svelte",
+	".vue",
+];
+
+const effectiveRules = () => {
 	const result = spawnSync(
 		process.execPath,
-		[tool, "-c", config, "--print-config", `a${extension}`],
+		[tool, config, ...EXTENSIONS.map((extension) => `a${extension}`)],
 		{
 			cwd: process.env.TEST_TMPDIR,
 			encoding: "utf8",
@@ -37,10 +52,12 @@ const effectiveRules = (extension) => {
 		},
 	);
 	if (result.status !== 0) {
-		throw new Error(`eslint --print-config: ${result.stderr}`);
+		throw new Error(`eslint_rules.mjs: ${result.error ?? result.stderr}`);
 	}
-	return JSON.parse(result.stdout).rules;
+	return JSON.parse(result.stdout);
 };
+
+const effective = effectiveRules();
 
 test("every excluded rule names its file type and reason class", () => {
 	assert.deepEqual(
@@ -61,20 +78,7 @@ test("a rule that is off counts unless its TypeScript version is on", () => {
 	);
 });
 
-for (const extension of [
-	".js",
-	".jsx",
-	".mjs",
-	".cjs",
-	".ts",
-	".tsx",
-	".mts",
-	".cts",
-	".astro",
-	".mdx",
-	".svelte",
-	".vue",
-]) {
+for (const extension of EXTENSIONS) {
 	const listed = [".tsx", ".mts", ".cts"].includes(extension)
 		? ".ts"
 		: extension;
@@ -85,6 +89,6 @@ for (const extension of [
 				.filter((groups) => groups?.extension === listed)
 				.map((groups) => groups.rule),
 		);
-		assert.deepEqual(unreplaced(effectiveRules(extension)), reasons);
+		assert.deepEqual(unreplaced(effective[`a${extension}`]), reasons);
 	});
 }

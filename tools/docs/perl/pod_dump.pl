@@ -5,8 +5,8 @@ use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 
-use English qw(-no_match_vars);
-use JSON::PP ();
+use English   qw(-no_match_vars);
+use JSON::PP  ();
 use Pod::Text ();
 
 use constant KEEP_TRAILING => -1;
@@ -36,7 +36,8 @@ sub parse_args {
 
 sub slurp {
     my ($path) = @_;
-    open my $fh, '<:raw', $path or die "pod_dump: cannot read $path: $OS_ERROR\n";
+    open my $fh, '<:raw', $path
+        or die "pod_dump: cannot read $path: $OS_ERROR\n";
     local $INPUT_RECORD_SEPARATOR = undef;
     my $text = <$fh>;
     close $fh or die "pod_dump: cannot read $path: $OS_ERROR\n";
@@ -46,9 +47,10 @@ sub slurp {
 
 sub spew {
     my ( $path, $text ) = @_;
-    open my $fh, '>:raw', $path or die "pod_dump: cannot write $path: $OS_ERROR\n";
+    open my $fh, '>:raw', $path
+        or die "pod_dump: cannot write $path: $OS_ERROR\n";
     print {$fh} $text or die "pod_dump: cannot write $path: $OS_ERROR\n";
-    close $fh or die "pod_dump: cannot write $path: $OS_ERROR\n";
+    close $fh         or die "pod_dump: cannot write $path: $OS_ERROR\n";
     return;
 }
 
@@ -100,9 +102,10 @@ sub pod_sections {
             push @{ $sections[-1]{lines} }, $line;
         }
     }
-    return
-      map { { heading => $_->{heading}, body => join "\n", @{ $_->{lines} } } }
-      grep { !$seen{ $_->{heading} }++ } @sections;
+    return map {
+        { heading => $_->{heading}, body => join "\n", @{ $_->{lines} } }
+        }
+        grep { !$seen{ $_->{heading} }++ } @sections;
 }
 
 sub heading_name {
@@ -133,7 +136,8 @@ sub sub_docs {
 sub package_doc {
     my (@sections) = @_;
     return join "\n\n", map { $_->{body} }
-      grep { $_->{heading} eq 'NAME' || $_->{heading} eq 'DESCRIPTION' } @sections;
+        grep { $_->{heading} eq 'NAME' || $_->{heading} eq 'DESCRIPTION' }
+        @sections;
 }
 
 sub package_object {
@@ -175,15 +179,19 @@ sub file_objects {
         if ( $line =~ /\A__(?:END|DATA)__\b/msx ) {
             last;
         }
-        if ( $line =~ /\A\s*package\s+($identifier(?:::\w+)*)\s*(?:[;{]|\z)/msx ) {
+        if ( $line
+            =~ /\A\s*package\s+($identifier(?:::\w+)*)\s*(?:[;{]|\z)/msx )
+        {
             $package = $1;
             $object  = package_object( $package, package_doc(@sections) );
         }
         elsif ( length $package
-            && $line =~ /\A\s*sub\s+($identifier)\s*([(][^)]*[)])?\s*(?:[{;]|\z)/msx )
+            && $line
+            =~ /\A\s*sub\s+($identifier)\s*([(][^)]*[)])?\s*(?:[{;]|\z)/msx )
         {
             my ( $name, $prototype ) = ( $1, $2 // q{} );
-            $object = sub_object( $package, $name, $prototype, $docs->{$name} // q{} );
+            $object = sub_object( $package, $name, $prototype,
+                $docs->{$name} // q{} );
         }
         else {
             next;
@@ -197,15 +205,15 @@ sub file_objects {
 }
 
 my ( $own, $out ) = parse_args(@ARGV);
-my @files =
-  map { [ split /\t/msx, $_, OWN_FIELDS ] } grep { /\S/msx } split /\n/msx, slurp($own);
+my @files
+    = map { [ split /\t/msx, $_, OWN_FIELDS ] } grep {/\S/msx} split /\n/msx,
+    slurp($own);
 my $json = JSON::PP->new->canonical->utf8;
 $json->pretty;
 spew(
     $out,
     $json->encode(
-        {
-            format  => 1,
+        {   format  => 1,
             perl    => ( sprintf '%vd', $PERL_VERSION ),
             objects => [ map { file_objects( @{$_} ) } @files ],
         }

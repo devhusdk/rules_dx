@@ -60,7 +60,7 @@ fn upgrade_flags<'input>(
             | Ecosystem::Zig => Ok(vec!["--upgrade-all"]),
         },
         Selection::Packages(ref names) => match set.ecosystem {
-            Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Pub => Ok(names
+            Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Opam | Ecosystem::Pub => Ok(names
                 .iter()
                 .flat_map(|name| ["--upgrade", name.as_str()])
                 .collect()),
@@ -83,7 +83,6 @@ fn upgrade_flags<'input>(
             | Ecosystem::LuaRocks
             | Ecosystem::Npm
             | Ecosystem::Nuget
-            | Ecosystem::Opam
             | Ecosystem::PowerShell
             | Ecosystem::Ruby
             | Ecosystem::SwiftPm

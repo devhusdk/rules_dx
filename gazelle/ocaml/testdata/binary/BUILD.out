@@ -1,10 +1,21 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
+
+ocaml_binary(
+    name = "tool",
+    deps = [":greet"],
+)
 
 ocaml_module(
-    name = "main",
-    src = "main.ml",
+    name = "greet",
+    src = "greet.ml",
     visibility = ["//visibility:public"],
+)
+
+ocaml_binary(
+    name = "main",
+    main = "main.ml",
+    deps = [":greet"],
 )
 
 starlark_library(

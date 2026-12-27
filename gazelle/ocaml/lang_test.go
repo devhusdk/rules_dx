@@ -151,6 +151,40 @@ func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
 	}
 }
 
+func TestMainFileIsAProgramUnlessAModule(t *testing.T) {
+	for _, tc := range []struct {
+		name, build string
+		files       map[string]string
+		want        string
+	}{
+		{"alone", ``, map[string]string{"other.ml": "let x = 1"}, BinaryKind},
+		{"has an interface", ``, map[string]string{"main.mli": ""}, ModuleKind},
+		{"imported by a module", ``, map[string]string{"other.ml": "let x = Main.run"}, ModuleKind},
+		{"imported by an interface", ``, map[string]string{"other.mli": "val x : Main.t"}, ModuleKind},
+		{"written as a module", `ocaml_module(name = "main", src = "main.ml")`, nil, ModuleKind},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := map[string]string{"pkg/main.ml": "let () = ()"}
+			files := []string{"main.ml"}
+			for name, content := range tc.files {
+				tree["pkg/"+name] = content
+				files = append(files, name)
+			}
+			args := fixture.Args(t, "pkg", tree, files)
+			args.File = ocamlFile(t, tc.build)
+			for _, r := range NewLanguage().GenerateRules(args).Gen {
+				if r.Name() == "main" {
+					if r.Kind() != tc.want {
+						t.Errorf("kind = %s, want %s", r.Kind(), tc.want)
+					}
+					return
+				}
+			}
+			t.Error("no target for main.ml")
+		})
+	}
+}
+
 func TestDeletedDefaultMainIsStale(t *testing.T) {
 	file := ocamlFile(t, `ocaml_test(name = "a_test")`)
 	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})

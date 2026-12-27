@@ -26,8 +26,9 @@ OCamlDepsInfo = provider(
         "afiles": "depset of the .a files of .cmxa files.",
         "ofiles": "depset of the .o files of .cmx files.",
         "cc_dsos": "depset of shared C libraries.",
+        "dllibs": "depset of the shared C stubs ocamlrun loads.",
     },
-    init = _defaults({key: depset() for key in ["sigs", "cli_link_deps", "archives", "afiles", "ofiles", "cc_dsos"]}),
+    init = _defaults({key: depset() for key in ["sigs", "cli_link_deps", "archives", "afiles", "ofiles", "cc_dsos", "dllibs"]}),
 )[0]
 
 OCamlLibraryInfo = provider(
@@ -59,4 +60,8 @@ OCamlSignatureInfo = provider(
     init = _defaults({"cmi": None, "cmti": None, "xmo": None}),
 )[0]
 
-OCamlExecutableInfo = provider(doc = "Marks an executable OCaml rules accept as a ppx.", fields = [])
+OCamlExecutableInfo = provider(
+    doc = "Marks an executable OCaml rules accept as a ppx.",
+    fields = {"dllibs": "The shared C stubs of a bytecode executable, all in one directory."},
+    init = _defaults({"dllibs": []}),
+)[0]

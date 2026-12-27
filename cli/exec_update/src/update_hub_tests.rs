@@ -2,11 +2,11 @@ use crate::test_env::{GraphRules, NoBazel, all_sets};
 use crate::update_graph::Graph;
 use crate::update_prune::prune;
 use crate::update_unused::{emit_missing_text, emit_text, find, find_missing};
+use core::iter;
 use dx_adopt::dependency_sets::ResolvedTarget;
 use dx_ecosystems::{Ecosystem, Language};
 use dx_plan::resolve::QueryRunner;
 use dx_test_scratch::{read_file, write_file};
-use core::iter;
 use std::fs;
 use std::path::Path;
 
@@ -427,7 +427,10 @@ fn a_package_is_used_unused_missing_or_not_checked_by_what_the_graph_says() {
         if !name.is_empty() {
             assert_eq!(
                 row.report(root, &[row.used, idle, extra]),
-                Ok(format!("missing: {}: {name} (used by //app:bin)\n", row.set)),
+                Ok(format!(
+                    "missing: {}: {name} (used by //app:bin)\n",
+                    row.set
+                )),
                 "{context}: undeclared"
             );
         }
@@ -469,8 +472,7 @@ fn a_package_is_used_unused_missing_or_not_checked_by_what_the_graph_says() {
                 row.report(root, &[row.used]),
                 Ok(format!(
                     "not checked: {}: {}: its packages have no Bazel labels\n",
-                    row.set,
-                    row.manifest.0
+                    row.set, row.manifest.0
                 )),
                 "{context}: no repository"
             );
@@ -508,7 +510,10 @@ fn prune_removes_the_unused_package_or_nothing() {
             .map(|dep| dep.name)
             .collect();
         assert!(!left.is_empty(), "{context}: the used package is gone");
-        assert!(!left.iter().any(|name| name == row.idle[0]), "{context}: {left:?}");
+        assert!(
+            !left.iter().any(|name| name == row.idle[0]),
+            "{context}: {left:?}"
+        );
     }
     assert_eq!(refused, [Ecosystem::Ansible, Ecosystem::Zig]);
 }
@@ -736,10 +741,7 @@ use_repo(ext, crates = "deps")
         name: "NuGet packages in the letters of their own names",
         rules: &[(
             "//app:bin",
-            &[
-                "@deps//Acme.Used",
-                "@@rules_dx++nuget+deps//Acme.Idle",
-            ],
+            &["@deps//Acme.Used", "@@rules_dx++nuget+deps//Acme.Idle"],
         )],
         want: "",
     },

@@ -243,25 +243,11 @@ fn edit_manifests(
         targets,
     );
     if invocation.prune {
-        prune_unused(
-            invocation,
-            &graph,
-            targets,
-            generated,
-            out,
-            err,
-        )?;
+        prune_unused(invocation, &graph, targets, generated, out, err)?;
     }
     let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
     if invocation.add_missing {
-        add_missing(
-            invocation,
-            &graph,
-            targets,
-            &fetch,
-            out,
-            err,
-        )?;
+        add_missing(invocation, &graph, targets, &fetch, out, err)?;
     }
     Ok(())
 }
@@ -361,12 +347,7 @@ fn add_missing(
 ) -> Result<(), i32> {
     report_added(
         invocation,
-        update_add_missing::add_missing(
-            graph,
-            targets,
-            fetch,
-            &invocation.bazel_startup_options,
-        ),
+        update_add_missing::add_missing(graph, targets, fetch, &invocation.bazel_startup_options),
         out,
         err,
     )
@@ -803,8 +784,8 @@ mod update_check;
 mod tests {
     use super::*;
     use crate::test_env::{
-        CARGO_AND_NPM, CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
-        UNUSABLE_MANIFESTS, UV,
+        CARGO_AND_NPM, CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS,
+        NoBazel, TestEnv, UNUSABLE_MANIFESTS, UV,
     };
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub, ResolvedSet, Selection};
     use dx_exec_core::common::PhaseEffects;
@@ -885,9 +866,8 @@ mod tests {
 
     #[test]
     fn a_failed_add_missing_is_a_runtime_error_on_stdout() {
-        let (dir, targets) = workspace(
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
-        );
+        let (dir, targets) =
+            workspace("{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n");
         dx_test_scratch::write_file(dir.path(), "MODULE.bazel", CARGO_AND_NPM);
         let query = GraphRules {
             rules: &[
@@ -1251,9 +1231,7 @@ mod tests {
             let done = edit_manifests(
                 &json_invocation("--prune"),
                 dir.path(),
-                &GraphRules {
-                    rules: &rules,
-                },
+                &GraphRules { rules: &rules },
                 &targets,
                 &|_| Ok(()),
                 &mut out,

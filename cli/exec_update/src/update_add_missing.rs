@@ -1,5 +1,5 @@
-use super::update_outdated::opam_snapshot_dir;
 use super::update_graph::Graph;
+use super::update_outdated::opam_snapshot_dir;
 use super::update_unused::{self, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;

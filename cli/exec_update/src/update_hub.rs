@@ -101,10 +101,11 @@ impl Hub {
 
     fn is_declared(&self, package: &str) -> bool {
         let siblings = self.siblings.iter().flat_map(|table| &table.labels);
-        self.own
-            .iter()
-            .chain(siblings)
-            .any(|table| self.declared.iter().any(|dep| table.locked(dep) == Some(package)))
+        self.own.iter().chain(siblings).any(|table| {
+            self.declared
+                .iter()
+                .any(|dep| table.locked(dep) == Some(package))
+        })
     }
 
     // Why: sets that share a hub all know the package, and only one of them should gain it.
@@ -203,7 +204,9 @@ impl<'q> Hubs<'q> {
             }
         }
         for Named { file, text } in self.named()? {
-            let Some(label) = Label::parse(text).filter(|_| text.contains("//") || text.starts_with('@')) else {
+            let Some(label) =
+                Label::parse(text).filter(|_| text.contains("//") || text.starts_with('@'))
+            else {
                 if own.ecosystem == Ecosystem::Maven {
                     hub.pinned.extend(maven_package(text));
                 }
@@ -228,8 +231,10 @@ impl<'q> Hubs<'q> {
             .find(|named| {
                 named.text.contains("//")
                     && Label::parse(&named.text).is_some_and(|label| {
-                        matches!(label.repo, Repo::Local | Repo::Apparent("") | Repo::Canonical(""))
-                            && label.package == dir
+                        matches!(
+                            label.repo,
+                            Repo::Local | Repo::Apparent("") | Repo::Canonical("")
+                        ) && label.package == dir
                             && label.name == target
                     })
             })

@@ -126,11 +126,9 @@ impl<'set> Peers<'set> {
         // Why: pnpm puts the binaries of the lock's folder on the path of every package below it.
         for other in &self.set.manifests {
             if other == manifest || dir == root {
-                is_scripted |= dx_depcheck::may_run_commands(
-                    self.set.ecosystem,
-                    &self.workspace.join(other),
-                )
-                .map_err(|error| depcheck_failed(other, None, error))?;
+                is_scripted |=
+                    dx_depcheck::may_run_commands(self.set.ecosystem, &self.workspace.join(other))
+                        .map_err(|error| depcheck_failed(other, None, error))?;
             }
         }
         if !is_scripted {

@@ -1,9 +1,9 @@
 use super::support::{packages_props, testdata_root};
 use crate::consistency::load_manifest;
 use crate::{
-    parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock,
-    parse_jvm_lock, parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock,
-    parse_php_lock, parse_ruby_lock, parse_swift_lock,
+    parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock, parse_jvm_lock,
+    parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock, parse_php_lock,
+    parse_ruby_lock, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;

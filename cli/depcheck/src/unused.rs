@@ -128,9 +128,7 @@ pub fn may_run_commands(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, D
     };
     let data = manifest_json(&manifest_text(manifest)?)?;
     Ok(settings.iter().any(|path| {
-        let found = path
-            .iter()
-            .try_fold(&data, |value, field| value.get(field));
+        let found = path.iter().try_fold(&data, |value, field| value.get(field));
         found.is_some_and(|value| match *value {
             Value::Object(ref entries) => !entries.is_empty(),
             Value::Bool(allowed) => allowed,
@@ -271,7 +269,11 @@ mod tests {
             (Ecosystem::Npm, r#"{"scripts": {"lint": "eslint"}}"#, true),
             (Ecosystem::Npm, r#"{"scripts": {}}"#, false),
             (Ecosystem::Npm, "{}", false),
-            (Ecosystem::Composer, r#"{"scripts": {"t": "phpunit"}}"#, true),
+            (
+                Ecosystem::Composer,
+                r#"{"scripts": {"t": "phpunit"}}"#,
+                true,
+            ),
             (
                 Ecosystem::Composer,
                 r#"{"config": {"allow-plugins": {"a/b": true}}}"#,
@@ -290,8 +292,14 @@ mod tests {
         ] {
             write_file(dir.path(), ecosystem.manifest_name(), text);
             let path = dir.path().join(ecosystem.manifest_name());
-            assert_eq!(may_run_commands(ecosystem, &path).expect(text), want, "{text}");
+            assert_eq!(
+                may_run_commands(ecosystem, &path).expect(text),
+                want,
+                "{text}"
+            );
         }
-        assert!(!may_run_commands(Ecosystem::Cargo, &dir.path().join("absent")).expect("no scripts"));
+        assert!(
+            !may_run_commands(Ecosystem::Cargo, &dir.path().join("absent")).expect("no scripts")
+        );
     }
 }

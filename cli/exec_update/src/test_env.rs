@@ -218,7 +218,10 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Ruby,
-        locks: &[("ruby.lock.json", "{\"packages\": []}"), ("Gemfile.lock", "")],
+        locks: &[
+            ("ruby.lock.json", "{\"packages\": []}"),
+            ("Gemfile.lock", ""),
+        ],
         module: [
             r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")"#,
             r#"ruby.lock(name = "deps", lock = "//app:ruby.lock.json")"#,

@@ -185,9 +185,10 @@ pub(crate) fn configured_set(
     let kind = configured_kind(set.ecosystem, foreign);
     match (set.ecosystem, kind) {
         (_, Some(kind_next)) => {
-            let manifests = package_manifests(workspace, set.ecosystem, &set.manifests).map_err(
-                |error| report_dx_error(invocation.output, out, err, verb.failure_code, &error),
-            )?;
+            let manifests =
+                package_manifests(workspace, set.ecosystem, &set.manifests).map_err(|error| {
+                    report_dx_error(invocation.output, out, err, verb.failure_code, &error)
+                })?;
             let arity_ok =
                 if kind_next == ConfiguredKind::Cargo || invocation.command != Command::Update {
                     !manifests.is_empty()

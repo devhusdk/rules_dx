@@ -557,9 +557,8 @@ impl Unused {
 
     pub(super) fn pruned_advice(&self) -> String {
         let label = self.label.as_ref();
-        let hint = label.map(|label| {
-            format!("; if needed, declare it again and add {label} to deps or data")
-        });
+        let hint = label
+            .map(|label| format!("; if needed, declare it again and add {label} to deps or data"));
         format!(": no target used it{}", hint.unwrap_or_default())
     }
 }
@@ -614,7 +613,9 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
                     | Lacking::Unknown { ref name, .. } => {
                         format!("{}:{name}", item.set)
                     }
-                    Lacking::Hub | Lacking::Lock(_) | Lacking::Roles | Lacking::Targets => item.set.clone(),
+                    Lacking::Hub | Lacking::Lock(_) | Lacking::Roles | Lacking::Targets => {
+                        item.set.clone()
+                    }
                 }]),
                 ..NoticeEvent::info(NoticeCode::UpdateUnchecked, format!("not checked: {item}"))
             }),
@@ -681,11 +682,8 @@ mod tests {
     }
 
     fn cargo_set(root: &Path, manifest: &str) -> Vec<ResolvedTarget> {
-        let [toml, lock] = [
-            manifest_of(Ecosystem::Cargo),
-            Ecosystem::Cargo.lockfile(),
-        ]
-        .map(|name| format!("rs/{name}"));
+        let [toml, lock] = [manifest_of(Ecosystem::Cargo), Ecosystem::Cargo.lockfile()]
+            .map(|name| format!("rs/{name}"));
         write_file(root, &toml, manifest);
         write_file(
             root,
@@ -904,9 +902,7 @@ snapshots:
             resolved.set.locks = vec!["pnpm-lock.yaml".to_owned()];
             let mut rules: Vec<(&str, &[&str])> = vec![("//web:bin", inputs)];
             rules.extend(links.iter().map(|&link| (link, &[][..])));
-            let query = GraphRules {
-                rules: &rules,
-            };
+            let query = GraphRules { rules: &rules };
             let found = check(root, core::slice::from_ref(&resolved), &query).expect(name);
             assert_eq!(names(&found), want, "{name}");
             assert_eq!(found.unchecked, [], "{name}");
@@ -1323,11 +1319,7 @@ snapshots:
                 Content::Text(text) => fs::write(&path, text).unwrap(),
             }
             assert_unread(check(root, &resolved, &NoBazel), kind, &manifest);
-            assert_unread(
-                undeclared(root, &resolved, &NoBazel),
-                kind,
-                &manifest,
-            );
+            assert_unread(undeclared(root, &resolved, &NoBazel), kind, &manifest);
         }
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();

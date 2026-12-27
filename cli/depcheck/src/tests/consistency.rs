@@ -338,21 +338,15 @@ fn js_consistency_checks_concrete_dependency_also_declared_as_peer() {
         r#"{"peerDependencies":{"react":">=16"},"dependencies":{"react":"^18.0.0"}}"#,
         r#"{"devDependencies":{"react":"^18.0.0"},"peerDependencies":{"react":">=16"}}"#,
     ] {
-        let missing = js_fixture(
-            manifest,
-            &[("other", "1.0.0")]);
+        let missing = js_fixture(manifest, &[("other", "1.0.0")]);
         let (code, _, err) = js_consistency(missing.path());
         assert_eq!(code, 1, "{manifest}: {err}");
         assert!(err.contains("react"), "{err}");
 
-        let stale = js_fixture(
-            manifest,
-            &[("react", "17.0.0")]);
+        let stale = js_fixture(manifest, &[("react", "17.0.0")]);
         assert_eq!(js_consistency(stale.path()).0, 1, "{manifest}");
 
-        let ok = js_fixture(
-            manifest,
-            &[("react", "18.2.0")]);
+        let ok = js_fixture(manifest, &[("react", "18.2.0")]);
         assert_eq!(js_consistency(ok.path()).0, 0, "{manifest}");
     }
 }
@@ -361,7 +355,8 @@ fn js_consistency_checks_concrete_dependency_also_declared_as_peer() {
 fn js_consistency_conflicting_and_malformed_manifests_error() {
     let conflict = js_fixture(
         r#"{"dependencies":{"react":"^18.0.0"},"devDependencies":{"react":"^17.0.0"}}"#,
-        &[("react", "18.2.0")]);
+        &[("react", "18.2.0")],
+    );
     assert_eq!(js_consistency(conflict.path()).0, 1);
     let malformed = js_fixture(r#"{"dependencies":{"react":1}}"#, &[]);
     assert_eq!(js_consistency(malformed.path()).0, 1);
@@ -371,7 +366,8 @@ fn js_consistency_conflicting_and_malformed_manifests_error() {
 fn js_consistency_peer_only_is_not_checked() {
     let dir = js_fixture(
         r#"{"peerDependencies":{"react":">=16"}}"#,
-        &[("other", "1.0.0")]);
+        &[("other", "1.0.0")],
+    );
     assert_eq!(js_consistency(dir.path()).0, 0);
 }
 

@@ -842,17 +842,14 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = match package_manifests(
-        workspace,
-        target.set.ecosystem,
-        &target.set.manifests,
-    ) {
-        Ok(files) => files,
-        Err(error) => {
-            acc.reads.fail(name, name, &error);
-            return;
-        }
-    };
+    let cabal_files =
+        match package_manifests(workspace, target.set.ecosystem, &target.set.manifests) {
+            Ok(files) => files,
+            Err(error) => {
+                acc.reads.fail(name, name, &error);
+                return;
+            }
+        };
     let freezes: Vec<String> = target
         .set
         .locks
@@ -3259,7 +3256,10 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Cpan => Some(BrokenCase {
-                unread: &[("cpanfile.snapshot", "cpan.lock.json names the same packages")],
+                unread: &[(
+                    "cpanfile.snapshot",
+                    "cpan.lock.json names the same packages",
+                )],
                 module: "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"deps\", lock = \"//app:cpan.lock.json\")\n",
                 files: &[
                     ("cpan.lock.json", "{\"packages\": []}"),
@@ -3269,9 +3269,7 @@ pub(crate) mod tests {
                     ),
                     ("cpanfile", ""),
                 ],
-                broken: &[
-                    ("cpanfile", "requires 'B;\n"),
-                ],
+                broken: &[("cpanfile", "requires 'B;\n")],
             }),
             Ecosystem::Dub => Some(BrokenCase {
                 unread: &[],

@@ -6,9 +6,12 @@ use serde_json::Value;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
 
-pub(crate) fn manifest_json(path: &Path) -> Result<Value, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)
+pub(crate) fn manifest_text(path: &Path) -> Result<String, DepcheckError> {
+    dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)
+}
+
+pub(crate) fn manifest_json(text: &str) -> Result<Value, DepcheckError> {
+    serde_json::from_str(text).map_err(DepcheckError::ManifestJson)
 }
 
 pub(crate) fn manifest_section<'data>(

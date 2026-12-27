@@ -1,9 +1,10 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
+load("@rules_dx//android:defs.bzl", "android_apk")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "xml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
 load("//javascript:defs.bzl", "javascript_web_app")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
@@ -11,11 +12,8 @@ load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":release.bzl", "release_artifact")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "README.md",
-    "adler2.BUILD.bazel",
     "assets/board.txt",
     "assets/notes.txt",
 ])
@@ -154,23 +152,6 @@ android_apk(
     resource_files = glob(["res/**"]),
     version_name = "2.0",
     deps = [":tasks_activity"],
-)
-
-android_adb_install(
-    name = "install",
-    apk = ":tasks_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start",
-    app_id = "com.example.dxsharedtasks",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "log",
-    serial = "emulator-5554",
 )
 
 rust_binary(
@@ -351,15 +332,14 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
-    "missing_asset_test": (":app_missing_asset", "provides no files"),
-    "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
+        "missing_asset_test": (":app_missing_asset", "provides no files"),
+        "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
+    },
+)
 
 filegroup(
     name = "empty_asset",
@@ -382,19 +362,30 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//deploy:README.md",
-        "//rust/tests/fixtures/shared_rust_checks:README.md",
-    ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+xml_library(
+    name = "xml_files",
+    srcs = ["res/values/strings.xml"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = ["//rust/tests/fixtures/shared_rust_checks:markdown_linked_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "adler2.BUILD.bazel",
         "release.bzl",
     ],
-    tags = ["corpus"],
 )
 
-module_srcs(name = "module_srcs")
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)

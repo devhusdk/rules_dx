@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+import javax.tools.ToolProvider;
 
 /** Tests {@link ToolJars} with jars it writes itself. */
 public final class ToolJarsTest {
@@ -37,15 +38,18 @@ public final class ToolJarsTest {
   }
 
   private static void test() throws IOException {
-    final String exiting = Exiting.class.getName().replace('.', '/') + ".class";
+    final String exiting = "Exiting.class";
     final Entry directory = new Entry("META-INF/", "");
     final Entry manifest =
         new Entry(JarFile.MANIFEST_NAME, "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n");
     final Entry signature = new Entry("META-INF/SIGNER.SF", "text");
     final Entry block = new Entry("META-INF/signer.rsa", "text");
     final Entry service = new Entry("META-INF/services/dx.Service", "text");
-    final Entry plain = new Entry(exiting, classFile(Entry.class));
-    final Entry versioned = new Entry("META-INF/versions/9/" + exiting, classFile(Exiting.class));
+    final Entry plain = new Entry(exiting, classFile("class Exiting {}"));
+    final Entry versioned =
+        new Entry(
+            "META-INF/versions/9/" + exiting,
+            classFile("class Exiting { static void main(String... args) { System.exit(5); } }"));
 
     final Path signed = jar(List.of(directory, manifest, signature, block, service, plain), 1);
     final Path unchanged = Files.createTempDirectory("jars").resolve("unchanged.jar");
@@ -74,8 +78,7 @@ public final class ToolJarsTest {
         names(first));
     final ByteArrayOutputStream output = new ByteArrayOutputStream();
     final int code =
-        HostedTool.of(Exiting.class.getName() + ".main", List.of(first.toString()))
-            .run(List.of(), "", output, output);
+        HostedTool.of("Exiting.main", List.of(first.toString())).run(List.of(), "", output, output);
     expect(
         code == 5,
         "the class for this Java version exits the tool only",
@@ -97,11 +100,17 @@ public final class ToolJarsTest {
     return output;
   }
 
-  private static String classFile(final Class<?> type) throws IOException {
-    try (InputStream in =
-        type.getResourceAsStream("/" + type.getName().replace('.', '/') + ".class")) {
-      return new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
-    }
+  /**
+   * Compiles the class {@code Exiting} here, because coverage instruments the classes of this test.
+   */
+  private static String classFile(final String source) throws IOException {
+    final Path directory = Files.createTempDirectory("classes");
+    final Path file = Files.writeString(directory.resolve("Exiting.java"), source);
+    final int code =
+        ToolProvider.getSystemJavaCompiler()
+            .run(null, null, null, "-d", directory.toString(), file.toString());
+    expect(code == 0, "the tool compiles", source);
+    return Files.readString(directory.resolve("Exiting.class"), StandardCharsets.ISO_8859_1);
   }
 
   private static Path jar(final List<Entry> entries, final long time) throws IOException {
@@ -142,16 +151,6 @@ public final class ToolJarsTest {
       final ZipEntry entry = new ZipEntry(name);
       entry.setTime(TimeUnit.DAYS.toMillis(365 * 20) * time);
       return entry;
-    }
-  }
-
-  /** A tool that only exits. */
-  public static final class Exiting {
-    private Exiting() {}
-
-    /** Exits with 5. */
-    public static void main(final String... args) {
-      System.exit(5);
     }
   }
 

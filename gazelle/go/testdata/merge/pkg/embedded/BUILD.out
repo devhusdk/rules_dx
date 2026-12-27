@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_bench", "go_library", "go_test")
 
 genrule(
@@ -37,4 +38,10 @@ go_bench(
     srcs = ["embedded_test.go"],
     embed = [":embedded"],
     embedsrcs = ["want.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

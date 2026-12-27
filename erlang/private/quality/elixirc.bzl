@@ -2,15 +2,13 @@
 
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits")
-load("//elixir/private:compile.bzl", "elixirc_arguments")
-load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
-load("//erlang/private:providers.bzl", "flat_deps")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//elixir/private:compile.bzl", "ElixirCompileInfo", "elixirc_arguments")
 load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
 
-ELIXIRC_KINDS = ["elixir_bytecode"]
+_ELIXIRC_KINDS = ["elixir_bytecode"]
 
 _TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 
@@ -31,7 +29,7 @@ def _targets(attrs, name):
 
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind not in ELIXIRC_KINDS:
+    if ctx.rule.kind not in _ELIXIRC_KINDS:
         infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         return merged_logs(ElixircInfo, infos)
 
@@ -39,14 +37,14 @@ def _elixirc_impl(target, ctx):
         return []
 
     name = target.label.name
-    erl_libs = erl_libs_roots(flat_deps(attrs.deps))
+    erl_libs = target[ElixirCompileInfo].erl_libs
     log = ctx.actions.declare_file("dx_elixirc/%s/%s.log" % (name, name))
     status = ctx.actions.declare_file("dx_elixirc/%s/%s.exit" % (name, name))
     args = ctx.actions.args()
     args.add("check")
     args.add(log)
     args.add(status)
-    elixirc_arguments(args, erl_libs, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs)
+    elixirc_arguments(args, target.label, erl_libs, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs)
     ctx.actions.run(
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",
@@ -64,7 +62,7 @@ elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam"],
-    propagation_predicate = quality_helper_admits("beam"),
+    propagation_predicate = language_helper_admits("beam"),
     attrs = {
         "_driver": helper_attr("elixir_driver"),
     },

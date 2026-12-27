@@ -1,12 +1,9 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_build_script_exec_pair_test", "path_mapping_build_script_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cargo_build_script(
     name = "cc_optout_build_script",
@@ -41,14 +38,6 @@ rust_test(
     deps = [":cc_optout_build_script"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 rust_library(
     name = "cc_optout",
     testonly = True,
@@ -57,4 +46,16 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2021",
     deps = [":cc_optout_build_script"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
 )

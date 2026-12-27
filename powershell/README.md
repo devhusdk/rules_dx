@@ -16,24 +16,18 @@ List each PowerShell Gallery module with its exact version in
 }
 ```
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
-   powershell.lock(
-       name = "psgallery",
-       lock = "//:powershell.lock.json",
-   )
-   use_repo(powershell, "psgallery")
-   ```
-
-   `@psgallery` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It writes `powershell.lock.json` with the
-   digest of each package.
-3. Depend on a module as `@psgallery//Pester`.
+1. Run `dx generate --apply`. It writes `powershell.lock.json` with the digest
+   of each package and adds the hub to `MODULE.bazel`. `@psgallery` is a hub:
+   one Bazel repository that holds a target for every locked package.
+2. Depend on a module as `@psgallery//Pester`. `dx generate --apply` writes that
+   line for a module that your code imports.
 
 A wrong digest fails the fetch.
+
+Does the project already list its modules in `requirements.psd1`,
+`*.depend.psd1`, `RequiredModules.psd1` or in `RequiredModules` of a module
+manifest? `dx init --apply` writes `PSGallery.requirements.psd1` from them, with
+the newest version that fits and the modules those modules need.
 
 ### Runfiles
 
@@ -61,6 +55,13 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 `dx generate --apply` writes a `powershell_library` per directory of `.psm1`
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
+
+A PowerShell file that no other target lists goes in a
+`powershell_source_library` named `powershell_files`, so dx checks it. When a module in
+the directory starts to use the script, the script moves to the target of the module. If a
+script has a `using module` line, add the module to `deps` by hand. `dx generate` keeps
+these `deps`. See
+[Files that are only checked](https://devhusdk.github.io/rules_dx/docs/cli/commands/generate.html#files-that-are-only-checked).
 
 ## Quality
 
@@ -105,6 +106,23 @@ bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 
 [Quality tools](../docs/cli/commands/quality-tools.md#powershell) covers the
 extra rules.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //scripts:deploy
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each PowerShell target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Coverage
 

@@ -49,12 +49,13 @@ func TestScanJSTestConfig(t *testing.T) {
 		{"valueInComment", "{ setupFiles /* c */: [/* './no', */ './a'] }\n", []string{"./a"}},
 		{"cutShort", "{ globalSetup: './g', setupFiles: ['./a'", []string{"./g"}},
 		{"inComment", "// setupFiles: ['./a']\n/* globalSetup: './g' */\n", nil},
+		{"filesWithoutDot", "{ setupFiles: ['tests/setup.js', 'tests/other.js'], globalSetup: '<rootDir>/tests/setup.js' }\n", []string{"./tests/setup.js", "tests/other.js", "./tests/setup.js"}},
 		{"empty string", "{ globalSetup: '' }\n", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
-			ScanJSTestConfig([]byte(tc.source), func(s string) { got = append(got, s) })
+			ScanJSTestConfig([]byte(tc.source), func(spec string) bool { return spec == "tests/setup.js" }, func(s string) { got = append(got, s) })
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("ScanJSTestConfig = %q, want %q", got, tc.want)
 			}
@@ -63,16 +64,21 @@ func TestScanJSTestConfig(t *testing.T) {
 }
 
 func TestParseSourceImportRefs(t *testing.T) {
-	src := []byte("import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { setupFiles: ['./setup.ts'] } });\n")
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"pkg/env/node.ts": "", "env/root.ts": ""})
+	c := cachedConfig(root)
+	src := []byte("import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { setupFiles: ['./setup.ts', 'env/node.ts', 'env/root.ts'] } });\n")
 	want := []ImportRef{
+		{Spec: "env/root.ts", Root: "env/root.ts"},
+		{Spec: "./env/node.ts", Root: "pkg/env/node", ModuleExt: ".ts", Relative: true},
 		{Spec: "./setup.ts", Root: "pkg/setup", ModuleExt: ".ts", Relative: true},
 		{Spec: "vitest/config", Root: "vitest/config"},
 	}
-	if got := ParseSourceImportRefs("vitest.config.ts", src, "pkg"); !reflect.DeepEqual(got, want) {
+	if got := ParseSourceImportRefs(c, "vitest.config.ts", src, "pkg"); !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseSourceImportRefs = %+v, want %+v", got, want)
 	}
-	if got := ParseSourceImportRefs("app.ts", src, "pkg"); !reflect.DeepEqual(got, want[1:]) {
-		t.Errorf("ParseSourceImportRefs(app.ts) = %+v, want %+v", got, want[1:])
+	if got := ParseSourceImportRefs(c, "app.ts", src, "pkg"); !reflect.DeepEqual(got, want[3:]) {
+		t.Errorf("ParseSourceImportRefs(app.ts) = %+v, want %+v", got, want[3:])
 	}
 }
 

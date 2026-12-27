@@ -115,6 +115,24 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_schema_wins_an_id_that_an_unlisted_source_also_has() {
+        let dir = dx_test_scratch::tempdir("quality-schema-check-");
+        for (name, text) in [
+            ("a.json", r#"{"$id": "https://x.test/s", "type": "array"}"#),
+            ("data.json", r#"{"$schema": "outer.json"}"#),
+            ("outer.json", r#"{"$ref": "https://x.test/s"}"#),
+            ("s.json", r#"{"$id": "https://x.test/s", "type": "object"}"#),
+        ] {
+            fs::write(dir.path().join(name), text).expect("file");
+        }
+        let sources = ["a.json", "data.json", "outer.json", "s.json"];
+        for (schema, want) in [("a.json", 1), ("s.json", 0)] {
+            let found = run(&listed(dir.path(), &sources, &["outer.json", schema])).expect("run");
+            assert_eq!(found.len(), want, "{schema}: {found:?}");
+        }
+    }
+
+    #[test]
     fn a_missing_flag_or_a_broken_list_is_an_error() {
         let error = run(&["--root".to_owned(), "x".to_owned()]).expect_err("no list");
         assert!(error.contains("--files"), "{error}");

@@ -16,8 +16,8 @@ pub(crate) struct Unfetched {
 pub(crate) fn unfetched(workspace: &Path, stderr: &[u8]) -> Unfetched {
     let mut found = Unfetched {
         packages: broken_packages(workspace, stderr)
+            .main
             .into_iter()
-            .flatten()
             .map(|package| format!("//{package}:all-targets"))
             .collect(),
         ..Unfetched::default()

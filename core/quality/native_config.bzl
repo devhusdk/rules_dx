@@ -20,7 +20,7 @@ def _package(target, folders):
     return struct(files = target[DefaultInfo].default_runfiles.files, folders = folders.split(","), link = links[0])
 
 def native_config_impl(ctx, tool_id):
-    """Checks one native config target of tool_id and returns its files and DxNativeConfigInfo."""
+    """Checks one native config target of tool_id and returns its files and DxNativeConfigInfo. It owns no quality sources: the config file belongs to the library of its language."""
     config = ctx.file.src
     config_path = config.path if config else ""
     config_is_source = config.is_source if config else False

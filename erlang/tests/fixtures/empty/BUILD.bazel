@@ -1,10 +1,8 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/tests:defs_tests.bzl", "erlang_ct_logdir_refused_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
 
 package(default_testonly = True)
 
@@ -16,6 +14,12 @@ erlang_app(
 erlang_test(
     name = "inline_test",
     app = ":dx_inline",
+)
+
+dx_coverage_test(
+    name = "inline_coverage_test",
+    covered_source = "dx_inline.erl",
+    subject = ":inline_test",
 )
 
 erlang_test(
@@ -183,9 +187,9 @@ erlang_ct_test(
     test_env = {"FOCUS": "-group sums -case subtracts"},
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

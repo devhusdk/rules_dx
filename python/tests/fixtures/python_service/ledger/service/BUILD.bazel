@@ -1,8 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:resolve python click @dx_pypi_fixtures//click
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//python:defs.bzl", "python_library", "python_test")
 
 package(default_visibility = ["//python/tests/fixtures/python_service:__subpackages__"])
@@ -30,10 +26,7 @@ python_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

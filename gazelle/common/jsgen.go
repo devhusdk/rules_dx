@@ -1,83 +1,327 @@
 package common
 
 import (
-	"fmt"
+	"cmp"
+	"errors"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 type JSSource struct {
-	Name  string
-	Src   string
-	Test  bool
-	Entry bool
-	Refs  []ImportRef
+	Name      string
+	Src       string
+	Test      bool
+	Imports   []string
+	Entry     bool
+	Refs      []ImportRef
+	Library   string
+	Libraries []string
+	Held      bool
+	Tie       error
 }
 
 type JSNaming struct {
-	Language   string
-	TargetName func(src string) (string, error)
-	IsTest     func(src string) bool
-	IsEntry    func(src string) bool
+	Language    string
+	LibraryKind string
+	TestKind    string
+	Typed       bool
+	Exts        []string
+	ModuleName  func(src string) string
+	IsTest      func(src string) bool
+	IsEntry     func(src string) bool
+	CanRun      func(src string) bool
+}
+
+func (n JSNaming) Kind(source JSSource) string {
+	if source.Test {
+		return n.TestKind
+	}
+	return n.LibraryKind
+}
+
+// Why: a library or test of the wrong kind for its file is replaced by a target with the same name, but plain jest can't run the test of a web framework.
+func (n JSNaming) WithoutOtherTargets(owners *Owners, sources []JSSource) []JSSource {
+	return slices.DeleteFunc(sources, func(source JSSource) bool {
+		return slices.ContainsFunc(owners.Of(source.Src), func(o Owner) bool {
+			return o.Ours() && (o.Name == source.Name && o.Kind != n.LibraryKind && o.Kind != n.TestKind || source.Test && isWebFrameworkKind(o.Kind, "_test"))
+		})
+	})
+}
+
+func (n JSNaming) FindHolders(args language.GenerateArgs, owners *Owners, sources []JSSource) {
+	for i := range sources {
+		source := &sources[i]
+		kind := n.Kind(*source)
+		name, err := owners.Choose([]string{source.Src}, kind, source.Name)
+		source.Library, source.Tie = cmp.Or(name, source.Name), err
+		if holders, _ := owners.Names(source.Src, kind); len(holders) > 0 {
+			source.Libraries = holders
+		} else {
+			source.Libraries = []string{source.Name}
+		}
+		existing := ExistingRule(args.File, kind, name)
+		source.Held = err != nil || name != "" && (name != source.Name || existing == nil || !n.Generates(args, existing))
+	}
+}
+
+func (n JSNaming) Generates(args language.GenerateArgs, r *rule.Rule) bool {
+	for _, attr := range []string{"srcs", "declaration_srcs"} {
+		expr := r.Attr(attr)
+		if expr == nil {
+			continue
+		}
+		if _, literal := expr.(*build.ListExpr); !literal {
+			return false
+		}
+		files := slices.DeleteFunc(LocalSources(args.File, r, attr), func(src string) bool { return !sourceOnDisk(args.Dir, src) })
+		if len(files) == 0 {
+			continue
+		}
+		return len(files) == 1 && HasExt(files[0], n.Exts) && NamedByDx(args, files[0], r.Name())
+	}
+	return true
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
 	var sources []JSSource
+	names := NewWebNames(args)
 	for _, src := range srcs {
 		content, err := ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", naming.Language, args.Rel, src, err)
 			continue
 		}
-		name, err := naming.TargetName(src)
+		name, err := names.Of(src)
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		entry, err := naming.isProgram(args, src, content)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
+		refs := ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src)))
 		sources = append(sources, JSSource{
-			Name:  name,
-			Src:   src,
-			Test:  naming.IsTest(src),
-			Entry: naming.IsEntry(src),
-			Refs:  JSImportRefs(ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))),
+			Name:    name,
+			Src:     src,
+			Test:    naming.IsTest(src),
+			Imports: packagesOf(refs),
+			Entry:   entry,
+			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}
 	return sources
 }
 
-type JestTests struct {
-	args         language.GenerateArgs
-	kind         string
-	customRunner map[string]bool
-	setup        *JestSetup
+const (
+	nodeRunner     = "node"
+	nodeTestModule = "node:test"
+)
+
+var runnerImports = []struct{ module, runner string }{
+	{nodeTestModule, nodeRunner},
+	{vitestRunner, vitestRunner},
+	{"@jest/globals", jestRunner},
 }
 
-func NewJestTests(args language.GenerateArgs, kind string) *JestTests {
-	return &JestTests{args: args, kind: kind, customRunner: CustomRunnerTests(args.File, args.OtherGen, kind, "jest")}
-}
+var typedForNode = []string{vitestRunner, "vite"}
 
-func (t *JestTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
+var foreignRunners = []string{"@playwright/test", "ava", "bun:test", "mocha", "tap", "tape", "uvu"}
 
-func (t *JestTests) Rule(source JSSource) (*rule.Rule, error) {
-	if t.setup == nil {
-		setup, err := NewJestSetup(t.args.Config, t.args.Rel)
-		if err != nil {
-			return nil, fmt.Errorf("%s generates a jest test; %w", source.Src, err)
-		}
-		t.setup = setup
+var jestOnlyAttrs = []string{"config", "snapshots", "run_in_band", "colors", "auto_configure_reporters", "auto_configure_test_sequencer", "snapshots_ext", "quiet_snapshot_updates", "node_modules"}
+
+func ranFile(src string) string {
+	if compiled := compiledNames(src); len(compiled) > 0 {
+		return compiled[len(compiled)-1]
 	}
-	r := rule.NewRule(t.kind, source.Name)
+	return src
+}
+
+func packagesOf(refs []ImportRef) []string {
+	var out []string
+	for _, ref := range refs {
+		if !ref.Relative {
+			out = append(out, NpmPackageName(ref.Root))
+		}
+	}
+	return out
+}
+
+func needsNodeTypes(refs []ImportRef) bool {
+	return slices.ContainsFunc(refs, func(ref ImportRef) bool {
+		return ref.Root == nodeTestModule || !ref.Relative && slices.Contains(typedForNode, NpmPackageName(ref.Root))
+	})
+}
+
+func (n JSNaming) resolvable(c *config.Config, refs []ImportRef) []ImportRef {
+	out := JSImportRefs(refs)
+	if !n.Typed {
+		return out
+	}
+	var types []string
+	if needsNodeTypes(refs) {
+		types = append(types, nodeTypes)
+	}
+	for _, ref := range refs {
+		if ref.Relative {
+			continue
+		}
+		name := typesPackage(ref.Root)
+		if declared, _ := ExternalLabels(c, "npm", name); len(declared) > 0 {
+			types = append(types, name)
+		}
+	}
+	slices.Sort(types)
+	for _, name := range slices.Compact(types) {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return ref.Root == name }) {
+			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
+		}
+	}
+	return out
+}
+
+func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ExprSources(args.File, r.Attr("srcs"))
+	if r.AttrString("runner") != nodeRunner || KeptAttr(r, "runner") || HasComputedSources(r) || len(srcs) != 1 {
+		return false
+	}
+	return NamedByDx(args, srcs[0], r.Name()) && r.AttrString("main") == ranFile(srcs[0])
+}
+
+func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {
+	return n.Generates(args, r) && (r.AttrString("runner") == "" || (isVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
+}
+
+type JSTests struct {
+	args         language.GenerateArgs
+	naming       JSNaming
+	customRunner map[string]bool
+	left         map[string]bool
+}
+
+func NewJSTests(args language.GenerateArgs, naming JSNaming) *JSTests {
+	return &JSTests{
+		args:         args,
+		naming:       naming,
+		customRunner: CustomRunnerTests(args.File, args.OtherGen, naming.TestKind, jestRunner, vitestRunner),
+		left:         make(map[string]bool),
+	}
+}
+
+func (t *JSTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
+
+func (t *JSTests) Left() map[string]bool { return t.left }
+
+func (t *JSTests) Rule(source JSSource) (r *rule.Rule, refs []ImportRef, err error) {
+	existing := ExistingRule(t.args.File, t.naming.TestKind, source.Name)
+	runner, reason, err := t.runner(source, existing)
+	if err != nil {
+		return nil, nil, err
+	}
+	var settings map[string]string
+	if reason == "" && runner == vitestRunner {
+		var found bool
+		if settings, found, err = vitestSettings(t.args); err != nil {
+			return nil, nil, err
+		}
+		if !found {
+			reason = "add \"" + vitestRunner + "\" to devDependencies in " + npmManifestFile
+		}
+	}
+	if reason == "" && runner != jestRunner && existing != nil && existing.AttrString("runner") == "" && !t.leaveJest(existing) {
+		runner = jestRunner
+	}
+	r = rule.NewRule(t.naming.TestKind, source.Name)
 	r.SetAttr("srcs", []string{source.Src})
-	t.setup.Apply(r)
-	return r, nil
+	refs = source.Refs
+	var setup *JestSetup
+	switch {
+	case reason != "":
+	case runner == nodeRunner:
+		r.SetAttr("main", ranFile(source.Src))
+		r.SetAttr("runner", nodeRunner)
+	case runner == vitestRunner:
+		applyVitest(t.args, r, existing, settings)
+		refs = vitestRefs(source.Refs)
+	default:
+		setup, err = NewJestSetup(t.args.Config, t.args.Rel)
+		if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
+			return nil, nil, err
+		}
+		if err != nil {
+			reason = err.Error() + " to run it with jest, or \"" + vitestRunner + "\" to run it with vitest"
+			break
+		}
+		setup.Apply(r)
+	}
+	if reason != "" {
+		t.left[source.Name] = true
+		NoticeSkippedFile(path.Join(t.args.Rel, source.Src), "gets no generated test: "+reason)
+		return nil, nil, nil
+	}
+	return r, refs, nil
+}
+
+func (t *JSTests) runner(source JSSource, existing *rule.Rule) (runner, reason string, err error) {
+	if existing != nil && existing.AttrString("runner") != "" {
+		return existing.AttrString("runner"), "", nil
+	}
+	for _, known := range runnerImports {
+		if slices.Contains(source.Imports, known.module) {
+			runner = known.runner
+			break
+		}
+	}
+	if runner == "" {
+		if i := slices.IndexFunc(source.Imports, func(name string) bool { return slices.Contains(foreignRunners, name) }); i >= 0 {
+			return "", "it imports \"" + source.Imports[i] + "\", and dx writes tests for jest, vitest and node:test; use one of those, or add \"# gazelle:exclude " + source.Src + "\"", nil
+		}
+		if runner, err = usualRunner(t.args.Config, t.args.Rel); err != nil {
+			return "", "", err
+		}
+	}
+	return runner, "", nil
+}
+
+func (t *JSTests) leaveJest(existing *rule.Rule) bool {
+	edited := NewEntries(t.args, nil).EditedAttrs(existing)
+	if existing.Attr("runner") != nil || slices.ContainsFunc(edited, func(attr string) bool { return slices.Contains(jestOnlyAttrs, attr) }) {
+		return false
+	}
+	for _, attr := range append([]string{"node_options"}, jestOnlyAttrs...) {
+		if !slices.Contains(edited, attr) {
+			existing.DelAttr(attr)
+		}
+	}
+	return true
+}
+
+func vitestRefs(refs []ImportRef) []ImportRef {
+	out := slices.Clone(refs)
+	for _, name := range vitestPackages {
+		if !slices.ContainsFunc(refs, func(ref ImportRef) bool { return !ref.Relative && NpmPackageName(ref.Root) == name }) {
+			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
+		}
+	}
+	SortRefs(out)
+	return out
 }
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {
+	slices.Sort(libraries)
+	srcs := []string{npmManifestFile}
+	for _, library := range slices.Compact(libraries) {
+		srcs = append(srcs, ":"+library)
+	}
 	pkg := rule.NewRule(kind, name)
-	pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
+	pkg.SetAttr("srcs", srcs)
 	pkg.SetAttr("visibility", []string{"//visibility:public"})
 	result.Gen = append(result.Gen, pkg)
 	result.Imports = append(result.Imports, WrapRefImportSet(nil))

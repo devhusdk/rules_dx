@@ -117,10 +117,17 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
         ),
         (STARTERS, vec![pin(STARTER_PIN)]),
         (
-            "examples/docs-ci/caller.yml",
+            "examples/consumer-ci/.github/workflows/ci.yml",
+            vec![pin("reusable-consumer.yml@")],
+        ),
+        (
+            "examples/docs-ci/.github/workflows/docs.yml",
             vec![pin("reusable-docs.yml@")],
         ),
-        ("docs/github-ci.md", vec![pin("reusable-docs.yml@")]),
+        (
+            "docs/github-ci.md",
+            vec![pin("reusable-consumer.yml@"), pin("reusable-docs.yml@")],
+        ),
         (
             CONSUMER_WORKFLOW,
             vec![
@@ -485,7 +492,11 @@ mod tests {
                 "name: disk\n",
             ),
             (
-                "examples/docs-ci/caller.yml",
+                "examples/consumer-ci/.github/workflows/ci.yml",
+                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n",
+            ),
+            (
+                "examples/docs-ci/.github/workflows/docs.yml",
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n    with:\n      docs_scope: \"//...\"\n",
             ),
             (
@@ -494,7 +505,7 @@ mod tests {
             ),
             (
                 "docs/github-ci.md",
-                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n",
+                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n",
             ),
         ];
         for (file, text) in files {
@@ -555,14 +566,18 @@ mod tests {
             1
         );
         assert!(!consumer.contains(OLD));
-        let docs_ci = read_file(dir.path(), "examples/docs-ci/caller.yml");
+        let docs_ci = read_file(dir.path(), "examples/docs-ci/.github/workflows/docs.yml");
         assert!(docs_ci.contains(&format!("reusable-docs.yml@{NEW}\n")));
         assert!(docs_ci.contains("docs_scope: \"//...\""));
         assert!(!docs_ci.contains(OLD));
         assert_eq!(
+            read_file(dir.path(), "examples/consumer-ci/.github/workflows/ci.yml"),
+            format!("    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@{NEW}\n")
+        );
+        assert_eq!(
             read_file(dir.path(), "docs/github-ci.md"),
             format!(
-                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@{NEW}\n"
+                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@{NEW}\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@{NEW}\n"
             )
         );
     }

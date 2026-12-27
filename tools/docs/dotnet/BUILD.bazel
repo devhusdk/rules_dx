@@ -1,4 +1,5 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:defs.bzl", "shell_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -7,9 +8,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
-        "extract_test.rs",
-        "fsharp_extract_test.rs",
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
@@ -20,14 +18,14 @@ rust_test(
     name = "extract_test",
     srcs = ["extract_test.rs"],
     data = [
-        "//tools/docs/dotnet/fixture/csharp:aliases_docs",
-        "//tools/docs/dotnet/fixture/csharp:ledger_docs",
-        "//tools/docs/dotnet/fixture/csharp:ledger_extra_docs",
+        "//tools/docs/dotnet/fixture/csharp:aliases.docs",
+        "//tools/docs/dotnet/fixture/csharp:ledger.docs",
+        "//tools/docs/dotnet/fixture/csharp:ledger_extra.docs",
     ],
     env = {
-        "DX_FIXTURE_ALIASES_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:aliases_docs)",
-        "DX_FIXTURE_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_extra_docs)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_docs)",
+        "DX_FIXTURE_ALIASES_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:aliases.docs)",
+        "DX_FIXTURE_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_extra.docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger.docs)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -41,12 +39,12 @@ rust_test(
     name = "fsharp_extract_test",
     srcs = ["fsharp_extract_test.rs"],
     data = [
-        "//tools/docs/dotnet/fixture/fsharp:ledger_docs",
-        "//tools/docs/dotnet/fixture/fsharp:ledger_extra_docs",
+        "//tools/docs/dotnet/fixture/fsharp:ledger.docs",
+        "//tools/docs/dotnet/fixture/fsharp:ledger_extra.docs",
     ],
     env = {
-        "DX_FIXTURE_FSHARP_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/fsharp:ledger_extra_docs)",
-        "DX_FIXTURE_FSHARP_SHARD": "$(rootpath //tools/docs/dotnet/fixture/fsharp:ledger_docs)",
+        "DX_FIXTURE_FSHARP_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/fsharp:ledger_extra.docs)",
+        "DX_FIXTURE_FSHARP_SHARD": "$(rootpath //tools/docs/dotnet/fixture/fsharp:ledger.docs)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -54,19 +52,6 @@ rust_test(
         "//tools/docs/ir/ir:shard_test_support",
         "//tools/testing:dx_testing",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-        "shard.bzl",
-        "testing.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(
@@ -77,14 +62,25 @@ module_srcs(
     ] + glob(["*.bzl"]),
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "shard.bzl",
+        "testing.bzl",
     ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

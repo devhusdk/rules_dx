@@ -41,8 +41,8 @@ func TestDiscoveredManifestThatCannotBeRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := "cannot read the manifest: " + tc.cause + "; make this file readable or correct it, then run Gazelle again (mod/go.mod)"
-			if errs := ConfigureExternal(cfg, "mod", nil); !slices.Equal(errs, []string{"dx_external: //mod: " + want}) {
-				t.Errorf("errors = %q, want %q", errs, want)
+			if errs := ConfigureExternal(cfg, "mod", nil); !slices.Equal(errs, []GenerationError{{Package: InPackage("mod"), Message: want}}) {
+				t.Errorf("errors = %+v, want %q", errs, want)
 			}
 			if labels, hint := ExternalLabels(cfg, "go", cmp); len(labels) != 0 || hint != want {
 				t.Errorf("labels = %v, hint = %q, want %q", labels, hint, want)

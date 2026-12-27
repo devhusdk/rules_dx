@@ -1,20 +1,17 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":zig_tool.bzl", "zig_lib_marker", "zig_tool")
-
-package(default_visibility = ["//:__subpackages__"])
 
 zig_tool(name = "zig")
 
 zig_lib_marker(name = "zig_lib_marker")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "zig_tool.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

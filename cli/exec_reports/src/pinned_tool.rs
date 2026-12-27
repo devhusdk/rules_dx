@@ -22,33 +22,24 @@ impl fmt::Debug for QueryBazel<'_> {
 
 impl dx_tool_resolve::Bazel for QueryBazel<'_> {
     #[inline]
+    fn build(&self, label: &str, args: &[String]) -> Result<(), ResolveError> {
+        self.run("build", args, label)
+            .map(drop)
+            .map_err(|detail| ResolveError::BuildFailed {
+                label: label.to_owned(),
+                detail,
+            })
+    }
+
+    #[inline]
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
-        let failed = |detail: String| ResolveError::CqueryFailed {
-            label: label.to_owned(),
-            detail,
-        };
         let mut options = vec!["--output=files".to_owned()];
         options.extend(args.iter().cloned());
-        let cquery_argv = plan::bazel_argv(
-            "cquery",
-            &options,
-            &[],
-            &[],
-            &[label.to_owned()],
-            self.startup,
-        )
-        .map_err(|error| failed(format!("could not build the cquery cquery_argv: {error}")))?;
-        let result = self
-            .query_runner
-            .run_query(&cquery_argv, self.workspace)
-            .map_err(|error| failed(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0i32) {
-            return Err(failed(dx_tool_resolve::exit_detail(
-                result.code,
-                &result.stderr,
-            )));
-        }
-        Ok(String::from_utf8_lossy(&result.stdout).into_owned())
+        self.run("cquery", &options, label)
+            .map_err(|detail| ResolveError::CqueryFailed {
+                label: label.to_owned(),
+                detail,
+            })
     }
 
     #[inline]
@@ -86,6 +77,19 @@ impl QueryBazel<'_> {
             return Err(failed(format!("bazel info {key} printed nothing")));
         }
         Ok(value)
+    }
+
+    fn run(&self, verb: &str, options: &[String], label: &str) -> Result<String, String> {
+        let argv = plan::bazel_argv(verb, options, &[], &[], &[label.to_owned()], self.startup)
+            .map_err(|error| format!("could not plan the {verb}: {error}"))?;
+        let result = self
+            .query_runner
+            .run_query(&argv, self.workspace)
+            .map_err(|error| format!("could not run bazel: {error}"))?;
+        if result.code != Some(0i32) {
+            return Err(dx_tool_resolve::exit_detail(result.code, &result.stderr));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).into_owned())
     }
 }
 
@@ -164,6 +168,10 @@ mod tests {
     }
 
     impl dx_tool_resolve::Bazel for FakeBazel {
+        fn build(&self, _label: &str, _args: &[String]) -> Result<(), ResolveError> {
+            Ok(())
+        }
+
         fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
             self.calls
                 .borrow_mut()

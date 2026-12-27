@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+erlang_app(
+    name = "kv_log",
+    srcs = ["src/kv_log.erl"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

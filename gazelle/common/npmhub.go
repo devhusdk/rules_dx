@@ -2,6 +2,7 @@ package common
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/buildtools/build"
@@ -22,6 +23,13 @@ func NpmHub(repoRoot, lockRel string) string {
 	}
 	addModuleProblems(found.problems)
 	return HubName("npm")
+}
+
+func NpmHubReads(repoRoot, lockRel string) bool {
+	found := readHubLocks(repoRoot, npmLockTag)
+	return len(found.locks) == 0 || len(found.problems) > 0 || slices.ContainsFunc(found.locks, func(lock hubLock) bool {
+		return lock.path == path.Clean(lockRel)
+	})
 }
 
 func addModuleProblems(problems []lockProblem) {

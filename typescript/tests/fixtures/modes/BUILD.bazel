@@ -1,10 +1,8 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_library(
     name = "ok",
@@ -57,9 +55,12 @@ typescript_config(
     deps = ["base.tsconfig.json"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+json_library(
+    name = "json_files",
+    srcs = ["base.tsconfig.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

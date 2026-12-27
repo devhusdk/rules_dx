@@ -5,7 +5,6 @@ load(":cloudflare.bzl", _cloudflare_pages_deploy = "cloudflare_pages_deploy")
 load(":conan.bzl", _conan_deploy = "conan_deploy")
 load(":cpan.bzl", _cpan_deploy = "cpan_deploy")
 load(":crates.bzl", _crates_deploy = "crates_deploy")
-load(":debug_info.bzl", _dsym = "dsym", _pdb = "pdb", _split_debug_info = "split_debug_info")
 load(":deployment.bzl", _DeployInfo = "DeployInfo", _VALID_DEPLOY_BUILD_MODES = "VALID_DEPLOY_BUILD_MODES", _deployment = "deployment")
 load(":github.bzl", _github_deploy = "github_deploy")
 load(":hackage.bzl", _hackage_deploy = "hackage_deploy")
@@ -13,7 +12,7 @@ load(":helm.bzl", _helm_chart_deploy = "helm_chart_deploy")
 load(":hex.bzl", _hex_deploy = "hex_deploy")
 load(":homebrew.bzl", _homebrew_tap_deploy = "homebrew_tap_deploy")
 load(":image.bzl", _oci_image_from_binary = "oci_image_from_binary")
-load(":image_quality.bzl", _oci_image_quality = "oci_image_quality")
+load(":image_checks.bzl", _oci_image = "oci_image")
 load(":linux_package.bzl", _linux_package_deploy = "linux_package_deploy")
 load(":luarocks.bzl", _luarocks_deploy = "luarocks_deploy")
 load(":maven.bzl", _maven_deploy = "maven_deploy")
@@ -28,7 +27,6 @@ load(":pub.bzl", _pub_deploy = "pub_deploy")
 load(":pypi.bzl", _pypi_deploy = "pypi_deploy")
 load(":resources.bzl", _resources = "resources")
 load(":rubygems.bzl", _rubygems_deploy = "rubygems_deploy")
-load(":sbom.bzl", _sbom = "sbom")
 
 visibility(["//deploy"])
 
@@ -42,12 +40,8 @@ conan_deploy = _conan_deploy
 cpan_deploy = _cpan_deploy
 crates_deploy = _crates_deploy
 deployment = _deployment
-dsym = _dsym
 native_runtime = _native_runtime
-pdb = _pdb
 resources = _resources
-sbom = _sbom
-split_debug_info = _split_debug_info
 github_deploy = _github_deploy
 hackage_deploy = _hackage_deploy
 helm_chart_deploy = _helm_chart_deploy
@@ -61,7 +55,7 @@ opam_deploy = _opam_deploy
 nuget_deploy = _nuget_deploy
 oci_deploy = _oci_deploy
 oci_image_from_binary = _oci_image_from_binary
-oci_image_quality = _oci_image_quality
+oci_image = _oci_image
 octopus_deploy = _octopus_deploy
 packagist_deploy = _packagist_deploy
 pub_deploy = _pub_deploy

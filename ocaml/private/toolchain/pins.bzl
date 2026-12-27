@@ -14,8 +14,6 @@ def _archive(name):
 
 OPAM_REPOSITORY = _archive("opam_repository")
 
-OPAM_REPOSITORY_COMMIT = OPAM_REPOSITORY.strip_prefix.removeprefix("opam-repository-")
-
 DUNE = _archive("dune")
 
 OCAML_CELLS = {
@@ -138,6 +136,51 @@ OCAML_CELLS = {
                 archive = _archive("zstd-static__macos_arm64"),
                 license = "BSD-3-Clause",
                 license_file = "info/zstd-static/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+        ],
+    ),
+    "windows_x86_64": struct(
+        emitters = ["sys", "vm"],
+        packages = [
+            struct(
+                name = "ocaml",
+                archive = _archive("ocaml__windows_x86_64"),
+                license = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception",
+                license_file = "info/ocaml/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd",
+                archive = _archive("zstd__windows_x86_64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd-static",
+                archive = _archive("zstd-static__windows_x86_64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd-static/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+        ],
+    ),
+    "windows_arm64": struct(
+        emitters = ["vm"],
+        packages = [
+            struct(
+                name = "ocaml",
+                archive = _archive("ocaml__windows_arm64"),
+                license = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception",
+                license_file = "info/ocaml/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd",
+                archive = _archive("zstd__windows_arm64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd/licenses/LICENSE",
                 binary_placeholders = [],
             ),
         ],

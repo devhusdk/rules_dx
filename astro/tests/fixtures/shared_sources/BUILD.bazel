@@ -1,10 +1,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 js_library(
     name = "shared_sources",
@@ -15,9 +13,18 @@ js_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+typescript_library(
+    name = "typescript_files",
+    srcs = [
+        "locales.ts",
+        "register.ts",
+        "unrelated.ts",
+    ],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {"declaration": True}},
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

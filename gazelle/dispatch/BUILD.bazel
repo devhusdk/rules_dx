@@ -1,5 +1,6 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@gazelle//:def.bzl", "gazelle_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES", "gazelle_languages_test_source")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -14,7 +15,10 @@ go_library(
         "lang.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/dispatch",
-    visibility = ["@dx_gazelle//:__pkg__"],
+    visibility = [
+        "//gazelle/dispatch/partial:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
     deps = [
         "//gazelle/common",
         "@com_github_bazelbuild_buildtools//build",
@@ -22,6 +26,14 @@ go_library(
         "@gazelle//language",
         "@gazelle//rule",
     ],
+)
+
+gazelle_binary(
+    name = "partial_gazelle",
+    languages = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + ["//gazelle/dispatch/partial"],
+    tags = ["no-coverage"],
+    version = 1,
+    visibility = ["//tools/quality/call_count:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")
@@ -37,13 +49,28 @@ go_test(
     name = "dispatch_test",
     size = "small",
     srcs = [
+        "adopt_ansible_test.go",
+        "adopt_dart_test.go",
+        "adopt_elixir_test.go",
+        "adopt_erlang_test.go",
+        "adopt_go_python_test.go",
+        "adopt_javascript_typescript_test.go",
+        "adopt_julia_test.go",
+        "adopt_ocaml_test.go",
+        "adopt_php_lua_perl_test.go",
+        "adopt_powershell_test.go",
+        "adopt_test.go",
         "broken_links_test.go",
         "build_loads_test.go",
         "conformance_test.go",
         "default_attrs_test.go",
         "directiveuse_test.go",
         "lang_test.go",
+        "language_owner_rerun_test.go",
+        "owner_test.go",
         "rerun_test.go",
+        "rust_adopt_test.go",
+        "rust_owner_rerun_test.go",
         "test_names_test.go",
         ":all_languages_test_go",
     ],
@@ -65,16 +92,15 @@ go_test(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//v2/rule",
         "@gazelle//walk",
         "@rules_go//go/runfiles",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["testdata/name_clash/rust/Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

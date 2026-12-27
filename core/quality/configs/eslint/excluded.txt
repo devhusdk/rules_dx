@@ -1,0 +1,2 @@
+*.svelte no-inner-declarations: contradicting pair, the Svelte parser nests top-level declarations, which this rule rejects
+*.svelte no-self-assign: contradicting pair, Svelte updates reactive values by self-assignment, which this rule rejects

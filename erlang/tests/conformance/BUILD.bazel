@@ -1,14 +1,14 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 erlang_app(
     name = "hello_app",
@@ -71,6 +71,55 @@ erlang_test(
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
+erlang_app(
+    name = "typecheck_dirty",
+    srcs = ["quality/typecheck_dirty.erl"],
+    app_description = "Conformance typecheck fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+)
+
+erlang_app(
+    name = "compile_dirty",
+    srcs = ["quality/compile_dirty.erl"],
+    app_description = "Conformance compiler warning fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+erlang_app(
+    name = "old_os",
+    srcs = ["quality/old_os.erl"],
+    app_version = "1.0.0",
+    min_os = {"macos": "15.0"},
+)
+
+erlang_app(
+    name = "no_lint",
+    srcs = ["quality/no_lint.erl"],
+    app_version = "1.0.0",
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+erlang_escript_archive(
+    name = "source_escript",
+    srcs = ["quality/source_escript.erl"],
+    hdrs = ["quality/source_escript.hrl"],
+)
+
+dx_direct_sources_test(
+    name = "source_escript_sources_test",
+    expected = {"erlang": [
+        "source_escript.erl",
+        "source_escript.hrl",
+    ]},
+    target_under_test = ":source_escript",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -97,7 +146,7 @@ dx_conformance_suite(
         "ecosystem": "erlang",
         "expected": "hello lock",
         "lockfile": "//erlang/tests/conformance/lock:hex.lock.json",
-        "manifest": "//erlang/tests/conformance/lock:rebar.config",
+        "manifest": "//erlang/tests/conformance/lock:mix.exs",
         "package": "thoas",
         "stale": "hex.lock.stale.json",
     },
@@ -118,11 +167,78 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["erlang"],
+            "lint": [
+                "erlang",
+                "text",
+            ],
+            "typecheck": typecheck,
+        },
+        owner = owner,
+        target = target,
+    )
+    for owner, target, typecheck in [
+        (
+            "hello_app",
+            "hello_app",
+            ["erlang"],
+        ),
+        (
+            "hello_app_test_app",
+            "hello_app_test_app",
+            ["erlang"],
+        ),
+        ("lint_clean", "lint_clean", []),
+        (
+            "old_os",
+            "old_os_min_os",
+            ["erlang"],
+        ),
+        ("pass_subject_test", "pass_subject_test", []),
+        ("source_escript", "source_escript", []),
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["erlang"],
+    owner = "hello_app",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_compiler_warning_test",
+    lang = "erlang",
+    line = 7,
+    rule = "",
+    source = "quality/compile_dirty.erl",
+    target = ":compile_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "erlang",
+    line = 5,
+    rule = "invalid_contract",
+    source = "quality/typecheck_dirty.erl",
+    target = ":typecheck_dirty.typecheck",
 )
 
 [
@@ -139,3 +255,13 @@ real_source_target(
         ("escript", "ErlangEscript", ":hello_upstream"),
     ]
 ]
+
+json_library(
+    name = "json_files",
+    srcs = ["hex.lock.stale.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

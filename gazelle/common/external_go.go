@@ -2,15 +2,24 @@ package common
 
 import (
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"golang.org/x/mod/modfile"
 )
+
+var goModFile = ManifestName("go")
+
+const goWorkFile = "go.work"
 
 type goModManifest struct {
 	direct   []string
 	indirect []string
+	local    []string
 }
 
 func parseGoModManifest(content []byte, file string) (externalManifest, error) {
@@ -18,24 +27,118 @@ func parseGoModManifest(content []byte, file string) (externalManifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	local := map[string]bool{}
-	for _, r := range mf.Replace {
-		if r.New.Version == "" && modfile.IsDirectoryPath(r.New.Path) {
-			local[r.Old.Path] = true
-		}
-	}
 	m := &goModManifest{}
+	if mf.Module != nil {
+		m.local = append(m.local, mf.Module.Mod.Path)
+	}
+	replaced := replacedByFolder(mf.Replace)
 	for _, r := range mf.Require {
-		if local[r.Mod.Path] {
-			continue
-		}
-		if r.Indirect {
+		switch {
+		case slices.Contains(replaced, r.Mod.Path):
+			m.local = append(m.local, r.Mod.Path)
+		case r.Indirect:
 			m.indirect = append(m.indirect, r.Mod.Path)
-		} else {
+		default:
 			m.direct = append(m.direct, r.Mod.Path)
 		}
 	}
 	return m, nil
+}
+
+func replacedByFolder(replaces []*modfile.Replace) []string {
+	var local []string
+	for _, r := range replaces {
+		if r.New.Version == "" && modfile.IsDirectoryPath(r.New.Path) {
+			local = append(local, r.Old.Path)
+		}
+	}
+	return local
+}
+
+func goWorkModules(c *config.Config, dir string) ([]string, error) {
+	workDir, ok := NearestDir(c, dir, goWorkFile)
+	if !ok {
+		return nil, nil
+	}
+	type goWork struct {
+		modules []string
+		err     error
+	}
+	work := Cached(c, goWorkFile, workDir, func() goWork {
+		file := path.Join(workDir, goWorkFile)
+		content, err := ReadSource(absPath(c, file))
+		if err != nil {
+			return goWork{err: &ManifestError{Path: file, Err: err}}
+		}
+		parsed, err := modfile.ParseWork(file, content, nil)
+		if err != nil {
+			return goWork{err: &ManifestError{Path: file, Err: err}}
+		}
+		var modules, required []string
+		replaced := replacedByFolder(parsed.Replace)
+		for _, use := range parsed.Use {
+			root := filepath.FromSlash(use.Path)
+			if !filepath.IsAbs(root) {
+				root = filepath.Join(absPath(c, workDir), root)
+			}
+			var used []byte
+			used, err = ReadSource(filepath.Join(root, goModFile))
+			if err != nil {
+				return goWork{err: &ManifestError{Path: file, Err: err}}
+			}
+			var mod *modfile.File
+			mod, err = modfile.Parse(goModFile, used, nil)
+			if err != nil {
+				return goWork{err: &ManifestError{Path: file, Err: err}}
+			}
+			if mod.Module != nil {
+				modules = append(modules, mod.Module.Mod.Path)
+			}
+			for _, r := range mod.Require {
+				required = append(required, r.Mod.Path)
+			}
+			replaced = append(replaced, replacedByFolder(mod.Replace)...)
+		}
+		for _, name := range replaced {
+			if slices.Contains(required, name) {
+				modules = append(modules, name)
+			}
+		}
+		return goWork{modules: modules}
+	})
+	return work.modules, work.err
+}
+
+func NearestGoModule(c *config.Config, pkg, imp string) ([]label.Label, error) {
+	dir, ok := NearestDir(c, pkg, goModFile)
+	if !ok {
+		return nil, nil
+	}
+	if _, problem := sourcesFor(c, "go"); problem != "" {
+		return nil, nil
+	}
+	idx := inheritedExternal(c)
+	if idx == nil {
+		return nil, nil
+	}
+	for _, src := range idx.sources["go"] {
+		if src.Path != path.Join(dir, goModFile) {
+			continue
+		}
+		labels, _ := src.lookup(imp)
+		if len(labels) == 0 {
+			return nil, nil
+		}
+		used, err := goWorkModules(c, dir)
+		if err != nil {
+			return nil, err
+		}
+		if len(longestModule(used, imp)) >= len(longestModule(MustAs[*goModManifest](src.Manifest).direct, imp)) {
+			return nil, nil
+		}
+		return labels, nil
+	}
+	return nil, nil
 }
 
 func longestModule(mods []string, imp string) string {
@@ -49,15 +152,77 @@ func longestModule(mods []string, imp string) string {
 }
 
 func (m *goModManifest) Lookup(_, imp string) ([]label.Label, string) {
-	mod := longestModule(m.direct, imp)
-	if mod == "" {
-		if ind := longestModule(m.indirect, imp); ind != "" {
-			return nil, "module " + ind + " is only an indirect require; require it directly and run go mod tidy"
-		}
+	mod := longestModule(slices.Concat(m.direct, m.indirect, m.local), imp)
+	switch {
+	case mod == "" || slices.Contains(m.local, mod):
 		return nil, ""
+	case !slices.Contains(m.direct, mod):
+		return nil, "module " + mod + " is only an indirect require; require it directly and run go mod tidy"
 	}
 	pkg := strings.TrimPrefix(strings.TrimPrefix(imp, mod), "/")
 	return []label.Label{label.New(label.ImportPathToBazelRepoName(mod), pkg, goLibName(imp))}, ""
+}
+
+func WrittenGoPackage(c *config.Config, r *rule.Rule, attr string, from label.Label, imp string, found []label.Label) []label.Label {
+	repos := importedRepos(c)
+	written := slices.DeleteFunc(dependedLabels(r, attr, from), func(dep label.Label) bool {
+		if dep.Repo == "" || dep.Repo == from.Repo || dep.Name != goLibName(imp) {
+			return true
+		}
+		if repo, imported := repos[dep.Repo]; imported {
+			return !isGoPackage(repo, dep.Pkg, imp)
+		}
+		return len(found) > 0
+	})
+	if len(written) == 0 || slices.ContainsFunc(found, func(dep label.Label) bool { return slices.Contains(written, dep) }) {
+		return found
+	}
+	slices.SortFunc(written, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) })
+	return closestToPath(slices.Compact(written), imp)
+}
+
+// Why: a module that is a Bazel dependency can hold two packages of one name, such as rule and v2/rule, and the import path ends in the folder of the right one.
+func closestToPath(packages []label.Label, imp string) []label.Label {
+	longest := -1
+	var closest []label.Label
+	for _, l := range packages {
+		if l.Pkg != "" && l.Pkg != imp && !strings.HasSuffix(imp, "/"+l.Pkg) {
+			continue
+		}
+		if len(l.Pkg) > longest {
+			longest, closest = len(l.Pkg), nil
+		}
+		if len(l.Pkg) == longest {
+			closest = append(closest, l)
+		}
+	}
+	if len(closest) == 0 {
+		return packages
+	}
+	return closest
+}
+
+func importedRepos(c *config.Config) map[string]string {
+	return Cached(c, "imported repos", "", func() map[string]string {
+		repos := make(map[string]string)
+		for _, tag := range ModuleTags(c.RepoRoot) {
+			for repo, apparent := range tag.imports.names {
+				repos[apparent] = repo
+			}
+		}
+		return repos
+	})
+}
+
+func isGoPackage(repo, pkg, imp string) bool {
+	mod := imp
+	if pkg != "" {
+		var inside bool
+		if mod, inside = strings.CutSuffix(imp, "/"+pkg); !inside {
+			return false
+		}
+	}
+	return repo == label.ImportPathToBazelRepoName(mod)
 }
 
 func goLibName(imp string) string {

@@ -1,11 +1,8 @@
-use super::MODULE_BAZEL;
 use super::file_checks::in_dir;
 use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::slice;
-use dx_ecosystems::Ecosystem;
+use dx_ecosystems::{Ecosystem, is_manifest_path, name_matches};
 use dx_module_bazel::identity;
-use std::path::Path;
 
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
 
@@ -31,6 +28,10 @@ pub(super) const NUGET_PACKAGE_CHARSET: &str = "nuget package ids use [A-Za-z0-9
 const NPM_PACKAGE_CHARSET: &str =
     "npm package names are [@scope/]name with lowercase [a-z0-9._-] parts";
 
+pub(super) fn pattern_matches(pattern: &str, name: &str) -> bool {
+    name_matches(pattern, name) && pattern.strip_prefix('*') != Some(name)
+}
+
 pub(super) fn beside(file: &str, name: &str) -> String {
     in_dir(&manifest_dir(&[file.to_owned()]), name)
 }
@@ -41,12 +42,6 @@ pub(super) fn hub_set(
     manifests: Vec<String>,
     locks: Vec<String>,
 ) -> Result<DependencySet, DependencySetsError> {
-    let mut scopes = BTreeSet::new();
-    for file in manifests.iter().chain(&locks) {
-        if file != MODULE_BAZEL {
-            let _inserted_6 = scopes.insert(manifest_dir(slice::from_ref(file)));
-        }
-    }
     let set = DependencySet {
         ecosystem,
         hub: RepoHub::default(),
@@ -54,7 +49,6 @@ pub(super) fn hub_set(
         manifests,
         name: name.to_owned(),
         repository: ecosystem.uses_repository().then(|| name.to_owned()),
-        scopes: scopes.into_iter().collect(),
         unread: None,
     };
     validate_set(&set)?;
@@ -77,12 +71,10 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
     for manifest in &set.manifests {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
-            || (set.ecosystem == Ecosystem::Opam
-                && Path::new(file)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("opam"))
-                && file != ".opam");
-        if file != set.ecosystem.manifest_name() && !allowed {
+            || (pattern_matches(set.ecosystem.manifest_pattern(), file)
+                && is_manifest_path(set.ecosystem.manifest_pattern(), manifest))
+            || is_manifest_path(set.ecosystem.manifest_name(), manifest);
+        if !allowed {
             return Err(DependencySetsError::InvalidManifest {
                 ecosystem: set.ecosystem.name(),
                 name: name.clone(),
@@ -147,9 +139,9 @@ fn escapes_workspace(path: &str) -> bool {
 
 pub(super) fn manifest_dir(manifests: &[String]) -> String {
     let first = manifests.first().map_or("", String::as_str);
-    match first.rsplit_once('/') {
-        Some((dir, _)) => dir.to_owned(),
-        None => ".".to_owned(),
+    match dx_ecosystems::set_folder(first) {
+        "" => ".".to_owned(),
+        dir => dir.to_owned(),
     }
 }
 
@@ -164,12 +156,7 @@ pub(super) fn check_conflicts(sets: &[DependencySet]) -> Result<(), DependencySe
     }
     let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for set in sets {
-        let manifests: &[String] = if set.ecosystem.shared_manifest() {
-            &[]
-        } else {
-            &set.manifests
-        };
-        for path in manifests.iter().chain(set.locks.iter()) {
+        for path in set.manifests.iter().chain(&set.locks) {
             writers
                 .entry(path.as_str())
                 .or_default()

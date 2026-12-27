@@ -5,7 +5,7 @@ mod module_roots;
 mod source;
 
 pub use bazelrc::bazelrc_flag_targets;
-pub use build_files::build_file_labels;
+pub use build_files::{ForeignLabels, build_file_labels};
 pub use source::{is_racy, walk_workspace};
 
 #[cfg(test)]

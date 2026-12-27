@@ -28,10 +28,10 @@ package at a time.
 
 4. Use the Bazel that rules_dx needs. `.bazelversion` names the Bazel that
    Bazelisk runs. If your repo has that file, write the version from the
-   `bazel` line of `dx status` to it:
+   `bazel` line of `dx status --all` to it:
 
    ```sh
-   dx status
+   dx status --all
    ```
 
    If it has none, `dx init --apply` in the next step writes it. Do not run
@@ -49,6 +49,9 @@ package at a time.
    `dx generate --apply`, which writes `BUILD.bazel` files. Answer no to that
    question to skip the step. Commit `MODULE.bazel.lock`, the file where Bazel records
    the exact versions it resolved.
+
+   `bazel test //...` does not check format, lint or types. To check them in CI,
+   see [Run it in CI without installing dx](cli/commands/check.md#run-it-in-ci-without-installing-dx).
 
 6. Build your existing targets through `dx`:
 

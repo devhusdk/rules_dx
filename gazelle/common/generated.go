@@ -46,6 +46,16 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 	return out
 }
 
+func ReadableSources(file *rule.File, r *rule.Rule, attr string) (sources []string, complete bool) {
+	expr := r.Attr(attr)
+	sources = LocalSources(file, r, attr)
+	_, unread := ReadItems(file, expr)
+	return sources, len(sources) == len(ExprSources(file, expr)) && !slices.ContainsFunc(unread, func(part build.Expr) bool {
+		call, ok := part.(*build.CallExpr)
+		return !ok || !callsNamed(call, "glob")
+	})
+}
+
 func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		_, managed := kinds[r.Kind()]
@@ -154,12 +164,38 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
-	"main":     anyValue,
-	"name":     anyValue,
-	"testonly": onlyValue(true),
+	"isolated_typecheck": onlyValue(false),
+	"main":               anyValue,
+	"name":               anyValue,
+	"testonly":           onlyValue(true),
 	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ":tsconfig")
 	}),
+}
+
+var rustCrateKinds = []string{"rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"}
+
+var omittedCrateFeatures = ofKinds(onlyValue([]string{}), "rust_build_script")
+
+func defaultCrateFeatures(_ language.GenerateArgs, r *rule.Rule, _ build.Expr) bool {
+	return slices.Contains(r.AttrStrings("crate_features"), "default")
+}
+
+func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	if r.Kind() != "rust_test" || args.File == nil {
+		return false
+	}
+	tests := func(crate *rule.Rule) bool {
+		if r.Attr("crate") != nil {
+			return IsSiblingLabel(args.Config, args.Rel, r.AttrString("crate"), crate.Name())
+		}
+		root := r.AttrString("crate_root")
+		return root != "" && root == crate.AttrString("crate_root")
+	}
+	return slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+		features := crate.Attr("crate_features")
+		return crate.Kind() != "rust_test" && slices.Contains(rustCrateKinds, crate.Kind()) && features != nil && tests(crate) && SameExpr(features, value)
+	})
 }
 
 var writtenAttrs = map[string]attrCheck{
@@ -177,35 +213,38 @@ var writtenAttrs = map[string]attrCheck{
 		srcs := ExprSources(args.File, r.Attr("srcs"))
 		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
 	}, "ruby_test"),
+	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
-	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
-	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+	"compile_data": ofKinds(anyValue, rustCrateKinds...),
+	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
-	}),
-	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
-	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
+	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
-	},
+	}),
 	"declaration":   onlyValue(true),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
+	"isolated_typecheck": ofKinds(onlyValue(false), typescriptKinds...),
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),
 	"module_name": textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
 		return strings.TrimPrefix(value, "_") == strings.TrimPrefix(r.Name(), "_")
 	}),
-	"node_modules": onlyValue(RootNodeModules),
+	"node_modules": anyOf(onlyValue(RootNodeModules), vitestSuffix("node_modules")),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
-	"package_json": onlyValue(RootPackageJSON),
+	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
-	"runner":       onlyValue("plain"),
+	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
+	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"size":         onlyValue("small"),
-	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	testClassAttr: textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]
 		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 			return ClassIdentity(path.Base(src), []string{path.Ext(src)}) == class
@@ -219,16 +258,19 @@ var writtenAttrs = map[string]attrCheck{
 	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
+	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config)))
+	}, "java_test", "kotlin_test"),
 }
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 
 var omittedDefaults = map[string]attrCheck{
-	"crate_features": writtenAttrs["crate_features"],
+	"crate_features": omittedCrateFeatures,
 	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
 	"emit_warnings":  writtenAttrs["emit_warnings"],
-	"node_modules":   ofKinds(writtenAttrs["node_modules"], "javascript_test", "typescript_test"),
-	"package_json":   ofKinds(writtenAttrs["package_json"], "javascript_test", "typescript_test"),
+	"node_modules":   ofKinds(onlyValue(RootNodeModules), "javascript_test", "typescript_test"),
+	"package_json":   ofKinds(onlyValue(RootPackageJSON), "javascript_test", "typescript_test"),
 	"size":           writtenAttrs["size"],
 	"tsconfig":       ofKinds(onlyValue(RootTSConfig), typescriptKinds...),
 }
@@ -269,8 +311,43 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
+func (e *Entries) EditedProgram(r *rule.Rule) bool { return e.editedAttrs(r, nil) }
+
+func programFiles(file *rule.File, r *rule.Rule) []string {
+	main := r.Attr("main")
+	if main == nil {
+		return ExprSources(file, r.Attr("srcs"))
+	}
+	if _, literal := main.(*build.StringExpr); !literal {
+		return nil
+	}
+	return ExprSources(file, main)
+}
+
+func (e *Entries) goneMains(r *rule.Rule, made func(name string) bool) []string {
+	files := programFiles(e.args.File, r)
+	for i, file := range files {
+		name, local := LocalSource(e.args.Rel, file)
+		if !local || !e.Gone(name) || made(name) {
+			return nil
+		}
+		files[i] = name
+	}
+	return files
+}
+
+func LostProgram(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	compiled := func(name string) bool { return compiledHere(args, name) }
+	return func(r *rule.Rule) bool { return len(entries.goneMains(r, compiled)) > 0 && !entries.writtenByHand(r) }
+}
+
+func (e *Entries) writtenByHand(r *rule.Rule) bool {
+	return e.namesLabel(e.ownSources(r)) || !e.Unedited(r)
+}
+
 func (e *Entries) outlivesSources(r *rule.Rule) bool {
-	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(e.ownSources(r)) || !e.Unedited(r))
+	return !HasSourceOnDisk(e.args, r) && e.writtenByHand(r)
 }
 
 func (e *Entries) ownSources(r *rule.Rule) []string {
@@ -402,6 +479,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 	for r, old := range regenerated(args.File, gen) {
 		for _, attr := range []string{"srcs", "hdrs"} {
 			list, ok := r.Attr(attr).(*build.ListExpr)
+			if r.Attr(attr) == nil {
+				list, ok = &build.ListExpr{}, true
+			}
 			if !ok {
 				continue
 			}
@@ -415,6 +495,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 					listed[name] = true
 					list.List = append(list.List, &build.StringExpr{Value: src})
 				}
+			}
+			if r.Attr(attr) == nil && len(list.List) > 0 {
+				r.SetAttr(attr, list)
 			}
 		}
 	}

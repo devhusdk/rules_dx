@@ -1,12 +1,11 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "on_windows")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
 load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ocaml_module(
     name = "greet",
@@ -94,8 +93,10 @@ dx_conformance_suite(
     },
     not_applicable = {
         "empty_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
-        "lint_error_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
-        "lint_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+        "lint_error_test:windows_arm64": "no zanuda prebuilt is published for Windows",
+        "lint_error_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
+        "lint_test:windows_arm64": "no zanuda prebuilt is published for Windows",
+        "lint_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -114,9 +115,30 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["ocaml"],
+            "lint": on_windows(
+                ["text"],
+                [
+                    "ocaml",
+                    "text",
+                ],
+            ),
+            "typecheck": ["ocaml"],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "greet",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

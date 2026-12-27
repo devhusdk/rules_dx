@@ -1,15 +1,14 @@
 load("@rules_dx//core:cells.bzl", "cell_setting")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_dx//core:platform_support.bzl", "lang_cells")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 alias(
     name = "opam_binary",
-    actual = select({cell_setting("//ocaml/private/toolchain", cell): "@opam_%s//file" % cell for cell in lang_cells("ocaml")}),
+    actual = select({cell_setting("//ocaml/private/toolchain", cell): "@opam_%s//file" % EMULATED_BY.get(cell, cell) for cell in lang_cells("ocaml")}),
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 
@@ -26,21 +25,16 @@ sh_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "opam.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

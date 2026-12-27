@@ -1,11 +1,9 @@
-# gazelle:ignore
-
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "go_module_library", "starlark_library", "toml_library")
 load("//core/testing:defs.bzl", "starlark_test")
+load("//deploy/private:archive.bzl", "archive_deploy")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//deploy/private:pypi.bzl", "pypi_deploy")
-load("//deploy/private:sbom.bzl", "sbom")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":sbom_tests.bzl", "foreign_lock_sbom_tests", "plain_file_sbom_tests")
@@ -28,6 +26,7 @@ exports_files(
 rust_library(
     name = "greeter",
     srcs = ["greeter.rs"],
+    deps = [],
 )
 
 rust_binary(
@@ -36,23 +35,25 @@ rust_binary(
     deps = [":greeter"],
 )
 
-sbom(
-    name = "app_sbom",
-    package_name = "app",
-    artifact = ":app",
-)
-
 github_deploy(
     name = "app_release",
     artifacts = [":app"],
-    sbom = ":app_sbom",
+    sbom = {"package_name": "app"},
+)
+
+archive_deploy(
+    name = "app_archive",
+    app = ":app",
 )
 
 starlark_test(
     name = "sbom_test",
     size = "small",
     file_checks = {
-        ":app_sbom": """"downloadLocation"
+        ":app.sbom": """"downloadLocation"
+"name": "greeter"
+""",
+        ":app_archive.sbom": """"name": "app_archive"
 "name": "greeter"
 """,
     },
@@ -63,7 +64,7 @@ oci_deploy(
     name = "app_image",
     image_tar = "//deploy/private:oci_demo_tar",
     platforms = ["linux_x86_64"],
-    sbom = ":app_sbom",
+    sbom = {"package_name": "app"},
 )
 
 starlark_test(
@@ -77,29 +78,19 @@ app.spdx.json
     mode = "execution",
 )
 
-sbom(
-    name = "locked_sbom",
-    package_name = "locked",
-    artifact = ":app",
-    go_mod = "go.mod",
-    maven_lock = "maven_install.json",
-    pip_lock = "uv.lock",
-    pnpm_lock = "pnpm-lock.yaml",
-)
-
 starlark_test(
     name = "locks_test",
     size = "small",
     file_checks = {
-        ":locked_sbom": """pkg:npm/%40emotion/use-insertion-effect-with-fallbacks@1.2.0
+        ":app_wheel.sbom": """pkg:npm/%40emotion/use-insertion-effect-with-fallbacks@1.2.0
 pkg:npm/left-pad@1.3.0
 pkg:npm/is-odd@3.0.1
 pkg:npm/isarray@2.0.5?download_url=
 pkg:npm/local-tar@4.5.6
 "algorithm": "SHA512"
 pkg:golang/github.com/google/uuid@v1.6.0
-pkg:maven/com.google.guava:guava@33.0.0-jre
-pkg:pypi/requests@2.32.3
+pkg:maven/com.google.guava:guava@
+pkg:pypi/requests@
 """,
     },
     mode = "execution",
@@ -107,7 +98,13 @@ pkg:pypi/requests@2.32.3
 
 pypi_deploy(
     name = "app_wheel",
-    sbom = ":app_sbom",
+    sbom = {
+        "go_mod": "go.mod",
+        "maven_lock": "//java/private/deps:maven_install.json",
+        "package_name": "app",
+        "pip_lock": "//deploy/private/pypi_attestations:uv.lock",
+        "pnpm_lock": "pnpm-lock.yaml",
+    },
     wheel = "app-1.0.0-py3-none-any.whl",
 )
 
@@ -124,18 +121,44 @@ field build_mode=release""",
     subjects = [":app_wheel"],
 )
 
+pypi_deploy(
+    name = "app_wheel_without_sbom",
+    tags = ["no-sbom"],
+    wheel = "app-1.0.0-py3-none-any.whl",
+)
+
+starlark_test(
+    name = "no_sbom_test",
+    size = "small",
+    expected_observations = """subject //deploy/private/sbom_demo:app_wheel_without_sbom
+file deploy_tool
+field app=
+field artifacts=//deploy/private/sbom_demo:app-1.0.0-py3-none-any.whl
+field build_mode=release""",
+    mode = "analysis",
+    subjects = [":app_wheel_without_sbom"],
+)
+
 plain_file_sbom_tests(name = "plain_file_sbom_test")
 
 foreign_lock_sbom_tests(name = "foreign_lock_sbom_test")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "sbom_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+go_module_library(
+    name = "go_module_files",
+    srcs = ["go.mod"],
+)

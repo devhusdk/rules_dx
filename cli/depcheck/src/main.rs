@@ -51,9 +51,9 @@ struct LockPaths {
     #[arg(long)]
     maven_lock: PathBuf,
     #[arg(long)]
-    paket_manifest: PathBuf,
+    nuget_manifest: PathBuf,
     #[arg(long)]
-    paket_lock: PathBuf,
+    nuget_lock: PathBuf,
     #[arg(long)]
     ruby_manifest: PathBuf,
     #[arg(long)]
@@ -127,8 +127,8 @@ where
                     go_lock: &paths.go_lock,
                     maven_artifacts: &paths.maven_artifacts,
                     maven_lock: &paths.maven_lock,
-                    paket_manifest: &paths.paket_manifest,
-                    paket_lock: &paths.paket_lock,
+                    nuget_manifest: &paths.nuget_manifest,
+                    nuget_lock: &paths.nuget_lock,
                     ruby_manifest: &paths.ruby_manifest,
                     ruby_lock: &paths.ruby_lock,
                 },
@@ -264,8 +264,8 @@ mod tests {
             "go-lock",
             "maven-artifacts",
             "maven-lock",
-            "paket-manifest",
-            "paket-lock",
+            "nuget-manifest",
+            "nuget-lock",
             "ruby-manifest",
             "ruby-lock",
         ] {

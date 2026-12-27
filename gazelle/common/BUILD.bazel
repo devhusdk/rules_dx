@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("//gazelle:generation.bzl", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -21,8 +22,19 @@ copy_file(
 
 copy_file(
     name = "lock_files",
-    src = "//core/modules:generated/lock_files.json",
+    src = "@dx_langs//:lock_files.json",
     out = "lock_files.json",
+)
+
+copy_file(
+    name = "upstream_rules",
+    src = "//tools/docs/supported_surface:upstream.json",
+    out = "upstream.json",
+)
+
+exports_files(
+    ["testdata/shebang_cases.json"],
+    visibility = ["//core/quality/adapter/preflight:__pkg__"],
 )
 
 exports_files(
@@ -36,11 +48,13 @@ exports_files(
 go_library(
     name = "common",
     srcs = [
+        "adopt.go",
         "ancestor.go",
         "android.go",
         "api.go",
         "as.go",
         "binarygen.go",
+        "buildgraph.go",
         "buildsnapshot.go",
         "cargohub.go",
         "classlang.go",
@@ -52,6 +66,7 @@ go_library(
         "dirs.go",
         "doc.go",
         "dotnetplatform.go",
+        "dotnettest.go",
         "entries.go",
         "erlangnif.go",
         "errors.go",
@@ -64,38 +79,58 @@ go_library(
         "external_pub.go",
         "external_python.go",
         "generated.go",
+        "gitignore.go",
         "htmlscripts.go",
         "idl.go",
         "ignore.go",
+        "importorigin.go",
+        "jsadopt.go",
         "jsgen.go",
+        "jsprograms.go",
         "jsresolve.go",
         "jsscan.go",
         "jstestconfig.go",
         "jvmmask.go",
         "jvmplatform.go",
+        "jvmtest.go",
         "langcore.go",
+        "leftalone.go",
         "locktags.go",
         "macros.go",
         "manifest.go",
+        "mavenlayout.go",
         "moduledeps.go",
         "modulefile.go",
         "naming.go",
         "nodestdlib.go",
+        "notices.go",
         "npmhub.go",
         "npmproject.go",
+        "npmself.go",
         "outputs.go",
+        "owner.go",
         "packageplan.go",
         "pnpmworkspace.go",
         "policyconfig.go",
+        "programs.go",
+        "projectfolders.go",
+        "pythongroups.go",
         "qttranslation.go",
         "registry.go",
         "remedy.go",
+        "sharedtests.go",
+        "shebang.go",
         "singlelang.go",
+        "sourcecircles.go",
         "stale.go",
+        "starlarkvalue.go",
         "testgen.go",
+        "testhelper.go",
         "tsconfig.go",
+        "vitest.go",
         "walkfollow.go",
         "webcomponent.go",
+        "webnames.go",
         "written.go",
         "xmldecoder.go",
     ],
@@ -104,6 +139,7 @@ go_library(
         "fsharp_core_namespaces.txt",
         "lock_files.json",
         "lock_registry.json",
+        "upstream.json",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",
     visibility = ["//gazelle:__subpackages__"],
@@ -113,6 +149,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/tsx",
         "@com_github_odvcencio_gotreesitter//grammars/typescript",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@com_github_pmezard_go_difflib//difflib",
         "@com_github_tailscale_hujson//:hujson",
         "@gazelle//config",
@@ -133,6 +170,7 @@ go_test(
     name = "common_test",
     size = "small",
     srcs = [
+        "adopt_test.go",
         "android_test.go",
         "buildsnapshot_symlink_test.go",
         "buildsnapshot_test.go",
@@ -142,6 +180,7 @@ go_test(
         "computed_symlink_test.go",
         "deps_test.go",
         "dirs_test.go",
+        "dotnettest_test.go",
         "entries_test.go",
         "erlangnif_test.go",
         "errors_test.go",
@@ -149,39 +188,56 @@ go_test(
         "external_names_test.go",
         "external_symlink_test.go",
         "external_test.go",
+        "gitignore_test.go",
         "ignore_test.go",
         "jstestconfig_test.go",
+        "jvmtest_test.go",
+        "leftalone_test.go",
         "manifest_test.go",
         "moduledeps_test.go",
         "naming_test.go",
         "npmhub_test.go",
+        "npmself_test.go",
         "outputs_test.go",
+        "owner_names_test.go",
+        "owner_test.go",
         "policyconfig_test.go",
+        "pythongroups_test.go",
         "qttranslation_test.go",
         "readsource_symlink_test.go",
         "registry_test.go",
         "remedy_test.go",
+        "sharedtests_test.go",
+        "shebang_test.go",
         "singlelang_test.go",
         "testgen_test.go",
         "tsconfig_test.go",
         "walkfollow_test.go",
         "webcomponent_test.go",
+        "webnames_test.go",
     ],
     data = [
         "testdata/intended_manifest.json",
         "testdata/intended_manifest_failed.json",
+        "testdata/shebang_cases.json",
+        "//:MODULE.bazel",
     ],
     embed = [":common"],
+    env = {"MODULE_FILE": "$(rlocationpath //:MODULE.bazel)"},
     deps = [
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+testdata_files(
+    name = "testdata_files",
+    dir = "testdata",
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

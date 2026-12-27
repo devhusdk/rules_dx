@@ -7,8 +7,8 @@ use super::grammar::{self, Flags};
 use super::scope_error;
 use super::tokenizer::tokenize;
 use super::{ArgsError, Invocation};
-use dx_adopt::defaults;
-use dx_adopt::defaults::DX_OUTPUT_ENV;
+use dx_output::defaults;
+use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
 pub const BREAKING_AGAINST_OPTION: &str = "--@rules_dx//config:buf_breaking_against";
@@ -219,6 +219,19 @@ fn validate_config(command: Command, targets: &[String]) -> Result<(), ArgsError
         .map_or(Ok(()), |extra| Err(extra_positional(command, extra)))
 }
 
+fn validate_package_edit(command: Command, targets: &[String]) -> Result<(), ArgsError> {
+    let extra = match targets {
+        [] => return Err(missing_positional(command)),
+        [_, version, rest @ ..]
+            if command == Command::Add && super::invocation::is_version(version) =>
+        {
+            rest.first()
+        }
+        [_, rest @ ..] => rest.first(),
+    };
+    extra.map_or(Ok(()), |word| Err(extra_positional(command, word)))
+}
+
 fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     let command = Command::Worktree;
     let Some(sub) = targets.first() else {
@@ -292,7 +305,7 @@ fn parse_inner<S>(
 where
     S: AsRef<OsStr>,
 {
-    use dx_adopt::defaults as invocation_defaults;
+    use dx_output::defaults as invocation_defaults;
     if let Some(error) = super::help::help_verb_error_in(args) {
         return Err(error);
     }
@@ -357,13 +370,16 @@ where
         bundle,
         create,
         force,
+        group,
         disk,
         bases,
         download_age,
+        all,
         capabilities,
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         max_regression,
@@ -427,13 +443,18 @@ where
     if coverage && apply {
         return Err(ArgsError::CoverageWithApply);
     }
+    if no_coverage_min && !coverage {
+        return Err(ArgsError::NeedsCoverage {
+            option: "--no-coverage-min".to_owned(),
+        });
+    }
     if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
             && command == Command::Check
             && matches!(candidate.format.as_str(), "lcov" | "sources")
     }) {
-        return Err(ArgsError::ReportNeedsCoverage {
-            format: unmet.format.clone(),
+        return Err(ArgsError::NeedsCoverage {
+            option: format!("--report={}", unmet.format),
         });
     }
     for scope in &targets {
@@ -471,7 +492,7 @@ where
     if offline
         && !matches!(
             command,
-            Command::Security | Command::License | Command::Update
+            Command::Security | Command::License | Command::Update | Command::Add | Command::Remove
         )
     {
         if command == Command::Check && apply {
@@ -643,6 +664,9 @@ where
     if command == Command::Worktree {
         validate_worktree(&targets)?;
     }
+    if matches!(command, Command::Add | Command::Remove) {
+        validate_package_edit(command, &targets)?;
+    }
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
     }
@@ -695,6 +719,8 @@ where
             | Command::Clean
             | Command::Lock
             | Command::Update
+            | Command::Add
+            | Command::Remove
             | Command::Sync
             | Command::Upgrade
             | Command::Watch
@@ -799,13 +825,17 @@ where
         bundle,
         create,
         force,
+        folder: String::new(),
+        group,
         disk,
         bases,
         download_age,
+        all,
         capabilities,
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         bench_regression: max_regression,

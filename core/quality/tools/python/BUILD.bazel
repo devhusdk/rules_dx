@@ -1,8 +1,7 @@
-load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
-load("//python:defs.bzl", "python_library", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -25,7 +24,7 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-py_binary(
+python_binary(
     name = "pydoclint",
     srcs = [
         "pydoclint_main.py",
@@ -44,13 +43,14 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//pydoclint",
         "@dx_quality_pypi//pytest",
     ],
 )
 
-py_binary(
+python_binary(
     name = "rst2html",
     srcs = [
         "rst2html_main.py",
@@ -62,7 +62,7 @@ py_binary(
     deps = ["@dx_quality_pypi//docutils"],
 )
 
-py_unittest_test(
+python_test(
     name = "rst2html_main_test",
     size = "small",
     srcs = [
@@ -70,11 +70,13 @@ py_unittest_test(
         "rst2html_main_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
+    imports = ["."],
+    runner = "plain",
     deps = ["@dx_quality_pypi//docutils"],
 )
 
-py_binary(
+python_binary(
     name = "djlint",
     srcs = [
         "djlint_main.py",
@@ -86,7 +88,7 @@ py_binary(
     deps = ["@dx_quality_pypi//djlint"],
 )
 
-py_binary(
+python_binary(
     name = "docstrfmt",
     srcs = [
         "docstrfmt_main.py",
@@ -100,7 +102,7 @@ py_binary(
     deps = ["@dx_quality_pypi//docstrfmt"],
 )
 
-py_binary(
+python_binary(
     name = "mbake",
     srcs = [
         "mbake_main.py",
@@ -111,7 +113,7 @@ py_binary(
     deps = ["@dx_quality_pypi//mbake"],
 )
 
-py_binary(
+python_binary(
     name = "pypi_attestations",
     srcs = [
         "pypi_attestations_main.py",
@@ -140,12 +142,12 @@ dx_unavailable_tool(
     name = "pypi_attestations_unsupported",
     reasons = {
         "macos_x86_64": "cryptography, which pypi-attestations needs, ships no Intel macOS wheel",
-        "windows_arm64": "cryptography, which pypi-attestations needs, ships no Windows arm64 wheel",
+        "windows_arm64": "rfc3161-client, which pypi-attestations needs, ships no Windows arm64 wheel",
     },
     tool = "pypi_attestations",
 )
 
-py_binary(
+python_binary(
     name = "yamllint",
     srcs = [
         "tool_bootstrap.py",
@@ -156,7 +158,7 @@ py_binary(
     deps = ["@dx_quality_pypi//yamllint"],
 )
 
-py_binary(
+python_binary(
     name = "check_jsonschema",
     srcs = [
         "check_jsonschema_main.py",
@@ -165,10 +167,14 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "check_jsonschema_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@dx_quality_pypi//check_jsonschema"],
+    deps = [
+        "@dx_quality_pypi//check_jsonschema",
+        "@dx_quality_pypi//referencing",
+        "@dx_quality_pypi//requests",
+    ],
 )
 
-py_unittest_test(
+python_test(
     name = "check_jsonschema_main_test",
     size = "small",
     srcs = [
@@ -176,11 +182,18 @@ py_unittest_test(
         "check_jsonschema_main_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
-    deps = ["@dx_quality_pypi//check_jsonschema"],
+    dep_group = "dx-python-tools-test",
+    imports = ["."],
+    runner = "plain",
+    deps = [
+        "@dx_quality_pypi//check_jsonschema",
+        "@dx_quality_pypi//jsonschema",
+        "@dx_quality_pypi//referencing",
+        "@dx_quality_pypi//requests",
+    ],
 )
 
-py_binary(
+python_binary(
     name = "cfn_lint",
     srcs = [
         "cfn_lint_main.py",
@@ -191,7 +204,7 @@ py_binary(
     deps = ["@dx_quality_pypi//cfn_lint"],
 )
 
-py_binary(
+python_binary(
     name = "cmakelint",
     srcs = [
         "cmakelint_main.py",
@@ -210,13 +223,14 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//cmakelint",
         "@dx_quality_pypi//pytest",
     ],
 )
 
-py_binary(
+python_binary(
     name = "sqlfluff",
     srcs = [
         "sqlfluff_main.py",
@@ -227,7 +241,7 @@ py_binary(
     deps = ["@dx_quality_pypi//sqlfluff"],
 )
 
-py_binary(
+python_binary(
     name = "openapi_python_client",
     srcs = [
         "openapi_python_client_main.py",
@@ -239,7 +253,7 @@ py_binary(
     deps = ["@dx_quality_pypi//openapi_python_client"],
 )
 
-py_binary(
+python_binary(
     name = "ansible_lint",
     srcs = [
         "ansible_lint_main.py",
@@ -247,14 +261,14 @@ py_binary(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
+    interpreter_options = ["-Xutf8"],
     main = "ansible_lint_main.py",
-    target_compatible_with = except_on([
-        ":macos_x86_64",
-        ":windows_arm64",
-    ]),
+    target_compatible_with = except_on([":macos_x86_64"]),
     deps = [
+        "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
         "@dx_quality_pypi//ansible_lint",
+        "@dx_quality_pypi//jinja2",
     ],
 )
 
@@ -270,7 +284,6 @@ alias(
     name = "ansible_lint_tool",
     actual = select({
         ":macos_x86_64": ":ansible_lint_unsupported",
-        ":windows_arm64": ":ansible_lint_unsupported",
         "//conditions:default": ":ansible_lint",
     }),
 )
@@ -289,7 +302,29 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
+)
+
+python_binary(
+    name = "ansible_lint_on_windows",
+    testonly = True,
+    srcs = [
+        "ansible_lint_main.py",
+        "ansible_lint_on_windows.py",
+        "ansible_windows.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools",
+    interpreter_options = ["-Xutf8"],
+    main = "ansible_lint_on_windows.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "@dx_quality_pypi//ansible_compat",
+        "@dx_quality_pypi//ansible_core",
+        "@dx_quality_pypi//ansible_lint",
+        "@dx_quality_pypi//jinja2",
+    ],
 )
 
 python_library(
@@ -299,30 +334,59 @@ python_library(
     imports = ["."],
 )
 
-[
-    python_test(
-        name = test,
-        srcs = [test + ".py"],
-        data = [":ansible_lint"],
-        dep_group = "dx-python-tools-test",
-        env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
-        target_compatible_with = only_on([
-            "//core/env:linux_arm64",
-            "//core/env:linux_x86_64",
-            "//core/env:macos_arm64",
-        ]),
-        deps = [
-            ":ansible_lint_runner",
-            "@dx_quality_pypi//pytest",
-        ],
-    )
-    for test in [
-        "ansible_lint_rule_error_test",
-        "ansible_lint_run_test",
-    ]
-]
+python_test(
+    name = "ansible_lint_rule_error_test",
+    srcs = ["ansible_lint_rule_error_test.py"],
+    data = [":ansible_lint"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+    imports = ["."],
+    target_compatible_with = only_on([
+        "//core/env:linux_arm64",
+        "//core/env:linux_x86_64",
+        "//core/env:macos_arm64",
+    ]),
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
 
-py_binary(
+python_test(
+    name = "ansible_lint_run_test",
+    srcs = ["ansible_lint_run_test.py"],
+    data = [":ansible_lint"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+    imports = ["."],
+    shard_count = 6,
+    target_compatible_with = only_on([
+        "//core/env:linux_arm64",
+        "//core/env:linux_x86_64",
+        "//core/env:macos_arm64",
+    ]),
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "ansible_lint_run_on_windows_test",
+    srcs = ["ansible_lint_run_test.py"],
+    data = [":ansible_lint_on_windows"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
+    imports = ["."],
+    shard_count = 6,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_binary(
     name = "ford_dump",
     srcs = [
         "ford_dump.py",
@@ -332,6 +396,7 @@ py_binary(
     imports = ["."],
     main = "ford_dump.py",
     visibility = [
+        "//config:__pkg__",
         "//core/quality:__pkg__",
         "//tools/docs:__pkg__",
         "//tools/docs/fortran:__subpackages__",
@@ -339,7 +404,7 @@ py_binary(
     deps = ["@dx_quality_pypi//ford"],
 )
 
-py_binary(
+python_binary(
     name = "griffe_dump",
     srcs = [
         "griffe_dump.py",
@@ -349,6 +414,7 @@ py_binary(
     imports = ["."],
     main = "griffe_dump.py",
     visibility = [
+        "//config:__pkg__",
         "//core/quality:__pkg__",
         "//tools/docs:__pkg__",
         "//tools/docs/python:__subpackages__",
@@ -371,6 +437,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         ":link_directory",
         "@dx_quality_pypi//griffelib",
@@ -378,7 +445,7 @@ python_test(
     ],
 )
 
-py_binary(
+python_binary(
     name = "griffe_check",
     srcs = [
         "griffe_check.py",
@@ -399,6 +466,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//griffelib",
         "@dx_quality_pypi//pytest",
@@ -412,19 +480,21 @@ python_test(
         "tool_bootstrap_test.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         ":link_directory",
         "@dx_quality_pypi//pytest",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+)

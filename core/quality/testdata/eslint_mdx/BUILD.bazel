@@ -1,0 +1,34 @@
+load("//core:defs.bzl", "starlark_library")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//javascript:defs.bzl", "javascript_library")
+load("//mdx:defs.bzl", "mdx_library")
+
+package(default_visibility = ["//core/quality/testdata:__subpackages__"])
+
+dx_tool_config(
+    name = "eslint",
+    src = "eslint.config.mjs",
+    tool = "eslint",
+)
+
+mdx_library(
+    name = "page",
+    srcs = ["page.mdx"],
+    aspect_hints = [":eslint"],
+    tags = [
+        "corpus",
+        "manual",
+    ],
+)
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = ["eslint.config.mjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

@@ -1,0 +1,37 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", their_library = "rust_library")
+
+rust_library(
+    name = "model",
+    srcs = ["model.rs"],
+    crate_name = "shop_model",
+)
+
+rust_library(
+    name = "samples",
+    srcs = ["samples.rs"],
+)
+
+rust_library(
+    name = "ui",
+    srcs = ["ui.rs"],
+    deps = [":model"],
+)
+
+rust_test(
+    name = "ui_checks",
+    crate = ":ui",
+    deps = [":samples"],
+)
+
+their_library(
+    name = "theirs",
+    srcs = ["theirs.rs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -163,6 +163,7 @@ type RelatedKey<'a> = (
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeEvent {
     pub code: NoticeCode,
+    pub fix: Option<(String, String)>,
     pub import: Option<String>,
     pub labels: Option<Vec<String>>,
     pub language: Option<String>,
@@ -174,17 +175,15 @@ pub struct NoticeEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct SkippedTarget {
-    pub label: String,
-    pub configuration: Option<String>,
+pub struct SkippedTargets {
+    pub labels: Vec<String>,
     pub reason: Option<String>,
 }
 
-impl SkippedTarget {
+impl SkippedTargets {
     fn value(&self) -> Value {
         let mut map = serde_json::Map::new();
-        opt_str(&mut map, "label", Some(&self.label));
-        opt_str(&mut map, "configuration", self.configuration.as_ref());
+        let _unused35 = map.insert("labels".to_owned(), self.labels.as_slice().into());
         opt_str(&mut map, "reason", self.reason.as_ref());
         Value::Object(map)
     }
@@ -194,6 +193,7 @@ impl NoticeEvent {
     fn at_severity(severity: &str, code: NoticeCode, message: String) -> Self {
         Self {
             code,
+            fix: None,
             import: None,
             labels: None,
             language: None,
@@ -501,13 +501,13 @@ pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
 #[inline]
 pub fn skipped_event(
     notice: &NoticeEvent,
-    targets: &[SkippedTarget],
+    groups: &[SkippedTargets],
 ) -> Result<Value, OutputError> {
     check_notice(notice)?;
     let mut map = notice_map(notice);
     let _unused36 = map.insert(
-        "targets".to_owned(),
-        targets.iter().map(SkippedTarget::value).collect(),
+        "skipped".to_owned(),
+        groups.iter().map(SkippedTargets::value).collect(),
     );
     Ok(Value::Object(map))
 }
@@ -549,6 +549,10 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
     Value::Object(notice_map(notice))
 }
 
+pub(crate) fn fix_value(file: &str, directive: &str) -> Value {
+    serde_json::json!({ "path": file, "directive": directive })
+}
+
 fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     let mut map = base("notice");
     let _unused27 = map.insert(
@@ -579,6 +583,9 @@ fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     }
     if let Some(import) = notice.import.as_ref() {
         let _unused34 = map.insert("import".to_owned(), Value::String(import.clone()));
+    }
+    if let Some((file, directive)) = notice.fix.as_ref() {
+        let _unused36 = map.insert("fix".to_owned(), fix_value(file, directive));
     }
     if let Some(labels) = notice.labels.as_ref() {
         let _unused35 = map.insert(
@@ -803,6 +810,7 @@ mod tests {
     fn ignored_import_notice_shape() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -842,6 +850,7 @@ mod tests {
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -862,6 +871,7 @@ mod tests {
 
         let plain = NoticeEvent {
             code: NoticeCode::ToolSkipped,
+            fix: None,
             import: None,
             labels: None,
             language: None,
@@ -889,6 +899,7 @@ mod tests {
         ] {
             let literal = NoticeEvent {
                 code: NoticeCode::ToolSkipped,
+                fix: None,
                 import: None,
                 labels: None,
                 language: None,
@@ -946,6 +957,7 @@ mod tests {
     fn an_ignored_import_notice_takes_no_command_and_no_scope() {
         let mut import = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("mod".to_owned()),
             labels: None,
             language: Some("python".to_owned()),

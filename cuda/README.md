@@ -25,6 +25,27 @@ fetch every component.
 
 ## Quality
 
+### Run one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //gemm:gemm
+```
+
+Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
+`clang_tidy` and `typos` lint, and `nvcc_syntax` typechecks: it reruns your `nvcc`
+commands without writing objects. It still compiles the device code, so it is
+slow. `clang_tidy` doesn't run on CUDA on Windows.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each CUDA target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. `cuda_binary` and `cuda_test` check their `.cu` sources in
+`<name>_cuda.format`, `<name>_cuda.lint` and `<name>_cuda.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Warnings
 
 nvcc warnings fail the build by default. `cuda_library`, `cuda_objects`,
@@ -136,6 +157,13 @@ name, compute capability and memory, and every check.
 
 When the status is not `pass`, the first stderr line is
 `<status>: <reason>`.
+
+## Debug symbols
+
+`bazel build //pkg:app.debug_symbols` gives you the `cuda_binary` to ship and its
+debug symbols in separate files. Compile with `copts = ["-g"]` and set
+`features = ["-strip_debug_symbols"]`. See what each file holds and how to use
+it in [Debug symbols](../cc/README.md#debug-symbols).
 
 ## Toolchain
 

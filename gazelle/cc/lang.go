@@ -1,11 +1,13 @@
 package cc
 
 import (
+	"path"
 	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -14,10 +16,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-const (
-	languageName = "cc"
-	mocHdrs      = "moc_hdrs"
-)
+const languageName = "cc"
 
 func libraryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
@@ -58,6 +57,8 @@ var ccKinds = map[string]rule.KindInfo{
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
 	CudaBinaryKind: common.LibraryKindInfo(),
+	QtModuleKind:   indexOnlyKinds[QtModuleKind],
+	QtRustKind:     indexOnlyKinds[QtRustKind],
 }
 
 func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
@@ -77,24 +78,72 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
+var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
+
 type ccLang struct {
 	*common.SingleLang
 }
 
+func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	result := l.SingleLang.GenerateRules(args)
+	settleOwnHeaders(args, result, l)
+	return result
+}
+
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	return append(slices.Clip(l.headerImports(c, r, f)), swiftModules(r, f)...)
+}
+
+func swiftModules(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if f == nil || r.Kind() != LibraryKind {
+		return nil
+	}
+	var specs []resolve.ImportSpec
+	from := label.New("", f.Pkg, r.Name())
+	for _, written := range r.AttrStrings("aspect_hints") {
+		hint := common.CanonicalLabel(from, written)
+		for _, other := range f.Rules {
+			if other.Kind() != "swift_interop_hint" || label.New("", f.Pkg, other.Name()) != hint {
+				continue
+			}
+			if module := other.AttrString("module_name"); module != "" {
+				specs = append(specs, resolve.ImportSpec{Lang: "swift", Imp: module})
+			}
+		}
+	}
+	return specs
+}
+
+func (l *ccLang) headerImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	specs := l.SingleLang.Imports(c, r, f)
-	moc := r.Attr(mocHdrs)
-	if moc == nil {
+	if f == nil || r.Kind() != LibraryKind && !slices.Contains(indexKinds, r.Kind()) {
 		return specs
 	}
-	headers := rule.NewRule(r.Kind(), r.Name())
-	headers.SetAttr("hdrs", moc)
-	for _, spec := range l.SingleLang.Imports(c, headers, f) {
+	add := func(spec resolve.ImportSpec) {
 		if !slices.Contains(specs, spec) {
 			specs = append(specs, spec)
 		}
 	}
-	return specs
+	if moc := r.Attr(mocHdrs); moc != nil {
+		headers := rule.NewRule(r.Kind(), r.Name())
+		headers.SetAttr("hdrs", moc)
+		for _, spec := range l.SingleLang.Imports(c, headers, f) {
+			add(spec)
+		}
+	}
+	for _, header := range slices.Concat(producedHeaders(f, r), generatedHeaders(f, r)) {
+		add(resolve.ImportSpec{Lang: languageName, Imp: path.Join(f.Pkg, header)})
+		add(resolve.ImportSpec{Lang: languageName, Imp: path.Base(header)})
+	}
+	return l.Indexed(r, f, specs)
+}
+
+func generatedHeaders(f *rule.File, r *rule.Rule) []string {
+	return slices.DeleteFunc(common.GeneratedSources(f, r, "hdrs"), func(name string) bool { return !isCudaLibraryHeader(name) })
+}
+
+func isPlaced(name string) bool {
+	return IsSource(name) || IsHeader(name) || IsCudaSource(name) || IsCudaHeader(name)
 }
 
 func NewLanguage() language.Language {
@@ -103,15 +152,17 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind, QtModuleKind, QtRustKind},
 		KindDefs: map[string]string{
 			CudaKind:       "@rules_dx//cuda:defs.bzl",
 			CudaBinaryKind: "@rules_dx//cuda:defs.bzl",
 			QtLibraryKind:  "@rules_dx//qt:defs.bzl",
 			QtTestKind:     "@rules_dx//qt:defs.bzl",
 			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
+			QtModuleKind:   "@rules_dx//qt:defs.bzl",
+			QtRustKind:     "@rules_dx//qt:defs.bzl",
 		},
-		IndexKinds:     []string{CudaKind, QtLibraryKind},
+		IndexKinds:     indexKinds,
 		Directives:     []string{common.CudaArchsDirective},
 		ConfigureExt:   configureCuda,
 		ImportAttr:     "hdrs",
@@ -122,7 +173,10 @@ func NewLanguage() language.Language {
 		WellKnown:      wellKnownHeaders,
 		IsImportSource: isCudaLibraryHeader,
 		IsIndexSource:  isCudaLibraryHeader,
-		IsTestSource:   IsTestSource,
+		Places:         isPlaced,
+		CompileDeps:    []string{"implementation_deps"},
+		UnnamedKinds:   []string{QtModuleKind, QtRustKind},
+		ForeignKinds:   []string{"cmake_library", "make_library"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}
@@ -137,7 +191,8 @@ func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHead
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	owned := make(map[string]rule.KindInfo, len(kinds))
 	for k, v := range kinds {
-		if _, cuda := cudaKinds[k]; !cuda {
+		_, cuda := cudaKinds[k]
+		if _, indexOnly := indexOnlyKinds[k]; !cuda && !indexOnly {
 			owned[k] = v
 		}
 	}
@@ -161,19 +216,30 @@ func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[s
 	}
 	if file != nil {
 		if old, matchErr := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); matchErr == nil && old != nil {
-			if expr := old.Attr("modules"); expr != nil {
-				if _, literal := expr.(*build.ListExpr); !literal {
-					r.SetAttr("modules", expr)
-					return nil
-				}
+			expr := old.Attr("modules")
+			if _, literal := expr.(*build.ListExpr); literal {
+				r.SetAttr("modules", withWrittenModules(modules, old.AttrStrings("modules")))
+				return nil
 			}
-			modules = common.UnionStrings(modules, old.AttrStrings("modules"))
+			if expr != nil {
+				r.SetAttr("modules", expr)
+				return nil
+			}
+			modules = common.UnionStrings(modules, standard)
 		}
 	}
 	if !slices.Equal(modules, standard) {
 		r.SetAttr("modules", modules)
 	}
 	return nil
+}
+
+func withWrittenModules(modules, written []string) []string {
+	all := common.UnionStrings(modules, written)
+	return slices.DeleteFunc(all, func(module string) bool {
+		brought := module == "core" && len(all) > 1 || module == "test" && slices.Contains(all, "quick_test")
+		return brought && !slices.Contains(written, module)
+	})
 }
 
 func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
@@ -205,6 +271,14 @@ func (l lexed) resolvableIncludes(c *config.Config) []string {
 	return imports
 }
 
+func (l lexed) systemPaths() []string {
+	paths := make([]string, 0, len(l.systems))
+	for _, inc := range l.systems {
+		paths = append(paths, inc.Path)
+	}
+	return paths
+}
+
 func libraryRule(kind, name string, sources, headers []string) *rule.Rule {
 	r := rule.NewRule(kind, name)
 	if len(sources) > 0 {
@@ -220,7 +294,6 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource:     func(name string) bool { return IsSource(name) && !IsTestSource(name) },
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
@@ -228,6 +301,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     BinaryKind,
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
+		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			return libraryRule(LibraryKind, name, sources, headers)
 		},
@@ -235,7 +309,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			if androidAttrs(r, parsed, contents) {
 				r.SetAttr("alwayslink", true)
 			}
-			if usesQt(parsed, contents) {
+			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
 				setMocHeaders(r, parsed, contents)
 				return setQtModules(args.File, r, parsed, contents, "core")
@@ -247,7 +321,6 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			Generated: common.GeneratedAndroidAttr,
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 				one := map[string][]byte{src: content}
-				standard := []string{"core"}
 				if !existing.Edited {
 					androidAttrs(r, parsed, one)
 				}
@@ -255,32 +328,18 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					if usesQt(parsed, one) {
 						r.SetKind(QtBinaryKind)
 					}
-				} else if existing.Rule.Attr("modules") != nil {
-					standard = nil
 				}
 				if r.Kind() != QtBinaryKind {
 					return nil
 				}
-				return setQtModules(args.File, r, parsed, one, standard...)
+				return setQtModules(args.File, r, parsed, one, "core")
 			},
 		},
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			AltKinds: []string{QtTestKind},
 			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
-				kind := TestKind
-				one := map[string][]byte{src: content}
-				if usesQt(parsed, one) {
-					kind = QtTestKind
-				}
-				r := rule.NewRule(kind, name)
-				r.SetAttr("srcs", []string{src})
-				if kind == QtTestKind {
-					if err := setQtModules(args.File, r, parsed, one, "core", "test"); err != nil {
-						return nil, err
-					}
-				}
-				return r, nil
+				return makeTest(args, name, src, content, parsed)
 			},
 			IsSource: func(name string) bool { return IsSource(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },

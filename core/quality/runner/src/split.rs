@@ -6,8 +6,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use quality_request::entry::{
-    invocations, listed_dll_dirs, listed_resolves, listed_search_paths, read_tool_list, unique,
-    upstream_reports,
+    invocations, listed_dll_dirs, listed_files, listed_resolves, listed_search_paths,
+    read_tool_list, unique, upstream_reports,
 };
 use quality_request::request::{RealRequest, RequestTool};
 use std::env;
@@ -167,6 +167,10 @@ pub fn plan_shard(
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = listed_resolves(request)?;
     let resolve_pairs = context_pairs.clone();
+    let listed: Vec<String> = listed_files(request)?
+        .into_iter()
+        .map(|pair| pair.0)
+        .collect();
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
@@ -217,7 +221,9 @@ pub fn plan_shard(
                 stage.source_paths.clone(),
                 files,
                 &real::Surroundings {
+                    check_only: &stage.check_only,
                     known: &known,
+                    listed: &listed,
                     resolves: &resolves,
                     siblings: &siblings,
                     sources: &read,
@@ -301,7 +307,22 @@ pub fn plan_cli(args: &[String]) -> i32 {
     quality_worker::main_with("quality_plan", plan_args, args)
 }
 
+fn rendered_chart_note(chart: &str, note: &str, output: &str) -> Result<(), String> {
+    let read = |path: &str| fs::read(path).map_err(|error| format!("cannot read {path}: {error}"));
+    let text = if real::is_library(&read(chart)?) {
+        Vec::new()
+    } else {
+        read(note)?
+    };
+    fs::write(output, text).map_err(|error| format!("cannot write {output}: {error}"))
+}
+
 pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
+    if let [mode, chart, note, output] = args
+        && mode == "--rendered-chart-note"
+    {
+        return rendered_chart_note(chart, note, output);
+    }
     for invocation in invocations(args, &["--output", "--parse-plan"], REAL_TOOLS)? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flags.required("--parse-plan")?,

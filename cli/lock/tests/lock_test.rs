@@ -5,13 +5,14 @@ mod tests {
     use alloc::collections::BTreeMap;
     use core::cell::{Cell, RefCell};
     use core::time::Duration;
+    use std::ffi::OsStr;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
     use dx_lock::{
-        Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution,
-        Resolver, Scratch, Spec, run,
+        Archive, Args, Download, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT,
+        Resolution, Resolver, Scratch, Spec, run,
     };
     use dx_lock_testing::{TempDir, args};
     use jsonschema::draft202012;
@@ -41,7 +42,6 @@ mod tests {
     impl Resolver for Fixed {
         fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: self.0.clone(),
             })
         }
@@ -57,10 +57,10 @@ mod tests {
     }
 
     impl Remembers {
-        fn new(groups: BTreeMap<String, Vec<Package>>, packages: Vec<Package>) -> Self {
+        fn new(packages: Vec<Package>) -> Self {
             Self {
                 offered: RefCell::default(),
-                resolution: Resolution { groups, packages },
+                resolution: Resolution { packages },
             }
         }
     }
@@ -70,7 +70,6 @@ mod tests {
             let names = old.map(|lock| {
                 lock.packages
                     .iter()
-                    .chain(lock.groups.values().flatten())
                     .map(|package| package.name.clone())
                     .collect()
             });
@@ -90,7 +89,6 @@ mod tests {
             fs::remove_file(scratch.set().join("fixture.state"))
                 .map_err(|error| Error::new(error.to_string()))?;
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: Vec::new(),
             })
         }
@@ -118,6 +116,12 @@ mod tests {
 
     impl Fetch for Archives {
         fn sha256(&self, url: &str) -> Result<String, Error> {
+            Ok(dx_digest::sha256_hex(&self.bytes(url)?))
+        }
+    }
+
+    impl Download for Archives {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.asked
                 .lock()
                 .map_err(|poisoned| Error::new(format!("asked is poisoned: {poisoned}")))?
@@ -130,10 +134,7 @@ mod tests {
                 .parent()
                 .ok_or_else(|| Error::new("the index has no directory"))?
                 .join(name);
-            fs::read(&path)
-                .map(|bytes| dx_digest::sha256_hex(&bytes))
-                .ok()
-                .ok_or_else(|| Error::new("HTTP 404"))
+            fs::read(&path).ok().ok_or_else(|| Error::new("HTTP 404"))
         }
     }
 
@@ -158,7 +159,6 @@ mod tests {
             names.sort();
             drop(self.0.replace(names));
             Ok(Resolution {
-                groups: BTreeMap::new(),
                 packages: Vec::new(),
             })
         }
@@ -187,6 +187,17 @@ mod tests {
         let _configured = command.arg("--hang");
         let error = Scratch::run(&mut command, Duration::from_secs(1)).expect_err("hang");
         assert!(error.to_string().contains("timed out after 1s"), "{error}");
+    }
+
+    #[test]
+    fn a_resolver_downloads_through_the_proxy_of_the_caller() {
+        let scratch = Scratch::new().expect("scratch");
+        let command = scratch.command("resolver");
+        let proxy = command
+            .get_envs()
+            .find_map(|(name, value)| (name == "HTTPS_PROXY").then_some(value))
+            .flatten();
+        assert_eq!(proxy, Some(OsStr::new("http://proxy.test:3128")));
     }
 
     #[test]
@@ -317,6 +328,35 @@ mod tests {
         assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
         assert_eq!(fresh_registry.starts.get(), 0);
         assert_eq!(fresh_archives.asked(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_unreadable_lock_is_an_error_and_a_broken_one_is_written_again() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let lock = set.path().join("fixture.lock.json");
+        fs::create_dir_all(&lock).expect("folder");
+        for check in [true, false] {
+            let error = run(&spec(), &args(set.path(), check), &registry, &archives)
+                .expect_err("unreadable lock");
+            assert!(
+                error.to_string().starts_with("fixture.lock.json: "),
+                "{error}"
+            );
+        }
+        assert_eq!(registry.starts.get(), 0);
+        fs::remove_dir(&lock).expect("remove");
+        for broken in [b"{".as_slice(), b"caf\xe9"] {
+            fs::write(&lock, broken).expect("broken");
+            assert_eq!(
+                run(&spec(), &args(set.path(), true), &registry, &archives),
+                Ok(Outcome::Stale)
+            );
+            assert_eq!(
+                run(&spec(), &args(set.path(), false), &registry, &archives),
+                Ok(Outcome::Written)
+            );
+            assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
+        }
     }
 
     #[test]
@@ -481,7 +521,7 @@ mod tests {
     #[test]
     fn the_resolver_gets_the_previous_lock_only_after_a_first_run() {
         let set = set();
-        let remembers = Remembers::new(BTreeMap::new(), vec![package("alpha", "alpha-1.2.0.pkg")]);
+        let remembers = Remembers::new(vec![package("alpha", "alpha-1.2.0.pkg")]);
         let _outcome = run(
             &spec(),
             &args(set.path(), false),
@@ -504,40 +544,53 @@ mod tests {
     }
 
     #[test]
-    fn an_upgrade_hides_only_the_named_packages_from_the_resolver() {
+    fn an_upgrade_hides_the_named_packages_or_all_from_the_resolver() {
         let both = || {
             vec![
                 package("alpha", "alpha-1.2.0.pkg"),
                 package("delta", "delta-2.0.0.pkg"),
             ]
         };
-        for remembers in [
-            Remembers::new(BTreeMap::new(), both()),
-            Remembers::new(BTreeMap::from([("dev".to_owned(), both())]), Vec::new()),
-        ] {
-            let set = set();
-            let lock = |upgrade: &[&str]| {
-                run(
-                    &spec(),
-                    &Args {
-                        upgrade: upgrade.iter().map(|name| (*name).to_owned()).collect(),
-                        ..args(set.path(), false)
-                    },
-                    &remembers,
-                    &Archives::default(),
-                )
-            };
-            assert_eq!(lock(&[]), Ok(Outcome::Written));
-            let written = text(&set.path().join("fixture.lock.json"));
-            assert_eq!(lock(&["alpha"]), Ok(Outcome::Written));
-            assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
-            assert_eq!(lock(&[]), Ok(Outcome::Fresh));
-            assert_eq!(
-                *remembers.offered.borrow(),
-                [None, Some(vec!["delta".to_owned()]), Some(Vec::new())]
-            );
-            assert_eq!(text(&set.path().join("fixture.lock.json")), written);
-        }
+        let remembers = Remembers::new(both());
+        let set = set();
+        let lock = |upgrade: &[&str]| {
+            run(
+                &spec(),
+                &Args {
+                    upgrade: upgrade.iter().map(|name| (*name).to_owned()).collect(),
+                    ..args(set.path(), false)
+                },
+                &remembers,
+                &Archives::default(),
+            )
+        };
+        assert_eq!(lock(&[]), Ok(Outcome::Written));
+        let written = text(&set.path().join("fixture.lock.json"));
+        assert_eq!(lock(&["alpha"]), Ok(Outcome::Written));
+        assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
+        assert_eq!(lock(&[]), Ok(Outcome::Fresh));
+        assert_eq!(
+            run(
+                &spec(),
+                &Args {
+                    upgrade_all: true,
+                    ..args(set.path(), false)
+                },
+                &remembers,
+                &Archives::default(),
+            ),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(
+            *remembers.offered.borrow(),
+            [
+                None,
+                Some(vec!["delta".to_owned()]),
+                Some(Vec::new()),
+                Some(Vec::new())
+            ]
+        );
+        assert_eq!(text(&set.path().join("fixture.lock.json")), written);
     }
 
     #[test]
@@ -843,59 +896,29 @@ mod tests {
     }
 
     #[test]
-    fn package_and_group_names_stay_path_safe() {
-        let problems = |groups: &[(&str, &str)], packages: &[&str]| {
+    fn package_names_stay_path_safe() {
+        let problems = |name: &str| {
             let lock = Lock {
                 ecosystem: "fixture".to_owned(),
-                groups: groups
-                    .iter()
-                    .map(|&(group, name)| {
-                        (group.to_owned(), vec![package(name, "alpha-1.2.0.pkg")])
-                    })
-                    .collect(),
                 inputs: BTreeMap::new(),
-                packages: packages
-                    .iter()
-                    .map(|name| package(name, "alpha-1.2.0.pkg"))
-                    .collect(),
+                packages: vec![package(name, "alpha-1.2.0.pkg")],
                 schema: 1,
             };
             lock.shape_problems()
         };
         for name in ["alpha", "@scope/a_b", "c++/d-e.f"] {
-            assert_eq!(problems(&[], &[name]), Vec::<String>::new());
+            assert_eq!(problems(name), Vec::<String>::new());
         }
         for name in [
             "", "/alpha", "alpha/", "a//b", ".", "a/./b", "../a", "a b", "a\\b",
         ] {
             assert_eq!(
-                problems(&[], &[name]),
+                problems(name),
                 [format!(
                     "package {name:?} has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
                 )]
             );
         }
-        for group in ["dev", "a_b", "v1.2-x"] {
-            assert_eq!(problems(&[(group, "alpha")], &[]), Vec::<String>::new());
-        }
-        for group in ["", "a/b", "a b"] {
-            assert_eq!(
-                problems(&[(group, "alpha")], &[]),
-                [format!(
-                    "group {group:?} has a name outside letters, digits, `_`, `.` and `-`"
-                )]
-            );
-        }
-        assert_eq!(
-            problems(&[("dev", "alpha")], &["alpha"]),
-            ["group dev sits next to top-level packages"]
-        );
-        assert_eq!(
-            problems(&[("dev", "a b")], &[]),
-            [
-                "group dev: package \"a b\" has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
-            ]
-        );
     }
 
     #[test]
@@ -986,7 +1009,8 @@ mod tests {
             Ok(Args {
                 check: false,
                 dir: PathBuf::from(SET_ROOT),
-                upgrade: Vec::new()
+                upgrade: Vec::new(),
+                upgrade_all: false,
             })
         );
         assert_eq!(
@@ -994,7 +1018,8 @@ mod tests {
             Ok(Args {
                 check: true,
                 dir: PathBuf::from(SET_ROOT),
-                upgrade: Vec::new()
+                upgrade: Vec::new(),
+                upgrade_all: false,
             })
         );
         for (args, want) in [
@@ -1003,6 +1028,10 @@ mod tests {
             (
                 vec!["--dir", SET_ROOT, "--update"],
                 "unknown argument --update",
+            ),
+            (
+                vec!["--dir", SET_ROOT, "--upgrade-all", "--upgrade", "http"],
+                "--upgrade-all and --upgrade cannot be combined",
             ),
         ] {
             let error = parse(&args).expect_err("rejected").to_string();
@@ -1087,17 +1116,17 @@ mod tests {
 
     #[test]
     fn a_conflicted_input_stops_the_run_before_the_resolver() {
-        let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Serilog (3.0)\n";
+        let pods = "PODS:\n  - Alamofire (5.9.1)\n\n";
         let gems = "GEM\r\n  specs:\r\n    rake (13.0.6)\r\n";
         for (name, before, marker, line) in [
             ("fixture.json", "", "<<<<<<< HEAD\n{}\n", 1),
-            ("paket.part", paket, "||||||| 1a2b3c4\n", 4),
+            ("fixture.part", pods, "||||||| 1a2b3c4\n", 4),
             ("fixture.state", gems, "<<<<<<<\r\n", 4),
             ("fixture.state", "=======\n", ">>>>>>> branch", 2),
         ] {
             let set = dx_lock_testing::dir_with(&[
                 ("fixture.json", "{}"),
-                ("paket.part", paket),
+                ("fixture.part", pods),
                 ("fixture.state", gems),
             ]);
             fs::write(set.path().join(name), format!("{before}{marker}")).expect(name);
@@ -1133,7 +1162,13 @@ mod tests {
         let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
-            serde_json::json!({"fpm_source_dir": "src"}),
+            serde_json::json!({
+                "fpm_branch": "main",
+                "fpm_defines": ["MAXRANK=7"],
+                "fpm_include_dirs": ["include", "extra/include"],
+                "fpm_preprocess": true,
+                "fpm_source_dir": "src",
+            }),
             serde_json::json!({
                 "swift_c_standard": null,
                 "swift_cxx_standard": "c++20",

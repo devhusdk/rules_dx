@@ -2,12 +2,12 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "resolve_enable_net_analyzers", "resolve_enforce_code_style_in_build")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo", "NuGetInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -25,12 +25,16 @@ RoslynInfo = provider(
     },
 )
 
+CSharpAnalyzerInfo = provider(
+    doc = "Marks a C# target that is itself a compiler analyzer, which roslyn_aspect leaves out.",
+    fields = {},
+)
+
 def is_csharp_compilation(attrs):
     """Reports whether the attributes are those of a C# rule that compiles."""
     return hasattr(attrs, "additionalfiles") and hasattr(attrs, "analyzer_configs") and hasattr(attrs, "_targeting_pack")
 
-def is_analyzer(attrs):
-    """Reports whether a C# target is itself a compiler analyzer, which roslyn_aspect leaves out."""
+def _is_analyzer(attrs):
     return getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False)
 
 def _analysis_level(csc, tfm):
@@ -49,6 +53,13 @@ def _bound_config(attrs, ctx, label):
         fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
+def _reference_paths(dep, strict_deps):
+    """Returns the paths of every reference assembly that a dependency can bring into the compile."""
+    files = dep.refs + dep.irefs + dep.exports
+    if not strict_deps:
+        files = files + dep.transitive_refs.to_list()
+    return {file.path: None for file in files}.keys()
+
 def _missing_analyzers(attrs, enabled, paths):
     """Returns the paths of the SDK analyzers that the target's own compile does not run."""
     return [path for path in paths if not enabled or path.rpartition("/")[2] in attrs.excluded_analyzers]
@@ -56,10 +67,12 @@ def _missing_analyzers(attrs, enabled, paths):
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
     if not is_csharp_compilation(attrs):
+        if forwarded_upstream(attrs, CSharpAnalyzerInfo) != None:
+            return [CSharpAnalyzerInfo()]
         merged = merged_tfm_info(attrs, RoslynInfo)
         return [merged] if merged != None else []
-    if is_analyzer(attrs):
-        return []
+    if _is_analyzer(attrs):
+        return [CSharpAnalyzerInfo()]
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None:
@@ -82,9 +95,10 @@ def _roslyn_impl(target, ctx):
     rows = []
     mapped = []
     for dep in attrs.deps:
-        if DotnetAssemblyCompileInfo not in dep:
+        # Why: a program can load a package by reflection, so an unused reference does not make the package unused.
+        if DotnetAssemblyCompileInfo not in dep or NuGetInfo in dep:
             continue
-        paths = [ref.path for ref in dep[DotnetAssemblyCompileInfo].refs]
+        paths = _reference_paths(dep[DotnetAssemblyCompileInfo], toolchain.strict_deps[BuildSettingInfo].value)
         if not paths:
             continue
         mapped.append({"label": str(dep.label), "refs": paths})
@@ -161,7 +175,7 @@ roslyn_aspect = aspect(
     implementation = _roslyn_impl,
     doc = "Compiles a C# target with the SDK analyzers and records the SARIF log.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
-    propagation_predicate = quality_helper_admits("dotnet"),
+    propagation_predicate = language_helper_admits("dotnet"),
     attrs = {
         "_worker": helper_attr("roslyn_worker"),
         "_reference_trimmer": helper_attr("reference_trimmer", cfg = "target"),

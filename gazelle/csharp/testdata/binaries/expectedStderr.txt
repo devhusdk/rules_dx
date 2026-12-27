@@ -1,0 +1,1 @@
+csharp_binary "server" in pkg/removed/BUILD.bazel is broken: main file pkg/removed/Deleted.cs does not exist; fix or delete the target

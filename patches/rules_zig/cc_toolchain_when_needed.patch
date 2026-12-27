@@ -1,0 +1,76 @@
+Upstream: none (rules_dx only: loads the toolchains the rules ask for from rules_dx, which knows the languages of the workspace)
+Why: Bazel resolves an optional toolchain too, so every Zig target fetched the LLVM toolchain, which only C and C++ code uses. The rules now ask for the toolchains in `//config:optional_cc.bzl`: the C++ toolchain when a language of the workspace needs C or C++, else none, and then they build as they do without a C++ toolchain. Stays rules_dx only: it loads the list from rules_dx
+
+diff --git a/zig/private/cc_helper.bzl b/zig/private/cc_helper.bzl
+--- a/zig/private/cc_helper.bzl
++++ b/zig/private/cc_helper.bzl
+@@ -19,10 +19,13 @@
+     Returns:
+         tuple: A tuple of (CcToolchain, FeatureConfiguration)
+     """
++    toolchains = ctx.toolchains if exec_group == None else ctx.exec_groups[exec_group].toolchains
++    if not mandatory and CC_TOOLCHAIN_TYPE not in toolchains:
++        return None, None
+     if exec_group == None:
+         cc_toolchain = find_rules_cc_toolchain(ctx, mandatory = mandatory)
+     else:
+-        cc_toolchain = ctx.exec_groups[exec_group].toolchains[CC_TOOLCHAIN_TYPE]
++        cc_toolchain = toolchains[CC_TOOLCHAIN_TYPE]
+ 
+         # Match rules_cc's conversion from ToolchainInfo to CcToolchainInfo.
+         if hasattr(cc_toolchain, "cc_provider_in_toolchain") and hasattr(cc_toolchain, "cc"):
+diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
+--- a/zig/private/common/zig_build.bzl
++++ b/zig/private/common/zig_build.bzl
+@@ -1,8 +1,8 @@
+ """Common implementation of the zig_binary|library|test rules."""
+ 
++load("@rules_dx//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@build_bazel_rules_android//:cc_common_link.bzl", "cc_common_link")
+-load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("@rules_cc//cc/common:cc_helper.bzl", "cc_helper")
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+@@ -245,17 +245,17 @@
+ 
+ TOOLCHAINS = [
+     "//zig/target:toolchain_type",
+-] + use_cc_toolchain(mandatory = False)
++] + OPTIONAL_CC_TOOLCHAINS
+ 
+ EXEC_GROUPS = ZIG_EXEC_GROUPS | {
+     # Apply Zig SDK constraints to Clang without making Zig placement depend on C++.
+     "zig_cpp_compile": exec_group(
+-        toolchains = [ZIG_TOOLCHAIN_TYPE] + use_cc_toolchain(mandatory = False),
++        toolchains = [ZIG_TOOLCHAIN_TYPE] + OPTIONAL_CC_TOOLCHAINS,
+     ),
+     # cc_common.link uses this group when it is declared. Require the Zig SDK
+     # so its execution constraints also apply to the final C/C++ link.
+     "cpp_link": exec_group(
+-        toolchains = [ZIG_TOOLCHAIN_TYPE] + use_cc_toolchain(mandatory = False),
++        toolchains = [ZIG_TOOLCHAIN_TYPE] + OPTIONAL_CC_TOOLCHAINS,
+     ),
+ }
+ 
+diff --git a/zig/private/zig_c_library.bzl b/zig/private/zig_c_library.bzl
+--- a/zig/private/zig_c_library.bzl
++++ b/zig/private/zig_c_library.bzl
+@@ -1,7 +1,7 @@
+ """Implementation of the zig_library rule."""
+ 
++load("@rules_dx//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+ load("@apple_support//lib:apple_support.bzl", "apple_support")
+-load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load(
+     "//zig/private/common:bazel_builtin.bzl",
+@@ -66,7 +66,7 @@
+     ),
+ } | BAZEL_BUILTIN_ATTRS | apple_support.action_required_attrs()
+ 
+-TOOLCHAINS = ["//zig/target:toolchain_type"] + use_cc_toolchain(mandatory = False)
++TOOLCHAINS = ["//zig/target:toolchain_type"] + OPTIONAL_CC_TOOLCHAINS
+ 
+ EXEC_GROUPS = ZIG_EXEC_GROUPS
+ 

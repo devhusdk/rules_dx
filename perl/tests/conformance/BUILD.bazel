@@ -1,12 +1,10 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 perl_library(
     name = "conformance",
@@ -40,18 +38,6 @@ upstream_perl_library(
     tags = ["manual"],
 )
 
-perl_binary(
-    name = "hello",
-    srcs = ["main.pl"],
-    deps = [":conformance"],
-)
-
-perl_binary(
-    name = "lock_hello",
-    srcs = ["lock_main.pl"],
-    deps = ["@perl_cpan//Text-CSV"],
-)
-
 perl_test(
     name = "pass_subject_test",
     testonly = True,
@@ -79,13 +65,13 @@ perl_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.pl"],
     data = ["data.txt"],
-    deps = ["@rules_perl//perl/runfiles"],
+    deps = ["//perl:runfiles"],
 )
 
 dx_conformance_suite(
     name = "",
     size = "small",
-    binary = ":hello",
+    binary = ":main_bin",
     covered_source = "lib/Greet.pm",
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
@@ -98,13 +84,13 @@ dx_conformance_suite(
             "DxDocsPod",
         ],
         "targets": [
-            ":lock_hello",
-            "//tools/docs/perl/fixture:geometry_docs",
+            ":lock_main_bin",
+            "//tools/docs/perl/fixture:geometry.docs",
         ],
     },
     lang = "perl",
     lock = {
-        "binary": ":lock_hello",
+        "binary": ":lock_main_bin",
         "ecosystem": "perl",
         "expected": "hello lock",
         "lockfile": "//perl/tests/fixtures/perl_app/third_party:cpanfile.snapshot",
@@ -130,9 +116,38 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["perl"],
+            "lint": [
+                "perl",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "main_bin",
+        "pass_subject_test",
+    ]
+]
+
+perl_binary(
+    name = "lock_main_bin",
+    srcs = ["lock_main.pl"],
+    deps = ["@perl_cpan//Text-CSV"],
+)
+
+perl_binary(
+    name = "main_bin",
+    srcs = ["main.pl"],
+    deps = [":conformance"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

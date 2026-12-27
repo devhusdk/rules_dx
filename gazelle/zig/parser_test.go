@@ -98,3 +98,21 @@ const empty = @embedFile("");
 		t.Errorf("file refs = %q, want data.zon,greeting.txt,util.zig", got)
 	}
 }
+
+func TestHasTests(t *testing.T) {
+	cases := map[string]bool{
+		"test \"adds\" {}\n":                              true,
+		"test {}\n":                                       true,
+		"fn add() void {}\ntest add {}\n":                 true,
+		"const open = '{';\ntest \"adds\" {}\n":           true,
+		"const S = struct {\n    test \"inner\" {}\n};\n": false,
+		"// test \"adds\" {}\n":                           false,
+		"const s = \"test {}\";\n":                        false,
+		"const testing = 1;\n":                            false,
+	}
+	for src, want := range cases {
+		if got := analyze([]byte(src)).tests; got != want {
+			t.Errorf("tests of %q = %v, want %v", src, got, want)
+		}
+	}
+}

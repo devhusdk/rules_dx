@@ -5,18 +5,36 @@ The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows 
 
 ## Quality
 
-Format your QML files with the pinned `qmlformat`. `dx format` runs
-`@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
+`dx format` formats your QML files with the pinned `qmlformat`. `dx check` lints and
+typechecks them with the pinned `qmllint`.
 
-```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
-```
+The JavaScript tools of dx check the `.js` and `.mjs` files in `qml_srcs`. Biome runs there
+without `noUndeclaredVariables` and `noUnusedVariables`: it does not know globals such as
+`Qt` and `qsTr`, and QML files use the functions of a script. A script that starts with
+`.pragma` or `.import` is not JavaScript, so Biome and ESLint cannot read it. dx reports
+`qml-script-directive` for it as an info finding, and the text checks still run. `dx generate` makes no
+`javascript_library` for these files.
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
 `readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
 replaces the profile.
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Qt target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Packaging
 

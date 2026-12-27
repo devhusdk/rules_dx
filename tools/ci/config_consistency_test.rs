@@ -2,20 +2,23 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeMap;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use configparser::ini::Ini;
-    use dx_path::state::{LOCAL_DIR, PRESET};
+    use core::cell::RefCell;
+    use dx_path::state::{LOCAL_DIR, PRESET, REMOTE_CACHE_RC, USER_BAZELRC};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
+    use hcl_edit::expr::Expression;
+    use hcl_edit::structure::{Block, Body};
     use starlark_syntax as _;
     use std::path::Path;
     use toml as _;
-    use yaml_serde as _;
 
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
+    const PLATFORM_CONFIGS: &[&str] = &["linux", "macos", "windows"];
     const INI_GLOBAL: &str = "default";
 
     const REASON_CLASSES: &[&str] = &[
@@ -276,19 +279,32 @@ mod tests {
         found
     }
 
-    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+    fn load_root(bazelrc: &str) -> (Vec<Line>, Vec<String>) {
         let workspace = Path::new(WORKSPACE);
         let preset = preset_text();
+        let per_user = [
+            workspace.join(USER_BAZELRC),
+            workspace.join(LOCAL_DIR).join(REMOTE_CACHE_RC),
+        ];
+        let unknown = RefCell::new(Vec::new());
         let read = |path: &Path| {
             if path == workspace.join(".bazelrc") {
                 Some(bazelrc.to_owned())
             } else if path == workspace.join(PRESET) {
                 Some(preset.clone())
             } else {
+                if !per_user.iter().any(|own| own == path) {
+                    unknown.borrow_mut().push(dx_path::posix(path));
+                }
                 None
             }
         };
-        load_rc(&|_| None, workspace, &read, false, &[])
+        let lines = load_rc(&|_| None, workspace, &read, false, &[]);
+        (lines, unknown.into_inner())
+    }
+
+    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+        load_root(bazelrc).0
     }
 
     fn workspace_rc() -> Vec<Line> {
@@ -427,6 +443,138 @@ mod tests {
             .collect()
     }
 
+    fn root_flags(bazelrc: &str) -> Vec<(Option<String>, String)> {
+        let preset: BTreeSet<String> = rc_lines(&format!("import %workspace%/{PRESET}\n"))
+            .iter()
+            .flat_map(flags_of)
+            .collect();
+        rc_lines(bazelrc)
+            .iter()
+            .filter(|line| line.source() != Path::new(WORKSPACE).join(PRESET))
+            .flat_map(|line| {
+                let optional = line
+                    .config()
+                    .filter(|config| !PLATFORM_CONFIGS.contains(config));
+                flags_of(line)
+                    .into_iter()
+                    .map(move |flag| (optional.map(str::to_owned), flag))
+            })
+            .filter(|entry| !preset.contains(&entry.1))
+            .collect()
+    }
+
+    fn flags_of(line: &Line) -> Vec<String> {
+        line.tokens()
+            .iter()
+            .map(|token| format!("{} {token}", section(line)))
+            .collect()
+    }
+
+    fn listed_names(entry: &serde_json::Value, key: &str) -> Vec<String> {
+        match entry[key] {
+            serde_json::Value::String(ref name) => vec![name.clone()],
+            serde_json::Value::Array(ref names) => names
+                .iter()
+                .filter_map(|name| Some(name.as_str()?.to_owned()))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn root_flag_problems(bazelrc: &str, listed: &serde_json::Value) -> Vec<String> {
+        let set = root_flags(bazelrc);
+        let mut configs = BTreeSet::new();
+        let mut flags = BTreeSet::new();
+        let mut problems: Vec<String> = load_root(bazelrc)
+            .1
+            .iter()
+            .map(|path| format!("imports a file this test does not read: {path}"))
+            .collect();
+        for entry in listed.as_array().expect("a list of reasons") {
+            let named = listed_names(entry, "config");
+            let given = listed_names(entry, "flags");
+            if named.is_empty() == given.is_empty() {
+                problems.push(format!("needs either config or flags: {entry}"));
+            }
+            if listed_names(entry, "reason").concat().trim().is_empty() {
+                problems.push(format!("needs a reason: {entry}"));
+            }
+            for config in named {
+                if !configs.insert(config.clone()) {
+                    problems.push(format!("listed twice: config {config}"));
+                }
+            }
+            for flag in given {
+                if !flags.insert(flag.clone()) {
+                    problems.push(format!("listed twice: {flag}"));
+                }
+            }
+        }
+        for entry in &set {
+            let (config, flag) = (entry.0.as_deref(), entry.1.as_str());
+            if !config.is_some_and(|name| configs.contains(name)) && !flags.contains(flag) {
+                problems.push(format!("no reason: {flag}"));
+            }
+        }
+        for config in configs {
+            if !set.iter().any(|entry| entry.0.as_ref() == Some(&config)) {
+                problems.push(format!("not an optional config of .bazelrc: {config}"));
+            }
+        }
+        for flag in flags {
+            if !set.iter().any(|entry| entry.1 == flag) {
+                problems.push(format!("not a flag that only .bazelrc sets: {flag}"));
+            }
+        }
+        problems
+    }
+
+    #[test]
+    fn every_flag_only_the_root_bazelrc_sets_has_a_reason() {
+        let listed: serde_json::Value =
+            serde_json::from_str(&read_runfiles("tools/ci/root_flags.json"))
+                .unwrap_or_else(|error| panic!("tools/ci/root_flags.json: {error}"));
+        let problems = root_flag_problems(&read_runfiles(".bazelrc"), &listed);
+        assert!(
+            problems.is_empty(),
+            "users do not get these flags; ship them in tools/bazelrc or the setup flags of a lang.json, or give a reason in tools/ci/root_flags.json:\n{}",
+            problems.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_root_flag_without_a_reason_and_a_stale_reason_are_found() {
+        let shared = "test --test_verbose_timeout_warnings";
+        assert!(
+            preset_text().lines().any(|line| line == shared),
+            "{shared} left the preset"
+        );
+        let bazelrc = format!(
+            "try-import %workspace%/{PRESET}\ntry-import %workspace%/{USER_BAZELRC}\ntry-import %workspace%/{LOCAL_DIR}/{REMOTE_CACHE_RC}\ntry-import %workspace%/tools/more.bazelrc\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
+        );
+        let listed = serde_json::json!([
+            {"flags": ["build --b", "build --gone"], "reason": "why"},
+            {"flags": ["build --b"], "reason": " "},
+            {"reason": "why"},
+            {"config": "own", "reason": "why"},
+            {"config": "windows", "reason": "why"},
+        ]);
+        assert_eq!(
+            root_flag_problems(&bazelrc, &listed),
+            [
+                "imports a file this test does not read: /workspace/tools/more.bazelrc",
+                r#"needs a reason: {"flags":["build --b"],"reason":" "}"#,
+                "listed twice: build --b",
+                r#"needs either config or flags: {"reason":"why"}"#,
+                "no reason: build:windows --a=1",
+                "no reason: build --c",
+                "no reason: test:other --e",
+                "not an optional config of .bazelrc: windows",
+                "not a flag that only .bazelrc sets: build --gone",
+            ]
+        );
+    }
+
     #[test]
     fn ci_cov_is_applied_only_under_coverage_ci() {
         let applied: Vec<String> = workspace_rc()
@@ -554,74 +702,295 @@ mod tests {
     }
 
     fn mentions(line: &str, rule: &str) -> bool {
-        line.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-')))
+        line.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-' | '/')))
             .any(|token| token.trim_matches('-') == rule.trim_matches('-'))
     }
 
-    fn names_reason_class(comment: &str) -> bool {
-        REASON_CLASSES.iter().any(|class| comment.contains(class))
+    fn has_words(text: &str) -> bool {
+        text.contains(char::is_alphanumeric)
     }
 
-    fn comment_above_names_reason_class(lines: &[&str], at: usize) -> bool {
+    fn gives_reason(comment: &str) -> bool {
+        REASON_CLASSES
+            .iter()
+            .filter_map(|class| comment.split_once(class))
+            .filter_map(|(_, rest)| rest.strip_prefix([':', ',']))
+            .any(has_words)
+    }
+
+    fn comments_for<'a>(lines: &[&'a str], at: usize) -> Vec<&'a str> {
         lines
             .iter()
             .take(at)
             .rev()
             .map(|line| line.trim_start())
             .take_while(|line| line.starts_with(['#', ';', '%']))
-            .any(names_reason_class)
+            .chain(lines.get(at).map(|line| comment_of(line)))
+            .collect()
     }
 
     fn undocumented(text: &str, rules: &[String]) -> Vec<String> {
         let lines: Vec<&str> = text.lines().collect();
+        let documented = |at: usize, line: &str, rule: &str| {
+            let shared = rules
+                .iter()
+                .any(|other| other != rule && mentions(line, other));
+            comments_for(&lines, at)
+                .into_iter()
+                .any(|comment| gives_reason(comment) && (!shared || mentions(comment, rule)))
+        };
         rules
             .iter()
             .filter(|rule| {
-                !lines.iter().enumerate().any(|(at, line)| {
-                    mentions(line, rule)
-                        && (names_reason_class(comment_of(line))
-                            || comment_above_names_reason_class(&lines, at))
-                })
+                !lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, line)| !line.trim_start().starts_with(['#', ';', '%']))
+                    .any(|(at, line)| mentions(line, rule) && documented(at, line, rule))
             })
             .cloned()
             .collect()
     }
 
+    type DisabledRules<T> = fn(&str) -> T;
+
+    fn shipped(path: &str) -> String {
+        read_runfiles(&format!("core/quality/configs/{path}"))
+    }
+
+    fn checkmake_disabled(text: &str) -> Vec<String> {
+        ini(text)
+            .into_iter()
+            .filter(|(_, entries)| entries.get("disabled").is_some_and(|value| value == "true"))
+            .map(|(rule, _)| rule)
+            .collect()
+    }
+
+    fn cmakelint_disabled(text: &str) -> Vec<String> {
+        ini_value(text, INI_GLOBAL, "filter")
+            .split(',')
+            .filter_map(|entry| entry.strip_prefix('-'))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn detekt_disabled(text: &str) -> Vec<String> {
+        let inactive = |active: Option<&yaml_serde::Value>| {
+            active.and_then(yaml_serde::Value::as_bool) == Some(false)
+        };
+        let sets: BTreeMap<String, BTreeMap<String, yaml_serde::Value>> =
+            yaml_serde::from_str(text).unwrap();
+        sets.into_iter()
+            .flat_map(|(set, entries)| {
+                let off = inactive(entries.get("active"));
+                let rules = entries
+                    .into_iter()
+                    .filter(move |(_, rule)| inactive(rule.get("active")))
+                    .map(|(name, _)| name);
+                off.then_some(set).into_iter().chain(rules)
+            })
+            .collect()
+    }
+
+    fn tflint_disabled(text: &str) -> Vec<String> {
+        let body: Body = text
+            .parse()
+            .unwrap_or_else(|error| panic!("not HCL: {error}"));
+        let value = |block: &Block, key: &str| -> Option<Expression> {
+            Some(block.body.get_attribute(key)?.value.clone())
+        };
+        body.blocks()
+            .filter_map(|block| {
+                if value(block, "enabled")?.as_bool()? {
+                    return None;
+                }
+                Some(block.labels.first()?.as_str().to_owned())
+            })
+            .chain(
+                body.get_blocks("config")
+                    .filter_map(|block| value(block, "call_module_type"))
+                    .filter(|kind| kind.as_str() == Some("none"))
+                    .map(|_| "call_module_type".to_owned()),
+            )
+            .collect()
+    }
+
+    fn fsharplint_disabled(text: &str) -> BTreeSet<String> {
+        let rules: BTreeMap<String, serde_json::Value> = serde_json::from_str(text).unwrap();
+        rules
+            .into_iter()
+            .filter(|(_, rule)| {
+                rule.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
+            })
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    fn stylelint_disabled(text: &str) -> BTreeSet<String> {
+        let config: serde_json::Value = serde_json::from_str(text).unwrap();
+        let off = |block: &serde_json::Value| -> Vec<String> {
+            block["rules"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(_, value)| value.is_null())
+                .map(|(rule, _)| rule.clone())
+                .collect()
+        };
+        let in_files = config["overrides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|block| {
+                let files = block["files"][0].as_str().unwrap();
+                off(block)
+                    .into_iter()
+                    .map(move |rule| format!("{files} {rule}"))
+            });
+        off(&config).into_iter().chain(in_files).collect()
+    }
+
+    fn recorded(text: &str) -> Result<BTreeSet<String>, String> {
+        text.lines()
+            .map(|line| match line.split_once(": ") {
+                Some((rule, reason))
+                    if REASON_CLASSES
+                        .iter()
+                        .filter_map(|class| reason.strip_prefix(class)?.strip_prefix(", "))
+                        .any(has_words) =>
+                {
+                    Ok(rule.to_owned())
+                }
+                _ => Err(line.to_owned()),
+            })
+            .collect()
+    }
+
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
-        let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
-        let cases = [(
-            "qmllint",
-            config("qmllint/config.qmllint.ini"),
-            ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),
-        )];
-        for (tool, text, rules) in cases {
-            assert!(!rules.is_empty(), "{tool} config disables nothing");
+        let cases: [(&str, DisabledRules<Vec<String>>); 5] = [
+            ("checkmake/config.ini", checkmake_disabled),
+            ("cmakelint/config.cmakelintrc", cmakelint_disabled),
+            ("detekt/config.yml", detekt_disabled),
+            ("qmllint/config.qmllint.ini", |text| {
+                ini_keys_set_to(text, "disable")
+            }),
+            ("tflint/config.hcl", tflint_disabled),
+        ];
+        for (path, disabled) in cases {
+            let text = shipped(path);
+            let rules = disabled(&text);
+            assert!(!rules.is_empty(), "{path} disables nothing");
             let missing = undocumented(&text, &rules);
             assert!(
                 missing.is_empty(),
-                "{tool} disables {missing:?} without a reason class from \
-                 docs/design/quality-config.md: {REASON_CLASSES:?}"
+                "{path} disables {missing:?} without `<class>, <reason>` next to it; \
+                 docs/design/quality-config.md names the classes: {REASON_CLASSES:?}"
             );
         }
     }
 
     #[test]
-    fn a_disable_without_a_reason_class_is_found() {
-        let text = "ignore = [\n  \"A1\", # project input\n  \"B2\",\n]\n";
+    fn every_disabled_rule_in_a_shipped_json_config_is_recorded_with_its_reason_class() {
+        let cases: [(&str, DisabledRules<BTreeSet<String>>); 2] = [
+            ("fsharplint", fsharplint_disabled),
+            ("stylelint", stylelint_disabled),
+        ];
+        for (tool, disabled) in cases {
+            assert_eq!(
+                disabled(&shipped(&format!("{tool}/config.json"))),
+                recorded(&shipped(&format!("{tool}/excluded.txt"))).unwrap(),
+                "{tool}/excluded.txt lists exactly the rules config.json disables"
+            );
+        }
+    }
+
+    #[test]
+    fn every_rule_the_shipped_zizmor_config_turns_off_is_recorded_with_its_reason_class() {
+        let off: BTreeSet<String> = shipped("zizmor/config.txt")
+            .lines()
+            .skip(1)
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(off, recorded(&shipped("zizmor/excluded.txt")).unwrap());
+    }
+
+    #[test]
+    fn sqlfluff_records_no_rule_it_also_selects() {
+        let selected: BTreeSet<String> =
+            ini_value(&shipped("sqlfluff/config.cfg"), "sqlfluff", "rules")
+                .split(',')
+                .map(str::to_owned)
+                .collect();
+        let excluded = recorded(&shipped("sqlfluff/excluded.txt")).unwrap();
+        let both: Vec<_> = selected.intersection(&excluded).collect();
+        assert!(both.is_empty(), "selected and excluded: {both:?}");
+    }
+
+    #[test]
+    fn a_recorded_rule_without_a_reason_class_is_found() {
         assert_eq!(
-            undocumented(text, &["A1".to_owned(), "B2".to_owned()]),
-            ["B2"]
+            recorded("A1: project input, needs a list\nB2: too noisy\n"),
+            Err("B2: too noisy".to_owned())
+        );
+        assert_eq!(recorded("C3\n"), Err("C3".to_owned()));
+        assert_eq!(
+            recorded("D4: project input, \n"),
+            Err("D4: project input, ".to_owned())
         );
     }
 
     #[test]
-    fn a_reason_class_on_the_comment_line_above_documents_the_disable() {
-        let text =
-            "ignore = [\n  # project input\n  \"A1\",\n  \"B2\",\n  # preview\n  \"C3\",\n]\n";
+    fn disabled_rules_are_read_from_each_syntax() {
         assert_eq!(
-            undocumented(text, &["A1".to_owned(), "B2".to_owned(), "C3".to_owned()]),
-            ["B2"]
+            checkmake_disabled("[a]\ndisabled=true\n[b]\ndisabled=false\n"),
+            ["a"]
         );
+        assert_eq!(cmakelint_disabled("filter=-a,+b,-c/d\n"), ["a", "c/d"]);
+        assert_eq!(
+            detekt_disabled(
+                "kept:\n  active: true\n  A:\n    active: false\n  B:\n    active: true\n\
+                 dropped:\n  active: false\n  C:\n    active: true\n"
+            ),
+            ["dropped", "A"]
+        );
+        assert_eq!(
+            tflint_disabled(
+                "config {\n  call_module_type = \"none\"\n}\nrule \"a\" {\n  enabled = true\n}\n\
+                 rule \"b\" {\n  enabled=false\n}\nplugin \"c\" { enabled = false }\n"
+            ),
+            ["b", "c", "call_module_type"]
+        );
+    }
+
+    #[test]
+    fn a_disable_without_its_own_reason_is_found() {
+        let cases: [(&str, &[&str], &[&str]); 5] = [
+            (
+                "\"A1\", # project input, a list\n\"B2\",\n",
+                &["A1", "B2"],
+                &["B2"],
+            ),
+            ("# project input: a list\nA1\nB2\n", &["A1", "B2"], &["B2"]),
+            (
+                "# project input\nA1\n# preview, \nB2\n",
+                &["A1", "B2"],
+                &["A1", "B2"],
+            ),
+            (
+                "# a/b: preview, it moves\nfilter=-a/b,-a/c\n",
+                &["a/b", "a/c"],
+                &["a/c"],
+            ),
+            (
+                "# a/b: preview, it moves\n# a/c: deprecated, a/d replaces it\nfilter=-a/b,-a/c\n",
+                &["a/b", "a/c"],
+                &[],
+            ),
+        ];
+        for (text, rules, missing) in cases {
+            let rules: Vec<String> = rules.iter().map(|rule| (*rule).to_owned()).collect();
+            assert_eq!(undocumented(text, &rules), missing, "{text}");
+        }
     }
 }

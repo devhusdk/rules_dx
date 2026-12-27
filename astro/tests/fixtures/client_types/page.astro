@@ -1,0 +1,8 @@
+---
+import { posts } from "./posts";
+
+const entries = await posts();
+const base: string = import.meta.env.BASE_URL;
+---
+
+<a href={base}>{entries.length}</a>

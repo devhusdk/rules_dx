@@ -225,6 +225,34 @@ func TestBeforeClearsErrorsAndIgnores(t *testing.T) {
 	}
 }
 
+func TestAFailureStopsOnlyThePackageItWasFoundIn(t *testing.T) {
+	spec := dotSpec()
+	spec.Generate = func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+		if args.Rel == "bad" {
+			rep.Fail(InPackage("elsewhere"), "dot: boom")
+		}
+		if rep.Failed() {
+			return language.GenerateResult{}
+		}
+		return language.GenerateResult{Gen: []*rule.Rule{rule.NewRule(dotKind, "made")}, Imports: []any{nil}}
+	}
+	l := NewSingleLang(spec)
+	l.Before(context.Background())
+	for _, tc := range []struct {
+		rel  string
+		want int
+	}{{"bad", 0}, {"good", 1}} {
+		cfg := config.New()
+		cfg.RepoRoot = t.TempDir()
+		if got := l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: tc.rel}); len(got.Gen) != tc.want {
+			t.Errorf("%s: generated %d rules, want %d", tc.rel, len(got.Gen), tc.want)
+		}
+	}
+	if len(l.errors) != 1 || l.errors[0].Generating != InPackage("bad") {
+		t.Errorf("errors = %+v, want the one found in bad", l.errors)
+	}
+}
+
 func TestLanguageMetadata(t *testing.T) {
 	l := newDotLang()
 	if _, ok := l.Kinds()[dotKind]; l.Name() != dotLanguage || !ok || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {
@@ -488,7 +516,7 @@ func TestGenerateExtendSkipsHandwrittenMainFiles(t *testing.T) {
 			dotFile(t, root, "pkg/demo/Demo.dot", "graph\n")
 			dotFile(t, root, "pkg/demo/Tool.dot", "main embeds tool.txt\n")
 			dotFile(t, root, "pkg/demo/tool.txt", "payload\n")
-			file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(binary+"\n"))
+			file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte("load(\"@rules_dx//dot:defs.bzl\", \"dot_binary\")\n\n"+binary+"\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -788,6 +816,8 @@ func TestJVMCandidates(t *testing.T) {
 		{"com.x.runBlocking", []string{"com.x"}},
 		{"a.b.c.*", []string{"a.b.c"}},
 		{"p.*", []string{"p"}},
+		{"org.mockito.Mockito.*", []string{"org.mockito.Mockito", "org.mockito"}},
+		{"com.a.Outer.Inner.*", []string{"com.a.Outer.Inner", "com.a.Outer", "com.a"}},
 		{"grades.helper", nil},
 		{"Widget", nil},
 		{".*", nil},
@@ -1132,63 +1162,37 @@ func TestResolveSingleLetsAMappingBeatStdLib(t *testing.T) {
 	}
 }
 
-func TestGeneratedBinary(t *testing.T) {
-	for _, tc := range []struct {
-		name, main string
-		deps       []string
-		want       bool
-	}{
-		{"main_bin", "", []string{":main"}, true},
-		{"main_bin", "", []string{":greet", ":main"}, true},
-		{"main_bin", "", nil, false},
-		{"main_bin", "", []string{":other"}, false},
-		{"main_bin", "main.py", []string{":other"}, false},
-		{"main_bin", "cli.py", []string{":cli"}, true},
-		{"hello", "", []string{":main"}, false},
-		{"_bin", "", []string{":"}, false},
-	} {
-		r := rule.NewRule("bin", tc.name)
-		if tc.main != "" {
-			r.SetAttr("main", tc.main)
-		}
-		if tc.deps != nil {
-			r.SetAttr("deps", tc.deps)
-		}
-		if got := GeneratedBinary(r, "deps"); got != tc.want {
-			t.Errorf("GeneratedBinary(%s %q %v) = %v, want %v", tc.name, tc.main, tc.deps, got, tc.want)
-		}
-	}
-}
-
 func TestCoveredBinary(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`bin(name = "main_bin", main = "main.py")
+	kinds := map[string]rule.KindInfo{"bin": LibraryKindInfo(), "lib": LibraryKindInfo()}
+	args := ownerArgs(t, `bin(name = "main_bin", main = "main.py")
 
 bin(name = "hello", main = "main.py")
 
+bin(name = "by_srcs", srcs = ["only.py"])
+
 lib(name = "tool", main = "tool.py")
-`))
-	if err != nil {
-		t.Fatal(err)
+`, nil)
+	for _, tc := range []struct {
+		name, want, src string
+		covered         bool
+	}{
+		{"another binary has it", "main_bin", "main.py", true},
+		{"another binary has it as its only source", "only_bin", "only.py", true},
+		{"only the binary itself has it", "by_srcs", "only.py", false},
+		{"only a library has it", "tool_bin", "tool.py", false},
+		{"nothing has it", "x_bin", "x.py", false},
+	} {
+		if got := CoveredBinary(args, kinds, "bin", tc.want, tc.src); got != tc.covered {
+			t.Errorf("%s: covered = %v, want %v", tc.name, got, tc.covered)
+		}
 	}
-	covers := func(main string) func(*rule.Rule) bool {
-		return func(r *rule.Rule) bool { return r.AttrString("main") == main }
+	args.File.Rules = args.File.Rules[:1]
+	if CoveredBinary(args, kinds, "bin", "main_bin", "main.py") {
+		t.Error("a removed binary covers main.py")
 	}
-	if !CoveredBinary(file, "bin", "main_bin", covers("main.py")) {
-		t.Error("hello serves main.py, want covered")
-	}
-	if CoveredBinary(file, "bin", "hello", covers("tool.py")) {
-		t.Error("only a lib serves tool.py, want uncovered")
-	}
-	if CoveredBinary(file, "bin", "x_bin", covers("x.py")) {
-		t.Error("nothing serves x.py, want uncovered")
-	}
-	only := rule.EmptyFile("BUILD.bazel", "pkg")
-	only.Rules = append(only.Rules, file.Rules[0])
-	if CoveredBinary(only, "bin", "main_bin", covers("main.py")) {
-		t.Error("the generated binary itself must not count")
-	}
-	if CoveredBinary(nil, "bin", "main_bin", covers("main.py")) {
-		t.Error("nil file covers nothing")
+	args.File = nil
+	if CoveredBinary(args, kinds, "bin", "main_bin", "main.py") {
+		t.Error("no BUILD file covers main.py")
 	}
 }
 
@@ -1386,7 +1390,7 @@ func newWebDotLang() *SingleLang {
 	spec := dotSpec()
 	spec.PathIdentity = true
 	spec.IsStdLib = IsNodeBuiltin
-	spec.Fallback = []string{"typescript", "javascript"}
+	spec.Find = componentFind(dotLanguage)
 	return NewSingleLang(spec)
 }
 
@@ -1428,7 +1432,7 @@ func resolveRefs(t *testing.T, l *SingleLang, cfg *config.Config, ix *resolve.Ru
 	return r.AttrStrings("deps")
 }
 
-func TestResolveRelativeFallsBackToTypescript(t *testing.T) {
+func TestResolveRelativeFindsTypescript(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app", "store", "app/store"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("app/store", ".ts", ""))
@@ -1437,7 +1441,7 @@ func TestResolveRelativeFallsBackToTypescript(t *testing.T) {
 	}
 }
 
-func TestResolveRelativeFallsBackToJavascript(t *testing.T) {
+func TestResolveRelativeFindsJavascript(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeJS.kind, "lib", "util", "lib/util"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("lib/util", ".js", ""))
@@ -1446,7 +1450,7 @@ func TestResolveRelativeFallsBackToJavascript(t *testing.T) {
 	}
 }
 
-func TestResolveFallbackUsesIndexCandidate(t *testing.T) {
+func TestResolveScriptUsesIndexCandidate(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app/lib", "lib", "app/lib/index"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("app/lib", "", ""))
@@ -1481,7 +1485,7 @@ func TestResolveNoExtPrefersOwn(t *testing.T) {
 	}
 }
 
-func TestResolveAmbiguousAcrossFallback(t *testing.T) {
+func TestResolveAmbiguousAcrossScripts(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l,
 		indexEntry{fakeTS.kind, "app", "store_ts", "app/store"},
@@ -1493,7 +1497,7 @@ func TestResolveAmbiguousAcrossFallback(t *testing.T) {
 	}
 }
 
-func TestResolveFallbackOverride(t *testing.T) {
+func TestResolveScriptOverride(t *testing.T) {
 	l := newWebDotLang()
 	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "typescript app/store //mapped:store"}})
 	got := resolveRefs(t, l, cfg, fallbackIndex(l), relRef("app/store", ".ts", ""))
@@ -1502,7 +1506,7 @@ func TestResolveFallbackOverride(t *testing.T) {
 	}
 }
 
-func TestResolveOwnOverrideBeatsFallback(t *testing.T) {
+func TestResolveOwnOverrideBeatsScripts(t *testing.T) {
 	l := newWebDotLang()
 	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "dot app/store //own:store"}})
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app", "store", "app/store"})
@@ -1563,11 +1567,11 @@ func TestResolveRelativeNodeNameIsNotStdlib(t *testing.T) {
 	}
 }
 
-func TestResolveBareRefNoFallback(t *testing.T) {
+func TestResolveBareRefFindsScripts(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "", "react", "react"})
-	got := resolveRefs(t, l, resolverConfig(t, nil), ix, ImportRef{Spec: "react", Root: "react"}, ImportRef{Spec: "fs", Root: "fs"})
-	if len(got) != 0 || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `"react"`) {
+	got := resolveRefs(t, l, resolverConfig(t, nil), ix, ImportRef{Spec: "react", Root: "react"}, ImportRef{Spec: "gone", Root: "gone"}, ImportRef{Spec: "fs", Root: "fs"})
+	if strings.Join(got, ",") != "//:react" || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unresolved import "gone"`) {
 		t.Errorf("deps = %v, errors = %v", got, l.errors)
 	}
 }
@@ -1833,11 +1837,16 @@ func TestJSImportRefs(t *testing.T) {
 		{Root: "pkg"},
 		{Root: "pkg", Relative: true, Ext: ".json"},
 		{Root: "pkg"},
+		{Root: "tried", Optional: true},
+		{Root: "used", Optional: true},
+		{Root: "used"},
 	})
 	want := []ImportRef{
 		{Root: "fs", Relative: true},
 		{Root: "pkg", Relative: true, Ext: ".json"},
 		{Root: "sqlite"},
+		{Root: "tried", Optional: true},
+		{Root: "used"},
 		{Root: "zeta"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -1927,7 +1936,7 @@ func TestGenerateSingleFileSweepsOnlyOwnedRules(t *testing.T) {
 	}
 	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, File: file, RegularFiles: []string{"other.dot"}}
 	result := GenerateSingleFile(args, map[string]rule.KindInfo{dotKind: LibraryKindInfo()}, SingleFileSpec{
-		LanguageName: dotLanguage, LibraryKind: dotKind, IsSource: isDot2, OwnsByName: true,
+		LanguageName: dotLanguage, LibraryKind: dotKind, IsSource: isDot2,
 		TargetName:   func(name string) (string, error) { return strings.TrimSuffix(name, ".dot"), nil },
 		ParseImports: func([]byte, string) []ImportRef { return nil },
 		Wrap:         WrapRefImportSet,
@@ -1951,6 +1960,8 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
     sysroot = "/opt/sysroot",
     deps = ["//suite:labelled/x.rb", "//tools/lint", "@other//docs/api"],
 )
+
+exports_files(["bin/tool.rb"])
 `)
 	dotFile(t, root, "suite/src/deep/a.rb", "")
 	dotFile(t, root, "suite/src/text/a.txt", "")
@@ -1958,19 +1969,40 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 		if cached {
 			CacheDirs(cfg)
 		}
-		for rel, want := range map[string]bool{
-			"suite/lib": true, "suite/labelled": true, "suite/src": true, "suite/src/deep": true,
-			"suite/src/text": false, "suite/tools": false, "suite/docs": false, "suite/other": false,
+		for rel, want := range map[string]string{
+			"suite/lib": "//suite:conformance", "suite/labelled": "//suite:conformance", "suite/src": "//suite:conformance", "suite/src/deep": "//suite:conformance",
+			"suite/bin": "//suite:bin/tool.rb", "suite/src/text": "", "suite/tools": "", "suite/docs": "", "suite/other": "",
 		} {
-			owner, ok := AncestorOwner(cfg, rel)
-			if ok != want || ok && owner != "//suite:conformance" {
-				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want owned %v by //suite:conformance", cached, rel, owner, ok, want)
+			if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want %q", cached, rel, owner, ok, want)
 			}
 		}
 	}
 	dotFile(t, root, "suite/BUILD.bazel", "")
 	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
 		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
+	}
+}
+
+func TestAncestorOwnerOfASourceDir(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "pkg/BUILD.bazel", `
+tree(name = "tree", source_dir = "src")
+tree(name = "here", source_dir = ".")
+tree(name = "above", source_dir = "../beside")
+library(name = "library", strip_prefix = "plain")
+`)
+	for _, file := range []string{"pkg/src/a.dot", "pkg/src/deep/er/a.dot", "pkg/src/own/BUILD.bazel", "pkg/src/own/below/a.dot", "pkg/plain/a.dot", "beside/a.dot"} {
+		dotFile(t, root, file, "")
+	}
+	for rel, want := range map[string]string{
+		"pkg/src": "//pkg:tree", "pkg/src/deep": "//pkg:tree", "pkg/src/deep/er": "//pkg:tree",
+		"pkg/src/own": "", "pkg/src/own/below": "", "pkg/plain": "", "beside": "",
+	} {
+		if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+			t.Errorf("AncestorOwner(%s) = %q, %v; want %q", rel, owner, ok, want)
+		}
 	}
 }
 

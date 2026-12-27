@@ -79,14 +79,14 @@ fn devcontainer_refresh_changes_only_the_pins() {
         )
         .replace("bazel:1.2.2", "bazel:1.0.0")
         .replace(
-            "  \"mounts\"",
-            "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
+            "\t\"mounts\"",
+            "\t// mine\n\t\"customizations\": {\"vscode\": {}},\n\t\"mounts\"",
         );
     fs::write(&path, &old).expect("write");
     drop(refreshed(root));
     let expected = devcontainer_json(RULES_DX).replace(
-        "  \"mounts\"",
-        "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
+        "\t\"mounts\"",
+        "\t// mine\n\t\"customizations\": {\"vscode\": {}},\n\t\"mounts\"",
     );
     assert_eq!(fs::read_to_string(&path).expect("read"), expected);
     scratch.close().expect("cleanup");

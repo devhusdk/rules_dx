@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
@@ -57,6 +58,7 @@ func TestRuffHintsFollowWhoBindsTheConfig(t *testing.T) {
 		{name: "a hint that is there already", files: []string{"pkg/.ruff.toml"}, pkg: generated, hints: []string{"//pkg:ruff_config"}, want: []string{"//pkg:ruff_config"}, generates: true},
 		{name: "pyproject.toml is not a ruff config", files: []string{"pyproject.toml"}},
 		{name: "a rule for pyproject.toml goes away", files: []string{"pyproject.toml"}, root: manifest, hints: []string{"//:user", "//:ruff_config"}, want: []string{"//:user"}},
+		{name: "a rule of a mapped kind goes away", files: []string{"pyproject.toml"}, root: strings.Replace(manifest, "dx_tool_config", "my_config", 1), hints: []string{"//:user", "//:ruff_config"}, want: []string{"//:user"}},
 		{name: "dx binds the root and nested files", byDx: true, files: []string{"ruff.toml", "pkg/ruff.toml"}, root: generated, pkg: generated, hints: []string{"//:user", ":ruff_config", "//:ruff_config"}, want: []string{"//:user"}, wantsStale: true},
 		{name: "a rule for a file of another name stays", byDx: true, files: []string{"ruff.toml"}, pkg: handwritten, hints: []string{":ruff_config"}, want: []string{":ruff_config"}},
 	} {
@@ -78,6 +80,7 @@ func TestRuffHintsFollowWhoBindsTheConfig(t *testing.T) {
 			}
 			cfg := config.New()
 			cfg.RepoRoot = root
+			cfg.KindMap = map[string]config.MappedKind{ruffKind: {FromKind: ruffKind, KindName: "my_config", KindLoad: "//:defs.bzl"}}
 			configureRuff(cfg, "", load("", tc.root), nil)
 			nested := cfg.Clone()
 			file := load("pkg", tc.pkg)

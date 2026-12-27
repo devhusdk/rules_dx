@@ -188,7 +188,7 @@ mod tests {
                 "--image-check",
                 &path_text(&stamp),
                 "//pkg:image",
-                "/app/hello",
+                "/app/hello_rs",
                 "--base",
                 &format!("static={}", path_text(&env_file("DX_STATIC_BASE"))),
                 "--layer",
@@ -200,8 +200,8 @@ mod tests {
         assert_exit_code(&run, 1);
         assert_eq!(
             run.stderr,
-            "archiver: //pkg:image: /app/hello cannot start in the image\n  \
-             base static: the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image\n\
+            "archiver: //pkg:image: /app/hello_rs cannot start in the image\n  \
+             base static: the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello_rs is not in the image\n\
              Pick a base that has these files, or link the binary statically.\n"
         );
         assert!(!stamp.exists());

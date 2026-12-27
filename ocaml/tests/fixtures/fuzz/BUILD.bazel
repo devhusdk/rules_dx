@@ -1,18 +1,16 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(
     [
         "BUILD.bazel",
         "ocaml_fuzz.opam.locked",
-        "opam.lock.json",
     ],
     visibility = ["//visibility:public"],
 )
@@ -24,31 +22,52 @@ ocaml_fuzz_test(
         "200",
     ],
     main = "reverse_fuzz.ml",
+    tags = [
+        "dx-fuzz",
+        "gpu",
+    ],
     deps = ["@ocaml_fuzz//crowbar"],
 )
 
 dx_runner_attr_test(
     name = "reverse_fuzz_test_run_attrs",
-    expected = {"args": [
-        "crowbar",
-        "$(rootpath :reverse_fuzz_test)",
-        "--program-args",
-        "-r",
-        "200",
-        "--end-program-args",
-    ]},
+    expected = {
+        "args": [
+            "crowbar",
+            "$(rootpath :reverse_fuzz_test)",
+            "--program-args",
+            "-r",
+            "200",
+            "--end-program-args",
+        ],
+        "tags": ["gpu"],
+    },
     runner = "reverse_fuzz_test_run",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+check_results_tests(
+    name = "reverse_fuzz_test_checks",
+    families = {
+        "format": ["ocaml"],
+        "lint": on_windows(
+            ["text"],
+            [
+                "ocaml",
+                "text",
+            ],
+        ),
+        "typecheck": ["ocaml"],
+    },
+    owner = "reverse_fuzz_test",
 )
 
 dx_lock_check(
     name = "ocaml_fuzz_lock_check",
     ecosystem = "opam",
     set = "ocaml_fuzz",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

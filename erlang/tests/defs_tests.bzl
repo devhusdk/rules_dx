@@ -7,6 +7,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
+load("//core/testing:check_targets.bzl", "declared_check_kinds")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
 load("//erlang/private:app.bzl", "erlang_app_rejection")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
@@ -22,12 +23,23 @@ _macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(
 def erlang_nif_min_os_test(name, size):
     """Checks that //... builds the targets of an erlang_nif with min_os only where they are built for that min_os, and that <name>_too_old fails at the erlang_nif."""
     nif = name + "_nif"
+    c_name = "_" + nif + "_c"
+    public = "dx-public-" + nif
     erlang_nif(name = nif, srcs = [], min_os = {"macos": "99.0"}, target_compatible_with = ["@platforms//:incompatible"])
     built = [target for target, rule in native.existing_rules().items() if nif in target and "manual" not in rule["tags"]]
     starlark_test(
         name = name,
         size = size,
-        checks = [expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"])],
+        checks = [
+            expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"]),
+            expect_equal("dx finds the C library by the name of the nif", public in native.existing_rule(c_name)["tags"], True),
+            expect_equal("the C library has every check target", declared_check_kinds(c_name), ["format", "lint", "typecheck"]),
+            expect_equal(
+                "dx finds the check targets of the C library by the name of the nif",
+                [kind for kind in declared_check_kinds(c_name) if public not in native.existing_rule(c_name + "." + kind)["tags"]],
+                [],
+            ),
+        ],
         mode = "unit",
     )
     needs_newer = name + "_needs_newer"

@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_test")
+
+swift_test(
+    name = "Deep",
+    srcs = ["OnlyTests.swift"],
+    deps = ["//other/Sources/Alpha"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

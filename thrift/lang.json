@@ -17,12 +17,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "thrift/private/quality:thrift.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["thrift", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".thrift"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".thrift"]
 	}
 }

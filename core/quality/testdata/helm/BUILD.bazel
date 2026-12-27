@@ -1,3 +1,43 @@
+load("//core:defs.bzl", "starlark_library")
+load("//helm:defs.bzl", "helm_library")
+
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["dep-0.1.0.tgz"])
+helm_library(
+    name = "unformatted",
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "unformatted_format",
+    actual = ":unformatted.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

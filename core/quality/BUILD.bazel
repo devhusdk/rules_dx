@@ -1,12 +1,10 @@
-# gazelle:ignore
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core:defs.bzl", "json_library")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":fixtures.bzl", "real_source_target")
 load(":hosted_env.bzl", "HOSTED_ENV")
 load(":unsupported_rs.bzl", "unsupported_rs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
@@ -47,7 +45,7 @@ rust_binary(
     name = "real_result_check",
     testonly = True,
     srcs = ["real_result_check.rs"],
-    visibility = ["//core/quality/testdata:__pkg__"],
+    visibility = ["//core/quality/testdata:__subpackages__"],
     deps = [
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
@@ -65,15 +63,6 @@ rust_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"] + glob([
-        "*.bzl",
-        "families/*.bzl",
-    ]),
-    tags = ["corpus"],
-)
-
 rust_test(
     name = "preset_settings_test",
     srcs = ["preset_settings_test.rs"],
@@ -88,3 +77,21 @@ rust_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"] + glob([
+        "*.bzl",
+        "families/*.bzl",
+    ]),
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["core_aspects.json"],
+)

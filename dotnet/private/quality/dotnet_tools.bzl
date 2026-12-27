@@ -1,12 +1,13 @@
 """Quality tool rows for the dotnet family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "csc",
+        suppressions = markers(["#pragma warning disable"], [".cs"]),
         adapters = {"typecheck": ["csharp"]},
         severity = severity(default = "error"),
         support = [
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "csharpier",
+        suppressions = unguarded(["csharpier-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["csharp"]},
         config = config(suffixes = [".yaml"], ships_config = True, binds_base = False),
         support = [
@@ -34,6 +36,7 @@ TOOLS = [
     ),
     tool(
         id = "fantomas",
+        suppressions = unguarded(["fantomas-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["fsharp"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -47,6 +50,7 @@ TOOLS = [
     ),
     tool(
         id = "fsc",
+        suppressions = markers(["#nowarn"], [".fs", ".fsx"]),
         adapters = {"typecheck": ["fsharp"]},
         severity = severity(default = "error"),
         support = [
@@ -56,12 +60,12 @@ TOOLS = [
                 context = "target_coupled",
                 family = "fsharp",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),
     tool(
         id = "fsharplint",
+        suppressions = markers(["fsharplint:disable"], [".fs", ".fsx"]),
         adapters = {"lint": ["fsharp"]},
         config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning"),
@@ -77,6 +81,7 @@ TOOLS = [
     ),
     tool(
         id = "roslyn",
+        suppressions = markers(["SuppressMessage"], [".cs"]),
         adapters = {"lint": ["csharp"]},
         config = config(suffixes = [".globalconfig"], ships_config = True),
         severity = severity(default = "warning", categories = {

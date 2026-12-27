@@ -5,6 +5,7 @@ use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::Threshold;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, PinnedVar, Runner};
+use dx_testing::cli::strings;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ const TODAY: &str = "2026-01-15";
 struct ImageQueries {
     calls: RefCell<Vec<Vec<String>>>,
     execroot: PathBuf,
+    expressions: RefCell<Vec<String>>,
 }
 
 impl QueryRunner for ImageQueries {
@@ -22,7 +24,10 @@ impl QueryRunner for ImageQueries {
         let last = argv.last().map_or("", String::as_str);
         let stdout = if last == "execution_root" {
             self.execroot.to_string_lossy().into_owned()
-        } else if last.starts_with("--query_file=") {
+        } else if let Some(file) = last.strip_prefix("--query_file=") {
+            self.expressions
+                .borrow_mut()
+                .push(fs::read_to_string(file)?);
             "//app:a_config\n//app:b_config\n".to_owned()
         } else {
             format!("bazel-out/{}.tar\n", last.trim_start_matches("//app:"))
@@ -93,6 +98,7 @@ impl Audit {
             queries: ImageQueries {
                 calls: RefCell::new(Vec::new()),
                 execroot: execroot.clone(),
+                expressions: RefCell::new(Vec::new()),
             },
             trivy: Trivy {
                 bin: PinnedVar::Path(temp.path().join("trivy")),
@@ -105,6 +111,10 @@ impl Audit {
     }
 
     fn run(&self) -> ImagesResult {
+        self.run_in(&["//..."], &[])
+    }
+
+    fn run_in(&self, scopes: &[&str], excludes: &[&str]) -> ImagesResult {
         let workspace = self.temp.path().join("ws");
         run_images(&ImagesInputs {
             bazel: &QueryBazel {
@@ -114,14 +124,14 @@ impl Audit {
             },
             bazel_options: &[],
             exceptions: &[],
-            excludes: &[],
+            excludes: &strings(excludes),
             fail_on: Threshold::Error,
             nonce: 7,
             offline: false,
             pid: 1,
             policy: &load_security(None).expect("shipped base"),
             runner: &self.trivy,
-            scopes: &["//...".to_owned()],
+            scopes: &strings(scopes),
             temp_dir: &self.temp.path().join("tmp"),
             today: TODAY,
             workspace: &workspace,
@@ -199,4 +209,55 @@ fn trivy_is_asked_for_under_the_name_the_workspace_gives_rules_dx() {
         calls.iter().any(|argv| argv.contains(&want)),
         "{want}: {calls:?}"
     );
+}
+
+#[test]
+fn an_excluded_image_is_scanned_when_a_scope_names_it_and_named_when_none_does() {
+    let images = |labels: &[&str]| -> Vec<String> {
+        labels
+            .iter()
+            .map(|label| format!("image {label}: 0 critical, 0 high, 0 medium, 0 low, 0 unscored"))
+            .collect()
+    };
+    let both = ["//app:a", "//app:b"];
+    for (scopes, excludes, scanned, left_out) in [
+        (&["//..."][..], &["//app/..."][..], &[][..], &both[..]),
+        (&["//..."], &["//other/..."], &both, &[]),
+        (&["//app/..."], &["//app/..."], &both, &[]),
+        (
+            &["//...", "//app:a"],
+            &["//app/..."],
+            &["//app:a"],
+            &["//app:b"],
+        ),
+        (
+            &["//app:b_config"],
+            &["//app/..."],
+            &["//app:b"],
+            &["//app:a"],
+        ),
+    ] {
+        let result = Audit::new().run_in(scopes, excludes);
+        assert_eq!(result.incomplete, None, "{scopes:?}");
+        assert_eq!(result.rows, images(scanned), "{scopes:?}");
+        assert_eq!(result.excluded, strings(left_out), "{scopes:?}");
+    }
+}
+
+#[test]
+fn a_deploy_target_is_followed_to_its_image_and_a_folder_is_not() {
+    for (scopes, expected) in [
+        (
+            &["//app/..."][..],
+            r#"kind("_oci_config", set("//app/..."))"#,
+        ),
+        (
+            &["//app:a", "//lib/..."],
+            r#"kind("_oci_config", set("//app:a" "//lib/...") + labels(config, set("//app:a")))"#,
+        ),
+    ] {
+        let audit = Audit::new();
+        assert_eq!(audit.run_in(scopes, &[]).incomplete, None, "{scopes:?}");
+        assert_eq!(*audit.queries.expressions.borrow(), [expected]);
+    }
 }

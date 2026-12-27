@@ -1,17 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core:platform_key.bzl", "only_on")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//csharp:defs.bzl", "csharp_fuzz_test", "csharp_library")
 load("//dotnet/private:sharpfuzz_check.bzl", "dx_sharpfuzz_transitive_test")
 load("//rust:defs.bzl", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "parser",
@@ -128,7 +124,10 @@ dx_runner_attr_test(
     name = "args_fuzz_attrs",
     expected = {
         "args": ["-max_total_time=1"],
-        "tags": ["dx-fuzz"],
+        "tags": [
+            "dx-fuzz",
+            "dx-has-checks",
+        ],
     },
     runner = "args_fuzz",
 )
@@ -156,9 +155,21 @@ dx_runner_attr_test(
     runner = "parse_fuzz_run",
 )
 
-real_source_target(
-    name = "corpus_sources",
+check_results_tests(
+    name = "parse_fuzz_checks",
+    families = {
+        "format": ["dotnet"],
+        "lint": [
+            "dotnet",
+            "text",
+        ],
+        "typecheck": ["dotnet"],
+    },
+    owner = "parse_fuzz",
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

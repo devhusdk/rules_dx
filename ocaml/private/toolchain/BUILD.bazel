@@ -1,13 +1,13 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cells.bzl", "OCAML_PLATFORM_CELLS")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files(["extensions.bzl"])
 
 cell_settings(
     name = "cell",
@@ -28,24 +28,41 @@ config_setting(
     flag_values = {":emitter": "sys"},
 )
 
+[
+    config_setting(
+        name = "cell_" + cell + "_sys",
+        constraint_values = OCAML_PLATFORM_CELLS[cell].exec_compatible_with,
+        flag_values = {":emitter": "sys"},
+    )
+    for cell in OCAML_PLATFORM_CELLS
+    if cell not in LIMITS["ocaml_native"]["platforms"]
+]
+
 config_setting(
     name = "emitter_vm",
     flag_values = {":emitter": "vm"},
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "archives.bzl",
-        "cells.bzl",
-        "extensions.bzl",
-        "ocaml.bzl",
-        "pins.bzl",
-        "repos.bzl",
-        "opam.bzl",
+filegroup(name = "no_msvc_files")
+
+filegroup(
+    name = "windows_host_tools",
+    srcs = [
+        "@dx_msvc//:msvc_host_tools",
+        "@llvm//tools:llvm-objcopy",
     ],
-    tags = ["corpus"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+alias(
+    name = "msvc_host_tools",
+    actual = on_windows(":windows_host_tools", ":no_msvc_files"),
+)
+
+alias(
+    name = "msvc_runtime",
+    actual = on_windows("@dx_msvc//:msvc_dynamic_libraries", ":no_msvc_files"),
 )
 
 dx_dune_bootstrap(
@@ -59,4 +76,18 @@ module_srcs(
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "archives.bzl",
+        "cells.bzl",
+        "extensions.bzl",
+        "ocaml.bzl",
+        "opam.bzl",
+        "pins.bzl",
+        "repos.bzl",
+    ],
 )

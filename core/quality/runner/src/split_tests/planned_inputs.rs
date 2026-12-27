@@ -82,16 +82,16 @@ fn shfmt_and_fantomas_read_one_root_editorconfig_on_check_and_fix() {
                 )),
                 ..shfmt
             },
-            "root = true\n\n[*]\nsimplify = true\n[*]\nindent_style = tab\n",
+            "root = true\n\n[*]\nindent_style = tab\n",
         ),
         (
             Shard {
                 config: Some((".editorconfig", "[*]\nindent_size = 2\n")),
                 ..shfmt
             },
-            "root = true\n\n[*]\nsimplify = true\n[*]\nindent_size = 2\n",
+            "root = true\n\n[*]\nindent_size = 2\n",
         ),
-        (shfmt, "root = true\n\n[*]\nsimplify = true\n"),
+        (shfmt, "root = true\n\n"),
         (
             Shard {
                 capability: "format",
@@ -112,6 +112,107 @@ fn shfmt_and_fantomas_read_one_root_editorconfig_on_check_and_fix() {
             "{}",
             shard.id
         );
+    }
+}
+
+#[test]
+fn scalafmt_reads_the_dialect_of_the_user_then_of_the_target_then_of_the_shipped_config() {
+    const USER: &str = "cfg/.scalafmt.conf";
+    const SHIPPED: &str = "core/quality/configs/scalafmt/config.conf";
+    const FETCHED: &str = "_external/rules_dx+/core/quality/configs/scalafmt/config.conf";
+    for (rel, config, written) in [
+        (
+            USER,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala3\nrunner.dialect = scala213\n",
+        ),
+        (
+            USER,
+            "maxColumn = 90",
+            "runner.dialect = scala3\nmaxColumn = 90",
+        ),
+        (
+            USER,
+            "\u{feff}maxColumn = 90\n",
+            "\u{feff}runner.dialect = scala3\nmaxColumn = 90\n",
+        ),
+        (
+            USER,
+            "{\n  maxColumn = 90\n}\n",
+            "{runner.dialect = scala3\n\n  maxColumn = 90\n}\n",
+        ),
+        (
+            USER,
+            "# {\n\n// b\r\n{ maxColumn = 90 }\n# after\n",
+            "# {\n\n// b\r\n{runner.dialect = scala3\n maxColumn = 90 }\n# after\n",
+        ),
+        (
+            SHIPPED,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala213\nrunner.dialect = scala3\n",
+        ),
+        (
+            FETCHED,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala213\nrunner.dialect = scala3\n",
+        ),
+    ] {
+        let planned = Shard {
+            capability: "format",
+            class: "scala",
+            config: Some((rel, config)),
+            files: &[("a.scala", "object A\n")],
+            id: "scalafmt",
+            ..LINT
+        }
+        .planned_with(|_, doc| {
+            doc["tools"]["scalafmt"]["dialect"] = json!("scala3");
+        });
+        for command in [planned.check(), &planned.fix().command] {
+            assert_eq!(made_file(command, &format!("{SCRATCH}/{rel}")), written);
+        }
+        assert!(!planned.tool_files().contains(&rel));
+    }
+}
+
+#[test]
+fn scalafix_drops_the_scala_2_rule_from_the_shipped_config_on_scala_3() {
+    const USER: &str = "cfg/.scalafix.conf";
+    const SHIPPED: &str = "core/quality/configs/scalafix/config.conf";
+    const FETCHED: &str = "_external/rules_dx+/core/quality/configs/scalafix/config.conf";
+    const RULES: &str = "rules = [\n  RemoveUnused\n  ExplicitResultTypes\n]\n";
+    const SCALA3: [&str; 2] = ["--scala-version", "3.3.9"];
+    const SOURCE3: [&str; 2] = ["--scalac-options", "-Xsource:3"];
+    for (rel, args, dropped) in [
+        (SHIPPED, SCALA3, true),
+        (FETCHED, SCALA3, true),
+        (USER, SCALA3, false),
+        (SHIPPED, SOURCE3, false),
+    ] {
+        let planned = Shard {
+            class: "scala",
+            config: Some((rel, RULES)),
+            files: &[("a.scala", "object A\n")],
+            id: "scalafix",
+            ..LINT
+        }
+        .planned_with(|_, doc| {
+            doc["tools"]["scalafix"]["args"] = json!(args);
+        });
+        for command in [planned.check(), &planned.fix().command] {
+            assert!(
+                command.argv.windows(2).any(|pair| pair == args),
+                "{rel}: {:?}",
+                command.argv
+            );
+            if dropped {
+                assert_eq!(
+                    made_file(command, &format!("{SCRATCH}/{rel}")),
+                    "rules = [\n  RemoveUnused\n]\n"
+                );
+            }
+        }
+        assert_eq!(planned.tool_files().contains(&rel), !dropped, "{rel}");
     }
 }
 
@@ -245,6 +346,74 @@ fn lychee_goes_online_only_when_the_request_sets_the_env() {
         doc["tools"]["lychee"]["env"] = json!([{"key": "DX_LINT_ONLINE", "value": "1"}]);
     });
     assert!(!arguments(online.check()).contains(&offline));
+}
+
+#[test]
+fn lychee_resolves_from_the_site_root_that_the_request_names() {
+    let shard = Shard {
+        class: "html",
+        files: &[("site/a.html", "fine\n")],
+        id: "lychee",
+        ..LINT
+    };
+    let rooted = |root: &str| {
+        let planned = shard.planned_with(|_, doc| {
+            doc["tools"]["lychee"]["env"] = json!([{"key": "DX_SITE_ROOT", "value": root}]);
+        });
+        let found = arguments(planned.check());
+        found
+            .iter()
+            .position(|arg| arg == "--root-dir")
+            .map(|flag| found[flag + 1].clone())
+    };
+    assert_eq!(rooted("site"), Some("${scratch}/site".to_owned()));
+    assert_eq!(rooted("."), Some("${scratch}".to_owned()));
+    assert_eq!(rooted(""), None);
+}
+
+#[test]
+fn lychee_reads_a_made_page_for_rst_and_asciidoc() {
+    let shard = Shard {
+        class: "rst",
+        files: &[
+            ("docs/a.rst", "`x <gone.rst>`_\n"),
+            ("docs/b.adoc", "= B\n\nlink:gone.pdf[]\n"),
+            ("docs/c.md", "[x](gone.md)\n"),
+        ],
+        id: "lychee",
+        ..LINT
+    };
+    let planned = shard.planned();
+    let check = planned.check();
+    let made = |path: &str, text: &str| (format!("${{scratch}}/{path}"), text.to_owned());
+    let planned_files: Vec<_> = check
+        .make_files
+        .iter()
+        .map(|(path, text)| (slashed(path), text.clone()))
+        .collect();
+    assert_eq!(
+        planned_files,
+        [
+            made("docs/a.rst.dx-links.html", "<a href=\"gone.rst\"></a>\n"),
+            made("docs/b.adoc.dx-links.html", "<a href=\"gone.pdf\"></a>\n"),
+            made(
+                "dx-lychee-files.txt",
+                "${scratch}/docs/a.rst.dx-links.html\n${scratch}/docs/b.adoc.dx-links.html\n${scratch}/docs/c.md\n",
+            ),
+        ]
+    );
+    let args = arguments(check);
+    assert!(!args.contains(&"${files}".to_owned()), "{args:?}");
+    assert!(
+        args.contains(&"--fallback-extensions".to_owned()),
+        "{args:?}"
+    );
+    let own = Shard {
+        config: Some(("lychee.toml", "fallback_extensions = [\"md\"]\n")),
+        ..shard
+    }
+    .planned();
+    assert!(!arguments(own.check()).contains(&"--fallback-extensions".to_owned()));
 }
 
 #[test]

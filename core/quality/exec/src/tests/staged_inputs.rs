@@ -133,6 +133,37 @@ fn every_command_reads_the_read_only_tree_the_plan_copied_into_the_scratch() {
     assert_eq!(files, [&copied, &copied]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_staged_npm_package_finds_the_dependency_beside_its_real_folder() {
+    let root = temp("npm_package");
+    let store = root.join("store").join("node_modules");
+    for (name, text) in [("app", "app"), ("dep", "dependency")] {
+        fs::create_dir_all(store.join(name)).expect("package");
+        fs::write(store.join(name).join("index.js"), text).expect("package file");
+    }
+    let report = format!("{SCRATCH}/out/report.txt");
+    let mut only = stage(&["a.ts"], None);
+    only.tool_files = vec![(
+        "node_modules/app".to_owned(),
+        store.join("app").display().to_string(),
+    )];
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}/node_modules/app/../dep/index.js"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}/out")];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.ts", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"dependency".to_vec())])
+    );
+}
+
 #[test]
 fn a_command_reads_only_the_semanticdb_members_the_plan_extracted_from_a_jar() {
     let root = temp("extracts");

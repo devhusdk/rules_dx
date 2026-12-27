@@ -548,6 +548,7 @@ mod tests {
         report.totals = Some(dx_bep::BuildTotals {
             bytes_received: None,
             configured_targets: None,
+            configured_targets_without_aspects: None,
             wall_ms: Some(4200),
             peak_heap_bytes: Some(3_000_000),
             critical_path_ms: Some(900),
@@ -582,7 +583,7 @@ mod tests {
     #[test]
     fn real_bazel_output_gives_a_full_report() {
         let trace = include_str!("testdata/bazel_profile.json");
-        let metrics = include_str!("testdata/bazel_build_metrics.json");
+        let metrics = include_str!("testdata/bazel_build_metrics.jsonl");
         let mut report = build(trace.as_bytes(), None, None).expect("report");
         let encoded = dx_bep_testing::encode_stream(metrics).expect("encode metrics");
         report.totals = dx_bep::collect_build_totals(encoded.as_slice());

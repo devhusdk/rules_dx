@@ -1,17 +1,21 @@
 """Minimal Go wrappers."""
 
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
-load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_info")
+load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
+load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
-load("//core:platform_key.bzl", "target_has")
+load("//core:platform_key.bzl", "target_has", "target_is_windows", "windows_os_attr")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "GO", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS", "UPSTREAM_GO_EXTENSIONS")
-load(":cgo.bzl", "cgo_toolchain_error")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//go/private:source_specs.bzl", "GO_AND_C_SOURCE_SPECS")
+load("//go/private/quality:checks.bzl", "go_checks")
+load("//tools/docs/go:aspect.bzl", "GO_DOCS_ATTRS", "go_library_docs")
+load(":cgo.bzl", "cgo_toolchain_error", "missing_cgo_toolchain_error")
 
 visibility(["//go"])
 
@@ -23,14 +27,12 @@ _DX_GO_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
-
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
     "warnings_error": attr.string(doc = "Why warnings_as_errors cannot be set on the target, or empty."),
     "_wasm32": attr.label(default = Label("@platforms//cpu:wasm32")),
+    "_windows_os": windows_os_attr(),
 }
-_CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)]
 
 def _fail_cgo_on_wasm(ctx):
     fail(str(ctx.label) + ": Go cannot use cgo on WebAssembly; remove cgo = True or build for another platform")
@@ -52,12 +54,12 @@ def _validate_cgo(ctx):
         _fail_cgo_on_wasm(ctx)
     info = cc_toolchain_info(ctx)
     if info == None:
-        return
+        fail(str(ctx.label) + ": " + missing_cgo_toolchain_error(target_is_windows(ctx), MISSING_CC_LANGUAGE))
     err = cgo_toolchain_error(info.compiler, info.target_gnu_system_name)
     if err:
         fail(str(ctx.label) + ": " + err)
 
-_GO = dx_language_spec(what = "go_*", quality_specs = _DX_GO_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo, wasm = True)
+_GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = OPTIONAL_CC_TOOLCHAINS, validate = _validate_cgo, wasm = True)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,
@@ -65,7 +67,7 @@ _go_library_forward = dx_library_forward_rule(
         provides = _DX_GO_LIBRARY_PROVIDES,
         required_providers = [(_GoInfo, "GoInfo"), (_GoArchive, "GoArchive")],
         upstream_providers = [[_GoInfo]],
-        extra_attrs = _CGO_ATTRS,
+        extra_attrs = _CGO_ATTRS | GO_DOCS_ATTRS,
     ),
 )
 
@@ -123,13 +125,13 @@ def go_library(name, srcs, importpath, visibility = None, **kwargs):
     """Minimal wrapper over go_library."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap(name, _go_library, _go_library_forward, srcs, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
+    dx_wrap(name, _go_library, _go_library_forward, srcs, checks = go_checks(srcs), outputs = {"docs": go_library_docs}, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_binary. cgo is off unless set."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
+    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
@@ -137,13 +139,13 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
     if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
-        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
+        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
         return
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
-    dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
+    dx_wrap_test(name, _go_test, _go_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
-def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
-    """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""
+def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, tags = None, **kwargs):
+    """A go_test plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`."""
     dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     dx_fuzz_test(
         name,
@@ -154,7 +156,7 @@ def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = No
         fuzz_rule = native_test,
         fuzz_kwargs = {"src": ":" + name + "_bin"},
         engine = "go",
-        target = target,
+        target = target_function,
         test = True,
         **kwargs,
     )

@@ -2,7 +2,7 @@
 
 load(":sources.bzl", "CAPABILITIES", "is_workspace_file")
 
-visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//typescript/..."])
+visibility(["//core/...", "//deploy/private", "//kubernetes/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//tools/testing/conformance", "//typescript/..."])
 
 _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
@@ -132,9 +132,17 @@ def pipeline_inputs_for_paths(ordered_paths, path_to_file):
     """Maps ordered workspace paths to action input files."""
     return [path_to_file[path] for path in ordered_paths if path in path_to_file]
 
-def real_request_stage(tool, classes, sources):
-    """Builds one stage entry of the versioned runner request document."""
-    return {"classes": classes, "sources": sources, "tool": tool}
+def check_only_sources(stage, direct_files, classes):
+    """Returns the paths of a stage whose class is one of the classes."""
+    paths = {f.short_path: True for class_id in classes for f in direct_files.get(class_id, [])}
+    return [path for path in stage["sources"] if path in paths]
+
+def real_request_stage(tool, classes, sources, check_only = []):
+    """Builds one stage entry of the versioned runner request document; check_only, the sources the tool reports on but never rewrites, is written only when set."""
+    stage = {"classes": classes, "sources": sources, "tool": tool}
+    if check_only:
+        stage["check_only"] = check_only
+    return stage
 
 def real_request_mapping(workspace, exec_path):
     """Builds one workspace-to-exec mapping of the request document."""

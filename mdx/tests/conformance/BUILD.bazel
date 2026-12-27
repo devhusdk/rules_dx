@@ -1,15 +1,12 @@
-# gazelle:ignore
-load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library", "mdx_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
-js_library(
+javascript_library(
     name = "helper",
     srcs = ["helper.js"],
 )
@@ -99,7 +96,7 @@ dx_conformance_suite(
             "//mdx/tests/fixtures/app:serve",
             "//mdx/tests/fixtures/app:site",
             "//mdx/tests/fixtures/app:site_ssr",
-            "//tools/docs/components/fixture/mdx:ui_docs",
+            "//tools/docs/components/fixture/mdx:ui.docs",
         ],
     },
     lang = "mdx",
@@ -121,10 +118,35 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "library_checks",
+    families = {
+        "format": ["remark"],
+        "lint": [
+            "core",
+            "eslint",
+            "text",
+        ],
+        "typecheck": ["js"],
+    },
+    owner = "conformance",
+)
+
+check_results_tests(
+    name = "test_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "eslint",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "pass_subject_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

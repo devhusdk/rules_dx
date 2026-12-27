@@ -1,12 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "lib",
@@ -32,9 +29,8 @@ dx_direct_sources_test(
     target_under_test = ":lib_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

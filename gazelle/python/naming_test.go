@@ -71,26 +71,6 @@ func TestModuleName(t *testing.T) {
 	}
 }
 
-func TestIsEntryFile(t *testing.T) {
-	cases := []struct {
-		name string
-		want bool
-	}{
-		{"main.py", true},
-		{"pkg/main.py", true},
-		{"main_test.py", false},
-		{"helper.py", false},
-		{"__main__.py", false},
-		{"main.pyi", false},
-		{"main", false},
-	}
-	for _, tc := range cases {
-		if got := IsEntryFile(tc.name); got != tc.want {
-			t.Errorf("IsEntryFile(%q) = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestIsConftest(t *testing.T) {
 	for name, want := range map[string]bool{"conftest.py": true, "a/conftest.py": true, "conftest.pyi": false, "my_conftest.py": false} {
 		if got := IsConftest(name); got != want {

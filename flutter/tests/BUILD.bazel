@@ -1,5 +1,5 @@
 load("@rules_dx//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -17,15 +17,12 @@ test_suite(
         "//flutter/tests/fixtures/negative:ios_app_platforms_fail_test",
         "//flutter/tests/fixtures/negative:missing_font_fails_test",
         "//flutter/tests/fixtures/negative:unsupported_android_platform_fails_test",
-        "//flutter/tests/fixtures/sdk_selection:other_sdk_resolves_test",
-        "//flutter/tests/fixtures/sdk_selection:other_sdk_unregistered_test",
+        "//flutter/tests/fixtures/sdk_selection:undeclared_sdk_test",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,0 +1,415 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so a program that also imports `google.golang.org/protobuf` from a `go_deps` that another module reexports got every package twice and failed to link; every other instance now declares these modules as aliases for the shared ones, and an isolated instance, which left them out, can import them with `use_repo`
+--- a/internal/BUILD.bazel
++++ b/internal/BUILD.bazel
+@@ -46,6 +46,7 @@
+         "list_repository_tools_srcs.go",
+         "overlay_repository.bzl",
+         "repository_rules_test_errors.patch",
++        "shared_go_repository.bzl",
+         "//internal/bzlmod:all_files",
+         "//internal/gazellebinarytest:all_files",
+         "//internal/generationtest:all_files",
+@@ -71,12 +72,20 @@
+     visibility = ["//:__subpackages__"],
+     deps = [
+         ":common",
++        ":shared_go_repository",
+         "//internal:go_repository_cache",
+         "@bazel_tools//tools/build_defs/repo:utils.bzl",
+     ],
+ )
+ 
+ bzl_library(
++    name = "shared_go_repository",
++    srcs = ["shared_go_repository.bzl"],
++    visibility = ["//:__subpackages__"],
++    deps = ["//internal/bzlmod:semver"],
++)
++
++bzl_library(
+     name = "go_repository_cache",
+     srcs = ["go_repository_cache.bzl"],
+     visibility = ["//:__subpackages__"],
+--- a/internal/bzlmod/go_deps.bzl
++++ b/internal/bzlmod/go_deps.bzl
+@@ -362,17 +362,18 @@
+ def _noop(*_):
+     pass
+ 
+-# These repos are shared between the isolated and non-isolated instances of go_deps as they are
+-# referenced directly by rules (go_proto_library) and would result in linker errors due to duplicate
+-# packages if they were resolved separately.
++# These repos are shared between all instances of go_deps, also isolated ones and those reexported by
++# another module, as they are referenced directly by rules (go_proto_library) and would result in
++# linker errors due to duplicate packages if they were resolved separately. The other instances
++# declare a repo with aliases for the targets of the shared one.
+ # When adding a new Go module to this list, make sure that:
+ # 1. The corresponding repository is visible to the gazelle module via a use_repo directive.
+ # 2. All transitive dependencies of the module are also in this list. Avoid adding module that have
+ #    a large number of transitive dependencies.
+-_SHARED_REPOS = [
+-    "github.com/golang/protobuf",
+-    "google.golang.org/protobuf",
+-]
++_SHARED_REPOS = {
++    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//:BUILD.bazel"),
++    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//:BUILD.bazel"),
++}
+ 
+ def go_deps_impl(module_ctx):
+     module_ctx = _wrap_module_ctx_for_testability(module_ctx)
+@@ -753,11 +754,18 @@
+             )
+         )
+ 
++    # A module changed by an override or a replace directive is not the shared one. The shared modules
++    # depend on each other, so then none of them can be shared.
++    changes_shared_repos = any([
++        path in changed
++        for changed in [archive_overrides, gazelle_overrides, module_overrides, replace_map]
++        for path in _SHARED_REPOS
++    ])
++
+     repos_processed = {}
+     for path, module in module_resolutions.items():
+-        if hasattr(module, "module_name") or (getattr(module_ctx, "is_isolated", False) and path in _SHARED_REPOS):
+-            # Do not create a go_repository for a Go module provided by a bazel_go_module or one shared with the non-isolated
+-            # instance of go_deps.
++        if hasattr(module, "module_name"):
++            # Do not create a go_repository for a Go module provided by a bazel_go_module.
+             root_module_direct_deps.pop(get_repo_name(path, module_overrides), None)
+             root_module_direct_dev_deps.pop(get_repo_name(path, module_overrides), None)
+             continue
+@@ -782,6 +790,8 @@
+             "patch_args": _get_patch_args(path, module_overrides),
+             "patch_cmds": _get_patch_cmds(path, module_overrides),
+             "debug_mode": debug_mode,
++            "shared_repo": _SHARED_REPOS.get(path),
++            "changes_shared_repo": changes_shared_repos and path in _SHARED_REPOS,
+         }
+ 
+         archive_override = archive_overrides.get(path)
+--- a/internal/bzlmod/semver.bzl
++++ b/internal/bzlmod/semver.bzl
+@@ -13,6 +13,7 @@
+ # limitations under the License.
+ 
+ visibility([
++    "//internal",
+     "//tests/bzlmod/...",
+ ])
+ 
+--- a/internal/go_repository.bzl
++++ b/internal/go_repository.bzl
+@@ -15,6 +15,7 @@
+ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "patch", "read_user_netrc", "use_netrc")
+ load("//internal:common.bzl", "env_execute", "executable_extension", "watch")
+ load("//internal:env.bzl", "read_go_env_file")
++load("//internal:shared_go_repository.bzl", "forward_go_repository", "warn_not_shared")
+ 
+ _DOC = """
+ `go_repository` downloads a Go project and generates build files with Gazelle
+@@ -128,6 +129,14 @@
+ }
+ 
+ def _go_repository_impl(ctx):
++    # An instance of go_deps can't tell whether it is the one that Gazelle and rules_go use, but
++    # its repositories can.
++    if ctx.attr.shared_repo and ctx.attr.shared_repo.repo_name != ctx.name:
++        if not ctx.attr.changes_shared_repo:
++            forward_go_repository(ctx, ctx.attr.shared_repo)
++            return ctx.repo_metadata(reproducible = True) if hasattr(ctx, "repo_metadata") else None
++        warn_not_shared(ctx)
++
+     # TODO(#549): vcs repositories are not cached and still need to be fetched.
+     # Download the repository or module.
+     fetch_repo_args = None
+@@ -668,6 +677,14 @@
+             directives. Use `local_repository` instead.""",
+         ),
+ 
++        "shared_repo": attr.label(
++            doc = """The top-level build file of the repository that every `go_deps` instance uses
++            for this module. Any other repository only has aliases for its public targets.""",
++        ),
++        "changes_shared_repo": attr.bool(
++            doc = "Whether an override or a replace directive makes this repository differ from `shared_repo`.",
++        ),
++
+         # Attributes for a repository that needs automatic build file generation
+         "build_external": attr.string(
+             default = "static",
+--- /dev/null
++++ b/internal/shared_go_repository.bzl
+@@ -0,0 +1,109 @@
++load("//internal/bzlmod:semver.bzl", "semver")
++
++visibility([
++    "//internal",
++    "//tests/bzlmod/...",
++])
++
++_PUBLIC = '\n    visibility = ["//visibility:public"],'
++
++def public_targets(build_file):
++    """Returns the names of the public targets in a build file formatted by Gazelle."""
++    names = []
++    for rule in build_file.split("\n)\n"):
++        _, has_name, rest = rule.partition('(\n    name = "')
++        if has_name and _PUBLIC in rest + "\n":
++            names.append(rest.partition('"')[0])
++    return names
++
++def is_older(version, wanted):
++    """Whether a Go module version is older than another."""
++    return semver.to_comparable(version.removeprefix("v")) < semver.to_comparable(wanted.removeprefix("v"))
++
++def _shared_version(ctx, root):
++    metadata = root.get_child("_gazelle_generated", "BUILD.bazel")
++    if not metadata.exists:
++        return None
++    _, has_version, rest = ctx.read(metadata).partition('\n    package_version = "')
++    return rest.partition('"')[0] if has_version else None
++
++def forward_go_repository(ctx, shared_repo):
++    """Declares an alias for every public target of another instance of the same Go module.
++
++    Args:
++        ctx: The repository context of the forwarding repository.
++        shared_repo: The label of the top-level build file of the repository to forward to.
++    """
++    root = ctx.path(shared_repo).dirname
++
++    shared_version = _shared_version(ctx, root)
++    if shared_version and ctx.attr.version and is_older(shared_version, ctx.attr.version):
++        # buildifier: disable=print
++        print("""
++{path} is shared with the rules for Go protos, which use v{shared}, but {wanted} is required. Use {wanted} everywhere with:
++
++bazel_dep(name = "gazelle")
++go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
++go_deps.module(
++    path = "{path}",
++    sum = "{sum}",
++    version = "{wanted}",
++)
++""".format(
++            path = ctx.attr.importpath,
++            shared = shared_version,
++            sum = ctx.attr.sum,
++            wanted = ctx.attr.version,
++        ))
++
++    ctx.file("BUILD.bazel")
++    packages = [("", root)]
++    # Starlark has no recursion, so walk one directory level at a time.
++    for _ in range(100):
++        subpackages = []
++        for package, directory in packages:
++            for name in ["BUILD.bazel", "BUILD"]:
++                build_file = directory.get_child(name)
++                if build_file.exists and not build_file.is_dir:
++                    _write_aliases(ctx, shared_repo.repo_name, package, public_targets(ctx.read(build_file)))
++                    break
++            subpackages.extend([
++                (package + "/" + entry.basename if package else entry.basename, entry)
++                for entry in directory.readdir()
++                if entry.is_dir
++            ])
++        packages = subpackages
++        if not packages:
++            break
++
++def warn_not_shared(ctx):
++    """Says how to share a Go module that an override or a replace directive changes.
++
++    Args:
++        ctx: The repository context of the changed repository.
++    """
++
++    # buildifier: disable=print
++    print("""
++An override or a replace directive changes a Protobuf module, so {path} is not shared with the rules for Go protos, and a program that also uses a generated Go proto does not link. To use the change everywhere, remove it here and declare it with:
++
++bazel_dep(name = "gazelle")
++go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
++go_deps.module_override(...) or go_deps.archive_override(...)
++""".format(path = ctx.attr.importpath))
++
++def _write_aliases(ctx, repo_name, package, names):
++    if not names:
++        return
++    ctx.file(
++        package + "/BUILD.bazel" if package else "BUILD.bazel",
++        "\n".join([
++            """alias(
++    name = "{name}",
++    actual = "@@{repo}//{package}:{name}",
++    visibility = ["//visibility:public"],
++)
++""".format(name = name, package = package, repo = repo_name)
++            for name in names
++        ]),
++    )
+--- a/tests/bzlmod/go_deps/isolate.bzl
++++ b/tests/bzlmod/go_deps/isolate.bzl
+@@ -8,8 +8,8 @@
+ module declares rsc.io/quote via go_deps.module. The dependency module also
+ loads an isolated go_deps instance that declares a different version of
+ golang.org/x/mod and replaces it with a local directory. The isolated instance
+-requires google.golang.org/protobuf but should not declare a go_repository for
+-it because protobuf repos are shared with the non-isolated go_deps instance.
++requires google.golang.org/protobuf and should declare a repo that forwards to
++the one of the non-isolated go_deps instance.
+ """
+ 
+ TEST = r"""
+@@ -69,9 +69,14 @@
+         {
+           "importpath": "golang.org/x/mod",
+           "name": "org_golang_x_mod"
++        },
++        {
++          "importpath": "google.golang.org/protobuf",
++          "name": "org_golang_google_protobuf"
+         }
+       ],
+       "root_module_direct_deps": [
++        "org_golang_google_protobuf",
+         "org_golang_x_mod"
+       ],
+       "root_module_direct_dev_deps": []
+--- /dev/null
++++ b/tests/bzlmod/shared_repos/BUILD.bazel
+@@ -0,0 +1,5 @@
++load(":shared_repos_test.bzl", "shared_repos_test_suite")
++
++package(default_visibility = ["//visibility:public"])
++
++shared_repos_test_suite(name = "shared_repos_test")
+--- /dev/null
++++ b/tests/bzlmod/shared_repos/shared_repos_test.bzl
+@@ -0,0 +1,122 @@
++load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
++load("//internal:shared_go_repository.bzl", "is_older", "public_targets")
++load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
++
++_SHARED = {
++    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//:BUILD.bazel"),
++    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//:BUILD.bazel"),
++}
++
++def _shared_repos(is_isolated = False, module_override = []):
++    """Returns the shared repository of each Go module, and the modules that differ from theirs."""
++    repos = {}
++    go_deps_impl(struct(
++        declare_repo = lambda _rule, name, **attrs: repos.update({name: attrs}),
++        getenv = {}.get,
++        is_dev_dependency = lambda _tag: False,
++        is_isolated = is_isolated,
++        modules = [struct(
++            is_root = True,
++            name = "main",
++            tags = struct(
++                archive_override = [],
++                config = [],
++                from_file = [],
++                gazelle_default_attributes = [],
++                gazelle_override = [],
++                module = [
++                    struct(
++                        build_file_proto_mode = "",
++                        build_naming_convention = "",
++                        indirect = False,
++                        local_path = None,
++                        path = path,
++                        sum = "h1:" + path,
++                        version = "v1.2.3",
++                    )
++                    for path in list(_SHARED) + ["example.com/a"]
++                ],
++                module_override = module_override,
++            ),
++            version = "",
++        )],
++    ))
++    modules = [attrs for attrs in repos.values() if "importpath" in attrs]
++    return (
++        {attrs["importpath"]: attrs["shared_repo"] for attrs in modules},
++        sorted([attrs["importpath"] for attrs in modules if attrs["changes_shared_repo"]]),
++    )
++
++def _go_deps_test_impl(ctx):
++    env = unittest.begin(ctx)
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, []), _shared_repos())
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, []), _shared_repos(is_isolated = True))
++    return unittest.end(env)
++
++go_deps_test = unittest.make(_go_deps_test_impl)
++
++def _override_test_impl(ctx):
++    env = unittest.begin(ctx)
++    override = struct(
++        patch_cmds = [],
++        patch_strip = 0,
++        patches = [Label("//:a.patch")],
++        path = "google.golang.org/protobuf",
++        repo_name = "",
++    )
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, sorted(_SHARED)), _shared_repos(module_override = [override]))
++    return unittest.end(env)
++
++override_test = unittest.make(_override_test_impl)
++
++_BUILD_FILE = """load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
++
++go_library(
++    name = "proto",
++    srcs = ["proto.go"],
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "go_default_library",
++    actual = ":proto",
++    visibility = ["//visibility:public"],
++)
++
++go_library(
++    name = "hidden",
++    srcs = ["hidden.go"],
++    visibility = ["//:__subpackages__"],
++)
++
++go_test(
++    name = "proto_test",
++    srcs = ["proto_test.go"],
++)
++"""
++
++def _public_targets_test_impl(ctx):
++    env = unittest.begin(ctx)
++    asserts.equals(env, ["proto", "go_default_library"], public_targets(_BUILD_FILE))
++    asserts.equals(env, [], public_targets(""))
++    return unittest.end(env)
++
++public_targets_test = unittest.make(_public_targets_test_impl)
++
++def _is_older_test_impl(ctx):
++    env = unittest.begin(ctx)
++    asserts.true(env, is_older("1.36.9", "v1.36.10"))
++    asserts.false(env, is_older("1.36.10", "v1.36.10"))
++    asserts.false(env, is_older("1.36.10", "v1.36.9"))
++    return unittest.end(env)
++
++is_older_test = unittest.make(_is_older_test_impl)
++
++def shared_repos_test_suite(name):
++    unittest.suite(
++        name,
++        go_deps_test,
++        override_test,
++        public_targets_test,
++        is_older_test,
++    )

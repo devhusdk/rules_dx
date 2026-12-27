@@ -1,13 +1,8 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-# gazelle:exclude lint_dirty.fbs
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 flatbuffers_library(
     name = "conformance",
@@ -79,6 +74,15 @@ dx_conformance_suite(
     },
 )
 
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "flatbuffers",
+    line = 4,
+    rule = "error",
+    source = "lint_dirty.fbs",
+    target = ":lint_dirty.typecheck",
+)
+
 flatbuffers_cc_library(
     name = "conformance_cc",
     testonly = True,
@@ -100,9 +104,7 @@ flatbuffers_rust_library(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

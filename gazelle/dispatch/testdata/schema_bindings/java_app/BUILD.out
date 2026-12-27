@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "java_app",
+    srcs = ["App.java"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//avro/api:api_java",
+        "//capnp/api:api_java",
+        "//fbs/api:api_java",
+        "//thrift/shapes:shapes_java",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

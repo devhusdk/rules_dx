@@ -1,0 +1,8 @@
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "desktop",
+    srcs = ["Demo.scala"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib/js/src/main"],
+)

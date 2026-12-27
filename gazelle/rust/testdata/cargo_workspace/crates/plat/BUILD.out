@@ -1,21 +1,33 @@
-load("@crates//plat:data.bzl", "aliases")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 rust_library(
     name = "plat",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = select({
-        "@rules_rust//rust/platform:aarch64-apple-darwin": ["//crates/api"],
-        "@rules_rust//rust/platform:aarch64-apple-ios": ["//crates/api"],
-        "@rules_rust//rust/platform:aarch64-linux-android": ["//crates/api"],
-        "@rules_rust//rust/platform:aarch64-pc-windows-msvc": ["//crates/api"],
-        "@rules_rust//rust/platform:aarch64-unknown-linux-gnu": ["//crates/api"],
+        "@rules_dx//platforms:is_android_arm64": ["//crates/api"],
+        "@rules_dx//platforms:is_ios_arm64": ["//crates/api"],
+        "@rules_dx//platforms:is_ios_sim_arm64": ["//crates/api"],
+        "@rules_dx//platforms:is_linux_arm64": ["//crates/api"],
+        "@rules_dx//platforms:is_macos_arm64": ["//crates/api"],
+        "@rules_dx//platforms:is_windows_arm64": ["//crates/api"],
         "//conditions:default": [],
     }) + select({
-        "@rules_rust//rust/platform:x86_64-pc-windows-msvc": ["//crates/app"],
+        "@rules_dx//platforms:is_windows_x86_64": ["//crates/app"],
         "//conditions:default": [],
     }),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

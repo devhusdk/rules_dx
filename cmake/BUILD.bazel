@@ -1,21 +1,39 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "cmake.build",
     "defs.bzl",
     "lang.json",
+    "pins.json",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
 )
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "cmake.build",
+        "pins.json",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

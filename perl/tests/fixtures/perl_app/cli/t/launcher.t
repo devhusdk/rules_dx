@@ -5,7 +5,7 @@ use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 
-use English qw(-no_match_vars);
+use English    qw(-no_match_vars);
 use IPC::Open3 qw(open3);
 
 use Test::More tests => 4;
@@ -16,7 +16,7 @@ use constant EXIT_SHIFT => 8;
 my $stockctl = Runfiles->create()->rlocation( $ENV{STOCKCTL} );
 my $limit    = $ENV{WANT_LIMIT};
 
-my $mf = $ENV{RUNFILES_MANIFEST_FILE};
+my $mf        = $ENV{RUNFILES_MANIFEST_FILE};
 my %child_env = %ENV;
 if ( $OSNAME eq 'MSWin32' && defined $mf && -e $mf ) {
     $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gmsxr;

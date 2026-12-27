@@ -1,7 +1,8 @@
-load("@rules_dx//appimage:defs.bzl", "appimage_package")
-load("@rules_dx//go:defs.bzl", "go_binary")
-
 # dx: written once, yours to edit
+
+load("@rules_dx//appimage:defs.bzl", "appimage_package")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//go:defs.bzl", "go_binary")
 
 go_binary(
     name = "my_project",
@@ -16,4 +17,29 @@ appimage_package(
     icon = "hello.svg",
     notice = ["NOTICE.txt"],
     version = "1.0",
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

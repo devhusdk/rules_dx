@@ -1,0 +1,8 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary")
+
+typescript_binary(
+    name = "app_bin",
+    srcs = ["cli.ts"],
+    args = ["--fast"],
+    main = "cli.ts",
+)

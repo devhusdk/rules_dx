@@ -1,9 +1,10 @@
-use super::{registry, try_registry, two_uv};
+use super::{registry, resolve, try_registry, two_uv};
 use crate::dependency_sets::validation::MAVEN_PACKAGE_CHARSET;
 use crate::dependency_sets::{
     DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
-    check_lock_ready, maven_resolver_set, resolve,
+    check_lock_ready, maven_resolver_set,
 };
+use dx_error::Location;
 use std::fs;
 
 const MAVEN_MODULE_TEXT: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"tool_maven\", lock_file = \"//tools:tool_install.json\")\nuse_repo(maven, \"maven\", \"tool_maven\")\n";
@@ -15,13 +16,13 @@ fn maven_sets() -> Registry {
         (
             "maven",
             Ecosystem::Maven,
-            &["third_party/libs.versions.toml"],
+            &["third_party/gradle/libs.versions.toml"],
             &["third_party/maven_install.json"],
         ),
         (
             "tool_maven",
             Ecosystem::Maven,
-            &["tools/libs.versions.toml"],
+            &["tools/gradle/libs.versions.toml"],
             &["tools/tool_install.json"],
         ),
         (
@@ -63,7 +64,10 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
     assert_eq!(jvm.ecosystem, Ecosystem::Maven);
     assert_eq!(jvm.repository.as_deref(), Some("maven"));
     assert_eq!(Ecosystem::parse("maven"), Some(Ecosystem::Maven));
-    assert_eq!(Ecosystem::Maven.manifest_name(), "libs.versions.toml");
+    assert_eq!(
+        Ecosystem::Maven.manifest_name(),
+        "gradle/libs.versions.toml"
+    );
     assert_eq!(
         Ecosystem::Maven.supported_operations(),
         "check, update, audit"
@@ -75,13 +79,13 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
             (
                 "a",
                 Ecosystem::Maven,
-                &["third_party/libs.versions.toml"],
+                &["third_party/gradle/libs.versions.toml"],
                 &["third_party/maven_install.json"],
             ),
             (
                 "b",
                 Ecosystem::Maven,
-                &["third_party/libs.versions.toml"],
+                &["third_party/gradle/libs.versions.toml"],
                 &["third_party/maven_install.json"],
             ),
         ]),
@@ -162,7 +166,11 @@ fn a_catalog_set_without_a_rules_jvm_external_signature_uses_the_lock_step() {
     );
     let root = scratch.path();
     assert!(!maven_resolver_set(root, &set));
-    fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
+    dx_test_scratch::write_file(
+        root,
+        "third_party/gradle/libs.versions.toml",
+        "[libraries]\n",
+    );
     assert!(maven_resolver_set(root, &set));
     assert_eq!(check_backend_settings(root, &set), Ok(()));
     assert_eq!(check_lock_ready(root, &set), Ok(()));
@@ -180,7 +188,6 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
     for bad in [
         "",
         "{}",
-        "not json",
         "[1]",
         "{\"__INPUT_ARTIFACTS_HASH\":1}",
         "{\"dependency_tree\":{}}",
@@ -191,6 +198,13 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
             "{bad}"
         );
     }
+    fs::write(&lock, "{\n  not json").expect("lock");
+    let broken = check_lock_ready(root, &set).expect_err("broken lock");
+    assert_eq!(
+        broken.location(),
+        Some(Location::new("third_party/maven_install.json").with_line(Some(2)))
+    );
+    assert!(hub_detail(Err(broken)).contains("cannot parse"));
     fs::write(&lock, SIGNED_LOCK).expect("lock");
     for policy in ["False", "FLAG"] {
         let module = MAVEN_MODULE_TEXT.replacen(
@@ -218,7 +232,11 @@ fn a_rules_jvm_external_lock_stays_pinned_while_it_is_broken() {
     let (scratch, set) = maven_workspace(MAVEN_MODULE_TEXT, SIGNED_LOCK);
     let root = scratch.path();
     let lock = root.join("third_party/maven_install.json");
-    fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
+    dx_test_scratch::write_file(
+        root,
+        "third_party/gradle/libs.versions.toml",
+        "[libraries]\n",
+    );
     let conflict = format!("<<<<<<< ours\n{SIGNED_LOCK}\n=======\n").into_bytes();
     let latin1 = [SIGNED_LOCK.as_bytes(), b"caf\xe9"].concat();
     for (bytes, resolver) in [

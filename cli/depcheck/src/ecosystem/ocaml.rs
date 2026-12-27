@@ -19,12 +19,11 @@ const TOOLS: [&str; 8] = [
 ];
 
 #[inline]
-pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_ocaml_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     for (key, optional) in [("depends", false), ("depopts", true)] {
         for Dependency { name, filter, .. } in
-            opam::dependencies(&text, key).map_err(DepcheckError::ManifestFile)?
+            opam::dependencies(text, key).map_err(DepcheckError::ManifestFile)?
         {
             if TOOLS.contains(&name.as_str()) {
                 continue;

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//dockerfile:defs.bzl", "dockerfile_library")
 
 dockerfile_library(
@@ -6,5 +7,11 @@ dockerfile_library(
         "Dockerfile",
         "dev.Containerfile",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

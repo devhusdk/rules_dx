@@ -199,6 +199,13 @@ fn print_warnings(stderr: &[u8]) -> Vec<String> {
 }
 
 #[inline]
+pub fn write_print_warnings(stderr: &[u8], shown: &mut dyn Write) -> io::Result<()> {
+    print_warnings(stderr)
+        .iter()
+        .try_for_each(|line| writeln!(shown, "{line}"))
+}
+
+#[inline]
 pub fn forward_print_warnings(stderr: &[u8]) {
     for line in print_warnings(stderr) {
         stdio::eprint_line(format_args!("{line}"));

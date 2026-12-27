@@ -1,44 +1,51 @@
 """Tests that the members of a language run every tool a policy can select for its sources."""
 
-load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
-load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS", "SHARD_ASPECTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
-load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load("//tools/testing/conformance:quality.bzl", "QUALITY_ASPECTS")
+load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
-load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
+load(":families/pkl.bzl", "PKL_LSP_MEMBER")
+load(":families/shell_tools_member.bzl", _SHELL_FILE_MEMBER = "MEMBER")
+load(":families/web.bzl", "GRAPHQL_ESLINT_MEMBER", "PRETTIER_MEMBER", "PRETTIER_REDOCLY_MEMBER", "STYLELINT_MEMBER")
+load(":real_core.bzl", "real_run_classes")
+load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//core/quality/tests/all_languages"])
 
+_FAMILY_FILES = {
+    row["quality"].get("family", lang): row["quality"]["bzl"]
+    for lang, row in LANGS.items()
+    if "quality" in row
+} | {family: row["bzl"] for family, row in CORE_FAMILIES.items()}
+
 def _own(family):
     """Returns the member that the family's manifest row names."""
-    return FAMILY_MEMBERS[QUALITY_MEMBERS[family]["bzl"]]
+    return FAMILY_MEMBERS["@rules_dx//" + _FAMILY_FILES[family]]
 
 _SHARED = [BIOME_MEMBER, _own("core"), _own("text")]
 
 _BORROWED = {
-    "api_spec": [_PRETTIER_REDOCLY_MEMBER],
+    "api_spec": [PRETTIER_REDOCLY_MEMBER],
     "asciidoc": [ASCIIDOCTOR_MEMBER, VALE_MEMBER],
-    "avro": [_PRETTIER_REDOCLY_MEMBER],
-    "cloudformation": [_PRETTIER_REDOCLY_MEMBER],
+    "avro": [PRETTIER_REDOCLY_MEMBER],
+    "cloudformation": [PRETTIER_REDOCLY_MEMBER],
     "core": [_own("yaml")],
-    "css": [_own("javascript")],
-    "dockerfile": [_PRETTIER_REDOCLY_MEMBER],
-    "gherkin": [_own("javascript")],
-    "go_module": [_own("go")],
-    "graphql": [_own("javascript")],
-    "helm": [_PRETTIER_REDOCLY_MEMBER],
-    "html": [_PRETTIER_REDOCLY_MEMBER],
-    "json": [_PRETTIER_REDOCLY_MEMBER],
-    "jupyter": [_own("python")],
+    "css": [PRETTIER_MEMBER, STYLELINT_MEMBER],
+    "dockerfile": [PRETTIER_REDOCLY_MEMBER],
+    "gherkin": [PRETTIER_MEMBER],
+    "graphql": [GRAPHQL_ESLINT_MEMBER, PRETTIER_MEMBER],
+    "helm": [PRETTIER_REDOCLY_MEMBER],
+    "html": [PRETTIER_REDOCLY_MEMBER],
+    "json": [PRETTIER_REDOCLY_MEMBER],
     "kubernetes": [_own("yaml")],
-    "markdown": [_PRETTIER_REDOCLY_MEMBER, VALE_MEMBER],
+    "markdown": [PRETTIER_REDOCLY_MEMBER, VALE_MEMBER],
     "objc": [_own("cc")],
-    "php": [_PRETTIER_REDOCLY_MEMBER],
-    "pkl": [_own("java")],
-    "protobuf": [_PROTOBUF_MEMBER],
+    "php": [PRETTIER_REDOCLY_MEMBER],
+    "pkl": [PKL_LSP_MEMBER],
     "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
-    "xml": [_PRETTIER_REDOCLY_MEMBER],
+    "xml": [PRETTIER_REDOCLY_MEMBER],
 }
 
 _MEMBERS = {
@@ -46,23 +53,28 @@ _MEMBERS = {
     for family in REAL_CLASS_TO_FAMILY.values()
 }
 
-def _runs(member, capability, tool, class_id):
-    """Reports whether a shard of the member runs the tool on the class for the capability."""
-    shards = member.cfg.shards
-    return class_id in member.cfg.tool_classes.get(tool, [class_id]) and any([
-        shards[name]["capability"] == capability and tool in shards[name]["tools"]
-        for name in (member.shards if member.shards != None else shards)
-    ])
-
 def _uncovered(family, members):
     """Lists each tool and class of the family that a policy can select but none of the members runs."""
     return [
-        ":".join([family, capability, tool, class_id])
-        for tool, capabilities in REAL_ADAPTERS.items()
-        for capability, classes in capabilities.items()
-        for class_id in classes
-        if REAL_CLASS_TO_FAMILY[class_id] == family and not any([_runs(member, capability, tool, class_id) for member in members])
+        family + ":" + gap
+        for capability in CAPABILITIES
+        for gap in uncovered_tools(capability, [family], real_run_classes(capability, members))
     ]
+
+def _untested(lang, aspects_of):
+    """Lists the format and lint shards of the language's member that no conformance subject runs."""
+    shards = FAMILY_MEMBERS["@rules_dx//" + LANGS[lang]["quality"]["bzl"]].cfg.shards
+    return [
+        lang + ":" + name
+        for name, shard in shards.items()
+        if shard["capability"] in ["format", "lint"] and SHARD_ASPECTS[name] not in aspects_of[shard["capability"]]
+    ]
+
+def _aspects_by_capability(subjects):
+    return {
+        capability: [aspect for kinds in subjects for aspect in kinds.get(capability, [])]
+        for capability in ["format", "lint"]
+    }
 
 def member_coverage_unit_tests(name):
     starlark_test(
@@ -75,9 +87,27 @@ def member_coverage_unit_tests(name):
                 [],
             ),
             expect_equal(
+                "the shell member without a recognizer runs every tool of shell sources",
+                _uncovered("shell", [_SHELL_FILE_MEMBER] + _SHARED),
+                [],
+            ),
+            expect_equal(
                 "a list that lacks the member of an optional tool is reported",
                 _uncovered("avro", [_own("avro"), _own("text")]),
                 ["avro:format:prettier:avro"],
+            ),
+            expect_equal(
+                "the conformance subjects run every format and lint shard of their languages",
+                [gap for lang in QUALITY_ASPECTS for gap in _untested(lang, _aspects_by_capability(QUALITY_ASPECTS.values()))],
+                [],
+            ),
+            expect_equal(
+                "a conformance subject that lacks the second lint shard is reported",
+                _untested("javascript", _aspects_by_capability([{
+                    "format": QUALITY_ASPECTS["javascript"]["format"],
+                    "lint": [aspect for aspect in QUALITY_ASPECTS["javascript"]["lint"] if aspect != SHARD_ASPECTS["real_js_stylelint_lint"]],
+                }])),
+                ["javascript:real_js_stylelint_lint"],
             ),
         ],
     )

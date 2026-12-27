@@ -1,1 +1,1 @@
-{"version": 1, "fields": ["name", "qty", "price_cents"]}
+{ "version": 1, "fields": ["name", "qty", "price_cents"] }

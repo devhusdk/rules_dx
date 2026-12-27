@@ -1,9 +1,9 @@
 use super::languages::owners;
 use super::records::{links, parse_records};
-use super::unloaded::broken_packages;
+use super::unloaded::{LoadErrors, broken_packages};
 use super::{
-    Kind, MAIN_EXPRESSION, Record, RuleGraph, Unloaded, expression_argv, kind_flags,
-    main_expression, packages_expression, query_flags,
+    Kind, MAIN_EXPRESSION, Record, RuleGraph, Unloaded, expression_argv, is_rules_dx_root,
+    kind_flags, main_expression, packages_expression, query_flags,
 };
 use crate::resolve::no_targets::has_no_packages;
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
@@ -66,7 +66,7 @@ impl RuleGraph {
         runner: &dyn QueryRunner,
         startup_options: &[String],
     ) -> Result<Self, ResolveError> {
-        let expression = main_expression(workspace);
+        let expression = main_expression(workspace)?;
         let argv = expression_argv(expression, query_flags(), startup_options);
         Self::load_argv(expression, &argv, workspace, runner)
     }
@@ -93,17 +93,20 @@ impl RuleGraph {
             None
         } else {
             let failure = QueryFailure::exited(&result, workspace);
-            let packages = broken_packages(workspace, &result.stderr)
-                .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
+            let broken = broken_packages(workspace, &result.stderr);
+            if broken.main.is_empty() && !broken.has_external {
+                return Err(ResolveError::query(expression, failure));
+            }
             Some(Unloaded {
+                errors: LoadErrors::read(workspace, &result.stderr),
                 expression: expression.to_owned(),
                 failure,
-                packages,
+                packages: broken.main,
             })
         };
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
         let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
-        let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
+        let rules_dx_root = is_rules_dx_root(workspace)?;
         let mut file_owners: HashMap<String, RuleOwners<'static>> = HashMap::new();
         let mut graph = Self {
             aspect_only: HashMap::new(),

@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_setting")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
@@ -194,6 +194,11 @@ alias(
 )
 
 alias(
+    name = "go_versions",
+    actual = "@dx_workspace//:go_versions",
+)
+
+alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
 )
@@ -204,8 +209,18 @@ alias(
 )
 
 alias(
+    name = "rust_test_browser",
+    actual = "//rust/private/toolchain:test_browser",
+)
+
+alias(
     name = "toolchain_linker_preference",
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
+)
+
+alias(
+    name = "toolchain_linker_wrapper",
+    actual = "@rules_rust//rust/settings:toolchain_linker_wrapper",
 )
 
 alias(
@@ -239,30 +254,22 @@ workspace_policy_tests(name = "workspace_policy")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-exports_files(
-    [
-        "cross_tests.bzl",
-        "runtime_reset.bzl",
-    ],
-    visibility = ["//cli/prebuilt:__pkg__"],
-)
+module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "config_flag.bzl",
         "config_flags.bzl",
+        "cross_tests.bzl",
+        "cross_tests_tests.bzl",
         "lang_settings.bzl",
+        "optional_cc.bzl",
         "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",
         "tool_defaults.bzl",
         "tool_flag.bzl",
-        "cross_tests.bzl",
-        "cross_tests_tests.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -1,5 +1,5 @@
 load("@dx_rust_fixture_crates//hello:data.bzl", "aliases")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//deploy:defs.bzl", "archive_deploy")
 load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
@@ -8,16 +8,12 @@ load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "r
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core:platform_key.bzl", "except_on")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "hello_lib",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "hello",
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -57,11 +53,13 @@ rust_binary(
     name = "hello",
     testonly = True,
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "hello",
     crate_root = "src/main.rs",
     edition = "2021",
-    deps = ["@dx_rust_fixture_crates//anyhow"] + [":hello_lib"],
+    deps = [
+        ":hello_lib",
+        "@dx_rust_fixture_crates//anyhow",
+    ],
 )
 
 rust_proc_macro(
@@ -173,8 +171,8 @@ rust_wrapper_conformance_tests(
 rust_test(
     name = "hello_test",
     testonly = True,
-    aliases = aliases(),
     crate = ":hello_lib",
+    deps = ["@dx_rust_fixture_crates//anyhow"],
 )
 
 rust_bench(
@@ -236,14 +234,6 @@ rust_test(
         "@rules_dx//tools/testing:dx_testing",
         "@rules_dx//tools/testing:dx_testing_artifacts",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 rust_library(
@@ -366,4 +356,16 @@ rust_default_crate_name_tests(
     name = "default_crate_name_staticlib_upstream_test",
     expected = "default_staticlib",
     target = ":default-staticlib_upstream",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
 )

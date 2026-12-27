@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+
+cargo_build_script(
+    name = "script_build_script",
+    srcs = ["build.rs"],
+)
+
+rust_library(
+    name = "script",
+    srcs = ["src/lib.rs"],
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+    deps = [":script_build_script"],
+)
+
+rust_test(
+    name = "script_test",
+    crate = ":script",
+    deps = [":script_build_script"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

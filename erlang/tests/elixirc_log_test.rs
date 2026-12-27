@@ -7,9 +7,9 @@ mod tests {
         for line in [
             format!("warning: compiled in {lib}"),
             "warning: variable \"unused\" is unused (if the variable is not meant to be used, prefix it with an underscore)".to_owned(),
-            format!("\u{2514}\u{2500} {lib}/dx_elixirc_warns.ex:5:5: DxElixircWarns.run/1"),
+            format!("\u{2514}\u{2500} {lib}/dx_elixirc_warns.ex:7:5: DxElixircWarns.run/1"),
             "warning: function helper/0 is unused".to_owned(),
-            format!("\u{2514}\u{2500} {lib}/dx_elixirc_warns.ex:9:8: DxElixircWarns (module)"),
+            format!("\u{2514}\u{2500} {lib}/dx_elixirc_warns.ex:11:8: DxElixircWarns (module)"),
         ] {
             assert!(log.lines().any(|found| found.trim() == line), "{line}\n{log}");
         }

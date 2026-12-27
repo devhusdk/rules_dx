@@ -3,7 +3,6 @@
 import argparse
 import ast
 import contextlib
-import importlib
 import pathlib
 import sys
 import tokenize
@@ -12,7 +11,7 @@ from typing import NamedTuple, override
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import Dynamic, import_tool
+from tool_bootstrap import Dynamic, import_module
 
 PYTHON_SUFFIXES = (".py", ".pyi")
 UNCHECKED = "could not check "
@@ -87,7 +86,7 @@ def _source_recorder(sources: dict[str, Source]) -> Dynamic:
         The extension, to pass to one griffe load.
 
     """
-    base = import_tool("griffe", "Extension")
+    base = import_module("griffe").Extension
 
     class Recorder(base):
         """Reads the sources while a git baseline is still checked out."""
@@ -110,7 +109,7 @@ def _source_recorder(sources: dict[str, Source]) -> Dynamic:
                     unread[parts] = error
                 sources[name + path.suffix] = Source(name, path.read_bytes(), error)
 
-    return import_tool("griffe", "load_extensions")(Recorder())
+    return import_module("griffe").load_extensions(Recorder())
 
 
 def _follow(package: Dynamic, path: str, found: set[str]) -> None:
@@ -129,7 +128,7 @@ def _follow(package: Dynamic, path: str, found: set[str]) -> None:
     if path in found:
         return
     found.add(path)
-    with contextlib.suppress(KeyError, import_tool("griffe", "AliasResolutionError")):
+    with contextlib.suppress(KeyError, import_module("griffe").AliasResolutionError):
         target = package.modules_collection[path]
         if target.is_alias:
             _follow(package, target.target_path, found)
@@ -197,7 +196,7 @@ def _is_public(package: Dynamic, module: str, imports: set[str]) -> bool:
         module.startswith(f"{path}.") for path in imports
     ):
         return True
-    make_module = import_tool("griffe", "Module")
+    make_module = import_module("griffe").Module
     parent = package
     for part in module.split(".")[1:]:
         member = parent.members.get(part)
@@ -247,9 +246,9 @@ def breaking_lines(
         A change starts with its file and line, the other lines with UNCHECKED.
 
     """
-    load = import_tool("griffe", "load")
-    find = import_tool("griffe", "find_breaking_changes")
-    finder: Dynamic = importlib.import_module("griffe._internal.finder")
+    load = import_module("griffe").load
+    find = import_module("griffe").find_breaking_changes
+    finder = import_module("griffe._internal.finder")
     finder.Path = SourcePath
     old_sources: dict[str, Source] = {}
     new_sources: dict[str, Source] = {}
@@ -258,13 +257,13 @@ def breaking_lines(
         if old_search is not None and len(old_search) > 0:
             old = load(package, search_paths=old_search, extensions=recorder)
         else:
-            old = import_tool("griffe", "load_git")(
+            old = import_module("griffe").load_git(
                 package, ref=against, search_paths=search, extensions=recorder
             )
         new = load(
             package, search_paths=search, extensions=_source_recorder(new_sources)
         )
-    except import_tool("griffe", "LoadingError") as error:
+    except import_module("griffe").LoadingError as error:
         return [_unchecked(package, f"its __init__.py: {error}")]
     lines = []
     unchecked = set()

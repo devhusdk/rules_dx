@@ -1,0 +1,76 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private/tools:driver.bzl", "elixir_driver")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+elixir_driver(
+    name = "driver",
+    driver = "import.exs",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+rust_library(
+    name = "elixir_import_lib",
+    srcs = [
+        "src/lib.rs",
+        "src/rebar.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "elixir_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+        "//cli/mix_exs:dx_mix_exs",
+    ],
+)
+
+rust_binary(
+    name = "elixir_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":elixir_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--elixir": ":driver"},
+    subcommand = "elixir_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
+    tags = ["block-network"],
+    deps = [
+        ":elixir_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["import.exs"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

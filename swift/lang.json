@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "swiftpkg",
 				"resolver": "@rules_dx//swift/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["Package.swift"],
+					"tool": "@rules_dx//swift/private/tools/import"
+				}
 			}
 		]
 	},
@@ -38,6 +42,7 @@
 		"swift_fuzz": {
 			"title": "swift_fuzz_test",
 			"platforms": ["linux_arm64", "linux_x86_64"],
+			"evidence": { "ours": 20624 },
 			"reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
 		}
 	},
@@ -63,13 +68,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "swift/private/quality:swift.bzl",
-		"defaults": {
-			"format": ["swift_format"],
-			"lint": ["swift_lint", "swiftlint", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".swift"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".swift"]
 	},
 	"docs": {
 		"bzl": "tools/docs/swift:aspect.bzl"

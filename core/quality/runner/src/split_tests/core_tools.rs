@@ -523,6 +523,24 @@ fn schema_check_reads_every_listed_schema_and_reports_one_position() {
 }
 
 #[test]
+fn schema_check_lists_a_schema_that_is_also_a_source() {
+    let made = batched_request(
+        &SCHEMA_CHECK,
+        "typecheck",
+        &[("a.json", "{}"), ("s.json", "{}")],
+    );
+    let listed = format!("s.json\t{}\n", made.1.join("s.json").display());
+    edited(&made.2, |doc| {
+        doc["lists"] = json!({"list-0": listed});
+        doc["resolve_lists"] = json!([{"extensions": [], "list": "list-0"}]);
+    });
+    let (_fixture, planned) = plan_fixture(made);
+    let list = file_list(&planned);
+    assert_eq!(list["sources"], json!(["a.json", "s.json"]));
+    assert_eq!(list["schemas"], json!(["s.json"]));
+}
+
+#[test]
 fn markdown_check_fails_the_action_on_any_other_exit() {
     let made = markdown_request(&[("doc/guide.md", "# Guide\n")], &[], &[]);
     let error = diagnosed(made, 2, "", "markdown_check: bad usage").unwrap_err();
@@ -586,17 +604,15 @@ fn supporting_files_named_twice_are_refused() {
 }
 
 #[test]
-fn supporting_files_that_are_not_utf8_are_refused() {
+fn a_linked_file_may_be_binary() {
     let guide = [("doc/guide.md", "# Guide\n")];
-    let binary: [(&str, &[u8]); 1] = [("doc/target.md", b"\xff")];
+    let binary: [(&str, &[u8]); 1] = [("doc/logo.png", b"\xff")];
     for made in [
         markdown_request(&guide, &binary, &[]),
         markdown_request(&guide, &[], &binary),
     ] {
-        assert_eq!(
-            diagnosed(made, 0, "", "").unwrap_err(),
-            r#"pipeline failed: invalid UTF-8 for "doc/target.md": invalid utf-8 sequence of 1 bytes from index 0"#
-        );
+        let result = diagnosed(made, 0, "", "").unwrap();
+        assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
     }
 }
 

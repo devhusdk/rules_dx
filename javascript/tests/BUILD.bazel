@@ -1,7 +1,10 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -58,6 +61,93 @@ ide_acquisition_test(
     binary = "//javascript/private/ide:node_tool",
     expected = NODE_VERSION_PREFIX,
     version_args = ["--version"],
+)
+
+copy_file(
+    name = "shipped_eslint_config",
+    src = "//core/quality/configs/eslint:config.mjs",
+    out = "shipped_eslint/config.mjs",
+)
+
+copy_file(
+    name = "shipped_eslint_excluded",
+    src = "//core/quality/configs/eslint:excluded.txt",
+    out = "shipped_eslint/excluded.txt",
+)
+
+copy_file(
+    name = "shipped_eslint_overlap",
+    src = "//core/quality/configs/eslint:overlap.txt",
+    out = "shipped_eslint/overlap.txt",
+)
+
+copy_file(
+    name = "shipped_biome_config",
+    src = "//core/quality/configs/biome:config.json",
+    out = "shipped_biome/config.json",
+)
+
+copy_file(
+    name = "biome",
+    src = "@dx_tools//:biome",
+    out = "biome.exe",
+    is_executable = True,
+)
+
+javascript_test(
+    name = "eslint_biome_overlap_test",
+    data = [
+        ":biome",
+        ":shipped_biome_config",
+        ":shipped_eslint_config",
+        ":shipped_eslint_overlap",
+        "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
+    ],
+    env = {"BIOME": "$(rootpath :biome)"},
+    main = "eslint_biome_overlap_test.mjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "vitest_driver_test",
+    srcs = ["vitest_driver_test.mjs"],
+    data = [
+        "//:node_modules/vitest",
+        "//javascript/private:vitest_driver",
+    ],
+    env = {"DX_VITEST_DRIVER": "$(rlocationpath //javascript/private:vitest_driver)"},
+    main = "vitest_driver_test.mjs",
+    patch_node_fs = False,
+    runner = "node",
+)
+
+javascript_test(
+    name = "eslint_excluded_test",
+    data = [
+        ":shipped_eslint_config",
+        ":shipped_eslint_excluded",
+        "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
+    ],
+    main = "eslint_excluded_test.mjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "eslint_npm_links_test",
+    data = [
+        ":shipped_eslint_config",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_npm_links_test.mjs",
+    runner = "node",
+    # Why: Bazel has no sandbox on Windows, so no file link leads out of one.
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 javascript_test(
@@ -251,24 +341,38 @@ test_suite(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "dev_hub_tests.bzl",
-        "defs_tests.bzl",
-        "launcher_tests.bzl",
-        "libc_tests.bzl",
-        "platform_store_tests.bzl",
-        "runfiles_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+check_results_tests(
+    name = "jsonc_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "eslint",
+            "text",
+        ],
+        "typecheck": [
+            "core",
+            "js",
+        ],
+    },
+    owner = "with_jsonc",
 )
 
 javascript_library(
     name = "late_rival",
     testonly = True,
     srcs = ["late_rival.cjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "dev_hub_tests.bzl",
+        "launcher_tests.bzl",
+        "libc_tests.bzl",
+        "platform_store_tests.bzl",
+        "runfiles_tests.bzl",
+    ],
 )

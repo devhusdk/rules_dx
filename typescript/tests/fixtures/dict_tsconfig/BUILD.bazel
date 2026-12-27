@@ -1,14 +1,10 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//tools/testing/conformance:defs.bzl", "dx_lint_error_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
-# gazelle:exclude start.mts
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _TSCONFIG = {
     "compilerOptions": {
@@ -35,6 +31,25 @@ typescript_library(
     extends = "@dx_typescript_sources//:strict",
     transpiler = "tsc",
     tsconfig = {},
+)
+
+typescript_library(
+    name = "lint_dirty",
+    srcs = ["lint_dirty.ts"],
+    declaration_srcs = ["@dx_typescript_sources//:limit.d.ts"],
+    extends = "@dx_typescript_sources//:strict",
+    tags = ["manual"],
+    transpiler = "tsc",
+    tsconfig = {},
+)
+
+dx_lint_error_test(
+    name = "typed_lint_error_test",
+    lang = "typescript",
+    line = 2,
+    rule = "@typescript-eslint/only-throw-error",
+    source = "lint_dirty.ts",
+    target = ":lint_dirty.lint",
 )
 
 typescript_binary(
@@ -99,8 +114,7 @@ typescript_library(
     }.items()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

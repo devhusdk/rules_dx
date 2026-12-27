@@ -1,4 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core:pins_data.bzl", "PINS")
 load("//php:defs.bzl", "php_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -31,7 +33,7 @@ toolchain_type(
 
 php_library(
     name = "runfiles",
-    srcs = ["//php/private:Runfiles.php"],
+    srcs = ["Runfiles.php"],
     visibility = ["//visibility:public"],
 )
 
@@ -41,6 +43,31 @@ module_srcs(
         "*.bzl",
     ]) + [
         "BUILD.bazel",
+        "Runfiles.php",
         "pins.json",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

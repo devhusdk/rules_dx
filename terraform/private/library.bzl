@@ -1,6 +1,7 @@
 """The terraform_library rule."""
 
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//terraform/private/quality:checks.bzl", "TERRAFORM_SOURCE_SPECS")
 load(":providers.bzl", "TerraformModuleInfo", "TerraformProviderInfo")
 
 visibility("private")
@@ -33,7 +34,7 @@ def _terraform_library_impl(ctx):
             ctx.files.srcs,
             transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
         )),
-        dx_quality_sources(ctx.files.srcs, [("terraform", ["tf", "tfvars", "hcl"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, TERRAFORM_SOURCE_SPECS, str(ctx.label)),
         info,
     ]
 

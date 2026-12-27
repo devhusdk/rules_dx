@@ -43,7 +43,24 @@ run.
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. Then:
+List your packages in `Directory.Packages.props`, NuGet's file for package
+versions:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />
+  </ItemGroup>
+</Project>
+```
+
+A plain version such as `3.37.1` is the lowest one you accept. A version in
+brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
+the exact version of every package. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -58,33 +75,37 @@ List your packages in a `paket.dependencies` file. Then:
 
    `@nuget` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
-   beside `paket.dependencies`.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
+   `Directory.Packages.props`.
 3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
-   adds the package whose id starts the namespace of an `open`.
+   adds the package whose name, or whose assembly name, starts the namespace
+   of an `open`.
+
+If two projects need different versions of one package, give one of them its
+own directory with its own `Directory.Packages.props`. Declare its lock with a
+second `nuget.lock` tag, named after the directory: `nuget_legacy` for
+`legacy/`. Code uses the nearest `Directory.Packages.props` at or above it.
 
 ## Quality
 
-`fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
-until you turn it on in `MODULE.bazel`:
+`fantomas` formats, `fsharplint` and `typos` lint and `fsc` typechecks F# by
+default. dx fetches all of them, so you install nothing:
+
+```sh
+dx format //app/...
+dx lint //app/...
+dx typecheck //app/...
+```
+
+To drop a tool, name it with a `-` in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "fsharp",
-    format = ["fantomas"],
-    lint = ["fsharplint", "typos"],
-    typecheck = ["fsc"],
-)
+dx.tools(language = "fsharp", format = ["-fantomas"])
 ```
 
-dx fetches all three, so you install nothing:
-
-```sh
-bazel run @rules_dx//dx/launch:dx -- format //app/...
-bazel run @rules_dx//dx/launch:dx -- lint //app/...
-bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
-```
+The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`.
 
 `fsc` compiles each target a second time with the pinned F# compiler and
 reports its `FS` diagnostics. It checks every framework in a
@@ -103,7 +124,46 @@ to allow them. For the whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each F# target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Tests
+
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, gets its own
+`fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+the runner's package to `deps` when your lock has it:
+
+| `runner` | Tests | Package |
+| --- | --- | --- |
+| `"nunit"` | NUnit | `NUnitLite` |
+| `"xunit"` | xUnit v3 | `xunit.v3` |
+| `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
+
+Add a missing package, then generate again:
+
+```sh
+dx add --apply nuget:NUnitLite <version>
+dx generate --apply
+```
+
+A test with its own `[<EntryPoint>]` starts itself and sets no `runner`, as does a
+test of MSTest. When a file uses both NUnit and xUnit
+and your lock has both packages, choose the `runner` yourself. `dx generate` then
+adds its package.
 
 An `fsharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
 So does one that runs MSTest: its own runner reports this. A filter that matches

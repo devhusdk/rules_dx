@@ -4,7 +4,6 @@ use super::test_support::{
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::lock_hubs;
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
 use dx_audit::advisory_live::AdvisoryLoadError;
@@ -357,6 +356,10 @@ crate.from_cargo(
 use_repo(crate, "cargo")
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//third_party/jvm:gradle/libs.versions.toml",
+)
 maven.install(
     name = "maven",
     lock_file = "//third_party/jvm:{maven_lock}",
@@ -405,6 +408,23 @@ pub(super) fn write_hubs(harness: &Harness) {
         ("npm-tools", "aspect_rules_js++npm+npm-tools"),
         ("nuget", "+nuget+nuget"),
     ]);
+    for (target, input) in [
+        ("//:demo", "@npm//:react"),
+        ("//cc/private/tools/context:hello", "@cargo//:serde"),
+        (
+            "//examples/adopt-polyglot/frontend:frontend",
+            "@npm-adopt-polyglot//:react",
+        ),
+        (
+            "//javascript/tests/fixtures/adopt_js_ts:app",
+            "@npm-adopt//:react",
+        ),
+        ("//third_party/dotnet:dotnet", "@nuget//:xunit"),
+        ("//third_party/go:go", "@com_github_google_go_cmp//cmp"),
+        ("//third_party/jvm:maven_install", "@maven//:junit_junit"),
+    ] {
+        harness.query.stand_inputs(target, &[input]);
+    }
 }
 
 fn run_on(
@@ -484,14 +504,7 @@ pub(super) fn write_maven_lock(harness: &Harness) {
 pub(super) fn write_nuget_lock(harness: &Harness) {
     harness.write_source(
         &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
-        "{}\n",
-    );
-    harness.write_source(
-        &format!(
-            "third_party/dotnet/{}",
-            lock_hubs::state_of("nuget").expect("hub")
-        ),
-        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n",
+        "{\"packages\": []}\n",
     );
 }
 
@@ -768,7 +781,7 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
     )
 }
 
-fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
+fn script_bazel(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(code),
         stdout: stdout.as_bytes().to_vec(),
@@ -800,7 +813,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
 pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
-        script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
+        script_bazel(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
     });
     assert_eq!(
         reported,
@@ -825,11 +838,14 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-resolve-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&format!("{base_text}\n"));
     });
     assert_eq!(reported, Reported::clean(AuditFamily::Security));
-    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls[1].contains(&"build".to_owned()), "{calls:?}");
+    assert_eq!(calls[1].last().map(String::as_str), Some(TOOL_LABEL));
     assert_eq!(info_calls.len(), 1, "{info_calls:?}");
     assert!(info_calls[0].ends_with(&["info".to_owned(), "output_base".to_owned()]));
     let launches = runner.0.calls.borrow();
@@ -851,10 +867,27 @@ fn audit_live_asks_for_gitleaks_under_the_name_the_workspace_gives_rules_dx() {
                 "{module}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
             ),
         );
-        script_cquery(harness, 1, "", "ERROR: stop here\n");
+        script_bazel(harness, 1, "", "ERROR: stop here\n");
     });
     let want = TOOL_LABEL.replace("@rules_dx//", "@dx//");
     assert!(calls[0].contains(&want), "{want}: {calls:?}");
+}
+
+#[test]
+pub(super) fn audit_live_failed_gitleaks_download_is_never_clean() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (reported, _calls, _info_calls) = run_unpinned("audit-no-download", &runner, &|harness| {
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 1, "", "ERROR: download failed\n");
+        harness.query.script_info("/base");
+    });
+    assert_eq!(
+        reported,
+        unresolved_gitleaks(&format!(
+            "build of {TOOL_LABEL} failed: exit 1: ERROR: download failed"
+        ))
+    );
+    assert!(runner.0.calls.borrow().is_empty(), "no launch");
 }
 
 #[test]
@@ -863,7 +896,8 @@ pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, _calls, _info_calls) = run_unpinned("audit-missing-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&base_text);
     });
     let tool = base.path().join("external").join("x").join("gitleaks");
@@ -930,14 +964,14 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
 pub(super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
     for (scope, rel) in [
         (
-            "javascript/tests/fixtures/adopt_js_ts/app",
+            "//javascript/tests/fixtures/adopt_js_ts:app",
             &format!(
                 "javascript/tests/fixtures/adopt_js_ts/{}",
                 Ecosystem::Npm.lockfile()
             ),
         ),
         (
-            "examples/adopt-polyglot/frontend",
+            "//examples/adopt-polyglot/frontend:frontend",
             &format!("examples/adopt-polyglot/{}", Ecosystem::Npm.lockfile()),
         ),
         (
@@ -1338,11 +1372,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         &|harness| {
             harness.write_source(
                 &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
-                "{}\n",
-            );
-            harness.write_source(
-                &format!("third_party/dotnet/{}", lock_hubs::state_of("nuget").expect("hub")),
-                "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n",
+                r#"{"packages": [{"archives": [{"sha256": "00", "type": "zip", "urls": ["https://api.nuget.org/v3-flatcontainer/fsharp.core/10.1.201/fsharp.core.10.1.201.nupkg"]}], "name": "FSharp.Core", "version": "10.1.201"}]}"#,
             );
             harness.write_source(
                 "license.toml",
@@ -1354,6 +1384,10 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 
     let runner_3 = AuditRunner::clean();
     let reported_3 = run_reported(&["license", "//third_party/go:go"], &runner_3, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
@@ -1367,6 +1401,10 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 
     let runner_2 = AuditRunner::clean();
     let reported_2 = run_reported(&["license", "//third_party/go:go"], &runner_2, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",

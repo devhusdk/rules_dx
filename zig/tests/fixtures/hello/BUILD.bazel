@@ -1,5 +1,4 @@
-# gazelle:ignore
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/testing:make_variables.bzl", "make_variables")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
@@ -83,13 +82,6 @@ make_variables(
     variables = {"ZMODE": "ReleaseFast"},
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 no_coverage_options_test(
     name = "greet_test_coverage_options_test",
     size = "small",
@@ -100,4 +92,10 @@ no_coverage_options_test(
     name = "hello_coverage_options_test",
     size = "small",
     target_under_test = ":hello",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

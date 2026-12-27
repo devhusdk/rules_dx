@@ -1,12 +1,9 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
 load(":kotlinc_opts_tests.bzl", "default_warnings_as_errors_test", "flag_off_test", "warnings_as_errors_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kt_kotlinc_options(
     name = "custom",
@@ -34,19 +31,17 @@ default_warnings_as_errors_test(
     target_under_test = "@rules_dx//kotlin/private:warnings_as_errors",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "kotlinc_opts_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 kotlin_library(
     name = "custom_opts",
     testonly = True,
     srcs = ["customopts/Lib.kt"],
     kotlinc_opts = ":custom",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "kotlinc_opts_tests.bzl",
+    ],
 )

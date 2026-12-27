@@ -65,13 +65,13 @@ def starter_sources(name, language, files):
     cc_library(
         name = name + "_accepted",
         testonly = True,
-        srcs = ["consumers/cc_fixture/" + files["accepted"]],
+        srcs = [files["accepted"]],
     )
 
     cc_library(
         name = name + "_rejected",
         testonly = True,
-        srcs = ["consumers/cc_fixture/" + files["rejected"]],
+        srcs = [files["rejected"]],
         tags = ["manual"],
     )
 

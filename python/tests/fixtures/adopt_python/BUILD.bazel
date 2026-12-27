@@ -1,21 +1,23 @@
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
+# gazelle:dx_external python python/tests/fixtures/hello/uv.lock
 
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
-    visibility = ["//:__pkg__"],
-)
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 
 exports_files([
     "pyproject.toml",
     "uv.lock",
 ])
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+)

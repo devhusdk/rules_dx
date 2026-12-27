@@ -17,7 +17,19 @@
       "deps": [],
       "name": "jason",
       "provides": [
-        "jason"
+        "Jason",
+        "Jason.Codegen",
+        "Jason.DecodeError",
+        "Jason.Decoder",
+        "Jason.Encode",
+        "Jason.EncodeError",
+        "Jason.Encoder",
+        "Jason.Formatter",
+        "Jason.Fragment",
+        "Jason.Helpers",
+        "Jason.OrderedObject",
+        "Jason.Sigil",
+        "app:jason"
       ],
       "version": "1.4.4"
     }

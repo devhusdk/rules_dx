@@ -169,7 +169,7 @@ fn a_broken_package_does_not_hide_a_missing_check_elsewhere() {
         ]);
         owner.to_string()
     });
-    let partial = |stdout: &str| crate::resolve::QueryResult {
+    let partial = |stdout: &str| QueryResult {
         code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
         ..FakeQuery::ok(stdout)
     };
@@ -341,4 +341,594 @@ fn a_record_that_is_not_json_is_a_query_error() {
         matches!(error, ResolveError::QueryFailed { .. }),
         "{error:?}"
     );
+}
+
+fn holding(name: &str, class: &str, srcs: &[&str], tags: &[&str]) -> serde_json::Value {
+    holding_in("srcs", name, class, srcs, tags)
+}
+
+fn holding_in(
+    attribute: &str,
+    name: &str,
+    class: &str,
+    files: &[&str],
+    tags: &[&str],
+) -> serde_json::Value {
+    let mut rule = record(name, class, class);
+    rule["rule"]["attribute"] = serde_json::json!([
+        {"name": attribute, "type": "LABEL_LIST", "stringListValue": files},
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": tags},
+    ]);
+    rule
+}
+
+#[test]
+fn a_file_that_no_target_checks_is_unplaced() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "REPO.bazel", "ignore_directories([\"vendor\"])\n");
+    write_file(root, "BUILD.bazel", "# gazelle:exclude skipped\n");
+    write_file(root, "ign/BUILD.bazel", "# gazelle:ignore\n");
+    write_file(root, "lib/BUILD.bazel", "");
+    let rows = [
+        (".devcontainer/devcontainer.json", "{}", false),
+        (".github/workflows/ci.yml", "a: 1\n", true),
+        (".own/BUILD.bazel", "", true),
+        (".own/a.json", "{}", true),
+        ("docs/api/BUILD.bazel", "", false),
+        ("ign/notes.md", "# Notes\n", true),
+        ("lib/bundle.json", "{}", false),
+        ("lib/dart_config.yaml", "a: 1\n", true),
+        ("lib/data.bin", "", false),
+        ("lib/.vscode/settings.json", "{}", false),
+        ("lib/held.yaml", "a: 1\n", false),
+        ("lib/LICENSE", "All rights reserved\n", false),
+        ("lib/listed.json", "{}", true),
+        ("lib/manual.json", "{}", true),
+        ("lib/mine.local.json", "{}", false),
+        ("lib/opted_out.json", "{}", false),
+        ("lib/package-lock.json", "{}", false),
+        ("lib/partly.json", "{}", true),
+        ("lib/run", "#!/usr/bin/env bash\n", true),
+        ("lib/tool_config.toml", "a = 1\n", true),
+        ("new/BUILD.bazel", "", true),
+        ("new/a.toml", "a = 1\n", true),
+        ("no_build/a.toml", "a = 1\n", true),
+        ("skipped/a.yaml", "a: 1\n", true),
+        ("third_party/other/BUILD.bazel", "", true),
+        (
+            "third_party/rules_dx/BUILD.bazel",
+            "# gazelle:ignore\n",
+            false,
+        ),
+        ("third_party/rules_dx/rules_dx.MODULE.bazel", "", false),
+        ("vendor/a.yaml", "a: 1\n", false),
+    ];
+    for (path, text, _) in rows {
+        write_file(root, path, text);
+    }
+    let every = ["no-format", "no-lint", "no-typecheck"];
+    let lines = [
+        holding(
+            "//:starlark_files",
+            "starlark_library",
+            &[
+                "//:BUILD.bazel",
+                "//:MODULE.bazel",
+                "//:REPO.bazel",
+                "//docs/api:BUILD.bazel",
+                "//ign:BUILD.bazel",
+                "//lib:BUILD.bazel",
+            ],
+            &[],
+        ),
+        holding(
+            "//lib:yaml_files",
+            "yaml_library",
+            &["//lib:held.yaml", "//lib:bundle"],
+            &[],
+        ),
+        holding("//lib:bundle", "filegroup", &["//lib:bundle.json"], &[]),
+        holding("//lib:plain", "filegroup", &["//lib:listed.json"], &[]),
+        holding(
+            "//lib:part",
+            "filegroup",
+            &["//lib:partly.json"],
+            &every[..2],
+        ),
+        holding("//lib:out", "filegroup", &["//lib:opted_out.json"], &every),
+        holding(
+            "//lib:by_hand",
+            "json_library",
+            &["//lib:manual.json"],
+            &["manual"],
+        ),
+        holding(
+            "//lib:dart_config",
+            "dart_config",
+            &["//lib:dart_config.yaml"],
+            &[],
+        ),
+        holding(
+            "//lib:tool_config",
+            "dx_tool_config",
+            &["//lib:tool_config.toml"],
+            &[],
+        ),
+    ];
+    let unplaced = |targets: &[&str], excluded: &[&str]| {
+        let resolved = ResolvedScope {
+            excluded: strings(excluded),
+            ..scope(targets)
+        };
+        let placed = ScopedSources::default()
+            .widen(&strings(&["//..."]), root, &answer(&lines), &[])
+            .expect("query")
+            .placed
+            .expect("a complete answer");
+        let found = crate::resolve::unplaced_files(
+            &dx_adopt::SourceTree::settled(root),
+            &resolved,
+            &placed,
+            &answer(&[]),
+            &[],
+        )
+        .expect("files");
+        assert!(!found.is_uncertain, "{found:?}");
+        found.files
+    };
+    let want: Vec<&str> = rows
+        .iter()
+        .filter(|(_, _, is_unplaced)| *is_unplaced)
+        .map(|(path, _, _)| *path)
+        .collect();
+    let mut found = unplaced(&["//..."], &[]);
+    found.sort();
+    let mut sorted = want;
+    sorted.sort_unstable();
+    assert_eq!(found, sorted);
+    assert_eq!(
+        unplaced(&["//new/..."], &[]),
+        ["new/BUILD.bazel", "new/a.toml"]
+    );
+    assert_eq!(unplaced(&["//new:all", "//new:a"], &[]), [""; 0]);
+    assert_eq!(unplaced(&["//new/..."], &["//new/..."]), [""; 0]);
+}
+
+fn unplaced_below(
+    root: &Path,
+    targets: &[&str],
+    in_scope: &[serde_json::Value],
+    elsewhere: &FakeQuery,
+) -> Result<crate::resolve::Unplaced, ResolveError> {
+    let placed = ScopedSources::default()
+        .widen(&strings(&["//..."]), root, &answer(in_scope), &[])?
+        .placed
+        .expect("the scope has a tree");
+    crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(targets),
+        &placed,
+        elsewhere,
+        &[],
+    )
+}
+
+fn partial(lines: &[serde_json::Value]) -> FakeQuery {
+    FakeQuery::new(vec![
+        partial_result(lines),
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ])
+}
+
+#[test]
+fn a_folder_scope_looks_for_owners_in_the_packages_that_could_hold_the_file() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    write_file(root, "docs/b.yaml", "b: 1\n");
+    write_file(root, "docs/api/BUILD.bazel", "");
+    write_file(root, "docs/api/c.yaml", "c: 1\n");
+    write_file(
+        root,
+        "other/BUILD.bazel",
+        "yaml_library(name = \"far\", srcs = [\"//docs/api:c.yaml\", '@app//docs/api:BUILD.bazel'])\n",
+    );
+    write_file(root, "unrelated/BUILD.bazel", "");
+    let query = answer(&[
+        holding("//:near", "yaml_library", &["//:docs/a.yaml"], &[]),
+        holding(
+            "//other:far",
+            "yaml_library",
+            &["//docs/api:c.yaml", "//docs/api:BUILD.bazel"],
+            &[],
+        ),
+    ]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/b.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+    let asked = query.expressions();
+    assert!(asked[1].contains("//..."), "{asked:?}");
+    assert!(
+        asked[0].contains("//:all") && asked[0].contains("//other:all"),
+        "{asked:?}"
+    );
+    assert!(!asked[0].contains("unrelated"), "{asked:?}");
+}
+
+fn partial_result(lines: &[serde_json::Value]) -> QueryResult {
+    let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    QueryResult {
+        code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
+        ..FakeQuery::ok(&lines.join("\n"))
+    }
+}
+
+#[test]
+fn a_folder_scope_finds_an_owner_that_no_build_file_shows() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    write_file(root, "docs/b.yaml", "b: 1\n");
+    write_file(root, "far/BUILD.bazel", "load(\":files.bzl\", \"files\")\n");
+    let owner = holding("//far:files", "yaml_library", &["//:docs/a.yaml"], &[]);
+    let query = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok(&owner.to_string())]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/b.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn an_incomplete_folder_answer_is_settled_by_the_whole_workspace() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let placed = Placed::default();
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//docs/..."]),
+        &placed,
+        &answer(&[]),
+        &[],
+    )
+    .expect("files");
+    assert_eq!(found.files, ["docs/a.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn a_file_is_uncertain_when_a_package_of_the_workspace_does_not_load() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let query = FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        partial_result(&[]),
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/a.yaml"]);
+    assert!(found.is_uncertain, "{found:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_tracked_script_that_cannot_be_read_is_an_error() {
+    use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "run", "#!/bin/sh\n");
+    let script = root.join("run");
+    dx_test_git::init_main(root, root);
+    let lock = |mode| {
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(mode)).expect("chmod");
+    };
+    lock(0o000);
+    let found = unplaced_below(root, &["//..."], &[], &answer(&[])).expect("untracked");
+    assert_eq!(Vec::from_iter(found.unread.keys()), ["run"]);
+    assert!(!found.files.contains(&"run".to_owned()), "{found:?}");
+    lock(0o755);
+    dx_test_git::commit_all(root, root, "init");
+    lock(0o000);
+    let error = unplaced_below(root, &["//..."], &[], &answer(&[])).expect_err("unreadable");
+    assert_eq!(
+        error.location().map(dx_error::Location::file),
+        Some("run"),
+        "{error}"
+    );
+}
+
+#[test]
+fn dependency_sets_that_cannot_be_read_are_an_error() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "MODULE.bazel", "module(name = \"app\"\n");
+    let error = unplaced_below(root, &["//..."], &[], &answer(&[])).expect_err("no module");
+    assert!(matches!(error, ResolveError::Config(_)), "{error:?}");
+}
+
+#[test]
+fn a_partial_answer_keeps_what_it_knows_and_says_that_it_is_partial() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "a.yaml", "a: 1\n");
+    let held = holding(
+        "//:held",
+        "starlark_library",
+        &["//:BUILD.bazel", "//:MODULE.bazel"],
+        &[],
+    );
+    let placed = ScopedSources::default()
+        .widen(&strings(&["//..."]), root, &partial(&[held]), &[])
+        .expect("query")
+        .placed
+        .expect("the scope has a tree");
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//..."]),
+        &placed,
+        &answer(&[]),
+        &[],
+    )
+    .expect("files");
+    assert_eq!(found.files, ["a.yaml"]);
+    assert!(found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn a_target_whose_sources_no_check_covers_is_named() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "app/BUILD.bazel", "");
+    for file in ["bare.json", "bundled.json", "data.bin", "held.json"] {
+        write_file(root, &format!("app/{file}"), "{}");
+    }
+    let rules_dx = "@@rules_dx+//deploy/private:pub.bzl%_pub_config";
+    let holder = |name: &str, key: &str, srcs: &[&str], tags: &[&str]| {
+        let mut rule = holding(&format!("//app:{name}"), "_pub_config", srcs, tags);
+        rule["rule"]["ruleClassKey"] = serde_json::json!(key);
+        rule
+    };
+    let bare = &["//app:bare.json"][..];
+    let mut check = holder(
+        "lib.lint",
+        rules_dx,
+        &[],
+        &["dx-check", "dx-lint", "manual"],
+    );
+    if let Some(attributes) = check["rule"]["attribute"].as_array_mut() {
+        attributes.extend([
+            serde_json::json!({"name": "owner", "type": "STRING", "stringValue": "lib"}),
+            serde_json::json!({"name": "target", "type": "LABEL", "stringValue": "//app:lib"}),
+        ]);
+    }
+    let lines = [
+        holder(
+            "lib",
+            rules_dx,
+            &["//app:held.json", "//app:bundle"],
+            &["dx-has-checks"],
+        ),
+        check,
+        holding("//app:bundle", "filegroup", &["//app:bundled.json"], &[]),
+        holding("//app:more", "filegroup", bare, &[]),
+        holder("bare", rules_dx, bare, &[]),
+        holder("through_a_filegroup", rules_dx, &["//app:more"], &[]),
+        holder("no_lint", rules_dx, bare, &["no-lint"]),
+        holder("by_hand", rules_dx, bare, &["manual"]),
+        holder("of_the_owner", rules_dx, &["//app:held.json"], &[]),
+        holder(
+            "of_the_owner_in_a_filegroup",
+            rules_dx,
+            &["//app:bundled.json"],
+            &[],
+        ),
+        holder("no_source", rules_dx, &["//app:data.bin"], &[]),
+        holder("generated", rules_dx, &["//app:generated.json"], &[]),
+        holder(
+            "third_party",
+            "@@rules_other+//:defs.bzl%other_library",
+            bare,
+            &[],
+        ),
+        holder("local", "//:defs.bzl%local_library", bare, &[]),
+        holding("//app:script", "genrule", bare, &[]),
+    ];
+    let unchecked = |targets: &[&str], excluded: &[&str]| {
+        let resolved = ResolvedScope {
+            excluded: strings(excluded),
+            ..scope(targets)
+        };
+        let mut checks = ScopedSources::default()
+            .widen(&resolved.targets, root, &answer(&lines), &[])
+            .expect("query")
+            .checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let selected = checks
+            .select(&resolved, &resolved.excluded, crate::args::Command::Lint)
+            .expect("select");
+        Vec::from_iter(selected.unchecked)
+    };
+    let named = strings(&[
+        "//app:bare",
+        "//app:local",
+        "//app:third_party",
+        "//app:through_a_filegroup",
+    ]);
+    assert_eq!(unchecked(&["//..."], &[]), named);
+    assert_eq!(unchecked(&["//app:all"], &[]), named);
+    assert_eq!(unchecked(&["//app:bare"], &[]), named[..1]);
+    assert_eq!(unchecked(&["//..."], &["//app/..."]), [""; 0]);
+    let covered = ["//app:lib", "//app:no_lint", "//app:no_source"];
+    for name in covered {
+        assert_eq!(unchecked(&[name], &[]), [""; 0], "{name}");
+    }
+    for name in ["//app:by_hand", "//app:more", "//app:script"] {
+        assert_eq!(unchecked(&[name], &[]), [name]);
+        assert!(unchecked(&["//...", name], &[]).contains(&name.to_owned()));
+    }
+}
+
+fn with_inputs(mut rule: serde_json::Value, inputs: &[&str]) -> serde_json::Value {
+    rule["rule"]["ruleInput"] = serde_json::json!(inputs);
+    rule
+}
+
+#[test]
+fn a_program_source_that_no_target_lists_is_unplaced() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    let rows = [
+        ("lib/Dockerfile.dev", true),
+        ("lib/alias.kt", true),
+        ("lib/alone.rs", true),
+        ("lib/app.ts", true),
+        ("lib/bundled.cc", false),
+        ("lib/by_hand.java", false),
+        ("lib/data.py", false),
+        ("lib/fixture.rb", true),
+        ("lib/generated.lua", true),
+        ("lib/included.inc", false),
+        ("lib/listed.go", true),
+        ("lib/notes.txt", false),
+        ("lib/opted_out.swift", false),
+        ("lib/packed.rs", true),
+        ("lib/partly.php", true),
+        ("lib/stack.template", false),
+        ("lib/stub.pyi", false),
+        ("lib/textual.inl", false),
+        ("other/far.zig", false),
+    ];
+    for (path, _) in rows {
+        write_file(root, path, "text\n");
+    }
+    write_file(root, "lib/BUILD.bazel", "");
+    write_file(
+        root,
+        "lib/words.ts",
+        "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n",
+    );
+    write_file(root, "user/BUILD.bazel", "x(data = [\"//lib:data.py\"])\n");
+    let every = ["no-format", "no-lint", "no-typecheck"];
+    let query = answer(&[
+        holding("//lib:cc", "cc_library", &["//lib:bundle"], &[]),
+        holding("//lib:bundle", "filegroup", &["//lib:bundled.cc"], &[]),
+        holding_in(
+            "additional_compiler_inputs",
+            "//lib:compiler_inputs",
+            "cc_binary",
+            &["//lib:included"],
+            &[],
+        ),
+        holding("//lib:included", "filegroup", &["//lib:included.inc"], &[]),
+        holding_in("pyi_srcs", "//lib:py", "py_library", &["//lib:stubs"], &[]),
+        holding("//lib:stubs", "filegroup", &["//lib:stub.pyi"], &[]),
+        holding_in(
+            "textual_hdrs",
+            "//lib:textual_cc",
+            "cc_library",
+            &["//lib:textual"],
+            &[],
+        ),
+        holding("//lib:textual", "filegroup", &["//lib:textual.inl"], &[]),
+        holding(
+            "//lib:manual",
+            "java_library",
+            &["//lib:by_hand.java"],
+            &["manual"],
+        ),
+        with_inputs(
+            holding("//user:test", "rust_test", &[], &[]),
+            &["//lib:data.py", "//lib:fixtures", "//:other/far.zig"],
+        ),
+        holding("//lib:fixtures", "filegroup", &["//lib:fixture.rb"], &[]),
+        with_inputs(
+            holding("//lib:gen", "genrule", &["//lib:generated.lua"], &[]),
+            &["//lib:generated.lua"],
+        ),
+        with_inputs(
+            holding("//lib:plain", "filegroup", &["//lib:listed.go"], &[]),
+            &["//lib:listed.go"],
+        ),
+        holding("//lib:out", "filegroup", &["//lib:opted_out.swift"], &every),
+        holding(
+            "//lib:docs",
+            "starlark_doc_extract",
+            &["//lib:all_files"],
+            &[],
+        ),
+        holding("//lib:all_files", "filegroup", &["//lib:packed.rs"], &[]),
+        holding(
+            "//lib:part",
+            "filegroup",
+            &["//lib:partly.php"],
+            &every[..2],
+        ),
+        with_inputs(record("//lib:name", "alias", "alias"), &["//lib:alias.kt"]),
+    ]);
+    let placed = Placed {
+        complete: true,
+        files: ["MODULE.bazel", "lib/BUILD.bazel", "user/BUILD.bazel"]
+            .map(str::to_owned)
+            .into(),
+    };
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//..."]),
+        &placed,
+        &query,
+        &[],
+    )
+    .expect("files");
+    let want: Vec<&str> = rows
+        .iter()
+        .filter(|(_, is_unplaced)| *is_unplaced)
+        .map(|(path, _)| *path)
+        .collect();
+    assert_eq!(found.files, want);
+    assert!(!found.is_uncertain, "{found:?}");
+    let asked = query.expressions();
+    assert!(
+        asked[0].contains("//lib:all") && asked[0].contains("//user:all"),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_program_source_is_looked_up_in_the_whole_workspace_before_it_is_unplaced() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "lib/BUILD.bazel", "");
+    write_file(root, "lib/a.rs", "");
+    write_file(root, "lib/b.rs", "");
+    let owner = with_inputs(
+        holding("//far:files", "rust_test", &[], &[]),
+        &["//lib:a.rs"],
+    );
+    let complete = FakeQuery::ok(&owner.to_string());
+    for (everywhere, is_uncertain) in [(complete, false), (partial_result(&[owner]), true)] {
+        let found = crate::resolve::unplaced_files(
+            &dx_adopt::SourceTree::settled(root),
+            &scope(&["//lib/..."]),
+            &Placed {
+                complete: true,
+                files: ["lib/BUILD.bazel".to_owned()].into(),
+            },
+            &FakeQuery::new(vec![FakeQuery::ok(""), everywhere]),
+            &[],
+        )
+        .expect("files");
+        assert_eq!(found.files, ["lib/b.rs"]);
+        assert_eq!(found.is_uncertain, is_uncertain, "{found:?}");
+    }
 }

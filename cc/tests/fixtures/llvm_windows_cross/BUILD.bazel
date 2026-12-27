@@ -1,6 +1,6 @@
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
 
 package(default_testonly = True)
@@ -45,9 +45,9 @@ cc_toolchain_binary(
     for lang in _LANGS + ["rust_opt"]
 ]
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

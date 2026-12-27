@@ -2,15 +2,14 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/quality:linters_gen.bzl", "linters_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
-
-exports_files(["consumer_module.tmpl"])
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
 
 rust_test(
     name = "runner",
@@ -61,25 +60,6 @@ rust_library(
     ],
 )
 
-rust_binary(
-    name = "guard_inputs_tool",
-    testonly = True,
-    srcs = ["guard_inputs.rs"],
-    deps = [
-        "//cli/families:dx_families",
-        "//cli/plan:dx_plan",
-        "@dx_crates//serde_json",
-    ],
-)
-
-run_binary(
-    name = "guard_inputs",
-    testonly = True,
-    outs = ["generated/guard_inputs.json"],
-    args = ["$(execpath generated/guard_inputs.json)"],
-    tool = ":guard_inputs_tool",
-)
-
 GUARD_LANGS = GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS
 
 rust_binary(
@@ -90,7 +70,10 @@ rust_binary(
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
+        "//cli/generate:dx_shipped_configs",
+        "//cli/plan:dx_plan",
         "//core/quality/tool_sys:dx_tool_sys",
+        "//tools/bazelrc:dx_preset",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -105,22 +88,52 @@ rust_test(
 run_binary(
     name = "guard_consumer",
     testonly = True,
-    srcs = [
-        ":guard_inputs",
-        "@dx_consumer_fixtures//:consumer.json",
-    ],
-    outs = [
-        "generated/guard_consumer.json",
-        "generated/prebuilt_guard.bzl",
-    ],
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/guard_consumer.json"],
     args = [
+        "consumer",
         "$(execpath generated/guard_consumer.json)",
-        "$(execpath generated/prebuilt_guard.bzl)",
         "$(execpath @dx_consumer_fixtures//:consumer.json)",
-        "$(execpath :guard_inputs)",
+    ] + GUARD_LANGS,
+    tool = ":guard_consumer_tool",
+)
+
+run_binary(
+    name = "guard_wrapper",
+    testonly = True,
+    outs = ["generated/prebuilt_guard.bzl"],
+    args = [
+        "wrapper",
+        "$(execpath generated/prebuilt_guard.bzl)",
     ] + GUARD_LANGS,
     tool = ":guard_consumer_tool",
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+run_binary(
+    name = "without_cc_consumer",
+    testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/without_cc_consumer.json"],
+    args = [
+        "consumer",
+        "$(execpath generated/without_cc_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + WITHOUT_CC_LANGS,
+    tool = ":guard_consumer_tool",
+)
+
+run_binary(
+    name = "toolchain_library_consumer",
+    testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/toolchain_library_consumer.json"],
+    args = [
+        "consumer",
+        "$(execpath generated/toolchain_library_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + TOOLCHAIN_LIBRARY_LANGS,
+    tool = ":guard_consumer_tool",
 )
 
 rust_test(
@@ -130,9 +143,6 @@ rust_test(
         "prebuilt_guard_allowlist.txt",
     ],
     crate = ":prebuilt_guard",
-    data = [":guard_inputs"],
-    env = {"DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)"},
-    deps = ["//tools/testing:dx_testing"],
 )
 
 ANALYSIS_TEST_PACKAGES = [
@@ -168,13 +178,15 @@ rust_library(
     visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
+        ":repo_owners",
+        "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
     ],
 )
 
 COLD_START_LISTS = [
-    "cold_start/go.txt",
     "cold_start/java.txt",
     "cold_start/java_check.txt",
     "cold_start/rust.txt",
@@ -231,8 +243,17 @@ filegroup(
     visibility = ANALYSIS_TEST_PACKAGES,
 )
 
+linters_gen(
+    name = "linters",
+    out = "generated/linters.json",
+    classes_out = "generated/linter_classes.json",
+    visibility = ["//tools/ci:__pkg__"],
+)
+
 PREBUILT_GUARD_DATA = [
     "generated/guard_consumer.json",
+    "generated/linter_classes.json",
+    "generated/linters.json",
     "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
     ":guard_module_srcs",
@@ -251,6 +272,8 @@ PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
     "DX_GUARD_CONSUMER": "$(rlocationpath generated/guard_consumer.json)",
     "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
+    "DX_LINTERS": "$(rlocationpath generated/linters.json)",
+    "DX_LINTER_CLASSES": "$(rlocationpath generated/linter_classes.json)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",
@@ -266,17 +289,34 @@ nested_bazel_test(
     crate_root = "prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
     env = PREBUILT_GUARD_ENV,
+    shard_count = 4,
     deps = PREBUILT_GUARD_DEPS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "fixtures.bzl",
+nested_bazel_test(
+    name = "without_cc_consumer_test",
+    srcs = ["without_cc_consumer_test.rs"],
+    crate_name = "without_cc_consumer_test",
+    crate_root = "without_cc_consumer_test.rs",
+    data = [
+        "generated/without_cc_consumer.json",
+        ":guard_module_srcs",
     ],
-    tags = ["corpus"],
+    env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/without_cc_consumer.json)"},
+    deps = PREBUILT_GUARD_DEPS,
+)
+
+nested_bazel_test(
+    name = "toolchain_library_consumer_test",
+    srcs = ["toolchain_library_consumer_test.rs"],
+    crate_name = "toolchain_library_consumer_test",
+    crate_root = "toolchain_library_consumer_test.rs",
+    data = [
+        "generated/toolchain_library_consumer.json",
+        ":guard_module_srcs",
+    ],
+    env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/toolchain_library_consumer.json)"},
+    deps = PREBUILT_GUARD_DEPS,
 )
 
 filegroup(
@@ -298,7 +338,7 @@ genquery(
         " ".join(GUARD_FREE_CRATES),
     ),
     opts = ["--notool_deps"],
-    scope = [":prebuilt_guard_closure"],
+    scope = [":prebuilt_guard_closure"] + GUARD_FREE_CRATES,
 )
 
 write_file(
@@ -315,3 +355,12 @@ diff_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "fixtures.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

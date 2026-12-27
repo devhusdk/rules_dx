@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 load("@third_party//cli:data.bzl", "all_crate_deps")
 
@@ -6,4 +7,16 @@ rust_library(
     srcs = ["src/lib.rs"],
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

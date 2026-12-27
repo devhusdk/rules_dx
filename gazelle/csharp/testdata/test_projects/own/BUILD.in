@@ -1,0 +1,9 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_test")
+
+csharp_test(
+    name = "handwritten",
+    srcs = [
+        "FirstTests.cs",
+        "Main.cs",
+    ],
+)

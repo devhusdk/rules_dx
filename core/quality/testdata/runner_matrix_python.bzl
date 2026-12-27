@@ -221,13 +221,20 @@ PYTHON_CASES = [
         src = ":jupyter/typecheck_dirty.ipynb",
     ),
     matrix_case(
-        name = "matrix_jupyter_non_python_fail",
+        name = "matrix_jupyter_non_python_lint_notice",
         capability = "lint",
         tool = "ruff",
         binary = "@dx_tools//:ruff",
         source_class = "jupyter",
         src = ":jupyter/r_kernel.ipynb",
-        runner_failure = True,
+    ),
+    matrix_case(
+        name = "matrix_jupyter_non_python_typecheck_notice",
+        capability = "typecheck",
+        tool = "ty",
+        binary = "@dx_tools//:ty",
+        source_class = "jupyter",
+        src = ":jupyter/r_kernel.ipynb",
     ),
     matrix_case(
         name = "matrix_jupyter_outputs_pass",

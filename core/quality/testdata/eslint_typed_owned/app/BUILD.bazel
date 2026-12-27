@@ -1,5 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//javascript:defs.bzl", "javascript_library")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
 
 package(
@@ -12,10 +14,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 copy_file(
@@ -49,7 +48,10 @@ typescript_library(
     srcs = ["app.ts"],
     aspect_hints = [":eslint"],
     isolated_typecheck = False,
-    tags = ["corpus"],
+    tags = [
+        "corpus",
+        "manual",
+    ],
     transpiler = "tsc",
     tsconfig = ":tsconfig",
     deps = [
@@ -92,3 +94,14 @@ typescript_binary(
         "node_test",
     ]
 ]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "javascript_files",
+    srcs = ["eslint.config.mjs"],
+    aspect_hints = [":eslint"],
+)

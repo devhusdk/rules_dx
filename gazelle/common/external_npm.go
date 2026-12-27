@@ -17,7 +17,7 @@ type npmManifest struct {
 }
 
 func npmBelow(c *config.Config, rel string) (bool, error) {
-	if locked, err := hasManifest(c, path.Join(rel, npmLockFile)); locked || err != nil {
+	if locked, err := HasManifest(c, path.Join(rel, npmLockFile)); locked || err != nil {
 		return locked, err
 	}
 	return IsPnpmWorkspaceMember(c, rel)
@@ -48,12 +48,41 @@ func parseNpmManifest(content []byte, _ string) (externalManifest, error) {
 	return m, nil
 }
 
+var virtualModules = []struct{ prefix, pkg string }{
+	{"astro:db", "@astrojs/db"},
+	{"astro:", "astro"},
+	{"$app/", "@sveltejs/kit"},
+	{"$env/", "@sveltejs/kit"},
+	{"$service-worker", "@sveltejs/kit"},
+}
+
 func NpmPackageName(spec string) string {
+	for _, module := range virtualModules {
+		if strings.HasPrefix(spec, module.prefix) {
+			return module.pkg
+		}
+	}
 	parts := strings.Split(spec, "/")
 	if strings.HasPrefix(spec, "@") && len(parts) >= 2 {
 		return parts[0] + "/" + parts[1]
 	}
 	return parts[0]
+}
+
+const (
+	typesScope = "@types/"
+	nodeTypes  = typesScope + "node"
+)
+
+func typesPackage(spec string) string {
+	if IsNodeBuiltin(spec) {
+		return nodeTypes
+	}
+	name := NpmPackageName(spec)
+	if strings.HasPrefix(name, typesScope) {
+		return name
+	}
+	return typesScope + strings.ReplaceAll(strings.TrimPrefix(name, "@"), "/", "__")
 }
 
 func (m *npmManifest) Lookup(_, name string) ([]label.Label, string) {

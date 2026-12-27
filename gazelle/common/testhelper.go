@@ -1,0 +1,95 @@
+package common
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
+)
+
+type TestNames struct {
+	Prefix   string
+	Suffixes []string
+}
+
+func (n TestNames) match(name string, exts []string) bool {
+	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts)
+}
+
+func (n TestNames) prefixed(name string, exts []string) bool {
+	rest, ok := strings.CutPrefix(ClassIdentity(filepath.Base(name), exts), n.Prefix)
+	return ok && n.Prefix != "" && rest != "" && !StartsLower(rest)
+}
+
+func (n TestNames) isTest(name string, exts []string, src ParsedSource) bool {
+	return !src.TestHelper && (IsTestSource(name, exts, n.Suffixes) || src.TestCases && n.prefixed(name, exts))
+}
+
+var testParents = []string{"Test", "Tests", "TestCase", "TestBase", "Suite", "Spec", "Specification"}
+
+func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
+	if tree.Root == nil {
+		return false
+	}
+	found := false
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "annotation", "marker_annotation":
+			name := typeName(strings.TrimPrefix(tree.Text(n), "@"))
+			found = found || strings.HasSuffix(name, "Test") || slices.Contains([]string{"RunWith", "Suite", "TestFactory", "TestTemplate"}, name)
+		case parentKind:
+			name := typeName(strings.TrimPrefix(tree.Text(n), "extends"))
+			found = found || slices.ContainsFunc(testParents, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+		}
+		return !found
+	})
+	return found
+}
+
+func typeName(text string) string {
+	text = strings.TrimSpace(text)
+	if i := strings.IndexAny(text, "(<[{ \t\r\n"); i >= 0 {
+		text = text[:i]
+	}
+	return text[strings.LastIndexByte(text, '.')+1:]
+}
+
+type testHelpers struct {
+	parse  func(content []byte) ParsedSource
+	exts   []string
+	named  TestNames
+	names  map[string]bool
+	shared map[string]bool
+	read   map[string]ParsedSource
+}
+
+func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders) {
+	h.names = make(map[string]bool)
+	h.shared = projects.sharedTestsIn(args.Config, args.Rel)
+	clear(h.read)
+	for _, name := range args.RegularFiles {
+		if !h.named.match(name, h.exts) {
+			continue
+		}
+		content, err := ReadSource(filepath.Join(args.Dir, name))
+		if err != nil {
+			continue
+		}
+		src := h.parse(content)
+		h.read[string(content)] = src
+		h.names[name] = !h.named.isTest(name, h.exts, src)
+	}
+}
+
+func (h *testHelpers) in(name string) bool { return h.names[name] }
+
+func (h *testHelpers) take(content []byte) ParsedSource {
+	src, ok := h.read[string(content)]
+	if !ok {
+		return h.parse(content)
+	}
+	delete(h.read, string(content))
+	return src
+}

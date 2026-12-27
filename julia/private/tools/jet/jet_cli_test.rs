@@ -27,6 +27,7 @@ mod tests {
                     "mapped.jl",
                     "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
                 ),
+                ("load.jl", "module Load\nusing Absent\nend\n"),
             ],
         );
         assert_exit_code(&out, 0);
@@ -46,27 +47,33 @@ mod tests {
     }
 
     fn run_roots(dir: &Path, sources: &[(&str, &str)]) -> (Output, PathBuf) {
+        let (mut command, report) = jet(dir, &[], sources);
+        let out = command
+            .run_output()
+            .unwrap_or_else(|error| panic!("spawn: {error}"));
+        (out, report)
+    }
+
+    fn jet(dir: &Path, includes: &[&str], sources: &[(&str, &str)]) -> (Command, PathBuf) {
         let mut roots = Vec::new();
         for &(name, source) in sources {
             fs::write(dir.join(name), source).unwrap_or_else(|error| panic!("{name}: {error}"));
             roots.push(format!("\"{name}\""));
         }
         let config = dir.join("config.toml");
-        let settings = format!("includes = []\nroots = [{}]\n", roots.join(", "));
+        let settings = format!("includes = {includes:?}\nroots = [{}]\n", roots.join(", "));
         fs::write(&config, settings).unwrap_or_else(|error| panic!("config: {error}"));
         let report = dir.join("report.json");
-        let bin = env_file("JULIA_JET");
-        let out = Command::new(bin)
+        let mut command = Command::new(env_file("JULIA_JET"));
+        let _args = command
             .arg("--config")
             .arg(&config)
             .arg("--scratch")
             .arg(dir)
             .arg("--report")
             .arg(&report)
-            .env("TMPDIR", dir)
-            .run_output()
-            .unwrap_or_else(|error| panic!("spawn: {error}"));
-        (out, report)
+            .env("TMPDIR", dir);
+        (command, report)
     }
 
     #[test]
@@ -82,6 +89,16 @@ mod tests {
         let body = finding("UndefVarError");
         assert!(body.contains("\"v\":1"), "{body}");
         assert!(body.contains("buggy.jl\",\"line\":3"), "{body}");
+    }
+
+    #[test]
+    fn package_that_does_not_load_is_reported_with_the_whole_error() {
+        let found = finding("ActualErrorWrapped");
+        assert!(found.contains("load.jl\",\"line\":2"), "{found}");
+        assert!(
+            found.contains("Package Absent not found in current path. - Run "),
+            "{found}"
+        );
     }
 
     #[test]
@@ -101,6 +118,107 @@ mod tests {
     fn code_that_jet_only_approximates_is_reported() {
         let found = finding("UnsupportedFeature");
         assert!(found.contains("mapped.jl\",\"line\":2"), "{found}");
+    }
+
+    #[test]
+    fn a_library_of_the_checked_code_leaves_no_compiled_files() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let dir = scratch.path();
+        let library = dir.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            "module Helper\nhelp() = 1\nend\n",
+        )
+        .unwrap();
+        let source = "module Source\nusing Helper: help\ntotal() = help() + missing_global\nend\n";
+        let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
+        let out = command
+            .env_remove("BAZEL_TEST")
+            .env("RULES_JULIA_COMPILED_MODULES", "existing")
+            .env("TEST_TMPDIR", dir)
+            .run_output()
+            .unwrap();
+        assert_exit_code(&out, 0);
+        let body = fs::read_to_string(report).unwrap();
+        assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");
+        let compiled = dir.join("rules_julia_depot/compiled");
+        assert!(!compiled.exists(), "{}", compiled.display());
+    }
+
+    fn library_findings(source: &str) -> String {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let dir = scratch.path();
+        let library = dir.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            concat!(
+                "module Helper\n",
+                "always_broken(path::String) = isempty(path) ? missing_in_helper : path\n",
+                "first_letter(text) = match(r\"[a-z]\", text)[1]\n",
+                "double(x) = x * 2\n",
+                "end\n"
+            ),
+        )
+        .unwrap();
+        let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
+        let out = command.run_output().unwrap();
+        assert_exit_code(&out, 0);
+        fs::read_to_string(report).unwrap()
+    }
+
+    #[test]
+    fn an_error_a_library_has_for_every_caller_is_not_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "using Helper\n",
+            "broken(path) = Helper.always_broken(path)\n",
+            "letter(text::String) = Helper.first_letter(text)\n",
+            "end\n"
+        ));
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn a_wrong_call_that_fails_inside_a_library_is_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "using Helper\n",
+            "in_base() = sum([\"a\"])\n",
+            "in_package() = Helper.double(\"a\" => 1)\n",
+            "in_union(x::Union{Int,Nothing}) = Helper.double(x)\n",
+            "end\n"
+        ));
+        for call in [
+            "`+(::String, ::String)`",
+            "`*(::Pair{String, Int64}, ::Int64)`",
+            "`*(::Nothing, ::Int64)`",
+        ] {
+            assert!(body.contains(call), "{call}: {body}");
+        }
+    }
+
+    #[test]
+    fn an_error_that_only_a_guess_at_an_untyped_argument_gives_is_not_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "find(cart, name) = findfirst(item -> item.name == name, cart.items)\n",
+            "is_all(name) = name == :all ? 1 : 2\n",
+            "end\n",
+            "got = Source.is_all(:all)\n",
+            "got == 1 || println(got)\n"
+        ));
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn a_function_that_is_written_to_throw_is_not_reported() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let source = "module Source\nreject(x) = throw(ArgumentError(string(x)))\nend\n";
+        let (out, report) = run(scratch.path(), source);
+        assert_exit_code(&out, 0);
+        assert_eq!(fs::read_to_string(report).unwrap(), "");
     }
 
     #[test]

@@ -1,0 +1,1 @@
+python_binary "server" is deleted from renamed/BUILD.bazel, and no program generated there has its deps //lib:cfg, //lib:log; add them to the new target if it needs them

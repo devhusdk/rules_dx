@@ -6,6 +6,7 @@ use super::{
     is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest,
     read_or_record, result_where, stable_exec_path, tally_cases, validate_lcov,
 };
+use alloc::collections::BTreeSet;
 use core::{mem, str};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -33,6 +34,7 @@ struct TestXml {
 #[derive(Default)]
 pub(super) struct Collected {
     pub(super) empty_coverage: usize,
+    pub(super) follow_on: bool,
     pub(super) gap: Option<String>,
     pub(super) lcov_documents: Vec<String>,
     pub(super) no_collector: Vec<(String, String)>,
@@ -41,7 +43,7 @@ pub(super) struct Collected {
     pub(super) suites: Vec<(String, Vec<JunitCase>)>,
 }
 
-pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
+pub(super) fn collect_sources(bep: &Path, workspace: &Path, excluded: &[String]) -> Sources {
     let mut sources = Sources {
         collector: dx_bep::stream_build_tool_version(bep)
             .ok()
@@ -58,12 +60,13 @@ pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
             return sources;
         }
     };
+    let excluded: BTreeSet<&str> = excluded.iter().map(String::as_str).collect();
     for target in &account.targets {
-        if !target
+        let reports_sources = target
             .aspect
             .as_deref()
-            .is_some_and(|aspect| aspect.ends_with(SOURCES_ASPECT_SUFFIX))
-        {
+            .is_some_and(|aspect| aspect.ends_with(SOURCES_ASPECT_SUFFIX));
+        if !reports_sources || excluded.contains(target.label.as_str()) {
             continue;
         }
         if !target.success || target.incomplete {
@@ -208,6 +211,7 @@ pub(super) fn collect_test_xml(
     Collected {
         suites: grouped.into_iter().collect(),
         reported,
+        follow_on: evidence.all_follow_on(),
         gap,
         ..Collected::default()
     }
@@ -316,6 +320,7 @@ pub(super) fn collect_lcov(
     );
     Collected {
         empty_coverage,
+        follow_on: evidence.all_follow_on(),
         gap,
         lcov_documents,
         no_collector,
@@ -379,7 +384,8 @@ pub(super) fn announce_no_collector(
         }
         for (language, count) in counts {
             let noun = if count == 1 { "test" } else { "tests" };
-            let message = format!("skipped {count} {language} {noun}: no coverage collector");
+            let message =
+                format!("{count} {language} {noun} ran without coverage: no coverage collector");
             if output == OutputMode::Json {
                 emit_built(
                     out,

@@ -1,15 +1,12 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-# gazelle:exclude lint_dirty.rego
-# gazelle:exclude format_dirty.rego
-# gazelle:exclude strict_dirty.rego
-# gazelle:exclude type_dirty.rego
+package(default_testonly = True)
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
+exports_files(
+    ["type_dirty.rego"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 rego_library(
@@ -96,9 +93,16 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "rego",
+    line = 3,
+    rule = "rego_unsafe_var_error",
+    source = "type_dirty.rego",
+    target = ":type_dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -30,6 +30,11 @@
 		"windows_arm64",
 		"windows_x86_64"
 	],
+	"evidence": {
+		"macos_arm64": {
+			"vendor": "https://developer.nvidia.com/nvidia-cuda-toolkit-11_0_0-developer-tools-mac-hosts"
+		}
+	},
 	"unsupported": {
 		"macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
 	},
@@ -37,6 +42,9 @@
 		"cuda_windows": {
 			"title": "CUDA for Windows",
 			"platforms": ["windows_arm64", "windows_x86_64"],
+			"evidence": {
+				"vendor": "https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/"
+			},
 			"reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only"
 		},
 		"cuda_library_without_msvc": {
@@ -55,11 +63,6 @@
 	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
-		"defaults": {
-			"format": ["clang_format"],
-			"lint": ["clang_tidy", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": []
 	},
 	"docs": {

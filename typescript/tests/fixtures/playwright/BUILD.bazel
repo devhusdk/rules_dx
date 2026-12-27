@@ -1,13 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary")
-load("//typescript:defs.bzl", "typescript_playwright_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_playwright_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "server",
@@ -22,9 +18,46 @@ typescript_playwright_test(
     package_json = "//:package_json",
 )
 
-real_source_target(
-    name = "corpus_sources",
+typescript_playwright_test(
+    name = "unpatched_fs_test",
+    srcs = ["hello.spec.ts"],
+    app = ":server",
+    config = "playwright.config.ts",
+    env = {"JS_BINARY__PATCH_NODE_FS": "0"},
+    package_json = "//:package_json",
+)
+
+check_results_tests(
+    name = "hello_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "eslint",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "hello_test",
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/@types/node"],
+)
+
+typescript_library(
+    name = "playwright_config",
+    srcs = ["playwright.config.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = ["//:node_modules/@playwright/test"],
 )

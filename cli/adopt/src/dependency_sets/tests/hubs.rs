@@ -1,10 +1,10 @@
 use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
-use crate::dependency_sets::validation::validate_package;
+use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
-    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
+    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
-    unbuilt_cargo_packages,
+    unbuilt_lock_packages,
 };
 use crate::{AdoptError, SourceTree, plan_pnpm_settings};
 use dx_error::Location;
@@ -18,8 +18,6 @@ const MAVEN_EXT: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
 const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
-
-const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
 
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
@@ -43,7 +41,6 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
     assert_eq!(set.ecosystem, Ecosystem::Cargo);
     assert_eq!(set.manifests, ["b/Cargo.toml", "b/a/Cargo.toml"]);
     assert_eq!(set.locks, ["b/Cargo.lock"]);
-    assert_eq!(set.scopes, ["b", "b/a"]);
     assert_eq!(set.repository.as_deref(), Some("dx_crates"));
     assert_eq!(ResolvedSet::of(set).dir, "b");
 }
@@ -112,6 +109,7 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
     assert_eq!(
         unbuilt(root),
         Ok(dx_testing::cli::strings(&[
+            "rs",
             "rs/crates/a",
             "rs/crates/b",
             "rs/tools/x/cli",
@@ -161,7 +159,25 @@ fn cargo_recursive_member_globs_do_not_follow_directory_links() {
 }
 
 #[test]
-fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
+fn unbuilt_lock_packages_lists_the_folder_of_a_nested_lock() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-lock-");
+    let root = scratch.path();
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            format!(
+                "{CRATE_EXT}crate.from_cargo(name = \"crates_rs\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"
+            ),
+        ),
+        ("rs/Cargo.toml", "[workspace]\nmembers = []\n".to_owned()),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["rs".to_owned()]));
+}
+
+#[test]
+fn unbuilt_lock_packages_lists_member_dirs_without_a_build_file() {
     let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-");
     let root = scratch.path();
     for (rel, text) in [
@@ -193,6 +209,54 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
     assert_eq!(unbuilt(root), Ok(Vec::new()));
+}
+
+#[test]
+fn unbuilt_lock_packages_lists_the_folder_of_a_go_mod() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-go-");
+    let root = scratch.path();
+    let folder = |name: &str| {
+        format!(
+            "go_{name} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\ngo_{name}.from_file(go_mod = \"//{name}:go.mod\")\n"
+        )
+    };
+    for (rel, text) in [
+        (MODULE_BAZEL, ["new", "built", "gone"].map(folder).concat()),
+        ("new/go.mod", String::new()),
+        ("built/go.mod", String::new()),
+        ("built/BUILD.bazel", String::new()),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
+}
+
+#[test]
+fn unbuilt_lock_packages_lists_the_folders_that_uv_and_pnpm_labels_name() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-hubs-");
+    let root = scratch.path();
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            "uv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\n\
+             uv.project(hub_name = \"pypi_api\", pyproject = \"//api:pyproject.toml\", lock = \"//api:uv.lock\")\n\
+             uv.project(hub_name = \"pypi_built\", pyproject = \"//built:pyproject.toml\", lock = \"//built:uv.lock\")\n\
+             uv.project(hub_name = \"pypi_below\", pyproject = \"//:below/pyproject.toml\", lock = \"//:below/uv.lock\")\n\
+             npm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"npm\")\n\
+             npm.npm_translate_lock(name = \"npm_web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n",
+        ),
+        ("api/pyproject.toml", ""),
+        ("api/uv.lock", ""),
+        ("built/pyproject.toml", ""),
+        ("built/uv.lock", ""),
+        ("built/BUILD.bazel", ""),
+        ("below/pyproject.toml", ""),
+        ("below/uv.lock", ""),
+        ("web/pnpm-lock.yaml", ""),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["web".to_owned(), "api".to_owned()]));
 }
 
 type Paths = Result<Vec<String>, String>;
@@ -237,7 +301,7 @@ fn cargo_hub(root: &Path) -> Paths {
 }
 
 fn unbuilt(root: &Path) -> Paths {
-    unbuilt_cargo_packages(&SourceTree::changing(root))
+    unbuilt_lock_packages(&SourceTree::changing(root))
         .map_err(blamed)?
         .into_iter()
         .map(|package| package.map_err(|unread| blamed(unread.error)))
@@ -302,25 +366,18 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
         rel: "rs/a/Cargo.toml",
     },
     Manifest {
-        absent: &[],
+        absent: &["rs"],
         broken: Err("rs/a/Cargo.toml"),
         bytes: b"\xff",
         read: unbuilt,
         rel: "rs/a/Cargo.toml",
     },
     Manifest {
-        absent: &[],
+        absent: &["rs"],
         broken: Err("rs/a/Cargo.toml"),
         bytes: b"[package\n",
         read: unbuilt,
         rel: "rs/a/Cargo.toml",
-    },
-    Manifest {
-        absent: &["ex/rebar.config"],
-        broken: Ok(&["ex/mix.exs"]),
-        bytes: b"\xff",
-        read: |root| manifests_of(root, "hexes"),
-        rel: "ex/mix.exs",
     },
     Manifest {
         absent: &["d/dub.sdl"],
@@ -355,7 +412,7 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
 #[test]
 fn a_broken_manifest_is_not_treated_as_absent() {
     let module = format!(
-        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\nhex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"hexes\", lock = \"//ex:hex.lock.json\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
     );
     for case in BROKEN_MANIFESTS {
         let scratch = dx_test_scratch::tempdir("dx-dependency-sets-broken-");
@@ -364,8 +421,9 @@ fn a_broken_manifest_is_not_treated_as_absent() {
             (MODULE_BAZEL, module.as_str()),
             ("rs/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
             ("rs/a/Cargo.toml", "[package]\nname = \"a\"\n"),
-            ("ex/rebar.config", "{deps, []}.\n"),
+            ("d/BUILD.bazel", ""),
             ("d/dub.sdl", ""),
+            ("web/BUILD.bazel", ""),
             ("web/pnpm-lock.yaml", ""),
             ("apps/frontend/pyproject.toml", "[project]\n"),
         ] {
@@ -465,19 +523,18 @@ fn a_pubspec_dx_cannot_read_marks_only_its_own_set() {
 #[test]
 fn maven_installs_with_a_lock_file_become_sets() {
     let module = format!(
-        "{MAVEN_EXT}maven.from_toml(libs_versions_toml = \"//third_party:libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"tool\", artifacts = [\"a:b:1\"], lock_file = \"//tools:tool_install.json\")\nmaven.install(name = \"nolock\")\n"
+        "{MAVEN_EXT}maven.from_toml(libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:maven_install.json\")\nmaven.from_toml(name = \"tool\", libs_versions_toml = \"//tools:gradle/libs.versions.toml\")\nmaven.install(name = \"tool\", lock_file = \"//tools:tool_install.json\")\nmaven.install(name = \"nolock\")\n"
     );
     let registry = found(&module, &[]);
     assert_eq!(registry.names(), vec!["maven", "tool"]);
     assert_eq!(
         registry.find("tool").expect("tool").manifests,
-        [MODULE_BAZEL]
+        ["tools/gradle/libs.versions.toml"]
     );
     let set = registry.find("maven").expect("maven");
     assert_eq!(set.ecosystem, Ecosystem::Maven);
-    assert_eq!(set.manifests, ["third_party/libs.versions.toml"]);
+    assert_eq!(set.manifests, ["third_party/gradle/libs.versions.toml"]);
     assert_eq!(set.locks, ["third_party/maven_install.json"]);
-    assert_eq!(set.scopes, ["third_party"]);
     assert_eq!(set.repository.as_deref(), Some("maven"));
 }
 
@@ -529,7 +586,17 @@ fn uv_projects_are_named_by_hub_and_directory() {
     assert_eq!(api.ecosystem, Ecosystem::Uv);
     assert_eq!(api.manifests, ["apps/api/pyproject.toml"]);
     assert_eq!(api.locks, ["apps/api/uv.lock"]);
-    assert_eq!(registry.find("pypi").expect("root").scopes, ["."]);
+    let root = registry.find("pypi").expect("root");
+    assert_eq!(root.manifests, ["pyproject.toml"]);
+    assert_eq!(root.locks, ["uv.lock"]);
+}
+
+#[test]
+fn a_uv_hub_named_after_its_folder_names_its_set() {
+    let module = format!(
+        "{UV_EXT}uv.project(hub_name = \"pypi_apps_api\", lock = \"//apps/api:uv.lock\", pyproject = \"//apps/api:pyproject.toml\")\nuv.project(hub_name = \"deps\", lock = \"//web:uv.lock\", pyproject = \"//web:pyproject.toml\")\n"
+    );
+    assert_eq!(found(&module, &[]).names(), ["deps-web", "pypi_apps_api"]);
 }
 
 #[test]
@@ -567,6 +634,27 @@ fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
 }
 
 #[test]
+fn an_opam_manifest_ends_in_lower_case_opam_after_a_name() {
+    for (file, valid) in [
+        ("app.opam", true),
+        ("app.OPAM", false),
+        (".opam", false),
+        ("app.opam.locked", false),
+    ] {
+        let manifest = format!("ocaml/app/{file}");
+        let set = hub_set("app_opam", Ecosystem::Opam, vec![manifest.clone()], vec![]);
+        match set {
+            Ok(set) => assert!(valid, "{file}: {set:?}"),
+            Err(DependencySetsError::InvalidManifest { path, .. }) => {
+                assert!(!valid, "{file}");
+                assert_eq!(path, manifest);
+            }
+            Err(error) => panic!("{file}: {error}"),
+        }
+    }
+}
+
+#[test]
 fn an_opam_set_names_the_opam_locked_file_it_lacks() {
     let cases: [(&[&str], Option<&str>); 6] = [
         (&["app.opam", "app.opam.locked"], None),
@@ -592,31 +680,6 @@ fn an_opam_set_names_the_opam_locked_file_it_lacks() {
             check_opam_layout(&set).is_err(),
             expected.is_some(),
             "{names:?}"
-        );
-    }
-}
-
-#[test]
-fn a_stack_lock_joins_its_set_even_when_dx_cannot_read_it() {
-    let cases: [(&str, Option<&[u8]>); 3] = [
-        ("missing", None),
-        ("text", Some(b"packages: []\n")),
-        ("not UTF-8", Some(b"\xff\xfe")),
-    ];
-    for (case, bytes) in cases {
-        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-stack-");
-        let root = scratch.path();
-        fs::create_dir_all(root.join("hs")).expect(case);
-        if let Some(content) = bytes {
-            fs::write(root.join("hs").join(STACK_LOCK), content).expect(case);
-        }
-        fs::write(root.join(MODULE_BAZEL), CABAL_MODULE).expect(case);
-        let registry = load(root).expect(case).expect(case);
-        let locks = &registry.find("hackage").expect(case).locks;
-        assert_eq!(
-            locks.contains(&format!("hs/{STACK_LOCK}")),
-            bytes.is_some(),
-            "{case}: {locks:?}"
         );
     }
 }
@@ -677,7 +740,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         .to_string();
     assert_eq!(
         unreadable,
-        "could not read hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
+        "invalid hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
     );
 }
 
@@ -782,7 +845,7 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
         let error = check_backend_settings(scratch.path(), &set).expect_err(reason);
         let message = error.to_string();
         assert!(
-            message.contains(&format!("could not read {state_path}: {reason}")),
+            message.contains(&format!("invalid {state_path}: {reason}")),
             "{message}"
         );
     }
@@ -791,10 +854,22 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
 #[test]
 fn luarocks_locks_become_luarocks_sets() {
     let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
+    let registry = found(
+        module,
+        &[
+            ("lua/.rockspec", ""),
+            ("lua/app-1.0-1.rockspec", ""),
+            ("lua/app.rockspec.orig", ""),
+            ("lua/sub/other.rockspec", ""),
+            ("lua/tool-2.0-1.rockspec", ""),
+        ],
+    );
     let set = registry.find("rocks").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
-    assert_eq!(set.manifests, ["lua/*.rockspec"]);
+    assert_eq!(
+        set.manifests,
+        ["lua/app-1.0-1.rockspec", "lua/tool-2.0-1.rockspec"]
+    );
     assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
     check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
@@ -804,16 +879,35 @@ fn luarocks_locks_become_luarocks_sets() {
 }
 
 #[test]
-fn a_glob_manifest_is_present_when_a_file_matches_it() {
-    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
-    let scratch = dx_test_scratch::tempdir("glob_manifest");
-    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
-    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
-    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
-    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
-    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
+fn a_manifest_pattern_without_a_match_is_a_missing_file() {
+    for (language, extension, pattern, file) in [
+        ("bicep", "bicep", "app/*.bicep", "app/main.bicep"),
+        (
+            "lua",
+            "luarocks",
+            "app/*.rockspec",
+            "app/app-1.0-1.rockspec",
+        ),
+        ("ocaml", "opam", "app/*.opam", "app/app.opam"),
+    ] {
+        let scratch = dx_test_scratch::tempdir("manifest-pattern");
+        let root = scratch.path();
+        let module = format!(
+            "{extension} = use_extension(\"@rules_dx//{language}:extensions.bzl\", \"{extension}\")\n{extension}.lock(name = \"set\", lock = \"//app:{extension}.lock.json\")\n"
+        );
+        dx_test_scratch::write_file(root, MODULE_BAZEL, &module);
+        let checked = || {
+            let registry = load(root).expect("loads").expect("hubs");
+            check_files(root, &ResolvedSet::of(&registry.sets[0]), false)
+        };
+        let missing = checked().expect_err(pattern);
+        assert!(
+            matches!(missing, DependencySetsError::MissingFile { ref path, .. } if path == pattern),
+            "{missing}"
+        );
+        dx_test_scratch::write_file(root, file, "");
+        assert_eq!(checked(), Ok(()), "{file}");
+    }
 }
 
 #[test]

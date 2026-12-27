@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//perl:defs.bzl", "perl_library", "perl_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//perl/tests:__pkg__"],
+)
+
+perl_library(
+    name = "beside",
+    srcs = ["lib/Beside.pm"],
+    data = ["lib/Beside/word.txt"],
+)
+
+perl_test(
+    name = "beside_test",
+    srcs = ["t/beside.t"],
+    deps = [":beside"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

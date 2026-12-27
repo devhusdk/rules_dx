@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package written;
+
+option go_package = "example.com/gen/written";
+
+import "a/a.proto";
+
+message App {
+  a.A owner = 1;
+}

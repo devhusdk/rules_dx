@@ -16,14 +16,7 @@
 	],
 	"pins": [],
 	"quality": {
-		"aspect_yaml_keys": ["apiVersion", "kind"],
 		"bzl": "kubernetes/private/quality:kubernetes.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["kubeconform", "trivy_config", "typos"],
-			"typecheck": ["schema_check"]
-		},
-		"file_extensions": [".json", ".yaml", ".yml"],
-		"capabilities": ["lint"]
+		"file_extensions": [".json", ".yaml", ".yml"]
 	}
 }

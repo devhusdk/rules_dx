@@ -114,20 +114,14 @@ fn every_language_row_is_complete() {
 }
 
 #[test]
-fn language_of_ecosystem_prefers_the_hint_when_it_claims_the_ecosystem() {
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, None),
-        Some(Language::Elixir)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, Some(Language::Erlang)),
-        Some(Language::Erlang)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Cargo, Some(Language::Erlang)),
-        Some(Language::Rust)
-    );
-    assert_eq!(Language::of_ecosystem(Ecosystem::Bazel, None), None);
+fn an_ecosystem_is_read_by_the_first_language_that_claims_it() {
+    for (ecosystem, language) in [
+        (Ecosystem::Hex, Some(Language::Elixir)),
+        (Ecosystem::Cargo, Some(Language::Rust)),
+        (Ecosystem::Bazel, None),
+    ] {
+        assert_eq!(Language::of_ecosystem(ecosystem), language, "{ecosystem:?}");
+    }
 }
 
 #[test]
@@ -204,7 +198,7 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("stack.yaml.lock", Some("hackage"), &[], None),
         ("vcpkg.json", None, &[], Some("vcpkg")),
         ("app.opam", None, &[Ecosystem::Opam], None),
-        ("rebar.config", None, &[Ecosystem::Hex], None),
+        ("mix.exs", None, &[Ecosystem::Hex], None),
         ("requirements-dev.txt", None, &[], Some("pypi")),
         ("requirements.md", None, &[], None),
         ("demo.cabal", None, &[], Some("hackage")),
@@ -220,5 +214,44 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
             "{name}"
         );
         assert_eq!(unmanaged_manifest(name), unmanaged, "{name}");
+    }
+}
+
+#[test]
+fn the_shipped_tables_parse() {
+    assert!(parse_language_rows(LANGUAGES).is_ok_and(|rows| !rows.is_empty()));
+    assert!(serde_json::from_str::<Vec<String>>(LOCK_FILES).is_ok_and(|names| !names.is_empty()));
+}
+
+#[test]
+fn a_file_name_says_whether_a_generated_target_can_hold_it() {
+    for (name, wanted) in [
+        ("BUILD.bazel", true),
+        ("a.toml", true),
+        ("a.yaml", true),
+        ("page.html", true),
+        ("page.html.j2", true),
+        ("nginx.conf.j2", false),
+        ("LICENSE", false),
+        ("lib.rs", false),
+        ("photo.png", false),
+    ] {
+        assert_eq!(is_generated_source_name(name), wanted, "{name}");
+    }
+}
+
+#[test]
+fn a_set_lives_in_the_folder_above_the_folder_its_manifest_name_holds() {
+    let catalog = "gradle/libs.versions.toml";
+    for (path, matches, folder) in [
+        ("gradle/libs.versions.toml", true, ""),
+        ("jvm/app/gradle/libs.versions.toml", true, "jvm/app"),
+        ("libs.versions.toml", false, ""),
+        ("jvm/libs.versions.toml", false, "jvm"),
+        ("mygradle/libs.versions.toml", false, "mygradle"),
+        ("web/package.json", false, "web"),
+    ] {
+        assert_eq!(is_manifest_path(catalog, path), matches, "{path}");
+        assert_eq!(set_folder(path), folder, "{path}");
     }
 }

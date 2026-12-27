@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package external;
+
+option go_package = "example.com/gen/external";
+
+import "google/type/date.proto";
+
+message App {
+  google.type.Date value = 1;
+}

@@ -26,24 +26,28 @@ type ansibleLang struct {
 }
 
 func NewLanguage() language.Language {
-	return &ansibleLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &ansibleLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:        languageName,
 		LibraryKind:         LibraryKind,
 		Kinds:               map[string]rule.KindInfo{LibraryKind: common.LibraryKindInfo()},
 		DefsPackage:         "ansible:defs.bzl",
 		ImportAttr:          "srcs",
 		IsImportSource:      isYAML,
+		Places:              func(string) bool { return false },
 		IsStdLib:            isBuiltinCollection,
 		Lookups:             lookups,
 		External:            ecosystem,
 		MissingExternalHint: missingCollection,
 		UnresolvedHint:      "or add an exact # gazelle:resolve ansible mapping",
 		Generate:            generateRules,
-	})}
+		Resolve:             l.Resolve,
+	})
+	return l
 }
 
 func missingCollection(c *config.Config, _, name string) string {
-	if elsewhere := common.ExternalElsewhere(c, languageName, ecosystem, name); elsewhere != "" {
+	if elsewhere := common.ExternalElsewhere(c, ecosystem, name); elsewhere != "" {
 		return elsewhere
 	}
 	return "add " + name + " to " + common.ManifestName(ecosystem) + " and run dx generate --apply"
@@ -61,7 +65,7 @@ func lookups(pkg, name string) []string {
 	return append(keys, name)
 }
 
-func (*ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind || f == nil {
 		return nil
 	}
@@ -92,7 +96,7 @@ func (*ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 			add(rolesPrefix + local.name + "." + strings.ReplaceAll(name, "/", "."))
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
@@ -108,29 +112,18 @@ func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.R
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
-func listedElsewhere(file *rule.File) map[string]bool {
-	listed := map[string]bool{}
-	if file == nil {
-		return listed
-	}
-	for _, r := range file.Rules {
-		if r.Kind() == LibraryKind && r.Name() != targetName {
-			for _, name := range common.LocalSources(file, r, "srcs") {
-				listed[name] = true
-			}
-		}
-	}
-	return listed
-}
-
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	s := newScanner(args, rep, listedElsewhere(args.File))
+	s := newScanner(args, kinds, rep)
 	s.discover()
+	if !s.failed {
+		s.followListed()
+	}
 	entries := common.NewEntries(args, kinds)
 	r := s.library(entries)
 	if s.failed {
 		return language.GenerateResult{}
 	}
+	rep.Adopt(adoption(args, kinds, rep, s.srcs))
 	var result language.GenerateResult
 	if r != nil {
 		if srcs := s.sources(); len(srcs) > 0 {

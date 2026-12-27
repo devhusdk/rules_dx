@@ -33,14 +33,19 @@ defmodule Stock.LedgerTest do
   test "adds over the configured limit are refused" do
     assert Ledger.add(item("1 crate figs")) == {:ok, 48}
     assert Ledger.add(item("1 dozen figs")) == {:ok, 60}
-    assert Ledger.add(item("1 each figs")) == {:error, {:over_limit, "figs", 60}}
+
+    assert Ledger.add(item("1 each figs")) ==
+             {:error, {:over_limit, "figs", 60}}
+
     assert Ledger.count("figs") == 60
   end
 
   test "the snapshot is JSON from catalog" do
     {:ok, _} = Ledger.add(item("4 each plums"))
     {:ok, _} = Ledger.add(item("1 dozen figs"))
-    assert Ledger.snapshot() == ~s([{"name":"figs","units":12},{"name":"plums","units":4}])
+
+    assert Ledger.snapshot() ==
+             ~s([{"name":"figs","units":12},{"name":"plums","units":4}])
   end
 
   test "a killed ledger is restarted empty by its supervisor" do
@@ -56,7 +61,9 @@ defmodule Stock.LedgerTest do
     new = wait_for_restart(old)
     assert new != old
     assert Ledger.count("kiwis") == 0
-    assert [{Ledger, ^new, :worker, [Ledger]}] = Supervisor.which_children(Stock.Supervisor)
+
+    assert [{Ledger, ^new, :worker, [Ledger]}] =
+             Supervisor.which_children(Stock.Supervisor)
   end
 
   test "a crash inside a call does not take the caller down" do

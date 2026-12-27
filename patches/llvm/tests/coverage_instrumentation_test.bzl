@@ -21,7 +21,7 @@ _PLATFORMS = {
 }
 
 _FILTERS = {
-    "instrumented": "^//patches/llvm/tests:coverage_(main|shared|library)$",
+    "instrumented": "^//patches/llvm/tests:coverage_(main_upstream|shared|library_upstream)$",
     "not_instrumented": "-.*",
 }
 

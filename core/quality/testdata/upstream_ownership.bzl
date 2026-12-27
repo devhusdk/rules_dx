@@ -124,6 +124,10 @@ subject //core/quality/testdata:upstream_shell_extensionless_subject
 field error=(none)
 field ownership=shell:extensionless_dirty
 field recognized=True
+subject //core/quality/testdata:upstream_shell_library_extensionless_subject
+field error=(none)
+field ownership=shell:extensionless_dirty
+field recognized=True
 subject //core/quality/testdata:upstream_shell_library_subject
 field error=(none)
 field ownership=shell:clean.sh
@@ -138,15 +142,6 @@ field error=(none)
 field ownership=c:add.c,add.h;go:cgo.go
 field recognized=True"""
 
-UPSTREAM_ANDROID_OWNERSHIP_OBSERVATIONS = """subject //core/quality/testdata:upstream_java_android_subject
-field error=(none)
-field ownership=java:Screen.java
-field recognized=True
-subject //core/quality/testdata:upstream_kotlin_android_subject
-field error=(none)
-field ownership=kotlin:Screen.kt
-field recognized=True"""
-
 def upstream_ownership_tests(name, subjects):
     """Instantiates the upstream ownership probe test."""
     starlark_test(
@@ -154,16 +149,6 @@ def upstream_ownership_tests(name, subjects):
         mode = "analysis",
         subjects = subjects,
         expected_observations = UPSTREAM_OWNERSHIP_OBSERVATIONS,
-    )
-
-def upstream_android_ownership_tests(name, subjects, size):
-    """Instantiates the upstream ownership probe test for Android library subjects."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "analysis",
-        subjects = subjects,
-        expected_observations = UPSTREAM_ANDROID_OWNERSHIP_OBSERVATIONS,
     )
 
 def upstream_cgo_ownership_tests(name, subjects, size):

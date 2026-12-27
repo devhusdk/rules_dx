@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: merges with the Zig that rules_dx pins)
-Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so with the LLVM toolchain on macOS Zig merges them; -fstrip drops their debug info, which names paths of the action
+Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so with the LLVM toolchain on macOS Zig merges them; -fstrip drops their debug info, which names paths of the action. Zig lets the final link split the merged object at its symbols when any input allows it, but ld64 -r only when all do: GHC's objects do not, because an info table lies before the symbol it belongs to, and a split loses it
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
 @@ -161,7 +161,7 @@
@@ -68,11 +68,20 @@ Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so wi
          # See note [On configuring the cc_wrapper]
          #
          # TODO: Consider using execution groups to transition the toolchain
+@@ -111,7 +116,7 @@
+     toolchains = use_cc_toolchain(),
+ )
+ 
+-def cc_wrapper(name, **kwargs):
++def cc_wrapper(name, zig = Label("@rules_dx//haskell/private/toolchain:macho_merge_zig"), **kwargs):
+     _cc_wrapper(
+         name = name + ".py",
+         template = "@rules_haskell//haskell:private/cc_wrapper.py.tpl",
 @@ -122,6 +127,7 @@
          }),
          otool = darwin_tool("llvm-otool"),
          install_name_tool = darwin_tool("llvm-install-name-tool"),
-+        zig = Label("@rules_dx//haskell/private/toolchain:macho_merge_zig"),
++        zig = zig,
      )
      py_binary(
          name = name + "-python",
@@ -95,7 +104,7 @@ Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so wi
          link(parsed.output, parsed.libraries, parsed.rpaths, parsed.args)
      elif parsed.printing_file_name:
          print_file_name(parsed.print_file_name, parsed.args)
-@@ -604,6 +607,52 @@
+@@ -604,6 +607,74 @@
          darwin_rewrite_load_commands(install_name_tool, darwin_rewrites, output)
  
  
@@ -142,7 +151,29 @@ Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so wi
 +            "--global-cache-dir", cache,
 +            "--cache-dir", cache,
 +        ], env={})
++    if result.returncode == 0 and not all(map(splits_at_symbols, objects)):
++        forbid_split_at_symbols(output)
 +    sys.exit(result.returncode)
++
++
++MACHO_FLAGS_OFFSET = 24
++MH_SUBSECTIONS_VIA_SYMBOLS = 0x2000
++
++
++def splits_at_symbols(path):
++    """Whether the linker may split the sections of a Mach-O object at its symbols."""
++    with open(path, "rb") as macho:
++        macho.seek(MACHO_FLAGS_OFFSET)
++        return bool(int.from_bytes(macho.read(4), "little") & MH_SUBSECTIONS_VIA_SYMBOLS)
++
++
++def forbid_split_at_symbols(path):
++    """Make the linker keep the sections of a Mach-O object whole."""
++    with open(path, "r+b") as macho:
++        macho.seek(MACHO_FLAGS_OFFSET)
++        flags = int.from_bytes(macho.read(4), "little") & ~MH_SUBSECTIONS_VIA_SYMBOLS
++        macho.seek(MACHO_FLAGS_OFFSET)
++        macho.write(flags.to_bytes(4, "little"))
 +
 +
  def origin_rpath(rpath, output):

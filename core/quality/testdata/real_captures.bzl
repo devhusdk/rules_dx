@@ -2,7 +2,7 @@
 
 load("//core:native_test.bzl", "native_test")
 load("//core/quality/testdata:all_languages.bzl", "real_lua_typecheck_aspect")
-load("//core/quality/testdata:real_results.bzl", "check_args")
+load("//core/quality/testdata:check_target_results.bzl", "check_args")
 load("//core/quality/testdata:runner_matrix_tests.bzl", "compatible")
 load("//core/testing:config_subject.bzl", "SubjectResultsInfo", "config_results")
 

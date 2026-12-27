@@ -1,14 +1,32 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 
 exports_files([
     "dub.json",
-    "dub.lock.json",
     "dub.selections.json",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["dub.json"],
+    visibility = ["//visibility:public"],
+)
+
+dx_lock_check(
+    name = "dub_d.tests.fixtures.d_app_lock_check",
+    ecosystem = "dub",
+    set = "dub_d.tests.fixtures.d_app",
 )

@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("//helm:defs.bzl", "helm_library")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
 
@@ -6,6 +6,7 @@ kubernetes_schemas(
     name = "dirty_schemas",
     kubernetes_version = "1.31.0",
     schemas = ["//core/quality/testdata/kubernetes_schemas:configmap-v1.json"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 helm_library(
@@ -17,20 +18,43 @@ helm_library(
     ],
     aspect_hints = [":dirty_schemas"],
     tags = ["manual"],
-    visibility = [
-        "//core/quality/testdata:__pkg__",
-        "//helm/tests/conformance:__pkg__",
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+helm_library(
+    name = "dirty_without_schemas",
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["templates/configmap.yaml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )
 
-exports_files(
-    ["templates/configmap.yaml"],
-    visibility = ["//helm/tests/conformance:__pkg__"],
+yaml_library(
+    name = "yaml_sources",
+    testonly = True,
+    srcs = [
+        "Chart.yaml",
+        "values.yaml",
+    ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

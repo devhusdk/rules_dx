@@ -1,12 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/tests:no_coverage_tests.bzl", "upstream_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "area",
@@ -80,9 +77,8 @@ upstream_coverage_test(
     target_under_test = ":print_area_linux_arm64",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

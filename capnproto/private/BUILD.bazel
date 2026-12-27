@@ -1,32 +1,12 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "capnproto_std_stage")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "root.BUILD.bazel",
-])
-
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "codegen.bzl",
-        "defs.bzl",
-        "library.bzl",
-        "providers.bzl",
-        "java.BUILD.bazel",
-        "root.BUILD.bazel",
-        "rust.BUILD.bazel",
-    ],
-    tags = ["corpus"],
 )
 
 module_srcs(
@@ -42,4 +22,18 @@ module_srcs(
 capnproto_std_stage(
     name = "std_stage",
     srcs = ["//capnproto:std"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "codegen.bzl",
+        "defs.bzl",
+        "java.BUILD.bazel",
+        "library.bzl",
+        "providers.bzl",
+        "root.BUILD.bazel",
+        "rust.BUILD.bazel",
+    ],
 )

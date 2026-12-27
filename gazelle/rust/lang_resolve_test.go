@@ -3,7 +3,6 @@ package rust
 import (
 	"maps"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,11 +29,6 @@ func TestResolveMirrorPaths(t *testing.T) {
 	if got := strings.Join(mirrored.AttrStrings("deps"), ","); got != "//lib/b" {
 		t.Errorf("mirrored deps = %q, want //lib/b", got)
 	}
-	silent := rule.NewRule(binaryKind, "quiet")
-	l.Resolve(cfg, index, nil, silent, targetImports{mirrorPaths: []string{"missing"}}, label.New("", "app", "quiet"))
-	if silent.Attr("deps") != nil {
-		t.Errorf("silent mirror emitted deps: %v", silent.AttrStrings("deps"))
-	}
 	own := rule.NewRule(libraryKind, "b")
 	l.Resolve(cfg, index, nil, own, targetImports{mirrorPaths: []string{"b"}}, label.New("", "lib/b", "b"))
 	if own.Attr("deps") != nil {
@@ -49,6 +43,40 @@ func TestResolveMirrorPaths(t *testing.T) {
 	}
 	if len(l.errors) != 0 {
 		t.Errorf("mirror errors = %v", l.errors)
+	}
+}
+
+func TestResolveMirrorPathWithoutProvider(t *testing.T) {
+	for name, tc := range map[string]struct {
+		directives []rule.Directive
+		imports    targetImports
+		want       string
+		failed     bool
+	}{
+		"not named":  {imports: targetImports{mirrorPaths: []string{"missing"}}, failed: true},
+		"named":      {imports: targetImports{mirrorPaths: []string{"missing"}, production: []string{"missing"}}, failed: true},
+		"written":    {imports: targetImports{mirrorPaths: []string{"missing"}, writtenDeps: []string{"//lib:missing"}}, want: "//lib:missing"},
+		"resolve":    {directives: []rule.Directive{{Key: "resolve", Value: "rust missing //lib:other"}}, imports: targetImports{mirrorPaths: []string{"missing"}}, want: "//lib:other"},
+		"not a path": {imports: targetImports{pathRefs: []string{"missing"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			cfg := fixture.ResolverConfig(t, tc.directives)
+			r := rule.NewRule(binaryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, tc.imports, label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if !tc.failed {
+				if len(l.errors) != 0 {
+					t.Errorf("errors = %v, want none", l.errors)
+				}
+				return
+			}
+			if len(l.errors) != 1 || l.errors[0].Kind != common.KindUnresolvedImport || l.errors[0].Import != "missing" || l.errors[0].Fix.Directive == "" {
+				t.Errorf("errors = %+v, want one unresolved import of missing with a fix", l.errors)
+			}
+		})
 	}
 }
 
@@ -585,6 +613,43 @@ func TestCrateDepsMergeKeepsFileLabels(t *testing.T) {
 	}
 }
 
+func TestCrateDepsLeavePathDepsToResolvedLabels(t *testing.T) {
+	external, local := cargoDependency{external: true, label: "serde"}, cargoDependency{label: "wide", depPath: "../wide"}
+	normalPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external, "wide": local}}
+	devPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external}, devDeps: map[string]cargoDependency{"wide": local}}
+	for name, tc := range map[string]struct {
+		manifest   *cargoManifest
+		includeDev bool
+		want       string
+	}{
+		"normal path":            {normalPath, false, `all_crate_deps(normal = True, cargo_only = True)`},
+		"normal path, test":      {normalPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+		"dev path, out of scope": {devPath, false, `all_crate_deps(normal = True)`},
+		"dev path, test":         {devPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+	} {
+		r := rule.NewRule(libraryKind, "app")
+		setCargoAttrs(r, tc.manifest, tc.includeDev, map[string]bool{"serde": true}, nil, hubCrates{}, false)
+		if got := exprString(r.Attr("deps")); got != tc.want {
+			t.Errorf("%s: deps = %s, want %s", name, got, tc.want)
+		}
+	}
+	unused := rule.NewRule(libraryKind, "app")
+	policy := setCargoAttrs(unused, normalPath, false, map[string]bool{"wide": true}, nil, hubCrates{}, false)
+	for name, tc := range map[string]struct {
+		labels []string
+		hand   bzl.Expr
+		want   string
+	}{
+		"resolved label":     {[]string{"//wide"}, allCrateDepsFileExpr("//wide"), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"written cargo_only": {[]string{"//wide"}, withCratesOnly(allCrateDepsFileExpr()), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"no resolved label":  {nil, allCrateDepsFileExpr(), `all_crate_deps(normal = True)`},
+	} {
+		if got := exprString(depsConcatExpr{extra: tc.labels, policy: policy}.Merge(tc.hand)); got != tc.want {
+			t.Errorf("%s: kept call = %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 func TestCargoImportResolveOverrides(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",
@@ -874,6 +939,10 @@ func TestImportsForModuleScope(t *testing.T) {
 		{"fn local use of module", map[string]string{"src/lib.rs": "mod util;\nfn f() { use util::X; }\n"}, "", ""},
 		{"fn local enum glob", map[string]string{"src/lib.rs": "fn f() { enum Kind { A } use Kind::*; }\n"}, "", ""},
 		{"chained use alias", map[string]string{"src/lib.rs": "use foo as bar;\nuse bar::X;\n"}, "foo", ""},
+		{"macro shared by path", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\npub(crate) use kind;\n"}, "", ""},
+		{"macro renamed in a module", map[string]string{"src/lib.rs": "mod m {\n    macro_rules! kind { () => {}; }\n    pub(crate) use kind as other;\n}\n"}, "", ""},
+		{"macro of the parent file", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\nmod a;\n", "src/a.rs": "pub(crate) use {kind, serde};\n"}, "serde", ""},
+		{"crate with the name of a macro", map[string]string{"src/lib.rs": "macro_rules! kind { () => {}; }\nuse kind::Thing;\nuse ::kind as other;\n"}, "kind", ""},
 	}
 	for _, c := range cases {
 		tree := map[string]*FileFacts{}
@@ -1156,7 +1225,7 @@ func TestLocalCargoImportsRenames(t *testing.T) {
 	}
 }
 
-func TestResolveRenamedProviders(t *testing.T) {
+func TestResolveProviderCrates(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "api/Cargo.toml", "[package]\nname = \"api\"\n[lib]\nname = \"api_core\"\n")
 	fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
@@ -1165,10 +1234,10 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	if resolveErr := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
+	if resolveErr := l.resolveProviderCrates(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
 		t.Fatal(resolveErr)
 	}
-	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
+	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": "plain"} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)
 		}
@@ -1212,8 +1281,8 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 	empty := resolverIndex(l)
 	app := rule.NewRule(binaryKind, "app")
 	l.Resolve(newCfg(), empty, nil, app, targetImports{production: []string{"runfiles"}}, label.New("", "app", "app"))
-	if got := strings.Join(app.AttrStrings("deps"), ","); got != builtinRunfilesLabel {
-		t.Errorf("builtin deps = %q, want %s", got, builtinRunfilesLabel)
+	if got := strings.Join(app.AttrStrings("deps"), ","); got != "@rules_dx//rust:runfiles" {
+		t.Errorf("builtin deps = %q, want @rules_dx//rust:runfiles", got)
 	}
 
 	local := resolverIndex(l, struct{ pkg, name string }{"lib/runfiles", "runfiles"})
@@ -1237,23 +1306,9 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 }
 
 func TestBuiltinProstImports(t *testing.T) {
-	moduleRoot := func(t *testing.T, module string) string {
-		t.Helper()
-		root := t.TempDir()
-		if err := os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(module), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return root
-	}
-	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
-bazel_dep(name = "rules_rs", version = "0.2.7")
-rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
-use_repo(rules_rust_prost, "rules_rust_prost")
-`
-	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
+	newCfg := func(t *testing.T, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
 		c := fixture.ResolverConfig(t, directives)
-		c.RepoRoot = root
 		c.RepoName = repoName
 		c.ModuleToApparentName = func(m string) string { return apparent[m] }
 		c.Exts[languageName] = &rustConfig{}
@@ -1268,10 +1323,9 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 	bare := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{}, devDeps: map[string]cargoDependency{}}
 
 	t.Run("dependency", func(t *testing.T) {
-		root := moduleRoot(t, withProst)
 		l := &rustLang{}
-		for _, name := range []string{"prost", "prost_types", "tonic"} {
-			c := newCfg(t, root, "", nil, nil)
+		for _, name := range []string{"prost", "prost_types", "tonic", "tokio", "tokio_stream"} {
+			c := newCfg(t, "", nil, nil)
 			if err := validateCargoImports(c, bare, libraryKind, targetImports{production: []string{name}}); err != nil {
 				t.Errorf("builtin %s rejected: %v", name, err)
 			}
@@ -1285,45 +1339,35 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 	})
 	t.Run("inside rules_dx", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "rules_dx", nil, nil)
+		c := newCfg(t, "rules_dx", nil, nil)
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "//rust:prost" {
 			t.Errorf("deps = %q, want //rust:prost", got)
 		}
 	})
 	t.Run("repo_name", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", map[string]string{"rules_dx": "dx"}, nil)
+		c := newCfg(t, "", map[string]string{"rules_dx": "dx"}, nil)
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@dx//rust:prost" {
 			t.Errorf("deps = %q, want @dx//rust:prost", got)
 		}
 	})
-	t.Run("no dependency", func(t *testing.T) {
-		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\nbazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n"), "", nil, nil)
-		if builtinImport(c, bare, "prost") || !undeclaredImport(c, bare, "prost") {
-			t.Error("prost took the built-in without a visible rules_rust_prost repo")
-		}
-		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "" || len(l.errors) != 1 {
-			t.Errorf("deps = %q errors = %v, want one unresolved error", got, l.errors)
-		}
-	})
 	t.Run("directive wins", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, []rule.Directive{{Key: "resolve", Value: "rust prost @crates//:prost"}})
+		c := newCfg(t, "", nil, []rule.Directive{{Key: "resolve", Value: "rust prost @crates//:prost"}})
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@crates//:prost" {
 			t.Errorf("deps = %q, want @crates//:prost", got)
 		}
 	})
 	t.Run("local crate wins", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		c := newCfg(t, "", nil, nil)
 		ix := resolverIndex(l, struct{ pkg, name string }{"lib/prost", "prost"})
 		if got := resolveDeps(t, l, c, ix, "prost"); got != "//lib/prost" {
 			t.Errorf("deps = %q, want //lib/prost", got)
 		}
 	})
 	t.Run("cargo declared", func(t *testing.T) {
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		c := newCfg(t, "", nil, nil)
 		declared := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"prost": {external: true}}, devDeps: map[string]cargoDependency{}}
 		if got := localCargoImports(c, declared, targetImports{production: []string{"prost"}}, true); len(got.production) != 0 {
 			t.Errorf("declared external prost became local: %v", got.production)
@@ -1376,6 +1420,25 @@ func TestResolveWindowsCfgPathDepSelect(t *testing.T) {
 	l.Resolve(cfg, index, nil, r, imports, label.New("", "app", "app"))
 	got := bzl.FormatString(r.Attr("deps"))
 	for _, want := range []string{"select(", `"@platforms//os:windows": ["//lib/win"]`, `"//conditions:default": []`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("deps = %s, missing %s", got, want)
+		}
+	}
+}
+
+func TestResolveCpuCfgPathDepNamesRulesDxAsTheModuleDoes(t *testing.T) {
+	l := &rustLang{}
+	index := resolverIndex(l, struct{ pkg, name string }{"lib/wide", "wide"})
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.Exts[languageName] = &rustConfig{}
+	cfg.ModuleToApparentName = func(module string) string { return map[string]string{"rules_dx": "dx"}[module] }
+	var imports targetImports
+	imports.production = []string{"wide"}
+	noteGate(&imports, "wide", cargoDependency{cfgs: `cfg(any(windows, all(target_os = "linux", target_arch = "x86_64")))`})
+	r := rule.NewRule(libraryKind, "app")
+	l.Resolve(cfg, index, nil, r, imports, label.New("", "app", "app"))
+	got := bzl.FormatString(r.Attr("deps"))
+	for _, want := range []string{`"@platforms//os:windows": ["//lib/wide"]`, `"@dx//platforms:is_linux_x86_64": ["//lib/wide"]`, `"//conditions:default": []`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("deps = %s, missing %s", got, want)
 		}
@@ -1701,9 +1764,10 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`,
 		},
 		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
-		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
+		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, "all_crate_deps(\n    cargo_only = True,\n    normal = True,\n)" + ` + COMMON + ["//lib/dep"] + ` + win},
 		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
 		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
+		{"loaded constant and crate", loaded, log, `COMMON + ["//hand:y", "@crates//log"]`, `COMMON + ["//hand:y", "@crates//log"]`},
 		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

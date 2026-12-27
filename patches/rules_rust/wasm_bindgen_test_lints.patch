@@ -1,0 +1,34 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: `rust_wasm_bindgen_test_binary` declares the `CrateInfo` it returns and takes a `lint_config`, so an aspect that requires a crate, such as Clippy, reads a browser test as it is compiled for the test run and with the lint settings of its crate
+diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl b/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
+--- a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
++++ b/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
+@@ -2,6 +2,9 @@
+ 
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("@rules_rust//rust:defs.bzl", "rust_common")
++
++# buildifier: disable=bzl-visibility
++load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
+ 
+ # buildifier: disable=bzl-visibility
+ load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS", "get_rust_test_flags")
+@@ -204,6 +207,10 @@
+         "env_inherit": attr.string_list(
+             doc = "Specifies additional environment variables to inherit from the external environment when the test is executed by bazel test.",
+         ),
++        "lint_config": attr.label(
++            doc = "Set of lints to apply when building this crate.",
++            providers = [LintsInfo],
++        ),
+         "proc_macro_deps": attr.label_list(
+             doc = """\
+                 List of `rust_proc_macro` targets used to help build this library target.
+@@ -263,6 +270,7 @@
+         ),
+     } | RUSTC_ATTRS,
+     fragments = ["cpp"],
++    provides = [rust_common.crate_info],
+     toolchains = [
+         str(Label("//extensions/wasm_bindgen:toolchain_type")),
+         "@rules_rust//rust:toolchain_type",

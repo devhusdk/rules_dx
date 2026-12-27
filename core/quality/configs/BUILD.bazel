@@ -1,17 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
 
-# gazelle:exclude docstrfmt
-# gazelle:exclude eslint
-# gazelle:exclude julialint
-# gazelle:exclude lychee
-# gazelle:exclude mbake
-# gazelle:exclude ruff
-# gazelle:exclude taplo
-# gazelle:exclude tombi
-# gazelle:exclude typos
 _VISIBILITY = [
     "//docs:__pkg__",
     "//cli/generate:__subpackages__",
@@ -35,27 +24,13 @@ filegroup(
     visibility = _VISIBILITY,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    json_srcs = config_labels(CONFIG_JSON),
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "corpora.bzl",
-        "//core/quality/configs/graphql_eslint:BUILD.bazel",
     ],
-    tags = ["corpus"],
-    toml_srcs = config_labels(CONFIG_TOML),
+    visibility = ["//visibility:public"],
 )
-
-real_source_target(
-    name = "corpus_javascript",
-    javascript_srcs = config_labels(CONFIG_JAVASCRIPT),
-    tags = ["corpus"],
-)
-
-yaml_library(
-    name = "yaml_configs",
-    srcs = config_labels(CONFIG_YAML),
-)
-
-module_srcs(name = "module_srcs")

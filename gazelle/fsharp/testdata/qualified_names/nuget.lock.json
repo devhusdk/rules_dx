@@ -1,0 +1,10 @@
+{
+	"ecosystem": "nuget",
+	"packages": [
+		{ "name": "fsharp.core", "provides": ["fsharp.core"] },
+		{ "name": "google.protobuf", "provides": ["google.protobuf"] },
+		{ "name": "polly", "provides": ["polly"] },
+		{ "name": "serilog", "provides": ["serilog"] },
+		{ "name": "yamldotnet", "provides": ["yaml"] }
+	]
+}

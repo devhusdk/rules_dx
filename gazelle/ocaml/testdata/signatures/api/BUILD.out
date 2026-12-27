@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//ocaml:defs.bzl", "ocaml_signature")
 
 ocaml_signature(
@@ -9,5 +10,11 @@ ocaml_signature(
 ocaml_signature(
     name = "types_sig",
     src = "types.mli",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

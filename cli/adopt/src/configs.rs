@@ -2,18 +2,19 @@ use crate::error::AdoptError;
 use crate::exclude::is_excluded;
 use crate::families::detected_families;
 use crate::source_tree::{Listing, SourceTree};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_generate::{Detected, is_clippy_name, is_config_name};
+use dx_ecosystems::name_matches;
+use dx_generate::{Detected, SyncError, is_clippy_name, is_listed_name};
 use std::fs;
 use std::path::Path;
 
 #[inline]
-pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
+pub fn detected(tree: &SourceTree) -> Result<Detected, SyncError> {
     let listing = tree.listing()?;
     let mut configs = BTreeSet::new();
     for rel in &listing.files {
-        let Some(name) = rel.rsplit('/').next().filter(|name| is_config_name(name)) else {
+        let Some(name) = rel.rsplit('/').next().filter(|name| is_listed_name(name)) else {
             continue;
         };
         if is_there(&tree.root().join(rel), name)?
@@ -30,10 +31,65 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
 }
 
 #[inline]
+pub fn old_formats(
+    tree: &SourceTree,
+    patterns: &[String],
+    together: bool,
+) -> Result<Vec<String>, PathIoError> {
+    let listing = tree.listing()?;
+    let mut picked: BTreeMap<&str, (usize, Vec<String>)> = BTreeMap::new();
+    for rel in &listing.files {
+        let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let Some(rank) = patterns
+            .iter()
+            .position(|pattern| is_named(pattern, rel))
+            .map(|rank| if together { 0 } else { rank })
+        else {
+            continue;
+        };
+        if picked.get(dir).is_some_and(|best| best.0 < rank)
+            || is_test_data(dir)
+            || !tree.root().join(rel).is_file()
+            || listing.in_nested_module(rel)
+            || in_excluded_folder(tree, &listing, rel)?
+        {
+            continue;
+        }
+        let best = picked.entry(dir).or_insert((rank, Vec::new()));
+        if best.0 > rank {
+            *best = (rank, Vec::new());
+        }
+        best.1.push(rel.clone());
+    }
+    let mut found: Vec<String> = picked.into_values().flat_map(|best| best.1).collect();
+    found.sort();
+    Ok(found)
+}
+
+fn is_named(pattern: &str, rel: &str) -> bool {
+    let mut names = rel.rsplit('/');
+    pattern
+        .rsplit('/')
+        .all(|part| names.next().is_some_and(|name| name_matches(part, name)))
+}
+
+fn is_test_data(dir: &str) -> bool {
+    let parts: Vec<&str> = dir.split('/').collect();
+    parts
+        .iter()
+        .any(|part| matches!(*part, "testdata" | "fixtures"))
+        || parts
+            .windows(3)
+            .any(|window| matches!(*window, ["src", _, "resources"]))
+}
+
+#[inline]
 pub fn selected_tools(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
     let root = tree.root();
     let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
-    let families = detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+    let families = detected_families(tree).map_err(|error| AdoptError::Generate {
+        detail: error.in_workspace(root),
+    })?;
     Ok(dx_generate::selected_configs(&settings, &families)
         .iter()
         .map(|tool| tool.id.to_owned())
@@ -92,6 +148,7 @@ mod tests {
             ("notes.toml", ""),
             ("pkg/BUILD.bazel", ""),
             ("pkg/deep/biome.json", "{}"),
+            ("pkg/deep/go.mod", "module deep\n"),
             ("pyproject.toml", ""),
             ("ruff.toml", ""),
             ("vendor/BUILD.bazel", "# dx:exclude\n"),
@@ -105,9 +162,55 @@ mod tests {
         let found = detected(&SourceTree::settled(root)).unwrap();
         assert_eq!(
             found.configs.iter().map(String::as_str).collect::<Vec<_>>(),
-            ["pkg/deep/biome.json", "pyproject.toml", "ruff.toml"]
+            [
+                "pkg/deep/biome.json",
+                "pkg/deep/go.mod",
+                "pyproject.toml",
+                "ruff.toml"
+            ]
         );
         assert!(found.families.contains("toml"), "{:?}", found.families);
+    }
+
+    #[test]
+    fn old_formats_are_the_first_match_of_each_folder_or_all_of_them_together() {
+        let dir = tempdir("dx-old-formats-");
+        let root = dir.path();
+        for rel in [
+            "app/build.gradle",
+            "app/pom.xml",
+            "app/src/test/resources/demo/pom.xml",
+            "nested/MODULE.bazel",
+            "nested/pom.xml",
+            "net/deps/a.txt",
+            "net/deps/more/b.txt",
+            "pom.xml",
+            "net/a.csproj",
+            "net/b.csproj",
+            "testdata/pom.xml",
+        ] {
+            write(root, rel, "").unwrap();
+        }
+        write(root, "vendor/BUILD.bazel", "# dx:exclude\n").unwrap();
+        write(root, "vendor/pom.xml", "").unwrap();
+        dx_test_git::init_main(root, root);
+        drop(dx_test_git::git_ok(root, root, &["add", "."]));
+        let patterns = ["build.gradle", "pom.xml", "*.csproj", "deps/*.txt"].map(str::to_owned);
+        for (together, more) in [(false, None), (true, Some("app/pom.xml"))] {
+            let mut expected = vec![
+                "app/build.gradle",
+                "net/a.csproj",
+                "net/b.csproj",
+                "net/deps/a.txt",
+                "pom.xml",
+            ];
+            expected.extend(more);
+            expected.sort_unstable();
+            assert_eq!(
+                old_formats(&SourceTree::settled(root), &patterns, together).unwrap(),
+                expected
+            );
+        }
     }
 
     #[cfg(unix)]

@@ -1,1 +1,7 @@
-{"packages": {"junit:junit": ["org.junit"]}}
+{
+  "packages": {
+    "junit:junit": [
+      "org.junit"
+    ]
+  }
+}

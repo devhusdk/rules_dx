@@ -9,17 +9,19 @@ mod tests {
     use dx_testing::Run;
     use std::{
         env, fs,
+        io::ErrorKind,
         path::{Path, PathBuf},
         process::Command,
     };
 
-    const COVERAGE_VARS: [&str; 8] = [
+    const COVERAGE_VARS: [&str; 9] = [
         "COVERAGE",
         "COVERAGE_DIR",
         "COVERAGE_MANIFEST",
         "COVERAGE_OUTPUT_FILE",
         "GCOV_PREFIX",
         "JAVA_COVERAGE_FILE",
+        "LCOV_MERGER",
         "LLVM_PROFILE_FILE",
         "SPLIT_COVERAGE_POST_PROCESSING",
     ];
@@ -469,6 +471,7 @@ mod tests {
                 &cov.join("coverage.dat").to_string_lossy(),
             ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
+            envs.push(var("LCOV_MERGER", "lcov_merger"));
             envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",
@@ -628,10 +631,10 @@ mod tests {
         let staged = stage(&pkg.join("tool.exe"), "_main/pkg/tool.exe", &out, false);
         assert_eq!(staged, out.join("subject").join("tool.exe"));
         assert!(!with_suffix(&staged, ".runfiles").exists());
-        assert_ne!(
-            fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")).unwrap_or_default(),
-            "built"
-        );
+        match fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")) {
+            Ok(manifest) => assert_ne!(manifest, "built"),
+            Err(error) => assert_eq!(error.kind(), ErrorKind::NotFound, "{error}"),
+        }
     }
 
     #[cfg(unix)]

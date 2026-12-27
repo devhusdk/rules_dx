@@ -1,7 +1,7 @@
 use super::configured;
-use super::maven_module;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
+use crate::edit::request::EditPlanOutcome;
 use crate::edit::request::UpdateRequest;
 use crate::edit::version::VersionError;
 use dx_ecosystems::UpdateSet;
@@ -24,7 +24,7 @@ fn configured_bazel_set_targets_its_own_module_bazel() {
     assert!(update.needs_update_refresh());
     assert!(update.target().needs_update_refresh());
     assert_eq!(update.target().refresh_command(), "bazel mod deps");
-    let summary = update.summary().expect("summary");
+    let summary = update.summary();
     assert!(
         summary.contains("refresh via `bazel mod deps`"),
         "{summary}"
@@ -88,13 +88,12 @@ fn cargo_errors_name_the_manifest_planned() {
             "cli/y/Cargo.toml",
             "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n"
         ),
-        Err(EditError::Ambiguous {
-            manifest: "cli/y/Cargo.toml".to_owned(),
-            package: "anyhow".to_owned(),
-            count: 2,
-        })
+        Ok(EditPlanOutcome::Changed(
+            "[dependencies]\nanyhow = \"1.2.3\"\n[dev-dependencies]\nanyhow = \"1.2.3\"\n"
+                .to_owned()
+        ))
     );
-    let summary = cargo.summary().expect("summary");
+    let summary = cargo.summary();
     assert!(summary.contains("cargo:anyhow"), "{summary}");
     assert!(summary.contains("1.2.3"), "{summary}");
     assert!(summary.contains("every manifest"), "{summary}");
@@ -116,7 +115,7 @@ fn a_bazel_update_moves_the_floor_and_the_tested_version_together() {
             .replace("version = \"0.2.0\")", "version = \"0.1.9\")")
             .replace("    version = \"0.2.5\",", "    version = \"0.1.9\",")
     );
-    let summary = update.summary().expect("summary");
+    let summary = update.summary();
     assert!(summary.contains("bazel:rules_cc"), "{summary}");
     assert!(summary.contains("0.3.0"), "{summary}");
     assert!(summary.contains("flag-diff"), "{summary}");
@@ -154,15 +153,6 @@ fn a_configured_set_moves_both_versions_the_same_way() {
 }
 
 #[test]
-fn a_maven_update_never_touches_floors_or_overrides() {
-    let module = format!("{SPLIT_DEP}{}", maven_module("        \"g:a:1.0.0\",\n"));
-    let update = UpdateRequest::parse_grammar("maven:g:a", "2.0.0").expect("maven");
-    let widened = update.plan_edit(&module).expect("maven");
-    assert!(widened.starts_with(SPLIT_DEP), "{widened}");
-    assert_eq!(widened, module.replace("g:a:1.0.0", "g:a:2.0.0"));
-}
-
-#[test]
 fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     let cargo = configured(
         ConfiguredKind::Cargo,
@@ -179,14 +169,13 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     assert!(
         cargo
             .summary()
-            .expect("summary")
             .contains("every manifest of set set that declares the crate"),
         "{}",
-        cargo.summary().expect("summary")
+        cargo.summary()
     );
     let maven = configured(
         ConfiguredKind::Maven,
-        &["MODULE.bazel"],
+        &["gradle/libs.versions.toml"],
         Some("maven"),
         "set:junit:junit",
         "4.13.3",
@@ -195,24 +184,17 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     assert_eq!(maven.package, "junit:junit");
     let nuget = configured(
         ConfiguredKind::Nuget,
-        &["d/paket.dependencies"],
+        &["d/Directory.Packages.props"],
         None,
         "set:Newtonsoft.Json",
         "13.0.3",
     )
     .expect("nuget");
-    assert!(!nuget.needs_update_refresh());
-    let follow_up = nuget.target().follow_up().expect("follow_up");
-    let follow_up_2 = follow_up.expect("nuget names a follow-up");
-    assert!(follow_up_2.contains("paket update"), "{follow_up_2}");
+    assert!(nuget.needs_update_refresh());
     assert!(
-        follow_up_2.contains("dx update --apply set"),
-        "{follow_up_2}"
-    );
-    assert!(
-        nuget.summary().expect("summary").contains("paket update"),
+        nuget.summary().contains("dx update --apply set"),
         "{}",
-        nuget.summary().expect("summary")
+        nuget.summary()
     );
     for kind in [
         ConfiguredKind::Cargo,
@@ -233,46 +215,17 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
 }
 
 #[test]
-fn configured_maven_edits_only_the_named_install_and_names_the_manifest() {
-    let source = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"one\", artifacts = [\"junit:junit:4.12\"])\nmaven.install(name = \"two\", artifacts = [\"junit:junit:4.11\"])\n";
-    let request = configured(
-        ConfiguredKind::Maven,
-        &["jvm/MODULE.bazel"],
-        Some("two"),
-        "set:junit:junit",
-        "4.13.3",
-    )
-    .expect("maven");
-    assert_eq!(
-        request.plan_edit(source).expect("widen"),
-        source.replace("junit:junit:4.11", "junit:junit:4.13.3")
-    );
-    let missing = configured(
-        ConfiguredKind::Maven,
-        &["jvm/MODULE.bazel"],
-        Some("three"),
-        "set:junit:junit",
-        "4.13.3",
-    )
-    .expect("maven");
-    match missing.plan_edit(source) {
-        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn configured_nuget_edit_names_its_paket_dependencies() {
+fn configured_nuget_edit_names_its_props_file() {
     let request = configured(
         ConfiguredKind::Nuget,
-        &["d/paket.dependencies"],
+        &["d/Directory.Packages.props"],
         None,
         "set:Missing",
         "1.0.0",
     )
     .expect("nuget");
-    match request.plan_edit("nuget Other 1.0.0\n") {
-        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "d/paket.dependencies"),
+    match request.plan_edit("<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Other\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n") {
+        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "d/Directory.Packages.props"),
         other => panic!("{other:?}"),
     }
 }
@@ -281,8 +234,8 @@ fn configured_nuget_edit_names_its_paket_dependencies() {
 fn versions_that_a_registry_publishes_widen_the_manifest() {
     let module = "bazel_dep(name = \"rules_x\", version = \"7.2\")\n";
     let python = "[project]\ndependencies = [\"packaging>=24.2\"]\n";
-    let paket = "source https://api.nuget.org/v3/index.json\nnuget Demo.Lib 1.2.3.4\n";
-    let artifacts = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"org.hamcrest:hamcrest:2.2\"])\n";
+    let props = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Demo.Lib\" Version=\"1.2.3.4\" />\n  </ItemGroup>\n</Project>\n";
+    let catalog = "[libraries]\nhamcrest = \"org.hamcrest:hamcrest:2.2\"\n";
     for (kind, selector, version, before, after) in [
         (
             ConfiguredKind::Bazel,
@@ -309,15 +262,15 @@ fn versions_that_a_registry_publishes_widen_the_manifest() {
             ConfiguredKind::Nuget,
             "set:Demo.Lib",
             "1.2.4.1",
-            paket,
-            paket.replace("1.2.3.4", "1.2.4.1"),
+            props,
+            props.replace("1.2.3.4", "1.2.4.1"),
         ),
         (
             ConfiguredKind::Maven,
             "set:org.hamcrest:hamcrest",
             "3.0",
-            artifacts,
-            artifacts.replace("2.2", "3.0"),
+            catalog,
+            catalog.replace("2.2", "3.0"),
         ),
     ] {
         let request =

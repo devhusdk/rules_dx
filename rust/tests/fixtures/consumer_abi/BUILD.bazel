@@ -1,11 +1,8 @@
 load("@rules_dx//cc:defs.bzl", "cc_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "consumer_abi",
@@ -15,7 +12,6 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2021",
     link_deps = ["@consumer_abi//:abi"],
-    tags = ["no-lint"],
 )
 
 rust_test(
@@ -23,7 +19,6 @@ rust_test(
     allow_unsafe_code = True,
     crate = ":consumer_abi",
     link_deps = ["@consumer_abi//:abi"],
-    tags = ["no-lint"],
 )
 
 cc_test(
@@ -47,10 +42,7 @@ genrule(
     cmd = "{ sha256sum $(SRCS) 2>/dev/null || shasum -a 256 $(SRCS); } | cut -d' ' -f1 | tr -d '\\n' > $@",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

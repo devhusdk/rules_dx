@@ -1,6 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
 typescript_library(
     name = "app",
@@ -8,6 +8,7 @@ typescript_library(
     srcs = ["app.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
+    visibility = ["//visibility:public"],
     deps = [":util"],
 )
 
@@ -42,6 +43,7 @@ typescript_library(
     srcs = ["test_setup.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
+    visibility = ["//visibility:public"],
     deps = [":util"],
 )
 
@@ -51,19 +53,14 @@ typescript_library(
     srcs = ["util.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
 
 javascript_library(
     name = "jest_config",
     testonly = True,
     srcs = ["jest.config.cjs"],
+    visibility = ["//visibility:public"],
 )
 
 typescript_library(
@@ -72,4 +69,19 @@ typescript_library(
     declaration_srcs = ["types.d.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

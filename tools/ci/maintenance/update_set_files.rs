@@ -74,10 +74,7 @@ hex.lock(name = "deps", lock = "//app:own.lock.json")
 "#,
         )
         .expect("a set");
-        assert_eq!(
-            files,
-            "hex.lock.json\nmix.exs\nmix.lock\nown.lock.json\nrebar.config\nrebar.lock\n"
-        );
+        assert_eq!(files, "hex.lock.json\nmix.exs\nmix.lock\nown.lock.json\n");
     }
 
     #[test]

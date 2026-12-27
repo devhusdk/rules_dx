@@ -1,0 +1,49 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: the browser test wrapper quotes each argument in `GECKODRIVER_ARGS`, which `wasm-bindgen-test-runner` splits like a POSIX shell. Unquoted, the split dropped every backslash of a Windows path, so geckodriver got a `--profile-root` that does not exist and stopped with "Unable to write to temporary directory". It also gives Firefox a home directory it accepts: `USERPROFILE` without the `/` of `TEST_TMPDIR`, which Firefox on Windows rejects in a path, and `CFFIXED_USER_HOME`, because macOS ignores `HOME`
+diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test_runner.rs b/extensions/wasm_bindgen/private/wasm_bindgen_test_runner.rs
+--- a/extensions/wasm_bindgen/private/wasm_bindgen_test_runner.rs
++++ b/extensions/wasm_bindgen/private/wasm_bindgen_test_runner.rs
+@@ -86,6 +86,12 @@
+     });
+ }
+ 
++/// Quotes an argument for the `*DRIVER_ARGS` variables, which wasm-bindgen-test-runner splits
++/// like a POSIX shell: unquoted, each `\` of a Windows path is an escape and is dropped.
++fn shell_quote(arg: &str) -> String {
++    format!("'{}'", arg.replace('\'', r"'\''"))
++}
++
+ fn main() {
+     let runfiles = Runfiles::create().expect("Failed to locate runfiles");
+ 
+@@ -123,7 +129,17 @@
+     env.insert("TEMP".to_string(), env["TEST_TMPDIR"].clone());
+     env.insert("TMPDIR".to_string(), env["TEST_TMPDIR"].clone());
+     env.insert("HOME".to_string(), env["TEST_TMPDIR"].clone());
+-    env.insert("USERPROFILE".to_string(), env["TEST_TMPDIR"].clone());
++
++    // Firefox on Windows rejects a home directory with a `/`, which Bazel puts in `TEST_TMPDIR`.
++    // Collecting the components joins them with the separator of the platform.
++    let home = Path::new(&env["TEST_TMPDIR"])
++        .components()
++        .collect::<PathBuf>()
++        .to_string_lossy()
++        .to_string();
++    env.insert("USERPROFILE".to_string(), home.clone());
++    // macOS ignores `HOME` when it looks up the directories of the user.
++    env.insert("CFFIXED_USER_HOME".to_string(), home);
+ 
+     let webdriver_args =
+         env::var("WEBDRIVER_ARGS").expect("Failed to find WEBDRIVER_ARGS env var.");
+@@ -206,7 +222,10 @@
+             // launched in an expected manner
+             env.insert(
+                 "GECKODRIVER_ARGS".to_string(),
+-                args.join(" ").trim().to_string(),
++                args.iter()
++                    .map(|arg| shell_quote(arg))
++                    .collect::<Vec<_>>()
++                    .join(" "),
+             );
+         }
+         "safari" => {

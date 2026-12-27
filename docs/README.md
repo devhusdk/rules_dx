@@ -19,7 +19,7 @@ Read these in order:
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
 - Build, test and run: [Build](cli/commands/build.md), [Test](cli/commands/test.md), [Coverage](cli/commands/coverage.md), [Run](cli/commands/run.md).
 - Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
-- Add a dependency: [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
+- Add or remove a dependency: [Add](cli/commands/add.md), [Remove](cli/commands/remove.md), [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
 - Set up CI: [GitHub CI](github-ci.md).
 - Publish a package: [Deploy](cli/commands/deploy.md).
 - Upgrade dx: [Upgrade](cli/commands/upgrade.md).
@@ -40,7 +40,7 @@ Read these in order:
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
 - [Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
 - [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html)
-- [Block lint suppression comments](ast-grep.md)
+- [Block lint suppressions](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Command reference](cli/commands/README.md)
 - [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html)
@@ -62,6 +62,8 @@ Read these in order:
 - [Docs](cli/commands/docs.md)
 - [Sync](cli/commands/sync.md)
 - [Security and license](cli/commands/audit.md)
+- [Add a dependency](cli/commands/add.md)
+- [Remove a dependency](cli/commands/remove.md)
 - [Update dependencies](cli/commands/update.md)
 - [Dependency sets](cli/commands/dependency-sets.md)
 - [Config reference](cli/commands/config.md)
@@ -109,6 +111,7 @@ Per-language guides in the repository:
 - [Perl](https://github.com/devhusdk/rules_dx/blob/main/perl/README.md)
 - [PHP](https://github.com/devhusdk/rules_dx/blob/main/php/README.md)
 - [PowerShell](https://github.com/devhusdk/rules_dx/blob/main/powershell/README.md)
+- [Protocol Buffers](https://github.com/devhusdk/rules_dx/blob/main/protobuf/README.md)
 - [Python](https://github.com/devhusdk/rules_dx/blob/main/python/README.md)
 - [Qt](https://github.com/devhusdk/rules_dx/blob/main/qt/README.md)
 - [Ruby](https://github.com/devhusdk/rules_dx/blob/main/ruby/README.md)

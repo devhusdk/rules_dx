@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/pelletier/go-toml/v2"
 )
 
 var mavenPackagingTypes = []string{
@@ -15,13 +16,22 @@ var mavenPackagingTypes = []string{
 	"maven-plugin", "orbit", "pom", "scala-jar", "so", "test-jar",
 }
 
+const kotlinTestJupiter = "kotlin.test.junit5"
+
+var kotlinTestFrameworks = []string{kotlinTestJupiter, "kotlin.test.junit", "kotlin.test.testing"}
+
+var kotlinTestAnnotations = []string{"AfterTest", "BeforeTest", "Ignore", "Test", "*"}
+
 type mavenManifest struct {
 	packages map[string][]string
+	classes  map[string][]string
+	listed   map[string]bool
 }
 
 func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	var lock struct {
-		Packages map[string][]string `json:"packages"`
+		Packages map[string][]string            `json:"packages"`
+		Split    map[string]map[string][]string `json:"split_package_classes"`
 	}
 	if err := json.Unmarshal(content, &lock); err != nil {
 		return nil, err
@@ -29,19 +39,73 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	if lock.Packages == nil {
 		return nil, fmt.Errorf("no packages map; pin it with rules_jvm_external lock format v2 or later")
 	}
-	m := &mavenManifest{packages: map[string][]string{}}
+	m := &mavenManifest{packages: map[string][]string{}, classes: map[string][]string{}}
+	add := func(targets map[string][]string, name, target string) {
+		if !slices.Contains(targets[name], target) {
+			targets[name] = append(targets[name], target)
+		}
+	}
 	for coord, pkgs := range lock.Packages {
-		target := MavenTargetName(coord)
 		for _, pkg := range pkgs {
-			if !slices.Contains(m.packages[pkg], target) {
-				m.packages[pkg] = append(m.packages[pkg], target)
+			add(m.packages, pkg, MavenTargetName(coord))
+		}
+	}
+	for coord, pkgs := range lock.Split {
+		for pkg, classes := range pkgs {
+			for _, class := range classes {
+				add(m.classes, pkg+"."+class, MavenTargetName(coord))
 			}
 		}
 	}
-	for _, targets := range m.packages {
-		sort.Strings(targets)
+	for _, named := range []map[string][]string{m.packages, m.classes} {
+		for _, targets := range named {
+			sort.Strings(targets)
+		}
+	}
+	for _, framework := range kotlinTestFrameworks {
+		if targets := m.packages[framework]; len(targets) > 0 {
+			for _, annotation := range kotlinTestAnnotations {
+				m.packages["kotlin.test."+annotation] = targets
+			}
+			break
+		}
 	}
 	return m, nil
+}
+
+func listMavenLibraries(m externalManifest, catalog []byte) (externalManifest, error) {
+	var parsed struct {
+		Libraries map[string]any `toml:"libraries"`
+	}
+	if err := toml.Unmarshal(catalog, &parsed); err != nil {
+		return nil, err
+	}
+	listed := map[string]bool{}
+	for _, library := range parsed.Libraries {
+		if module := catalogModule(library); module != "" {
+			listed[MavenTargetName(module)] = true
+		}
+	}
+	out := *MustAs[*mavenManifest](m)
+	out.listed = listed
+	return &out, nil
+}
+
+func catalogModule(library any) string {
+	if notation, ok := library.(string); ok {
+		parts := strings.SplitN(notation, ":", 3)
+		return strings.Join(parts[:min(len(parts), 2)], ":")
+	}
+	table := As[map[string]any](library)
+	if module, ok := table["module"].(string); ok {
+		return module
+	}
+	group := As[string](table["group"])
+	name := As[string](table["name"])
+	if group == "" || name == "" {
+		return ""
+	}
+	return group + ":" + name
 }
 
 func MavenTargetName(coord string) string {
@@ -75,6 +139,12 @@ func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 		if len(targets) == 0 {
 			continue
 		}
+		if len(targets) > 1 {
+			targets = m.withClass(key, name, targets)
+		}
+		if listed := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !m.listed[t] }); len(listed) > 0 {
+			targets = listed
+		}
 		labels := make([]label.Label, 0, len(targets))
 		for _, t := range targets {
 			labels = append(labels, label.New(repo, "", t))
@@ -82,4 +152,18 @@ func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 		return labels, ""
 	}
 	return nil, ""
+}
+
+func (m *mavenManifest) withClass(pkg, name string, targets []string) []string {
+	rest, ok := strings.CutPrefix(name, pkg+".")
+	if !ok {
+		return targets
+	}
+	class, _, _ := strings.Cut(rest, ".")
+	for _, known := range []string{class, "package"} {
+		if owners := m.classes[pkg+"."+known]; len(owners) > 0 {
+			return owners
+		}
+	}
+	return targets
 }

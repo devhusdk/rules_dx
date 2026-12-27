@@ -1,5 +1,5 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -9,13 +9,11 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_adopt",
     srcs = [
-        "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
-        "src/defaults.rs",
-        "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
         "src/dependency_sets/go_settings.rs",
@@ -45,6 +43,7 @@ rust_library(
         "src/load_graph/module_roots.rs",
         "src/load_graph/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",
@@ -56,6 +55,7 @@ rust_library(
         "src/module_lock.rs",
         "src/module_pin.rs",
         "src/ownership.rs",
+        "src/placeable.rs",
         "src/preflight.rs",
         "src/preset.rs",
         "src/preset_fragment.rs",
@@ -75,7 +75,7 @@ rust_library(
     ],
     compile_data = [
         "//core/quality/configs/gopls:gopls.json",
-        "templates/dx-update.yml",
+        "templates/.github/workflows/dx-update.yml",
         "//core:licenses/pins.json",
     ],
     visibility = VIS_CLI + [
@@ -89,6 +89,7 @@ rust_library(
         "//tools/ci/maintenance:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
         "//tools/quality/check_coverage:__pkg__",
+        "//tools/quality/check_scale:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
@@ -116,8 +117,11 @@ rust_library(
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
+        "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -125,13 +129,11 @@ rust_library(
 rust_test(
     name = "dx_adopt_test",
     srcs = [
-        "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
-        "src/defaults.rs",
-        "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
         "src/dependency_sets/go_settings.rs",
@@ -181,6 +183,7 @@ rust_test(
         "src/load_graph/tests/mod.rs",
         "src/load_graph/tests/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",
@@ -189,6 +192,7 @@ rust_test(
         "src/lock_hubs/tags.rs",
         "src/lock_hubs/tests/cargo_hubs.rs",
         "src/lock_hubs/tests/excludes.rs",
+        "src/lock_hubs/tests/go_folders.rs",
         "src/lock_hubs/tests/go_pub_maven_hubs.rs",
         "src/lock_hubs/tests/js_and_python_hubs.rs",
         "src/lock_hubs/tests/lock_tag_hubs.rs",
@@ -203,6 +207,7 @@ rust_test(
         "src/module_lock.rs",
         "src/module_pin.rs",
         "src/ownership.rs",
+        "src/placeable.rs",
         "src/preflight.rs",
         "src/preset.rs",
         "src/preset_fragment.rs",
@@ -230,7 +235,7 @@ rust_test(
     ],
     compile_data = [
         "//core/quality/configs/gopls:gopls.json",
-        "templates/dx-update.yml",
+        "templates/.github/workflows/dx-update.yml",
         "//core:licenses/pins.json",
         "//docs:cli/commands/dependency-sets.md",
     ],
@@ -298,26 +303,37 @@ rust_test(
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
+        "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
 )
 
 exports_files(
-    ["templates/dx-update.yml"],
+    ["templates/.github/workflows/dx-update.yml"],
     visibility = VIS_CLI + [
         "//tools/bazelisk:__pkg__",
         "//tools/ci:__pkg__",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["templates/.github/workflows/dx-update.yml"],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

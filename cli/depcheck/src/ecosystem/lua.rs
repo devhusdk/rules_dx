@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
-use regex::Regex;
+use dx_manifest::Format as _;
+use dx_rockspec::Rockspec;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -7,43 +8,35 @@ use crate::{DepInfo, DepcheckError};
 use super::put;
 
 #[inline]
-pub fn parse_lua_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&raw);
-    let table_re =
-        Regex::new(r"\b(dependencies|build_dependencies|test_dependencies)\s*=\s*\{([^}]*)\}")
-            .map_err(DepcheckError::ManifestRegex)?;
-    let entry_re = Regex::new(r#"["']([^"']+)["']"#).map_err(DepcheckError::ManifestRegex)?;
+pub fn parse_lua_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
-    for table in table_re.captures_iter(&text) {
-        let category = match &table[1] {
-            "build_dependencies" => "build",
-            "test_dependencies" => "dev",
-            _ => "prod",
-        };
-        for entry in entry_re.captures_iter(&table[2]) {
-            let quoted = entry[1].trim();
-            let (name, spec) = quoted
-                .split_once(char::is_whitespace)
-                .map_or((quoted, ""), |(name, spec)| (name, spec.trim()));
-            if name == "lua" || name.is_empty() {
-                continue;
-            }
-            put(
-                &mut deps,
-                name.to_owned(),
-                DepInfo {
-                    category: category.to_owned(),
-                    optional: false,
-                    package: String::new(),
-                    peer: false,
-                    platform: false,
-                    raw: name.to_owned(),
-                    sha256: String::new(),
-                    spec: if spec.is_empty() { "*" } else { spec }.to_owned(),
+    for rock in Rockspec
+        .read(text)
+        .map_err(DepcheckError::Manifest)?
+        .dependencies
+    {
+        put(
+            &mut deps,
+            rock.name.clone(),
+            DepInfo {
+                category: if rock.group.is_empty() {
+                    "prod".to_owned()
+                } else {
+                    rock.group
                 },
-            );
-        }
+                optional: false,
+                package: String::new(),
+                peer: false,
+                platform: false,
+                raw: rock.name,
+                sha256: String::new(),
+                spec: if rock.requirement.is_empty() {
+                    "*".to_owned()
+                } else {
+                    rock.requirement
+                },
+            },
+        );
     }
     Ok(deps)
 }
@@ -57,11 +50,4 @@ pub fn parse_lua_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckE
         }
     }
     Ok(locked)
-}
-
-fn strip_comments(text: &str) -> String {
-    text.lines()
-        .map(|line| line.split("--").next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n")
 }

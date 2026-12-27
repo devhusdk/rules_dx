@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load(":defs_tests.bzl", "lua_wrapper_contract_tests")
 load(":hub_tests.bzl", "lua_hub_tests")
@@ -78,15 +78,14 @@ test_suite(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "hub_tests.bzl",
-        "toolchain_tests.bzl",
         "defs_tests.bzl",
+        "hub_tests.bzl",
         "lua_header.bzl",
+        "toolchain_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

@@ -1,11 +1,9 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:resolve php Psr\Http\Message\RequestFactoryInterface @php_fixture_vendor//psr/http-factory
-# gazelle:resolve php Psr\Http\Message\RequestInterface @php_fixture_vendor//psr/http-message
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -68,6 +66,10 @@ php_test(
 php_binary(
     name = "missing",
     main = "bin/missing.php",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 php_test(
@@ -98,15 +100,27 @@ php_test(
     for copy in ("a", "b")
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+dx_typecheck_error_test(
+    name = "factory_typecheck_error_test",
+    lang = "php",
+    line = 14,
+    rule = "phpstan/argument.type",
+    source = "src/Fixture/FactoryTypeDirty.php",
+    target = ":factory_type_dirty.typecheck",
 )
 
 dx_lock_check(
     name = "composer_php.tests.fixtures.composer_lock_check",
     ecosystem = "composer",
     set = "composer_php.tests.fixtures.composer",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

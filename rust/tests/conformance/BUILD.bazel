@@ -1,19 +1,16 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_proc_macro", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test", "delegated_clippy_lint_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "conformance",
@@ -104,20 +101,16 @@ rust_library(
     ),
 )
 
-[
-    failure_test(
-        name = crate + "_exclusion_test",
-        expected_failure_substring = "%s depends on @@//rust/tests/conformance:%s, which target_compatible_with excludes from %s" % (crate, dep, host),
-        target = ":" + crate + "_lint_test",
-        target_compatible_with = except_on(["@platforms//os:windows"]),
-    )
-    for crate, (dep, host) in {
-        "lint_undeclared": ("lint_not_windows", "windows_arm64"),
-        "lint_undeclared_build_script": ("lint_not_windows_build_script", "windows_arm64"),
-        "lint_undeclared_indirect": ("lint_not_windows", "windows_arm64"),
-        "lint_undeclared_partly": ("lint_not_windows", "windows_x86_64"),
-    }.items()
-]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "lint_undeclared_exclusion_test": (":lint_undeclared_lint_test", "lint_undeclared depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_build_script_exclusion_test": (":lint_undeclared_build_script_lint_test", "lint_undeclared_build_script depends on @@//rust/tests/conformance:lint_not_windows_build_script, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_indirect_exclusion_test": (":lint_undeclared_indirect_lint_test", "lint_undeclared_indirect depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_arm64"),
+        "lint_undeclared_partly_exclusion_test": (":lint_undeclared_partly_lint_test", "lint_undeclared_partly depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_x86_64"),
+    },
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
 
 cross_lint_absent(
     name = "lint_runtime_input",
@@ -323,7 +316,7 @@ rust_binary(
     srcs = ["runfiles_main.rs"],
     data = ["data.txt"],
     edition = "2024",
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = ["//rust:runfiles"],
 )
 
 dx_conformance_suite(
@@ -370,9 +363,56 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+rust_library(
+    name = "typecheck_dirty",
+    srcs = ["typecheck_dirty.rs"],
+    edition = "2024",
+    tags = ["manual"],
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "rust",
+    line = 7,
+    rule = "unused_variables",
+    source = "typecheck_dirty.rs",
+    target = ":typecheck_dirty.typecheck",
+)
+
+rust_fuzz_test(
+    name = "fuzz_dirty",
+    srcs = ["fuzz_dirty.rs"],
+    edition = "2024",
+    tags = ["manual"],
+    deps = ["@dx_rust_fixture_crates//libfuzzer-sys"],
+)
+
+dx_format_error_test(
+    name = "check_target_fuzz_format_error_test",
+    lang = "rust",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.format",
+)
+
+dx_lint_error_test(
+    name = "check_target_fuzz_lint_error_test",
+    lang = "rust",
+    line = 9,
+    rule = "clippy::len_zero",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_fuzz_typecheck_error_test",
+    lang = "rust",
+    line = 8,
+    rule = "unused_variables",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

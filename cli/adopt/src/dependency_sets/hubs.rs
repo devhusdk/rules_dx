@@ -10,6 +10,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
 use dx_families::Hub;
+use dx_module_bazel::{CargoHub, ModuleFile};
 use std::fs;
 use std::path::Path;
 
@@ -21,16 +22,23 @@ pub(super) struct MavenHub {
     policy: dx_module_bazel::RepinPolicy,
 }
 
-#[must_use]
 #[inline]
-pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<String> {
-    check_cargo_hub(workspace, set).ok()
+pub fn cargo_fetch_repository(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<Option<String>, DependencySetsError> {
+    let module =
+        if_exists(fs::metadata(workspace.join(MODULE_BAZEL))).map_err(read_failed(MODULE_BAZEL))?;
+    if module.is_none() {
+        return Ok(None);
+    }
+    Ok(cargo_hub(workspace, set)?.ok())
 }
 
 pub(super) fn load_modules(
     workspace: &Path,
     refused: &dyn Fn(DxError) -> DependencySetsError,
-) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {
+) -> Result<Vec<ModuleFile>, DependencySetsError> {
     let root = fs::read_to_string(workspace.join(MODULE_BAZEL)).map_err(read_or(
         MODULE_BAZEL,
         |error| {
@@ -52,26 +60,59 @@ pub(super) fn check_cargo_hub(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<String, DependencySetsError> {
-    let repository = set.repository.clone().unwrap_or_default();
-    let refused = |detail: DxError| DependencySetsError::UnsupportedCargoHub {
+    cargo_hub(workspace, set)?
+}
+
+fn unsupported_cargo_hub(set: &ResolvedSet, detail: DxError) -> DependencySetsError {
+    DependencySetsError::UnsupportedCargoHub {
         detail,
         name: set.name.clone(),
-        repository: repository.clone(),
-    };
-    let unsupported = |detail: String| refused(DxError::failure(detail));
+        repository: set.repository.clone().unwrap_or_default(),
+    }
+}
+
+type HubFit = Result<String, DependencySetsError>;
+
+fn cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<HubFit, DependencySetsError> {
+    let refused = |detail: DxError| unsupported_cargo_hub(set, detail);
     let modules = load_modules(workspace, &refused)?;
     let mut hubs = Vec::new();
     for (index, module) in modules.iter().enumerate() {
         let found = module
             .cargo_hubs()
-            .map_err(|error| unsupported(error.to_string()))?;
+            .map_err(|error| refused(DxError::failure(error.to_string())))?;
         hubs.extend(
             found
                 .into_iter()
-                .filter(|hub| hub.name == repository)
+                .filter(|hub| Some(hub.name) == set.repository.as_deref())
                 .map(|hub| (index, hub)),
         );
     }
+    let (visible, cargo_toml) = match declared_cargo_hub(set, &modules, &hubs) {
+        Ok(declared) => declared,
+        Err(misfit) => return Ok(Err(misfit)),
+    };
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
+    let hub_manifests = cargo_manifests(&cargo_toml, &read, &subdirs(workspace))?;
+    let stray = set
+        .manifests
+        .iter()
+        .find(|manifest| !hub_manifests.contains(*manifest));
+    Ok(stray.map_or(Ok(visible), |manifest| {
+        Err(refused(DxError::failure(format!(
+            "{manifest} is not a member of crate.from_cargo({:?}) cargo_toml",
+            set.repository.as_deref().unwrap_or_default()
+        ))))
+    }))
+}
+
+fn declared_cargo_hub(
+    set: &ResolvedSet,
+    modules: &[ModuleFile],
+    hubs: &[(usize, CargoHub<'_>)],
+) -> Result<(String, String), DependencySetsError> {
+    let repository = set.repository.as_deref().unwrap_or_default();
+    let unsupported = |detail: String| unsupported_cargo_hub(set, DxError::failure(detail));
     let entry = match (hubs.first(), hubs.len()) {
         (None, _) => {
             return Err(unsupported(format!(
@@ -116,20 +157,8 @@ pub(super) fn check_cargo_hub(
     let cargo_toml = hub.cargo_toml.ok_or_else(|| {
         unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
     })?;
-    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
-    let hub_manifests = cargo_manifests(
-        &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
-        &read,
-        &subdirs(workspace),
-    )?;
-    for manifest in &set.manifests {
-        if !hub_manifests.contains(manifest) {
-            return Err(unsupported(format!(
-                "{manifest} is not a member of crate.from_cargo({repository:?}) cargo_toml"
-            )));
-        }
-    }
-    Ok(visible.to_owned())
+    let cargo_toml = dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?;
+    Ok((visible.to_owned(), cargo_toml))
 }
 
 #[must_use]
@@ -138,10 +167,7 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
     let catalog = dx_families::hub(Ecosystem::Maven.name()).map(|hub| hub.manifest.as_str());
     set.ecosystem == Ecosystem::Maven
         && set.manifests.first().is_some_and(|manifest| {
-            Path::new(manifest)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| Some(name) == catalog)
+            catalog.is_some_and(|name| dx_ecosystems::is_manifest_path(name, manifest))
                 && workspace.join(manifest).is_file()
         })
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
@@ -159,7 +185,8 @@ pub fn flutter_pub_set(
     flutter_pubspec(workspace, manifest)
 }
 
-fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
+#[inline]
+pub fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
     let pubspec =
         if_exists(fs::read_to_string(workspace.join(manifest))).map_err(read_failed(manifest))?;
     Ok(pubspec.is_some_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter")))
@@ -292,13 +319,21 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
                     )
                 },
             ))?;
-            let signed = serde_json::from_str::<serde_json::Value>(&text)
-                .ok()
-                .and_then(|json| {
-                    let object = json.as_object()?.clone();
-                    Some(MAVEN_SIGNATURES.iter().all(|key| object.contains_key(*key)))
-                })
-                .unwrap_or(false);
+            let signed = if text.trim().is_empty() {
+                false
+            } else {
+                serde_json::from_str::<serde_json::Value>(&text)
+                    .map_err(|error| DependencySetsError::UnsupportedMavenHub {
+                        detail: DxError::failure(format!("cannot parse {}: {error}", hub.lock))
+                            .with_location(Some(
+                                Location::new(&hub.lock).with_line(Some(error.line())),
+                            )),
+                        name: set.name.clone(),
+                        repository: set.repository.clone().unwrap_or_default(),
+                    })?
+                    .as_object()
+                    .is_some_and(|lock| MAVEN_SIGNATURES.iter().all(|key| lock.contains_key(*key)))
+            };
             if !signed {
                 return Err(unsupported(
                     format!(

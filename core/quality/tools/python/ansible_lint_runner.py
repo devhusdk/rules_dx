@@ -27,6 +27,52 @@ TASKS = """---
 """
 
 
+def write_files(root: str, files: Mapping[str, str]) -> None:
+    """Write files below root."""
+    for name, text in files.items():
+        path = pathlib.Path(root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def run_in(
+    root: str,
+    args: Sequence[str] = (),
+    targets: Sequence[str] = ("site.yml",),
+    environ: Mapping[str, str] = types.MappingProxyType({}),
+    scratch_name: str = "scratch",
+) -> subprocess.CompletedProcess[str]:
+    """Lint targets below root with a temporary directory of the given name."""
+    scratch = pathlib.Path(root, scratch_name)
+    scratch.mkdir()
+    tool = pathlib.Path(os.environ["TEST_SRCDIR"], os.environ["ANSIBLE_LINT"])
+    return subprocess.run(
+        [
+            tool,
+            *args,
+            "--offline",
+            "--nocolor",
+            "-f",
+            "sarif",
+            "--project-dir",
+            root,
+            *targets,
+        ],
+        cwd=root,
+        env={
+            **os.environ,
+            "HOME": str(scratch),
+            "PYTHONWARNINGS": "",
+            "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
+            "TMPDIR": str(scratch),
+            **environ,
+        },
+        capture_output=True,
+        check=False,
+        encoding="utf-8",
+    )
+
+
 def run_lint(
     files: Mapping[str, str],
     args: Sequence[str] = (),
@@ -34,39 +80,28 @@ def run_lint(
     environ: Mapping[str, str] = types.MappingProxyType({}),
     scratch_name: str = "scratch",
 ) -> subprocess.CompletedProcess[str]:
-    """Lint targets among files with a temporary directory of the given name."""
+    """Lint targets among files in a directory of their own."""
     with tempfile.TemporaryDirectory() as root:
-        for name, text in files.items():
-            path = pathlib.Path(root, name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-        scratch = pathlib.Path(root, scratch_name)
-        scratch.mkdir()
-        tool = pathlib.Path(os.environ["TEST_SRCDIR"], os.environ["ANSIBLE_LINT"])
-        return subprocess.run(
-            [
-                tool,
-                "--offline",
-                "--nocolor",
-                "-f",
-                "sarif",
-                "--project-dir",
-                root,
-                *args,
-                *targets,
-            ],
-            cwd=root,
-            env={
-                **os.environ,
-                "HOME": str(scratch),
-                "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
-                "TMPDIR": str(scratch),
-                **environ,
-            },
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
+        write_files(root, files)
+        return run_in(root, args, targets, environ, scratch_name)
+
+
+def read_findings(
+    run: subprocess.CompletedProcess[str],
+) -> tuple[int, list[tuple[str, str, str]]]:
+    """Return the exit code and the (rule, path, text) findings of a run."""
+    if not run.stdout:
+        raise RuntimeError(run.stderr)
+    return run.returncode, [
+        (
+            result["ruleId"],
+            result["locations"][0]["physicalLocation"]["artifactLocation"][
+                "uri"
+            ].replace("\\", "/"),
+            result["message"]["text"],
         )
+        for result in json.loads(run.stdout)["runs"][0]["results"]
+    ]
 
 
 def lint(
@@ -76,14 +111,4 @@ def lint(
     environ: Mapping[str, str] = types.MappingProxyType({}),
 ) -> tuple[int, list[tuple[str, str, str]]]:
     """Lint targets among files and return the exit code and (rule, path, text) findings."""
-    run = run_lint(files, args, targets, environ)
-    if not run.stdout:
-        raise RuntimeError(run.stderr)
-    return run.returncode, [
-        (
-            result["ruleId"],
-            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
-            result["message"]["text"],
-        )
-        for result in json.loads(run.stdout)["runs"][0]["results"]
-    ]
+    return read_findings(run_lint(files, args, targets, environ))

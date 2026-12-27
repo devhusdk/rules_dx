@@ -7,6 +7,7 @@ mod targets;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod wheel_imports;
 mod wiring;
 
 use alloc::collections::BTreeSet;
@@ -30,21 +31,30 @@ use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
-    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
+    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LIST_UNRESOLVED,
+    GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
-use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
+use locks::{lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use targets::run_targets;
+use wheel_imports::map_imports;
 use wiring::{Wiring, wire, wire_module};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Launch {
+    Again,
+    First,
+    Unchanged,
+}
 
 const CLEAN: &[u8] = b"clean\n";
 
@@ -76,6 +86,8 @@ fn write_notices<S: Serializer>(notices: &[NoticeEvent], to: S) -> Result<S::Ok,
 struct RecordedNotice {
     code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    fix: Option<(String, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     import: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     labels: Option<Vec<String>>,
@@ -95,6 +107,7 @@ impl From<&NoticeEvent> for RecordedNotice {
     fn from(notice: &NoticeEvent) -> Self {
         Self {
             code: notice.code.name().to_owned(),
+            fix: notice.fix.clone(),
             import: notice.import.clone(),
             labels: notice.labels.clone(),
             language: notice.language.clone(),
@@ -111,6 +124,7 @@ impl RecordedNotice {
     fn event(self) -> Option<NoticeEvent> {
         Some(NoticeEvent {
             code: NoticeCode::parse(&self.code)?,
+            fix: self.fix,
             import: self.import,
             labels: self.labels,
             language: self.language,
@@ -278,6 +292,11 @@ fn run_generate_request(
     }
     let locks = locks_from..wiring.notices.len();
     let checked = sets.as_deref().and_then(lock_check_sets);
+    let launch = if unchanged {
+        Launch::Unchanged
+    } else {
+        Launch::First
+    };
     let Generated {
         bazel_code,
         mut projected,
@@ -287,15 +306,29 @@ fn run_generate_request(
         &mut env,
         kind,
         &resolved,
-        unchanged,
+        launch,
         checked.as_deref(),
-    ) {
+    )
+    .and_then(|generated| {
+        let mut again = |env_2: &mut Env<'_>| {
+            launch_generate(
+                request,
+                env_2,
+                kind,
+                &resolved,
+                Launch::Again,
+                checked.as_deref(),
+            )
+        };
+        if apply {
+            settle_imports(request, &mut env, &mut wiring, generated, &mut again)
+        } else {
+            Ok(generated)
+        }
+    }) {
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
-    if apply && !projected.is_clean() {
-        wiring.wrote();
-    }
     if unchanged {
         projected.notices = notices;
         for note in after {
@@ -308,7 +341,7 @@ fn run_generate_request(
             env.err,
             &mut wiring,
             "loaded rule sets",
-            "a bazel_dep for each rule set the BUILD files load",
+            "a bazel_dep for each module the BUILD files use",
             dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
     }
@@ -316,8 +349,7 @@ fn run_generate_request(
     if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
         run_targets(request, &mut env, &mut wiring);
     }
-    let crate_inputs = at_root || crate_inputs_visited(env.tree, &resolved);
-    if apply || ((at_root || crate_inputs) && !unchanged) {
+    if apply || !unchanged {
         root_lock(request, &mut env, &mut wiring, at_root);
     }
     let mut code = projected.exit_code(match gazelle {
@@ -427,12 +459,37 @@ fn clean_stamp<'stamp>(
     )
 }
 
+fn settle_imports(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    first: Generated,
+    again: &mut dyn FnMut(&mut Env<'_>) -> Result<Generated, i32>,
+) -> Result<Generated, i32> {
+    if !first.projected.is_clean() {
+        wiring.wrote();
+    }
+    let mapped = map_imports(env, wiring, &first.projected.errors);
+    let lists = request.list_unresolved && !first.projected.errors.is_empty();
+    if !mapped && !lists {
+        return Ok(first);
+    }
+    let mut second = again(env)?;
+    if mapped {
+        wiring.wrote();
+    }
+    let mut files = first.projected.files;
+    files.append(&mut second.projected.files);
+    second.projected.files = files;
+    Ok(second)
+}
+
 fn launch_generate(
     request: &GenerateRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
-    unchanged: bool,
+    launch: Launch,
     lock_check_sets: Option<&str>,
 ) -> Result<Generated, i32> {
     let apply = request.applies();
@@ -458,7 +515,9 @@ fn launch_generate(
     };
     *kind = PhaseKind::Tool;
     let mode = if apply { "default" } else { "check" };
-    if request.common.output == OutputMode::Json {
+    if launch == Launch::Again {
+        dx_atomic_fs::discard_file(intended_path(env.temp_dir, env.pid, env.nonce));
+    } else if request.common.output == OutputMode::Json {
         let requested = if request.applies() {
             "default"
         } else {
@@ -468,7 +527,7 @@ fn launch_generate(
     } else if request.chatty() {
         check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
     }
-    if unchanged {
+    if launch == Launch::Unchanged {
         return Ok(Generated {
             bazel_code: 0i32,
             gazelle: GazelleStatus::Completed,
@@ -483,6 +542,12 @@ fn launch_generate(
         (GENERATE_ENV_SCOPE, scope_json.as_str()),
         (GENERATE_ENV_MODE, mode),
     ];
+    if request.drop_deps {
+        dispatch.push((GENERATE_ENV_DROP_DEPS, "1"));
+    }
+    if request.list_unresolved && launch == Launch::Again {
+        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, "1"));
+    }
     dispatch.extend(lock_check_sets.map(|sets| (GENERATE_ENV_LOCK_SETS, sets)));
     let bazel_code = match run_bazel_output(
         request.common.output,

@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":checks_tests.bzl", "scala_checks_tests")
+
+package(default_testonly = True)
+
+scala_checks_tests(name = "checks")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks_tests.bzl",
+    ],
+)

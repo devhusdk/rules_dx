@@ -1,19 +1,29 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//d:defs.bzl", "d_binary", "d_library", "d_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 d_library(
     name = "conformance",
     srcs = ["greet.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_library(
+    name = "interface_only",
+    srcs = ["limits.di"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_test(
+    name = "interface_only_test",
+    size = "small",
+    srcs = ["limits_test.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":interface_only"],
 )
 
 d_library(
@@ -114,10 +124,38 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [
+                "d",
+                "text",
+            ],
+            "typecheck": ["d"],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["dub.selections.stale.json"],
+)
+
+d_test(
+    name = "conformance_test",
+    srcs = ["greet.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
 )

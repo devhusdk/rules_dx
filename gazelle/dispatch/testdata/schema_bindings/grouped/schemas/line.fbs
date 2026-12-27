@@ -1,0 +1,8 @@
+include "grouped/schemas/unit.fbs";
+
+namespace dx.fbs;
+
+table Line {
+  length: int;
+  unit: Unit;
+}

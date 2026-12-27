@@ -43,6 +43,7 @@ pub(super) struct CheckInput<'input> {
     pub config: Option<&'input Path>,
     pub dirs: &'input str,
     pub documents: &'input [String],
+    pub files: &'input [String],
     pub refs: &'input [&'input Path],
     pub scratch: &'input Scratch,
     pub scratch_root: &'input Path,
@@ -90,6 +91,7 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(core::iter::once(&super::bicep::SPLIT))
         .chain(core::iter::once(&super::cfn_lint::SPLIT))
         .chain(core::iter::once(&super::kubeconform::SPLIT))
+        .chain(core::iter::once(&super::lychee::SPLIT))
         .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
@@ -309,6 +311,12 @@ fn made_by_check(
             ));
         }
     }
+    if tool_id == "lychee" {
+        for (path, text) in super::lychee::made_files(tool_id, input)? {
+            made.files
+                .push((tokenized(tool_id, root, path.as_os_str())?, text));
+        }
+    }
     if tool_id == "cmakelint"
         && let Some((path, body)) = super::cmakelint::planned_default(input)
     {
@@ -389,6 +397,7 @@ fn split_stage_in(
         config: config.as_deref(),
         dirs: FILE_DIRS,
         documents: &read.documents,
+        files: &read_files,
         refs: &refs,
         scratch,
         scratch_root: scratch.root(),
@@ -428,14 +437,26 @@ fn split_stage_in(
     let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
-        .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))
-        .collect();
+        .map(|written| {
+            let path = explicit_steps::staged_path(Path::new(SCRATCH), &written.0);
+            Ok((
+                text(tool_id, path.as_os_str())?.to_owned(),
+                written.1.clone(),
+            ))
+        })
+        .collect::<Result<_, RunnerError>>()?;
     let fix_input = FixInput {
         check: &input,
         unsafe_fixes: backend.unsafe_fixes,
     };
     let mut placeholders = Vec::new();
-    let fix = match split_fix(tool_id, &fix_input, &read_files, known)? {
+    let fixable: Vec<String> = read_files
+        .iter()
+        .filter(|file| !around.check_only.contains(file))
+        .cloned()
+        .collect();
+    let fix = match split_fix(tool_id, &fix_input, &fixable, known)? {
+        Some(_) if fixable.is_empty() => None,
         Some(_) if !tool.upstream_diagnostics.is_empty() => {
             return Err(execution(tool_id, format!("{tool_id} has no split plan")));
         }
@@ -468,6 +489,12 @@ fn split_stage_in(
                 spawn.files.clone_from(&group.files);
                 fix.groups.push(spawn);
             }
+            if fix.groups.is_empty() && fixable.len() < read_files.len() {
+                fix.groups.push(FixGroup {
+                    command: fix.command.clone(),
+                    files: fixable,
+                });
+            }
             if tool_id == "scalafix" {
                 fix.command.make_extracts =
                     explicit_steps::scalafix_extracts(&staged, scratch.root(), root)?;
@@ -482,12 +509,13 @@ fn split_stage_in(
         ..Stage::default()
     };
     let explicit = explicit_steps::is_explicit(tool_id, capability);
+    let made_list = tool_id == "lychee" && !read.documents.is_empty();
     stage.check_budget = match (
         check.each_file,
         commands::transport_for(tool_id),
         invocations.first(),
     ) {
-        _ if explicit => None,
+        _ if explicit || made_list => None,
         (true, _, _) => Some(0),
         (false, commands::ArgTransport::Batched, Some(found)) => found
             .argv

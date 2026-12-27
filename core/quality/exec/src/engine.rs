@@ -1,5 +1,6 @@
 use crate::env_key;
 use crate::host::Host;
+use crate::jacoco;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
@@ -42,7 +43,7 @@ impl fmt::Display for ExecError {
 type Texts = BTreeMap<String, String>;
 
 struct Engine<'plan> {
-    context: Texts,
+    context: BTreeMap<String, Vec<u8>>,
     exec_root: PathBuf,
     host: Option<&'plan dyn Host>,
     os: Os,
@@ -864,8 +865,8 @@ impl Engine<'_> {
     }
 
     fn stage_context(&self, scratch: &Scratch, tool: &str) -> Result<(), ExecError> {
-        for (path, text) in &self.context {
-            let _staged = Self::write(scratch, tool, path, text.as_bytes())?;
+        for (path, bytes) in &self.context {
+            let _staged = Self::write(scratch, tool, path, bytes)?;
         }
         Ok(())
     }
@@ -877,9 +878,19 @@ impl Engine<'_> {
         tool: &str,
     ) -> Result<(), ExecError> {
         for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = scratch.copy(&pair.0, &pair.1).map_err(|err| {
-                failed(tool, format!("cannot stage tool file {:?}: {err}", pair.0))
-            })?;
+            let (rel, from) = (&pair.0, &pair.1);
+            let staged = if is_package(rel, from) {
+                scratch.link(rel, &self.exec_root.join(from))
+            } else {
+                scratch.copy(rel, from).and_then(|staged| {
+                    if staged.extension().is_some_and(|ext| ext == "jar") {
+                        jacoco::restore_classes(from, &staged)
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
+            staged.map_err(|err| failed(tool, format!("cannot stage tool file {rel:?}: {err}")))?;
         }
         Ok(())
     }
@@ -1104,10 +1115,19 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
+// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have.
+fn is_package(rel: &str, path: &Path) -> bool {
+    rel.split('/').any(|part| part == "node_modules") && path.is_dir()
+}
+
 fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
+        if is_package(rel, path) {
+            out.push((rel.clone(), path.to_path_buf()));
+            continue;
+        }
         let files = dx_tool_sys::tree::files_as(rel, path).map_err(|err| {
             failed(
                 &stage.tool,
@@ -1119,16 +1139,29 @@ fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     Ok(out)
 }
 
-fn read_texts(mappings: &BTreeMap<String, String>, role: &str) -> Result<Texts, ExecError> {
-    let mut texts = Texts::new();
-    for (rel, exec) in mappings {
-        let bytes =
-            fs::read(exec).map_err(|err| ExecError(format!("cannot read {role}{rel:?}: {err}")))?;
-        let text = String::from_utf8(bytes)
-            .map_err(|err| ExecError(format!("{role}{rel:?} is not UTF-8: {err}")))?;
-        let _unused = texts.insert(rel.clone(), text);
-    }
-    Ok(texts)
+fn read_files(
+    mappings: &BTreeMap<String, String>,
+    role: &str,
+) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+    mappings
+        .iter()
+        .map(|(rel, exec)| {
+            let bytes = fs::read(exec)
+                .map_err(|err| ExecError(format!("cannot read {role}{rel:?}: {err}")))?;
+            Ok((rel.clone(), bytes))
+        })
+        .collect()
+}
+
+fn read_texts(mappings: &BTreeMap<String, String>) -> Result<Texts, ExecError> {
+    read_files(mappings, "")?
+        .into_iter()
+        .map(|(rel, bytes)| {
+            let text = String::from_utf8(bytes)
+                .map_err(|err| ExecError(format!("{rel:?} is not UTF-8: {err}")))?;
+            Ok((rel, text))
+        })
+        .collect()
 }
 
 #[inline]
@@ -1150,9 +1183,9 @@ pub(crate) fn execute_on(
     timeout: Duration,
     host: Option<&dyn Host>,
 ) -> Result<Capture, ExecError> {
-    let initial = read_texts(&plan.sources, "")?;
+    let initial = read_texts(&plan.sources)?;
     let engine = Engine {
-        context: read_texts(&plan.context, "context ")?,
+        context: read_files(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
         host,
         os,

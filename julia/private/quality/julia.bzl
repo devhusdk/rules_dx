@@ -8,9 +8,11 @@ load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "upstream_files"
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
 
-visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance"])
 
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
+
+_PACKAGE_FILES = ["JLL.toml"] + [prefix + name for prefix in ["", "Julia"] for name in [_PROJECT, "Artifacts.toml"]]
 
 TOOLS = {
     "jet": {
@@ -38,11 +40,14 @@ def jet_source_line(f):
         return None
     return _JET_RF + runfiles_path("_main", f.short_path) + "\t" + f.path
 
-def jet_project_line(f):
-    """Stages a package's Project.toml from the runfiles, leaving out the toolchain's own stdlib projects."""
-    if f.basename not in (_PROJECT, "Julia" + _PROJECT) or "/share/julia/" in f.short_path:
+def jet_package_line(f, artifact_depots):
+    """Stages the TOML files and artifacts Julia loads a package with, leaving out the toolchain's own stdlib."""
+    if "/share/julia/" in f.short_path:
         return None
-    return jet_source_line(f)
+    path = runfiles_path("_main", f.short_path)
+    if f.basename in _PACKAGE_FILES or any([path.startswith(depot + "/artifacts/") for depot in artifact_depots]):
+        return jet_source_line(f)
+    return None
 
 def _jet_roots(target, ctx, path_to_file):
     """Returns the workspace paths of the files JET analyzes from."""
@@ -66,9 +71,12 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     config = ctx.actions.declare_file(target.label.name + "-jet-config.toml")
     settings = ctx.actions.args()
     settings.set_param_file_format("multiline")
-    settings.add_joined(sorted(info.includes.to_list()), join_with = ",", map_each = _quoted, format_joined = "includes = [%s]", omit_if_empty = False)
+    settings.add_joined(info.includes, join_with = ",", map_each = _quoted, format_joined = "includes = [%s]", omit_if_empty = False)
+    settings.add_joined(info.artifact_depots, join_with = ",", map_each = _quoted, format_joined = "depots = [%s]", omit_if_empty = False)
     settings.add(json.encode(_jet_roots(target, ctx, shared.path_to_file)), format = "roots = %s")
     ctx.actions.write(config, settings)
+    artifact_depots = info.artifact_depots.to_list()
+    package_files = [f for f in info.runfiles.files.to_list() if jet_package_line(f, artifact_depots) != None]
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-jet/config.toml", config)
@@ -80,7 +88,7 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
         inputs = inputs,
         dep_lists = [
             (info.transitive_srcs, jet_source_line),
-            (depset([f for f in info.runfiles.files.to_list() if jet_project_line(f) != None]), jet_source_line),
+            (depset(package_files), jet_source_line),
         ],
     )
 

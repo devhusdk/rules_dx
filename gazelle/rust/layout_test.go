@@ -97,9 +97,9 @@ func TestShapeFoundBinaries(t *testing.T) {
 		bin  cargoRoot
 		want BinaryTarget
 	}{
-		{"named after the file", "tools/parser", "", cargoRoot{"dx-tool", "src/bin/dx-tool.rs"}, BinaryTarget{Name: "dx_tool", Crate: "dx_tool", Test: "dx_tool_bin_test", Root: "tools/parser/src/bin/dx-tool.rs", Found: true}},
-		{"beside a library of its name", "tools/parser", "tools/parser/src/lib.rs", cargoRoot{"parser", "src/bin/parser/main.rs"}, BinaryTarget{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/bin/parser/main.rs", Found: true}},
-		{"at a workspace root without a module name", "", "", cargoRoot{"tool", "src/bin/tool.rs"}, BinaryTarget{Name: "tool", Crate: "tool", Test: "tool_bin_test", Root: "src/bin/tool.rs", Found: true}},
+		{"named after the file", "tools/parser", "", cargoRoot{"dx-tool", "src/bin/dx-tool.rs"}, BinaryTarget{Name: "dx_tool", Crate: "dx_tool", Test: "dx_tool_bin_test", Root: "tools/parser/src/bin/dx-tool.rs"}},
+		{"beside a library of its name", "tools/parser", "tools/parser/src/lib.rs", cargoRoot{"parser", "src/bin/parser/main.rs"}, BinaryTarget{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/bin/parser/main.rs"}},
+		{"at a workspace root without a module name", "", "", cargoRoot{"tool", "src/bin/tool.rs"}, BinaryTarget{Name: "tool", Crate: "tool", Test: "tool_bin_test", Root: "src/bin/tool.rs"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shape, err := ShapeCrate(CrateRoots{Dir: tc.dir, LibRoot: tc.lib, FoundBins: []cargoRoot{tc.bin}})
@@ -272,7 +272,7 @@ func TestLoadCrateAmbiguousFails(t *testing.T) {
 func TestLoadCrateAmbiguousCfgNamesOwnedFile(t *testing.T) {
 	files := map[string]string{
 		"a/src/lib.rs": "mod sub;\n",
-		"a/src/sub.rs": "fn ok() {}\n\n#[cfg(any(unix, test))]\nfn bad() {}\n",
+		"a/src/sub.rs": "fn ok() {}\n\n#[cfg_attr(test, ignore)]\nfn bad() {}\n",
 	}
 	read, exists := memFS(files)
 	_, err := LoadCrate("a/src/lib.rs", read, exists)

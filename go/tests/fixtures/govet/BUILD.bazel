@@ -1,10 +1,8 @@
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "clean",
@@ -125,4 +123,14 @@ go_library(
     srcs = ["sqlclosecheck.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/sqlclosecheck",
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["govet.json"],
 )

@@ -17,7 +17,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - No comments in any language, Rust `///`/`//!` and Go doc comments included. Use names and tests instead.
 - Kept: tool directives, shebangs, license headers, lines tools parse (`# Why:`, `# Upstream:`, `# dx:`, `# floor:`), `LCOV_EXCL_*`, `// SAFETY:`, one Starlark docstring line per item, one clap `--help` line per flag. Assigned strings like `_HUB_BUILD = """..."""` are code.
 - No suppressions. No `#[allow]`, `#[expect]`, `noqa`, `buildifier: disable`, `shellcheck disable`, `eslint-disable`, or lint excludes. Fix the cause.
-- Use a normal `<name>_library`, `<name>_binary` or `<name>_test` target. Add a home-made kind such as `real_source_target` only where no normal rule fits.
+- Use a normal `<name>_library`, `<name>_binary` or `<name>_test` target. Add a home-made kind only where no normal rule fits.
 - No `# keep` in BUILD files, and no `# gazelle:` line for something Gazelle can work out: fix the Gazelle extension. Where it can't, such as an ambiguity or a name no lock gives, add the line in the narrowest package.
 - Every action stays cacheable. No `no-cache`, `no-remote`, `--nocache_test_results`, `--noremote_accept_cached` or `modify_execution_info`. If a result depends on the host, make the host fact an input.
 - Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it. Generated data holds only non-default keys.
@@ -44,10 +44,10 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 ## Workflow
 
 - Fresh clone or container: run `dx --version` first. It builds dx from source.
-- Changed a lock input (`MODULE.bazel`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `dx check --apply` refreshes `MODULE.bazel.lock`. Commit it in the same PR.
+- Cloud thread: work in the main folder, where your branch is already checked out. Skip the `dx worktree` step below; it refuses that branch.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
-- No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the PR. It dispatches `evidence.yml` and replies with the run URL.
+- No `actions: write`? Submit a review with `gh pr review <n> --comment --body '/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
 
 <!-- dx:begin -->
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.

@@ -1,12 +1,13 @@
 """Quality tool rows for the js family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "biome",
+        suppressions = markers(["biome-ignore"], [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]),
         adapters = {
             "format": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
             "lint": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
@@ -19,8 +20,6 @@ TOOLS = [
             root_key = "root",
             stage_native = True,
             ships_config = True,
-            suppressions = ["biome-ignore"],
-            suppression_extensions = [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"],
             references = ["json:extends"],
             rule_keys = ["linter.rules"],
         ),
@@ -32,6 +31,7 @@ TOOLS = [
             "lint/security": "error",
             "lint/style": "warning",
             "lint/suspicious": "warning",
+            "qml-script-directive": "info",
         }, floor = "info"),
         support = [
             row(
@@ -75,7 +75,9 @@ TOOLS = [
     ),
     tool(
         id = "eslint",
+        suppressions = markers(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"]),
         adapters = {"lint": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]},
+        concerns = {"lint": "biome_gaps"},
         config = config(
             suffixes = [".js", ".mjs", ".cjs"],
             files = [
@@ -94,51 +96,50 @@ TOOLS = [
             init_order = 2,
             family = "js",
             ships_config = True,
-            suppressions = ["eslint-disable"],
-            suppression_extensions = [".astro", ".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"],
         ),
-        severity = severity(default = "warning", categories = {"security/": "error"}),
+        severity = severity(default = "warning", categories = {"not-checked": "info", "qml-script-directive": "info", "security/": "error"}),
         support = [
             row(
                 capability = "lint",
-                classes = ["javascript"],
+                classes = ["javascript", "jsx"],
                 family = "javascript",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["tsx", "typescript"],
                 family = "typescript",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["astro"],
                 family = "astro",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["svelte"],
                 family = "svelte",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["vue"],
                 family = "vue",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["mdx"],
                 family = "mdx",
-                fix = "check_only",
+                fix = "supported",
             ),
         ],
     ),
     tool(
         id = "remark",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["mdx"]},
         config = config(suffixes = [".json"], ships_config = True, binds_base = False),
         support = [
@@ -152,6 +153,7 @@ TOOLS = [
     ),
     tool(
         id = "stylelint",
+        suppressions = markers(["stylelint-disable"], [".css", ".less", ".scss"]),
         adapters = {"lint": ["css", "less", "scss"]},
         config = config(
             suffixes = [".json"],
@@ -160,8 +162,6 @@ TOOLS = [
             init_order = 4,
             extensions = [".css"],
             ships_config = True,
-            suppressions = ["stylelint-disable"],
-            suppression_extensions = [".css", ".less", ".scss"],
         ),
         severity = severity(default = "warning"),
         support = [
@@ -170,12 +170,12 @@ TOOLS = [
                 classes = ["css", "less", "scss"],
                 family = "css",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),
     tool(
         id = "tsc",
+        suppressions = own_guard("@typescript-eslint/ban-ts-comment"),
         adapters = {
             "typecheck": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"],
         },
@@ -190,5 +190,49 @@ TOOLS = [
             binds_base = False,
         ),
         severity = severity(default = "error"),
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["javascript", "jsx"],
+                context = "target_coupled",
+                family = "javascript",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["tsx", "typescript"],
+                context = "target_coupled",
+                family = "typescript",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["astro"],
+                context = "target_coupled",
+                family = "astro",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["svelte"],
+                context = "target_coupled",
+                family = "svelte",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["vue"],
+                context = "target_coupled",
+                family = "vue",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["mdx"],
+                context = "target_coupled",
+                family = "mdx",
+                fix = "check_only",
+            ),
+        ],
     ),
 ]

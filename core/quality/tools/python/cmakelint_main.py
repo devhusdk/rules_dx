@@ -8,7 +8,7 @@ from typing import IO, Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import import_tool
+from tool_bootstrap import import_module
 
 
 def utf8_open(
@@ -50,7 +50,7 @@ def main() -> int:
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8")
-    tool = import_tool("cmakelint.main", "main")
+    tool = import_module("cmakelint.main").main
     importlib.import_module("cmakelint.main").__dict__.update(open=utf8_open)
     return int(tool())
 

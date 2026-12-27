@@ -1,0 +1,7 @@
+namespace dx.fbs;
+
+table Point {
+  x: int;
+}
+
+root_type Point;

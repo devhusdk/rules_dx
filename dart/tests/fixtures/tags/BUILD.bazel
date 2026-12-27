@@ -1,7 +1,5 @@
-# gazelle:ignore
-
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:tag_probe.bzl", "tag_subject")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 
@@ -16,6 +14,7 @@ dart_library(
     package = ":pubspec-metadata",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -25,6 +24,7 @@ dart_binary(
     main = "main.dart",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -33,6 +33,7 @@ dart_test(
     name = "unit",
     main = "main.dart",
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -53,21 +54,20 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //dart/tests/fixtures/tags:tags_subject
-field bin=manual,no-lint
-field bin_upstream=dx:no-lint,manual
-field lib=manual,no-lint
-field lib_upstream=dx:no-lint,manual
-field unit=no-lint
-field unit_upstream=dx:no-lint,manual
+field bin=dx-has-checks,manual,negative-fixture,no-lint
+field bin_upstream=dx:no-lint,manual,negative-fixture
+field lib=dx-has-checks,manual,negative-fixture,no-lint
+field lib_upstream=dx:no-lint,manual,negative-fixture
+field unit=dx-has-checks,negative-fixture,no-lint
+field unit_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

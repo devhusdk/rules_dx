@@ -1,22 +1,15 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 alias(
     name = "runfiles",
     actual = "@rules_dart//dart/runfiles",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "sdk",
+    actual = "//dart/private/toolchain:sdk",
     visibility = ["//visibility:public"],
 )
 
@@ -32,4 +25,24 @@ module_srcs(
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

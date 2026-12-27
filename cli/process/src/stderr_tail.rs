@@ -5,6 +5,7 @@ use dx_error::Location;
 #[cfg(unix)]
 use dx_os_sys::tty;
 use dx_path::host::Os;
+use dx_process_core::lifecycle::StreamOutput;
 use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
@@ -53,6 +54,17 @@ impl Write for Tee {
             .find(|buf| !buf.is_empty())
             .map_or(&[][..], |buf| &**buf);
         self.write(first)
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn copied(cwd: &Path) -> StreamOutput {
+    start(cwd);
+    if io::stderr().is_terminal() {
+        StreamOutput::Inherit
+    } else {
+        StreamOutput::Forward(Box::new(Tee))
     }
 }
 

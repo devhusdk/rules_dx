@@ -1,6 +1,8 @@
 """The kubernetes_library rule."""
 
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core/quality:sources.bzl", "SCHEMAS_ATTRS")
+load("//kubernetes/private/quality:checks.bzl", "KUBERNETES_SOURCE_SPECS")
 
 visibility("private")
 
@@ -10,7 +12,7 @@ def _kubernetes_library_impl(ctx):
             ctx.files.srcs,
             transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
         )),
-        dx_quality_sources(ctx.files.srcs, [("kubernetes", ["yaml", "yml", "json"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, KUBERNETES_SOURCE_SPECS, str(ctx.label)),
     ]
 
 kubernetes_library = rule(

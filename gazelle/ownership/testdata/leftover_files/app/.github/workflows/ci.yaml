@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../one.schema.json
+---
+name: ci
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: ci
+  cancel-in-progress: false
+jobs:
+  greet:
+    name: greet
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello

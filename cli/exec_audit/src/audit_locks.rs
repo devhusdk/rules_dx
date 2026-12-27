@@ -1,14 +1,11 @@
 use crate::audit_error::AuditError;
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
-use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::dependency_sets::Registry;
 use dx_adopt::dependency_sets::ResolvedSet;
-use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
@@ -61,35 +58,6 @@ impl LockPaths {
 
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
-#[inline]
-pub fn resolve_configured_audit_sets(
-    registry: &Registry,
-    scopes: &[String],
-) -> Result<Vec<ResolvedSet>, AuditError> {
-    let mut union: BTreeSet<String> = BTreeSet::new();
-    for scope in scopes {
-        if let Some(set) = registry.find(scope) {
-            union.extend([set.name.clone()]);
-            continue;
-        }
-        let owners = dependency_sets::owning_sets(registry, scope);
-        if owners.is_empty() {
-            return Err(AuditError::NoOwningSet {
-                scope: scope.clone(),
-                sets: registry.name_list(),
-            });
-        }
-        union.extend(owners.into_iter().map(str::to_owned));
-    }
-    let mut ordered = Vec::new();
-    for set in &registry.sets {
-        if union.contains(&set.name) {
-            ordered.push(ResolvedSet::of(set));
-        }
-    }
-    Ok(ordered)
-}
-
 fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError> {
     Ok(audit_policy::read_workspace_text(workspace, rel)?)
 }
@@ -110,16 +78,13 @@ pub(crate) fn no_dependency_sets() -> String {
 fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
         Ecosystem::Maven => Some(("a maven .json lock", None)),
-        Ecosystem::Nuget => Some((
-            dependency_sets::paket_lock()?,
-            Some(dependency_sets::paket_lock()?),
-        )),
         Ecosystem::Cargo => Some((
             dependency_sets::cargo_lock()?,
             Some(dependency_sets::cargo_lock()?),
         )),
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Nuget
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -198,6 +163,7 @@ pub(crate) fn parse_one_lock(
         | Ecosystem::Bicep
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
+        Ecosystem::Nuget => locks::parse_nuget_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -221,7 +187,6 @@ pub(crate) fn parse_one_lock(
             Some(name) if name == dependency_sets::cabal_freeze()? => {
                 locks::parse_cabal_freeze(text)
             }
-            Some(STACK_LOCK) => locks::parse_stack_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Opam => match rel.rsplit('/').next() {
@@ -249,10 +214,6 @@ pub(crate) fn parse_one_lock(
             {
                 locks::parse_maven_install(text)
             }
-            _ => Ok(Vec::new()),
-        },
-        Ecosystem::Nuget => match rel.rsplit('/').next() {
-            Some(name) if name == dependency_sets::paket_lock()? => locks::parse_paket_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Cargo => match rel.rsplit('/').next() {
@@ -466,9 +427,14 @@ pub(crate) fn check_is_current(
         return Ok(());
     };
     let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
-        manifest: set.manifests.iter().map(file_name).collect(),
+        manifest: if pattern.contains(['*', '/']) {
+            vec![pattern.to_owned()]
+        } else {
+            set.manifests.iter().map(file_name).collect()
+        },
         state: state.iter().map(|entry| file_name(&entry.0)).collect(),
     };
     current_lock(workspace, rel, text, &spec, &[]).map(|_| ())

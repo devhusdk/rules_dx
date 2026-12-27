@@ -1,6 +1,7 @@
 """Rust browser binaries and tests bundled with wasm-bindgen."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_rust//extensions/wasm_bindgen/private:wasm_bindgen_test.bzl", "rust_wasm_bindgen_test_binary")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:cells.bzl", "compat_cases")
@@ -8,10 +9,13 @@ load("//core:entry.bzl", "dx_rejection", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
+load("//core/pins:dx_rust.bzl", PINS = "DATA")
+load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
-load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
+load("//rust/private/toolchain:browser_pins.bzl", "browser_platforms")
+load(":defs.bzl", "RUST_SOURCE_EXTS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
 visibility(["//rust", "//rust/tests", "//rust/tests/fixtures/wasm_bindgen"])
@@ -20,7 +24,7 @@ _rust_binary = rust_upstream(_rust_binary_rule)
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
-_WASM_BINDGEN_CRATE = Label("@rules_rs//rs/private/wasm_bindgen:wasm_bindgen")
+_WASM_BINDGEN_CRATE = Label("//rust:wasm_bindgen")
 
 def _brings_crate(target, name):
     """Whether a rust_binary dep is, or depends on, a crate called name."""
@@ -140,19 +144,29 @@ _rust_browser_forward = rule(
     provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
-def rust_wasm_bindgen_binary(
-        name,
-        *,
-        srcs = None,
-        crate_name = None,
-        edition = RUST_EDITION,
-        visibility = None,
-        allow_unsafe_code = False,
-        **kwargs):
-    """A Rust binary built for the browser and bundled with wasm-bindgen; deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
-    dx_require_srcs("rust_wasm_bindgen_binary", name, srcs)
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code))
-    kwargs = rust_target_lint(name, kwargs)
+def _rust_browser_test_crate_impl(ctx):
+    """Forwards the crate of a browser test as its test run compiles it."""
+    crate = ctx.attr.wasm_file[0]
+    return [
+        crate[_rust_common.crate_info],
+        crate[_rust_common.dep_info],
+        dx_quality_sources(ctx.files.srcs, RUST_SOURCE_SPECS, str(ctx.label)),
+    ]
+
+_rust_browser_test_crate = rule(
+    implementation = _rust_browser_test_crate_impl,
+    doc = "The crate of a rust_wasm_bindgen_test compiled with cfg(test), for its check targets and lint tests.",
+    attrs = {
+        "srcs": attr.label_list(doc = "The test sources.", allow_files = RUST_SOURCE_EXTS),
+        "wasm_file": attr.label(doc = "The rust_wasm_bindgen_test_binary.", mandatory = True, cfg = _wasm32_transition),
+    },
+    provides = [_rust_common.crate_info, _rust_common.dep_info],
+)
+
+def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs, test_crate = None, target = "web", bindgen_flags = []):
+    """Declares a wasm-bindgen bundle and, when checks is set, the check targets of its sources. test_crate names the target that holds the sources of a browser test for its checks, because the bundle leaves out the code under cfg(test)."""
+    kwargs = cross_lint_compile_only(kwargs)
+    kwargs = rust_target_lint(name, kwargs, test_crate)
     upstream = name + "_upstream"
     wasm_input = name + "_wasm_input"
     bindgen = name + "_bindgen"
@@ -168,25 +182,47 @@ def rust_wasm_bindgen_binary(
         **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs),
     )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
-    _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
-    _rust_browser_forward(
+    _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = target, bindgen_flags = bindgen_flags, out_name = name, **private)
+    dx_declare_checked(
+        _rust_browser_forward,
         name = name,
-        srcs = srcs,
+        checks = checks,
+        srcs = srcs if test_crate == None else None,
         upstream = bindgen,
         wasm_file = wasm_input,
         visibility = visibility,
         **dx_wrap_forward_kwargs(kwargs),
     )
+    if test_crate != None:
+        rust_wasm_bindgen_test_binary(
+            name = test_crate + "_upstream",
+            wasm = ":" + name,
+            **(private | {key: kwargs[key] for key in ("crate_features", "lint_config", "rustc_flags") if key in kwargs}),
+        )
+        _rust_browser_test_crate(name = test_crate, srcs = srcs, wasm_file = test_crate + "_upstream", **private)
+
+def rust_wasm_bindgen_binary(
+        name,
+        *,
+        srcs = None,
+        crate_name = None,
+        edition = RUST_EDITION,
+        visibility = None,
+        allow_unsafe_code = False,
+        target = "web",
+        bindgen_flags = [],
+        **kwargs):
+    """A Rust binary built to WebAssembly and bundled with wasm-bindgen for target: web, bundler, nodejs, no-modules or deno. deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
+    dx_require_srcs("rust_wasm_bindgen_binary", name, srcs)
+    _browser_bundle(name, srcs, crate_name, edition, visibility, RUST_CHECKS, rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code), target = target, bindgen_flags = bindgen_flags)
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
-_BROWSER_CELLS = {
-    Label("//core/platforms:linux_x86_64"): "firefox",
-}
+_BROWSER_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in browser_platforms(PINS)], "rust"))
 
 def _browser_compatible_with(kwargs):
-    """Returns the caller's constraints limited to the qualified browser cells."""
-    return (kwargs.get("target_compatible_with") or []) + select(compat_cases(_BROWSER_CELLS.keys(), "rust_browser_test"))
+    """Returns the caller's constraints limited to the platforms with a pinned browser."""
+    return (kwargs.get("target_compatible_with") or []) + _BROWSER_COMPATIBLE_WITH
 
 _RustBrowserCrateInfo = provider(doc = "Marks a crate accepted for a browser test.", fields = [])
 
@@ -204,19 +240,18 @@ rust_browser_crate = rule(
     },
 )
 
-def _browser_transition_impl(settings, attr):
-    """Pins the managed test browser for the qualified platform cell."""
-    browser = attr.browser or settings[_TEST_BROWSER]
-    return coverage_settings(settings) | {_TEST_BROWSER: browser}
+def _browser_transition_impl(settings, _attr):
+    """Pins the managed test browser."""
+    return coverage_settings(settings) | {_TEST_BROWSER: "firefox"}
 
 _browser_transition = transition(
     implementation = _browser_transition_impl,
-    inputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
+    inputs = COVERAGE_SETTINGS,
     outputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
 )
 
 def _rust_wasm_bindgen_browser_test_impl(ctx):
-    """Runs the upstream browser test under the qualified cell's browser."""
+    """Runs the upstream browser test under the managed browser."""
     upstream = dx_upstream(ctx)
     providers = [
         dx_symlink_default_info(ctx, "rust_wasm_bindgen_test"),
@@ -230,10 +265,9 @@ def _rust_wasm_bindgen_browser_test_impl(ctx):
 
 _rust_wasm_bindgen_browser_test = rule(
     implementation = _rust_wasm_bindgen_browser_test_impl,
-    doc = "Forwards one upstream rust_wasm_bindgen_test built for the qualified browser.",
+    doc = "Forwards one upstream rust_wasm_bindgen_test built for the managed browser.",
     test = True,
     attrs = {
-        "browser": attr.string(doc = "The managed browser of this platform cell, or empty."),
         "browser_crate": attr.label(doc = "The rust_browser_crate of this test.", mandatory = True, providers = [_RustBrowserCrateInfo]),
         "crate": attr.label(
             doc = "The Rust crate whose providers format and lint checks read.",
@@ -251,8 +285,8 @@ _rust_wasm_bindgen_browser_test = rule(
 
 _FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit", "target_compatible_with")
 
-def _rust_browser_test(name, wasm, **kwargs):
-    """Runs the bundle under a managed, platform-qualified browser."""
+def _rust_browser_test(name, wasm, checked, **kwargs):
+    """Runs the bundle under the managed browser. checked names the target that holds the sources the check targets read."""
     forward = dx_forwarded_test_kwargs(kwargs)
     forward.setdefault("size", "medium")
     upstream = {k: v for k, v in dx_without_platform_kwargs(kwargs).items() if k not in _FORWARDER_ONLY_KWARGS}
@@ -261,8 +295,9 @@ def _rust_browser_test(name, wasm, **kwargs):
         name = name + "_upstream",
         wasm = wasm,
         tags = dx_upstream_tags(user_tags),
+        testonly = True,
         visibility = ["//visibility:private"],
-        **{k: v for k, v in upstream.items() if k != "visibility"},
+        **{k: v for k, v in upstream.items() if k not in ("testonly", "visibility")},
     )
     compatible_with = _browser_compatible_with(kwargs)
     rust_browser_crate(
@@ -272,12 +307,14 @@ def _rust_browser_test(name, wasm, **kwargs):
         testonly = True,
         visibility = ["//visibility:private"],
     )
-    _rust_wasm_bindgen_browser_test(
+    dx_declare_checked(
+        _rust_wasm_bindgen_browser_test,
         name = name,
+        checks = RUST_CHECKS,
+        checked_target = checked,
         crate = wasm,
         browser_crate = name + "_browser_crate",
         upstream = name + "_upstream",
-        browser = select(_BROWSER_CELLS | {"//conditions:default": ""}),
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         visibility = kwargs.get("visibility"),
@@ -306,7 +343,10 @@ def rust_wasm_bindgen_test(
     rejection = rust_wasm_bindgen_test_rejection(name, srcs, crate, kwargs)
     if rejection != None:
         fail(rejection)
+    checked = name
     if srcs != None:
+        checked = name + "_test_crate"
+        wasm = name + "_crate"
         crate_root = kwargs.pop("crate_root", None)
         if crate_root == None and type(srcs) == "list" and len(srcs) == 1:
             crate_root = srcs[0]
@@ -314,15 +354,15 @@ def rust_wasm_bindgen_test(
         binary |= {key: kwargs[key] for key in ("crate_features", "rustc_flags") if key in kwargs}
         if crate_root != None:
             binary["crate_root"] = crate_root
-        rust_wasm_bindgen_binary(
-            name = name + "_crate",
-            srcs = srcs,
-            edition = edition,
-            testonly = True,
-            tags = dx_upstream_tags(None),
-            visibility = ["//visibility:private"],
-            target_compatible_with = kwargs.get("target_compatible_with"),
-            **binary,
+        _browser_bundle(
+            wasm,
+            srcs,
+            binary.pop("crate_name", None),
+            edition,
+            ["//visibility:private"],
+            None,
+            binary | {"tags": dx_upstream_tags(None), "target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True},
+            test_crate = checked,
         )
-        crate = ":" + name + "_crate"
-    _rust_browser_test(name, crate, visibility = visibility, **dx_without_warnings_attr(kwargs))
+        crate = ":" + wasm
+    _rust_browser_test(name, crate, checked, visibility = visibility, **dx_without_warnings_attr(kwargs))

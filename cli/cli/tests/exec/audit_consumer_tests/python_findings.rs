@@ -6,10 +6,8 @@ use super::{
 };
 use crate::audit_live_tests::{seed_yanked, write_advisory, write_cached};
 use crate::test_support::{event_codes, event_kinds, json_events};
-use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
-use std::io::ErrorKind;
 
 fn frontend_lock() -> String {
     format!("apps/frontend/{}", Ecosystem::Uv.lockfile())
@@ -652,8 +650,12 @@ fn accept_that_matches_no_finding_fails_and_leaves_the_file_alone() {
 }
 
 #[test]
-fn consumer_name_and_scope_select_the_same_set() {
-    let harness = consumer_harness("select", &uv_module(), true);
+fn consumer_name_lock_path_and_target_select_the_same_lock() {
+    let module = format!("{}use_repo(uv, \"pypi\")\n", uv_module());
+    let harness = consumer_harness("select", &module, true);
+    harness
+        .query
+        .stand_repo_mapping(&[("pypi", "rules_py++uv+pypi")]);
     write_advisory(&harness, "pypi", NO_ADVISORIES);
     harness.write_source(
         &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
@@ -668,28 +670,30 @@ fn consumer_name_and_scope_select_the_same_set() {
     );
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(findings(&out), [], "{out}");
-    let runner_5 = clean_runner();
-    let (code_17, out_16, err_16) = run_with(
-        &[
-            "security",
-            "--output=json",
-            "services/worker/jobs",
-            "--report",
-            "sarif=select.sarif",
-        ],
-        &runner_5,
-        &harness,
-    );
-    assert_eq!(code_17, 1i32, "{out_16}{err_16}");
-    let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
-    assert_eq!(
-        sarif_results(&sarif),
-        [(
-            "vuln/PYSEC-2021-0001".to_owned(),
-            format!("services/worker/{}", Ecosystem::Uv.lockfile())
-        )],
-        "{sarif}"
-    );
+    let lock = format!("services/worker/{}", Ecosystem::Uv.lockfile());
+    harness
+        .query
+        .stand_inputs("//services/worker:jobs", &["@pypi//django"]);
+    for scope in ["pypi-worker", lock.as_str(), "//services/worker:jobs"] {
+        let (scope_code, scope_out, scope_err) = run_with(
+            &[
+                "security",
+                "--output=json",
+                scope,
+                "--report",
+                "sarif=select.sarif",
+            ],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(scope_code, 1i32, "{scope}: {scope_out}{scope_err}");
+        let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
+        assert_eq!(
+            sarif_results(&sarif),
+            [("vuln/PYSEC-2021-0001".to_owned(), lock.clone())],
+            "{scope}: {sarif}"
+        );
+    }
 }
 
 #[test]
@@ -700,9 +704,10 @@ fn consumer_unknown_and_unowned_scopes_fail_closed() {
         let (code, out, err) = run_with(&["security", "--output=json", scope], &runner, &harness);
         assert_eq!(code, 2i32, "{out}{err}");
         let (error_code, message) = error_event(&out);
-        assert_eq!(error_code, "invalid_arguments", "{out}");
+        assert_eq!(error_code, "invalid_scope", "{out}");
         assert!(
-            message.starts_with(&format!("no owning dependency set for \"{scope}\";")),
+            message.contains(&format!("\"{scope}\""))
+                && message.ends_with("name a dependency set: pypi-frontend, pypi-worker"),
             "{out}"
         );
         assert!(
@@ -798,33 +803,6 @@ fn consumer_symlinked_lock_inside_the_workspace_is_read() {
         [("anyio".to_owned(), "UNKNOWN".to_owned())],
         "{out}"
     );
-}
-
-#[test]
-fn configured_and_builtin_selection_agree_on_names_and_scopes() {
-    let registry = dependency_sets::discover(&uv_module(), &|_| Err(ErrorKind::NotFound.into()))
-        .expect("registry")
-        .expect("present");
-    for selector in [
-        "pypi-frontend",
-        "pypi-worker",
-        "apps/frontend/app",
-        "//...",
-        "services/worker/...",
-    ] {
-        let update =
-            dependency_sets::resolve(&registry, &[selector.to_owned()]).expect("update resolves");
-        let audit = dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()])
-            .expect("audit resolves");
-        let mut update_names: Vec<&str> = update
-            .iter()
-            .map(|target| target.set.name.as_str())
-            .collect();
-        update_names.sort_unstable();
-        let mut audit_names: Vec<&str> = audit.iter().map(|set| set.name.as_str()).collect();
-        audit_names.sort_unstable();
-        assert_eq!(update_names, audit_names, "{selector}");
-    }
 }
 
 #[test]

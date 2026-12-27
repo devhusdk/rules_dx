@@ -1,11 +1,8 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_test")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _BUILDS = [
     "bundler_checks",
@@ -19,35 +16,42 @@ _BUILDS = [
     "undeclared_input",
 ]
 
-js_binary(
+javascript_binary(
     name = "record_build",
+    srcs = ["record_build.mjs"],
     data = ["//javascript/private:vite_tool_entry"],
-    entry_point = "record_build.mjs",
-    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+)
+
+filegroup(
+    name = "apps",
+    srcs = glob([
+        "build_fail/**",
+        "bundler_checks/**",
+        "meeting/**",
+        "output_link/**",
+        "shared_classes/**",
+        "undeclared_input/**",
+    ]),
 )
 
 [
     js_run_binary(
         name = build + "_build",
-        srcs = glob([
-            "build_fail/**",
-            "bundler_checks/**",
-            "meeting/**",
-            "output_link/**",
-            "shared_classes/**",
-            "undeclared_input/**",
-        ]) + [
+        srcs = [
+            ":apps",
             "//:node_modules/@sveltejs/vite-plugin-svelte",
             "//:node_modules/@tailwindcss/vite",
             "//:node_modules/svelte",
             "//:node_modules/tailwindcss",
             "//:node_modules/vite",
+            "//javascript/private:vite_tool_entry",
         ],
         outs = [build + ".json"],
         args = [
             build,
             "$(rootpath " + build + ".json)",
         ],
+        env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
         mnemonic = "SvelteRecordedBuild",
         resource_set = "mem_2g",
         tool = ":record_build",
@@ -79,9 +83,24 @@ javascript_test(
     node_options = ["--experimental-vm-modules"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+css_library(
+    name = "css_files",
+    srcs = ["undeclared_input/src/style.css"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = [
+        "build_fail/index.html",
+        "bundler_checks/index.html",
+        "meeting/index.html",
+        "output_link/index.html",
+        "undeclared_input/index.html",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

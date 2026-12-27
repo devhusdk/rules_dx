@@ -60,7 +60,7 @@ def source_dir() -> pathlib.Path:
 
 
 PINS_PATH = source_dir() / "pins.json"
-LOCK_NAME = "lock.json"
+LOCK_NAME = "tools.lock.json"
 
 ZIP_CREATE_UNIX = 3
 
@@ -138,7 +138,7 @@ def load_tools(path: pathlib.Path = PINS_PATH) -> dict[str, Spec]:
 
     Parameters
     ----------
-    path : pathlib.Path, default=PINS_PATH
+    path : pathlib.Path
         The pins.json file to read.
 
     Returns
@@ -352,15 +352,20 @@ def tar_members(
         The directory the executable is written under.
     executable : str
         The archive-relative executable path.
-    kind : str, default="tar.gz"
+    kind : str
         The archive format, a key of ``TAR_READ_MODES``.
-    links : str, default="error"
+    links : str
         ``skip`` to ignore links, anything else to reject them.
 
     Returns
     -------
     tuple[list[Member], pathlib.Path, str]
         The member records, the extracted executable and its sha256.
+
+    Raises
+    ------
+    RuntimeError
+        If the executable has no readable content.
 
     """
     asset = asset_path.name
@@ -843,7 +848,7 @@ def starlark(value: object, indent: int = 4) -> str:
     ----------
     value : object
         None, a bool, int, str, list or dict of those.
-    indent : int, default=4
+    indent : int
         The indentation of nested items.
 
     Returns
@@ -1444,10 +1449,10 @@ def lock_content(lock: Spec) -> str:
     Returns
     -------
     str
-        The lock.json text.
+        The tools.lock.json text.
 
     """
-    return json.dumps(lock, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    return json.dumps(lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
@@ -1504,7 +1509,7 @@ def _collect_tools(only_tool: str | None, lock: Spec) -> list[Spec]:
 
 
 def main(argv: Sequence[str]) -> None:
-    """Regenerate or verify lock.json.
+    """Regenerate or verify tools.lock.json.
 
     Parameters
     ----------

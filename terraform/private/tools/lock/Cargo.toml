@@ -6,7 +6,11 @@ edition = "2024"
 
 [lib]
 name = "terraform_lock"
-path = "src/resolve.rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "terraform_lock"
+path = "src/main.rs"
 
 [[test]]
 name = "resolve_test"

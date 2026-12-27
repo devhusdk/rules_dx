@@ -23,7 +23,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 - To go back, delete the file and run dx.
 - When you already have a config for the tool, such as `.ruff.toml`, `biome.jsonc` or `_vale.ini`, dx writes none.
-- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Filler = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
+- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Markers = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
 - dx warns about a vale config named `.vale` or `_vale`, and writes none next to it. Move its rules to `.vale.ini`.
 - dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
 - `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. To add a plugin to your own config, add it to `package.json`, update `pnpm-lock.yaml`, run `dx generate` and import it by name. `dx check` then runs it at the version in your lockfile. For the packages that the shipped config imports, `dx check` always uses its own versions.
@@ -202,7 +202,7 @@ The tools of one language. Write at most one tag per language. A list you leave 
 | `format` | list of strings | default tools | Tools that format the language. |
 | `typecheck` | list of strings | default tools | Tools that typecheck the language. |
 
-A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
+A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["-pydoclint", "-typos"]`. Mixing the two forms fails the run.
 
 An empty list runs no tool: `format = []`. To turn a language off, set all three lists to `[]`.
 
@@ -222,7 +222,7 @@ Write this line in the `BUILD.bazel` file of the folder:
 # dx:exclude
 ```
 
-dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
+dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses, and check the whole folder when you [pass it as a scope](audit.md#scopes). The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 
@@ -329,3 +329,6 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 | `text_present` | boolean | `false` | The license text ships with the package. |
 | `copyright` | string list | `[]` | Copyright lines printed before `texts`. Needs `texts`. |
 | `texts` | table list | `[]` | License texts as `{ url = "https://...", sha256 = "<hex>" }`, one per line. Implies `text_present`. The release NOTICE downloads them for cargo crates that ship no license text. |
+| `texts.member` | string | none | Path of the text inside the archive at `url`. Needs `texts.text_sha256`. |
+| `texts.text_sha256` | string | none | SHA-256 of the text at `member`. `sha256` is then the one of the archive. |
+| `texts.redistributable` | boolean | `true` | `false` records that the text may not be copied elsewhere. |

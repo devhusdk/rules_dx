@@ -13,8 +13,9 @@ use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_families::DX;
+use dx_output::defaults::{DX_OUTPUT_ENV, env_string};
+use dx_output::{OutputError, write_event};
 use dx_path::host::Os;
-use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_process::rc::{self, BazelRcPolicy};
 use dx_process::slot_pool::{Lane, worktree_lane};
 use dx_worktree::pool::lease_for_dir;
@@ -74,9 +75,11 @@ pub(crate) fn resolve_on(
         Route::Module { version } => {
             let platform = supported(&version, host)?;
             let asset = protocol::asset_name(platform);
-            let Some(sha256) = protocol::find_module_file(cwd)
-                .and_then(|module| pin::from_lock(&module, &version, &asset))
-            else {
+            let pinned = match protocol::find_module_file(cwd) {
+                Some(module) => pin::from_lock(&module, &version, &asset)?,
+                None => None,
+            };
+            let Some(sha256) = pinned else {
                 return Ok(Launch::Bazel { own: false });
             };
             (version, VersionSource::ModuleBazel, platform, sha256)
@@ -138,10 +141,14 @@ fn env_get(name: &str) -> Option<OsString> {
 #[inline]
 #[must_use]
 pub fn main(args: Vec<OsString>, own_sha256: Option<&str>) -> i32 {
+    let json = wants_json(&args, &|name| env::var(name).ok(), dx_process::is_ci());
     match run(args, own_sha256) {
         Ok(code) => code,
         Err(error) => {
             stdio::eprint_line(format_args!("{error}"));
+            if json && let Err(unwritten) = print_events(&error, &mut io::stdout().lock()) {
+                stdio::eprint_line(format_args!("{unwritten}"));
+            }
             error.code
         }
     }
@@ -184,6 +191,38 @@ fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError
             exec(&bin, args)
         }
     }
+}
+
+fn print_events(error: &LaunchError, out: &mut dyn Write) -> Result<(), OutputError> {
+    for event in error.events()? {
+        write_event(out, &event)?;
+    }
+    Ok(())
+}
+
+fn wants_json(args: &[OsString], env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> bool {
+    let words = args
+        .iter()
+        .map(|arg| arg.to_str().unwrap_or_default())
+        .take_while(|word| *word != "--")
+        .collect::<Vec<_>>();
+    let flag = words.iter().enumerate().rev().find_map(|(at, word)| {
+        if matches!(*word, "--output" | "-o") {
+            return words.get(at.saturating_add(1)).copied();
+        }
+        word.strip_prefix("--output=").or_else(|| {
+            let value = word.strip_prefix("-o")?;
+            Some(value.strip_prefix('=').unwrap_or(value))
+        })
+    });
+    if let Some(value) = flag {
+        return value == "json";
+    }
+    if is_ci || asks_version(args) || command(args).is_none_or(|name| name == "shim") {
+        return false;
+    }
+    env_string(env_get, DX_OUTPUT_ENV)
+        .map_or_else(|| dx_process::is_agent(env_get), |value| value == "json")
 }
 
 fn asks_version(args: &[OsString]) -> bool {
@@ -274,27 +313,14 @@ fn startup_args(
     dx_process::startup_args(&policy, &[])
 }
 
-fn quality_options(workspace: &Path) -> Vec<String> {
-    read_quality_set(&quality_set_path(workspace))
-        .map(|families| quality_set_option(&families))
-        .into_iter()
-        .collect()
-}
-
 fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
     dx_module_bazel::workspace_label(workspace, DX)
         .map_err(|error| LaunchError::failure(error.to_string()))
 }
 
-fn source_argv(
-    startup: Vec<String>,
-    options: Vec<String>,
-    label: String,
-    args: Vec<OsString>,
-) -> Vec<OsString> {
+fn source_argv(startup: Vec<String>, label: String, args: Vec<OsString>) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
     full.push(OsString::from("run"));
-    full.extend(options.into_iter().map(OsString::from));
     full.extend([label.into(), "--".into()]);
     full.extend(args);
     full
@@ -310,12 +336,7 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
     exec(
         Path::new("bazel"),
-        source_argv(
-            startup,
-            quality_options(workspace),
-            dx_label(workspace)?,
-            args,
-        ),
+        source_argv(startup, dx_label(workspace)?, args),
     )
 }
 
@@ -384,7 +405,6 @@ mod tests {
             );
             let shim = source_argv(
                 startup_args(&env, workspace, &none, lane),
-                Vec::new(),
                 DX.to_owned(),
                 Vec::new(),
             );
@@ -393,27 +413,6 @@ mod tests {
             assert_eq!(shim[..verb - 1], want[..]);
             assert_eq!(shim[verb - 1], "run");
         }
-    }
-
-    #[test]
-    fn the_shim_runs_dx_with_the_quality_set_dx_last_built() {
-        let scratch = dx_test_scratch::tempdir("dx-shim-quality-");
-        let workspace = scratch.path();
-        assert_eq!(quality_options(workspace), Vec::<String>::new());
-        let set = quality_set_path(workspace);
-        std::fs::create_dir_all(set.parent().expect("local dir")).expect("local dir");
-        std::fs::write(&set, "rust,text\n").expect("set");
-        let options = quality_options(workspace);
-        let flag = OsString::from(quality_set_option("rust,text"));
-        let run = source_argv(
-            Vec::new(),
-            options,
-            DX.to_owned(),
-            vec![OsString::from("check")],
-        );
-        let verb = run.iter().position(|arg| arg == "run").expect("run verb");
-        let dashes = run.iter().position(|arg| arg == "--").expect("dashes");
-        assert!(run[verb..dashes].contains(&flag), "{run:?}");
     }
 
     #[test]

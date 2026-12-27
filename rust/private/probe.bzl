@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
-load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 visibility(["//rust/tests/fixtures/hello"])
 
@@ -13,7 +13,7 @@ _CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"
 
 _TOOLS = {
     "cargo": _CARGO_TOOLCHAIN_TYPE,
-    "clippy_driver": RUST_TOOLCHAIN_TYPE,
+    "clippy_driver": CLIPPY_TOOLCHAIN_TYPE,
     "rustc": RUST_TOOLCHAIN_TYPE,
     "rustfmt": RUSTFMT_TOOLCHAIN_TYPE,
 }
@@ -35,15 +35,8 @@ def _render_direct_sources(info):
     return ";".join(parts)
 
 def _pinned(file):
-    """Returns whether file comes from a repo that the rules_rs toolchains extension created."""
-    parts = file.owner.repo_name.split("+")
-    if len(parts) == 4 and parts[1] == "":
-        module, extension = parts[0], parts[2]
-    elif len(parts) == 3:
-        module, extension = parts[0], parts[1]
-    else:
-        return False
-    return module == "rules_rs" and extension == "toolchains"
+    """Returns whether file comes from a repo that the rules_dx rust extension created."""
+    return file.owner.repo_name.startswith(Label("//rust:defs.bzl").repo_name + "+rust+")
 
 def _tool(ctx, name):
     return getattr(ctx.toolchains[_TOOLS[name]], name, None)

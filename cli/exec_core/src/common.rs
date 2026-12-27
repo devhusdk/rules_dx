@@ -34,7 +34,7 @@ use dx_plan::resolve::ResolveError;
 use dx_process::{
     Runner, broken_pipe_code, operational_code, pre_exec_code, stderr_tail, stdout_io_code,
 };
-use dx_process_core::capture;
+use dx_process_core::{NETWORK_ENV, capture, interrupted};
 use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
@@ -64,6 +64,8 @@ pub const REASON_INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
 
 pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
+
+pub const REASON_BREAKS_BUILD: &str = "breaks_build";
 
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
@@ -518,23 +520,12 @@ pub const fn windows_env_keys(os: Os) -> &'static [&'static str] {
     }
 }
 
-const NETWORK_ENV_NAMES: [&str; 8] = [
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "NO_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "no_proxy",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-];
-
 const NETWORK_ENV_PREFIXES: [&str; 2] = ["CARGO_HTTP_", "CARGO_NET_"];
 
 #[inline]
 #[must_use]
 pub fn is_network_env(key: &str) -> bool {
-    NETWORK_ENV_NAMES.contains(&key)
+    NETWORK_ENV.contains(&key)
         || NETWORK_ENV_PREFIXES
             .iter()
             .any(|prefix| key.starts_with(prefix))
@@ -975,9 +966,15 @@ pub fn bazel_exit_event(
         _ => stderr_tail::last_bazel_error(),
     };
     let next = code_step(code);
+    let message = match code {
+        ErrorCode::NoToolchain => {
+            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
+        }
+        _ => message.to_owned(),
+    };
     dx_output::failure_event(
         code,
-        message,
+        &message,
         Some(phase),
         &dx_output::FailureFacts {
             cause: code.cause().name(),
@@ -1153,7 +1150,10 @@ pub fn run_bazel_to_end(
     warn_low_disk(output, out, err, runner, workspace, argv)?;
     let status = runner.run(argv, workspace, env);
     if status.as_ref().is_ok_and(|ended| ended.code.is_none()) {
-        return Ok(BazelEnd::Signalled);
+        return match host_failure(output, out, err, runner, workspace, argv, None) {
+            Some(exit) => Err(exit),
+            None => Ok(BazelEnd::Signalled),
+        };
     }
     bazel_exit(output, out, err, runner, workspace, argv, status).map(BazelEnd::Exited)
 }
@@ -1282,19 +1282,23 @@ fn host_failure(
     runner: &dyn Runner,
     workspace: &Path,
     argv: &[String],
-    code: i32,
+    code: Option<i32>,
 ) -> Option<i32> {
-    if code != BAZEL_LOCAL_ENVIRONMENT_EXIT {
+    let host_ended = code.map_or_else(
+        || interrupted().is_none(),
+        |code| matches!(code, BAZEL_LOCAL_ENVIRONMENT_EXIT | BAZEL_INTERNAL_ERROR),
+    );
+    if !host_ended {
         return None;
     }
     let (path, free) = disk::shortage(&|item| runner.free_disk_bytes(item), workspace, argv)?;
     let mut failure = Failure::new(
         ErrorCode::DiskFull,
         &disk::full_message(code, &path, free),
-        code,
+        code.unwrap_or_else(operational_code),
     )
     .without_usage();
-    failure.status = Some(code);
+    failure.status = code;
     failure.phase = Some("execute");
     Some(report_failure(output, out, err, &failure))
 }
@@ -1332,11 +1336,12 @@ fn bazel_exit(
     argv: &[String],
     status: io::Result<dx_process::ChildStatus>,
 ) -> Result<i32, i32> {
-    let code = child_exit(output, out, err, status)?;
-    match host_failure(output, out, err, runner, workspace, argv, code) {
-        Some(exit) => Err(exit),
-        None => Ok(code),
+    if let Ok(ended) = &status
+        && let Some(exit) = host_failure(output, out, err, runner, workspace, argv, ended.code)
+    {
+        return Err(exit);
     }
+    child_exit(output, out, err, status)
 }
 
 #[inline]

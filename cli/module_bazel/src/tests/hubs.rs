@@ -118,10 +118,18 @@ fn cargo_hub_visible_name() {
 }
 
 #[test]
-fn maven_installs_follow_the_rules_dx_quality_extension() {
-    for label in ["//java:extensions.bzl", "@rules_dx//java:extensions.bzl"] {
+fn maven_installs_follow_the_rules_dx_extensions() {
+    for (label, name) in [
+        ("//java/private/quality:extensions.bzl", "quality_maven"),
+        (
+            "@rules_dx//java/private/quality:extensions.bzl",
+            "quality_maven",
+        ),
+        ("//java:extensions.bzl", "maven"),
+        ("@rules_dx//java:extensions.bzl", "maven"),
+    ] {
         let file = parse(&format!(
-            "tools = use_extension(\"{label}\", \"quality_maven\")\ntools.from_toml(name = \"pmd\", libs_versions_toml = \"//p:libs.versions.toml\")\ntools.install(name = \"pmd\", lock_file = \"//p:maven_install.json\")\n"
+            "tools = use_extension(\"{label}\", \"{name}\")\ntools.from_toml(name = \"pmd\", libs_versions_toml = \"//p:libs.versions.toml\")\ntools.install(name = \"pmd\", lock_file = \"//p:maven_install.json\")\n"
         ));
         assert_eq!(file.maven_from_tomls(), [("pmd", "//p:libs.versions.toml")]);
         let installs = file.maven_installs().expect("installs");

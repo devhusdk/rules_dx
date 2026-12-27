@@ -30,6 +30,36 @@ impl QueryRunner for NoBazel {
     }
 }
 
+pub(crate) struct GraphRules<'input> {
+    pub hub: &'input str,
+    pub rules: &'input [(&'input str, &'input [&'input str])],
+}
+
+impl QueryRunner for GraphRules<'_> {
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        let has = |word: &str| argv.iter().any(|arg| arg == word);
+        let stdout = if has("dump_repo_mapping") {
+            r#"{"dx_crates": "rules_rs++crate+dx_crates", "dx_workspace": "rules_dx++dx+dx_workspace"}"#.to_owned()
+        } else if has("--output=streamed_jsonproto") {
+            self.rules
+                .iter()
+                .map(|&(name, inputs)| {
+                    let rule = serde_json::json!({"name": name, "ruleInput": inputs});
+                    serde_json::json!({"type": "RULE", "rule": rule}).to_string()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            self.hub.to_owned()
+        };
+        Ok(QueryResult {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        })
+    }
+}
+
 pub(crate) struct ExitZero;
 
 impl Runner for ExitZero {
@@ -153,7 +183,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Nuget,
-        locks: &[("nuget.lock.json", "{}"), ("paket.lock", "")],
+        locks: &[("nuget.lock.json", "{}")],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "deps", lock = "//app:nuget.lock.json")"#,
@@ -329,7 +359,10 @@ pub(crate) fn generator_of(command: &[String]) -> Vec<String> {
 }
 
 pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
-    if invocation.command == Command::Update {
+    if matches!(
+        invocation.command,
+        Command::Add | Command::Remove | Command::Update
+    ) {
         crate::execute_update(invocation, env, &dispatch)
     } else {
         1

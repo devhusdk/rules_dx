@@ -1,6 +1,9 @@
 package zig
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -11,10 +14,18 @@ import (
 
 const languageName = "zig"
 
+const cModule = "c"
+
 var zigKinds = map[string]rule.KindInfo{
 	LibraryKind: mainKindInfo(),
 	BinaryKind:  mainKindInfo(),
-	TestKind:    common.LibraryKindInfo("main"),
+	TestKind:    testKindInfo(),
+}
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("main", moduleAttr)
+	info.SubstituteAttrs = map[string]bool{moduleAttr: true}
+	return info
 }
 
 func mainKindInfo() rule.KindInfo {
@@ -37,23 +48,25 @@ type zigLang struct {
 
 func NewLanguage() language.Language {
 	return &zigLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:   languageName,
-		LibraryKind:    LibraryKind,
-		Kinds:          zigKinds,
-		ExtraKinds:     []string{BinaryKind, TestKind},
-		DefsPackage:    "zig:defs.bzl",
-		ImportAttr:     "main",
-		Identity:       func(name string) string { return name },
-		IsImportSource: isSupported,
-		IsTestSource:   IsTestSource,
-		IsStdLib:       IsStdLib,
-		External:       "zig",
-		UnresolvedHint: "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
-		Generate:       generateRules,
+		LanguageName:    languageName,
+		LibraryKind:     LibraryKind,
+		Kinds:           zigKinds,
+		ExtraKinds:      []string{BinaryKind, TestKind},
+		DefsPackage:     "zig:defs.bzl",
+		ImportAttr:      "main",
+		Identity:        func(name string) string { return name },
+		IsImportSource:  isSupported,
+		IsTestSource:    IsTestSource,
+		IsStdLib:        IsStdLib,
+		External:        "zig",
+		OwnPackageFirst: true,
+		StdLibKind:      func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
+		UnresolvedHint:  "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
+		Generate:        generateRules,
 	})}
 }
 
-func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
 	}
@@ -61,12 +74,23 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolv
 	if name == "" {
 		name = r.Name()
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: name}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: name}})
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if inParentModule(args, rep) {
+		return language.GenerateResult{}
+	}
+	var joined span
+	if slices.ContainsFunc(args.RegularFiles, isModuleSource) {
+		joined = spanOf(args.Config, args.Rel)
+	}
+	for _, e := range joined.errs {
+		common.FailRead(rep.Fail, languageName, args.Rel, e.file, e.err)
+	}
+	args = joined.join(args)
 	parsed := make(map[string]fileFacts)
 	facts := func(content []byte) fileFacts {
 		f, ok := parsed[string(content)]
@@ -77,47 +101,48 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return f
 	}
 	files := readModuleFiles(args, facts)
-	inBinaries := files.onlyInBinaries(args, rep)
-	inLibrary := files.reachFromLibrary(inBinaries)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	rules := rulesOf(args)
+	inBinaries := files.onlyInBinaries(args, rules, rep)
+	inLibrary := files.reachFromLibrary(inBinaries.only)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource: func(file string) bool {
-			return isModuleSource(file) && !inBinaries[file]
+			return isModuleSource(file) && !inBinaries.only[file]
 		},
 		DirName:     DirTargetName,
-		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep) },
+		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep.Fail) },
 		DefinesMain: func(content []byte) bool { return facts(content).main },
 		MainRule:    BinaryKind,
 		Binaries: &common.BinarySpec{
 			MainAttr: true,
 			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
+			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src, inBinaries.loose) },
+			Drops: func(binary, src string) bool {
+				r := common.ExistingRule(args.File, BinaryKind, binary)
+				return rules.renews(binary) && (rules.lost(r) || !files.program(r.AttrString("main"), inBinaries.loose)[src])
+			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
-				return files.setSources(args, r, existing, src)
+				return files.setSources(args, joined, r, existing, src, inBinaries.loose)
 			},
 		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
-		IsStdLib:     IsStdLib,
+		IsStdLib:     func(name string) bool { return name != cModule && IsStdLib(name) },
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			return OrderRootFirst(name, sources)
 		},
 		MakeRule: func(ruleName string, srcs []string, _ []string) *rule.Rule {
-			r := rule.NewRule(LibraryKind, ruleName)
-			r.SetAttr("main", srcs[0])
-			if len(srcs) > 1 {
-				r.SetAttr("srcs", srcs[1:])
-			}
-			return r
+			return makeRule(LibraryKind, ruleName, srcs[0], srcs[1:])
 		},
 		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			refs := make(map[string][]string, len(contents))
 			for src, content := range contents {
 				refs[src] = facts(content).fileRefs
 			}
-			return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
+			return joined.setFileRefs(args, r, refs)
 		},
-		Wrap: common.WrapImportSet,
+		Wrap:  common.WrapImportSet,
+		Stale: rules.stale,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			IsSource: func(file string) bool {
@@ -131,6 +156,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
+	if !rep.Failed() {
+		result = addUnitTests(args, files, result)
+		rules.noticeKept(result)
+	}
+	return result
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterHeldEntries(heldEntries)
+}

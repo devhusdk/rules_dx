@@ -1,12 +1,11 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library", "text_library")
 load("//cc:defs.bzl", "cc_binary", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":binary_check_tests.bzl", "binary_check_tests")
@@ -41,6 +40,7 @@ load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
 load(":test_runner_tests.bzl", "test_runner_tests")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
+load(":tool_files_tests.bzl", "tool_files_tests")
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
 load(":wasi_test_tests.bzl", "wasi_test_tests")
@@ -104,20 +104,19 @@ duplicate_hub(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_test",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "duplicate_hub": 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
-    "foreign_tag": 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
-    "lcov_merger_env": "env sets LCOV_MERGER",
-    "repeated_hub": 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
-    "repeated_name": 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
-    "repeated_tag": 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
-    "thin_demo_missing_executable": "upstream target has no executable",
-    "thin_demo_missing_provider": "upstream target has no QualitySourcesInfo",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "duplicate_hub_test": (":duplicate_hub", 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")'),
+        "foreign_tag_test": (":foreign_tag", 'fixture.pick is only for owner; found struct(name = "mine", values = [])'),
+        "lcov_merger_env_test": (":lcov_merger_env", "env sets LCOV_MERGER"),
+        "repeated_hub_test": (":repeated_hub", 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")'),
+        "repeated_name_test": (":repeated_name", 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])'),
+        "repeated_tag_test": (":repeated_tag", 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])'),
+        "thin_demo_missing_executable_test": (":thin_demo_missing_executable", "upstream target has no executable"),
+        "thin_demo_missing_provider_test": (":thin_demo_missing_provider", "upstream target has no QualitySourcesInfo"),
+    },
+)
 
 repeated_hub(
     name = "repeated_hub",
@@ -308,59 +307,9 @@ wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
 test_runner_tests(name = "test_runner")
 
-wasi_test_tests(name = "wasi_test")
+tool_files_tests(name = "tool_files")
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "analysis_tests.bzl",
-        "analysistest_coverage_tests.bzl",
-        "binary_check_tests.bzl",
-        "build_text_tests.bzl",
-        "cells_tests.bzl",
-        "check_targets_tests.bzl",
-        "config_tests.bzl",
-        "direct_sources.bzl",
-        "entry_point.bzl",
-        "entry_tests.bzl",
-        "exec_tests.bzl",
-        "execution_tests.bzl",
-        "fuzz_tests.bzl",
-        "ghcr_tests.bzl",
-        "jammy_runtime_tests.bzl",
-        "license_tests.bzl",
-        "limit_gate_tests.bzl",
-        "lock_check_tests.bzl",
-        "lock_hub_tests.bzl",
-        "module_tags_tests.bzl",
-        "native_coverage_tests.bzl",
-        "native_test_tests.bzl",
-        "no_coverage_tests.bzl",
-        "packaging_tests.bzl",
-        "pins_tests.bzl",
-        "proto_tests.bzl",
-        "repo_tests.bzl",
-        "seven_zip_tests.bzl",
-        "sh_launcher_tests.bzl",
-        "subject.bzl",
-        "test_runner_tests.bzl",
-        "thin_compare.bzl",
-        "toolchain_tests.bzl",
-        "warnings_tests.bzl",
-        "wasi_test_tests.bzl",
-        "wrapper_data_cfg_tests.bzl",
-        "wrapper_forward_fixture.bzl",
-        "wrapper_tests.bzl",
-        "harness_link_tests.bzl",
-        "hermetic_launcher_tests.bzl",
-        "hub_tests.bzl",
-        "platform_subject.bzl",
-        "platform_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
+wasi_test_tests(name = "wasi_test")
 
 constraint_setting(
     name = "exec_group_universal_setting",
@@ -409,4 +358,59 @@ cc_test(
     tags = ["manual"],
 )
 
-module_srcs(name = "module_srcs")
+text_library(
+    name = "text_files",
+    srcs = ["wrapper_forward_src.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "analysis_tests.bzl",
+        "analysistest_coverage_tests.bzl",
+        "binary_check_tests.bzl",
+        "build_text_tests.bzl",
+        "cells_tests.bzl",
+        "check_targets_tests.bzl",
+        "config_tests.bzl",
+        "direct_sources.bzl",
+        "entry_point.bzl",
+        "entry_tests.bzl",
+        "exec_tests.bzl",
+        "execution_tests.bzl",
+        "fuzz_tests.bzl",
+        "ghcr_tests.bzl",
+        "harness_link_tests.bzl",
+        "hermetic_launcher_tests.bzl",
+        "hub_tests.bzl",
+        "jammy_runtime_tests.bzl",
+        "license_tests.bzl",
+        "limit_gate_tests.bzl",
+        "lock_check_tests.bzl",
+        "lock_hub_tests.bzl",
+        "module_tags_tests.bzl",
+        "native_coverage_tests.bzl",
+        "native_test_tests.bzl",
+        "no_coverage_tests.bzl",
+        "packaging_tests.bzl",
+        "pins_tests.bzl",
+        "platform_subject.bzl",
+        "platform_tests.bzl",
+        "proto_tests.bzl",
+        "repo_tests.bzl",
+        "seven_zip_tests.bzl",
+        "sh_launcher_tests.bzl",
+        "subject.bzl",
+        "test_runner_tests.bzl",
+        "thin_compare.bzl",
+        "tool_files_tests.bzl",
+        "toolchain_tests.bzl",
+        "warnings_tests.bzl",
+        "wasi_test_tests.bzl",
+        "wrapper_data_cfg_tests.bzl",
+        "wrapper_forward_fixture.bzl",
+        "wrapper_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -5,14 +5,15 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
-load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
+load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
-load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
+load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
 
@@ -24,7 +25,10 @@ _TOOL_ATTRS = {
     "jobs": attr.int(default = 4, doc = "Dune parallelism."),
     "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
     "_macos": attr.label(default = "@platforms//os:macos"),
+    "_msvc_host_tools": attr.label(default = "//ocaml/private/toolchain:msvc_host_tools", cfg = "exec", allow_files = True),
+    "_msvc_runtime": attr.label(default = "//ocaml/private/toolchain:msvc_runtime"),
     "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
+    "_windows_os": windows_os_attr(),
 }
 
 _WORKSPACE_ATTRS = _TOOL_ATTRS | {
@@ -34,7 +38,10 @@ _WORKSPACE_ATTRS = _TOOL_ATTRS | {
 }
 
 def _abs(path):
-    return path if path.startswith("/") else "$ROOT/" + path
+    return path if path.startswith("/") or path[1:2] == ":" else "$ROOT/" + path
+
+def _abs_list(paths, separator):
+    return separator.join([_abs(path) for path in paths.split(separator) if path])
 
 def _find(files, suffix):
     for f in files:
@@ -57,14 +64,37 @@ def sdk_root(files):
             return head + "/sysroot"
     fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
-def _resource_dir_flags(features, cc):
-    """Returns the C toolchain's `-resource-dir` flags, which name the declared directory with clang's own headers."""
+def _directory_flags(features, cc, prefixes):
+    """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
     line = cc_common.get_memory_inefficient_command_line(
         feature_configuration = features,
         action_name = ACTION_NAMES.c_compile,
         variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
     )
-    return [_RESOURCE_DIR + _abs(arg.removeprefix(_RESOURCE_DIR)) for arg in line if arg.startswith(_RESOURCE_DIR)]
+    return [prefix + _abs(arg.removeprefix(prefix)) for arg in line for prefix in prefixes if arg.startswith(prefix)]
+
+def _msvc_env(ctx, cc, features, compiler, tool, applets):
+    separator = path_list_separator(True)
+    link_env = cc_common.get_environment_variables(
+        feature_configuration = features,
+        action_name = ACTION_NAMES.cpp_link_executable,
+        variables = cc_common.empty_variables(),
+    )
+    drivers = cc_drivers(ctx, True)
+    assembler = msvc_assembler(ctx.files._msvc_host_tools)
+    objcopy = find_basename(ctx.files._msvc_host_tools, "llvm-objcopy.exe")
+    return struct(
+        env = msvc_env(
+            assembler = _abs(assembler[0].path) if assembler else "",
+            linker = _abs(find_basename(cc.all_files.to_list(), "lld-link.exe").path),
+            objcopy = _abs(objcopy.path),
+            path = separator.join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
+            lib = separator.join([_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime))]),
+            compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR, "/imsvc"])),
+        ),
+        inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
+        ocaml_bin = compiler.dirname,
+    )
 
 def _env(ctx, tree):
     cc = find_cc_toolchain(ctx)
@@ -75,7 +105,10 @@ def _env(ctx, tree):
         unsupported_features = ctx.disabled_features,
     )
     tool = lambda action: _abs(cc_common.get_tool_for_action(feature_configuration = features, action_name = action))
-    compiler = _find(tree, "/bin/ocamlopt.opt")
+    windows = target_is_windows(ctx)
+    compiler = _find(tree, "/bin/" + exe_name("ocamlopt.opt", windows))
+    if windows:
+        return _msvc_env(ctx, cc, features, compiler, tool, coreutils(ctx))
     link_env = {
         key: _abs(value) if "/" in value and not value.startswith("-") else value
         for key, value in cc_common.get_environment_variables(
@@ -84,12 +117,12 @@ def _env(ctx, tree):
             variables = cc_common.empty_variables(),
         ).items()
     }
-    drivers = cc_drivers(ctx)
+    drivers = cc_drivers(ctx, windows)
     macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
     env = native_cc_env(
-        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _resource_dir_flags(features, cc)),
+        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR])),
         assembler = tool(ACTION_NAMES.assemble),
         linker = tool(ACTION_NAMES.cpp_link_executable),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
@@ -151,7 +184,7 @@ _dx_dune_bootstrap = rule(
 def _dune_build_impl(ctx):
     context = _context(ctx)
     dune = ctx.executable.dune
-    out = ctx.actions.declare_file(ctx.label.name)
+    out = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     args = _args(ctx, context, "build")
     args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--target", ctx.attr.target, "--output", out])
     ctx.actions.run(
@@ -182,7 +215,8 @@ def _dune_library_impl(ctx):
     package = ctx.attr.package
     library = ctx.attr.library or package
     native = ctx.attr._emitter[BuildSettingInfo].value == "sys"
-    names = [library + ".cmxa", library + ".a"] if native else [library + ".cma"]
+    windows = target_is_windows(ctx)
+    names = [library + ".cmxa", library + archive_ext(windows)] if native else [library + ".cma"]
     tree = ctx.actions.declare_directory(ctx.label.name + "_ocamlpath/" + package)
     dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
     dep_trees = depset(transitive = [d.sigs for d in dep_info] + [d.archives for d in dep_info] + [d.afiles for d in dep_info])
@@ -191,11 +225,12 @@ def _dune_library_impl(ctx):
         dep_dirs[_abs(path.rpartition("/")[0])] = True
     env = dict(context.env)
     if dep_dirs:
-        env["OCAMLPATH"] = ":".join(sorted(dep_dirs))
-    stubs = ctx.actions.declare_file("{}_archive/lib{}_stubs.a".format(ctx.label.name, library)) if ctx.attr.stubs else None
+        env["OCAMLPATH"] = path_list_separator(windows).join(sorted(dep_dirs))
+    stubs_name = "lib{}_stubs{}".format(library, archive_ext(windows))
+    stubs = ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, stubs_name)) if ctx.attr.stubs else None
     archives = [ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, n)) for n in names]
     args = _args(ctx, context, "library")
-    args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--stubs-name", "lib{}_stubs.a".format(library), "--tree", tree.path])
+    args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--stubs-name", stubs_name, "--tree", tree.path])
     if stubs:
         args.add_all(["--stubs", stubs])
     for name, archive in zip(names, archives):
@@ -258,13 +293,13 @@ _dx_dune_library = rule(
 )
 
 def dx_dune_bootstrap(name, **kwargs):
-    """Builds the dune executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds the dune executable; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))
 
 def dx_dune_build(name, **kwargs):
-    """Builds one dune workspace executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds one dune workspace executable; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))
 
 def ocaml_dune_library(name, **kwargs):
-    """Builds a dune library package; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds a dune library package; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))

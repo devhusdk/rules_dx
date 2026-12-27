@@ -1,8 +1,10 @@
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
 
+use super::explicit_steps::staged_path;
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, PKL_LSP_HOME_REL, Path, PathBuf, RealTool, RunnerError, execution};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 
 const PHPCS_STANDARD: &str = "PSR12";
@@ -114,7 +116,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "sorbet",
         invocation: Some(|input| {
-            let deps = sorbet_deps(input.staged, input.scratch_root);
+            let deps = sorbet_deps(input.staged, input.scratch_root)?;
             let mut inputs: Vec<&Path> = input.refs.to_vec();
             inputs.extend(deps.iter().map(PathBuf::as_path));
             Ok(commands::sorbet_check(&input.tool.binary, &inputs))
@@ -222,7 +224,7 @@ pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Opt
             .filter(|rel| rel.starts_with(prefix))
             .collect();
         rels.sort_unstable();
-        rels.into_iter().map(|rel| root.join(rel)).collect()
+        rels.into_iter().map(|rel| staged_path(root, rel)).collect()
     };
     let is_beam = |path: &PathBuf| path.extension().is_some_and(|ext| ext == "beam");
     let owned = under("dx-dialyzer/owned/");
@@ -235,7 +237,7 @@ pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Opt
         .chain(under("dx-dialyzer/aux/"))
         .filter(is_beam)
         .collect();
-    let code_dir = root.join("dx-dialyzer/pa");
+    let code_dir = staged_path(root, "dx-dialyzer/pa");
     let code_dirs: Vec<&Path> = if under("dx-dialyzer/pa/").is_empty() {
         Vec::new()
     } else {
@@ -243,7 +245,7 @@ pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Opt
     };
     let plt_refs: Vec<&Path> = plts.iter().map(PathBuf::as_path).collect();
     let beam_refs: Vec<&Path> = beams.iter().map(PathBuf::as_path).collect();
-    let input_list = root.join("dx-dialyzer/beams.txt");
+    let input_list = staged_path(root, "dx-dialyzer/beams.txt");
     Some(DialyzerSetup {
         invocation: commands::dialyzer_check(binary, &code_dirs, &plt_refs, &input_list),
         input_text: commands::dialyzer_input_list(&beam_refs),
@@ -272,7 +274,7 @@ pub(super) fn pkl_lsp_invocation(
     let java = companion("java")?;
     let jar = companion("pkl-lsp.jar")?;
     let natives = companion("pkl-lsp-natives.jar")?;
-    let home = scratch_root.join(PKL_LSP_HOME_REL);
+    let home = staged_path(scratch_root, PKL_LSP_HOME_REL);
     commands::pkl_lsp_check(&tool.binary, &java, &jar, &natives, &home, files)
         .map_err(|error| execution(TOOL, format!("pkl_lsp classpath: {error}")))
 }
@@ -289,14 +291,14 @@ pub(super) fn phpstan_setup(
     let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/pkg"]
         .iter()
         .filter(|dir| staged.iter().any(|rel| rel.starts_with(&format!("{dir}/"))))
-        .map(|dir| root.join(dir))
+        .map(|dir| staged_path(root, dir))
         .collect();
     let scan_refs: Vec<&Path> = scan_dirs.iter().map(PathBuf::as_path).collect();
     let neon = work.join("dx.neon");
     let neon_text = commands::phpstan_neon(config, PHPSTAN_LEVEL, &tmp_dir, &scan_refs, None);
     let autoload = staged
         .contains(&"dx-phpstan/ext/autoload.php")
-        .then(|| root.join("dx-phpstan/ext/autoload.php"));
+        .then(|| staged_path(root, "dx-phpstan/ext/autoload.php"));
     PhpstanSetup {
         invocation: commands::phpstan_check(binary, &neon, autoload.as_deref(), files),
         neon,
@@ -305,12 +307,71 @@ pub(super) fn phpstan_setup(
     }
 }
 
-pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
+pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Result<Vec<PathBuf>, RunnerError> {
     let mut deps: Vec<PathBuf> = staged
         .iter()
         .filter(|rel| rel.starts_with("dx-sorbet/dep/"))
-        .map(|rel| root.join(rel))
+        .map(|rel| staged_path(root, rel))
         .collect();
     deps.sort();
-    deps
+    let rbis: Vec<(&str, &str)> = staged
+        .iter()
+        .filter_map(|rel| tapioca_rbi_gem(rel))
+        .collect();
+    let gems: BTreeSet<&str> = staged
+        .iter()
+        .filter_map(|rel| Some(rel.strip_prefix("dx-sorbet/gem/")?.split_once('/')?.0))
+        .collect();
+    for dir in gems {
+        let (gem, locked) = locked_gem(dir);
+        let mut described = false;
+        for (_, version) in rbis.iter().filter(|(name, _)| *name == gem) {
+            if !describes(version, locked) {
+                return Err(execution(
+                    "sorbet",
+                    format!(
+                        "{gem}@{version}.rbi describes {gem} {version}, but the bundle has {gem} {locked}; run `tapioca gem {gem}` again and replace the file"
+                    ),
+                ));
+            }
+            described = true;
+        }
+        if !described {
+            deps.push(staged_path(root, "dx-sorbet/gem").join(dir));
+        }
+    }
+    Ok(deps)
+}
+
+fn tapioca_rbi_gem(rel: &str) -> Option<(&str, &str)> {
+    let stem = rel.strip_prefix("dx-sorbet/dep/")?.strip_suffix(".rbi")?;
+    let name = stem.rsplit_once('/').map_or(stem, |(_, name)| name);
+    name.split_once('@')
+}
+
+fn locked_gem(dir: &str) -> (&str, &str) {
+    let mut rest = dir;
+    while let Some((name, version)) = rest.rsplit_once('-') {
+        if is_gem_version(version) && !name.ends_with("-darwin") {
+            return (name, version);
+        }
+        rest = name;
+    }
+    dir.rsplit_once('-').unwrap_or((dir, ""))
+}
+
+fn is_gem_version(text: &str) -> bool {
+    text.split('.').enumerate().all(|(index, part)| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_digit() || (index > 0 && c.is_ascii_alphanumeric()))
+    })
+}
+
+fn describes(rbi_version: &str, locked: &str) -> bool {
+    rbi_version == locked
+        || rbi_version
+            .split_once('-')
+            .is_some_and(|(_, revision)| !locked.is_empty() && revision.starts_with(locked))
 }

@@ -1,4 +1,5 @@
-load("@rules_dx//rust:defs.bzl", "rust_proc_macro", dx_rust_test = "rust_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_proc_macro", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test", upstream_rust_proc_macro = "rust_proc_macro")
 load("@rules_rust//rust/private:rust.bzl", raw_rust_proc_macro = "rust_proc_macro")
 
@@ -9,10 +10,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//rust/tests:__pkg__",
-    ],
+    visibility = ["//rust/tests:__pkg__"],
 )
 
 rust_library(
@@ -125,4 +123,43 @@ rust_library(
     edition = "2024",
     tags = ["manual"],
     deps = [":raw_macro"],
+)
+
+dx_rust_library(
+    name = "macro_only_files",
+    srcs = ["macro_only.rs"],
+    crate_name = "proc_macro_exec_macro_only_files",
+    crate_root = "macro_only.rs",
+)
+
+dx_rust_library(
+    name = "plain_files",
+    srcs = ["plain.rs"],
+    crate_name = "proc_macro_exec_plain_files",
+    crate_root = "plain.rs",
+)
+
+rust_proc_macro(
+    name = "upstream_macro_files",
+    srcs = ["upstream_macro.rs"],
+    crate_name = "proc_macro_exec_upstream_macro_files",
+    crate_root = "upstream_macro.rs",
+    deps = [":macro_only"],
+)
+
+dx_rust_library(
+    name = "user_files",
+    srcs = ["user.rs"],
+    crate_name = "proc_macro_exec_user_files",
+    crate_root = "user.rs",
+    deps = [
+        ":dx_macro",
+        ":plain",
+        ":upstream_macro",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

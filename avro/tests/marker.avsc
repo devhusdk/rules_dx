@@ -1,1 +1,10 @@
-{"type": "record", "name": "Marker", "namespace": "dx.avro", "fields": [{"name": "position", "type": "Point"}, {"name": "previous", "type": ["null", "Point"]}, {"name": "trail", "type": {"type": "array", "items": "Point"}}]}
+{
+  "type": "record",
+  "name": "Marker",
+  "namespace": "dx.avro",
+  "fields": [
+    { "name": "position", "type": "Point" },
+    { "name": "previous", "type": ["null", "Point"] },
+    { "name": "trail", "type": { "type": "array", "items": "Point" } }
+  ]
+}

@@ -1,7 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
     ["lua54.yml"],
@@ -21,42 +19,24 @@ filegroup(
     ],
 )
 
-exports_files(
-    ["lua.bzl"],
-    visibility = ["//:__subpackages__"],
+module_srcs(name = "module_srcs")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["lua54.yml"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//docs:cli/commands/config.md",
-    ],
-    markdown_srcs = ["//lua:README.md"],
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "lua.bzl",
         "lua_tools.bzl",
-        "//lua:BUILD.bazel",
-        "//lua:defs.bzl",
-        "//lua:extensions.bzl",
-        "//lua/private:BUILD.bazel",
-        "//lua/private:defs.bzl",
-        "//lua/private:ldoc.BUILD.bazel",
-        "//lua/private:lua.bzl",
-        "//lua/private:luacov.BUILD.bazel",
-        "//lua/private:luacov_reporter_lcov.BUILD.bazel",
-        "//lua/private:luafilesystem.BUILD.bazel",
-        "//lua/private:luals.BUILD.bazel",
-        "//lua/private:penlight.BUILD.bazel",
-        "//lua/private:providers.bzl",
-        "//lua/private/lock:BUILD.bazel",
-        "//lua/private/lock:hub.bzl",
-        "//lua/private/runtime:BUILD.bazel",
-        "//lua/private/toolchain:BUILD.bazel",
-        "//lua/private/toolchain:toolchain.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["selene.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["selene.toml"],
+)

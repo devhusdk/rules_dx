@@ -1,8 +1,8 @@
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust//rust/private:rust.bzl", "rust_library_without_process_wrapper")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/exec:exec_tool.bzl", "exec_tool")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
 load("//rust/private:upstream.bzl", "rust_binary_without_process_wrapper")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -51,6 +51,13 @@ rust_binary_without_process_wrapper(
     deps = [":msvc_paths_bootstrap"],
 )
 
+rust_binary(
+    name = "msvc_link_files",
+    srcs = ["src/msvc_link.rs"],
+    visibility = ["//visibility:private"],
+    deps = [":msvc_paths"],
+)
+
 exec_tool(
     name = "msvc_link_exec",
     tool = ":msvc_link_plain",
@@ -76,7 +83,7 @@ alias(
         "//core/platforms:msvc": ":msvc_link_exec",
         "//conditions:default": ":no_linker",
     }),
-    visibility = ["//visibility:public"],
+    visibility = ["//rust:__pkg__"],
 )
 
 rust_binary(
@@ -139,22 +146,14 @@ rust_test(
     ),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "librarian_tool.bzl",
         "linker_tool.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
-module_srcs(name = "module_srcs")

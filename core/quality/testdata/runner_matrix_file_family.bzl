@@ -203,7 +203,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_profile_strict.f90": "module profile_m\n  implicit none (type, external)\n  private\n  public :: add\n\ncontains\n\n  integer function add(a, b) result(total)\n    integer, intent(in) :: a, b\n    total = a + b\n  end function add\n\nend module profile_m\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -215,7 +214,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_strict_guards.f90": "module guards_m\n  implicit none\n  private\n  public :: twice\n  real(8) :: total\n  common /shared/ total\ncontains\n  subroutine twice(a)\n    real :: a\n    a = 2.0 * a\n  end subroutine twice\nend module guards_m\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -227,7 +225,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_enabled_rules.f90": "module precision_mod\n  implicit none (type, external)\n  private\n  public :: scale, early, skip, stop_on, leave, load\ncontains\n  real function scale(x)\n    real, intent(in) :: x\n    scale = x * 3.14159\n  end function scale\n\n  double precision function wide(x)\n    double precision, intent(in) :: x\n    wide = x * 1.0d0\n  end function wide\n\n  subroutine early(x)\n    integer, intent(in) :: x\n    integer :: y\n    integer::z\n    y = x; z = ( y )\n    if (z > 1) then\n      return\n    else\n      print *, z\n    end if\n    return\n  end subroutine early\n\n  subroutine skip(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        cycle\n      else\n        print *, i\n      end if\n    end do\n  end subroutine skip\n\n  subroutine stop_on(x)\n    integer, intent(in) :: x\n    if (x > 2) then\n      stop\n    else\n      print *, x\n    end if\n  end subroutine stop_on\n\n  subroutine leave(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        exit\n      else\n        print *, i\n      end if\n    end do\n  end subroutine leave\n\n  subroutine load(file, x)\n    character(len=*), intent(in) :: file\n    integer, intent(out) :: x\n    integer :: ios\n    open (unit=10, file=file, iostat=ios)\n    read (10, *, iostat=ios) x\n    close (10)\n  end subroutine load\nend module precision_mod\n\nmodule second_mod\n  use iso_fortran_env, only: int32\n  use iso_c_binding, only: c_int\n  implicit none (type, external)\nend module second_mod\n\nprogram demo\n  implicit none (type, external)\n  print *, \"hi\"! trailing\nend program demo\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -239,7 +236,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_broken.f90": "module broken_m\n  implicit none (type, external)\n  integer :: =\nend module broken_m\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_fortran_lint_multi",
@@ -251,7 +247,6 @@ FILE_FAMILY_CASES = [
             "matrix/fortran_multi/clean.f90": "module clean_m\n  implicit none (type, external)\n  private\n  public :: add\n\ncontains\n\n  integer function add(a, b) result(total)\n    integer, intent(in) :: a, b\n    total = a + b\n  end function add\n\nend module clean_m\n",
             "matrix/fortran_multi/dirty.f90": "program dirty\n  x = 1\n  print *, x\nend program dirty\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_d_lint_syntax_error",
@@ -263,7 +258,6 @@ FILE_FAMILY_CASES = [
             "matrix/d_broken.d": "module d_broken;\n\nint = ;\n",
         },
         config = "//core/quality/configs/dscanner:config.ini",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_asciidoctor_lint_pass",
@@ -391,7 +385,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\nHello world.\n\\end{document}\n",
+            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{lr}\n\tName & Value \\\\\n\t\\hline\n\tOne & 1 \\\\\n\\end{tabular}\n\\end{document}\n",
         },
     ),
     matrix_case(
@@ -401,7 +395,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\nSee \\ref{a}.\n\\end{document}\n",
+            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\n\tSee \\ref{a}.\n\\end{document}\n",
         },
         platforms = ["linux_x86_64"],
     ),
@@ -896,7 +890,40 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:pkl",
         source_class = "pkl",
         generated = {
-            "matrix/pkl_tc_template.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_abstract.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_template.pkl": "module template\n\nname: String\nretries: Int = 3\ndb: Db\n\nclass Db {\n  host: String\n  port: Int = 5432\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_template_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_abstract_bad.pkl": "abstract module template\n\nname: String\nretries: Int = \"three\"\n",
+            "matrix/pkl_tc_template_bad.pkl": "module template\n\nname: String\nretries: Int = \"three\"\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_unset_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_unset/app.pkl": "amends \"base.pkl\"\n\nretries = 5\n",
+            "matrix/pkl_tc_unset/base.pkl": "module base\n\nname: String\nretries: Int = 3\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_remote_notice",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_remote.pkl": "import \"https://example.com/Remote.pkl\"\n\nname = Remote.name\n",
         },
     ),
     matrix_case(
@@ -1064,7 +1091,7 @@ FILE_FAMILY_CASES = [
         tool_env = _TERRAFORM_ENV,
     ),
     matrix_case(
-        name = "matrix_terraform_typecheck_missing_provider",
+        name = "matrix_terraform_typecheck_missing_provider_notice",
         capability = "typecheck",
         tool = "terraform",
         binary = "@dx_tools//:terraform",
@@ -1076,7 +1103,6 @@ FILE_FAMILY_CASES = [
             "matrix/terraform_tc_missing_provider.tf": "resource \"null_resource\" \"sample\" {}\n",
         },
         tool_env = _TERRAFORM_ENV,
-        runner_failure = True,
     ),
     matrix_case(
         name = "matrix_terraform_format_module_syntax_error",
@@ -1225,6 +1251,18 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_shell_format_simplify",
+        capability = "format",
+        tool = "shfmt",
+        binary = "@dx_tools//:shfmt",
+        source_class = "shell",
+        config = ":shfmt_cfg/simplify.editorconfig",
+        generated = {
+            "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\nif [[ ! -z $1 ]]; then\n\techo \"hello\"\nfi\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_ruby_format_pass",
         capability = "format",
         tool = "rubocop",
@@ -1269,67 +1307,61 @@ FILE_FAMILY_CASES = [
         name = "matrix_css_format_pass",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "css",
         generated = {
             "matrix/prettier_css_clean.css": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_format_fail",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "css",
         generated = {
             "matrix/prettier_css_dirty.css": ".sample{color:#fffBADFMT}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_less_format_pass",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "less",
         generated = {
             "matrix/prettier_less_clean.less": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_less_format_fail",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "less",
         generated = {
             "matrix/prettier_less_dirty.less": ".sample{color:#fffBADFMT}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_format_pass",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "scss",
         generated = {
             "matrix/prettier_scss_clean.scss": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_format_fail",
         capability = "format",
         tool = "prettier",
-        binary = "//core/quality/testdata:fake_prettier_file_family",
+        binary = "//javascript/private/quality/bin:prettier",
         source_class = "scss",
         generated = {
             "matrix/prettier_scss_dirty.scss": ".sample{color:#fffBADFMT}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_format_pass",
@@ -1554,6 +1586,26 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_api_spec_ref_prettier_pass",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "api_spec_ref",
+        generated = {
+            "matrix/api_spec_ref_prettier_clean.yaml": "type: string\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_api_spec_ref_prettier_fail",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "api_spec_ref",
+        generated = {
+            "matrix/api_spec_ref_prettier_dirty.yaml": "type:   string\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_xml_format_pass",
         capability = "format",
         tool = "prettier",
@@ -1603,7 +1655,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.css": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_lint_fail",
@@ -1614,7 +1665,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.css": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_lint_rule",
@@ -1625,7 +1675,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_strict_rule.css": ".sample {\n  color: #fff;\n  color: #000;\n  margin: 0px;\n}\n.a {\n  .b {\n    .c {\n      .d {\n        color: #000;\n      }\n    }\n  }\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["stylelint", "stylelint"],
         toolfile_srcs = ["//core/quality/configs/stylelint:config.json", ":stylelint_cfg/profile.stylelintrc.json"],
         toolfile_rels = [".dx/config/stylelint/config.json", ""],
@@ -1641,7 +1690,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.less": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_less_lint_fail",
@@ -1652,7 +1700,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.less": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_lint_pass",
@@ -1663,7 +1710,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.scss": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_lint_fail",
@@ -1674,7 +1720,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.scss": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_lint_pass",
@@ -1683,7 +1728,7 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:gplint",
         source_class = "gherkin",
         generated = {
-            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n",
+            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n\n  Scenario Outline: pay\n    Given card <ID>\n\n    Examples:\n      | ID   |\n      | 4000 |\n",
         },
     ),
     matrix_case(
@@ -1757,7 +1802,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_profile_strict.rb": "puts 1 + 2\n",
@@ -1773,7 +1818,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_clean",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_clean_strict.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n    'hello'\n  end\nend\n",
@@ -1789,7 +1834,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_leaves_layout_to_format",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
@@ -1805,7 +1850,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_metrics",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
@@ -1821,7 +1866,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_guard_debugger.rb": "# frozen_string_literal: true\n# typed: strict\n\nbinding.pry\n",
@@ -2184,7 +2229,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_clean/playbooks/site.yml": "---\n- name: Clean play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: Report readiness\n      ansible.builtin.debug:\n        msg: ready\n",
             "matrix/ansible_clean/roles/web/tasks/main.yml": "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fail",
@@ -2196,7 +2241,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_dirty/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
             "matrix/ansible_dirty/roles/web/tasks/main.yml": "---\n- debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_syntax_error",
@@ -2207,7 +2252,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_broken/playbooks/site.yml": "---\n- name: Broken play\n  hosts: all\n  bogus_key: true\n  tasks:\n    - name: Report\n      ansible.builtin.debug:\n        msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fix",
@@ -2218,7 +2263,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_fix/playbooks/site.yml": "---\n- name: Fixable play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_config",
@@ -2229,7 +2274,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_config/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":ansible_lint_cfg/ansible_lint.yml",
     ),
     matrix_case(
@@ -2241,7 +2286,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_profile_strict/playbooks/site.yml": "---\n- name: Profile play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
     ),
     matrix_case(
@@ -2526,7 +2571,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.tiny.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2550,7 +2595,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections_missing/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.absent.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2789,7 +2834,8 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:docstrfmt",
         source_class = "rst",
         generated = {
-            "matrix/rst_format_clean/index.rst": "#######\n Title\n#######\n\nSome text.\n",
+            "matrix/rst_format_clean/index.rst": "Title\n=====\n\nSome text.\n\nPart\n----\n\nMore text.\n",
+            "matrix/rst_format_clean/more.rst": "More\n====\n\nSome text.\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
@@ -2807,6 +2853,17 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
+        name = "matrix_make_format_fail",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_format_dirty/Makefile": "NAME=dx\n\nbuild :\n\t@echo $(NAME)\n",
+        },
+        config = "//core/quality/configs/mbake:config.toml",
+    ),
+    matrix_case(
         name = "matrix_make_format_defaults_pass",
         capability = "format",
         tool = "mbake",
@@ -2815,7 +2872,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/make_format_defaults/Makefile": "build:\n\t@echo build\n\ntest:\n\t@echo test\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/mbake:config.toml",
     ),
     matrix_case(
@@ -3036,6 +3092,18 @@ FILE_FAMILY_CASES = [
         source_class = "rust",
         generated = {
             "matrix/typos_dirty.rs": "// receive the word\n".replace("ei", "ie"),
+        },
+        drop_messages = True,
+    ),
+    matrix_case(
+        name = "matrix_php_typos_shared_class_fail",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "php",
+        generated = {
+            "matrix/ReceiveTest.php": "<?php\nclass ReceiveTest {}\n".replace("ei", "ie"),
+            "matrix/typos_uses_class.php": "<?php\n$test = new ReceiveTest();\n".replace("ei", "ie"),
         },
         drop_messages = True,
     ),

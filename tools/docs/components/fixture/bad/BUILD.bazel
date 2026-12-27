@@ -1,4 +1,5 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -6,11 +7,31 @@ package(default_visibility = VIS_TOOLS)
 filegroup(
     name = "project",
     testonly = True,
-    srcs = glob(["src/*"]) + ["tsconfig.json"],
+    srcs = [
+        "tsconfig.json",
+        ":unchecked",
+    ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = glob(["src/*"]),
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

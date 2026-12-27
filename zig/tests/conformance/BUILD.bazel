@@ -1,13 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 zig_library(
     name = "conformance",
@@ -110,10 +106,32 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["zig"],
+            "lint": [
+                "text",
+                "zig",
+            ],
+            "typecheck": typecheck,
+        },
+        owner = owner,
+    )
+    for owner, typecheck in {
+        "conformance": [],
+        "hello": ["zig"],
+        "pass_subject_test": ["zig"],
+    }.items()
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["zig.stale.lock.json"],
 )

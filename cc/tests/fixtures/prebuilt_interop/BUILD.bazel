@@ -1,11 +1,8 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "interop",
@@ -28,11 +25,8 @@ cc_test(
     deps = [":interop"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

@@ -410,11 +410,11 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             ),
         ),
         (
-            "unknown-selector",
+            "empty-package",
             UV_MODULE,
-            "nope",
+            "deps-worker:",
             format!(
-                "dx: unknown dependency set or scope \"nope\"; expected deps-frontend, deps-worker, set:package, or a workspace path\n{}\n",
+                "dx: invalid package \"\" for set deps-worker: package identity is empty\n{}\n",
                 usage_banner()
             ),
         ),

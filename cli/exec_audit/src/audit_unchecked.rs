@@ -13,6 +13,9 @@ pub(crate) enum FileKind {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
     empty_scopes: BTreeSet<String>,
+    excluded: BTreeSet<String>,
+    excluded_images: BTreeSet<String>,
+    lockless: BTreeSet<String>,
     npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
     unmapped: BTreeSet<String>,
@@ -44,6 +47,18 @@ impl Unchecked {
         self.empty_scopes.extend([scope.to_owned()]);
     }
 
+    pub(crate) fn add_excluded(&mut self, folder: &str) {
+        self.excluded.extend([folder.to_owned()]);
+    }
+
+    pub(crate) fn add_excluded_image(&mut self, image: &str) {
+        self.excluded_images.extend([image.to_owned()]);
+    }
+
+    pub(crate) fn add_lockless(&mut self, target: &str) {
+        self.lockless.extend([target.to_owned()]);
+    }
+
     pub(crate) fn add_packages(&mut self, owner: &'static str, packages: usize) {
         let count = self.packages.entry(owner).or_default();
         *count = count.saturating_add(packages);
@@ -62,12 +77,9 @@ impl Unchecked {
             .extend([format!("{repository} (used by {target})")]);
     }
 
-    pub(crate) fn add_unselected(&mut self, set: &DependencySet, target: &str) {
-        self.unselected.extend([format!(
-            "{} (set {}, used by {target})",
-            set.locks.join(", "),
-            set.name
-        )]);
+    pub(crate) fn add_unselected(&mut self, set: &DependencySet) {
+        self.unselected
+            .extend([format!("{} (set {})", set.locks.join(", "), set.name)]);
     }
 
     pub(crate) fn set_npm_step(&mut self, path: &str, step: &str) {
@@ -114,9 +126,23 @@ impl Unchecked {
         );
         let parts: Vec<String> = listed("scopes that match no target", self.empty_scopes.iter())
             .into_iter()
+            .chain(listed(
+                "targets that use no lock file of a dependency set",
+                self.lockless.iter(),
+            ))
+            .chain(capped(
+                "targets in folders with `# dx:exclude` (add the folder as a scope)",
+                self.excluded.iter(),
+                shown,
+            ))
+            .chain(capped(
+                "images in folders with `# dx:exclude` (add the image as a scope)",
+                self.excluded_images.iter(),
+                shown,
+            ))
             .chain(packages)
             .chain(capped(
-                "used but not selected (add the set name as a scope)",
+                "dependency sets in the scope that none of its targets use (add the set name as a scope)",
                 self.unselected.iter(),
                 shown,
             ))

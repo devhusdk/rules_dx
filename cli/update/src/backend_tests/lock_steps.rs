@@ -20,8 +20,14 @@ fn ruby_set() -> ResolvedSet {
 
 #[test]
 fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
-    let plan =
-        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", false, &no_head()).expect("plan");
+    let plan = plan_ruby_lock(
+        Path::new("/ws"),
+        &ruby_set(),
+        Some("rake"),
+        false,
+        &no_head(),
+    )
+    .expect("plan");
     assert_eq!(plan.dir, "app");
     assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
@@ -39,12 +45,21 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
             "rake"
         ]
     );
+    let unnamed =
+        plan_ruby_lock(Path::new("/ws"), &ruby_set(), None, false, &no_head()).expect("plan");
+    assert_eq!(unnamed.argv, plan.argv[..plan.argv.len() - 2]);
 }
 
 #[test]
 fn ruby_lock_refuses_offline() {
     assert!(matches!(
-        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", true, &no_head()),
+        plan_ruby_lock(
+            Path::new("/ws"),
+            &ruby_set(),
+            Some("rake"),
+            true,
+            &no_head()
+        ),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -132,7 +147,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
 
 #[test]
 fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
-    let cases: [(Ecosystem, &str, &str, &[&str], &str); 8] = [
+    let cases: [(Ecosystem, &str, &str, &[&str], &str); 7] = [
         (
             Ecosystem::Ansible,
             "play",
@@ -143,7 +158,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
         (
             Ecosystem::Bicep,
             "infra",
-            "*.bicep",
+            "main.bicep",
             &["bicep.lock.json"],
             "@rules_dx//bicep/private/tools/lock",
         ),
@@ -162,24 +177,17 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             "@rules_dx//d/private/tools/lock",
         ),
         (
-            Ecosystem::Fpm,
-            "native",
-            "fpm.toml",
-            &["fpm.lock.json"],
-            "@rules_dx//fortran/private/tools/lock",
-        ),
-        (
             Ecosystem::LuaRocks,
             "lua",
-            "*.rockspec",
+            "app-1.0-1.rockspec",
             &["luarocks.lock.json"],
             "@rules_dx//lua/private/tools/lock",
         ),
         (
             Ecosystem::Nuget,
             "third_party/dotnet",
-            "paket.dependencies",
-            &["nuget.lock.json", "paket.lock"],
+            "Directory.Packages.props",
+            &["nuget.lock.json"],
             "@rules_dx//csharp/private/tools/lock",
         ),
         (

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:defs.bzl", "csharp_library")
 load("//core/quality:policy.bzl", "quality_family")
 
@@ -9,7 +10,6 @@ package(default_visibility = [
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
     ],
@@ -33,6 +33,14 @@ csharp_library(
     name = "unused_dep",
     testonly = True,
     srcs = ["UnusedDep.cs"],
+    tags = ["manual"],
+    deps = [":dep"],
+)
+
+csharp_library(
+    name = "used_dep",
+    testonly = True,
+    srcs = ["UsedDep.cs"],
     deps = [":dep"],
 )
 
@@ -61,4 +69,11 @@ csharp_library(
     testonly = True,
     srcs = ["Unformatted.cs"],
     out = "Unformatted",
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

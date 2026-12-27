@@ -1,0 +1,175 @@
+package common
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+type ProjectFolders struct {
+	Exts    []string
+	Outputs []string
+	IsRoot  func(c *config.Config, rel string) bool
+	Outside func(c *config.Config, rel string) bool
+
+	fileExt string
+	circles *sourceCircles
+	trees   []string
+	closes  func(c *config.Config, root string, files []string) bool
+}
+
+type projectSources struct {
+	files   []string
+	folders map[string]bool
+	err     error
+}
+
+var projectFolders []*ProjectFolders
+
+func RegisterProjectFolders(p *ProjectFolders) { projectFolders = append(projectFolders, p) }
+
+func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
+	return &ProjectFolders{
+		Exts:    exts,
+		Outputs: outputs,
+		IsRoot: func(c *config.Config, rel string) bool {
+			entries, err := readDir(c, rel)
+			return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+				return !e.IsDir() && strings.HasSuffix(e.Name(), fileExt)
+			})
+		},
+		fileExt: fileExt,
+	}
+}
+
+func (p *ProjectFolders) references(args language.GenerateArgs) (names []string, file string, err error) {
+	for _, file = range args.RegularFiles {
+		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.fileExt) {
+			continue
+		}
+		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		if readErr != nil {
+			return nil, file, readErr
+		}
+		var project struct {
+			Items []struct {
+				References []struct {
+					Include string `xml:"Include,attr"`
+				} `xml:"ProjectReference"`
+			} `xml:"ItemGroup"`
+		}
+		if err = NewXMLDecoder(content).Decode(&project); err != nil {
+			return nil, file, err
+		}
+		for _, item := range project.Items {
+			for _, reference := range item.References {
+				names = append(names, strings.TrimSuffix(path.Base(strings.ReplaceAll(reference.Include, "\\", "/")), p.fileExt))
+			}
+		}
+	}
+	return names, "", nil
+}
+
+func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
+	if p.Outside != nil && p.Outside(c, rel) {
+		return "", false
+	}
+	for dir := range Ancestors(rel) {
+		if p.IsRoot(c, dir) {
+			return dir, p.closes == nil || joinsCircles(c, dir)
+		}
+		if HasBuildFile(c, dir) {
+			break
+		}
+	}
+	return "", false
+}
+
+func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
+	return Cached(c, "project"+p.Exts[0], root, func() projectSources {
+		found := projectSources{folders: make(map[string]bool)}
+		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
+			rel := path.Join(root, name)
+			if Excluded(c, rel) {
+				if dir {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if dir {
+				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) || p.Outside != nil && p.Outside(c, rel) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !strings.Contains(name, "/") || !HasExt(name, p.Exts) {
+				return nil
+			}
+			found.files = append(found.files, name)
+			for folder := range Parents(name) {
+				if folder != "" {
+					found.folders[path.Join(root, folder)] = true
+				}
+			}
+			return nil
+		})
+		return found
+	})
+}
+
+func ProjectLibraryName(args language.GenerateArgs) (string, error) {
+	return dirLibraryName(args, SingleDirSpec{DirName: DirTargetName})
+}
+
+func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
+	root, ok := p.root(c, rel)
+	if !ok || root == rel || !p.sources(c, root).folders[rel] {
+		return "", false
+	}
+	name, err := ProjectLibraryName(language.GenerateArgs{Config: c, Rel: root, File: BuildFile(c, root)})
+	if err != nil {
+		return "", false
+	}
+	return fmt.Sprintf("//%s:%s", root, name), true
+}
+
+func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
+	root, found := p.root(args.Config, args.Rel)
+	if !found {
+		return args, false, true
+	}
+	if root != args.Rel {
+		return args, false, false
+	}
+	sources := p.sources(args.Config, root)
+	if sources.err != nil {
+		file := "."
+		if failed, isPath := errors.AsType[*fs.PathError](sources.err); isPath {
+			file = failed.Path
+		}
+		FailRead(rep.Fail, languageName, args.Rel, file, sources.err)
+		return args, false, false
+	}
+	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, sources.files))
+	slices.Sort(args.RegularFiles)
+	args.RegularFiles = slices.Compact(args.RegularFiles)
+	return args, len(sources.files) > 0, true
+}
+
+func projectOwner(c *config.Config, rel string) (string, bool) {
+	for _, p := range projectFolders {
+		if owner, ok := p.owner(c, rel); ok {
+			return owner, true
+		}
+	}
+	return "", false
+}

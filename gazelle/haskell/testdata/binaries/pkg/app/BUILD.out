@@ -1,10 +1,11 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
 
 haskell_library(
     name = "app",
     srcs = ["Greet.hs"],
     visibility = ["//visibility:public"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -12,6 +13,12 @@ haskell_binary(
     srcs = ["app.hs"],
     deps = [
         ":app",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

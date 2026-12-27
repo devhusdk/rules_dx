@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config")
+load(":checks_tests.bzl", "typescript_checks_tests")
+
+package(default_testonly = True)
+
+typescript_checks_tests(name = "checks")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks_tests.bzl",
+    ],
+)

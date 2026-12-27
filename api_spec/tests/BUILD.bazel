@@ -1,17 +1,17 @@
-# gazelle:ignore
 load("@dx_crates//api_spec_tests:data.bzl", "all_crate_deps")
 load("//api_spec:defs.bzl", "api_spec_go_client", "api_spec_library", "api_spec_python_client", "api_spec_rust_client", "api_spec_typescript_client")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//go:defs.bzl", "go_library")
 load("//python:defs.bzl", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 load(":codegen_tests.bzl", "go_client_action_test", "python_client_config_test")
 
 package(default_visibility = ["//visibility:private"])
@@ -145,6 +145,7 @@ python_test(
     name = "client_python_test",
     srcs = ["client_python_test.py"],
     dep_group = "dx-python-tools",
+    imports = ["."],
     main = "client_python_test.py",
     runner = "plain",
     deps = [
@@ -199,9 +200,10 @@ rust_test(
     name = "client_rust_test",
     srcs = ["client_rust_test.rs"],
     target_compatible_with = _NEEDS_PROGENITOR,
-    deps = [":petstore_client"] + all_crate_deps(
-        normal_dev = True,
-    ),
+    deps = [
+        ":petstore_client",
+        "@dx_crates//tokio",
+    ],
 )
 
 api_spec_typescript_client(
@@ -211,17 +213,16 @@ api_spec_typescript_client(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = case + "_test",
-    expected_failure_substring = substring,
-    target = case + "_client",
-) for case, substring in {
-    "multi_root_go": "api_spec_go_client //api_spec/tests:multi_root_go_client: ",
-    "wrong_root": "is not a root of",
-    "wrong_root_go": "api_spec_go_client //api_spec/tests:wrong_root_go_client: root ",
-    "wrong_root_python": "api_spec_python_client //api_spec/tests:wrong_root_python_client: root ",
-    "wrong_root_rust": "api_spec_rust_client //api_spec/tests:wrong_root_rust_client: root ",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "multi_root_go_test": (":multi_root_go_client", "api_spec_go_client //api_spec/tests:multi_root_go_client: "),
+        "wrong_root_test": (":wrong_root_client", "is not a root of"),
+        "wrong_root_go_test": (":wrong_root_go_client", "api_spec_go_client //api_spec/tests:wrong_root_go_client: root "),
+        "wrong_root_python_test": (":wrong_root_python_client", "api_spec_python_client //api_spec/tests:wrong_root_python_client: root "),
+        "wrong_root_rust_test": (":wrong_root_rust_client", "api_spec_rust_client //api_spec/tests:wrong_root_rust_client: root "),
+    },
+)
 
 api_spec_library(
     name = "multi_root_spec",
@@ -295,15 +296,39 @@ path_mapped_actions_test(
     target_under_test = ":petstore_rs",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "codegen_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "redocly",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "spec",
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "codegen_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)

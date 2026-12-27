@@ -23,6 +23,17 @@ use_repo(uv, "pypi")
 An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 
+When the import has another name, such as `markdown_it` from `markdown-it-py`,
+`dx generate --apply` looks in the wheels that `uv.lock` lists. It then adds the
+mapping to a `BUILD.bazel` file for you:
+
+```starlark
+# gazelle:resolve python markdown_it @pypi//markdown_it_py
+```
+
+Add the line yourself when several locked packages share the top-level module,
+such as `google`, or when the package has no wheel.
+
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that
 version in `.bazelrc`:
@@ -33,6 +44,64 @@ common:linux --@@rules_py+//py:platform_version=2.39
 
 A package without a wheel that fits is built from its source distribution. A
 Windows DLL that comes prebuilt with its PDB in there stays as it is.
+
+### Move an existing project
+
+Run `dx init --apply` in a project that has no `pyproject.toml` with a
+`[project]` table yet. dx reads these files in every folder and writes one
+`pyproject.toml` at the root:
+
+| Tool | Files |
+| --- | --- |
+| setuptools | `setup.py`, `setup.cfg` |
+| pip, pip-tools | `requirements*.txt`, `requirements*.in`, `requirements/*.txt` |
+| Pipenv | `Pipfile`, `Pipfile.lock` |
+| Poetry | `pyproject.toml`, `poetry.lock` |
+| PDM | `pyproject.toml`, `pdm.lock` |
+| conda, pixi | the PyPI packages in `environment.yml` and `pixi.toml` |
+
+- dx keeps the versions of an old lock in `uv.lock` when they still fit.
+- When the packages fit no later Python than the one dx runs, dx locks them for
+  that one only and writes its range in `requires-python`.
+- When the packages of some folders exclude each other on every Python, dx makes
+  a dependency group for each set of folders that fits together, and lists the
+  groups under `conflicts` in `[tool.uv]`. Such a group also holds the
+  development packages and extras of its folders. dx writes which folder belongs
+  to which group in `[tool.dx.dep-group-folders]`.
+- Development packages become dependency groups. Extras stay extras.
+- dx names what it can't move, such as conda packages, scripts and the login of
+  a private package index, and says what to do about it.
+- dx runs `setup.py` to read it. Run the import only on code you trust.
+
+### Dependency groups
+
+A program or a test gets only the packages of the group that its `dep_group`
+names. The groups are the names in `[dependency-groups]` of `pyproject.toml`,
+and each also has the project's own `dependencies` and what its extras in
+`[project.optional-dependencies]` need. Without that table there is one group
+with the name of the project.
+
+An extra that you list under `conflicts` in `[tool.uv]` is in no group. Name it in
+the group that needs it, such as `gpu = ["shop[cuda]"]` in the project `shop`.
+
+`dx generate --apply` writes the `dep_group` of each `python_binary` and
+`python_test` that has none, also of those you wrote yourself. It takes the
+group that has all the packages the target uses. When several do, it takes the
+group you name for the folder, else the one with the most packages:
+
+```toml
+[tool.dx.dep-group-folders]
+ads = ["src/ads"]
+shared = ["src/mail", "src/shop"]
+```
+
+The folders are relative to `pyproject.toml`, and also count for the folders in
+them. A group you wrote stays, unless no project has it any more. When no group
+fits, dx prints which packages are missing. Bazel skips such a target in
+`//...`. Put the packages in one group, then run dx again.
+
+A library has no `dep_group`. `dx check` checks it with each package from the
+first group, by name, that has the package.
 
 ### Writing targets
 
@@ -64,15 +133,15 @@ benchmark becomes one row of `dx-bench.json`, in seconds.
 ### gRPC
 
 `python_grpc_library` generates the client and server stubs of the services in
-a `proto_library`. The `proto_library` can be in any package. Add `grpcio` to
+a `protobuf_library`. The `protobuf_library` can be in any package. Add `grpcio` to
 `pyproject.toml`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:grpc.bzl", "python_grpc_library")
 
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     srcs = ["greeter.proto"],
 )
@@ -90,8 +159,9 @@ python_grpc_library(
 ```
 
 - It generates stubs for the `.proto` files of `proto` only. Give each
-  `proto_library` with a service its own `python_grpc_library`.
-- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
+  `protobuf_library` with a service its own `python_grpc_library`.
+- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`. In a folder with its
+  own `pyproject.toml`, `dx generate` writes the target of that folder.
 
 The stubs need a `grpcio` at least as new as the `grpcio-tools` that
 generated them. With an older one, the import fails with
@@ -136,17 +206,39 @@ Every `python_grpc_library` of the build uses that one tool.
 | Check | Default tools |
 | --- | --- |
 | Format | `ruff` |
-| Lint | `ruff`, `typos` |
+| Lint | `ast_grep`, `pydoclint`, `ruff`, `typos` |
 | Typecheck | `ty` |
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
-To also check docstrings with `pydoclint`, add it in `MODULE.bazel`:
+
+- `ast_grep` reports comments that turn a check off, such as `# noqa`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
+- `pydoclint` compares numpy-style docstrings with the code: arguments, return values and exceptions. Write a type as in the signature, such as `count : int`, not `count : int, optional`. It does not check docstrings in another style.
+
+To turn one of them off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "python", lint = ["+pydoclint"])
+dx.tools(language = "python", lint = ["-pydoclint"])
 ```
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Python target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `python_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Toolchain
 
@@ -162,27 +254,16 @@ A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
 
-rules_dx registers only its own Python. To use the interpreters of `rules_python`
-instead, register them in your root `MODULE.bazel`:
-
-```starlark
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
-python.toolchain(python_version = "3.12")
-use_repo(python, "pythons_hub")
-
-register_toolchains("@pythons_hub//:all")
-```
-
 ## Packaging
 
 ### Native extensions
 
-Build C and C++ extension modules with `py_extension`:
+Build C and C++ extension modules with `python_extension`:
 
 ```starlark
-load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("@rules_dx//python:defs.bzl", "python_extension")
 
-py_extension(
+python_extension(
     name = "fast",
     srcs = ["fast.cc"],
 )

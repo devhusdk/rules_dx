@@ -1,14 +1,18 @@
 use super::ResolverSet;
 use super::lookup::refuse_at;
+use super::paths::{in_dir, root_matches};
 use crate::AdoptError;
 use crate::dependency_sets::{self, DependencySetsError};
 use crate::module_deps::rules_dx_repo;
 use crate::source_tree::SourceTree;
+use core::iter;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_module_bazel::respell_rules_dx;
+use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> bool {
@@ -21,13 +25,15 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
     })
 }
 
-fn refused(error: &DependencySetsError) -> AdoptError {
+pub(crate) fn sets_refused(error: &DependencySetsError) -> AdoptError {
     refuse_at(DxError::failure(error.to_string()).with_location(error.location()))
 }
 
 #[inline]
 pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
-    let registry = tree.dependency_sets().map_err(|error| refused(&error))?;
+    let registry = tree
+        .dependency_sets()
+        .map_err(|error| sets_refused(&error))?;
     let root = tree.root();
     let repo = rules_dx_repo(root)?;
     let mut out = Vec::new();
@@ -42,11 +48,34 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         let applies = dependency_sets::resolver_applies(root, hub, &dir);
         out.extend(resolver_set(hub, &repo, dir, &set.name, applies));
     }
-    for lock in dependency_sets::hub_locks_without_sets(root).map_err(|error| refused(&error))? {
+    for lock in
+        dependency_sets::hub_locks_without_sets(root).map_err(|error| sets_refused(&error))?
+    {
         let applies = dependency_sets::has_inputs(root, lock.hub, &lock.dir);
         out.extend(resolver_set(lock.hub, &repo, lock.dir, &lock.name, applies));
     }
     Ok(out)
+}
+
+#[inline]
+pub fn lock_inputs(root: &Path, sets: &[ResolverSet]) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    let mut found = BTreeMap::new();
+    for set in sets {
+        let Some(hub) = dx_families::hub(set.ecosystem) else {
+            continue;
+        };
+        for pattern in iter::once(&hub.manifest)
+            .chain(&hub.sources)
+            .chain(&hub.state)
+        {
+            for name in root_matches(&root.join(&set.dir), pattern)? {
+                let path = in_dir(&set.dir, &name);
+                let bytes = fs::read(root.join(&path))?;
+                let _known = found.insert(path, bytes);
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn resolver_set(

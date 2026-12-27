@@ -1,9 +1,8 @@
 use super::*;
 use crate::args::Command;
-use crate::plan::registry::{Consumer, aspects_for};
 use crate::resolve::exclude::apply;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
-use crate::resolve::{FakeQuery, NeverQuery, QueryResult, ResolvedScope};
+use crate::resolve::{NeverQuery, QueryResult};
 use core::cell::RefCell;
 use dx_path::pattern::pattern_covers;
 use dx_test_scratch::write;
@@ -231,42 +230,24 @@ const UNIVERSE: [&str; 7] = [
 ];
 
 #[test]
-fn a_scope_widens_to_the_local_sources_its_forwarding_rules_reach() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    assert_eq!(
-        widened(&strings(&["//app:gen"]), root, &graph).scopes,
-        strings(&["//app:gen", "//app:gen.in"])
-    );
-    let tree = widened(&strings(&["//app/..."]), root, &graph).scopes;
-    for source in ["//app:lib.rs", "//app:deep.txt", "//shared:a.json"] {
-        assert!(tree.contains(&source.to_owned()), "{source}: {tree:?}");
-    }
-    assert!(!tree.iter().any(|label| label.starts_with('@')), "{tree:?}");
-}
-
-#[test]
 fn every_run_asks_bazel_and_sees_its_current_graph() {
     let scratch = workspace();
     let root = scratch.path();
     let graph = GraphQuery::new();
-    let scope = strings(&["//app:gen"]);
-    let before = widened(&scope, root, &graph).scopes;
+    let scope = strings(&["//broad:lib"]);
+    let lib = |sources: &[&str]| Node::Rule("rust_library", strings(sources));
+    let set = |name: &str, node| {
+        drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
+    };
+    set("//broad:a.rs", Node::Source);
+    set("//broad:b.rs", Node::Source);
+    set("//broad:lib", lib(&["//broad:a.rs"]));
+    let owned = || widened(&scope, root, &graph).owned_files;
+    assert_eq!(owned(), Some(strings(&["broad/a.rs"])));
     assert_ne!(graph.take_runs(), Vec::<String>::new());
-    if let Some(Node::Rule(_, inputs)) = graph.nodes.borrow_mut().get_mut("//app:gen") {
-        inputs.push("//app:added.in".to_owned());
-    }
-    drop(
-        graph
-            .nodes
-            .borrow_mut()
-            .insert("//app:added.in".to_owned(), Node::Source),
-    );
-    let after = widened(&scope, root, &graph).scopes;
+    set("//broad:lib", lib(&["//broad:a.rs", "//broad:b.rs"]));
+    assert_eq!(owned(), Some(strings(&["broad/a.rs", "broad/b.rs"])));
     assert_ne!(graph.take_runs(), Vec::<String>::new());
-    assert!(!before.contains(&"//app:added.in".to_owned()), "{before:?}");
-    assert!(after.contains(&"//app:added.in".to_owned()), "{after:?}");
 }
 
 fn owned_graph() -> GraphQuery {
@@ -411,6 +392,158 @@ fn every_owner_in_scope_is_checked_or_noted() {
 }
 
 #[test]
+fn a_named_target_that_no_check_covers_is_noted() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = owned_graph();
+    let lib = |attribute: &'static str, file: &str, tags: &[&str]| {
+        Node::Attributed(
+            "py_library",
+            vec![
+                (attribute, "LABEL_LIST", strings(&[file])),
+                ("tags", "STRING_LIST", strings(tags)),
+            ],
+        )
+    };
+    let alias = |to: &str| Node::Attributed("alias", vec![("actual", "LABEL", strings(&[to]))]);
+    let files = ["data", "hand", "plain", "template"];
+    for file in files {
+        write(root, &format!("bare/{file}.py"), "").unwrap();
+    }
+    graph.nodes.borrow_mut().extend(
+        files
+            .map(|file| (format!("//bare:{file}.py"), Node::Source))
+            .into_iter()
+            .chain(
+                [
+                    ("//bare:data", lib("data", "//bare:data.py", &[])),
+                    ("//bare:hand", lib("srcs", "//bare:hand.py", &["manual"])),
+                    ("//bare:plain", lib("srcs", "//bare:plain.py", &[])),
+                    (
+                        "//bare:template",
+                        lib("template", "//bare:template.py", &[]),
+                    ),
+                    ("//lead:hand", alias("//bare:hand")),
+                    ("//lead:plain", alias("//bare:plain")),
+                    (
+                        "//lead:suite",
+                        Node::Rule(
+                            "test_suite",
+                            strings(&["//bare:hand", "//bare:plain", "//own:own"]),
+                        ),
+                    ),
+                    ("//lead:twice", alias("//lead:hand")),
+                ]
+                .map(|(name, node)| (name.to_owned(), node)),
+            ),
+    );
+    let hand = &["//bare:hand"][..];
+    let plain = &["//bare:plain"][..];
+    let none = &[][..];
+    for (targets, checked, unchecked) in [
+        (&["//bare:data"][..], none, none),
+        (&["//bare:hand"], none, hand),
+        (&["//bare:plain"], none, plain),
+        (&["//bare:template"], none, &["//bare:template"]),
+        (&["//lead:hand"], none, hand),
+        (&["//lead:plain"], none, plain),
+        (&["//lead:twice"], none, hand),
+        (
+            &["//lead:suite"],
+            &["//own:own"],
+            &["//bare:hand", "//bare:plain"],
+        ),
+        (&["//own:own"], &["//own:own"], none),
+        (&["//bare/..."], none, plain),
+        (&["//lead/..."], &["//own:own"], plain),
+        (
+            &["//lead/...", "//lead:hand"],
+            &["//own:own"],
+            &["//bare:hand", "//bare:plain"],
+        ),
+    ] {
+        let targets = strings(targets);
+        let mut checks = widened(&targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let selected = checks
+            .select(&labels(&targets), &[], Command::Lint)
+            .expect("select");
+        let owners: Vec<&String> = selected.owners.values().collect();
+        assert_eq!(owners, checked.iter().collect::<Vec<_>>(), "{targets:?}");
+        assert_eq!(
+            Vec::from_iter(selected.unchecked),
+            strings(unchecked),
+            "{targets:?}"
+        );
+    }
+}
+
+#[test]
+fn a_named_file_is_noted_only_when_no_check_covers_that_file() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let srcs = |files: &[&str]| ("srcs", "LABEL_LIST", strings(files));
+    let tags = |tags: &[&str]| ("tags", "STRING_LIST", strings(tags));
+    let both = &["//mix:bare.py", "//mix:held.py"];
+    graph.nodes.borrow_mut().extend(
+        [
+            ("//mix:bare.py", Node::Source),
+            ("//mix:held.py", Node::Source),
+            (
+                "//mix:lib",
+                Node::Attributed(
+                    "py_library",
+                    vec![
+                        srcs(&["//mix:held.py"]),
+                        tags(&["dx-has-checks", "no-lint"]),
+                    ],
+                ),
+            ),
+            (
+                "//mix:files",
+                Node::Attributed("filegroup", vec![srcs(both)]),
+            ),
+        ]
+        .map(|(name, node)| (name.to_owned(), node)),
+    );
+    write(root, "mix/bare.py", "").unwrap();
+    write(root, "mix/held.py", "").unwrap();
+    let files = &["//mix:files"][..];
+    for (scopes, targets, noted) in [
+        (
+            &["mix/held.py"][..],
+            &["//mix:files", "//mix:lib"][..],
+            &[][..],
+        ),
+        (&["mix/bare.py"], files, files),
+        (
+            &["mix/held.py", "//mix:files"],
+            &["//mix:files", "//mix:lib"],
+            files,
+        ),
+    ] {
+        let resolved = labels(&strings(targets));
+        let mut checks = widened(&resolved.targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let scopes = strings(scopes);
+        let named = named_files(&scopes, root);
+        let selected = checks
+            .select_for_files(&resolved, &[], Command::Lint, (&scopes, &named))
+            .expect("select");
+        assert_eq!(
+            Vec::from_iter(selected.unchecked),
+            strings(noted),
+            "{scopes:?}"
+        );
+    }
+}
+
+#[test]
 fn only_an_owner_whose_package_did_not_load_may_lack_a_check() {
     let scratch = workspace();
     let owners = ["//bad:lib", "//good:lib"];
@@ -444,7 +577,7 @@ fn every_subset_of_a_scope_the_run_queried_answers_as_a_fresh_query_would() {
     let graph = GraphQuery::new();
     let universe = strings(&UNIVERSE);
     let mut memo = ScopedSources::default();
-    let all = widen(&mut memo, &universe, root, &graph);
+    drop(widen(&mut memo, &universe, root, &graph));
     drop(graph.take_runs());
     for mask in 1..(1u32 << universe.len()) {
         let subset: Vec<String> = universe
@@ -456,11 +589,16 @@ fn every_subset_of_a_scope_the_run_queried_answers_as_a_fresh_query_would() {
         let fresh = widened(&subset, root, &graph);
         drop(graph.take_runs());
         let known = widen(&mut memo, &subset, root, &NeverQuery);
-        assert_eq!(known, fresh, "{subset:?}");
-        assert!(
-            known.scopes.iter().all(|label| all.scopes.contains(label)),
-            "{subset:?}"
-        );
+        let selected = |widened: &Widened| {
+            widened
+                .checks
+                .select(&labels(&subset), &[], Command::Lint)
+                .expect("no owner lacks a check")
+        };
+        assert_eq!(selected(&known), selected(&fresh), "{subset:?}");
+        assert_eq!(known.owned_files, fresh.owned_files, "{subset:?}");
+        assert_eq!(known.inert, fresh.inert, "{subset:?}");
+        assert_eq!(known.placed, fresh.placed, "{subset:?}");
     }
 }
 
@@ -474,24 +612,16 @@ fn a_wider_scope_queries_only_the_targets_the_run_has_not_seen() {
     drop(graph.take_runs());
     let wider = widen(
         &mut memo,
-        &strings(&["//app:gen", "//app:nested"]),
+        &strings(&["//app:gen", "//app:tool"]),
         root,
         &graph,
     )
-    .scopes;
-    assert_eq!(
-        wider,
-        strings(&[
-            "//app:deep.txt",
-            "//app:gen",
-            "//app:gen.in",
-            "//app:nested"
-        ])
-    );
+    .owned_files;
+    assert_eq!(wider, Some(strings(&["app/bin.rs"])));
     let runs = graph.take_runs();
     assert_eq!(
         runs.first().map(String::as_str),
-        Some("set(\"//app:nested\")")
+        Some("set(\"//app:tool\")")
     );
     assert!(
         runs.iter().all(|run| !run.contains("//app:gen\"")),
@@ -507,14 +637,12 @@ fn a_pattern_scope_is_kept_as_a_group_and_teaches_its_targets() {
     let pattern = strings(&["//app/..."]);
     let mut memo = ScopedSources::default();
     let tree = widen(&mut memo, &pattern, root, &graph);
-    assert!(
-        tree.scopes.contains(&"//shared:a.json".to_owned()),
-        "{tree:?}"
-    );
+    let owned = tree.owned_files.as_deref().expect("every target loaded");
+    assert!(owned.contains(&"shared/a.json".to_owned()), "{tree:?}");
     assert_eq!(widen(&mut memo, &pattern, root, &NeverQuery), tree);
     assert_eq!(
-        widen(&mut memo, &strings(&["//app:gen"]), root, &NeverQuery).scopes,
-        strings(&["//app:gen", "//app:gen.in"])
+        widen(&mut memo, &strings(&["//app:tool"]), root, &NeverQuery).owned_files,
+        Some(strings(&["app/bin.rs"]))
     );
     assert!(!names_one_target("//app:all"));
     assert!(!names_one_target("//app/...:all"));
@@ -541,14 +669,18 @@ fn patterns_and_labels_are_walked_together_and_known_apart() {
         assert!(runs.len() <= rounds, "{runs:?}");
         let apart = widened(&strings(&labels), root, &graph);
         drop(graph.take_runs());
-        for source in fresh.scopes.iter().chain(&apart.scopes) {
-            assert!(together.scopes.contains(source), "{labels:?}: {source}");
-        }
+        let files = |widened: &Widened| -> BTreeSet<String> {
+            let owned = widened.owned_files.clone();
+            owned.expect("every target loaded").into_iter().collect()
+        };
+        assert_eq!(
+            files(&together),
+            &files(&fresh) | &files(&apart),
+            "{labels:?}"
+        );
         assert_eq!(widen(&mut memo, &mixed, root, &NeverQuery), together);
         let known = widen(&mut memo, &tree, root, &NeverQuery);
-        assert_eq!(known.scopes, fresh.scopes, "{labels:?}");
         assert_eq!(known.owned_files, fresh.owned_files, "{labels:?}");
-        assert_eq!(known.rule_kinds, fresh.rule_kinds, "{labels:?}");
     }
 }
 
@@ -593,129 +725,6 @@ fn nothing_is_kept_when_an_input_of_the_scope_fails_to_load() {
         Vec::<String>::new(),
         "the inputs of //app:lib were not all resolved"
     );
-}
-
-fn kinds(names: &[&str]) -> Option<BTreeSet<String>> {
-    Some(names.iter().map(|name| (*name).to_owned()).collect())
-}
-
-#[test]
-fn a_scope_names_the_rule_kinds_its_targets_and_their_aliases_build() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    let kinds_in = |scopes: &[&str]| widened(&strings(scopes), root, &graph).rule_kinds;
-    assert_eq!(kinds_in(&["//app:gen"]), kinds(&["genrule"]));
-    assert_eq!(kinds_in(&["//app:gen.out"]), kinds(&[]));
-    assert_eq!(
-        kinds_in(&["//app:tool", "//app:nested"]),
-        kinds(&["alias", "filegroup"])
-    );
-    assert_eq!(
-        kinds_in(&["//app/..."]),
-        kinds(&["alias", "filegroup", "genrule", "rust_library"])
-    );
-    assert_eq!(kinds_in(&["//app:tool"]), kinds(&["alias", "filegroup"]));
-}
-
-#[test]
-fn a_test_suite_names_the_kinds_of_the_tests_it_expands_to() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    for (name, node) in [
-        (
-            "//app:image_test",
-            Node::Rule("oci_image_quality", Vec::new()),
-        ),
-        (
-            "//app:suite",
-            Node::Rule("test_suite", strings(&["//app:image_test"])),
-        ),
-        (
-            "//app:far",
-            Node::Rule("test_suite", strings(&["@ext//:test"])),
-        ),
-        ("//app:empty", Node::Rule("test_suite", Vec::new())),
-    ] {
-        drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
-    }
-    let kinds_in = |scopes: &[&str]| widened(&strings(scopes), root, &graph).rule_kinds;
-    assert_eq!(
-        kinds_in(&["//app:suite", "//app:image_test"]),
-        kinds(&["oci_image_quality", "test_suite"])
-    );
-    assert_eq!(
-        kinds_in(&["//app:suite"]),
-        kinds(&["oci_image_quality", "test_suite"])
-    );
-    assert_eq!(kinds_in(&["//app:far"]), kinds(&["test_suite"]));
-    assert_eq!(kinds_in(&["//app:empty"]), None);
-}
-
-#[test]
-fn a_scope_wants_the_rule_kind_marks_of_what_it_builds_or_all_when_unknown() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    let everything = widened(
-        &strings(&["//..."]),
-        root,
-        &FakeQuery::new(vec![FakeQuery::ok("")]),
-    );
-    assert_eq!(everything.rule_kinds, None);
-    assert_eq!(everything.rule_kind_marks(), dx_families::rule_kind_marks());
-    drop(graph.nodes.borrow_mut().insert(
-        "//broken:lib".to_owned(),
-        Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
-    ));
-    let _broken = graph.broken.borrow_mut().insert("//broken:lib".to_owned());
-    let pattern = widened(&strings(&["//broken:lib", "//app:gen"]), root, &graph);
-    assert_eq!(pattern.rule_kinds, None);
-    assert_eq!(
-        widened(&strings(&["//app:gen"]), root, &graph).rule_kind_marks(),
-        Vec::<String>::new()
-    );
-    drop(graph.nodes.borrow_mut().insert(
-        "//app:image_test".to_owned(),
-        Node::Rule("oci_image_quality", Vec::new()),
-    ));
-    assert_eq!(
-        widened(&strings(&["//app:image_test"]), root, &graph).rule_kind_marks(),
-        vec![dx_families::rule_kind_mark("oci_image_quality")]
-    );
-}
-
-#[test]
-fn a_shell_script_without_an_extension_selects_the_shell_checks() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    drop(
-        graph
-            .nodes
-            .borrow_mut()
-            .insert("//hooks:pre-commit".to_owned(), Node::Source),
-    );
-    for kind in ["shell_library", "sh_binary", "sh_test"] {
-        drop(graph.nodes.borrow_mut().insert(
-            "//hooks:hooks".to_owned(),
-            Node::Rule(kind, strings(&["//hooks:pre-commit"])),
-        ));
-        let marks: BTreeSet<String> = widened(&strings(&["//hooks:hooks"]), root, &graph)
-            .rule_kind_marks()
-            .into_iter()
-            .collect();
-        for command in [Command::Format, Command::Lint] {
-            let aspects = aspects_for(command, Consumer { extensions: &marks });
-            assert!(
-                aspects
-                    .iter()
-                    .any(|aspect| aspect.starts_with("core/quality:families/shell.bzl%")),
-                "{kind}: {aspects:?}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -910,4 +919,34 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             "{scopes:?}"
         );
     }
+}
+
+#[test]
+fn a_folder_scope_knows_the_files_its_targets_place_also_on_a_second_lookup() {
+    let scratch = workspace();
+    let graph = GraphQuery::new();
+    let mut memo = ScopedSources::default();
+    for _ in 0i32..2i32 {
+        let placed = widen(
+            &mut memo,
+            &strings(&["//other/..."]),
+            scratch.path(),
+            &graph,
+        )
+        .placed;
+        assert_eq!(
+            placed,
+            Some(Placed {
+                complete: true,
+                files: BTreeSet::from(["other/a.py".to_owned()]),
+            })
+        );
+    }
+    let named = widen(
+        &mut memo,
+        &strings(&["//other:lib"]),
+        scratch.path(),
+        &graph,
+    );
+    assert_eq!(named.placed, None);
 }

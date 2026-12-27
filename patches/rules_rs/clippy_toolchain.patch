@@ -1,0 +1,156 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: Clippy has a `clippy_toolchain` of its own for every host, version and kind of target, bound to the `rust_toolchain` declared beside it, instead of the deprecated `clippy_driver` and `cargo_clippy` of every `rust_toolchain`, so a build that runs no Clippy does not fetch it
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -358,7 +358,7 @@
+ supported target platforms. Omit `rustc` to use the generated compiler while
+ overriding another component.
+ 
+-Register the custom package in `MODULE.bazel` to select both Rust and Cargo
++Register the custom package in `MODULE.bazel` to select Rust, Clippy and Cargo
+ for the declared execution and target triples.
+ 
+ ```bzl
+diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
+--- a/rs/toolchains/declare_rustc_toolchains.bzl
++++ b/rs/toolchains/declare_rustc_toolchains.bzl
+@@ -1,6 +1,7 @@
+ """Definitions for declaring Rust compiler toolchains."""
+ 
+ load("@rules_rust//cargo:cargo_toolchain.bzl", "cargo_toolchain")
++load("@rules_rust//rust:clippy_toolchain.bzl", "clippy_toolchain")
+ load("@rules_rust//rust:rust_toolchain.bzl", "rust_toolchain")
+ load("@rules_rust//rust/platform:triple.bzl", _parse_triple = "triple")
+ load("@rust_toolchain_labels//:defs.bzl", "rust_toolchain_component_label")
+@@ -43,7 +44,7 @@
+         rust_lld = None,
+         bpf_linker = None,
+         rust_std = None):
+-    """Declares Rust compiler and Cargo toolchains from the same release.
++    """Declares Rust compiler, Clippy and Cargo toolchains from the same release.
+ 
+     Register the generated toolchain targets before default toolchains when
+     these toolchains should take precedence for their supported target triples.
+@@ -172,8 +173,6 @@
+             channel = channel,
+             iso_date = iso_date,
+             version = base_version,
+-            clippy_driver = _component(clippy_driver, triple, clippy_repo_label + "clippy_driver_bin"),
+-            cargo_clippy = _component(cargo_clippy, triple, clippy_repo_label + "cargo_clippy_bin"),
+             dlltool = select({
+                 "@llvm//constraints/windows/abi:gnu": "@llvm//tools:llvm-dlltool",
+                 "//conditions:default": None,
+@@ -289,20 +288,45 @@
+                 rust_std = rust_std_label if bootstrapping else toolchain_rust_std,
+                 **(rust_toolchain_kwargs | overrides)
+             )
+-            native.toolchain(
+-                name = name + "_{}_{}_to_{}_targets_{}{}".format(
+-                    exec_triple.system,
+-                    exec_triple.arch,
+-                    target_kind,
+-                    version_key,
+-                    bootstrap_suffix,
+-                ),
++            registration_name = name + "_{}_{}_to_{}_targets_{}{}".format(
++                exec_triple.system,
++                exec_triple.arch,
++                target_kind,
++                version_key,
++                bootstrap_suffix,
++            )
++            registration_kwargs = dict(
+                 exec_compatible_with = exec_compatible_with,
+                 target_compatible_with = ["@platforms//os:uefi"] if target_kind == "uefi" else [],
+                 target_settings = target_settings + ([] if target_kind == "uefi" else [
+                     "@rules_rs//rs/toolchains:" + target_kind + "_targets",
+                 ]),
++                visibility = ["//visibility:public"],
++            )
++            native.toolchain(
++                name = registration_name,
+                 toolchain = toolchain_name,
+                 toolchain_type = "@rules_rust//rust:" + ("bootstrap_toolchain_type" if bootstrapping else "toolchain_type"),
++                **registration_kwargs
++            )
++
++            if bootstrapping:
++                continue
++
++            # Clippy has a toolchain of its own, so only a target which runs
++            # Clippy fetches it.
++            clippy_toolchain_name = toolchain_prefix + "_clippy_toolchain" + toolchain_suffix
++            clippy_toolchain(
++                name = clippy_toolchain_name,
++                cargo_clippy = _component(cargo_clippy, triple, clippy_repo_label + "cargo_clippy_bin"),
++                clippy_driver = _component(clippy_driver, triple, clippy_repo_label + "clippy_driver_bin"),
++                rust_toolchain = toolchain_name,
++                tags = ["manual", "rust_version=" + version],
+                 visibility = ["//visibility:public"],
+             )
++            native.toolchain(
++                name = registration_name + "_clippy",
++                toolchain = clippy_toolchain_name,
++                toolchain_type = "@rules_rust//rust/clippy:toolchain_type",
++                **registration_kwargs
++            )
+diff --git a/rs/toolchains/tests/declare_rustc_toolchains_test.bzl b/rs/toolchains/tests/declare_rustc_toolchains_test.bzl
+--- a/rs/toolchains/tests/declare_rustc_toolchains_test.bzl
++++ b/rs/toolchains/tests/declare_rustc_toolchains_test.bzl
+@@ -5,22 +5,24 @@
+ 
+ _RUST_TOOLCHAIN = "@rules_rust//rust:toolchain_type"
+ _CARGO_TOOLCHAIN = "@rules_rust//cargo:toolchain_type"
++_CLIPPY_TOOLCHAIN = "@rules_rust//rust/clippy:toolchain_type"
+ _PLATFORM = "//command_line_option:platforms"
+ _BOOTSTRAP = str(Label("@rules_rust//rust/private:bootstrap_setting"))
+ _SOURCE_STDLIB = str(Label("//rs/private:source_stdlib_building"))
+ _PACKAGE = "//rs/toolchains/tests:"
+ 
+-_ResolvedToolchains = provider(fields = ["rust", "cargo"])
++_ResolvedToolchains = provider(fields = ["rust", "cargo", "clippy"])
+ 
+ def _resolved_toolchain_impl(ctx):
+     return [_ResolvedToolchains(
+         rust = ctx.toolchains[_RUST_TOOLCHAIN],
+         cargo = ctx.toolchains[_CARGO_TOOLCHAIN],
++        clippy = ctx.toolchains[_CLIPPY_TOOLCHAIN],
+     )]
+ 
+ _resolved_toolchain = rule(
+     implementation = _resolved_toolchain_impl,
+-    toolchains = [_RUST_TOOLCHAIN, _CARGO_TOOLCHAIN],
++    toolchains = [_RUST_TOOLCHAIN, _CARGO_TOOLCHAIN, _CLIPPY_TOOLCHAIN],
+ )
+ 
+ def _selection_test_impl(ctx):
+@@ -43,10 +45,13 @@
+     asserts.equals(env, ctx.attr.expected_dlltool, toolchain.dlltool.basename if toolchain.dlltool else "")
+     asserts.equals(env, ctx.attr.expected_flags, toolchain.extra_rustc_flags)
+     asserts.equals(env, None, toolchain.cargo)
++    asserts.equals(env, None, toolchain.clippy_driver)
++    if not ctx.attr.expected_bootstrap:
++        asserts.equals(env, toolchain.sysroot_anchor.path, resolved.clippy.rust_sysroot_anchor.path)
+     asserts.equals(env, ctx.attr.expected_cargo, resolved.cargo.cargo.basename)
+     if ctx.attr.expected_cargo == "custom-cargo":
+         asserts.true(env, "custom-cargo-version" in [f.basename for f in resolved.cargo.all_files.to_list()])
+-    for tc in [toolchain, resolved.cargo]:
++    for tc in [toolchain, resolved.cargo, resolved.clippy]:
+         asserts.equals(env, "1.92.0", tc.version)
+         asserts.equals(env, "stable", tc.channel)
+         asserts.equals(env, "", tc.iso_date)
+@@ -75,10 +80,13 @@
+             "//command_line_option:extra_toolchains": [
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_1_92_0_cargo")),
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_to_non_bpf_targets_1_92_0")),
++                str(Label(_PACKAGE + "narrow_linux_x86_64_to_non_bpf_targets_1_92_0_clippy")),
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_to_non_bpf_targets_1_92_0_bootstrap")),
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_to_uefi_targets_1_92_0")),
++                str(Label(_PACKAGE + "narrow_linux_x86_64_to_uefi_targets_1_92_0_clippy")),
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_to_uefi_targets_1_92_0_bootstrap")),
+                 str(Label(_PACKAGE + "narrow_linux_x86_64_to_bpf_targets_1_92_0")),
++                str(Label(_PACKAGE + "narrow_linux_x86_64_to_bpf_targets_1_92_0_clippy")),
+             ],
+         },
+     )

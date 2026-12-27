@@ -1,6 +1,7 @@
-# gazelle:ignore
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_rust_library")
 load("//capnproto:defs.bzl", "capnproto_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
@@ -13,10 +14,40 @@ capnproto_library(
     deps = ["//capnproto/tests/fixtures/base"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "capnp",
+            "text",
+        ],
+        "typecheck": ["capnp"],
+    },
+    owner = "api",
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
+)
+
+capnproto_cc_library(
+    name = "api_cc",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+capnproto_java_library(
+    name = "api_java",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+capnproto_rust_library(
+    name = "api_rust",
+    library = ":api",
+    visibility = ["//visibility:public"],
+    deps = ["//capnproto/tests/fixtures/base:base_rust"],
 )

@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//ruby:defs.bzl", "ruby_library")
 
 package(default_visibility = [
@@ -8,7 +9,6 @@ package(default_visibility = [
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
     ],
@@ -24,4 +24,11 @@ ruby_library(
     name = "dirty",
     testonly = True,
     srcs = ["dirty.rb"],
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

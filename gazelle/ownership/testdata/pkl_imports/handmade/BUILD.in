@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "pkl_library")
+
+pkl_library(
+    name = "mine",
+    srcs = ["used.pkl"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib:notes"],
+)
+
+pkl_library(
+    name = "pkl",
+    srcs = [
+        "data.pkl",
+        "unused.pkl",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib:notes",  # keep
+        "//plugins/one:pkl",
+    ],
+)

@@ -1,58 +1,102 @@
 package haskell
 
 import (
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const preludeDep = "@dx_haskell_toolchains//lib:base"
-
-const languageName = "haskell"
+const (
+	languageName = "haskell"
+	basePackage  = "base"
+	bootPackage  = "haskell/lib"
+	ecosystem    = "cabal"
+)
 
 var haskellKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo("main_function"),
+	CabalPathsKind: {
+		MatchAttrs:     []string{"src"},
+		MergeableAttrs: map[string]bool{"src": true},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+	},
 }
 
 type haskellLang struct {
 	*common.SingleLang
 }
 
+func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if r.Kind() == CabalPathsKind {
+		return
+	}
+	spec := l.ResolveSpecFor(c, r, from)
+	spec.Implicit = []string{common.RulesDxLabel(c, bootPackage, basePackage).Rel(from.Repo, from.Pkg).String()}
+	locked := spec.External
+	spec.External = func(module string) ([]label.Label, string) {
+		found, hint := locked(module)
+		if boot, ok := bootLibrary(c, module); ok && len(found) == 0 {
+			return []label.Label{boot}, ""
+		}
+		if len(found) == 0 && strings.HasPrefix(module, cabalPathsPrefix) {
+			return nil, cabalPathsHint
+		}
+		return found, hint
+	}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
 func NewLanguage() language.Language {
-	return &haskellLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &haskellLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          haskellKinds,
-		ExtraKinds:     []string{BinaryKind},
+		ExtraKinds:     []string{BinaryKind, CabalPathsKind},
+		IndexKinds:     []string{CabalPathsKind},
 		DefsPackage:    "haskell:defs.bzl",
 		ImportAttr:     "srcs",
 		QualifiedIDs:   declaredModule,
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
+		SharedTests:    true,
 		IsStdLib:       IsStdLib,
-		ImplicitDeps:   []string{preludeDep},
-		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping",
+		CompileDeps:    []string{"exports", "narrowed_deps"},
+		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @" + common.HubName(ecosystem) + "//:<package>",
+		External:       ecosystem,
 		Generate:       generateRules,
-	})}
+		Resolve:        l.Resolve,
+	})
+	return l
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	imported := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return Parse(content).Imports }, rep)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	setups := cabalSetups(args, rep)
+	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
+	imported := importedElsewhere(args, rep)
+	shared := sharedTests(args, common.FileOwners(args, kinds), imported, rep)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(file string) bool { return isSupported(file) && !IsTestSource(file) },
+		IsSource:     func(file string) bool { return compiled(file) && (!IsTestSource(file) || shared[file]) },
+		IsMainFile:   func(file string) bool { return !IsTestSource(file) },
 		DirName:      DirTargetName,
 		Parse:        Parse,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
-			Implicit: []string{preludeDep},
-			Shared: func(_ string, parsed common.ParsedSource) bool {
-				return imported(common.MustAs[string](parsed.Facts))
+			Implicit: []string{common.RulesDxLabel(args.Config, bootPackage, basePackage).String()},
+			Shared: func(file string, parsed common.ParsedSource) bool {
+				return imported(common.MustAs[string](parsed.Facts), file)
 			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, _ string, _ []byte, parsed common.ParsedSource) error {
 				setMainFunction(r, existing.Rule, common.MustAs[string](parsed.Facts))
@@ -62,6 +106,36 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+	addCabalPaths(args, &result, rep)
+	return result
+}
+
+func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]bool {
+	setups := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if path.Base(file) != "Setup.hs" {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
+			continue
+		}
+		if module := ParseModule(content); module != "" && module != "Main" {
+			continue
+		}
+		setups[file] = besideCabalFile(file, args.RegularFiles) || slices.ContainsFunc(Parse(content).Imports, isCabalModule)
+	}
+	return setups
+}
+
+func besideCabalFile(file string, siblings []string) bool {
+	return slices.ContainsFunc(siblings, func(sibling string) bool {
+		return path.Ext(sibling) == ".cabal" && path.Dir(sibling) == path.Dir(file)
+	})
+}
+
+func isCabalModule(name string) bool {
+	return name == "Distribution.Simple" || strings.HasPrefix(name, "Distribution.Simple.")
 }
 
 func setMainFunction(r, existing *rule.Rule, module string) {

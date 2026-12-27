@@ -1,5 +1,5 @@
-load("@rules_dx//core:failure_test.bzl", "failure_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:failure_test.bzl", "failure_tests")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_library")
 
 lua_library(
@@ -32,10 +32,12 @@ lua_binary(
     deps = [":dup_both"],
 )
 
-failure_test(
-    name = "duplicate_module_test",
-    expected_failure_substring = "module 'dup' is provided by both",
-    target = ":dup_main",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "duplicate_module_test": (":dup_main", "module 'dup' is provided by both"),
+        "main_not_lua_test": (":not_lua_main", "main.txt"),
+    },
 )
 
 lua_binary(
@@ -44,16 +46,8 @@ lua_binary(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "main_not_lua_test",
-    expected_failure_substring = "main.txt",
-    target = ":not_lua_main",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

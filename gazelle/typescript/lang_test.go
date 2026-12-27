@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
@@ -249,13 +250,13 @@ func TestGenerateEntryCollision(t *testing.T) {
 	}
 }
 
-func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
+func regenerate(t *testing.T, files map[string]string, written string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	dir := filepath.Join(root, "pkg", "demo")
 	regular := treetest.Write(t, dir, files)
-	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(written))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,6 +286,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 		}
 	}
 	return found
+}
+
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.ts", ":tool.ts", "//pkg/demo:tool.ts"} {
+		found := binaries(regenerate(t, map[string]string{"tool.ts": "#!/usr/bin/env node\nconsole.log(1);\n"}, `typescript_library(
+    name = "tool",
+    srcs = ["tool.ts"],
+)
+
+typescript_binary(
+    name = "tool_bin",
+    library = "//pkg/demo:tool",
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.ts" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.ts", main, got)
+		}
+	}
 }
 
 func TestMergeStaleCleansBinary(t *testing.T) {
@@ -1007,6 +1030,22 @@ typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = ":tsconfig")
 	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
 }
 
+func TestGenerateWithoutTSConfigForFilesOfOtherTargets(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
+	file, err := rule.LoadData("BUILD.bazel", "a", []byte(`filegroup(name = "samples", srcs = ["lib.ts"], tags = ["no-format", "no-lint", "no-typecheck"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: file})
+	fixture.WantErrors(t, l.Errors())
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v for a file that the filegroup owns", result.Gen)
+	}
+}
+
 func TestGenerateWithRootConfigTarget(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.base.json", "{}\n")
@@ -1059,6 +1098,52 @@ func TestGenerateSkipsQtTranslations(t *testing.T) {
 	}
 }
 
+func TestGenerateWritesWhatTheConfigNeeds(t *testing.T) {
+	const (
+		isolated = `{"compilerOptions": {"isolatedDeclarations": true}}`
+		shared   = `{"extends": "./base.json"}`
+		bundler  = `{"extends": "astro/tsconfigs/strict", "compilerOptions": {"jsx": "preserve"}}`
+	)
+	for _, tc := range []struct {
+		name, src, config, build, checked, jsx string
+	}{
+		{"nothing set", "lib.ts", `{}`, "", "False", ""},
+		{"isolated", "lib.ts", isolated, "", "", ""},
+		{"isolated through extends", "lib.ts", shared, "", "", ""},
+		{"turned off again", "lib.ts", `{"extends": "./base.json", "compilerOptions": {"isolatedDeclarations": false}}`, "", "False", ""},
+		{"a package and jsx", "view.tsx", bundler, "", "False", "True"},
+		{"jsx without tsx", "lib.ts", bundler, "", "False", ""},
+		{"other jsx", "view.tsx", `{"compilerOptions": {"jsx": "react-jsx"}}`, "", "False", ""},
+		{"existing target", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"])`, "False", ""},
+		{"value by hand", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], isolated_typecheck = True)`, "True", ""},
+		{"own config", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = "other.json")`, "", ""},
+		{"own extends", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")`, "", ""},
+		{"program", "main.ts", `{}`, "", "False", ""},
+		{"test", "lib_test.ts", `{}`, "", "False", ""},
+	} {
+		file := regenerate(t, map[string]string{tc.src: "import \"node:test\";\n", "tsconfig.json": tc.config, "base.json": isolated}, tc.build+"\n")
+		found := false
+		for _, r := range file.Rules {
+			if r.Kind() == configKind {
+				continue
+			}
+			found = true
+			for attr, want := range map[string]string{"isolated_typecheck": tc.checked, "preserve_jsx": tc.jsx} {
+				got := ""
+				if value := r.Attr(attr); value != nil {
+					got = build.FormatString(value)
+				}
+				if got != want {
+					t.Errorf("%s: %s %s = %q, want %q", tc.name, r.Name(), attr, got, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no target", tc.name)
+		}
+	}
+}
+
 func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	info := libraryKindInfo()
 	gen := rule.NewRule(libraryKind, "lib")
@@ -1091,9 +1176,16 @@ func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 		t.Fatalf("test = %v, want config jest.config.cjs", test)
 	}
 	fixture.Write(t, root, "package.json", "{}\n")
-	result, l := generateAt(t, root, "libs/greet", "greet.test.ts")
-	if len(result.Gen) != 0 || len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
-		t.Errorf("gen %v errors %q, want the jest remedy", result.Gen, l.Errors())
+	fixture.Write(t, root, "libs/greet/greet.ts", "export {};\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "libs/greet", "greet.ts", "greet.test.ts")
+	fixture.WantErrors(t, l.Errors())
+	if ruleOf(result, testKind, "greet_test") != nil || ruleOf(result, libraryKind, "greet") == nil {
+		t.Errorf("generated %v, want the library and no test", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "libs/greet/greet.test.ts" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
+		t.Errorf("notices = %v, want the jest remedy", notices)
 	}
 }
 

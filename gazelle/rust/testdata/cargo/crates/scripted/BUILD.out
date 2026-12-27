@@ -1,4 +1,5 @@
 load("@crates//scripted:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_test")
 
 rust_library(
@@ -37,4 +38,16 @@ rust_build_script(
     use_default_shell_env = 0,
     version = "0.5.0",
     deps = all_crate_deps(build = True),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

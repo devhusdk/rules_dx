@@ -70,13 +70,13 @@ def read_prebuilt(prebuilt):
     for tool, entry in sorted(prebuilt["tools"].items()):
         where = "cli/prebuilt/prebuilt.json: " + tool
         archive = ARCHIVES.get(tool)
-        fields = ["inputs_sha256", "release", "sha256"] if archive else ["release", "sha256"]
+        fields = ["inputs_sha256", "release", "sha256"] if archive and archive.keyed else ["release", "sha256"]
         platforms = archive.platforms if archive else TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
         error = ""
         if tool not in PREBUILT_TOOLS and not archive:
             error = where + ": not a prebuilt tool or archive of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS + sorted(ARCHIVES))
         elif sorted(entry.keys()) != fields or [field for field in fields if not entry[field]]:
-            error = where + ": takes " + ("an inputs_sha256, " if archive else "") + "a release name and a non-empty sha256 by platform key"
+            error = where + ": takes " + ("an inputs_sha256, " if archive and archive.keyed else "") + "a release name and a non-empty sha256 by platform key"
         elif [key for key in entry["sha256"] if key not in platforms]:
             error = where + ": platform keys are among " + json.encode(platforms)
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
@@ -87,6 +87,14 @@ def read_prebuilt(prebuilt):
             pins[tool] = entry["sha256"]
             urls[tool] = [url.replace("{release}", entry["release"]) for url in templates]
     return struct(error = "", entries = prebuilt["tools"], pins = pins, urls = urls)
+
+def archive_pin(prebuilt, name, platform):
+    """Returns struct(sha256, urls) of the release asset that decoded, checked prebuilt.json pins for an archive on platform, or None without a pin."""
+    entry = prebuilt["tools"].get(name, {})
+    if platform not in entry.get("sha256", {}):
+        return None
+    asset = ARCHIVES[name].asset.format(platform = platform)
+    return struct(sha256 = entry["sha256"][platform], urls = [url.format(asset = asset, release = entry["release"]) for url in prebuilt["urls"]])
 
 def release_pins(plan, pins):
     """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""
@@ -119,6 +127,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
+            "jvm/BUILD.bazel": jvm_build(jars),
             "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
         },
     )
@@ -207,8 +216,7 @@ def _source_actual(source):
     return '"{}"'.format(source)
 
 def with_jars(build, jars):
-    """Returns the hub BUILD text build plus `<tool>_jvm`, `<tool>` and `<tool>_deploy.jar` per jar tool."""
-    loads = []
+    """Returns the hub BUILD text build plus `<tool>` and `<tool>_deploy.jar` per jar tool."""
     lines = []
     for jar in jars:
         if not jar.repo:
@@ -227,23 +235,9 @@ def with_jars(build, jars):
                 ")",
             ]
             continue
-        loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")']
-        source = render_select([(FROM_SOURCE, jar.source)], ":{}_jvm".format(jar.tool))
+        source = render_select([(FROM_SOURCE, jar.source)], "//jvm:" + jar.tool)
         deploy = render_select([(FROM_SOURCE, "@rules_dx" + deploy_jar(jar.tool))], "@{}//file:{}".format(jar.repo, jar.asset))
-        flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
         lines += [
-            "",
-            "java_import(",
-            '    name = "{}_jar",'.format(jar.tool),
-            '    jars = ["@{}//file:{}"],'.format(jar.repo, jar.asset),
-            ")",
-            "",
-            "java_binary(",
-            '    name = "{}_jvm",'.format(jar.tool),
-            '    main_class = "{}",'.format(jar.main_class),
-        ] + flags + [
-            '    runtime_deps = [":{}_jar"],'.format(jar.tool),
-            ")",
             "",
             "alias(",
             '    name = "{}",'.format(jar.tool),
@@ -257,7 +251,32 @@ def with_jars(build, jars):
             '    visibility = ["//visibility:public"],',
             ")",
         ]
-    return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
+    return "\n".join([build.rstrip("\n")] + lines + [""])
+
+def jvm_build(jars):
+    """Returns the hub jvm/BUILD.bazel text: a java_binary per pinned jar tool, apart from the root package so that only a build that runs one loads @rules_java."""
+    lines = []
+    for jar in jars:
+        if not jar.repo:
+            continue
+        flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
+        lines += [
+            "",
+            "java_import(",
+            '    name = "{}_jar",'.format(jar.tool),
+            '    jars = ["@{}//file:{}"],'.format(jar.repo, jar.asset),
+            ")",
+            "",
+            "java_binary(",
+            '    name = "{}",'.format(jar.tool),
+            '    main_class = "{}",'.format(jar.main_class),
+        ] + flags + [
+            '    runtime_deps = [":{}_jar"],'.format(jar.tool),
+            '    visibility = ["//:__pkg__"],',
+            ")",
+        ]
+    loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")'] if lines else []
+    return "\n".join(loads + lines + [""])
 
 def plan_native_tools(version, pins, url_template, overrides, prebuilt_urls = {}):
     """Returns {tool: plan_assets of tool} for every native tool of the registry; prebuilt_urls holds the URL templates of each prebuilt tool."""

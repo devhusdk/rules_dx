@@ -23,7 +23,7 @@ def check(listed: Path) -> int:
     report = [
         (
             f"stdlib_modules.txt drifted from Python {version}; regenerate with: "
-            "bazel run //gazelle/python:stdlib_dump > gazelle/python/stdlib_modules.txt"
+            "bazel run //gazelle/python:stdlib_dump_bin > gazelle/python/stdlib_modules.txt"
         ),
     ]
     report += [f"missing: {name}" for name in missing]

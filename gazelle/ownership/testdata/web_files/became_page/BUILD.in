@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "html_template_library")
+
+html_template_library(
+    name = "html_template_files",
+    srcs = [
+        "index.html",
+        "mail.html",
+    ],
+    visibility = ["//visibility:public"],
+)

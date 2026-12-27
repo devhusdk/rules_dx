@@ -96,6 +96,7 @@ use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::perl_guard::perl_guard;
+use quality_adapter::suppression_guard::suppression_guard;
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
@@ -107,7 +108,7 @@ use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
 use quality_manifest::rendered::join_rel;
-use quality_notebook::{Notebook, PythonScript};
+use quality_notebook::{Notebook, NotebookError, PythonScript};
 use quality_parsers_markup::asciidoctor::parse_asciidoctor;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
@@ -159,7 +160,8 @@ use quality_plan_types::{
     ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
-    api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
+    api_spec_preflight, cloudformation_preflight, page_links, qml_script_preflight,
+    shell_preflight, sqlfluff_preflight, terraform_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -178,7 +180,7 @@ pub struct Batch<'a> {
     pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
-    pub docs: &'a [(&'a str, &'a str)],
+    pub docs: &'a [(&'a str, &'a [u8])],
     pub names: &'a [&'a str],
     pub rels: &'a [&'a str],
     pub staged: &'a [&'a str],
@@ -234,13 +236,22 @@ pub fn parse_output(
                 parse_asciidoctor(&out.stderr, out.code, name)
             });
         }
-        "ast_grep" => parse_sarif(
-            "ast_grep",
-            &out.stdout,
-            out.code,
-            names,
-            ColumnEncoding::Scalars,
-        ),
+        "ast_grep" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_sarif(
+                "ast_grep",
+                &out.stdout,
+                out.code,
+                names,
+                ColumnEncoding::Scalars,
+            )
+            .map(|mut found| {
+                for (name, text) in inputs {
+                    found.extend(suppression_guard(name, &String::from_utf8_lossy(text)));
+                }
+                found
+            })
+        }
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "avro_tools" => return avro(tool_id, out, batch),
         "bicep" => return bicep_lint(tool_id, out, batch),
@@ -318,7 +329,16 @@ pub fn parse_output(
             });
         }
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
-        "eslint" => parse_eslint(&out.stdout, out.code, names),
+        "eslint" => {
+            let config = batch.config.map(|config| {
+                let path = Path::new(config);
+                path.strip_prefix(cwd)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace(MAIN_SEPARATOR, "/")
+            });
+            parse_eslint(&out.stdout, out.code, names, config.as_deref())
+        }
         "fantomas" => {
             return by_rel(tool_id, batch, |rels| {
                 parse_fantomas(&out.stdout, out.code, rels, cwd)
@@ -859,7 +879,12 @@ fn redocly(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
     let docs: BTreeMap<String, String> = batch
         .docs
         .iter()
-        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .map(|(path, bytes)| {
+            (
+                (*path).to_owned(),
+                String::from_utf8_lossy(bytes).into_owned(),
+            )
+        })
         .collect();
     let problems = api_spec_preflight::check_root(rel, &docs);
     if !problems.is_empty() {
@@ -880,7 +905,7 @@ fn ty(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>
         .into_iter()
         .zip(batch.rels)
         .map(|((name, text), rel)| {
-            let shown = if Path::new(rel).extension().is_some_and(|ext| ext == "ipynb") {
+            let shown = if is_notebook(rel) {
                 format!("{rel}.py")
             } else {
                 (*rel).to_owned()
@@ -957,7 +982,7 @@ pub fn parse_helm(
     tool_id: &str,
     lint: &Output,
     template: Option<&Output>,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
     let chart_root = batch.subject.unwrap_or_default();
@@ -1020,7 +1045,7 @@ pub fn parse_helm(
 fn rendered_findings<'a>(
     tool_id: &str,
     template: &Output,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     cwd: &Path,
     fallback: &'a str,
     owner: &dyn Fn(&str) -> Option<&'a str>,
@@ -1047,6 +1072,9 @@ fn rendered_findings<'a>(
             together.push((name, checked.documents));
         }
     }
+    let Some(documents) = documents else {
+        return Ok(found);
+    };
     let batches: Vec<_> = core::iter::once((None, together))
         .chain(alone)
         .filter(|(_, files)| files.iter().any(|(_, texts)| !texts.is_empty()))
@@ -1106,7 +1134,7 @@ fn ruff(
 ) -> Result<Vec<FileFinding>, Failure> {
     let mut notebooks = Vec::new();
     for (name, text) in inputs(tool_id, batch)? {
-        if Path::new(name).extension().and_then(|ext| ext.to_str()) == Some("ipynb") {
+        if is_notebook(name) {
             let text = str::from_utf8(text).map_err(|err| Failure::Execution {
                 detail: format!("{name}: notebook is not UTF-8: {err}"),
                 tool_id: tool_id.to_owned(),
@@ -1537,14 +1565,43 @@ fn document_findings(
         .map_err(|err| failure(tool_id, err))
 }
 
+fn is_notebook(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext == "ipynb")
+}
+
+fn other_notebook(rel: &str, text: &[u8]) -> Option<Problem> {
+    if !is_notebook(rel) {
+        return None;
+    }
+    match quality_notebook::preflight(str::from_utf8(text).ok()?) {
+        Err(NotebookError::Language(language)) => Some(Problem::on_file(
+            "not-a-python-notebook",
+            format!(
+                "not checked as Python: the language of the notebook is {language:?}, and dx checks only the code of Python notebooks"
+            ),
+        )),
+        _ => None,
+    }
+}
+
 #[inline]
 #[must_use]
 pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileFinding> {
     let problems = match tool_id {
+        "biome" | "eslint" => qml_script_preflight::check_script(text)
+            .into_iter()
+            .collect(),
         "cfn_lint" => cloudformation_preflight::check_template(rel, text)
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
+        "ruff" | "ty" => other_notebook(rel, text).into_iter().collect(),
+        "shfmt" => shell_preflight::check_format(rel, text),
+        "shellcheck" => shell_preflight::check_script(rel, text)
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     };
     problems
@@ -1576,8 +1633,41 @@ pub fn preflight_finding(tool_id: &str, file: &str, problem: Problem) -> FileFin
 }
 
 fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
-    let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, batch.names)
+    let pages: Vec<(String, &str, Vec<page_links::Link>)> = batch
+        .names
+        .iter()
+        .zip(batch.rels)
+        .zip(batch.texts)
+        .filter(|((_, rel), _)| page_links::lists_links(rel))
+        .map(|((&name, rel), text)| {
+            let links = page_links::links(rel, &String::from_utf8_lossy(text));
+            (page_links::page_path(name), name, links)
+        })
+        .collect();
+    let names: Vec<&str> = batch
+        .names
+        .iter()
+        .copied()
+        .chain(pages.iter().map(|(page, ..)| page.as_str()))
+        .collect();
+    let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, &names)
         .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        let Some((_, name, links)) = pages.iter().find(|(page, ..)| *page == each.file) else {
+            continue;
+        };
+        let start = &mut each.finding.start;
+        let link = start
+            .line
+            .checked_sub(1)
+            .and_then(|at| links.get(usize::try_from(at).ok()?))
+            .ok_or_else(|| {
+                let detail = format!("no link {} in {name}", start.line);
+                failure(tool_id, ParseError::shape("lychee", detail))
+            })?;
+        (start.line, start.column) = (link.line, link.column);
+        (*name).clone_into(&mut each.file);
+    }
     let root = batch.cwd.to_string_lossy().replace('\\', "/");
     let prefix = format!("file:///{}/", root.trim_start_matches('/'));
     for each in &mut found {
@@ -1931,7 +2021,7 @@ pub fn diagnose(
     stage: &ParseStage,
     runs: &[Run],
     files: &BTreeMap<String, String>,
-    around: &BTreeMap<&String, &String>,
+    around: &BTreeMap<&str, &[u8]>,
     scratch: &Scratch,
     execroot: &str,
 ) -> Result<Vec<Diagnostic>, Failed> {
@@ -1950,13 +2040,16 @@ pub fn diagnose(
     let root_text = root
         .to_str()
         .ok_or_else(|| execution(format!("scratch root is not UTF-8: {}", root.display())))?;
-    let resolved = |rel: &String| {
+    let resolved = |rel: &str| {
         scratch
             .resolve(Path::new(rel))
-            .map(|absolute| (rel.clone(), absolute))
+            .map(|absolute| (rel.to_owned(), absolute))
             .map_err(|err| execution(format!("scratch file: {err}")))
     };
-    let pairs = files.keys().map(resolved).collect::<Result<Vec<_>, _>>()?;
+    let pairs = files
+        .keys()
+        .map(|rel| resolved(rel))
+        .collect::<Result<Vec<_>, _>>()?;
     let config = match &stage.config {
         Some(rel) => Some(
             resolved(rel)?
@@ -1977,10 +2070,10 @@ pub fn diagnose(
         .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let staged: Vec<&str> = staged_names.iter().map(String::as_str).collect();
-    let docs: Vec<(&str, &str)> = files
+    let docs: Vec<(&str, &[u8])> = files
         .iter()
-        .chain(around.iter().map(|(rel, text)| (*rel, *text)))
-        .map(|(rel, text)| (rel.as_str(), text.as_str()))
+        .map(|(rel, text)| (rel.as_str(), text.as_bytes()))
+        .chain(around.iter().map(|(rel, bytes)| (*rel, *bytes)))
         .collect();
     let around_names = around
         .keys()
@@ -1989,7 +2082,7 @@ pub fn diagnose(
     let around: Vec<(&str, &str)> = around_names
         .iter()
         .zip(around.keys())
-        .map(|(name, rel)| (name.as_str(), rel.as_str()))
+        .map(|(name, rel)| (name.as_str(), *rel))
         .collect();
     let parse_run = |run: &Run| -> Result<Vec<FileFinding>, Failed> {
         let out = replayed(tool_id, run, root_text, execroot).map_err(quiet)?;
@@ -2061,7 +2154,8 @@ pub fn diagnose(
             .ok_or_else(|| {
                 execution("the capture has no helm lint or helm template run".to_owned())
             })?;
-        let documents: Vec<Output> = of_step(2).collect();
+        let documents: Option<Vec<Output>> =
+            (stage.parsers.len() > 2).then(|| of_step(2).collect());
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
             around: &around,
@@ -2074,12 +2168,17 @@ pub fn diagnose(
             subject: stage.subject.as_deref(),
             texts: &[],
         };
-        let found = parse_helm(tool_id, &lint, template.as_ref(), &documents, &batch).map_err(
-            |failure| Failed {
-                failure,
-                stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
-            },
-        )?;
+        let found = parse_helm(
+            tool_id,
+            &lint,
+            template.as_ref(),
+            documents.as_deref(),
+            &batch,
+        )
+        .map_err(|failure| Failed {
+            failure,
+            stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
+        })?;
         return place(tool_id, &found, &pairs, files).map_err(quiet);
     }
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();

@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "dub",
 				"resolver": "@rules_dx//d/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["dub.sdl"],
+					"tool": "@rules_dx//d/private/tools/import"
+				}
 			}
 		]
 	},
@@ -63,13 +67,7 @@
 	],
 	"quality": {
 		"bzl": "d/private/quality:d.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["dscanner", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".d"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".d"]
 	},
 	"docs": {
 		"bzl": "tools/docs/d:aspect.bzl"

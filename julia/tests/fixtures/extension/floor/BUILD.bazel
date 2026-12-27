@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//julia:defs.bzl", "julia_library")
 
 julia_library(
@@ -6,17 +6,24 @@ julia_library(
     testonly = True,
     srcs = ["src/Floor.jl"],
     data = ["Project.toml"],
-    visibility = ["//julia/tests/fixtures/extension:__pkg__"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//julia/tests/fixtures/extension:__pkg__",
+    ],
     deps = [
         "//julia/tests/fixtures/extension/shapes:Shapes",
         "//julia/tests/fixtures/extension/units:Units",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Project.toml"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Project.toml"],
+    visibility = ["//visibility:public"],
 )

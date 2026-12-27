@@ -1,0 +1,1 @@
+swift_binary "server" in pkg/removed/BUILD.bazel is broken: main file pkg/removed/deleted.swift does not exist; fix or delete the target

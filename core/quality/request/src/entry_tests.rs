@@ -177,6 +177,14 @@ fn resolve_lists_keep_extensions_and_skip_taken_paths() {
             ("pkg/b.rego".to_owned(), "x/b.rego".to_owned()),
         ]
     );
+    assert_eq!(
+        listed_files(&request).expect("files"),
+        [
+            ("pkg/c.rego".to_owned(), "z/c.rego".to_owned()),
+            ("pkg/a.rego".to_owned(), "x/a.rego".to_owned()),
+            ("pkg/b.rego".to_owned(), "x/b.rego".to_owned()),
+        ]
+    );
     let every = RealRequest {
         resolve_lists: vec![ResolveList {
             extensions: Vec::new(),

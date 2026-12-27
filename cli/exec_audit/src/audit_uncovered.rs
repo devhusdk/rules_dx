@@ -132,6 +132,7 @@ mod tests {
     #[test]
     fn an_unreadable_directory_is_an_error_that_names_it() {
         use std::os::unix::fs::PermissionsExt as _;
+        dx_test_scratch::obey_permissions();
         let dir = dx_test_scratch::tempdir("dx-audit-denied-");
         let denied = dir.path().join("app/denied");
         fs::create_dir_all(&denied).expect("mkdir");

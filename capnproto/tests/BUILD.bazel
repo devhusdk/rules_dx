@@ -1,10 +1,9 @@
-# gazelle:ignore
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -13,7 +12,32 @@ load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-capnp_library_tests(name = "capnp_library_tests")
+capnproto_library(
+    name = "closure_base",
+    srcs = ["fixtures/closure/base.capnp"],
+)
+
+capnproto_library(
+    name = "closure_top",
+    srcs = ["fixtures/closure/top.capnp"],
+    deps = [":closure_base"],
+)
+
+capnproto_library(
+    name = "closure_leaf",
+    srcs = ["fixtures/closure/leaf.capnp"],
+    deps = [":closure_top"],
+)
+
+capnp_library_tests(
+    name = "capnp_library_tests",
+    base = ":closure_base",
+    base_schema = "fixtures/closure/base.capnp",
+    dashed = "fixtures/naming/two-factor.capnp",
+    digit = "fixtures/naming/2fa.capnp",
+    leaf = ":closure_leaf",
+    top = ":closure_top",
+)
 
 capnproto_cc_library(
     name = "shapes_cc",
@@ -121,7 +145,6 @@ java_test(
     name = "JavaRoundtripTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "capnproto.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
     visibility = ["//capnproto/tests/conformance:__pkg__"],
@@ -147,40 +170,36 @@ capnproto_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no capnproto_rust_library in deps",
-    target = ":api_rs_nodep_generated",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":api_rs_nodep_generated", "has no capnproto_rust_library in deps"),
+        "rust_duplicate_module_test": ("//capnproto/tests/fixtures/dup:dup_rs_generated", "generate module common_capnp"),
+    },
 )
 
-failure_test(
-    name = "rust_duplicate_module_test",
-    expected_failure_substring = "generate module common_capnp",
-    target = "//capnproto/tests/fixtures/dup:dup_rs_generated",
+capnproto_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.capnp"],
+    tags = ["manual"],
+)
+
+capnproto_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
 )
 
 capnp_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//capnproto/tests/fixtures/lost:lost_rs_generated",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    crate_name = "rs_roundtrip_test",
     visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [
         ":api_rs",
@@ -206,7 +225,6 @@ java_test(
     name = "JavaGroupTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "capnproto.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
     deps = [":group_java"],
@@ -215,7 +233,7 @@ java_test(
 capnproto_library(
     name = "relative",
     deps = [
-        ":capnp_library_tests_leaf",
+        ":closure_leaf",
         "//capnproto/tests/fixtures/dup:pair",
     ],
 )
@@ -236,3 +254,19 @@ cc_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

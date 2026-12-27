@@ -156,30 +156,39 @@ fn a_finding_in_no_checked_file_names_the_file_without_the_configuration() {
             &[],
         )
     };
-    let generated = "bazel-out/k8-fastbuild/bin/src/generated.rs";
-    let linked = json!({"$message_type": "dx_linked_sources", "paths": ["src/part.rs"]});
-    let text = lines(&[
-        log(generated, "clippy::len_zero"),
-        log(generated, "unused_variables"),
-        log(generated, "unused_crate_dependencies"),
-        log("bazel-out/k8-opt/bin/src/part.rs", "unused_variables"),
-        log("src/direct.rs", "unused_variables"),
-        linked,
-        log("external/dep/lib.rs", "unused_variables"),
-        log("/rustc/abc/library/core/src/x.rs", "unused_variables"),
-        message("warning", None, "2 warnings emitted", &[], &[]),
-    ]);
+    let linked = json!({
+        "$message_type": "dx_linked_sources",
+        "generated": ["src/generated.rs"],
+        "paths": ["src/part.rs"],
+    });
+    let text = |generated: &str| {
+        lines(&[
+            log(generated, "clippy::len_zero"),
+            log(generated, "unused_variables"),
+            log(generated, "unused_crate_dependencies"),
+            log("bazel-out/k8-opt/bin/src/part.rs", "unused_variables"),
+            log("src/direct.rs", "unused_variables"),
+            linked.clone(),
+            log("external/dep/lib.rs", "unused_variables"),
+            log("/rustc/abc/library/core/src/x.rs", "unused_variables"),
+            message("warning", None, "2 warnings emitted", &[], &[]),
+        ])
+    };
     let made = "generated file src/generated.rs:2:5: odd";
     let shared = [
         ("", "unused_variables", made),
         ("", "unused_variables", "src/direct.rs:2:5: odd"),
         ("", "unused_variables", "src/part.rs:2:5: odd"),
     ];
-    for (tool, own) in [
-        (&CLIPPY, vec![("", "clippy::len_zero", made)]),
-        (&RUSTC, Vec::new()),
+    let instrumented = "src/generated.rs";
+    let plain = "bazel-out/k8-fastbuild/bin/src/generated.rs";
+    for (tool, generated, own) in [
+        (&CLIPPY, plain, vec![("", "clippy::len_zero", made)]),
+        (&CLIPPY, instrumented, vec![("", "clippy::len_zero", made)]),
+        (&RUSTC, plain, Vec::new()),
+        (&RUSTC, instrumented, Vec::new()),
     ] {
-        let result = reported(delegated(tool, LEN_ZERO, &text));
+        let result = reported(delegated(tool, LEN_ZERO, &text(generated)));
         let shown: Vec<(&str, &str, &str)> = result
             .initial_diagnostics
             .iter()
@@ -192,7 +201,7 @@ fn a_finding_in_no_checked_file_names_the_file_without_the_configuration() {
             })
             .collect();
         let want: Vec<(&str, &str, &str)> = own.into_iter().chain(shared).collect();
-        assert_eq!(shown, want, "{}", tool.id);
+        assert_eq!(shown, want, "{} {generated}", tool.id);
     }
 }
 

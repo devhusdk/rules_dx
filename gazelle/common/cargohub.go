@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sync"
 )
 
@@ -25,6 +26,11 @@ func (h CargoHub) Imported() error {
 	return fmt.Errorf("MODULE.bazel declares the crate hub %q but does not import it; add %q to a use_repo call", h.Name, h.Name)
 }
 
+const (
+	cargoLockAttr = "cargo_lock"
+	fromCargo     = "from_cargo"
+)
+
 type cargoHubs struct {
 	hubs []CargoHub
 	err  error
@@ -42,6 +48,12 @@ func CargoHubs(repoRoot string) ([]CargoHub, error) {
 	return found.hubs, found.err
 }
 
+func UsesCargo(repoRoot string) bool {
+	return slices.ContainsFunc(ModuleTags(repoRoot), func(tag ModuleTag) bool {
+		return tag.Class == fromCargo && tag.Extension.readsCargo()
+	})
+}
+
 func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 	for _, use := range loadModule(repoRoot).unread {
 		if use.extension.readsCargo() {
@@ -50,14 +62,14 @@ func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 	}
 	var hubs []CargoHub
 	for _, tag := range ModuleTags(repoRoot) {
-		if tag.Class != "from_cargo" || !tag.Extension.readsCargo() {
+		if tag.Class != fromCargo || !tag.Extension.readsCargo() {
 			continue
 		}
 		if tag.Extension.Unread != "" {
 			return nil, errors.New(tag.Extension.Unread)
 		}
 		values := map[string]string{"name": HubName("cargo")}
-		for _, key := range []string{"name", "cargo_lock", "cargo_toml"} {
+		for _, key := range []string{"name", cargoLockAttr, "cargo_toml"} {
 			value, state := tag.String(key)
 			switch {
 			case state == TagStringComputed:
@@ -68,7 +80,7 @@ func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 				return nil, fmt.Errorf("%s: %s.%s has no %s; add it", tag.Position(), tag.Proxy, tag.Class, key)
 			}
 		}
-		lock, lockLocal := tag.LocalFile(values["cargo_lock"])
+		lock, lockLocal := tag.LocalFile(values[cargoLockAttr])
 		manifest, manifestLocal := tag.LocalFile(values["cargo_toml"])
 		if !lockLocal || !manifestLocal {
 			continue

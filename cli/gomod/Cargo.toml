@@ -7,6 +7,3 @@ edition = "2024"
 [lib]
 name = "dx_gomod"
 path = "src/lib.rs"
-
-[dependencies]
-gomod-parser = "0.6.1"

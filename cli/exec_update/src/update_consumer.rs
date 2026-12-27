@@ -1,8 +1,8 @@
 use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
+use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard, FileGuard};
-use crate::julia_targets::julia_closure;
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
@@ -10,13 +10,11 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, network_env, offline_summary,
-    windows_env,
+    Env, check_stdout_write, emit_built, network_env, offline_summary, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
 use dx_plan::args::Invocation;
-use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_process_core::shell;
 use dx_update::backend;
@@ -50,7 +48,7 @@ struct Refused {
 pub(super) fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
-    registry: &dependency_sets::Registry,
+    chosen: &Chosen,
     guard: Option<&ApplyGuard>,
     verbose: bool,
 ) -> i32 {
@@ -63,20 +61,24 @@ pub(super) fn execute_configured(
         err,
         ..
     } = env;
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
-    };
-    let summary = offline_summary(display_summary(&resolved, mode), invocation.offline);
+    let resolved = &chosen.targets;
     if invocation.output == dx_output::OutputMode::Json {
         if let Err(exit) = emit_built(
             out,
             dx_output::command_started(invocation.command.name(), mode.mode_text()),
         ) {
-            return exit;
+            return abandon(err, guard, workspace, exit);
         }
-    } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
-        return exit;
+    } else if verbose && !resolved.is_empty() {
+        let summary = offline_summary(display_summary(resolved, mode), invocation.offline);
+        for line in core::iter::once(&summary).chain(&chosen.lock_lines) {
+            if let Err(exit) = check_stdout_write(writeln!(out, "{line}")) {
+                return abandon(err, guard, workspace, exit);
+            }
+        }
+    }
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
+        return abandon(err, guard, workspace, exit);
     }
     let mut outcomes = Outcomes::default();
     let bazel = QueryBazel {
@@ -85,11 +87,11 @@ pub(super) fn execute_configured(
         startup: &invocation.bazel_startup_options,
     };
     let mut tools = UvTools::new(runner, &bazel, workspace, invocation.offline);
-    for target in &resolved {
+    for target in resolved {
         run_configured_target(
             &mut outcomes,
             target,
-            (runner, query_runner),
+            runner,
             &mut tools,
             workspace,
             invocation,
@@ -132,18 +134,35 @@ pub(super) fn execute_configured(
     })
 }
 
+impl Outcomes {
+    fn failed(&self, name: &str) -> bool {
+        self.attempted.iter().any(|outcome| {
+            outcome.set == name
+                && matches!(outcome.status, SetStatus::Failed | SetStatus::Unsupported)
+        })
+    }
+
+    fn note(&mut self, name: &str, text: &str) {
+        if let Some(detail) = self.details.get_mut(name) {
+            detail.message.push_str("; ");
+            detail.message.push_str(text);
+        }
+    }
+}
+
+fn abandon(err: &mut dyn Write, guard: Option<&ApplyGuard>, workspace: &Path, code: i32) -> i32 {
+    if let Some(apply) = guard {
+        super::report_restored(err, &apply.restore_all(workspace));
+    }
+    code
+}
+
 fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path, name: &str) {
-    let failed = outcomes.attempted.iter().any(|outcome| {
-        outcome.set == name && matches!(outcome.status, SetStatus::Failed | SetStatus::Unsupported)
-    });
-    if !failed {
+    if !outcomes.failed(name) {
         return;
     }
-    if let Some(summary) = guard.restore_set(workspace, name).summary()
-        && let Some(detail) = outcomes.details.get_mut(name)
-    {
-        detail.message.push_str("; ");
-        detail.message.push_str(&summary);
+    if let Some(summary) = guard.restore_set(workspace, name).summary() {
+        outcomes.note(name, &summary);
     }
 }
 
@@ -191,7 +210,7 @@ fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {
 fn run_configured_target(
     outcomes: &mut Outcomes,
     target: &ResolvedTarget,
-    (runner, query_runner): (&dyn dx_process::Runner, &dyn QueryRunner),
+    runner: &dyn dx_process::Runner,
     tools: &mut UvTools<'_>,
     workspace: &Path,
     invocation: &Invocation,
@@ -221,7 +240,7 @@ fn run_configured_target(
         return;
     }
     let rejected = mode == RunMode::Update && invocation.offline;
-    let closure = closure_for(set, tools, query_runner, rejected, workspace, invocation);
+    let closure = closure_for(set, tools, rejected);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
         Err(error) => {
@@ -447,9 +466,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::InvalidManifest { .. }
         | dependency_sets::DependencySetsError::DuplicateName { .. }
         | dependency_sets::DependencySetsError::ConflictingOwnership { .. }
-        | dependency_sets::DependencySetsError::UnknownSelector { .. }
         | dependency_sets::DependencySetsError::InvalidPackage { .. }
-        | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
         | dependency_sets::DependencySetsError::StaleLock { .. }
@@ -458,23 +475,10 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
     }
 }
 
-fn closure_for(
-    set: &ResolvedSet,
-    tools: &mut UvTools<'_>,
-    query_runner: &dyn QueryRunner,
-    rejected: bool,
-    workspace: &Path,
-    invocation: &Invocation,
-) -> UvClosure {
+fn closure_for(set: &ResolvedSet, tools: &mut UvTools<'_>, rejected: bool) -> UvClosure {
     match set.ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
-        Ecosystem::Cargo if !rejected => tools.cargo_closure(&invocation.bazel_startup_options),
-        Ecosystem::Julia if !invocation.offline => julia_closure(
-            workspace,
-            query_runner,
-            &invocation.bazel_startup_options,
-            set,
-        ),
+        Ecosystem::Cargo if !rejected => tools.cargo_closure(),
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Bazel
@@ -503,12 +507,9 @@ fn closure_for(
 
 fn check_wrote_hint(set: &ResolvedSet) -> String {
     match set.ecosystem {
-        Ecosystem::Cargo => format!(
-            "; refresh Cargo.lock with `{}` instead",
-            apply_command(set)
-        ),
+        Ecosystem::Cargo => format!("; refresh Cargo.lock with `{}` instead", apply_command(set)),
         Ecosystem::Maven => {
-            "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change".to_owned()
+            "; the maven.install lock_file must be listed in the set's locks".to_owned()
         }
         Ecosystem::Uv
         | Ecosystem::Npm

@@ -24,12 +24,9 @@ bazel test //julia/tests/fixtures/julia_app/... --//julia/tests/fixtures/julia_a
 
 `third_party/Project.toml` lists the two packages. `Manifest.toml` pins the
 resolved versions and `Manifest.bazel.json` carries the hashes and artifact
-URLs that Bazel fetches. `bazel run //julia/tests/fixtures/julia_app/third_party:resolve`
-regenerates both after a change, and `resolve_test` fails when they drift.
+URLs that Bazel fetches. `dx generate --apply` rewrites both after a change to
+`Project.toml`, and the build fails while they are out of date.
 Nothing is fetched while the module graph is evaluated.
-
-Set `JULIA_LOAD_PATH=@:@stdlib` on `pkg_resolve.jl` if `:resolve` stops at
-"Unable to locate installed package".
 
 The `julia_pkg` extension names the repository `julia_app_pkgs`, and
 `use_repo` maps it to `julia_app_deps`, so BUILD files say

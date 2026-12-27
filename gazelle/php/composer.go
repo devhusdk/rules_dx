@@ -1,0 +1,111 @@
+package php
+
+import (
+	"encoding/json"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+)
+
+const composerManifest = "composer.json"
+
+type pathList []string
+
+func (l *pathList) UnmarshalJSON(data []byte) error {
+	var one string
+	if json.Unmarshal(data, &one) == nil {
+		*l = pathList{one}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(l))
+}
+
+type namespacePaths []string
+
+func (n *namespacePaths) UnmarshalJSON(data []byte) error {
+	var list []pathList
+	if json.Unmarshal(data, &list) == nil {
+		*n = namespacePaths(slices.Concat(list...))
+		return nil
+	}
+	var byPrefix map[string]pathList
+	if err := json.Unmarshal(data, &byPrefix); err != nil {
+		return err
+	}
+	for _, paths := range byPrefix {
+		*n = append(*n, paths...)
+	}
+	return nil
+}
+
+type autoloadPaths struct {
+	PSR4     namespacePaths `json:"psr-4"`
+	PSR0     namespacePaths `json:"psr-0"`
+	Classmap []string       `json:"classmap"`
+	Files    []string       `json:"files"`
+}
+
+func (a autoloadPaths) folders() []string {
+	return slices.Concat[[]string](a.PSR4, a.PSR0, a.Classmap)
+}
+
+type composerDev struct {
+	dir              string
+	autoload, always autoloadPaths
+	err              error
+}
+
+func nearestComposerDev(c *config.Config, rel string) (composerDev, error) {
+	dir, found := common.NearestDir(c, rel, composerManifest)
+	if !found {
+		return composerDev{}, nil
+	}
+	dev := common.Cached(c, "php_autoload_dev", dir, func() composerDev {
+		var manifest struct {
+			Autoload    autoloadPaths `json:"autoload"`
+			AutoloadDev autoloadPaths `json:"autoload-dev"`
+		}
+		err := common.ReadManifest(c.RepoRoot, path.Join(dir, composerManifest), func(content []byte) error {
+			return json.Unmarshal(content, &manifest)
+		})
+		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, err: err}
+	})
+	return dev, dev.err
+}
+
+func (d composerDev) covers(rel string) bool {
+	return slices.ContainsFunc(d.autoload.folders(), func(name string) bool {
+		if path.Clean(name) == "." {
+			return false
+		}
+		return strings.HasPrefix(rel+"/", path.Join(d.dir, name)+"/")
+	})
+}
+
+func (d composerDev) holdsTests(rel string) bool {
+	below, inside := strings.CutPrefix(rel+"/", strings.TrimPrefix(d.dir+"/", "/"))
+	return d.covers(rel) || inside && slices.ContainsFunc(strings.Split(below, "/"), func(dir string) bool { return slices.Contains(testDirs, dir) })
+}
+
+func (d composerDev) files() []string {
+	files := make([]string, 0, len(d.autoload.Files))
+	for _, name := range d.autoload.Files {
+		files = append(files, path.Join(d.dir, name))
+	}
+	return files
+}
+
+func (d composerDev) filesIn(rel string, srcs []string) []string {
+	var files []string
+	for _, name := range d.files() {
+		named := func(src string) bool { return path.Join(rel, src) == name }
+		if i := slices.IndexFunc(srcs, named); i >= 0 {
+			files = append(files, srcs[i])
+		}
+	}
+	return files
+}

@@ -1,8 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files(["readings.tsv"])
 
 genrule(
     name = "readings_csv",
@@ -11,9 +9,7 @@ genrule(
     cmd = "tr '\\t' ',' < $< > $@",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

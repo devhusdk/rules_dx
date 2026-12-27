@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//core:platform_support.bzl", "compatible_with")
 load("//cuda/private:components.bzl", "cuda_component_library")
 load("//cuda/private/toolchain:settings.bzl", "PLATFORM_SUPPORT")
@@ -8,7 +8,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -92,13 +91,24 @@ filegroup(
     srcs = [],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = ["//cc:markdown_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

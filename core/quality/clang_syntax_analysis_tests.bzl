@@ -10,7 +10,7 @@ load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_targ
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
-load("//core/testing:defs.bzl", "output_group_contents", "target_test")
+load("//core/testing:defs.bzl", "output_group_contents", "skip_notes_test", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -42,7 +42,7 @@ def _macos_objc_env_impl(env, target):
 _macos_objc_env_test = target_test(_macos_objc_env_impl)
 
 def _objc_header_tidy_impl(env, target):
-    """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage and says so."""
+    """Checks clang_tidy on an Objective-C target whose sources do not run it drops its header-only stage and says so."""
     groups = target[OutputGroupInfo]
     asserts.equals(env, [], groups.dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
     asserts.equals(
@@ -53,7 +53,10 @@ def _objc_header_tidy_impl(env, target):
 
 _objc_header_tidy_test = platform_target_test(
     _objc_header_tidy_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
+    config_settings = {
+        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+        str(Label("//config:workspace")): str(Label("//core/quality/testdata/clang_syntax:objc_without_tidy_policy")),
+    },
     extra_target_under_test_aspects = [real_cc_lint_aspect],
 )
 
@@ -203,6 +206,44 @@ _without_cuda_test = platform_target_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _shared_header_tool_impl(env, target):
+    """Checks only header parses move to the C++ compiler when the tool that parses headers also compiles C."""
+    tools = {}
+    for action in target.actions:
+        if action.mnemonic == "ClangSyntax":
+            argv = action.argv[action.argv.index("--") + 1:]
+            source = [arg for arg in argv if arg.endswith(("/c_only.c", "/dep.h"))][0]
+            tools[source.rpartition("/")[2]] = argv[0].rpartition("/")[2]
+    asserts.equals(env, {"c_only.c": "generated_cc_tool.sh", "dep.h": "generated_cpp_tool.sh"}, tools)
+
+def _parsed_c_header_tidy_impl(env, target):
+    """Checks clang-tidy reads a header that parse_headers parses as C++ as the C header its library declares, with the copts of the library."""
+    tidied = {}
+    for action in target.actions:
+        if action.mnemonic == "ClangTidy":
+            for source in ["/clean.c", "/dep.h"]:
+                if any([arg.endswith(source) for arg in action.argv]):
+                    tidied[source] = action.argv
+    asserts.equals(env, ["/clean.c", "/dep.h"], sorted(tidied))
+    argv = tidied["/dep.h"]
+    asserts.true(env, "-xc-header" in argv or "/TC" in argv, "want a C header in " + str(argv))
+    asserts.false(env, "-xc++-header" in argv or "/TP" in argv, "want no C++ header in " + str(argv))
+    asserts.true(env, "-DCLEAN_OFFSET=1" in argv, "want the copts in " + str(argv))
+
+_parsed_c_header_tidy_test = platform_target_test(
+    _parsed_c_header_tidy_impl,
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_shared_header_tool"])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+_shared_header_tool_test = platform_target_test(
+    _shared_header_tool_impl,
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_shared_header_tool"])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+_cuda_note_test = skip_notes_test(real_cc_typecheck_aspect)
+
 def _unread_config_impl(ctx):
     """Fails: the aspect read a config flag it must not."""
     fail("%s: a C/C++ aspect read another language's config" % ctx.label)
@@ -261,7 +302,7 @@ def clang_syntax_analysis_tests(name):
     )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",
-        config = "cc_syntax",
+        config = "cc_tidy",
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:dirty",
         testonly = True,
@@ -344,6 +385,22 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_only",
     )
+    _shared_header_tool_test(
+        name = name + "_shared_header_tool",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:parse_headers_c_only",
+    )
+    _parsed_c_header_tidy_test(
+        name = name + "_parsed_c_header_tidy",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:parse_headers_clean",
+    )
+    _cuda_note_test(
+        name = name + "_cuda_note",
+        size = "small",
+        notes = ["clang_syntax on core/quality/testdata/nvcc_syntax/plain.h: skipped, the target compiles only CUDA sources, which nvcc_syntax checks\n"],
+        target_under_test = "//core/quality/testdata/nvcc_syntax:c_header",
+    )
     _unread_config(
         name = _UNREAD_CONFIG,
         tags = ["manual"],
@@ -353,4 +410,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])

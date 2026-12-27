@@ -40,7 +40,9 @@ Errors and syntax:
 
 ### LuaRocks packages
 
-Put a `*.rockspec` with your `dependencies` at the root. Then:
+Put a `*.rockspec` with your `dependencies` at the root. dx reads the file as
+plain data and does not run it, so a variable or a function call is an error
+that names the line. Then:
 
 1. Run `dx generate --apply`. It writes `luarocks.lock.json` beside the
    rockspec if there is none, and adds the `luarocks.lock` stanza for the
@@ -165,17 +167,27 @@ of plain `require` calls, found with a Lua parser.
 
 ## Quality
 
-`selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
-the `stylua` formatter in `MODULE.bazel`:
+`stylua` formats Lua, `selene` and `typos` lint it and `luals` typechecks it by
+default. The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`, which turns a tool off. Bind a tool's config with `dx_tool_config`
+from `@rules_dx//core:defs.bzl`.
 
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "lua", format = ["+stylua"])
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:hello
 ```
 
-The [config reference](../docs/cli/commands/config.md#dxtools) covers
-`dx.tools`. Bind a tool's config with `dx_tool_config` from
-`@rules_dx//core:defs.bzl`.
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Lua target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ### Format with StyLua
 
@@ -211,12 +223,22 @@ Tag a test `no-coverage` to skip it.
 
 ## API docs
 
-`dx docs` documents a `lua_library` with `lua_doc_shard(name, lib, package)`
-from `@rules_dx//lua:defs.bzl`. It runs LDoc over the library's own
+`dx docs` documents every `lua_library`. It runs LDoc over the library's own
 sources. Nothing needs to be installed.
 
 Document modules with `@module` and functions with LDoc tags. Local
 functions are left out.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set this option on the `lua_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Platforms
 

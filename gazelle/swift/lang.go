@@ -1,6 +1,10 @@
 package swift
 
 import (
+	"fmt"
+	"maps"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -12,15 +16,23 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const languageName = "swift"
+const (
+	languageName = "swift"
+	importKind   = "swift_import"
+)
 
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(),
 	BinaryKind:   common.LibraryKindInfo(),
 	TestKind:     common.LibraryKindInfo(),
+	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }
+
+var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
+
+var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
 type swiftLang struct {
 	*common.SingleLang
@@ -31,55 +43,71 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          swiftKinds,
-		ExtraKinds:     []string{BinaryKind, TestKind, IOSAppKind, MacOSAppKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, IOSAppKind, MacOSAppKind, importKind},
+		IndexKinds:     []string{importKind},
 		DefsPackage:    "swift:defs.bzl",
-		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs},
+		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs, importKind: "@rules_swift//swift:swift_import.bzl"},
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		ShadowsStdLib:  true,
+		ProvidedBy:     []string{"cc"},
 		External:       "swiftpm",
+		CompileDeps:    []string{"private_deps"},
 		UnresolvedHint: "add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping",
 		Generate:       generateRules,
 	})}
 }
 
-func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
-	if r.Kind() != LibraryKind {
+func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if r.Kind() != LibraryKind && r.Kind() != importKind {
 		return nil
 	}
 	name := r.AttrString("module_name")
 	if name == "" {
 		name = ModuleName(r.Name())
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: name}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: name}})
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	reportManifest(args, rep)
+	args, _, joined := targetFolders.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
+	target, inPackage := targetAt(args.Config, args.Rel)
+	if inPackage {
+		args.RegularFiles = targetFiles(args, kinds, target)
+	}
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
 	appMain := appMainFiles(args, parsed, rep)
+	scripts := foreignSources(args, kinds, parsed, rep)
+	if inPackage && appKind == "" && !slices.Contains(slices.Collect(maps.Values(appMain)), true) {
+		return generateTarget(args, kinds, target, scripts, parsed, rep)
+	}
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isSupported(file) && !IsTestSource(file) && !appMain[file]
+			return isSupported(file) && !IsTestSource(file) && !appMain[file] && !scripts[file]
 		},
 		DirName:     DirTargetName,
 		IsEntryFile: IsEntryFile,
 		IsMainFile:  func(file string) bool { return !entries[file] },
 		Parse:       parsed.get,
-		OwnsByName:  true,
 		MainRule:    BinaryKind,
 		Binaries:    &common.BinarySpec{},
-		IsStdLib:    IsStdLib,
 		Wrap:        common.WrapImportSet,
 		Tests: &common.TestSpec{
-			Kind:     TestKind,
-			IsSource: func(file string) bool { return isSupported(file) && IsTestSource(file) },
-			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			Kind:        TestKind,
+			IsSource:    func(file string) bool { return isSupported(file) && IsTestSource(file) },
+			Name:        func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			DepsRunners: []string{iosAppTestKind},
 		},
 	}, rep)
 	var apps []*rule.Rule
@@ -107,7 +135,107 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	})
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func reportManifest(args language.GenerateArgs, rep common.Reporter) {
+	dir, targets, found := targetsAbove(args.Config, args.Rel)
+	if !found || dir != args.Rel {
+		return
+	}
+	if targets.err != nil {
+		common.FailRead(rep.Fail, languageName, args.Rel, manifestFile, targets.err)
+	}
+	for _, target := range targets.computed {
+		common.NoticeSkippedFile(path.Join(dir, manifestFile), fmt.Sprintf("computes the %s of target %q, so each folder of that target gets its own library: write a plain string or list of strings to get one library", strings.Join(target.computed, " and "), target.name))
+	}
+}
+
+func targetFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, target manifestTarget) []string {
+	owners := common.FileOwners(args, kinds)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool {
+		if !isSupported(file) || target.holds(file) {
+			return false
+		}
+		if len(owners.Of(file)) == 0 && !manifestName.MatchString(file) {
+			common.NoticeSkippedFile(path.Join(args.Rel, file), fmt.Sprintf("is in no target: %s leaves it out of target %q", manifestFile, target.name))
+		}
+		return true
+	})
+}
+
+func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, target manifestTarget, scripts map[string]bool, parsed parseCache, rep common.Reporter) language.GenerateResult {
+	kind := target.kind
+	if kind == LibraryKind && slices.ContainsFunc(args.RegularFiles, IsEntryFile) {
+		kind = BinaryKind
+	}
+	owners := common.FileOwners(args, kinds)
+	name, err := common.ProjectLibraryName(args)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+		return language.GenerateResult{}
+	}
+	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+		LanguageName: languageName,
+		LibraryKind:  kind,
+		IsSource: func(file string) bool {
+			return isSupported(file) && !scripts[file] && !slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool {
+				return o.Ours() && o.Name != name
+			})
+		},
+		DirName: DirTargetName,
+		Parse:   parsed.get,
+		Wrap:    common.WrapImportSet,
+	}, rep)
+	for _, r := range res.Gen {
+		if module := ModuleName(target.name); r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
+			r.SetAttr("module_name", module)
+		}
+	}
+	return res
+}
+
+func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
+	owners := common.FileOwners(args, kinds)
+	scripts, flutter, written := make(map[string]bool), false, false
+	for _, file := range args.RegularFiles {
+		if !isSupported(file) {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
+			continue
+		}
+		imports := parsed.get(content).Imports
+		written = written || len(owners.Of(file)) > 0
+		switch {
+		case manifestName.MatchString(path.Base(file)) && slices.Contains(imports, "PackageDescription"):
+			scripts[file] = true
+		case slices.Contains(imports, "PackagePlugin"):
+			scripts[file] = true
+			if len(owners.Of(file)) == 0 {
+				common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those")
+			}
+		case slices.ContainsFunc(flutterModules, func(module string) bool {
+			return slices.Contains(imports, module) && !common.MappedByOverride(args.Config, languageName, module)
+		}):
+			flutter = true
+		}
+	}
+	if !flutter || written {
+		return scripts
+	}
+	// Why: the files of one folder are one module, so a file without the import can't be built alone either.
+	for _, file := range args.RegularFiles {
+		if isSupported(file) && !scripts[file] {
+			scripts[file] = true
+			common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: its folder imports the Flutter framework, and the Flutter tool builds those files")
+		}
+	}
+	return scripts
+}
+
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(targetFolders)
+}
 
 func ownsEntry(r *rule.Rule, entries map[string]bool) bool {
 	for _, src := range r.AttrStrings("srcs") {

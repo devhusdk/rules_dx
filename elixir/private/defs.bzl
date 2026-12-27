@@ -3,15 +3,18 @@
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
+load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
+load(":checks.bzl", "ELIXIR_CHECKS", "ELIXIR_SOURCE_SPECS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
+load(":library.bzl", _elixir_library = "elixir_library")
 
 visibility("public")
 
@@ -27,8 +30,6 @@ def elixir_escript_archive(name, main_module, visibility = None, **kwargs):
     """Packs app into an escript archive that runs main/1 of the Elixir module main_module on the resolved OTP runtime."""
     erlang_escript_archive(name = name, headers = escript_headers(main_module), visibility = visibility, **kwargs)
 
-_SPECS = [("elixir", ["ex", "exs"])]
-
 _EXTS = [".ex", ".exs"]
 
 def _app_providers(ctx, upstream):
@@ -36,13 +37,13 @@ def _app_providers(ctx, upstream):
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
     return beam_providers(ctx, upstream, plts, code)
 
-_ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = _SPECS, allow_files = _EXTS)
+_ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 
 _elixir_app_forward = dx_library_forward_rule(
     _ELIXIR,
     dx_forward_spec(
         extra_providers = _app_providers,
-        extra_attrs = NIFS_ATTR | {
+        extra_attrs = BEAM_DOCS_ATTRS | NIFS_ATTR | {
             "_dialyzer_code": attr.label_list(
                 cfg = "exec",
                 default = ["//elixir/private/tools:dialyzer_code"],
@@ -115,13 +116,16 @@ def app_sources(kwargs, glob = None):
     glob = glob if glob != None else native.glob
     return glob(ELIXIR_SOURCE_GLOBS, allow_empty = True)
 
+_OUTPUTS = {"docs": beam_library_docs}
+
 def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwargs):
     """Compiles the Elixir application app_name, by default name."""
+    options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     kwargs = elixir_kwargs(kwargs)
     kwargs["app_name"] = app_name or name
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
-    if nifs:
+    if nifs or kwargs.get("priv") == None:
         kwargs["priv"] = nif_priv(kwargs, nifs)
         kwargs.pop("extra_priv", None)
     owned = app_sources(kwargs)
@@ -129,11 +133,17 @@ def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwa
     dx_declare_library(
         _elixir_app_forward,
         name = name,
+        checks = ELIXIR_CHECKS,
+        outputs = _OUTPUTS,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs),
+        **(beam_app_forward_kwargs(testonly, nifs, tags, kwargs) | options),
     )
+
+def elixir_library(name, **kwargs):
+    """Owns the Elixir files of one package that no elixir_app or elixir_test holds, such as mix.exs, for dx format and dx lint. It compiles nothing, so dx typecheck finds nothing in it."""
+    dx_declare_checked(_elixir_library, name = name, checks = ELIXIR_CHECKS, **kwargs)
 
 def helper_first(srcs):
     """Returns test srcs with test_helper.exs files required first."""
@@ -148,7 +158,7 @@ def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = elixir_kwargs(kwargs)
     upstream = dict(kwargs, elixir_opts = elixir_cover_opts(kwargs.get("elixir_opts")))
     apps = {"apps": kwargs["deps"]} if kwargs.get("deps") else None
-    dx_wrap_test(name, _ex_unit_test, _ex_unit_forward_test, helper_first(srcs), visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = apps, **kwargs)
+    dx_wrap_test(name, _ex_unit_test, _ex_unit_forward_test, helper_first(srcs), checks = ELIXIR_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = apps, **kwargs)
 
 _elixir_benchmark_lib = dx_private_dep_rule(
     Label("//elixir/private/bench:dx_bench"),

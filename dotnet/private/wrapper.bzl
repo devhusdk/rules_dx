@@ -2,6 +2,7 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_coverage_tools", "dx_dotnet_test_coverage")
 
@@ -68,11 +69,25 @@ def dotnet_with_defaults(kwargs):
             assembly, comma, key = friend.partition(",")
             upstream.append(assembly + "_upstream" + comma + key)
         rest = rest | {"internals_visible_to": friends + upstream}
-    return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warnings_as_errors})
+    return dx_setdefaults(rest, {"target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_test_with_defaults(kwargs):
     """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
     return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})
+
+def dotnet_test_main(kind, name, runner, mains):
+    """Returns the sources that start the tests with runner, one of the keys of mains or None, and the rejection for a bad runner."""
+    if runner == None:
+        return [], None
+    if type(runner) != "string" or runner not in mains:
+        return [], "{} //{}:{} runner must be {}, got {}.".format(
+            kind,
+            native.package_name(),
+            name,
+            " or ".join(['"' + known + '"' for known in mains]),
+            repr(runner),
+        )
+    return [mains[runner]], None
 
 def dotnet_tfm_forward_kwargs(name, kwargs):
     """Returns the forwarder kwargs that check the upstream once per declared target framework."""

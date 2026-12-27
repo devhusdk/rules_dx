@@ -1,9 +1,8 @@
-use super::registry;
+use super::{registry, resolve};
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
     DependencySetsError, Ecosystem, PnpmLayout, Registry, ResolvedSet, ResolvedTarget,
     SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, npm_ignore_workspace, pnpm_layout,
-    resolve,
 };
 use dx_testing::cli::strings;
 use std::fs;

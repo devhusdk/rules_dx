@@ -1,8 +1,21 @@
-load("@rules_dx//powershell:defs.bzl", "powershell_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_library", "powershell_source_library")
 
 powershell_library(
     name = "app",
     srcs = ["App.psm1"],
     visibility = ["//visibility:public"],
     deps = ["//pkg/greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["PSGallery.requirements.psd1"],
+    visibility = ["//visibility:public"],
 )

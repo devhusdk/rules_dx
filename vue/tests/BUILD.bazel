@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 
 dx_wrapper_contract_tests(
@@ -9,16 +9,9 @@ dx_wrapper_contract_tests(
         "upstream_instrumented": "False",
     }},
     wrappers = {
-        "library": "//vue/tests/fixtures/hello:hello_lib",
+        "library": "//vue/tests/fixtures/hello:HelloGreeting",
         "test": "//vue/tests/fixtures/hello:hello_test",
     },
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 test_suite(
@@ -36,4 +29,10 @@ test_suite(
         "//vue/tests/fixtures/typecheck:clean_exit_test",
         "//vue/tests/fixtures/typecheck:clean_stdout_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

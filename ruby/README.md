@@ -7,7 +7,9 @@ The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) sh
 
 ### Gems
 
-List your gems in `Gemfile`. Then:
+List your gems in `Gemfile`, each on its own line, such as
+`gem "rack", "3.1.8"`. dx reads the file as a plain list and does not run it, so
+an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -37,42 +39,30 @@ compiler on the machine. A `configure` script inside a gem uses that toolchain
 too. On macOS native gems compile with Xcode, and on Windows with the compiler
 that comes with the pinned Ruby.
 
+On Linux the `@gems` hub fetches that toolchain only when a gem has a native
+extension.
+
 On Linux native gems do not see the headers, libraries, `pkg-config` and
 `pg_config` of the machine. A gem that links to a library, such as `pg` to
-`libpq`, needs that library from the build. The `@gems` hub has no setting for
-this yet, so install such a bundle with `rb_bundle_install`:
+`libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
+`native_gem` tag next to the `lock` tag:
 
 ```python
-load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
-load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
-
-cc_static_library(
-    name = "greeting",
-    deps = [":greeting_cc"],
-)
-
-rb_bundle_install(
-    name = "gems",
-    data = [
-        "greeting.h",
-        ":greeting",
-    ],
-    env = {
-        "GREETING_H": "$PWD/$(execpath greeting.h)",
-        "GREETING_LIB": "$PWD/$(execpath :greeting)",
-        "BUNDLE_BUILD__MY_GEM": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
-    },
-    gemfile = "Gemfile",
-    gemfile_lock = "Gemfile.lock",
-    gems = [":my_gem"],
+ruby.native_gem(
+    gem = "pg",
+    hub = "gems",
+    libs = {"pq": "//third_party/pq"},
 )
 ```
 
-`BUNDLE_BUILD__MY_GEM` holds the options for the `extconf.rb` of `my_gem`. The
-gem's own documentation names them.
+| Attribute | What it is |
+| --- | --- |
+| `hub` | the `name` of the `lock` tag |
+| `gem` | the gem that has a native extension |
+| `libs` | the `cc_library` or `cmake_library` per name the gem links with: `pq` for `-lpq`. The gem also gets the headers, and the libraries these depend on |
+| `options` | more options for the `extconf.rb` of the gem, such as `--with-cppflags=-DNAME`. The gem's own documentation names them |
 
-On Windows the values of `env` go into a batch file, so write them in its
-syntax, for example `%CD%` for `$PWD`.
+Set `libs`, `options` or both. A library must have a static archive.
 
 Native gems compile for the platform of the Ruby that installs them. A build
 for another platform fails and names those gems, so build on that platform.
@@ -138,36 +128,42 @@ The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
 ### Formatting and linting
 
-No tool checks Ruby until you turn it on. `rubocop` formats and lints, and it
-runs from your own gems:
+`rubocop` formats and lints Ruby, `typos` reports spelling mistakes in it, and
+`sorbet` typechecks it. All of them run by default, with nothing to add to your
+`Gemfile`. The first Ruby check builds the native gems of `rubocop` with your C
+toolchain.
 
-1. Add `rubocop` and the plugins that the shipped config loads to your
-   `Gemfile`: `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and
-   `rubocop-sorbet`. Then run `dx update --apply`.
-2. Point dx at the gem in `.bazelrc`:
+To use the `rubocop` of your own lock, add it to your `Gemfile` with
+`rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`,
+which the shipped config loads. Then point dx at it in `.bazelrc`:
 
-   ```text
-   common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
-   ```
+```text
+common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
+```
 
-3. Turn the tools on in `MODULE.bazel`:
-
-   ```starlark
-   dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-   dx.tools(
-       language = "ruby",
-       format = ["rubocop"],
-       lint = ["rubocop", "typos"],
-       typecheck = ["sorbet"],
-   )
-   ```
-
-Then run them:
+Run the checks:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
 bazel run @rules_dx//dx/launch:dx -- lint //app/...
 ```
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Ruby target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ### Type checking with Sorbet
 
@@ -177,13 +173,34 @@ so it needs no Ruby.
 
 - Sorbet follows the `# typed:` sigil of each file. A file without a sigil
   is `typed: false`, which still reports syntax errors and unresolved
-  constants.
+  constants. `dx lint` rejects a written `# typed: false` or `# typed: ignore`.
 - It never reads `sorbet/config` in your source tree (`--no-config`) and uses
   no cache directory.
 - The sources and `.rbi` files of `deps` are passed along, so their
   constants resolve. Findings in them are never reported.
-- Sorbet does not read gems. A constant from a gem needs an RBI in a dep,
-  for example from tapioca, or a `# typed: ignore` on the file.
+- Sorbet reads the gems of the bundle a target depends on: the `.rb` files
+  under `lib` and the `.rbi` files under `rbi`. A constant from a gem resolves
+  when `@gems` or one of its gems is in the `deps` of the target or of a dep.
+- RBIs that tapioca generated keep working. When a dep holds
+  `<gem>@<version>.rbi` for the locked version, Sorbet reads that file and not
+  the gem itself, so nothing is defined twice. For another version the check
+  fails, names both versions and asks you to run tapioca again.
+- `srcs` rejects a direct `.rbi` file. Put the `.rbi` files in a `filegroup`
+  that also holds a `.rb` file:
+
+  ```starlark
+  filegroup(
+      name = "rbi_files",
+      srcs = ["rbi.rb"] + glob(["sorbet/rbi/**/*.rbi"]),
+  )
+
+  ruby_library(
+      name = "rbi",
+      srcs = [":rbi_files"],
+  )
+  ```
+
+  `rbi.rb` can be an empty file. Add `:rbi` to the `deps` of your targets.
 - Sorbet has no Windows build, so the check does not run on Windows.
 - `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
 

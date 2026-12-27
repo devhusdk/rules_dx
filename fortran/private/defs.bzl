@@ -1,24 +1,23 @@
 """Thin Fortran wrappers over rules_fortran, linked by the C++ toolchain."""
 
-load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
+load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
+load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS", "FORTRAN_EXTENSIONS", "FORTRAN_SOURCE_SPECS")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
+load("//tools/docs/fortran:aspect.bzl", "FORTRAN_DOCS_ATTRS", "fortran_library_docs")
 load(":kwargs.bzl", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_package_kwargs", "fortran_with_defaults", _FORTRAN_COMPATIBLE_WITH = "FORTRAN_COMPATIBLE_WITH")
 
 visibility("public")
 
 FORTRAN_COMPATIBLE_WITH = _FORTRAN_COMPATIBLE_WITH
 
-FORTRAN_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
-
-_FORTRAN = [("fortran", FORTRAN_EXTENSIONS)]
-
 _SOURCE_EXTS = ["." + ext for ext in FORTRAN_EXTENSIONS]
 
-_FORTRAN_LANGUAGE = dx_language_spec(what = "fortran_*", quality_specs = _FORTRAN, allow_files = _SOURCE_EXTS)
+_FORTRAN_LANGUAGE = dx_language_spec(what = "fortran_*", quality_specs = FORTRAN_SOURCE_SPECS, allow_files = _SOURCE_EXTS)
 
 _library_forward = dx_library_forward_rule(
     _FORTRAN_LANGUAGE,
@@ -26,6 +25,7 @@ _library_forward = dx_library_forward_rule(
         provides = [FortranInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(FortranInfo, "FortranInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[FortranInfo]],
+        extra_attrs = FORTRAN_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -84,26 +84,46 @@ _fortran_cc_test = _linked(_cc_test)
 
 def fortran_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_fortran fortran_library rule."""
-    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, **fortran_with_defaults(kwargs))
+    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, outputs = {"docs": fortran_library_docs}, **fortran_with_defaults(kwargs))
 
 def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_binary."""
-    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, **fortran_with_defaults(kwargs))
+    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, **fortran_with_defaults(kwargs))
+    dx_debug_symbols(name, kwargs, visibility = visibility)
 
 def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
-    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
+    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
 
-def fpm_package(name, source_dir, deps = []):
-    """Builds a locked fpm package from every Fortran source under its library source directory."""
+def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], preprocess = False):
+    """Builds a locked fpm package from every Fortran and C source under its library source directory."""
+    srcs = native.glob([source_dir + "/**/*" + ext for ext in _SOURCE_EXTS], allow_empty = True)
+    c_srcs = native.glob([source_dir + "/**/*.c"], allow_empty = True)
+    directories = [source_dir] + include_dirs
+    c_deps = []
+    if c_srcs:
+        c_deps = [":" + name + "_c"]
+        _cc_library(
+            name = name + "_c",
+            srcs = c_srcs,
+            hdrs = native.glob([directory + "/**/*.h" for directory in directories], allow_empty = True),
+            includes = directories,
+            linkopts = ["-ldl"],
+            target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+        )
+    preprocessed = preprocess or [src for src in srcs if src.rpartition(".")[2].startswith("F")]
     dx_wrap(
         name,
         _fortran_library,
         _library_forward,
-        native.glob([source_dir + "/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
+        srcs,
         visibility = ["//visibility:public"],
+        checks = FORTRAN_CHECKS,
         **fortran_package_kwargs({
-            "deps": deps,
-            "includes": [source_dir],
+            "copts": ["-cpp"] if preprocess else [],
+            "defines": defines if preprocessed else [],
+            "deps": deps + c_deps,
+            "hdrs": native.glob([directory + "/**" for directory in directories], allow_empty = True, exclude = srcs + c_srcs),
+            "includes": directories,
         }),
     )

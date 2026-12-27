@@ -1,7 +1,7 @@
 """Shape helpers."""
 
 
-def area(width, *, height=1):
+def area(width: int, *, height: int = 1) -> int:
     """Computes an area.
 
     Args:
@@ -14,5 +14,5 @@ def area(width, *, height=1):
     return width * height
 
 
-def _private():
+def _private() -> None:
     """Not public."""

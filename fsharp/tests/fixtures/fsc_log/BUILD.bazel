@@ -1,24 +1,12 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "except_on")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//fsharp:defs.bzl", "fsharp_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
+package(default_testonly = True)
 
 fsc_logs(
     name = "unused_logs",
@@ -87,12 +75,20 @@ fsharp_library(
     testonly = True,
     # do not sort: F# compile order, dependencies first
     srcs = ["Unused.fs"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 fsharp_library(
     name = "fsc_matrix",
     testonly = True,
     srcs = ["Matrix.fs"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
     target_frameworks = [
         "net8.0",
         "net10.0",
@@ -104,6 +100,10 @@ fsharp_library(
     testonly = True,
     srcs = ["Nullness.fs"],
     nullable = "enable",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
     warnings_as_errors = False,
 )
 
@@ -114,4 +114,9 @@ fsharp_library(
     compiler_options = ["--publicsign+"],
     keyfile = "public.snk",
     resources = ["greeting.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

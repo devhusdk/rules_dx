@@ -1,8 +1,8 @@
-load("@rules_java//java:defs.bzl", "java_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
+# gazelle:resolve_regexp java ^org[.]junit[.]platform[.] :platform
 
 java_library(
     name = "platform",
@@ -25,10 +25,17 @@ java_library(
     deps = [":platform"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+java_library(
+    name = "platform_runner",
+    srcs = ["src/dx/junit/PlatformRunner.java"],
+    visibility = ["//visibility:public"],
+    runtime_deps = [":empty_discovery"],
+    deps = [":platform"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,12 +1,13 @@
 """Quality tool rows for the dart family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "own_guard", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "dart",
+        suppressions = own_guard("dart_guard"),
         adapters = {
             "format": ["dart"],
             "lint": ["dart"],

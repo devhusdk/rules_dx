@@ -3,7 +3,7 @@
 load("@dx_prebuilt//:downloads.bzl", "DOWNLOADED")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cli/prebuilt:tools.bzl", "TOOLS")
+load("//cli/prebuilt:tools.bzl", "TOOLS", "release_parts")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy", "coreutils_copy_tree")
@@ -34,8 +34,9 @@ SOURCE_PLATFORMS = [
 SOURCE_COMPATIBLE_WITH = only_on([Label("//core/platforms:" + platform) for platform in SOURCE_PLATFORMS])
 
 def source_exec_compatible_with(platform, downloaded, source_constraints):
-    """Returns the exec constraints of a platform's source toolchain: none when @dx_prebuilt downloads both libraries for it, else source_constraints."""
-    if all([platform in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
+    """Returns the exec constraints of a platform's source toolchain: none when downloaded, the DOWNLOADED of @dx_prebuilt, has both libraries for it, else source_constraints."""
+    key = "_".join(release_parts(platform))
+    if all([key in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
         return []
     return source_constraints
 
@@ -44,7 +45,7 @@ SOURCE_EXEC_COMPATIBLE_WITH = {
     for platform in SOURCE_PLATFORMS
 }
 
-def julia_source_toolchain_targets(name):
+def julia_source_toolchain_targets(name, toolchain = Label("//julia/private/runtime:source_julia"), toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain <name>_<platform> that runs every Julia action and binary of each source platform on the source-built libjulia-internal and libjulia-codegen."""
     for platform in SOURCE_PLATFORMS:
         native.toolchain(
@@ -56,8 +57,8 @@ def julia_source_toolchain_targets(name):
                 Label("//julia/private/runtime:source_runtime"),
                 Label("//julia/private/runtime:runtime_version"),
             ],
-            toolchain = Label("//julia/private/runtime:source_julia"),
-            toolchain_type = Label(_JULIA_TOOLCHAIN),
+            toolchain = toolchain,
+            toolchain_type = toolchain_type,
         )
 
 _TRIPLETS = {
@@ -70,7 +71,7 @@ _TRIPLETS = {
 
 _STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
 
-def julia_stock_toolchain_targets(name):
+def julia_stock_toolchain_targets(name, toolchain = None, toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains.
 
     With the dx toolchains on, a source platform only runs the source-built libraries, so there the
@@ -78,13 +79,13 @@ def julia_stock_toolchain_targets(name):
     toolchain fails instead of running the release.
     """
     for platform, triplet in _STOCK_TRIPLETS.items():
-        toolchain = "julia_{}_{}".format(JULIA_RUNTIME_VERSION, triplet)
+        release = Label("@julia_toolchains//:julia_{}_{}_toolchain".format(JULIA_RUNTIME_VERSION, triplet))
         native.toolchain(
             name = "{}_{}_{}".format(name, JULIA_RUNTIME_VERSION, platform),
             target_compatible_with = platform_constraints(platform),
             target_settings = [Label("//julia/private/runtime:runtime_version")] + ([Label("//julia/private/runtime:stock_runtime")] if platform in SOURCE_PLATFORMS else []),
-            toolchain = Label("@julia_toolchains//:{}_toolchain".format(toolchain)),
-            toolchain_type = Label(_JULIA_TOOLCHAIN),
+            toolchain = toolchain or release,
+            toolchain_type = toolchain_type,
         )
 
 def _runtime_version_impl(_settings, _attr):

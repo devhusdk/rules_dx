@@ -1,7 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//haskell:defs.bzl", "haskell_library")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//tools/docs/haskell:defs.bzl", "haskell_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -13,17 +13,15 @@ haskell_library(
     name = "geometry",
     srcs = ["src/Geometry.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
-haskell_doc_shard(
-    name = "geometry_docs",
-    lib = ":geometry",
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+build_test(
+    name = "shards_build_test",
+    targets = [":geometry.docs"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
 load("//fsharp:defs.bzl", "fsharp_library")
 
@@ -10,7 +11,6 @@ package(default_visibility = [
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
@@ -38,6 +38,7 @@ fsharp_library(
     srcs = ["Dirty.fs"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
     deps = ["@nuget//fsharp.core"],
@@ -47,9 +48,7 @@ fsharp_library(
     name = "unformatted",
     testonly = True,
     srcs = ["Unformatted.fs"],
-    tags = [
-        "no-lint",
-    ],
+    tags = ["manual"],
     deps = ["@nuget//fsharp.core"],
 )
 
@@ -60,5 +59,12 @@ fsharp_library(
         "Blocking.fs",
         "LintDirty.fs",
     ],
+    tags = ["manual"],
     deps = ["@nuget//fsharp.core"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

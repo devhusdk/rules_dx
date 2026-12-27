@@ -1,33 +1,12 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 _SDK = "@dotnet_sdk." + DOTNET_VERSION + "_"
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "benchmarkdotnet.bzl",
-        "coverage_check.bzl",
-        "csharpier.BUILD.bazel",
-        "fantomas.BUILD.bazel",
-        "libfuzzer_dotnet.BUILD.bazel",
-        "sharpfuzz.bzl",
-        "sharpfuzz_check.bzl",
-        "symbols.bzl",
-        "wrapper.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 exports_files([
-    "csharpier.BUILD.bazel",
-    "fantomas.BUILD.bazel",
-    "libfuzzer_dotnet.BUILD.bazel",
     "wrapper.bzl",
 ])
 
@@ -62,4 +41,21 @@ alias(
         "//:__subpackages__",
         "@rules_dotnet//dotnet/private/rules:__subpackages__",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "benchmarkdotnet.bzl",
+        "coverage_check.bzl",
+        "csharpier.BUILD.bazel",
+        "fantomas.BUILD.bazel",
+        "libfuzzer_dotnet.BUILD.bazel",
+        "sharpfuzz.bzl",
+        "sharpfuzz_check.bzl",
+        "symbols.bzl",
+        "wrapper.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

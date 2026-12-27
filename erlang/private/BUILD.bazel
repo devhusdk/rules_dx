@@ -1,50 +1,18 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//erlang:__subpackages__"])
 
 exports_files([
     "app_file.escript",
-    "defs.bzl",
-    "elvis.BUILD.bazel",
-    "elvis_core.BUILD.bazel",
-    "erlang_getopt.BUILD.bazel",
     "erlc.escript",
-    "erlfmt.BUILD.bazel",
     "escript_archive.escript",
-    "katana_code.BUILD.bazel",
     "kwargs.bzl",
     "nif_exports.lds",
     "plt_build.escript",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "app.bzl",
-        "compile.bzl",
-        "ct.bzl",
-        "defs.bzl",
-        "beam.bzl",
-        "dialyzer.bzl",
-        "erl_libs.bzl",
-        "escript.bzl",
-        "eunit.bzl",
-        "kwargs.bzl",
-        "launch.bzl",
-        "providers.bzl",
-        "elvis.BUILD.bazel",
-        "elvis_core.BUILD.bazel",
-        "erlang_getopt.BUILD.bazel",
-        "erlfmt.BUILD.bazel",
-        "katana_code.BUILD.bazel",
-        "xrl_yrl.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 config_setting(
     name = "nif_llvm_profiles",
@@ -71,4 +39,29 @@ platform(
     constraint_values = platform_constraints("windows_x86_64"),
     parents = ["//tools/platforms:windows_msvc_host"],
     visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "app.bzl",
+        "beam.bzl",
+        "compile.bzl",
+        "ct.bzl",
+        "defs.bzl",
+        "dialyzer.bzl",
+        "elvis.BUILD.bazel",
+        "elvis_core.BUILD.bazel",
+        "erl_libs.bzl",
+        "erlang_getopt.BUILD.bazel",
+        "erlfmt.BUILD.bazel",
+        "escript.bzl",
+        "eunit.bzl",
+        "katana_code.BUILD.bazel",
+        "kwargs.bzl",
+        "launch.bzl",
+        "providers.bzl",
+        "xrl_yrl.bzl",
+    ],
 )

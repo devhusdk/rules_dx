@@ -25,16 +25,17 @@ pub(super) fn has_no_packages(stderr: &str, workspace: &Path) -> bool {
 
 fn empty_folders(stderr: &str, workspace: &Path) -> Vec<String> {
     let broken = broken_packages(workspace, stderr.as_bytes());
+    if broken.has_external {
+        return Vec::new();
+    }
     plain_stderr(stderr.as_bytes())
         .lines()
         .filter_map(|line| line.split_once(MARKER)?.1.split('\'').next())
         .filter(|folder| {
-            broken.as_ref().is_none_or(|packages| {
-                !packages.is_empty()
-                    && !packages
-                        .iter()
-                        .any(|package| Path::new(package).starts_with(folder))
-            })
+            !broken
+                .main
+                .iter()
+                .any(|package| Path::new(package).starts_with(folder))
         })
         .map(str::to_owned)
         .collect()
@@ -163,6 +164,10 @@ mod tests {
             (
                 "ERROR: error loading package 'cli/plan': cannot load '//:no.bzl': no such file\nERROR: no targets found beneath 'cli/plan'\nERROR: no targets found beneath 'cli/notes'\n",
                 Some(("//cli/notes/...", &[])),
+            ),
+            (
+                "ERROR: no such package '@@rules_go+//go': java.io.IOException: Failed to download repository @@rules_go+: download is disabled.\nERROR: error loading package 'cli/plan': no such package '@@rules_rs+//rs': java.io.IOException: Failed to download repository @@rules_rs+: download is disabled.\nERROR: Skipping '//cli/notes/...': no targets found beneath 'cli/notes'\n",
+                None,
             ),
             ("ERROR: no such package 'cli/worktre'\n", None),
             ("", None),

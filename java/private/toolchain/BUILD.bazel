@@ -1,9 +1,8 @@
-# gazelle:exclude PatchJar.java
-
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "bootclasspath", "default_java_toolchain")
@@ -144,7 +143,7 @@ _BOOTCLASSPATHS = {
     )
     for name, (target, strict) in {
         "dependency": ("@protobuf//java/core", False),
-        "own": ("//java/private/junit:empty_discovery", True),
+        "own": ("//java/private/jmh:jmh_generate", True),
     }.items()
 ]
 
@@ -198,17 +197,28 @@ alias(
     visibility = ["//java/private/toolchain/hub:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "exec_java_runtime.bzl",
         "java17_classes.BUILD.bazel",
         "java_toolchain_tests.bzl",
         "patched_jar.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )
 
-module_srcs(name = "module_srcs")
+java_library(
+    name = "toolchain",
+    srcs = ["PatchJar.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "PatchJar",
+    main_class = "PatchJar",
+    runtime_deps = [":toolchain"],
+)

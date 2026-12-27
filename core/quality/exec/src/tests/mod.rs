@@ -2,6 +2,7 @@ mod batching;
 mod command_templates;
 mod fixes;
 mod hosted;
+mod jacoco;
 mod notebook;
 mod plan_capture;
 mod results;

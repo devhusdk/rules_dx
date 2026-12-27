@@ -1,4 +1,4 @@
-"""Constructors for quality tool rows: tool(), row(), config() and severity()."""
+"""Constructors for quality tool rows: tool(), row(), config(), severity() and what a tool's suppression markers are."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "SUPPORTED_PLATFORMS")
 
@@ -35,11 +35,9 @@ def config(
         family = "",
         extensions = [],
         init_order = 0,
-        suppressions = [],
-        suppression_extensions = [],
         rule_keys = [],
         lists_findings = False):
-    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
+    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -68,8 +66,6 @@ def config(
         rule_keys = rule_keys,
         stage_native = stage_native,
         suffixes = suffixes,
-        suppression_extensions = suppression_extensions,
-        suppressions = suppressions,
         ships_config = ships_config,
         binds_base = binds_base,
         config_dir = config_dir,
@@ -98,8 +94,33 @@ def is_canonical_token(text):
             return False
     return True
 
-def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERITY, concerns = {}, unsafe_fixes = False):
-    """Returns one tool: adapters per capability, support records, concerns not named after the capability, and whether its lint has fixes that only dx --unsafe applies."""
+def _suppressions(guard = "", markers = [], suffixes = [], unguarded = ""):
+    return struct(guard = guard, markers = markers, suffixes = suffixes, unguarded = unguarded)
+
+NO_MARKERS = _suppressions()
+
+def markers(texts, suffixes):
+    """Returns the texts that turn a tool's findings off inside a file, and the endings of the file names ast_grep looks for them in. A text that starts with @, # or - is code and has to start its line or syntax node."""
+    if not texts or "" in texts or not suffixes or "" in suffixes:
+        fail("markers: name the texts and the file name endings")
+    return _suppressions(markers = texts, suffixes = suffixes)
+
+def own_guard(rule):
+    """Returns the declaration of a tool that reports its own suppression markers, with the rule that does."""
+    if not rule:
+        fail("own_guard: name the rule")
+    return _suppressions(guard = rule)
+
+def unguarded(texts, why):
+    """Returns the markers of a tool that nothing reports, and why."""
+    if not texts or not why:
+        fail("unguarded: name the texts and say why")
+    return _suppressions(markers = texts, unguarded = why)
+
+LAYOUT_ONLY = "The marker keeps the layout of a block and hides no finding."
+
+def tool(id, adapters, suppressions, support = [], config = _NO_CONFIG, severity = _NO_SEVERITY, concerns = {}, unsafe_fixes = False):
+    """Returns one tool: adapters per capability, how its suppression markers are guarded, support records, concerns not named after the capability, and whether its lint has fixes that only dx --unsafe applies."""
     for capability, concern in concerns.items():
         if capability not in adapters or not is_canonical_token(concern):
             fail("tool %s: concerns %s=%s needs an adapter capability and a canonical concern" % (id, capability, concern))
@@ -110,6 +131,7 @@ def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERIT
         id = id,
         severity = severity,
         support = [dict(record, tool = id) for record in support],
+        suppressions = suppressions,
         unsafe_fixes = unsafe_fixes,
     )
 
@@ -128,6 +150,7 @@ def pack_tool(tool):
         "config": _changed(_fields(tool.config), _fields(_NO_CONFIG)),
         "severity": _changed(_fields(tool.severity), _fields(_NO_SEVERITY)),
         "support": [_changed(record, row(tool = tool.id)) for record in tool.support],
+        "suppressions": _changed(_fields(tool.suppressions), _fields(NO_MARKERS)),
         "unsafe_fixes": tool.unsafe_fixes,
     }
     return {"adapters": tool.adapters, "id": tool.id} | {name: value for name, value in optional.items() if value}
@@ -141,5 +164,6 @@ def unpack_tool(packed):
         id = packed["id"],
         severity = struct(**(_fields(_NO_SEVERITY) | packed.get("severity", {}))),
         support = [row(tool = packed["id"]) | record for record in packed.get("support", [])],
+        suppressions = struct(**(_fields(NO_MARKERS) | packed.get("suppressions", {}))),
         unsafe_fixes = packed.get("unsafe_fixes", False),
     )

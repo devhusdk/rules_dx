@@ -36,10 +36,8 @@ const DIALYZER_ARGS: &[&str] = &[
     "column",
     "--fullpath",
     "-Wunmatched_returns",
-    "-Wmissing_return",
     "-Wextra_return",
     "-Werror_handling",
-    "-Wunderspecs",
 ];
 
 const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
@@ -51,6 +49,7 @@ const SORBET_ARGS: &[&str] = &[
     "--color=never",
     "--no-error-sections",
     "--silence-dev-message",
+    "--max-threads=1",
 ];
 
 const PHPSTAN_ARGS: &[&str] = &[
@@ -112,6 +111,7 @@ fn scalafix_invocation(
     head.push(std::env::join_paths(context.classpath)?);
     head.push(OsString::from("--scalac-options"));
     head.push(OsString::from("-Wunused"));
+    head.extend(context.args.iter().map(OsString::from));
     Ok(assemble(binary, head, files, ""))
 }
 
@@ -173,7 +173,11 @@ pub fn fsharplint_check(
     context: &FsharplintContext<'_>,
     config: Option<&Path>,
 ) -> Invocation {
-    let mut head = vec![binary.as_os_str().to_owned()];
+    let mut head = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--assembly"),
+        OsString::from(context.assembly),
+    ];
     for source in context.compile {
         head.push(OsString::from("--compile"));
         head.push(source.as_os_str().to_owned());

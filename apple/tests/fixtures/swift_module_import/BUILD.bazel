@@ -1,11 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("//core:defs.bzl", "starlark_library")
 load("//swift:defs.bzl", "swift_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 swift_library(
     name = "greeting",
@@ -29,4 +25,11 @@ build_test(
     size = "small",
     target_compatible_with = ["@platforms//os:macos"],
     targets = [":greeting_length"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

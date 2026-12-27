@@ -1,13 +1,12 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
-load("@rules_py//py:defs.bzl", "py_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_binary", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -25,9 +24,6 @@ load(":ty_search_tests.bzl", "ty_search_unit_tests")
 load(":wheel_platform_tests.bzl", "wheel_platform_tests")
 
 # gazelle:dx_ignore_import python rpds
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-
-package(default_visibility = ["//:__subpackages__"])
 
 dep_group_tests(
     name = "dep_group_unknown_test",
@@ -95,7 +91,7 @@ python_test(
     runner = "plain",
 )
 
-py_binary(
+python_binary(
     name = "stdlib_bytecode_digest",
     srcs = ["stdlib_bytecode_digest.py"],
     main = "stdlib_bytecode_digest.py",
@@ -257,30 +253,6 @@ ide_acquisition_test(
     version_args = ["--version"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "dep_group_files.bzl",
-        "dep_group_tests.bzl",
-        "fuzz_gate_tests.bzl",
-        "runtime_tests.bzl",
-        "sdist_cargo_vendor.bzl",
-        "sdist_cargo_vendor_extension.bzl",
-        "soabi_tests.bzl",
-        "stdlib_bytecode_repo.bzl",
-        "stdlib_bytecode_tests.bzl",
-        "ty_search_tests.bzl",
-        "wheel_platform_tests.bzl",
-        "exec_python_version_tests.bzl",
-        "exec_tools_tests.bzl",
-        "grpc_stubs.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -295,6 +267,11 @@ test_suite(
         "//python/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//python/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//python/tests/fixtures/no_srcs:api_sources_test",
+        "//python/tests/fixtures/split_groups:ads_test",
+        "//python/tests/fixtures/split_groups:cart_test",
+        "//python/tests/fixtures/split_groups:mail_test",
+        "//python/tests/fixtures/two_versions:one_test",
+        "//python/tests/fixtures/two_versions:two_test",
         "//python/tests/fixtures/windows_venv:ctrl_break_test",
         "//python/tests/fixtures/windows_venv:launch_test",
         "//python/tests/fixtures/windows_venv:regular_files_test",
@@ -530,3 +507,24 @@ exec_python_version_test(
 wheel_platform_tests(name = "wheel_platform")
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "dep_group_files.bzl",
+        "dep_group_tests.bzl",
+        "exec_python_version_tests.bzl",
+        "exec_tools_tests.bzl",
+        "fuzz_gate_tests.bzl",
+        "grpc_stubs.bzl",
+        "runtime_tests.bzl",
+        "sdist_cargo_vendor.bzl",
+        "sdist_cargo_vendor_extension.bzl",
+        "soabi_tests.bzl",
+        "stdlib_bytecode_repo.bzl",
+        "stdlib_bytecode_tests.bzl",
+        "ty_search_tests.bzl",
+        "wheel_platform_tests.bzl",
+    ],
+)

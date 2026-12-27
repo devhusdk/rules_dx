@@ -1,7 +1,6 @@
 package scala
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -31,45 +30,76 @@ func named(tree *treesitter.Tree, n *treesitter.Node) string {
 func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	pkg, err := treePackage(tree)
+	clauses, err := treePackage(tree)
+	pkg := strings.Join(clauses, ".")
 	class, launchable := treeMainClass(tree)
 	if class != "" {
 		class = common.JoinDot(pkg, class)
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
+	enclosing := enclosingPackages(clauses)
+	imports, origins := treeImports(tree, enclosing)
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: imports, Origins: origins}
+	if tree.Root == nil {
+		return src
+	}
+	src.Definitions = treeDefinitions(tree, tree.Root)
+	names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_clause", "import_declaration"}, []string{"class_definition", "object_definition", "trait_definition", "enum_definition", "function_definition", "class_parameter", "parameter", "_type_parameter"})
+	src.Unqualified = common.UnqualifiedNames(enclosing, names, imports)
+	src.TestHelper = onlyAbstract(tree)
+	src.TestCases = common.HasTestCases(tree, "extends_clause")
+	if object := onlyPackageObject(tree); object != nil && err == nil {
+		inside := src
+		inside.Package = common.JoinDot(pkg, defName(tree, object))
+		inside.Definitions = nil
+		if body := tree.FirstChild(object, "template_body"); body != nil {
+			inside.Definitions = treeDefinitions(tree, body)
+		}
+		src.PackageObject = &inside
+	}
+	return src
 }
 
-func treeImports(tree *treesitter.Tree) []string {
-	set := make(map[string]struct{})
-	add := func(id string) {
-		if id != "" {
-			set[id] = struct{}{}
-		}
-	}
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		if tree.Type(n) != "import_declaration" {
-			return true
-		}
-		if n.HasErrorOrMissing() || truncated(n) {
+func onlyAbstract(tree *treesitter.Tree) bool {
+	abstract := false
+	for _, n := range tree.Root.Children() {
+		switch tree.Type(n) {
+		case "trait_definition":
+			abstract = true
+		case "class_definition":
+			modifiers := tree.FirstChild(n, "modifiers")
+			if modifiers == nil || tree.FirstChild(modifiers, "abstract") == nil {
+				return false
+			}
+			abstract = true
+		case "object_definition":
 			return false
 		}
-		var group []*treesitter.Node
-		flush := func() {
-			importerIDs(tree, group, add)
-			group = nil
+	}
+	return abstract
+}
+
+func onlyPackageObject(tree *treesitter.Tree) *treesitter.Node {
+	var object *treesitter.Node
+	for _, n := range tree.Root.Children() {
+		kind := tree.Type(n)
+		switch {
+		case kind == "package_object" && object == nil:
+			object = n
+		case !n.IsNamed() || strings.Contains(kind, "comment") || kind == "import_declaration":
+		case kind == "package_clause" && tree.FirstChild(n, "template_body") == nil:
+		default:
+			return nil
 		}
-		for _, c := range n.Children() {
-			switch tree.Type(c) {
-			case ",":
-				flush()
-			case "identifier", "namespace_selectors", "namespace_wildcard", "as_renamed_identifier", "arrow_renamed_identifier", "type_identifier", "generic_type":
-				group = append(group, c)
-			}
-		}
-		flush()
-		return false
-	})
-	return slices.Sorted(maps.Keys(set))
+	}
+	return object
+}
+
+func enclosingPackages(clauses []string) []string {
+	var packages []string
+	for i := len(clauses); i > 0; i-- {
+		packages = append(packages, strings.Join(clauses[:i], "."))
+	}
+	return packages
 }
 
 func truncated(n *treesitter.Node) bool {
@@ -77,61 +107,9 @@ func truncated(n *treesitter.Node) bool {
 	return next != nil && next.IsError() && next.StartByte() <= n.EndByte()+1
 }
 
-func importerIDs(tree *treesitter.Tree, group []*treesitter.Node, add func(string)) {
-	var path []string
-	var tail *treesitter.Node
-	for _, c := range group {
-		if tree.Type(c) == "identifier" {
-			path = append(path, strings.Trim(tree.Text(c), "`"))
-		} else {
-			tail = c
-		}
-	}
-	if len(path) > 0 && path[0] == "_root_" {
-		path = path[1:]
-	}
-	pkg := strings.Join(path, ".")
-	if tail == nil {
-		add(normalizeImport(pkg, false))
-		return
-	}
-	switch tree.Type(tail) {
-	case "namespace_wildcard", "type_identifier", "generic_type":
-		add(normalizeImport(pkg, true))
-	case "as_renamed_identifier", "arrow_renamed_identifier":
-		renamed(tree, pkg, tail, add)
-	case "namespace_selectors":
-		for _, sel := range tail.Children() {
-			switch tree.Type(sel) {
-			case "identifier":
-				add(normalizeImport(common.JoinDot(pkg, strings.Trim(tree.Text(sel), "`")), false))
-			case "as_renamed_identifier", "arrow_renamed_identifier":
-				renamed(tree, pkg, sel, add)
-			case "namespace_wildcard", "type_identifier", "generic_type":
-				add(normalizeImport(pkg, true))
-			}
-		}
-	}
-}
-
-func renamed(tree *treesitter.Tree, pkg string, n *treesitter.Node, add func(string)) {
-	var first string
-	for _, c := range n.Children() {
-		switch tree.Type(c) {
-		case "identifier":
-			if first == "" {
-				first = strings.Trim(tree.Text(c), "`")
-			}
-		case "wildcard":
-			return
-		}
-	}
-	add(normalizeImport(common.JoinDot(pkg, first), false))
-}
-
-func treePackage(tree *treesitter.Tree) (string, error) {
+func treePackage(tree *treesitter.Tree) ([]string, error) {
 	if tree.Root == nil {
-		return "", nil
+		return nil, nil
 	}
 	total := 0
 	var all []*treesitter.Node
@@ -143,7 +121,7 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 		return true
 	})
 	if total == 0 {
-		return "", nil
+		return nil, nil
 	}
 	var parts []string
 	consumed := map[*treesitter.Node]bool{}
@@ -163,13 +141,12 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 			scope = body.Children()
 		}
 	}
-	name := strings.Join(parts, ".")
 	for _, c := range all {
 		if !consumed[c] {
-			return "", errSeparatePackage(name, clauseName(tree, c))
+			return nil, errSeparatePackage(strings.Join(parts, "."), clauseName(tree, c))
 		}
 	}
-	return name, nil
+	return parts, nil
 }
 
 func clauseName(tree *treesitter.Tree, clause *treesitter.Node) string {

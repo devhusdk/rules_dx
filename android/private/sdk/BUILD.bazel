@@ -1,17 +1,16 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+)
 
-exports_files([
-    "extensions.bzl",
-    "unavailable.bzl",
-])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
+        "app_sdk.bzl",
         "app_sdk_repo.bzl",
         "archive.bzl",
         "build_tools_repo.bzl",
@@ -25,10 +24,4 @@ real_source_target(
         "tool_filegroup.bzl",
         "unavailable.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
 )

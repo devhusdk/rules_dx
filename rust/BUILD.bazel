@@ -1,6 +1,7 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("//core:tool_files.bzl", "tool_files")
 load("//rust:defs.bzl", "rust_library")
+load("//rust:proto.bzl", "rust_proto_transform")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -9,8 +10,21 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
+    "proto.bzl",
     "wasm_bindgen.bzl",
 ])
+
+alias(
+    name = "toolchain",
+    actual = "//rust/private/toolchain",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "toolchain_linker",
+    actual = "//rust/private/tools/msvc_paths:toolchain_linker",
+    visibility = ["//visibility:public"],
+)
 
 alias(
     name = "msvc_librarian",
@@ -36,9 +50,10 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-alias(
+tool_files(
     name = "rustc_binary",
-    actual = "@rules_rust//rust/toolchain:current_rustc_files",
+    files = ["@rules_rust//rust/toolchain:current_rustc_lib_files"],
+    tool = "@rules_rust//rust/toolchain:current_rustc_files",
     visibility = ["//visibility:public"],
 )
 
@@ -60,7 +75,7 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-rust_prost_transform(
+rust_proto_transform(
     name = "tonic_runtime",
     visibility = ["//visibility:public"],
     deps = [
@@ -78,6 +93,58 @@ alias(
 alias(
     name = "tokio_stream",
     actual = "@rules_rs//rs/private/prost:tokio-stream",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "runfiles",
+    actual = "@rules_rust//rust/runfiles",
+    visibility = ["//visibility:public"],
+)
+
+[
+    alias(
+        name = setting,
+        actual = "@rules_rust//rust/settings:" + setting,
+        visibility = ["//visibility:public"],
+    )
+    for setting in [
+        "clippy_flag",
+        "codegen_units",
+        "extra_exec_rustc_env",
+        "extra_exec_rustc_flag",
+        "extra_rustc_env",
+        "extra_rustc_flag",
+        "lto",
+        "per_crate_rustc_flag",
+    ]
+]
+
+label_flag(
+    name = "wasm_bindgen",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_cli",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_test",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_test_runner",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
@@ -101,22 +168,43 @@ module_srcs(
         "extensions.bzl",
         "lang.json",
         "pins.json",
+        "proto.bzl",
         "wasm_bindgen.bzl",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
     links = [
-        "//docs:cli/commands/fuzz.md",
-        "//docs:cli/commands/quality-tools.md",
+        "//cc:markdown_linked_files",
+        "//deploy:markdown_linked_files",
+        "//docs:markdown_linked_files",
     ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "proto.bzl",
         "wasm_bindgen.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

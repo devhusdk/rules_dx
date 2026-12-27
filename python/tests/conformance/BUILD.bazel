@@ -1,18 +1,13 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
 
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python python.runfiles @rules_python//python/runfiles
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 python_library(
     name = "conformance",
@@ -25,6 +20,22 @@ python_library(
     name = "lint_dirty",
     testonly = True,
     srcs = ["lint_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "docstring_dirty",
+    testonly = True,
+    srcs = ["docstring_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "suppression_dirty",
+    testonly = True,
+    srcs = ["suppression_dirty.py"],
     imports = ["."],
     tags = ["manual"],
 )
@@ -72,6 +83,17 @@ python_binary(
     main = "lock_type_dirty.py",
     tags = ["manual"],
     deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_library(
+    name = "library_dirty",
+    srcs = ["library_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        "@dx_pypi_fixtures//click",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_binary(
@@ -208,7 +230,7 @@ dx_conformance_suite(
             ":rust_sdist",
             ":sdist",
             "//python/tests:site_merge_test",
-            "//tools/docs/python/fixture:npylib_docs",
+            "//tools/docs/python/fixture:npylib.docs",
         ],
     },
     lang = "python",
@@ -240,9 +262,78 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["py"],
+            "lint": [
+                "py",
+                "text",
+            ],
+            "typecheck": ["py"],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_lint_error_test(
+    name = "check_target_docstring_lint_error_test",
+    lang = "python",
+    line = 4,
+    rule = "DOC501",
+    source = "docstring_dirty.py",
+    target = ":docstring_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_suppression_lint_error_test",
+    lang = "python",
+    line = 3,
+    rule = "ruff_suppression",
+    source = "suppression_dirty.py",
+    target = ":suppression_dirty.lint",
+)
+
+dx_format_error_test(
+    name = "check_target_library_format_error_test",
+    lang = "python",
+    source = "library_dirty.py",
+    target = ":library_dirty.format",
+)
+
+dx_lint_error_test(
+    name = "check_target_library_lint_error_test",
+    lang = "python",
+    line = 3,
+    rule = "F401",
+    source = "library_dirty.py",
+    target = ":library_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_library_typecheck_error_test",
+    lang = "python",
+    line = 7,
+    rule = "invalid-assignment",
+    source = "library_dirty.py",
+    target = ":library_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "python",
+    line = 5,
+    rule = "invalid-assignment",
+    source = "lock_type_dirty.py",
+    target = ":lock_type_dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

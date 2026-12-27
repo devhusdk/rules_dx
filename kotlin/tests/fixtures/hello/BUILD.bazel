@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
@@ -8,10 +8,7 @@ load("@rules_java//java:defs.bzl", "java_plugin")
 load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_jvm_level_tests", "kotlin_report_unused_deps_off_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kotlin_library(
     name = "hello_lib",
@@ -186,12 +183,10 @@ kotlin_compile_locale_test(
     library = "hello_lib",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "toolchain_tests.bzl",
     ],
-    tags = ["corpus"],
 )

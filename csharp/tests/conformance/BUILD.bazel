@@ -1,16 +1,14 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
-# gazelle:exclude Greet.cs
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "greet",
@@ -69,15 +67,7 @@ csharp_test(
     name = "empty_subject_test",
     srcs = ["EmptyTest.cs"],
     tags = ["manual"],
-    deps = [
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
-    ],
+    deps = ["@nuget//xunit.v3"],
 )
 
 csharp_test(
@@ -87,29 +77,13 @@ csharp_test(
         "-class",
         "Conformance.Absent",
     ],
-    deps = [
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
-    ],
+    deps = ["@nuget//xunit.v3"],
 )
 
 csharp_test(
     name = "skipped_test",
     srcs = ["SkippedTest.cs"],
-    deps = [
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
-    ],
+    deps = ["@nuget//xunit.v3"],
 )
 
 csharp_binary(
@@ -133,6 +107,41 @@ rid_tests(
     deps = [":greet"],
 )
 
+csharp_library(
+    name = "typecheck_dirty",
+    srcs = ["quality/TypecheckDirty.cs"],
+    tags = ["manual"],
+)
+
+csharp_library(
+    name = "typo_dirty",
+    srcs = ["quality/TypoDirty.cs"],
+    tags = ["manual"],
+)
+
+csharp_library(
+    name = "analyzer",
+    srcs = ["Greet.cs"],
+    is_analyzer = True,
+    langversion = "10.0",
+    target_frameworks = ["netstandard2.0"],
+)
+
+csharp_library(
+    name = "old_os",
+    srcs = ["Greet.cs"],
+    min_os = {"macos": "15.0"},
+)
+
+csharp_library(
+    name = "no_lint",
+    srcs = ["Greet.cs"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -150,10 +159,10 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "csharp",
         "expected": "hello lock",
-        "lockfile": "//dotnet/private/deps:paket.lock",
-        "manifest": "paket.dependencies",
+        "lockfile": "//dotnet/private/deps:nuget.lock.json",
+        "manifest": "Directory.Packages.props",
         "package": "Google.Protobuf",
-        "stale": "paket.stale.lock",
+        "stale": "nuget.stale.lock.json",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -174,9 +183,86 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["dotnet"],
+            "lint": compiled + ["text"],
+            "typecheck": compiled,
+        },
+        owner = owner,
+        target = target,
+    )
+    for owner, target, compiled in [
+        ("analyzer", "analyzer", []),
+        (
+            "greet",
+            "greet",
+            ["dotnet"],
+        ),
+        (
+            "hello",
+            "hello",
+            ["dotnet"],
+        ),
+        (
+            "old_os",
+            "old_os_min_os",
+            ["dotnet"],
+        ),
+        (
+            "pass_subject_test",
+            "pass_subject_test",
+            ["dotnet"],
+        ),
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["csharp"],
+    owner = "greet",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "csharp",
+    line = 3,
+    rule = "",
+    source = "quality/TypoDirty.cs",
+    target = ":typo_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "csharp",
+    line = 7,
+    rule = "CS8603",
+    source = "quality/TypecheckDirty.cs",
+    target = ":typecheck_dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["nuget.stale.lock.json"],
 )

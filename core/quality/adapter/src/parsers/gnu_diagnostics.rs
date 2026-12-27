@@ -1,4 +1,6 @@
-use super::common::{FileFinding, ParseError, as_text, finding, require_error};
+use dx_host::Os;
+
+use super::common::{FileFinding, ParseError, as_text, finding, known_native_for, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -70,6 +72,16 @@ pub(super) fn read(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    read_for(dialect, output, code, files, Os::host())
+}
+
+pub(super) fn read_for(
+    dialect: &Dialect,
+    output: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     let tool = dialect.tool;
     let text = as_text(tool, output)?;
     let mut findings = Vec::new();
@@ -88,15 +100,10 @@ pub(super) fn read(
             return Err(ParseError::shape(tool, format!("malformed message: {raw}")));
         }
         let name = head.file.strip_prefix("./").unwrap_or(head.file);
-        let owned = files.iter().copied().find(|file| *file == name);
-        let Some(file) = owned else {
-            if severity == ToolSeverity::Error {
-                return Err(ParseError::UnknownFile {
-                    path: name.to_owned(),
-                    tool,
-                });
-            }
-            continue;
+        let file = match known_native_for(tool, files, name, os) {
+            Ok(file) => file,
+            Err(err) if severity == ToolSeverity::Error => return Err(err),
+            Err(_) => continue,
         };
         let bracketed = head.message.strip_suffix(']').and_then(|inner| {
             let start = inner.rfind(" [")?;
@@ -164,6 +171,15 @@ mod tests {
         let head = header("src/a.c:3: warning: odd").expect("header");
         assert_eq!(head.line, 3);
         assert_eq!(head.column, 1);
+    }
+
+    #[test]
+    fn windows_separators_name_the_checked_file() {
+        let text = b"src\\a.c:3:7: error: bad";
+        let parse = |os| read_for(&DIALECT, text, Some(1i32), &[FILE], os);
+        let found = parse(Os::Windows).expect("parsed");
+        assert_eq!(found[0].file, FILE);
+        assert!(parse(Os::Linux).err().is_some());
     }
 
     #[test]

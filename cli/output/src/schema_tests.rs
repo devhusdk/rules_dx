@@ -4,7 +4,7 @@ use crate::{
     CoverageEvent, DiagnosticEvent, EVENTS, Edit, Excerpt, FailureDiagnostic, FailureFacts,
     FailureRelated, FamilyToolsEvent, FileWrite, FindingRecord, FinishedCounts, GenerationDetail,
     MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall, PlanFindingEvent,
-    Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity, SkippedTarget,
+    Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity, SkippedTargets,
     SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, benchmark_event,
     build_failure_event, capability_event, change_event, changed_line_coverage_event,
     command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
@@ -33,7 +33,7 @@ fn schema_defines_exactly_the_registered_events() {
     let mut defined: Vec<&str> = defs
         .keys()
         .map(String::as_str)
-        .filter(|name| !matches!(*name, "schema" | "finished"))
+        .filter(|name| !matches!(*name, "schema" | "finished" | "fix"))
         .collect();
     defined.sort_unstable();
     let mut registered = EVENTS.to_vec();
@@ -356,10 +356,10 @@ fn tail_samples() -> Vec<Value> {
     notice.path = Some("a".to_owned());
     notice.language = Some("rust".to_owned());
     notice.import = Some("x".to_owned());
+    notice.fix = Some(("a/BUILD.bazel".to_owned(), "d".to_owned()));
     notice.labels = Some(vec!["//a:b".to_owned()]);
-    let skipped = SkippedTarget {
-        label: "//a:b".to_owned(),
-        configuration: Some("c".to_owned()),
+    let skipped = SkippedTargets {
+        labels: vec!["//a:b".to_owned()],
         reason: Some("why".to_owned()),
     };
     let plan = PlanFindingEvent {

@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//svelte:defs.bzl", "svelte_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_library(
+    name = "page_js",
+    srcs = ["+page.js"],
+    visibility = ["//visibility:public"],
+)
+
+svelte_library(
+    name = "page",
+    srcs = ["+page.svelte"],
+    visibility = ["//visibility:public"],
+    deps = [":page_js"],
+)
+
+typescript_library(
+    name = "page_server",
+    srcs = ["+page.server.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

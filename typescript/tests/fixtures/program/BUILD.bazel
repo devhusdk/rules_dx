@@ -1,0 +1,48 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
+
+package(default_testonly = True)
+
+genrule(
+    name = "printed",
+    outs = ["printed.txt"],
+    cmd = "BAZEL_BINDIR=$(BINDIR) $(execpath :greet_bin) > $@",
+    tools = [":greet_bin"],
+)
+
+typescript_test(
+    name = "greet_test",
+    srcs = ["greet_test.ts"],
+    data = [":printed"],
+    main = "greet_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = ":tsconfig",
+    deps = [
+        ":greet",
+        "//:node_modules/@types/node",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_binary(
+    name = "greet_bin",
+    library = ":greet",
+    main = "greet.ts",
+)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    tsconfig = ":tsconfig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

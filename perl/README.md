@@ -7,8 +7,10 @@ The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) sh
 
 ### CPAN packages
 
-List your dependencies in `cpanfile` and run `carton install`, which writes
-`cpanfile.snapshot`. Then:
+List your dependencies in `cpanfile`, each on its own line, such as
+`requires 'Moo', '2.005005';`. dx reads the file as a plain list and does not
+run it, so an `if` or a variable is an error that names the line. Run
+`carton install`, which writes `cpanfile.snapshot`. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -36,6 +38,15 @@ A wrong digest fails the fetch.
 
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
+- `use Runfiles` adds `@rules_dx//perl:runfiles` to `deps`.
+- The other files below `lib/` go in the `data` of the `perl_library`, so a
+  module can read a file that stands beside it. Entries you added to `data`
+  stay. These files are left out:
+  - hidden files, and files that git ignores or `# gazelle:exclude` names
+  - files in a folder with its own `BUILD` file
+  - sources of another language, such as `.py`
+  - files that a `filegroup` or another `perl_library` in the package lists.
+    Add that `filegroup` to `data` yourself.
 - Each `t/*.t` gets one `perl_test`.
 - A module is named by its path under `lib/`, never by its `package`
   statement: `lib/Inventory/Item.pm` is `Inventory::Item`. This matches the
@@ -43,20 +54,21 @@ A wrong digest fails the fetch.
 - Modules that ship with Perl need no dep.
 - A CPAN module resolves to the distribution that lists it in
   `cpan.lock.json`.
-- `perl_binary` targets and `.pl` scripts stay hand-written.
+- Each `.pl` file gets one `perl_binary` named `<file>_bin`. So does a file
+  without an extension in `bin/` or `script/` whose first line names `perl`.
+  When the file is gone, generate deletes the `perl_binary`. If you changed
+  the target, for example with `args`, it stays, and generate prints a line
+  that tells you to fix or delete it.
+  `deps` you added do not keep the target. Generate then prints a line with
+  the `deps` that no generated program in the package has, so you can add them
+  to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.
 
 ## Quality
 
-`perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
-formatter in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "perl", format = ["+perltidy"])
-```
+`perltidy` formats Perl, and `perlcritic` and `typos` lint it by default.
 
 | Role | Tool | Settings |
 | --- | --- | --- |
@@ -71,6 +83,23 @@ shipped profile and how to change it. To use another binary, wrap it in a
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
 Perl has no type checker in dx.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:report
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each Perl target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Tests
 

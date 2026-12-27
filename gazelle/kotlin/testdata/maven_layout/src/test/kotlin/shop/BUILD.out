@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+kotlin_library(
+    name = "shop",
+    srcs = ["AbstractCartTest.kt"],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_test(
+    name = "cart_tests",
+    srcs = ["CartTests.kt"],
+    test_class = "shop.CartTests",
+    deps = [
+        ":shop",
+        "//src/main/kotlin/shop",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

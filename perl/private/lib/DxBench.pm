@@ -2,10 +2,10 @@ package DxBench;
 
 use strict;
 use warnings FATAL => 'all';
-use Benchmark qw(timeit);
-use Exporter qw(import);
+use Benchmark   qw(timeit);
+use Exporter    qw(import);
 use Time::HiRes qw(time);
-use JSON::PP ();
+use JSON::PP    ();
 
 our @EXPORT_OK = qw(run_benchmarks);
 
@@ -37,18 +37,19 @@ sub run_benchmarks {
     while ( my ( $name, $code ) = splice @{$cases}, 0, 2 ) {
         my ( $mean, $stddev ) = _measure( $code, $iterations, $rounds );
         push @results,
-          {
+            {
             name       => $name,
             unit       => 's',
             mean       => $mean + 0,
             stddev     => $stddev + 0,
             iterations => $iterations * $rounds,
-          };
+            };
     }
     my $dir = $ENV{TEST_UNDECLARED_OUTPUTS_DIR};
     die "TEST_UNDECLARED_OUTPUTS_DIR is not set\n" unless defined $dir;
     open my $fh, '>', "$dir/dx-bench.json" or die "dx-bench.json: $!\n";
-    print {$fh} JSON::PP->new->canonical->encode(
+    print {$fh}
+        JSON::PP->new->canonical->encode(
         { schema => 'dx-bench/v1', results => \@results } );
     close $fh or die "dx-bench.json: $!\n";
     return scalar @results;

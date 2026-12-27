@@ -76,6 +76,7 @@ macro_rules! runner_tail {
 pub mod bazel_place;
 pub mod rc;
 pub mod remote_cache;
+mod remote_key;
 pub mod root_lock;
 pub mod runner;
 pub mod slot_pool;
@@ -133,6 +134,8 @@ pub const CLIPPY_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:clippy_output_dia
 pub const RUSTC_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:rustc_output_diagnostics=true";
 
 pub const BAZEL_SETTINGS: [&str; 2] = [CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG];
+
+pub const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
 
 pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx --version";
 
@@ -380,6 +383,16 @@ pub trait Runner {
 
     #[inline]
     fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_quietly(
         &self,
         argv: &[String],
         cwd: &Path,

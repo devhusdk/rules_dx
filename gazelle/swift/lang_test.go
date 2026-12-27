@@ -2,6 +2,7 @@ package swift
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,27 @@ func TestImportsUsesModuleName(t *testing.T) {
 	}
 	if got := l.Imports(nil, rule.NewRule(TestKind, "t"), nil); got != nil {
 		t.Errorf("test rule indexed: %v", got)
+	}
+}
+
+func TestAModuleOfTheRepoWinsOverTheSystem(t *testing.T) {
+	merged := fixture.MergeDeps(t, NewLanguage, map[string]string{
+		"os/os.swift":           "public let version = 1\n",
+		"cluster/cluster.swift": "import Foundation\n",
+		"demo.swift":            "import Dispatch\nimport Distributed\nimport os\n",
+	}, `swift_library(name = "os", srcs = ["os/os.swift"])
+swift_library(name = "cluster", srcs = ["cluster/cluster.swift"], module_name = "Distributed")
+`)
+	file, err := rule.LoadData("BUILD.bazel", "app", []byte(merged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := make(map[string]string)
+	for _, r := range file.Rules {
+		deps[r.Name()] = strings.Join(r.AttrStrings("deps"), ",")
+	}
+	if want := map[string]string{"os": "", "cluster": "", "app": ":cluster,:os"}; !maps.Equal(deps, want) {
+		t.Errorf("deps = %v, want %v", deps, want)
 	}
 }
 
@@ -78,6 +100,65 @@ func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {
 		}
 		args.File = file
 		return args
+	})
+}
+
+func TestGenerateSkipsPackageManifests(t *testing.T) {
+	const manifest = "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"greet\")\n"
+	const greet = "public let greeting = 1\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string]string
+	}{
+		{"with sources", map[string]string{"Package.swift": manifest, "Package@swift-5.swift": manifest, "Package@swift-5.10.1.swift": manifest, "Greet.swift": greet}, map[string]string{"demo.srcs": `["Greet.swift"]`}},
+		{"alone", map[string]string{"Package.swift": manifest}, map[string]string{"demo": ""}},
+		{"a type named Package", map[string]string{"Package.swift": "public struct Package {}\n"}, map[string]string{"demo.srcs": `["Package.swift"]`}},
+		{"another file name", map[string]string{"PackageWriter.swift": greet}, map[string]string{"demo.srcs": `["PackageWriter.swift"]`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
+		})
+	}
+}
+
+func TestGenerateSkipsPackagePlugins(t *testing.T) {
+	const plugin = "import Foundation\nimport PackagePlugin\n\n@main\nstruct Docs: CommandPlugin {}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{
+			Write:   map[string]string{"Docs.swift": plugin, "Greet.swift": "public let greeting = 1\n"},
+			Want:    map[string]string{"demo.srcs": `["Greet.swift"]`, "Docs": ""},
+			Skipped: []string{"pkg/demo/Docs.swift is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those"},
+		},
+	)
+}
+
+func TestGenerateSkipsTheRunnerOfAFlutterApp(t *testing.T) {
+	runner := map[string]string{
+		"AppDelegate.swift": "import Flutter\nimport UIKit\n\n@main\nclass AppDelegate: FlutterAppDelegate {}\n",
+		"Helper.swift":      "let answer = 42\n",
+	}
+	const reason = " is in no target: its folder imports the Flutter framework, and the Flutter tool builds those files"
+	t.Run("skipped", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "", fixture.Step{
+			Write:   runner,
+			Want:    map[string]string{"demo": "", "demo_app": ""},
+			Skipped: []string{"pkg/demo/AppDelegate.swift" + reason, "pkg/demo/Helper.swift" + reason},
+		})
+	})
+	t.Run("macos", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "", fixture.Step{
+			Write:   map[string]string{"MainFlutterWindow.swift": "import Cocoa\nimport FlutterMacOS\n"},
+			Want:    map[string]string{"demo": ""},
+			Skipped: []string{"pkg/demo/MainFlutterWindow.swift" + reason},
+		})
+	})
+	t.Run("a written target", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "swift_library(\n    name = \"runner\",\n    srcs = [\"AppDelegate.swift\"],\n    module_name = \"Runner\",\n    deps = [\"//third_party:flutter\"],\n)\n", fixture.Step{
+			Write:   runner,
+			Want:    map[string]string{"runner.srcs": `["AppDelegate.swift"]`, "runner.deps": `["//third_party:flutter"]`, "demo.srcs": `["Helper.swift"]`},
+			Notices: []string{"swift: //pkg/demo:runner: unresolved import \"Flutter\"; no swiftpm.lock.json is in scope; for a package from Package.swift, declare swiftpm.lock.json in MODULE.bazel with a lock tag of @rules_dx//swift:extensions.bzl, and run dx generate --apply; add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping; or add \"# gazelle:dx_ignore_import swift Flutter\" to pkg/demo/BUILD.bazel"},
+		})
 	})
 }
 

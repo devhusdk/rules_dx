@@ -1,0 +1,45 @@
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+npm_link_all_packages(name = "node_modules")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "setup",
+    srcs = ["setup.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "vitest_config",
+    srcs = ["vitest.config.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/vitest",
+        ":setup",
+        "//apps/web/env:browser",
+    ],
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        ":setup",
+        ":vitest_config",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

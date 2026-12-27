@@ -1,0 +1,15 @@
+load("@rules_dx//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
+
+qt_cc_library(
+    name = "linked",
+    testonly = True,
+    srcs = ["linked_test.cc"],
+    modules = ["test"],
+    visibility = ["//visibility:public"],
+)
+
+qt_cc_test(
+    name = "linked_test",
+    size = "small",
+    deps = [":linked"],
+)

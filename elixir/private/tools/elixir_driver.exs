@@ -21,7 +21,11 @@ defmodule DxElixirDriver do
         System.halt(status)
 
       warnings_as_errors == "true" and warned?(output) ->
-        IO.puts(:stderr, "Compilation failed due to warnings while using the --warnings-as-errors option")
+        IO.puts(
+          :stderr,
+          "Compilation failed due to warnings while using the --warnings-as-errors option"
+        )
+
         System.halt(1)
 
       true ->
@@ -33,7 +37,15 @@ defmodule DxElixirDriver do
   end
 
   def main(["ex_unit" | args]) do
-    config = parse(args, %{stage: [], opts: [], requires: [], package: "", erl_libs: []})
+    config =
+      parse(args, %{
+        stage: [],
+        opts: [],
+        requires: [],
+        package: "",
+        erl_libs: []
+      })
+
     tmp = System.fetch_env!("TEST_TMPDIR")
 
     for {dest, src} <- config.stage do
@@ -44,11 +56,24 @@ defmodule DxElixirDriver do
 
     dir = Path.join(tmp, config.package)
     File.mkdir_p!(dir)
-    bins = [Path.join(elixir_root(), "bin"), Path.join(to_string(:code.root_dir()), "bin")]
-    path = Enum.join(bins ++ [System.get_env("PATH", "")], path_separator())
+
+    bins = [
+      Path.join(elixir_root(), "bin"),
+      Path.join(to_string(:code.root_dir()), "bin"),
+      System.get_env("PATH", "")
+    ]
+
+    path = Enum.join(bins, path_separator())
     srcdir = System.fetch_env!("TEST_SRCDIR")
     done = Path.join(tmp, "done.#{System.pid()}")
-    env = [{"DX_EX_UNIT_DONE", done}, {"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
+
+    env = [
+      {"DX_EX_UNIT_DONE", done},
+      {"HOME", dir},
+      {"PATH", path}
+      | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))
+    ]
+
     requires = Enum.flat_map(config.requires, &["-r", &1])
 
     port =
@@ -57,7 +82,11 @@ defmodule DxElixirDriver do
         :exit_status,
         args: elixir_args(["-e", @write_done | config.opts ++ requires]),
         cd: dir,
-        env: for({key, value} <- env, do: {String.to_charlist(key), String.to_charlist(value)})
+        env:
+          for(
+            {key, value} <- env,
+            do: {String.to_charlist(key), String.to_charlist(value)}
+          )
       ])
 
     {status, tail} = relay(port, "", "")
@@ -68,11 +97,20 @@ defmodule DxElixirDriver do
 
       File.rm(done) == {:error, :enoent} ->
         target = System.get_env("TEST_TARGET", "The target")
-        IO.puts(:stderr, "#{target} stopped before ExUnit finished. Remove calls such as System.halt/1 from the tests.")
+
+        IO.puts(
+          :stderr,
+          "#{target} stopped before ExUnit finished. Remove calls such as System.halt/1 from the tests."
+        )
+
         System.halt(1)
 
       ran_nothing?(tail) ->
-        IO.puts(:stderr, "ex_unit_test: the suite executed no tests, and excluded none")
+        IO.puts(
+          :stderr,
+          "ex_unit_test: the suite executed no tests, and excluded none"
+        )
+
         System.halt(1)
 
       true ->
@@ -80,36 +118,91 @@ defmodule DxElixirDriver do
     end
   end
 
-  defp elixirc(out, args) do
+  defp elixirc(out, [package | args]) do
     {erl_libs, rest} = erl_libs(args, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
+    srcs = Enum.map(srcs, &Path.expand/1)
 
-    System.cmd(erl(), elixir_args(["+elixirc", "-o", out | opts ++ srcs]),
-      env: [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)],
-      stderr_to_stdout: true
+    args_file = Path.expand(out <> ".args")
+
+    File.write!(
+      args_file,
+      Enum.map_join(
+        [
+          "-eval",
+          "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
+          | elixir_args(["+elixirc", "-o", Path.expand(out) | opts ++ srcs])
+        ],
+        "\n",
+        &escaped/1
+      )
     )
+
+    result =
+      System.cmd(erl(), ["-args_file", args_file],
+        cd: if(File.dir?(package), do: package, else: "."),
+        env: [
+          {"ERL_COMPILER_OPTIONS", "deterministic"},
+          {"ERL_CRASH_DUMP_BYTES", "0"} | erl_libs_env(erl_libs)
+        ],
+        stderr_to_stdout: true
+      )
+
+    File.rm!(args_file)
+    result
   end
+
+  defp escaped(arg),
+    do: String.replace(arg, ~r/[\s\\"'#$`]/, &("\\" <> &1))
 
   defp write_app(out, app_file, beams) do
     {:ok, [{:application, name, props}]} = :file.consult(app_file)
-    modules = Enum.map(beams, &String.to_atom(Path.basename(&1, ".beam")))
-    app = {:application, name, List.keystore(props, :modules, 0, {:modules, modules})}
+
+    modules =
+      for beam <- beams,
+          do: Keyword.fetch!(:beam_lib.info(String.to_charlist(beam)), :module)
+
+    app =
+      {:application, name,
+       List.keystore(props, :modules, 0, {:modules, modules})}
+
     text = :unicode.characters_to_binary(:io_lib.format(~c"~tp.~n", [app]))
     File.write!(Path.join(out, "#{name}.app"), text)
   end
 
-  defp parse([], config), do: config
-  defp parse(["--stage", dest, src | rest], config), do: parse(rest, %{config | stage: config.stage ++ [{dest, src}]})
-  defp parse(["--package", package | rest], config), do: parse(rest, %{config | package: package})
-  defp parse(["--erl-lib", dir | rest], config), do: parse(rest, %{config | erl_libs: config.erl_libs ++ [dir]})
-  defp parse(["--opt", opt | rest], config), do: parse(rest, %{config | opts: config.opts ++ [opt]})
-  defp parse(["--require", file | rest], config), do: parse(rest, %{config | requires: config.requires ++ [file]})
+  defp parse([], config) do
+    Map.new(config, fn
+      {key, value} when is_list(value) -> {key, Enum.reverse(value)}
+      entry -> entry
+    end)
+  end
 
-  defp erl_libs(["--erl-libs", dir | rest], acc), do: erl_libs(rest, [dir | acc])
+  defp parse(["--stage", dest, src | rest], config),
+    do: parse(rest, %{config | stage: [{dest, src} | config.stage]})
+
+  defp parse(["--package", package | rest], config),
+    do: parse(rest, %{config | package: package})
+
+  defp parse(["--erl-lib", dir | rest], config),
+    do: parse(rest, %{config | erl_libs: [dir | config.erl_libs]})
+
+  defp parse(["--opt", opt | rest], config),
+    do: parse(rest, %{config | opts: [opt | config.opts]})
+
+  defp parse(["--require", file | rest], config),
+    do: parse(rest, %{config | requires: [file | config.requires]})
+
+  defp erl_libs(["--erl-libs", dir | rest], acc),
+    do: erl_libs(rest, [dir | acc])
+
   defp erl_libs(rest, acc), do: {Enum.reverse(acc), rest}
 
   defp erl_libs_env([]), do: []
-  defp erl_libs_env(dirs), do: [{"ERL_LIBS", dirs |> Enum.map(&Path.expand/1) |> Enum.join(path_separator())}]
+
+  defp erl_libs_env(dirs),
+    do: [
+      {"ERL_LIBS", Enum.map_join(dirs, path_separator(), &Path.expand/1)}
+    ]
 
   defp erl do
     bin = Path.join(to_string(:code.root_dir()), "bin")
@@ -120,13 +213,28 @@ defmodule DxElixirDriver do
     end
   end
 
-  defp elixir_root, do: :elixir |> :code.lib_dir() |> to_string() |> Path.dirname() |> Path.dirname()
+  defp elixir_root,
+    do:
+      :elixir
+      |> :code.lib_dir()
+      |> to_string()
+      |> Path.dirname()
+      |> Path.dirname()
 
   defp elixir_args(args) do
     lib = Path.join(elixir_root(), "lib")
 
     ["-noshell", "-elixir_root", lib, "-pa", Path.join([lib, "elixir", "ebin"])] ++
-      ["+fnu", "-kernel", "standard_io_encoding", "unicode", "-s", "elixir", "start_cli", "-extra" | args]
+      [
+        "+fnu",
+        "-kernel",
+        "standard_io_encoding",
+        "unicode",
+        "-s",
+        "elixir",
+        "start_cli",
+        "-extra" | args
+      ]
   end
 
   defp path_separator do
@@ -139,7 +247,10 @@ defmodule DxElixirDriver do
   defp warned?(output) do
     output
     |> String.split("\n")
-    |> Enum.any?(&(Regex.match?(~r/^\s*warning:/, &1) and not String.contains?(&1, "native name encoding of latin1")))
+    |> Enum.any?(
+      &(Regex.match?(~r/^\s*warning:/, &1) and
+          not String.contains?(&1, "native name encoding of latin1"))
+    )
   end
 
   defp relay(port, pending, tail) do
@@ -154,7 +265,9 @@ defmodule DxElixirDriver do
     end
   end
 
-  defp last_bytes(bytes, limit) when byte_size(bytes) > limit, do: binary_part(bytes, byte_size(bytes) - limit, limit)
+  defp last_bytes(bytes, limit) when byte_size(bytes) > limit,
+    do: binary_part(bytes, byte_size(bytes) - limit, limit)
+
   defp last_bytes(bytes, _), do: bytes
 
   defp emit(bytes) do
@@ -174,8 +287,15 @@ defmodule DxElixirDriver do
   end
 
   defp ran_nothing?(output) do
-    summary = output |> String.trim_trailing("\n") |> String.split("\n") |> Enum.take(-4) |> Enum.join("\n")
-    Regex.match?(~r/Result: 0 tests|(^|[^0-9])0 tests,/m, summary) and not String.contains?(summary, "excluded")
+    summary =
+      output
+      |> String.trim_trailing("\n")
+      |> String.split("\n")
+      |> Enum.take(-4)
+      |> Enum.join("\n")
+
+    Regex.match?(~r/Result: 0 tests|(^|[^0-9])0 tests,/m, summary) and
+      not String.contains?(summary, "excluded")
   end
 end
 
@@ -189,7 +309,12 @@ defmodule DxBeamScrub do
     {:ok, module, chunks} = :beam_lib.all_chunks(file)
     {:ok, {_, md5}} = :beam_lib.md5(file)
     chunks = for {id, data} <- chunks, do: {id, chunk(id, data, cwd)}
-    chunks = if cwd_in_strings?(chunks, cwd), do: recompile(module, chunks), else: chunks
+
+    chunks =
+      if cwd_in_strings?(chunks, cwd),
+        do: recompile(module, chunks),
+        else: chunks
+
     seed = :erlang.md5(for {id, data} <- chunks, id in @seeded, do: data)
     chunks = for {id, data} <- chunks, do: {id, reseed(id, data, md5, seed)}
     {:ok, binary} = :beam_lib.build_module(chunks)
@@ -199,18 +324,37 @@ defmodule DxBeamScrub do
   def relative(cwd, cwd), do: "."
   def relative(string, cwd), do: String.replace(string, cwd <> "/", "")
 
-  defp chunk(~c"LitT", <<0::32, literals::binary>>, cwd), do: <<0::32, literals(literals, cwd)::binary>>
+  defp chunk(~c"LitT", <<0::32, literals::binary>>, cwd),
+    do: <<0::32, literals(literals, cwd)::binary>>
 
   defp chunk(~c"LitT", <<_::32, packed::binary>>, cwd) do
     body = literals(:zlib.uncompress(packed), cwd)
     <<byte_size(body)::32, :zlib.compress(body)::binary>>
   end
 
+  defp chunk(~c"Line", data, cwd), do: line_files(data, cwd <> "/")
+
   defp chunk(id, data, cwd) when id in [~c"Dbgi", ~c"Docs"] do
-    :erlang.term_to_binary(scrub(:erlang.binary_to_term(data), cwd), [:compressed, :deterministic])
+    :erlang.term_to_binary(scrub(:erlang.binary_to_term(data), cwd), [
+      :compressed,
+      :deterministic
+    ])
   end
 
   defp chunk(_, data, _), do: data
+
+  defp line_files(data, prefix) do
+    case :binary.match(data, prefix) do
+      {at, length} ->
+        <<before::binary-size(^at - 2), size::16, _::binary-size(^length),
+          rest::binary>> = data
+
+        <<before::binary, size - length::16, line_files(rest, prefix)::binary>>
+
+      :nomatch ->
+        data
+    end
+  end
 
   defp cwd_in_strings?(chunks, cwd) do
     {_, strings} = List.keyfind(chunks, ~c"StrT", 0, {~c"StrT", ""})
@@ -221,7 +365,14 @@ defmodule DxBeamScrub do
     {_, dbgi} = List.keyfind(chunks, ~c"Dbgi", 0)
     {:debug_info_v1, backend, data} = :erlang.binary_to_term(dbgi)
     {:ok, forms} = backend.debug_info(:erlang_v1, module, data, [])
-    {:ok, ^module, binary} = :compile.noenv_forms(forms, [:binary, :deterministic, :no_spawn_compiler_process])
+
+    {:ok, ^module, binary} =
+      :compile.noenv_forms(forms, [
+        :binary,
+        :deterministic,
+        :no_spawn_compiler_process
+      ])
+
     {:ok, _, code} = :beam_lib.all_chunks(binary)
     code = Map.drop(Map.new(code), [~c"Attr", ~c"CInf", ~c"Dbgi"])
     for {id, data} <- chunks, do: {id, Map.get(code, id, data)}
@@ -229,7 +380,11 @@ defmodule DxBeamScrub do
 
   defp literals(<<count::32, entries::binary>>, cwd) do
     for <<size::32, term::binary-size(size) <- entries>>, into: <<count::32>> do
-      bin = :erlang.term_to_binary(scrub(:erlang.binary_to_term(term), cwd), [:deterministic])
+      bin =
+        :erlang.term_to_binary(scrub(:erlang.binary_to_term(term), cwd), [
+          :deterministic
+        ])
+
       <<byte_size(bin)::32, bin::binary>>
     end
   end
@@ -246,7 +401,11 @@ defmodule DxBeamScrub do
   end
 
   defp reseed(~c"FunT", <<count::32, funs::binary>>, _, <<uniq::32, _::binary>>) do
-    <<count::32, (for <<head::binary-size(20), _::32 <- funs>>, into: <<>>, do: <<head::binary, uniq::32>>)::binary>>
+    <<count::32,
+      for(<<head::binary-size(20), _::32 <- funs>>,
+        into: <<>>,
+        do: <<head::binary, uniq::32>>
+      )::binary>>
   end
 
   defp reseed(_, data, _, _), do: data
@@ -259,8 +418,12 @@ defmodule DxBeamScrub do
       else: [scrub(head, cwd) | scrub(tail, cwd)]
   end
 
-  defp scrub(term, cwd) when is_tuple(term), do: term |> Tuple.to_list() |> Enum.map(&scrub(&1, cwd)) |> List.to_tuple()
-  defp scrub(term, cwd) when is_map(term), do: :maps.map(fn _key, value -> scrub(value, cwd) end, term)
+  defp scrub(term, cwd) when is_tuple(term),
+    do: term |> Tuple.to_list() |> Enum.map(&scrub(&1, cwd)) |> List.to_tuple()
+
+  defp scrub(term, cwd) when is_map(term),
+    do: :maps.map(fn _key, value -> scrub(value, cwd) end, term)
+
   defp scrub(term, _), do: term
 end
 

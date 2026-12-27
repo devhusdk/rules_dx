@@ -1,16 +1,14 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
-# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
-
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "extract.ps1",
     ],
     visibility = VIS_TOOLS,
@@ -20,19 +18,19 @@ rust_test(
     name = "extract_test",
     srcs = ["extract_test.rs"],
     data = [
-        "//tools/docs/powershell/fixture:ledger_docs",
+        "//tools/docs/powershell/fixture:ledger.docs",
         "//tools/docs/powershell/fixture:ledger_srcs",
-        "//tools/docs/powershell/fixture:scoped_docs",
+        "//tools/docs/powershell/fixture:scoped.docs",
         "//tools/docs/powershell/fixture:scoped_srcs",
-        "//tools/docs/powershell/fixture:tally_docs",
+        "//tools/docs/powershell/fixture:tally_library.docs",
         "//tools/docs/powershell/fixture:tally_srcs",
         "@dx_prebuilt//dx:powershell_extract",
     ],
     env = {
-        "DX_LEDGER_SHARD": "$(rootpath //tools/docs/powershell/fixture:ledger_docs)",
+        "DX_LEDGER_SHARD": "$(rootpath //tools/docs/powershell/fixture:ledger.docs)",
         "DX_POWERSHELL_EXTRACT": "$(rootpath @dx_prebuilt//dx:powershell_extract)",
-        "DX_SCOPED_SHARD": "$(rootpath //tools/docs/powershell/fixture:scoped_docs)",
-        "DX_TALLY_SHARD": "$(rootpath //tools/docs/powershell/fixture:tally_docs)",
+        "DX_SCOPED_SHARD": "$(rootpath //tools/docs/powershell/fixture:scoped.docs)",
+        "DX_TALLY_SHARD": "$(rootpath //tools/docs/powershell/fixture:tally_library.docs)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -53,18 +51,7 @@ powershell_test(
         "//tools/docs/powershell/fixture:ledger_srcs",
         "//tools/docs/powershell/fixture:scoped_srcs",
     ],
-    deps = ["//powershell:dx_coverage"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+    deps = ["//powershell/private/coverage:dx_coverage"],
 )
 
 module_srcs(
@@ -73,4 +60,26 @@ module_srcs(
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "extract.ps1",
+        "extract_script.Describe.ps1",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

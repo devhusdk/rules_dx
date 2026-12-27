@@ -1,5 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_import")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -65,10 +65,7 @@ cc_import(
 )
 
 exports_files([
-    "crate_licenses.bzl",
-    "crate_licenses_repo.bzl",
     "defs.bzl",
-    "selene.BUILD.bazel",
 ])
 
 exports_files(
@@ -76,19 +73,19 @@ exports_files(
     visibility = ["//rust:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "crate_licenses.bzl",
         "crate_licenses_repo.bzl",
         "defs.bzl",
         "probe.bzl",
+        "proto.bzl",
         "selene.BUILD.bazel",
-        "wasm_bindgen.bzl",
         "upstream.bzl",
+        "wasm_bindgen.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

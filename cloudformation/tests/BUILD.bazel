@@ -1,5 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 cloudformation_library(
@@ -13,13 +14,17 @@ dx_direct_sources_test(
     target_under_test = ":app",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "cloudformation",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "app",
 )
 
 cloudformation_library(
@@ -27,4 +32,22 @@ cloudformation_library(
     srcs = ["fixtures/template/dirty.yaml"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["fixtures/template/dirty.yaml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

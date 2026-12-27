@@ -125,7 +125,26 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
     assert!(
         expressions
             .iter()
-            .any(|expression| expression == "kind(\"_oci_config\", //...)"),
+            .any(|expression| expression == "kind(\"_oci_config\", set(\"//...\"))"),
+        "{expressions:?}"
+    );
+}
+
+#[test]
+fn a_folder_scope_without_locks_still_scans_its_images() {
+    let (code, out, _, harness) =
+        audit_image("image-folder", DEBIAN_REPORT, None, &["apps/frontend"]);
+    assert_eq!(code, 1i32, "{out}");
+    assert_eq!(
+        image_findings(&out),
+        [high("CVE-2022-3602"), high("CVE-2023-0286")],
+        "{out}"
+    );
+    let expressions = harness.query.expressions.borrow();
+    assert!(
+        expressions
+            .iter()
+            .any(|expression| expression == "kind(\"_oci_config\", set(\"//apps/frontend/...\"))"),
         "{expressions:?}"
     );
 }

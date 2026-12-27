@@ -1,5 +1,6 @@
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
 load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//msix:defs.bzl", "msix_package")
 
 # keep
@@ -28,4 +29,10 @@ msix_package(
 cc_binary(
     name = "new",
     srcs = ["new.cc"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

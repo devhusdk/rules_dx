@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//haskell:defs.bzl", "haskell_binary")
+
+haskell_binary(
+    name = "Main",
+    srcs = ["Main.hs"],
+    deps = [
+        "//tests/Demo",
+        "//tests/Demo/Text",
+        "@rules_dx//haskell/lib:base",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

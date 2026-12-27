@@ -1,12 +1,13 @@
 """Quality tool rows for the lua family."""
 
-load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "QUALITY_CRATES_UNSUPPORTED", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "luals",
+        suppressions = markers(["---@diagnostic"], [".lua"]),
         adapters = {"typecheck": ["lua"]},
         config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning", categories = {
@@ -16,9 +17,19 @@ TOOLS = [
             "luals/param-type-mismatch": "error",
             "luals/return-type-mismatch": "error",
         }),
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["lua"],
+                context = "target_coupled",
+                family = "lua",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "selene",
+        suppressions = markers(["selene: allow"], [".lua"]),
         adapters = {"lint": ["lua"]},
         config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "warning"),
@@ -36,6 +47,7 @@ TOOLS = [
     ),
     tool(
         id = "stylua",
+        suppressions = unguarded(["stylua: ignore"], LAYOUT_ONLY),
         adapters = {"format": ["lua"]},
         config = config(suffixes = [".toml"], ships_config = True),
         support = [

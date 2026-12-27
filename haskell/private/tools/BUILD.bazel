@@ -1,12 +1,21 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:cells.bzl", "cell_setting")
+load("//core:platform_support.bzl", "lang_cells")
+load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+alias(
+    name = "stack",
+    actual = select({
+        cell_setting("//haskell/private/toolchain", cell): "@stack_%s//:tool" % cell
+        for cell in lang_cells("haskell")
+    }),
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

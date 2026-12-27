@@ -1,14 +1,18 @@
 """Quality tool rows for the cc family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("@dx_langs//:langs.bzl", "LANGS")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 _OBJC_UNSUPPORTED = {key: "objc_library builds only with an Apple toolchain" for key in ["linux_arm64", "linux_x86_64", "windows_arm64", "windows_x86_64"]}
 
+_CUDA_WINDOWS = LANGS["cuda"]["limits"]["cuda_windows"]["platforms"]
+
 TOOLS = [
     tool(
         id = "clang_format",
+        suppressions = unguarded(["clang-format off"], LAYOUT_ONLY),
         adapters = {"format": ["c", "cpp", "cuda", "objc", "objcpp"]},
         config = config(suffixes = [".clang-format"], files = [".clang-format"], ships_config = True),
         support = [
@@ -34,6 +38,7 @@ TOOLS = [
     ),
     tool(
         id = "clang_syntax",
+        suppressions = markers(["#pragma GCC diagnostic ignored", "#pragma clang diagnostic ignored"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
         support = [
             row(
@@ -56,6 +61,7 @@ TOOLS = [
     ),
     tool(
         id = "clang_tidy",
+        suppressions = markers(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
         config = config(suffixes = [".clang-tidy"], ships_config = True),
         severity = severity(categories = {
@@ -85,6 +91,7 @@ TOOLS = [
                 family = "cuda",
                 fix = "check_only",
                 platforms = ["linux_arm64", "linux_x86_64"],
+                unsupported = LANGS["cuda"]["unsupported"] | {key: "clang-tidy does not support nvcc with an MSVC host compiler, the only one nvcc has on Windows" for key in _CUDA_WINDOWS},
             ),
             row(
                 capability = "lint",
@@ -99,6 +106,7 @@ TOOLS = [
     ),
     tool(
         id = "nvcc_syntax",
+        suppressions = markers(["#pragma nv_diag_suppress"], [".cu", ".cuh"]),
         adapters = {"typecheck": ["cuda"]},
         support = [
             row(
@@ -107,7 +115,8 @@ TOOLS = [
                 context = "target_coupled",
                 family = "cuda",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "windows_x86_64"],
+                platforms = LANGS["cuda"]["platforms"],
+                unsupported = LANGS["cuda"]["unsupported"],
             ),
         ],
     ),

@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import shlex
+import subprocess
 import sys
 import tempfile
 import types
@@ -15,7 +16,7 @@ from collections.abc import Callable, Iterator, MutableMapping, Sequence
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import ansible_windows
-from tool_bootstrap import Dynamic, import_tool, site_packages
+from tool_bootstrap import Dynamic, import_module, site_packages
 
 COLLECTIONS_FLAG = "--dx-collections-path"
 COLLECTIONS_ARGS = 2
@@ -74,9 +75,8 @@ def take_defaults_unparsed() -> None:
     It parses the text as Python, which prints a warning for some paths, such as
     one with a part `1if`.
     """
-    import_tool("ansible.config.manager", "ConfigManager")
-    manager: Dynamic = importlib.import_module("ansible.config.manager")
-    environment = import_tool("jinja2", "Environment")()
+    manager = import_module("ansible.config.manager")
+    environment = import_module("jinja2").Environment()
 
     def from_string(text: str) -> Dynamic:
         expression = text.removeprefix("{{").removesuffix("}}")
@@ -102,7 +102,7 @@ def shim_main(name: str, args: Sequence[str]) -> int:
 
     """
     take_defaults_unparsed()
-    entry = import_tool(SHIM_MODULES[name], "main")
+    entry = import_module(SHIM_MODULES[name]).main
     if name == "ansible-doc":
         list_linked_plugins()
     sys.argv = [name, *list(args)]
@@ -110,7 +110,9 @@ def shim_main(name: str, args: Sequence[str]) -> int:
 
 
 def write_shims(directory: str, script: str) -> str:
-    """Write one executable shell shim per ansible CLI and return the directory.
+    """Write one executable shim per ansible CLI and return the directory.
+
+    Windows finds a program only by an ending in PATHEXT, so it gets `.cmd` files.
 
     Parameters
     ----------
@@ -128,11 +130,13 @@ def write_shims(directory: str, script: str) -> str:
     root = pathlib.Path(directory)
     root.mkdir(parents=True, exist_ok=True)
     for name in SHIM_MODULES:
-        path = root / name
-        body = (
-            f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(script)} "
-            f'--ansible-shim {shlex.quote(name)} "$@"\n'
-        )
+        command = [sys.executable, script, "--ansible-shim", name]
+        if IS_WINDOWS:
+            path = root / f"{name}.cmd"
+            body = f"@{subprocess.list2cmdline(command)} %*\n"
+        else:
+            path = root / name
+            body = f'#!/bin/sh\nexec {shlex.join(command)} "$@"\n'
         path.write_text(body, encoding="utf-8")
         path.chmod(SHIM_MODE)
     return directory
@@ -140,6 +144,9 @@ def write_shims(directory: str, script: str) -> str:
 
 def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str:
     """Export import roots, shim PATH, cache dirs and the collections path into environ.
+
+    Windows also gets a home directory, which a quality action does not pass and
+    without which `~` in a path is an error.
 
     Parameters
     ----------
@@ -165,7 +172,10 @@ def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str
         environ["PYTHONPATH"] = os.pathsep.join(sites)
     shims = write_shims(str(tmp / "ansible-bin"), SCRIPT)
     environ["PATH"] = shims
-    environ.setdefault("ANSIBLE_HOME", str(tmp / "ansible-home"))
+    home = str(tmp / "ansible-home")
+    environ.setdefault("ANSIBLE_HOME", home)
+    if IS_WINDOWS:
+        environ["USERPROFILE"] = home
     environ.setdefault("ANSIBLE_LOCAL_TEMP", str(tmp / "ansible-local"))
     environ.setdefault("XDG_CACHE_HOME", str(tmp / "ansible-cache"))
     environ["ANSIBLE_COLLECTIONS_SCAN_SYS_PATH"] = "False"
@@ -217,6 +227,15 @@ class RuleGuard:
     ) -> bool:
         """Collect the exception, unless the rule had nothing to check.
 
+        Parameters
+        ----------
+        kind : type[BaseException] | None
+            Type of the exception.
+        error : BaseException | None
+            The exception, or None when the call succeeded.
+        trace : types.TracebackType | None
+            Traceback of the exception.
+
         Returns
         -------
         bool
@@ -250,7 +269,7 @@ def nothing_to_check(rule: Dynamic, file: Dynamic, error: BaseException) -> bool
         because it runs `main()` on import.
 
     """
-    if isinstance(error, import_tool("ansible.parsing.vault", "AnsibleVaultError")):
+    if isinstance(error, import_module("ansible.parsing.vault").AnsibleVaultError):
         return str(file.content).startswith(VAULT_HEADER)
     if rule.id != "args":
         return False
@@ -367,6 +386,11 @@ class BecomeMethods:
     def __contains__(self, name: object) -> bool:
         """Tell whether Ansible knows a method.
 
+        Parameters
+        ----------
+        name : object
+            Name of the method.
+
         Returns
         -------
         bool
@@ -473,14 +497,14 @@ def crash_findings(
     """
     if not crashes:
         return []
-    runner = import_tool("ansiblelint.runner", "Runner")(
+    runner = import_module("ansiblelint.runner").Runner(
         rules=rules, exclude_paths=rules.options.exclude_paths
     )
     listed = copy.copy(file)
     listed.explicit = False
     if runner.is_excluded(listed):
         return []
-    match_error = import_tool("ansiblelint.errors", "MatchError")
+    match_error = import_module("ansiblelint.errors").MatchError
     findings = []
     for rule, task, error in crashes:
         subject, line = "this file", 1
@@ -510,7 +534,7 @@ def report_rule_errors() -> None:
     `warn_list`, which ansible-lint does not read for its internal rules.
     """
     crashes: list[Crash] = []
-    collection = import_tool("ansiblelint.rules", "RulesCollection")
+    collection = import_module("ansiblelint.rules").RulesCollection
     register, run = collection.register, collection.run
 
     def register_rule(rules: Dynamic, rule: Dynamic, **kwargs: Dynamic) -> None:
@@ -525,8 +549,8 @@ def report_rule_errors() -> None:
         return found + crash_findings(rules, file, crashes)
 
     collection.register, collection.run = register_rule, run_rules
-    options = import_tool("ansiblelint.config", "options")
-    internal_error = import_tool("ansiblelint._internal.rules", "RuntimeErrorRule")
+    options = import_module("ansiblelint.config").options
+    internal_error = import_module("ansiblelint._internal.rules").RuntimeErrorRule
     internal_error.options = property(lambda _rule: options)
 
 
@@ -579,7 +603,7 @@ def answer_without_ansible_commands() -> None:
         return load_config(data=read_config(), **kwargs)
 
     runtime.AnsibleConfig = ansible_config
-    version = runtime.Version(import_tool("ansible.release", "__version__"))
+    version = runtime.Version(import_module("ansible.release").__version__)
     runtime.Runtime.version = property(lambda _runtime: version)
 
 
@@ -609,10 +633,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return USAGE_ERROR
         collections = args[1]
         args = args[2:]
-    prepare_env(os.environ, collections)
-    sys.argv = ["ansible-lint", *args]
+    shims = prepare_env(os.environ, collections)
+    sys.argv = [str(pathlib.Path(shims, "ansible-lint")), *args]
     take_defaults_unparsed()
-    entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
+    entry = import_module("ansiblelint.__main__").__dict__["_run_cli_entrypoint"]
     name_modules_like_ansible()
     report_rule_errors()
     answer_without_ansible_commands()

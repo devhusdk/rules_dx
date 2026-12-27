@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//apple/private/xcode:version.bzl", "XCODE_VERSION", "version_matches")
-load("//cc:defs.bzl", "cc_objc_library")
+load("//cc/private:defs.bzl", "declare_cc_objc_library")
 load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform_transition", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
 load(":validate.bzl", "sdk_errors")
@@ -49,7 +49,7 @@ _OBJC_WARNINGS = [
 
 def app_objc_library(name, **kwargs):
     """Declares the private objc_library an Apple bundle macro compiles its srcs in."""
-    cc_objc_library(
+    declare_cc_objc_library(
         name = name,
         copts = _OBJC_WARNINGS,
         tags = ["manual"],

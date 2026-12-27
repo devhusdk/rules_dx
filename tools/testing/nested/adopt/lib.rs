@@ -74,12 +74,9 @@ pub mod compose {
                     .or_insert(text);
             }
         }
-        let mut preset = dx_preset::render_build_settings_off(&dx_families::build_settings_off(
+        let preset = dx_preset::render_build_settings_off(&dx_families::build_settings_off(
             langs.iter().copied(),
         ));
-        if dx_families::cc_toolchains_off(langs.iter().copied()) {
-            preset.push_str(&dx_preset::render_cc_off(dx_preset::DEFAULT_REPO));
-        }
         Ok(Composed {
             files,
             module_body: body,

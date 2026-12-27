@@ -79,10 +79,9 @@ mod tests {
             .iter()
             .position(|arg| arg == "--")
             .unwrap_or(options.len());
-        let quality_set = dx_path::state::quality_set_option("");
         repository_options(options.get(..end).unwrap_or_default())
             .into_iter()
-            .filter(|option| !option.starts_with(&quality_set) && option != OFFLINE_OPTION)
+            .filter(|option| option != OFFLINE_OPTION)
             .collect()
     }
 
@@ -203,8 +202,12 @@ mod tests {
             ),
             (
                 "check",
-                plan_shared_build(
-                    &[Command::Format, Command::Lint, Command::Typecheck],
+                plan_shared_build(&scope, &options, bep, &startup(), Selection::default()),
+            ),
+            (
+                "check with tests",
+                plan_checks_with_tests(
+                    Command::Test,
                     &scope,
                     &options,
                     bep,
@@ -213,9 +216,9 @@ mod tests {
                 ),
             ),
             (
-                "check with tests",
+                "check with coverage",
                 plan_checks_with_tests(
-                    &[Command::Format, Command::Lint, Command::Typecheck],
+                    Command::Coverage,
                     &scope,
                     &options,
                     bep,

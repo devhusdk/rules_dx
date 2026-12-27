@@ -133,7 +133,7 @@ mod tests {
     use crate::args::BuildMode;
     use crate::resolve::rule_graph::packages_expression;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, first_line, resolve, tree, with_analysis_query};
+    use crate::resolve::{FakeQuery, resolve, tree, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
@@ -297,6 +297,43 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_that_only_lacks_downloads_is_fetched_beside_one_with_broken_packages() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-folders-");
+        let missing = "ERROR: no such package '@@rules_go+//go': java.io.IOException: Failed to download repository @@rules_go+: download is disabled.\nERROR: error loading package 'cli/bep': Encountered error while reading extension file 'dx_bep/data.bzl': no such package '@@rules_rs++crate+dx_crates//dx_bep': no such package '@@rules_rs+//rs': java.io.IOException: Failed to download repository @@rules_rs+: download is disabled.\nERROR: Skipping '//gazelle/...': no targets found beneath 'gazelle'\n";
+        for stderr in [missing.to_owned(), FakeQuery::coloured(missing)] {
+            let query = FakeQuery::new(vec![
+                QueryResult {
+                    code: Some(KEEP_GOING_PARTIAL),
+                    ..FakeQuery::failed(&stderr)
+                },
+                FakeQuery::ok(""),
+                FakeQuery::ok(""),
+                FakeQuery::ok("//cli/bep:bep\n//gazelle:gazelle\n"),
+            ]);
+            let result = run_partial_query_file(
+                "set(//cli/... //gazelle/...)",
+                &[],
+                "folders",
+                scratch.path(),
+                &query,
+                &[],
+            )
+            .expect("query");
+            assert_eq!(
+                parse_owners(&result.stdout, "folders"),
+                Ok(strings(&["//cli/bep:bep", "//gazelle:gazelle"]))
+            );
+            let fetched: Vec<String> = query
+                .calls()
+                .into_iter()
+                .flat_map(|(argv, _)| argv)
+                .filter(|arg| arg.starts_with("--repo="))
+                .collect();
+            assert_eq!(fetched, ["--repo=@@rules_go+"]);
+        }
+    }
+
+    #[test]
     fn host_fetches_analyze_with_the_build_options_of_the_run() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-fetch-options-");
         let unfetched = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\n";
@@ -439,25 +476,5 @@ mod tests {
             err.to_string(),
             "query owners failed: could not launch Bazel: bazel: not found; install Bazelisk as `bazel`, then run dx status"
         );
-    }
-
-    #[test]
-    fn empty_stderr_reports_a_default_diagnostic() {
-        assert_eq!(first_line(b""), "no Bazel diagnostic");
-        assert_eq!(first_line(b"\n  \n"), "no Bazel diagnostic");
-        let long = format!("x: {}", "y".repeat(400));
-        let got = first_line(long.as_bytes());
-        assert!(got.len() <= 303, "bounded: {}", got.len());
-        assert!(got.ends_with("..."));
-    }
-
-    #[test]
-    fn a_wide_character_on_the_truncation_edge_is_not_split() {
-        let mut stderr = "x".repeat(298);
-        stderr.push('\u{20ac}');
-        stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
-        let got = first_line(stderr.as_bytes());
-        assert_eq!(got, format!("{}...", "x".repeat(298)));
-        assert!(got.len() <= 301, "bounded: {}", got.len());
     }
 }

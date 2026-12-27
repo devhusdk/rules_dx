@@ -46,7 +46,7 @@ class FilteredTSConfigReader {
 		if (dropped.size > 0) {
 			logger.info(
 				`Ignoring typedocOptions from tsconfig (${[...dropped].join(", ")}); ` +
-					"set TypeDoc options through the rule's options attribute.",
+					"set TypeDoc options through the library's docs_options attribute.",
 			);
 		}
 		return result;

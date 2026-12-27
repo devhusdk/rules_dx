@@ -287,10 +287,8 @@ use super::no_targets;
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_error::{DxError, Location};
+use dx_output::{EXCERPT_BYTES, EXCERPT_LINES, diagnostic_excerpt};
 use dx_process::{Scope, bazel_place};
-
-const EXCERPT_LINES: usize = 20;
-const EXCERPT_BYTES: usize = 4096;
 
 pub(crate) const KEEP_GOING_PARTIAL: i32 = 3;
 
@@ -453,6 +451,12 @@ pub enum ResolveError {
 impl ResolveError {
     #[inline]
     #[must_use]
+    pub fn adopt(error: &dx_adopt::AdoptError) -> Self {
+        Self::Config(DxError::failure(error.to_string()).with_location(error.location()))
+    }
+
+    #[inline]
+    #[must_use]
     pub fn location(&self) -> Option<&Location> {
         match *self {
             Self::Config(ref problem) => problem.location(),
@@ -488,7 +492,7 @@ impl ResolveError {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryFailure {
-    #[error("{}", disk::full_message(*.status, .path, *.free))]
+    #[error("{}", disk::full_message(Some(*.status), .path, *.free))]
     DiskFull {
         status: i32,
         path: PathBuf,
@@ -516,7 +520,7 @@ impl QueryFailure {
         Self::Exit {
             location: bazel_place::first_error(&String::from_utf8_lossy(&result.stderr), cwd),
             status: result.code,
-            excerpt: dx_output::diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),
+            excerpt: diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),
         }
     }
 

@@ -1,16 +1,13 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core:defs.bzl", "starlark_library")
+load("//rust:defs.bzl", dx_rust_library = "rust_library")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "clippy_lint_flags_test", "lint_shares_clippy_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:private"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
 )
 
 rust_library(
@@ -142,4 +139,44 @@ build_test(
         ":linted_test_diagnostics",
         ":mixed_diagnostics",
     ],
+)
+
+dx_rust_library(
+    name = "base_files",
+    srcs = ["base.rs"],
+    crate_name = "clippy_graph_base_files",
+    crate_root = "base.rs",
+)
+
+dx_rust_library(
+    name = "linted_files",
+    srcs = ["linted.rs"],
+    crate_name = "clippy_graph_linted_files",
+    crate_root = "linted.rs",
+    deps = [":base"],
+)
+
+dx_rust_library(
+    name = "mixed_files",
+    srcs = ["mixed.rs"],
+    crate_name = "clippy_graph_mixed_files",
+    crate_root = "mixed.rs",
+    deps = [
+        ":base",
+        ":linted",
+        ":unlinted",
+    ],
+)
+
+dx_rust_library(
+    name = "unlinted_files",
+    srcs = ["unlinted.rs"],
+    crate_name = "clippy_graph_unlinted_files",
+    crate_root = "unlinted.rs",
+    deps = [":base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

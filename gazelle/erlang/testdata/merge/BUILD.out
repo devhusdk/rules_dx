@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 APPS = ["//visibility:public"]
@@ -11,4 +12,13 @@ erlang_app(
     app_env = "[{max_keys, 3}]",
     app_version = "1.0.0",
     visibility = APPS,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

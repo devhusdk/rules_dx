@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
 
 ocaml_test(
     name = "greet_test",
     main = "greet_test.ml",
     deps = ["//src:greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

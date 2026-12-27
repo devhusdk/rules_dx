@@ -19,6 +19,7 @@ pub use workflow::{CONSUMER_WORKFLOW_PIN, CiProvider, render_consumer_caller};
 #[cfg(test)]
 use crate::AdoptError;
 use crate::Ownership;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileKind {
@@ -46,9 +47,18 @@ pub struct Applied {
 
 #[inline]
 pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
-    ownership
-        .header(path, None)
-        .map_or_else(|| body.to_owned(), |header| format!("{header}\n{body}"))
+    let start = if is_yaml(path) { "---\n" } else { "" };
+    let body = body.strip_prefix(start).unwrap_or(body);
+    ownership.header(path, None).map_or_else(
+        || format!("{start}{body}"),
+        |header| format!("{start}{header}\n{body}"),
+    )
+}
+
+fn is_yaml(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "yml" || extension == "yaml")
 }
 
 #[cfg(test)]

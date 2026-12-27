@@ -1,8 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-exports_files(["pin.env"])
 
 rust_test(
     name = "pin_test",
@@ -11,10 +9,10 @@ rust_test(
         "pin.env",
         "//.github:workflows",
         "//ci/gitlab:dx.gitlab-ci.yml",
-        "//cli/adopt:templates/dx-update.yml",
+        "//cli/adopt:templates/.github/workflows/dx-update.yml",
     ],
     env = {
-        "DX_ADOPT_UPDATE_WORKFLOW": "$(rootpath //cli/adopt:templates/dx-update.yml)",
+        "DX_ADOPT_UPDATE_WORKFLOW": "$(rootpath //cli/adopt:templates/.github/workflows/dx-update.yml)",
         "DX_BAZELISK_PIN": "$(rootpath pin.env)",
         "DX_GITLAB_CI": "$(rootpath //ci/gitlab:dx.gitlab-ci.yml)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
@@ -22,13 +20,13 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "release.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

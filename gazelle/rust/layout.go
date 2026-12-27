@@ -74,7 +74,6 @@ type BinaryTarget struct {
 	Crate string
 	Test  string
 	Root  string
-	Found bool
 }
 
 type CrateShape struct {
@@ -127,7 +126,7 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 		if target == shape.LibTarget {
 			target = common.BinaryName(target)
 		}
-		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root, Found: true})
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root})
 	}
 	for _, root := range roots.TestRoots {
 		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))
@@ -149,8 +148,9 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 }
 
 type crateSources struct {
-	read   func(string) ([]byte, error)
-	parsed map[string]parsedFile
+	untested bool
+	read     func(string) ([]byte, error)
+	parsed   map[string]parsedFile
 }
 
 type parsedFile struct {
@@ -233,6 +233,9 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			}
 			switch len(found) {
 			case 0:
+				if s.untested && m.CfgTest {
+					continue
+				}
 				return fmt.Errorf("rust: %s: orphan module `%s` declared in %s: no %s; add the source or remove the declaration",
 					root, m.Name, file, strings.Join(candidates, " or "))
 			case 1:

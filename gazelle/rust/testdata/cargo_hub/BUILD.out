@@ -1,1 +1,12 @@
 # gazelle:dx_rust_crates_hub dx_quality_crates
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

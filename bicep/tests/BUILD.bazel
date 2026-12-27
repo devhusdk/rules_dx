@@ -1,6 +1,7 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load(":defs_tests.bzl", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
 load(":registry_cache.bzl", "registry_cache")
@@ -35,22 +36,18 @@ bicep_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "non_bicep_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_src",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "non_bicep_src_fails": (":bad_src", "notes.txt"),
+        "config_in_data_fails": (":config_in_data", 'bind it with dx_tool_config(tool = "bicep")'),
+    },
 )
 
 bicep_library(
     name = "config_in_data",
     data = ["fixtures/module/bicepconfig.json"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "config_in_data_fails",
-    expected_failure_substring = 'bind it with dx_tool_config(tool = "bicep")',
-    target = ":config_in_data",
 )
 
 registry_unit_tests(name = "registry_unit")
@@ -83,15 +80,17 @@ registry_deps_test(
     target_under_test = ":registry_app",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "registry_cache.bzl",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["bicep"],
+        "lint": [
+            "bicep",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "lib",
 )
 
 bicep_library(
@@ -117,4 +116,35 @@ bicep_library(
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
     deps = [":registry_fixture"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "fixtures/module/bicepconfig.json",
+        "fixtures/module/data.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "remote_schema",
+    testonly = True,
+    srcs = ["fixtures/registry/main.json"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "registry_cache.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

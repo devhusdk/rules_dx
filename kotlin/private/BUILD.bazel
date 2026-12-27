@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load("//core:wrapper.bzl", "dx_warnings_as_errors")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":javac_opts.bzl", "kotlin_javac_options")
 
@@ -31,19 +31,17 @@ kotlin_javac_options(
 
 exports_files([
     "defs.bzl",
-    "toolchains.BUILD.bazel",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "javac_opts.bzl",
         "kwargs.bzl",
         "toolchains.BUILD.bazel",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -1,14 +1,12 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(
     [
@@ -47,16 +45,51 @@ upstream_sh_library(
     tags = ["manual"],
 )
 
+upstream_sh_library(
+    name = "upstream_library_extensionless_dirty",
+    srcs = ["extensionless_dirty"],
+    tags = ["manual"],
+)
+
 dx_coverage_test(
     name = "python_report_test",
     covered_source = "hello.py",
     subject = "//python/tests/fixtures/hello:generic_unittest_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["shell"],
+        "lint": [
+            "shell",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "conformance",
 )
 
 module_srcs(name = "module_srcs")
+
+shell_library(
+    name = "shell_files",
+    srcs = ["clean.sh"],
+)
+
+shell_library(
+    name = "dirty_shell_files",
+    srcs = [
+        "extensionless_dirty",
+        "lint_dirty.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

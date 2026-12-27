@@ -140,7 +140,7 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 		seen[module] = true
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func (l *dLang) declaredModule(f *rule.File, src string) (string, bool) {
@@ -213,6 +213,16 @@ func (s *dirSources) declaredModules(into map[string]string) {
 	}
 }
 
+func writtenTestSources(args language.GenerateArgs) map[string]bool {
+	owners := common.FileOwners(args, dKinds)
+	libraries := owners.Where(func(o common.Owner) bool { return o.Kind == LibraryKind })
+	written := owners.Where(func(o common.Owner) bool { return o.Ours() && o.Kind == TestKind })
+	maps.DeleteFunc(written, func(src string, _ bool) bool {
+		return libraries[src] || !common.IsTestSource(src, SupportedExts, []string{"_test"})
+	})
+	return written
+}
+
 func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
 	if dub != nil && dub.err != nil && slices.ContainsFunc(args.RegularFiles, isSupported) {
@@ -230,7 +240,9 @@ func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.
 
 func addTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, res language.GenerateResult, srcs *dirSources) language.GenerateResult {
 	desired := make(map[string]bool)
+	untested := func(*rule.Rule) bool { return false }
 	if len(res.Gen) > 0 && res.Gen[0].Kind() == LibraryKind {
+		untested = testOfOnly(args, res.Gen[0])
 		libImports, _ := common.UnwrapImportSet(res.Imports[0])
 		if test, imports := libraryTest(args, res.Gen[0], libImports, srcs); test != nil {
 			res.Gen = append(res.Gen, test)
@@ -244,9 +256,21 @@ func addTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, res lan
 	})
 	lost := common.LostPackageBinary(args, kinds, BinaryKind, isSupported, func() (string, error) { return common.PackageTargetName(args) })
 	return common.MergeStaleOwned(args, res, kinds, func(r *rule.Rule) bool {
-		return lost(r) && !generatedBinary(args.File, r.Name())
+		return untested(r) || lost(r) && !generatedBinary(args.File, r.Name())
 	})
 }
+
+func testOfOnly(args language.GenerateArgs, lib *rule.Rule) func(*rule.Rule) bool {
+	srcs := lib.AttrStrings("srcs")
+	return func(r *rule.Rule) bool {
+		return r.Kind() == TestKind && r.Name() == testName(lib) &&
+			!slices.ContainsFunc(common.ListedFiles(args, r, "srcs"), func(src string) bool {
+				return !slices.Contains(srcs, src) && common.IsFile(args.Config, path.Join(args.Rel, src))
+			})
+	}
+}
+
+func testName(lib *rule.Rule) string { return lib.Name() + "_test" }
 
 func generatedBinary(file *rule.File, name string) bool {
 	existing := common.ExistingRule(file, BinaryKind, name)
@@ -277,7 +301,7 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 	if !tested {
 		return nil, nil
 	}
-	test := rule.NewRule(TestKind, lib.Name()+"_test")
+	test := rule.NewRule(TestKind, testName(lib))
 	for _, attr := range []string{"srcs", "imports"} {
 		if v := lib.AttrStrings(attr); len(v) > 0 {
 			test.SetAttr(attr, v)
@@ -307,6 +331,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 	root := "."
 	dub := dubOf(args.Config)
 	dubRoot, underDub := dub.importRootOf(args.Rel)
+	tests := writtenTestSources(args)
 	executable := dubRoot == args.Rel && underDub && dub.project.TargetType == "executable"
 	isBinary := false
 	var binaries *common.BinarySpec
@@ -330,7 +355,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			if !isSupported(file) {
+			if !isSupported(file) || tests[file] {
 				return false
 			}
 			content, err := srcs.read(file)
@@ -415,7 +440,7 @@ func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[s
 			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
 		}
 	}
-	return entries.SetFileRefs(r, "string_srcs", nil, refs)
+	return entries.SetFileRefs(r, "string_srcs", nil, refs, nil)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

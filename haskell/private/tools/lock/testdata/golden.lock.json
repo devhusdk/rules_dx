@@ -51,14 +51,17 @@
         ],
         "cabal_revision": {
           "number": 1,
-          "sha256": "ec9b49cf1d96da99d7169c4aeebb2ae16270045073561596b019873a509dcd05"
+          "sha256": "164e9c57a283c72f3759fdeb98ebd6798a5eeb33b86ccae5b15f891b430a4571"
         },
         "cabal_tools": [
           "happy:happy"
         ]
       },
       "name": "random",
-      "provides": [],
+      "provides": [
+        "System.Random",
+        "System.Random.Stateful"
+      ],
       "version": "1.2.1"
     },
     {
@@ -81,11 +84,13 @@
         ],
         "cabal_revision": {
           "number": 0,
-          "sha256": "0410cde17b384f2e617209547b15232936b2ae5a802c9ae1d69a2c336f996838"
+          "sha256": "54c9644a9e3fa9803d495d7b68c88ec07629d3bfe42a71f1b936cde8701e9e19"
         }
       },
       "name": "splitmix",
-      "provides": [],
+      "provides": [
+        "System.Random.SplitMix"
+      ],
       "version": "0.1.1"
     }
   ],

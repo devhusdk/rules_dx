@@ -204,6 +204,9 @@ dependencies = [
 [[package]]
 name = "appimage_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "argon2"
@@ -603,6 +606,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -683,6 +694,14 @@ name = "ci_input_validation"
 version = "0.0.0"
 
 [[package]]
+name = "ci_off_state"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+]
+
+[[package]]
 name = "ci_outside_repos"
 version = "0.0.0"
 dependencies = [
@@ -704,6 +723,7 @@ name = "ci_tests"
 version = "0.0.0"
 dependencies = [
  "configparser",
+ "hcl-edit",
  "serde_json",
  "starlark_syntax",
  "toml",
@@ -1077,6 +1097,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csharp_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
 dependencies = [
@@ -1305,6 +1334,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "d_import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1731,6 +1767,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_code_manifests"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
+
+[[package]]
 name = "dx_codegen"
 version = "0.0.0"
 dependencies = [
@@ -1750,6 +1793,10 @@ dependencies = [
  "clap",
  "serde_json",
 ]
+
+[[package]]
+name = "dx_cpanfile"
+version = "0.0.0"
 
 [[package]]
 name = "dx_depcheck"
@@ -2016,6 +2063,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_gemfile"
+version = "0.0.0"
+
+[[package]]
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
@@ -2025,9 +2076,6 @@ dependencies = [
 [[package]]
 name = "dx_gomod"
 version = "0.0.0"
-dependencies = [
- "gomod-parser",
-]
 
 [[package]]
 name = "dx_host_env"
@@ -2050,6 +2098,14 @@ dependencies = [
 name = "dx_ide"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dx_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -2085,6 +2141,8 @@ name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
  "cargo-lock",
+ "nodejs-semver",
+ "quick-xml",
  "serde",
  "serde_json",
  "toml",
@@ -2099,6 +2157,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_manifest"
+version = "0.0.0"
+dependencies = [
+ "saphyr-parser",
+ "serde_json",
+ "toml_edit",
+]
+
+[[package]]
+name = "dx_manifest_code"
+version = "0.0.0"
+
+[[package]]
+name = "dx_manifest_testing"
+version = "0.0.0"
+
+[[package]]
 name = "dx_merge"
 version = "0.0.0"
 dependencies = [
@@ -2107,6 +2182,10 @@ dependencies = [
  "similar 3.2.0",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "dx_mix_exs"
+version = "0.0.0"
 
 [[package]]
 name = "dx_module_bazel"
@@ -2156,6 +2235,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_package_swift"
+version = "0.0.0"
+
+[[package]]
 name = "dx_path"
 version = "0.0.0"
 
@@ -2185,6 +2268,7 @@ dependencies = [
  "line-index",
  "quick-junit",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -2203,6 +2287,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -2216,6 +2304,10 @@ dependencies = [
  "thiserror 2.0.20",
  "yaml_serde",
 ]
+
+[[package]]
+name = "dx_rockspec"
+version = "0.0.0"
 
 [[package]]
 name = "dx_roots"
@@ -2246,6 +2338,10 @@ dependencies = [
  "serde_json",
  "spdx",
 ]
+
+[[package]]
+name = "dx_sdlang"
+version = "0.0.0"
 
 [[package]]
 name = "dx_semver"
@@ -2709,6 +2805,7 @@ dependencies = [
 name = "fpm_lock"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "toml",
 ]
 
@@ -2870,15 +2967,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gomod-parser"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f5825a6834d38acc81b364220a9db4cc956122a1a4f396be4f76ed9bfead49d"
-dependencies = [
- "winnow",
-]
-
-[[package]]
 name = "gopls_gen"
 version = "0.0.0"
 
@@ -2931,10 +3019,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_cabal_paths"
+version = "0.0.0"
+
+[[package]]
 name = "haskell_extract"
 version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
+name = "hcl-edit"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b90ff70648711bc9c1da61147a59f95f6b4649aadf188a30e7589d208b6cdbe9"
+dependencies = [
+ "fnv",
+ "hcl-primitives",
+ "pratt",
+ "vecmap-rs",
+ "winnow",
+]
+
+[[package]]
+name = "hcl-primitives"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f6ff0a128fa0f155637a61857a37bdaea12be65389a69026863528d0ca1371d"
+dependencies = [
+ "itoa",
+ "ryu",
+ "serde",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -3349,6 +3473,7 @@ version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ecded084f9b9a718d39668a42657c32253663d1f6afb3fbb9134f0305f73f48"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -3429,6 +3554,10 @@ version = "0.0.0"
 
 [[package]]
 name = "julia_lint"
+version = "0.0.0"
+
+[[package]]
+name = "julia_lock"
 version = "0.0.0"
 
 [[package]]
@@ -3692,6 +3821,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "maven_import"
+version = "0.0.0"
+dependencies = [
+ "mvn_version",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "maven_lock"
 version = "0.0.0"
 dependencies = [
@@ -3852,6 +3990,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "npm_import"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "jsonc-parser",
+ "serde",
+ "serde_json",
+ "toml",
+ "yaml_serde",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3865,6 +4015,8 @@ name = "nuget_lock"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "quick-xml",
+ "serde",
  "serde_json",
 ]
 
@@ -3981,6 +4133,10 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "ocaml_import"
+version = "0.0.0"
 
 [[package]]
 name = "ocb3"
@@ -4353,6 +4509,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+]
+
+[[package]]
 name = "powershell_lock"
 version = "0.0.0"
 
@@ -4364,6 +4527,12 @@ checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
 dependencies = [
  "zerocopy",
 ]
+
+[[package]]
+name = "pratt"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17e0a4425d076f0718b820673a38fbf3747080c61017eeb0dd79bc7e472b8bb8"
 
 [[package]]
 name = "predicates"
@@ -4483,6 +4652,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
+
+[[package]]
 name = "qt-build-utils"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4518,6 +4694,9 @@ dependencies = [
 [[package]]
 name = "qt_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quality_adapter"
@@ -5506,6 +5685,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]
@@ -5748,6 +5928,14 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "swift_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -6353,6 +6541,12 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "vecmap-rs"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a65231726fc2f0da522df4b4f3373793a7c6d96a2903728531bdf38aec1b9f56"
 
 [[package]]
 name = "version_check"

@@ -15,7 +15,7 @@ f=
 set -e
 runfiles_export_envvars
 launcher=""
-for launcher_rel in dotnet/private/quality/tools/fsharplint/runner/net10.0/runner.dll.{sh,bat}; do
+for launcher_rel in dotnet/private/quality/tools/fsharplint/runner_upstream/net10.0/runner_upstream.dll.{sh,bat}; do
   for repo in _main rules_dx+; do
     launcher="$(rlocation "${repo}/${launcher_rel}" 2>/dev/null || true)"
     [[ -n ${launcher} && -e ${launcher} ]] && break 2

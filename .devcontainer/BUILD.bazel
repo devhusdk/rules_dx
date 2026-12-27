@@ -1,8 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:defs.bzl", "json_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 rust_test(
     name = "devcontainer_parity_test",
@@ -17,11 +16,19 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["devcontainer.json"],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 
 # A user-owned rule must survive generation unchanged.
@@ -39,4 +40,10 @@ javascript_binary(
     name = "main_bin",
     data = [":main"],
     main = "main.js",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,12 +1,13 @@
 """Quality tool rows for the make family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "checkmake",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["make"]},
         config = config(
             suffixes = [".ini"],
@@ -25,6 +26,7 @@ TOOLS = [
     ),
     tool(
         id = "mbake",
+        suppressions = unguarded(["bake-format off"], LAYOUT_ONLY),
         adapters = {"format": ["make"]},
         config = config(
             suffixes = [".bake.toml", ".toml"],
@@ -38,7 +40,6 @@ TOOLS = [
                 classes = ["make"],
                 family = "make",
                 fix = "supported",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),

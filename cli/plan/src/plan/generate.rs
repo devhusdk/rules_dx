@@ -9,6 +9,8 @@ use dx_path::pattern::recursive_dir;
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
+pub const GENERATE_ENV_DROP_DEPS: &str = "DX_GENERATE_DROP_DEPS";
+pub const GENERATE_ENV_LIST_UNRESOLVED: &str = "DX_GENERATE_LIST_UNRESOLVED";
 pub const GENERATE_ENV_LOCK_SETS: &str = "DX_GENERATE_LOCK_SETS";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

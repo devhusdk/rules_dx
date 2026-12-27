@@ -1,9 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
-
-package(default_visibility = ["//:__subpackages__"])
 
 kotlin_test(
     name = "pure_test",
@@ -20,8 +16,7 @@ kotlin_library(
     srcs = ["Pure.kt"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

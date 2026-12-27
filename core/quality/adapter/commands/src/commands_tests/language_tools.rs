@@ -1,6 +1,6 @@
 use super::{BIN, FILE, argv_strings};
 use crate::commands::{
-    FsharplintContext, Invocation, RuffConfig, ScalafixContext, biome_format_check,
+    FsharplintContext, Invocation, LycheeFiles, RuffConfig, ScalafixContext, biome_format_check,
     biome_format_fix, biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix,
     clang_format_check, clang_format_fix, csharpier_check, csharpier_fix, detekt_check,
     eslint_check, eslint_fix, fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check,
@@ -19,6 +19,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let file = Path::new(FILE);
     let py = Path::new("/scratch/a.py");
     let js = Path::new("/scratch/src/a.js");
+    let skipped = ["--skip=lint/style".to_owned()];
     let biome_config = Path::new("/scratch/cfg");
     let eslint = ResolvedTool::direct("eslint", bin);
     let eslint_config = Path::new("/scratch/cfg/eslint.config.js");
@@ -29,7 +30,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let tombi_report = Path::new("/s/dx-tombi/report.json");
     let scala = Path::new("/scratch/Sample.scala");
     let jars = [Path::new("/scratch/own.jar"), Path::new("/scratch/dep.jar")];
+    let scala_version = ["--scala-version".to_owned(), "3.3.9".to_owned()];
     let scalafix = ScalafixContext {
+        args: &scala_version,
         config: Path::new("/scratch/.scalafix.conf"),
         sourceroot: Path::new("/scratch"),
         classpath: &jars,
@@ -38,6 +41,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let fs = Path::new("/scratch/Sample.fs");
     let defines = vec!["DEBUG".to_owned()];
     let fsharplint = FsharplintContext {
+        assembly: "sample",
         compile: &[Path::new("/scratch/A.fs"), fs],
         refs: &[Path::new("/scratch/ref/Core.dll")],
         defines: &defines,
@@ -116,20 +120,45 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "lychee offline",
-            lychee_check(bin, &[file], Path::new("/scratch"), false, None),
+            lychee_check(
+                bin,
+                &LycheeFiles::Named(&[file]),
+                Some(Path::new("/scratch")),
+                false,
+                None,
+            ),
         ),
         (
             "lychee online",
-            lychee_check(bin, &[file], Path::new("/scratch"), true, None),
-        ),
-        (
-            "lychee with a config",
             lychee_check(
                 bin,
-                &[file],
-                Path::new("/scratch"),
+                &LycheeFiles::Named(&[file]),
+                Some(Path::new("/scratch")),
+                true,
+                None,
+            ),
+        ),
+        (
+            "lychee with a config and no root",
+            lychee_check(
+                bin,
+                &LycheeFiles::Named(&[file]),
+                None,
                 false,
                 Some(Path::new("/scratch/lychee.toml")),
+            ),
+        ),
+        (
+            "lychee with a list",
+            lychee_check(
+                bin,
+                &LycheeFiles::Listed {
+                    fallback: true,
+                    list: Path::new("/scratch/list.txt"),
+                },
+                None,
+                false,
+                None,
             ),
         ),
         ("perltidy check", perltidy_check(bin, pm, perltidyrc)),
@@ -212,15 +241,23 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "biome lint check",
-            biome_lint_check(bin, &[js], biome_config),
+            biome_lint_check(bin, &[js], biome_config, &[]),
+        ),
+        (
+            "biome lint check with arguments",
+            biome_lint_check(bin, &[js], biome_config, &skipped),
         ),
         (
             "biome lint fix",
-            biome_lint_fix(bin, &[js], biome_config, false),
+            biome_lint_fix(bin, &[js], biome_config, &[], false),
+        ),
+        (
+            "biome lint fix with arguments",
+            biome_lint_fix(bin, &[js], biome_config, &skipped, false),
         ),
         (
             "biome lint unsafe fix",
-            biome_lint_fix(bin, &[js], biome_config, true),
+            biome_lint_fix(bin, &[js], biome_config, &[], true),
         ),
         (
             "biome format check",
@@ -607,7 +644,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
-            "lychee with a config",
+            "lychee with a config and no root",
             vec![
                 BIN,
                 "--config",
@@ -618,9 +655,24 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "--no-progress",
                 "--include-fragments",
                 "--no-ignore",
-                "--root-dir",
-                "/scratch",
                 FILE,
+            ],
+            "",
+        ),
+        (
+            "lychee with a list",
+            vec![
+                BIN,
+                "--offline",
+                "--format",
+                "json",
+                "--no-progress",
+                "--include-fragments",
+                "--no-ignore",
+                "--fallback-extensions",
+                "rst,rest,adoc,asciidoc,asc",
+                "--files-from",
+                "/scratch/list.txt",
             ],
             "",
         ),
@@ -866,6 +918,22 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
+            "biome lint check with arguments",
+            vec![
+                BIN,
+                "lint",
+                "--reporter=json",
+                "--colors=off",
+                "--config-path",
+                "/scratch/cfg",
+                "--error-on-warnings",
+                "--vcs-enabled=false",
+                "--skip=lint/style",
+                "/scratch/src/a.js",
+            ],
+            "",
+        ),
+        (
             "biome lint fix",
             vec![
                 BIN,
@@ -876,6 +944,22 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/cfg",
                 "--write",
                 "--vcs-enabled=false",
+                "/scratch/src/a.js",
+            ],
+            "",
+        ),
+        (
+            "biome lint fix with arguments",
+            vec![
+                BIN,
+                "lint",
+                "--reporter=json",
+                "--colors=off",
+                "--config-path",
+                "/scratch/cfg",
+                "--write",
+                "--vcs-enabled=false",
+                "--skip=lint/style",
                 "/scratch/src/a.js",
             ],
             "",
@@ -1032,6 +1116,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 classpath.as_str(),
                 "--scalac-options",
                 "-Wunused",
+                "--scala-version",
+                "3.3.9",
                 "/scratch/Sample.scala",
             ],
             "",
@@ -1048,6 +1134,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 classpath.as_str(),
                 "--scalac-options",
                 "-Wunused",
+                "--scala-version",
+                "3.3.9",
                 "/scratch/Sample.scala",
             ],
             "",
@@ -1095,6 +1183,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "fsharplint",
             vec![
                 BIN,
+                "--assembly",
+                "sample",
                 "--compile",
                 "/scratch/A.fs",
                 "--compile",

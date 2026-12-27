@@ -1,6 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//zig:defs.bzl", "zig_library")
 
@@ -21,26 +21,23 @@ zig_library(
     main = "units/units.zig",
 )
 
-zig_doc_shard(
-    name = "units_docs",
-    lib = ":units",
-)
-
 dx_extract_test(
     name = "units_docs_dx_extract_test",
     size = "small",
     mnemonic = "DxDocsZigExtract",
     subcommand = "zig_extract",
-    target_under_test = ":units_docs",
+    target_under_test = ":units.docs",
 )
 
-zig_doc_shard(
-    name = "geometry_docs",
-    lib = ":geometry",
+build_test(
+    name = "shards_build_test",
+    targets = [
+        ":geometry.docs",
+        ":units.docs",
+    ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

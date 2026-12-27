@@ -1,6 +1,18 @@
-load("@rules_dx//zig:defs.bzl", "zig_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_test")
 
 zig_binary(
     name = "solo",
     main = "solo.zig",
+)
+
+zig_test(
+    name = "solo_test",
+    module = ":solo",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

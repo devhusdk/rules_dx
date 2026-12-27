@@ -6,7 +6,7 @@ This page fixes the repository layout.
 
 - The repo is one Bazel module, `rules_dx`. Users add one `bazel_dep`.
 - Language rule sets are `bazel_dep`s of `rules_dx` at their `# floor:` versions. Bazel fetches a rule set only when a loaded `.bzl` file needs it.
-- dx loads a language's quality aspects only when the workspace has that language's files.
+- A package loads a language's checks only when its `BUILD.bazel` file loads that language's rules.
 - The PHP, Lua and Qt rules live in `php/`, `lua/` and `qt/`, like every other language. Once rules_dx 0.1.0 is in the Bazel Central Registry they move to the rule-set modules `rules_php`, `rules_lua` and `rules_qt`. The rules for rule-set modules on the design pages apply from that move.
 - rules_dx owns the rule-set modules. It depends on each like any upstream rule set, and each depends back as a normal `bazel_dep`.
 - A rule-set module holds the build rules: toolchain, `<lang>_library`, `<lang>_binary`, `<lang>_test`, `<lang>_bench`, providers, runtime pins and the dependency hub. Its public API is `@rules_<lang>//<lang>:defs.bzl` and `@rules_<lang>//<lang>:extensions.bzl`.
@@ -88,10 +88,9 @@ examples/   tested examples
 
 - `core/quality/` holds the framework: runner, adapters, shipped configs, the tool table and the aspect factory.
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
-- A file family with no rules, such as Markdown, CSS or YAML, gets no root directory.
-- Such a family's aspects and non-Node tool rows stay in `core/quality/families/`. Its Node tools follow the section below.
-- `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects and dx check follow, such as `crate`. Its `inert` entry names the rule kinds and rule files the bundle aspects skip; dx check leaves such targets out of the quality build when a pattern expands to them. The bundle aspects visit a rules_dx rule only when its `.bzl` file is `<name>/private/defs.bzl` of a `lang.json` directory or is listed under `carriers`; `languages_without_defs` names the languages that have no such file. `//tools/testing:quality_carriers_test` reads the rule files and fails, on every host, for a file whose rule owns quality sources or compile actions a check replays but is not listed, and for a listed file that does not exist. It does not read the test packages that `//:module_srcs` leaves out. For those, the quality build inside rules_dx fails and names the target and the list. A consumer's quality build has no such check, because a consumer cannot edit the list.
-- A shard that serves several languages lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
+- A file family with no rules, such as Markdown, CSS or YAML, gets no root directory. Its aspects and tool rows stay in `core/quality/families/`.
+- `core/quality/core_aspects.json` lists those families, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. A family that no linter covers says why in `no_linter`. Its `attr_aspects` entry names the attributes the check aspects follow, such as `crate`. Its `inert` entry names the rule kinds and rule files that hold no sources to check; dx check leaves such targets out when a pattern expands to them.
+- A shard that checks files outside its runtime's languages, such as Prettier's, lives in `core/quality/families/` and loads no language `.bzl` file. Any other shard lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.
 - A config package `core/quality/configs/<tool>/` holds one `config.<ext>` and loads only core `.bzl` files.
@@ -99,11 +98,11 @@ examples/   tested examples
 
 ## Node tools
 
-- `javascript/` owns every tool that runs on Node.
+- `javascript/` owns the package and launcher of every tool that runs on Node.
 - There is one tool hub, `@dx_npm_tools`. Its `package.json`, `pnpm-lock.yaml` and launcher live in `javascript/private/quality/`.
 - No other directory holds a tool `package.json`, a tool lockfile or a second `npm_translate_lock` for tools.
 - Every Node tool has one target in `javascript/private/quality/bin/`.
-- `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. It takes the Prettier and Redocly shards from `prettier_redocly.bzl`, whose member loads no JavaScript rules, so other languages can use it. A check resolves only the Node tools its targets run.
+- `javascript/private/quality/js.bzl` defines the aspects of the JavaScript family: one shard per Node tool, plus the `js` shard for `tsc`. It loads the shared ones from `core/quality/families/web.bzl`. A check resolves only the Node tools its targets run.
 - `javascript/private/quality/js_tools.bzl` holds the rows of Biome, ESLint, remark, Stylelint and `tsc`. The rows of the other Node tools are in `core/quality/families/core_tools.bzl`.
 - `javascript/private/quality/tsc.bzl` holds the `tsc` aspect. It loads no TypeScript rules, so a check of JavaScript fetches none. `typescript/private/quality/` holds the gate and the report over it.
 - Another directory uses a hub tool through `//javascript/private/quality/bin:<tool>` as an attribute default and copies no entry point.
@@ -115,13 +114,20 @@ examples/   tested examples
 - `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
 - A rule or a part of a language that runs on fewer platforms than its language has a row in `limits`, with its title, the platforms it runs on and the reason. The build error, the support matrix and `dx status` read the row. A row about a flag or a file of the user, not about the platform, has no `platforms`, and only the build error shows it. `compat_cases` and `unsupported` in `core/cells.bzl` take the name of the language or the row, so `dx` prints the reason when you ask for such a target.
+- Each reason in `unsupported` has a row in `evidence`, and each `limits` row with `platforms` has its own `evidence`. It is one of three:
+  - `upstream`: no release of the package from `version` on has a file whose name contains one of the `platform` marks.
+  - `ours`: the open issue that would lift the limit. Use it when the limit is our choice or our gap.
+  - `vendor`: a link to a page of the vendor that shows the limit.
+
+  The `switched-off` workflow looks up the packages and the issues, and fails when a limit may be over. Nothing looks up a `vendor` link.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
-- Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
+- Its `quality` entry names the `.bzl` file with its checks in `bzl`, the default tools of `format`, `lint` and `typecheck` in `defaults`, and the files of the language. A file belongs to the language when its extension is in `file_extensions`, or when a name in `file_names` is its whole name or the part before the first dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.
 - `quality.source_edges` maps an attribute to the rule kinds that compile the sources of the target it names, such as `crate` of `rust_test`. A check of one file follows them to those rules.
 - `rule_files` lists the `.bzl` files of other modules whose rules belong to the language. dx reads the language of a target from the file that defines its rule; a rule from `<lang>/` of rules_dx needs no entry.
 - `shared_rule_files` lists rule files that belong to another language. A rule from one also counts for this language when its `srcs` has a file with an extension in `file_extensions`, such as a `js_library` with a `.vue` file. A language whose docs aspect accepts rules of other modules must fill one of the two lists.
 - `docs.aspects` defaults to `real_<name>_docs_aspect`.
+- A tool runs by default for every class in its `tool()` row. To keep it off, its support row names the tool it collides with in `collides_with`, or the open problem in `off`.
 - `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
 - The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.

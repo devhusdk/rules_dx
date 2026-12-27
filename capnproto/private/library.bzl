@@ -1,5 +1,6 @@
 """The capnproto_library rule."""
 
+load("//capnproto/private/quality:checks.bzl", "CAPNPROTO_SOURCE_SPECS")
 load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "CapnprotoInfo")
@@ -18,7 +19,7 @@ def _capnp_library_impl(ctx):
             CapnprotoInfo,
             implicit_deps = [ctx.attr._std[CapnprotoInfo]],
         ),
-        dx_quality_sources(ctx.files.srcs, [("capnp", ["capnp"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, CAPNPROTO_SOURCE_SPECS, str(ctx.label)),
     ]
 
 capnproto_library = rule(

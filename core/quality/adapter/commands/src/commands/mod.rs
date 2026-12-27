@@ -54,6 +54,7 @@ pub struct Invocation {
 
 #[derive(Debug)]
 pub struct ScalafixContext<'a> {
+    pub args: &'a [String],
     pub classpath: &'a [&'a Path],
     pub config: &'a Path,
     pub sourceroot: &'a Path,
@@ -61,6 +62,7 @@ pub struct ScalafixContext<'a> {
 
 #[derive(Debug)]
 pub struct FsharplintContext<'a> {
+    pub assembly: &'a str,
     pub compile: &'a [&'a Path],
     pub defines: &'a [String],
     pub langversion: &'a str,

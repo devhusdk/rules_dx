@@ -55,21 +55,79 @@ func ClassPackages(t *testing.T, envVar string, into map[string]bool) {
 		}
 		pkg := strings.ReplaceAll(dir, "/", ".")
 		into[pkg] = true
-		module, ok := strings.CutSuffix(class, "$")
+		modules, _ := modulePackages(pkg, class)
+		for _, module := range modules {
+			into[module] = true
+		}
+	}
+}
+
+func modulePackages(pkg, class string) (packages []string, whole bool) {
+	module, ok := strings.CutSuffix(class, "$")
+	if !ok {
+		return nil, false
+	}
+	for segment := range strings.SplitSeq(module, "$") {
+		if segment == "package" {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(segment); !unicode.IsLower(r) {
+			return packages, false
+		}
+		pkg += "." + segment
+		packages = append(packages, pkg)
+	}
+	return packages, true
+}
+
+func ScalaMembers(t *testing.T, envVar string, into map[string]bool) {
+	t.Helper()
+	for _, f := range openJar(t, envVar).File {
+		name, ok := strings.CutSuffix(f.Name, ".class")
+		if !ok || strings.HasPrefix(name, "META-INF/") {
+			continue
+		}
+		dir, class, ok := strings.CutLast(name, "/")
 		if !ok {
 			continue
 		}
-		for segment := range strings.SplitSeq(module, "$") {
-			if segment == "package" {
-				continue
+		pkg := strings.ReplaceAll(dir, "/", ".")
+		if !strings.Contains(class, "$") && class != "package" {
+			into[pkg+"."+class] = true
+			continue
+		}
+		modules, whole := modulePackages(pkg, class)
+		predef := pkg == "scala" && class == "Predef$"
+		if !whole && !predef {
+			continue
+		}
+		if len(modules) > 0 {
+			pkg = modules[len(modules)-1]
+		}
+		for _, method := range publicMethods(t, f) {
+			first, _ := utf8.DecodeRuneInString(method)
+			if !strings.ContainsAny(method, "$<") && (!predef || unicode.IsUpper(first)) {
+				into[pkg+"."+method] = true
 			}
-			if r, _ := utf8.DecodeRuneInString(segment); !unicode.IsLower(r) {
-				break
-			}
-			pkg += "." + segment
-			into[pkg] = true
 		}
 	}
+}
+
+func publicMethods(t *testing.T, f *zip.File) []string {
+	t.Helper()
+	r, err := f.Open()
+	if err != nil {
+		t.Fatalf("open %s: %v", f.Name, err)
+	}
+	class, err := io.ReadAll(r)
+	if err = errors.Join(err, r.Close()); err != nil {
+		t.Fatalf("read %s: %v", f.Name, err)
+	}
+	methods, err := methodNames(class)
+	if err != nil {
+		t.Fatalf("parse %s: %v", f.Name, err)
+	}
+	return methods
 }
 
 func SourcePackages(t *testing.T, envVar, ext string, into map[string]bool) {

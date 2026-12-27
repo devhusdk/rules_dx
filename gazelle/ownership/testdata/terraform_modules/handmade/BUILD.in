@@ -1,0 +1,8 @@
+load("@rules_dx//terraform:defs.bzl", "terraform_library")
+
+terraform_library(
+    name = "mine",
+    srcs = ["main.tf"],
+    providers = ["@dx_terraform_providers//:aws"],
+    visibility = ["//visibility:public"],
+)

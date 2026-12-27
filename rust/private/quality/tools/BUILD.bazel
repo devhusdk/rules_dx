@@ -1,7 +1,5 @@
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
-# gazelle:ignore
-
 load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -11,7 +9,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "BUILD.bazel",
     "Cargo.lock",
-    "Cargo.toml",
 ])
 
 alias(
@@ -138,13 +135,25 @@ alias(
     ]
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
+module_srcs(name = "module_srcs")
+
+filegroup(
+    name = "crate_carrier",
+    srcs = ["src/lib.rs"],
+    tags = [
+        "issue-20864",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

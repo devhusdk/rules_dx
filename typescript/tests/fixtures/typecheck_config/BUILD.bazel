@@ -1,7 +1,6 @@
-# gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
@@ -89,10 +88,8 @@ tsc_stdout_test(
     report = ":aliased_report",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
 )

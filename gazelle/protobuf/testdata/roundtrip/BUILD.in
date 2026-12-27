@@ -1,1 +1,2 @@
+# gazelle:lang cc,dx_dispatch,java,ownership,proto,protobuf
 # gazelle:dx_fixture_testonly true

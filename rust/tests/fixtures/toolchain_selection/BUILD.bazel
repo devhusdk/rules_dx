@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":defs.bzl", "undeclared_toolchain_test")
+
+undeclared_toolchain_test(
+    name = "undeclared_toolchain_test",
+    size = "small",
+    expected_failure_substring = "--@rules_dx//rust:toolchain names no Rust toolchain the root module declares. The declared toolchains are: default.",
+    target_under_test = "@rust_toolchains//:linux_x86_64_rust",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

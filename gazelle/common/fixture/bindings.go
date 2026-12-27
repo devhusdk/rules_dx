@@ -27,7 +27,6 @@ func CheckBindings(t *testing.T, newLanguage func() language.Language, kind, src
 		}, true, public},
 		{"handwritten library", true, func(*rule.Rule, []*rule.Rule) {}, false, public},
 		{"handwritten testonly library", false, func(library *rule.Rule, _ []*rule.Rule) {
-			library.SetName("handwritten")
 			library.SetAttr("testonly", true)
 		}, true, public},
 		{"handwritten bindings", false, func(_ *rule.Rule, bindings []*rule.Rule) {

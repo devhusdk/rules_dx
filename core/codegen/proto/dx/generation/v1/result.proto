@@ -99,6 +99,16 @@ message NameTaken {
   string message = 3;
 }
 
+// Something to look at in one BUILD file.
+message BuildNotice {
+  // Workspace-relative path of the BUILD file.
+  string path = 1;
+  // Human-readable text that names the target and what to do.
+  string message = 2;
+  // The directive that resolves an import dx cannot place.
+  optional Fix fix = 3;
+}
+
 // One generation failure reported by a language extension.
 message GenerationError {
   // Language extension that reported the failure.
@@ -133,6 +143,32 @@ message UnusedDirective {
   string directive = 3;
   // The line acts on files, so it can still do something in another checkout.
   bool depends_on_files = 4;
+  // A BUILD file in the line's scope has a dx target of a language that the line names.
+  bool affects_targets = 5;
+}
+
+// Why dx leaves a file to a target it does not manage.
+enum UncheckedReason {
+  // Never written.
+  UNCHECKED_REASON_UNSPECIFIED = 0;
+  // Only a rule of another project lists the file.
+  UNCHECKED_REASON_THIRD_PARTY = 1;
+  // dx cannot read whether a macro or rule it does not know builds the file.
+  UNCHECKED_REASON_UNREADABLE = 2;
+  // The file names a JSON Schema that is in another package.
+  UNCHECKED_REASON_FOREIGN_SCHEMA = 3;
+  // dx cannot read which sources a dx target lists.
+  UNCHECKED_REASON_UNREADABLE_TARGET = 4;
+}
+
+// A file that no target dx manages lists, as far as dx can tell.
+message UncheckedFile {
+  // Workspace-relative path of the source, or of the BUILD file for UNREADABLE_TARGET.
+  string path = 1;
+  // Why dx leaves the file.
+  UncheckedReason reason = 2;
+  // Kind and name of the target that has the file, or the label of the schema for FOREIGN_SCHEMA.
+  string rule = 3;
 }
 
 // The full result of one generation run.
@@ -153,4 +189,15 @@ message GenerationManifest {
   repeated UnusedDirective unused_directives = 7;
   // Targets not created because their name is taken, sorted by path.
   repeated NameTaken names_taken = 8;
+  // Binary targets whose main file does not exist, sorted by path.
+  repeated BuildNotice missing_mains = 9;
+  // Deleted binary targets whose deps no generated program has, sorted by path.
+  repeated BuildNotice lost_deps = 10;
+  // Files dx leaves to a target it does not manage, sorted by path.
+  repeated UncheckedFile unchecked_files = 11;
+  // Unplaced imports and unneeded deps of targets dx did not name, sorted by
+  // path.
+  repeated BuildNotice dep_notices = 12;
+  // Files that dx puts in no target, sorted by path.
+  repeated BuildNotice skipped_files = 13;
 }

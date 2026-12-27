@@ -1,16 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//cuda:defs.bzl", "cuda_library")
+load("//cc/tests:cuda_sdk_version.bzl", "cuda_sdk_version_test")
 load("//cc/tests:resource_dir.bzl", "cuda_tidy_headers_test")
-load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 
-package(default_visibility = [
-    "//core/quality/testdata:__pkg__",
-    "//core/quality/tests/fixtures/consumer_policy:__pkg__",
-])
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
     ],
@@ -61,6 +59,42 @@ cuda_library(
 )
 
 cuda_library(
+    name = "c_header",
+    srcs = ["clean.cu"],
+    hdrs = [
+        "clean.cuh",
+        "plain.h",
+    ],
+    copts = ["-DCLEAN_OFFSET=1"],
+    gpu_archs = ["sm_89"],
+    visibility = ["//core/quality/tests:__pkg__"],
+    deps = [":dep"],
+)
+
+cuda_library(
+    name = "testonly",
+    testonly = True,
+    srcs = ["clean.cu"],
+    hdrs = ["clean.cuh"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+    deps = [":dep"],
+)
+
+workspace_policy(
+    name = "testonly_policy",
+    testonly = True,
+    configs = ["//core/quality/configs/clang_tidy:config"],
+    families = [":cuda_family"],
+)
+
+cuda_sdk_version_test(
+    name = "testonly_sdk_version_test",
+    library = ":testonly",
+)
+
+cuda_library(
     name = "two_archs",
     srcs = ["two_archs.cu"],
     copts = ["-DCLEAN_OFFSET=1"],
@@ -93,4 +127,37 @@ cuda_library(
     srcs = ["unchecked_malloc.cu"],
     gpu_archs = ["sm_89"],
     tags = ["manual"],
+)
+
+cuda_library(
+    name = "options_file",
+    srcs = ["clean.cu"],
+    copts = ["--options-file=nvcc.opts"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+cuda_library(
+    name = "msvc_flag",
+    srcs = ["clean.cu"],
+    copts = [
+        "-Xcompiler",
+        "/MD",
+    ],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+cuda_library(
+    name = "empty_source",
+    srcs = ["//cuda/private/toolchain:empty.cu"],
+    hdrs = ["dep.cuh"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

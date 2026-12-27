@@ -2,6 +2,7 @@ use super::{fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::execute_on;
 use crate::schema::FILES;
 use crate::{Os, execute, spawn};
+use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
@@ -39,6 +40,25 @@ fn context_and_tool_files_are_staged() {
         run.code,
         Some(1i32),
         "both staged files hold lowercase text"
+    );
+}
+
+#[test]
+fn a_context_file_may_be_binary() {
+    let root = temp("binary_context");
+    let image = root.join("logo.png");
+    fs::write(&image, [0x89, 0xFF]).expect("image");
+    let mut only = stage(&["a.toml"], Some(fix("list", 24_000)));
+    only.checks = Vec::new();
+    let mut planned = plan(&root, &[("a.toml", "abc")], vec![only]);
+    planned.max_rounds = 1;
+    drop(planned.context.insert(
+        "logo.png".to_owned(),
+        image.to_str().expect("utf8").to_owned(),
+    ));
+    assert_eq!(
+        run_plan(&root, &planned).changed,
+        BTreeMap::from([("a.toml".to_owned(), "a.toml:3 logo.png:2".to_owned())])
     );
 }
 
@@ -91,10 +111,10 @@ fn a_source_that_is_missing_or_not_utf8_is_named() {
         ("missing", None, false, "cannot read \"b.toml\": "),
         ("binary", Some([0xFF]), false, "\"b.toml\" is not UTF-8: "),
         (
-            "binary context",
-            Some([0xFF]),
+            "missing context",
+            None,
             true,
-            "context \"b.toml\" is not UTF-8: ",
+            "cannot read context \"b.toml\": ",
         ),
     ] {
         let root = temp("bad_source");

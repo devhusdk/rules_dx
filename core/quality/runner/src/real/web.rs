@@ -1,6 +1,7 @@
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
 
+use super::explicit_steps::staged_path;
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
@@ -205,7 +206,7 @@ fn biome_check_invocation(
     let mut invocation = if capability == "format" {
         commands::biome_format_check(&tool.binary, refs, config_dir)
     } else {
-        commands::biome_lint_check(&tool.binary, refs, config_dir)
+        commands::biome_lint_check(&tool.binary, refs, config_dir, &tool.args)
     };
     invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
     invocation
@@ -240,5 +241,5 @@ fn bound_config<'input>(
 }
 
 pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(quality_plan_types::TOMBI_REPORT_REL)
+    staged_path(scratch_root, quality_plan_types::TOMBI_REPORT_REL)
 }

@@ -1,6 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//lua:defs.bzl", "lua_bench", "lua_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -18,15 +19,26 @@ lua_test(
     deps = ["//lua/private:bench"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+check_results_tests(
+    name = "sum_bench_checks",
+    families = {
+        "format": ["lua"],
+        "lint": [
+            "lua",
+            "text",
+        ],
+        "typecheck": ["lua"],
+    },
+    owner = "sum_bench",
 )
 
 dx_runner_attr_test(
     name = "sum_bench_default_size",
     expected = {"size": "small"},
     runner = "sum_bench",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

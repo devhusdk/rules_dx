@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "yaml_library")
 load("//julia:defs.bzl", "julia_library")
 load("//sql:defs.bzl", "sql_library")
 
@@ -6,16 +6,14 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 sql_library(
     name = "sql",
     srcs = ["dirty.sql"],
     dialect = "sqlite",
+    tags = ["manual"],
 )
 
 julia_library(
@@ -24,14 +22,44 @@ julia_library(
     tags = ["manual"],
 )
 
-real_source_target(
+yaml_library(
     name = "yaml",
+    srcs = ["dirty.yaml"],
     tags = ["manual"],
-    yaml_srcs = ["dirty.yaml"],
+)
+
+yaml_library(
+    name = "workflow",
+    srcs = [".github/workflows/dirty.yaml"],
+    tags = ["manual"],
 )
 
 sql_library(
     name = "sql_strict",
     srcs = ["dirty_strict.sql"],
     dialect = "sqlite",
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        ".github/workflows/dirty.yaml",
+        "dirty.sql",
+        "dirty.yaml",
+        "dirty_strict.sql",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

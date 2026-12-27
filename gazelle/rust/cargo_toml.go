@@ -20,6 +20,7 @@ type cargoTOML struct {
 	Example           []cargoTOMLTarget            `toml:"example"`
 	Bench             []cargoTOMLTarget            `toml:"bench"`
 	Workspace         *cargoTOMLWorkspace          `toml:"workspace"`
+	Features          map[string][]string          `toml:"features"`
 	Dependencies      map[string]any               `toml:"dependencies"`
 	DevDependencies   map[string]any               `toml:"dev-dependencies"`
 	BuildDependencies map[string]any               `toml:"build-dependencies"`
@@ -83,6 +84,49 @@ func decodeCargoTOML(manifestPath string, content []byte) (*cargoTOML, error) {
 		return nil, cargoTOMLError(manifestPath, err)
 	}
 	return &doc, nil
+}
+
+func (doc *cargoTOML) declaredFeatures() map[string]bool {
+	features := make(map[string]bool)
+	explicit := make(map[string]bool)
+	for name, enables := range doc.Features {
+		features[name] = true
+		for _, enabled := range enables {
+			if dep, ok := strings.CutPrefix(enabled, "dep:"); ok {
+				explicit[dep] = true
+			}
+		}
+	}
+	tables := []map[string]any{doc.Dependencies, doc.BuildDependencies}
+	for _, platform := range doc.Target {
+		tables = append(tables, platform.Dependencies, platform.BuildDependencies)
+	}
+	for _, deps := range tables {
+		for name, value := range deps {
+			if dep, ok := value.(map[string]any); ok && dep["optional"] == true && !explicit[name] {
+				features[name] = true
+			}
+		}
+	}
+	return features
+}
+
+func (doc *cargoTOML) enabledByDefault() map[string]bool {
+	enabled := make(map[string]bool)
+	pending := []string{"default"}
+	for len(pending) > 0 {
+		feature := pending[0]
+		pending = pending[1:]
+		if enabled[feature] {
+			continue
+		}
+		enabled[feature] = true
+		pending = append(pending, doc.Features[feature]...)
+		if dep, _, ofDep := strings.Cut(feature, "/"); ofDep && !strings.HasSuffix(dep, "?") {
+			pending = append(pending, dep)
+		}
+	}
+	return enabled
 }
 
 var tomlMismatch = regexp.MustCompile(`^cannot decode TOML (.+?) into `)

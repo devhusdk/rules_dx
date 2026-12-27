@@ -18,6 +18,10 @@
 				"tag": "lock",
 				"hub": "psgallery",
 				"resolver": "@rules_dx//powershell/private/tools/lock",
+				"import": {
+					"files": ["*.psd1"],
+					"tool": "@rules_dx//powershell/private/tools/import"
+				},
 				"imports": "provides"
 			}
 		]
@@ -50,13 +54,7 @@
 	],
 	"quality": {
 		"bzl": "powershell/private/quality:powershell.bzl",
-		"defaults": {
-			"format": ["psscriptanalyzer"],
-			"lint": ["psscriptanalyzer", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".ps1", ".psd1", ".psm1"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".ps1", ".psd1", ".psm1"]
 	},
 	"docs": {
 		"bzl": "tools/docs/powershell:aspect.bzl"

@@ -1,5 +1,5 @@
-# gazelle:ignore
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_rust_library")
+load("//core:defs.bzl", "starlark_library")
 load("//thrift:defs.bzl", "thrift_library")
 
 package(default_visibility = ["//thrift/tests:__subpackages__"])
@@ -9,10 +9,26 @@ thrift_library(
     srcs = ["common.thrift"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
+)
+
+thrift_cc_library(
+    name = "base_cc",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+thrift_java_library(
+    name = "base_java",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+thrift_rust_library(
+    name = "base_rust",
+    library = ":base",
+    visibility = ["//visibility:public"],
 )

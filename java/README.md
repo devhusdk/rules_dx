@@ -3,9 +3,27 @@
 This directory helps you build, run and test Java code with rules_dx.
 The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `java_library`, `java_binary` and `java_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `java_fuzz_test` and `java_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
@@ -41,7 +59,27 @@ from the host. Windows on Arm runs the x86_64 plugin.
 
 ## Tests
 
-A `java_test` whose `main_class` is the JUnit console launcher,
+Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+
+```starlark
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "greet_test",
+    srcs = ["GreetTest.java"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+```
+
+`dx generate` writes all of this for you, and adds the engine and
+the launcher to your lock.
+
+A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.
 
@@ -50,7 +88,7 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Check | Default tools |
 | --- | --- |
 | Format | `google_java_format` |
-| Lint | `pmd`, `spotbugs`, `typos` |
+| Lint | `ast_grep`, `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the

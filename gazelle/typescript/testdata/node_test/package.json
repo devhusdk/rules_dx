@@ -1,0 +1,7 @@
+{
+	"name": "demo",
+	"private": true,
+	"devDependencies": {
+		"@types/node": "26.6.12"
+	}
+}

@@ -1,7 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_library")
-
-package(default_visibility = ["//:__subpackages__"])
 
 rust_library(
     name = "run_test_crate",
@@ -9,12 +7,10 @@ rust_library(
     srcs = ["run_test.rs"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "run_test.bzl",
     ],
-    tags = ["corpus"],
 )

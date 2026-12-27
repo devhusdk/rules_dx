@@ -1,14 +1,12 @@
 use alloc::collections::BTreeMap;
 use dx_lockfiles::zon;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 #[inline]
-pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    Ok(zon::dependencies(&text)
+pub fn parse_zig_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    Ok(zon::dependencies(text)
         .map_err(DepcheckError::ManifestFile)?
         .into_iter()
         .filter(|(_, dependency)| dependency.path.is_none())

@@ -42,7 +42,10 @@ defmodule DxCredo do
   defp requested(argv), do: positional(argv, [])
 
   defp positional([], acc), do: Enum.reverse(acc)
-  defp positional(["--" <> _ = flag, _value | rest], acc) when flag in @flags_with_value, do: positional(rest, acc)
+
+  defp positional(["--" <> _ = flag, _value | rest], acc)
+       when flag in @flags_with_value, do: positional(rest, acc)
+
   defp positional(["-" <> _ | rest], acc), do: positional(rest, acc)
   defp positional([file | rest], acc), do: positional(rest, [file | acc])
 
@@ -52,7 +55,10 @@ defmodule DxCredo do
       |> Execution.get_source_files()
       |> MapSet.new(&Path.expand(&1.filename))
 
-    for file <- files, File.regular?(file), not MapSet.member?(loaded, Path.expand(file)), reduce: [] do
+    for file <- files,
+        File.regular?(file),
+        not MapSet.member?(loaded, Path.expand(file)),
+        reduce: [] do
       acc ->
         case parse_error(file) do
           nil -> acc
@@ -81,7 +87,9 @@ defmodule DxCredo do
   defp meta_value(line, :line) when is_integer(line), do: line
   defp meta_value(_, _), do: 0
 
-  defp message_text({prefix, suffix}, token), do: to_string(prefix) <> to_string(token) <> to_string(suffix)
+  defp message_text({prefix, suffix}, token),
+    do: to_string(prefix) <> to_string(token) <> to_string(suffix)
+
   defp message_text(message, token), do: to_string(message) <> to_string(token)
 end
 

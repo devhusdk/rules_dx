@@ -1,24 +1,17 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":stdlib.bzl", "go_stdlib_packages")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(
-    ["testdata/proto_import/MODULE.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
-
 go_stdlib_packages(name = "stdlib_packages")
 
 go_library(
     name = "go",
     srcs = [
+        "adopt.go",
         "doc.go",
         "embed.go",
         "lang.go",
@@ -60,14 +53,12 @@ go_test(
     deps = ["//gazelle/common/fixture"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "stdlib.bzl",
-        "testdata/external_gomod_tag/MODULE.bazel",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

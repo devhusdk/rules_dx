@@ -1,5 +1,4 @@
-# gazelle:ignore
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -8,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 javascript_library(
     name = "runner",
     srcs = ["runner.cjs"],
+    deps = [":pins"],
 )
 
 javascript_library(
@@ -20,19 +20,25 @@ javascript_library(
     srcs = ["chromium_env.cjs"],
 )
 
+javascript_library(
+    name = "runfiles_links",
+    srcs = ["runfiles_links.cjs"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "chromium_env.cjs",
         "pins.cjs",
+        "runfiles_links.cjs",
         "runner.cjs",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "archives.bzl",
         "closure.bzl",
@@ -40,5 +46,4 @@ real_source_target(
         "pins.bzl",
         "repos.bzl",
     ],
-    tags = ["corpus"],
 )

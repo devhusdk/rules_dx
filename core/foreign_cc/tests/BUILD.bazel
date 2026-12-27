@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":library_tests.bzl", "output_without_source_test")
+
+output_without_source_test(
+    name = "output_without_source_test",
+    size = "small",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "library_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

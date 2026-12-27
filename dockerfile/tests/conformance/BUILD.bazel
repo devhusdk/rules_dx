@@ -1,10 +1,13 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
+package(default_testonly = True)
+
+exports_files(
+    ["clean.Dockerfile"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 dockerfile_library(
@@ -16,6 +19,18 @@ dockerfile_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.Dockerfile"],
     tags = ["manual"],
+)
+
+dockerfile_library(
+    name = "format_dirty",
+    srcs = ["format_dirty.Dockerfile"],
+    tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["dockerfile"],
+    owner = "conformance",
 )
 
 dx_conformance_suite(
@@ -33,8 +48,6 @@ dx_conformance_suite(
         "cross_test": "dockerfile has no binary rule",
         "empty_test": "dockerfile has no test rule",
         "fail_test": "dockerfile has no test rule",
-        "format_error_test": "dockerfile has no formatter",
-        "format_test": "dockerfile has no formatter",
         "identical_test": "dockerfile has only lint and format; nothing is built",
         "lock_test": "dockerfile has no package manager",
         "pass_test": "dockerfile has no test rule",
@@ -43,6 +56,8 @@ dx_conformance_suite(
     passing_test = ":conformance",
     quality = {
         "clean": ":conformance",
+        "format_dirty": ":format_dirty",
+        "format_source": "format_dirty.Dockerfile",
         "lint_dirty": ":lint_dirty",
         "lint_line": 2,
         "lint_rule": "DL4006",
@@ -50,9 +65,7 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

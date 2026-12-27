@@ -42,6 +42,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) query_runner: &'input dyn QueryRunner,
     pub(crate) runner: &'input dyn dx_process::Runner,
     pub(crate) sets: &'input [AuditTarget<'input>],
+    pub(crate) targets: &'input [String],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
     pub(crate) workspace: &'input Path,
@@ -111,6 +112,8 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Check
         | Command::Clean
         | Command::Lock
+        | Command::Add
+        | Command::Remove
         | Command::Update
         | Command::Sync
         | Command::Init
@@ -139,7 +142,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         pid: audit.pid,
         nonce: audit.nonce,
         sets: audit.sets,
-        scopes: audit.effective,
+        scopes: audit.targets,
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
         found: audit.found,

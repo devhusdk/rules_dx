@@ -9,9 +9,9 @@
       "archives": [
         {
           "sha256": "865692630c07c3ab87c66cdfc2734c0fdfc9c34a57f8e89ffec7c7d15e7a70fa",
-          "strip_prefix": "astring-0.8.5",
           "urls": [
-            "https://erratique.ch/software/astring/releases/astring-0.8.5.tbz"
+            "https://erratique.ch/software/astring/releases/astring-0.8.5.tbz",
+            "https://opam.ocaml.org/cache/sha256/86/865692630c07c3ab87c66cdfc2734c0fdfc9c34a57f8e89ffec7c7d15e7a70fa"
           ]
         }
       ],
@@ -25,7 +25,7 @@
       },
       "name": "astring",
       "provides": [
-        "astring"
+        "Astring"
       ],
       "version": "0.8.5"
     },
@@ -33,16 +33,16 @@
       "archives": [
         {
           "sha256": "bf674de3312dee7b7215f07df1e8a96eb3d679164b8a918cdd95b8d97e505884",
-          "strip_prefix": "either-1.0.0",
           "urls": [
-            "https://github.com/mirage/either/releases/download/1.0.0/either-1.0.0.tbz"
+            "https://github.com/mirage/either/releases/download/1.0.0/either-1.0.0.tbz",
+            "https://opam.ocaml.org/cache/sha256/bf/bf674de3312dee7b7215f07df1e8a96eb3d679164b8a918cdd95b8d97e505884"
           ]
         }
       ],
       "deps": [],
       "name": "either",
       "provides": [
-        "either"
+        "Either"
       ],
       "version": "1.0.0"
     }

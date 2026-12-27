@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "show_ads",
+    testonly = True,
+    srcs = ["show_ads.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_pypi_split//markdown_it_py"],
+)
+
+python_binary(
+    name = "show_ads_bin",
+    testonly = True,
+    dep_group = "shared",
+    imports = ["."],
+    main = "show_ads.py",
+    visibility = ["//python/tests/fixtures/split_groups:__pkg__"],
+    deps = [":show_ads"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

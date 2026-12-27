@@ -5,7 +5,7 @@ use super::{
 };
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_lockfiles::gemfile::Gem;
+use dx_gemfile::Gem;
 
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
@@ -60,7 +60,7 @@ fn repository(base: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
 fn declaration(gem: &Gem) -> Option<(String, String)> {
     gem.requirements
         .iter()
-        .map(|bound| bound.text.trim_start_matches(['>', '<', '=', '~', ' ']))
+        .map(|bound| bound.trim_start_matches(['>', '<', '=', '~', ' ']))
         .filter(|literal| literal.starts_with(|ch: char| ch.is_ascii_digit()))
         .reduce(|best, literal| {
             if semver_cmp(literal, best) == Ordering::Greater {
@@ -101,9 +101,12 @@ pub(crate) fn newest(
 mod tests {
     use super::*;
     use crate::discover::Candidate;
-    use dx_lockfiles::gemfile;
 
     const GEMFILE: &str = "source 'https://rubygems.org'\ngem 'rake'\ngem \"rails\", \"~> 7.0\", \">= 7.0.4\"\ngem 'fresh', '2.0', require: false\ngem 'gone', '1.0'\n  gem('nokogiri', '>= 1.0')\n";
+
+    fn gems(text: &str) -> Vec<Gem> {
+        dx_gemfile::parse(text).expect("Gemfile").gems
+    }
 
     fn api(url: &str) -> Result<String, DxError> {
         let path = url.strip_prefix("https://rubygems.org/").unwrap_or(url);
@@ -124,7 +127,7 @@ mod tests {
     fn run(only: &[String]) -> Findings {
         outdated(
             "ruby",
-            &[gemfile::gems(GEMFILE).expect("Gemfile")],
+            &[gems(GEMFILE)],
             Scope::public(only),
             false,
             DEFAULT_BASE,
@@ -137,7 +140,7 @@ mod tests {
         let only = ["rails".to_owned()];
         let found = outdated(
             "ruby",
-            &[gemfile::gems(GEMFILE).expect("Gemfile")],
+            &[gems(GEMFILE)],
             Scope::public(&only),
             true,
             DEFAULT_BASE,
@@ -186,8 +189,8 @@ mod tests {
     #[test]
     fn the_highest_literal_pads_short_versions_and_ranks_prereleases_below_releases() {
         let current = |line: &str| {
-            let gems = gemfile::gems(line).expect("gem");
-            gems.first()
+            gems(line)
+                .first()
                 .and_then(declaration)
                 .map(|(_, version)| version)
         };

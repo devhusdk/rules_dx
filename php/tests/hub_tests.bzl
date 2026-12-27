@@ -60,6 +60,7 @@ def _lock_checks():
 def _checks():
     return [
         expect_contains("a package target is the last name segment", _WITH_DEPS, 'php_composer_package(\n    name = "http-factory",'),
+        expect_contains("a file named like the target is not its label", _WITH_DEPS, '    srcs = ["//psr/http-factory/files:__dx_files__"],\n    files_root = "files",'),
         expect_contains("the package name is the composer name", _WITH_DEPS, '    package = "psr/http-factory",\n    version = "1.1.0",'),
         expect_contains("the manifest is carried as JSON", _WITH_DEPS, 'manifest_json = "{\\"name\\":\\"psr/http-factory\\",\\"type\\":\\"library\\"}",'),
         expect_contains("a dependency is a label of the hub", _WITH_DEPS, 'deps = ["//psr/http-message", "//symfony/deprecation-contracts"],'),

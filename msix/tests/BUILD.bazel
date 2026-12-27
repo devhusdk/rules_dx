@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:cells.bzl", "unsupported")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:gate_test.bzl", "gate_probe")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY")
@@ -11,8 +11,6 @@ load("//tools/testing:stub_target.bzl", "stub_target")
 load(":cell_tests.bzl", "arch_on_arm64_test", "arch_on_x64_test", "arm64_action_test", "attribute_failure_test", "data_paths_test", "no_windows_exec_test", "sign_build_test", "sign_env_test", "tools_resolved_test", "unaccepted_license_test", "unsupported_cell_test", "x64_action_test")
 load(":toolchain_tests.bzl", "msix_metadata_tests")
 load(":transition.bzl", "msix_variant")
-
-# gazelle:resolve powershell Runfiles @rules_powershell//powershell/runfiles
 
 _WINDOWS = ["@platforms//os:windows"]
 
@@ -677,15 +675,13 @@ msix_metadata_tests(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cell_tests.bzl",
         "toolchain_tests.bzl",
         "transition.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )

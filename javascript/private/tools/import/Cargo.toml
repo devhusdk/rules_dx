@@ -1,0 +1,28 @@
+[package]
+license = "Apache-2.0"
+name = "npm_import"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "javascript_import"
+path = "src/lib.rs"
+
+[[bin]]
+name = "javascript_import"
+path = "src/main.rs"
+
+[[test]]
+name = "import_test"
+path = "import_test.rs"
+
+[dependencies]
+globset = "0.4"
+jsonc-parser = { version = "0.34", features = ["serde"] }
+serde = "1"
+serde_json = "1"
+toml = { version = "1", default-features = false, features = [
+  "parse",
+  "serde",
+] }
+yaml_serde = "0.10"

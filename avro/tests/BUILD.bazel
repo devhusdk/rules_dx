@@ -1,9 +1,9 @@
-# gazelle:ignore
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -11,7 +11,12 @@ load(":defs_tests.bzl", "avro_cc_path_mapping_test", "avro_library_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-avro_library_tests(name = "avro_library_tests")
+avro_library_tests(
+    name = "avro_library_tests",
+    base = "fixtures/closure/base.avsc",
+    misplaced = "fixtures/closure/wrong.txt",
+    top = "fixtures/closure/top.avdl",
+)
 
 avro_library(
     name = "point",
@@ -23,7 +28,6 @@ avro_library(
     name = "shape",
     srcs = ["shape.avdl"],
     cc_namespace = "dx_avro",
-    deps = [":point"],
 )
 
 avro_library(
@@ -57,7 +61,10 @@ cc_test(
     ),
     linkstatic = True,
     visibility = ["//avro/tests/conformance:__pkg__"],
-    deps = [":shapes_cc"],
+    deps = [
+        ":point_cc",
+        ":shapes_cc",
+    ],
 )
 
 avro_cc_library(
@@ -240,7 +247,6 @@ java_test(
     srcs = ["RoundtripTest.java"],
     jvm_flags = ["-Dorg.apache.avro.SERIALIZABLE_PACKAGES=dx.test,dx.avro"],
     main_class = "avro.tests.RoundtripTest",
-    tags = ["no-lint"],
     test_class = "avro.tests.RoundtripTest",
     use_testrunner = False,
     visibility = ["//avro/tests/conformance:__pkg__"],
@@ -259,13 +265,24 @@ codegen_shard_argv_test(
     target_under_test = ":shapes_java",
 )
 
-real_source_target(
-    name = "corpus_sources",
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "avro",
+            "text",
+        ],
+        "typecheck": ["avro"],
+    },
+    owner = "shape",
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
 )

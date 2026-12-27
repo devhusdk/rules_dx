@@ -7,24 +7,32 @@ The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) 
 
 ### Opam packages
 
-Pin versions in `*.opam.locked` files beside your `*.opam` manifest. Then:
+List the packages you need in the `depends:` of an `*.opam` file. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. For `*.opam` files at the workspace root it
+   writes `*.opam.locked` files with the versions and `opam.lock.json`, and
+   adds the lock to `MODULE.bazel`. For files in another directory, first
+   declare the lock:
 
    ```starlark
    opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
    opam.lock(
        name = "opam",
-       lock = "//:opam.lock.json",
+       lock = "//api:opam.lock.json",
    )
    use_repo(opam, "opam")
    ```
 
    `@opam` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `opam.lock.json` from the
-   `depends:` lists of the `*.opam.locked` files.
-3. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
+2. Import a module of the package and run `dx generate --apply`: it finds the
+   package in the lock and adds it to `deps`. By hand, depend on a package as
+   `@opam//<package>`, for example `@opam//crowbar`.
+
+dx chooses the versions with opam, from the packages that the opam repository
+had at the commit that rules_dx pins, for the OCaml version that rules_dx
+builds with. When `*.opam.locked` files exist, it keeps their versions. Each
+version must be in that opam repository.
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
@@ -38,16 +46,33 @@ How each package builds:
 - A dune package that depends on a package no `*.opam.locked` file pins
   fails.
 - A package that does not build with dune needs
-  `opam.annotation(package, build_file, strip_prefix)`.
+  `opam.annotation(package, build_file)`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
+- An annotation for a package that no lock holds is an error.
+
+### Import a dune project
+
+`dx init --apply` writes an `<name>.opam` file for each `(package ...)` of a
+`dune-project` when the workspace root has no `*.opam` file yet. It then
+writes the lock.
+
+- A package that `(pin ...)` takes from another place comes from the opam
+  repository instead. dx names it on stderr.
+- dx picks new versions. It does not read a `dune.lock` directory.
+- A `dune-project` in another directory gets its `*.opam` files there. Declare
+  their lock yourself.
+- A `dune-project` without a `(package ...)` lists no packages, so dx has
+  nothing to import.
+
+### Compiler libraries
 
 The compiler comes with libraries you can put in the `deps` of your
 modules, or of packages you build by hand:
 
-- `@dx_ocaml_toolchains//:unix`: the `Unix` module.
-- `@dx_ocaml_toolchains//:str`: the `Str` module.
-- `@dx_ocaml_toolchains//:threads`: the `Thread` and `Event` modules. It
+- `@rules_dx//ocaml:unix`: the `Unix` module.
+- `@rules_dx//ocaml:str`: the `Str` module.
+- `@rules_dx//ocaml:threads`: the `Thread` and `Event` modules. It
   brings `unix` with it.
 
 ### Dune libraries
@@ -87,17 +112,37 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
 
+Generate names the `cc_library` for C stubs after its directory. When a new
+OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
+suffix `_ocaml`: `greet_ocaml` with `module_name = "greet"`. Your code still
+names it `Greet`.
+
+Generate also writes [`cc_deps`](#c-stubs): it adds the `cc_library` of the same
+package whose C sources define the function that an `external` names. Add the
+library yourself when it is in another package, when a macro defines the
+function, or when two libraries define it. Generate keeps the entries you add.
+
+Generate stops with an error in two cases:
+
+- You add C files to `greet/` when `ocaml_module(name = "greet")` is already in
+  the BUILD file. Rename that target to `greet_ocaml` and set
+  `module_name = "greet"`.
+- A language other than C or C++, such as Ruby, needs the same name. Rename one
+  of the files.
+
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
-the compiler. For a module from an opam package, an `ocaml_dune_library` or
-an `ocaml_library`, add one line to the BUILD file of the package or of a
-parent directory:
+the compiler. It also finds the main module of each package in
+`opam.lock.json`: `Either` from `either`, or `Mirage_clock` from
+`mirage-clock`. For another module of an opam package, an
+`ocaml_dune_library` or an `ocaml_library`, add one line to the BUILD file of
+the package or of a parent directory:
 
 ```starlark
-# gazelle:resolve ocaml Astring @opam//astring
+# gazelle:resolve ocaml Lwt_list @opam//lwt
 ```
 
-`Astring` is the module name and `@opam//astring` the target that provides it.
+`Lwt_list` is the module name and `@opam//lwt` the target that provides it.
 
 A name such as `Domain` or `Thread` can be a module of the compiler's libraries
 and one of yours. Generate takes yours when it is in the same package, when `deps` already
@@ -139,16 +184,7 @@ ocaml_binary(
 
 ## Quality
 
-`topiary` and `typos` run by default. Turn on the others in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "ocaml",
-    lint = ["+zanuda"],
-    typecheck = ["+ocaml"],
-)
-```
+These tools run by default:
 
 | Command | Tool | Notes |
 | --- | --- | --- |
@@ -158,9 +194,27 @@ dx.tools(
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
-  compiles a source. A target compiled with `-no-bin-annot` fails the lint.
+  compiles a source. It skips a target compiled with `-no-bin-annot`, and dx
+  prints a note that names its files.
 - `dx typecheck` replays the compile of each source with
   `-stop-after typing` and writes only to a scratch directory.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:ledger
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each OCaml target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## Quality config
 
@@ -169,7 +223,7 @@ is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |
-| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
+| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
 To use your own warning flags, for example on third-party code, set
@@ -178,13 +232,14 @@ add its `-no` form to `opts`, for example `-no-short-paths`.
 
 ## Coverage
 
-On Linux x86_64, Linux arm64 and macOS arm64, `bazel coverage` runs the
-bisect_ppx instrumenter on your hand-written `.ml` files.
+`bazel coverage` runs the bisect_ppx instrumenter on your hand-written `.ml`
+files.
 
 A target that sets its own `ppx` is left alone. To cover such a target:
 
 1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
-   `ocaml_binary` that `ppx` names.
+   `ocaml_binary` that `ppx` names. Dune builds this library, so it is not
+   available on Windows arm64.
 2. Set `coverage_ppx = True` on the target.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`
@@ -238,19 +293,28 @@ ocaml_fuzz_test(
   `-r` in `args`, by default 500, and ignores `-s`. A failing seed is written
   to `crash-<hash>` and replays with `--repro`.
 - The opam hub builds crowbar, cmdliner and afl-persistent itself. An
-  `opam.annotation` for one of them replaces the whole default, including
-  `strip_prefix`.
+  `opam.annotation` for one of them replaces the default.
 
 ## API docs
 
-`ocaml_doc_shard` from `@rules_dx//ocaml:defs.bzl` turns an
-`ocaml_module`, `ocaml_signature` or `ocaml_library` into a DocIr shard with
-the pinned odoc 3.2.2.
+`dx docs` documents every `ocaml_module`, `ocaml_signature` and
+`ocaml_library` with the pinned odoc.
 
 - It runs on linux_x86_64, linux_arm64 and macos_arm64. Other platforms
   skip OCaml in `dx docs`.
-- `config` is recorded on every symbol as `ocaml.config`. It defaults to
-  `odoc=3.2.2`.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set these options on the `library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is recorded on every symbol as `ocaml.config`. It defaults to
+  the odoc version.
 
 ## Toolchain
 
@@ -265,14 +329,25 @@ bazel build //app/... --@rules_dx//ocaml:emitter=sys
 
 `ocaml_binary` and `ocaml_test` then run the native executable directly.
 
+Windows arm64 builds bytecode only, because OCaml 5.5 has no native-code
+backend for it. Targets built with `emitter=sys`, `ocaml_bench`,
+`ocaml_dune_library` and opam packages that build with dune are incompatible
+there. The pinned `opam` there is the x86_64 program, which Windows runs under
+emulation.
+
 `ocamlopt` assembles and links with the rules_dx LLVM C toolchain (clang,
 LLD, `llvm-ar`), the same one `cc_library` uses. No host `as`, `cc` or `ld`
 runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
+On Windows x86_64, `ocamlopt` writes assembly that only Microsoft's `ml64.exe`
+reads. It comes with the MSVC toolchain, so accept that licence first.
+`lld-link` does the linking. OCaml's runtime always uses the DLL C runtime, so
+the programs need it too, also in a build with `static_link_msvcrt`.
+
 ### C stubs
 
-Put C stubs in a `cc_library` and name it in `cc_deps` of the target that
-declares the `external`:
+Put C stubs in a `cc_library` next to the OCaml file that declares the
+`external`. `dx generate` then writes `cc_deps`:
 
 ```python
 load("@rules_dx//cc:defs.bzl", "cc_library")
@@ -292,7 +367,14 @@ ocaml_module(
 ```
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-The bytecode cell does not support C stubs.
+Bytecode, the default, does not support C stubs. Run such a test natively:
+
+```sh
+bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys
+```
+
+On Windows, every C library behind `cc_deps` must have a static version. A
+`cc_library` has one; a `cc_import` with only a DLL fails.
 
 ### Example
 
@@ -303,5 +385,4 @@ native cell builds.
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
-platforms, OCaml targets fail toolchain resolution: Bazel finds no OCaml
-toolchain for that platform.
+platforms, OCaml targets are incompatible.

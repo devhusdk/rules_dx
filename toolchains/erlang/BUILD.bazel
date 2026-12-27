@@ -4,15 +4,18 @@ load("//core:platform_key.bzl", "platform_constraints")
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/modules:__pkg__",
-    ],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 filegroup(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
+    tags = [
+        "issue-21092",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
     visibility = ["//:__pkg__"],
 )
 

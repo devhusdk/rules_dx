@@ -1,13 +1,12 @@
 load("@dx_crates//cuda_tests:data.bzl", "all_crate_deps")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_test", "failure_tests")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "CUDA_VERSION", "cuda_qualified_cells")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_component_library", "cuda_library", "cuda_test")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_gpu_env", "cuda_split_srcs", "cuda_target_compatible_with")
@@ -21,8 +20,6 @@ load(":defs.bzl", "LABEL_SRCS", "component_sources_test", "coverage_keep_test", 
 load(":exec_config_tests.bzl", "cuda_exec_config_tests")
 load(":license_gate_tests.bzl", "cuda_license_gate_tests")
 load(":runtime_tests.bzl", "cuda_runtime_tests")
-
-# gazelle:lang rust,dx_dispatch
 
 package(default_visibility = ["//visibility:private"])
 
@@ -226,19 +223,18 @@ cuda_gpu_check(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_failure_test",
-    expected_failure_substring = substring,
-    target = target,
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "banned_host_copt_failure_test": (":banned_host_copt", "dx_cuda: copt '/wd4100' silences warnings or relaxes device code"),
+        "clang_compiler_failure_test": (":clang_compiler", "dx CUDA targets compile with nvcc only"),
+        "component_not_pinned_failure_test": (":component_not_pinned", "dx_cuda: component 'cublas' is not the pinned redistributable"),
+        "gpu_cc_below_gpu_archs_failure_test": (":gpu_cc_below_gpu_archs", "dx_cuda: min_compute_capability 7.5 is below the lowest arch in gpu_archs (8.9)"),
+        "missing_gpu_archs_failure_test": (":missing_gpu_archs", "dx_cuda: gpu_archs is empty"),
+        "unsupported_arch_failure_test": (":unsupported_arch", "dx_cuda: arch 'sm_70' is not supported by nvcc 13.4"),
+    },
     target_compatible_with = CUDA_COMPATIBLE_WITH,
-) for target, substring in {
-    "banned_host_copt": "dx_cuda: copt '/wd4100' silences warnings or relaxes device code",
-    "clang_compiler": "dx CUDA targets compile with nvcc only",
-    "component_not_pinned": "dx_cuda: component 'cublas' is not the pinned redistributable",
-    "gpu_cc_below_gpu_archs": "dx_cuda: min_compute_capability 7.5 is below the lowest arch in gpu_archs (8.9)",
-    "missing_gpu_archs": "dx_cuda: gpu_archs is empty",
-    "unsupported_arch": "dx_cuda: arch 'sm_70' is not supported by nvcc 13.4",
-}.items()]
+)
 
 rust_test(
     name = "cublas_device_code_test",
@@ -605,22 +601,6 @@ cc_toolchain_test(
     compiler = "msvc",
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":static_runtime_flags_test",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "cell_tests.bzl",
-        "defs.bzl",
-        "exec_config_tests.bzl",
-        "license_gate_tests.bzl",
-        "runtime_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//cuda:__pkg__"],
 )
 
 cuda_cell_tests(name = "cell_tests")
@@ -1078,3 +1058,20 @@ dx_wrapper_contract_tests(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "cell_tests.bzl",
+        "defs.bzl",
+        "exec_config_tests.bzl",
+        "license_gate_tests.bzl",
+        "runtime_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

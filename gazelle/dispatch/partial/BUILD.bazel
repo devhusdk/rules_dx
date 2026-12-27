@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+go_library(
+    name = "partial",
+    srcs = ["partial.go"],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/dispatch/partial",
+    visibility = ["//gazelle/dispatch:__pkg__"],
+    deps = [
+        "//gazelle/common",
+        "//gazelle/dispatch",
+        "@gazelle//language",
+    ],
+)
+
+go_test(
+    name = "partial_test",
+    size = "small",
+    srcs = ["partial_test.go"],
+    embed = [":partial"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

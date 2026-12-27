@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+java_library(
+    name = "both",
+    srcs = ["One.java"],
+    visibility = ["//visibility:public"],
+    deps = [":both_kotlin"],
+)
+
+kotlin_library(
+    name = "both_kotlin",
+    srcs = ["Two.kt"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

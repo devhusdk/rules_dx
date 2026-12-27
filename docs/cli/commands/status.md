@@ -1,9 +1,10 @@
 # `dx status`
 
-Use `dx status` to see whether your workspace is healthy and what dx would fix. It only reads: it downloads, installs and repairs nothing.
+Use `dx status` to see what is wrong in your workspace and how to fix it. It only reads: it downloads, installs and repairs nothing.
 
 ```sh
 dx status
+dx status --all
 dx status --output json
 dx status --capabilities
 dx --version
@@ -12,13 +13,14 @@ dx --version
 ## Usage
 
 ```text
-dx status [--capabilities] [--files] [--output text|json]
+dx status [--all] [--capabilities] [--files] [--output text|json]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--all` | Also shows the checks that pass, the tool configs dx binds and the tools of each language. |
 | `--capabilities` | Adds one capability record per command and one for `workspace:tools`. |
 | `--files` | Adds one record per file `dx init` writes: its path, what dx owns (`whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`) and its state. |
 | `-o, --output text\|json` | Choose the output format. |
@@ -36,8 +38,8 @@ None. A scope is a usage error.
 
 | Check | Reports |
 | --- | --- |
-| `toolchain` | Rust and `rules_rs` versions of a rules_rs `toolchains.toolchain` tag in `MODULE.bazel`. `ok` with `not applicable` when there is none. `warn` when the version is missing, unparsed, overridden or different from the tested versions. |
-| `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_sdk.download`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
+| `toolchain` | `warn` when dx cannot read `MODULE.bazel`. |
+| `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `rust`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_toolchain.download`, `rust.toolchain`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
 | `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. `warn` names the version this `dx` needs when `.bazelversion` has an older `devhusdk/` version or a Bazel without the rules_dx patches. |
 | `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
 | `init_plan` | Whether `dx init` can compare `MODULE.bazel` and `.bazelrc` for its [plan](init.md#init-plan). `warn` names what it could not read. |
@@ -48,7 +50,7 @@ None. A scope is a usage error.
 | `init` | Files `dx init` writes that are missing or out of date. |
 | `ide` | After `.cache/dx/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
-| `remote_cache` | The [remote cache](../../remote-cache.md) URL of your `.bazelrc`, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
+| `remote_cache` | The [remote cache](../../remote-cache.md) URL of your `.bazelrc`, where the key came from (never the key), whether the cache accepts the key, whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing or rejected, the cache is off, or the host does not answer. |
 | `git` | `warn` when there is no `git` on `PATH`. Not on Windows, where dx brings its own Git. |
 | `proxy` | The proxy dx downloads through and the variable that names it, never its password. `error` when the value is not a proxy URL. `warn` when only `ALL_PROXY` or `HTTP_PROXY` is set, because Bazel reads `HTTPS_PROXY`. See [Corporate proxy and custom CA](../../proxy-and-ca.md). |
 | `ca` | The certificates dx trusts: those of the operating system, or the file in `SSL_CERT_FILE`. `error` when dx cannot read that file or it holds no certificate. |
@@ -60,17 +62,24 @@ None. A scope is a usage error.
 | `MODULE.bazel` | `warn` when the `dx` tags in `MODULE.bazel` are not valid. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
-`ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
+By default dx shows only `warn` and `error` checks. Add `--all` to see the `ok` ones too. `ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
 
 ## Output
 
-Text prints one line per check:
+Text prints one line per check that needs attention, then how many are ok. `--quiet` hides the count:
 
 ```text
-toolchain: ok (available: rust 1.99.1 via rules_rs 0.2.6 declared in MODULE.bazel) hint: bazel build //...
+tools: warn (unknown: no managed environment is selected in .cache/dx/setups/current) hint: dx sync
+24 checks ok; run `dx status --all` to see every check
 ```
 
-After the checks, text prints the bound root tool configs:
+With `--all`, text prints one line for every check:
+
+```text
+toolchain.rust: ok (declared: rust 1.99.1 in MODULE.bazel) hint: bazel build //...
+```
+
+After the checks, `--all` prints the bound root tool configs:
 
 ```text
 config ruff: ruff.toml
@@ -84,9 +93,9 @@ With `--files`, text adds one `file <path> <owns> <state>` line per file `dx ini
 
 When a GitHub repo has no `.github/workflows/release.yml`, `--files` asks Bazel for `deployment` targets, also those made by a macro. dx lists the file as `absent` when there is one, and leaves it out when there is none. Folders with `# dx:exclude` do not count. When Bazel cannot load the other BUILD files, the file is `unknown` and the `graph` check gives the reason.
 
-JSON streams `command_started`, one `status` event per check (`name`, `severity`, `detail`, `hint`), where `severity` is `info`, `warning` or `error`, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
+JSON streams `command_started`, one `status` event per check it shows (`name`, `severity`, `detail`, `hint`), where `severity` is `warning` or `error`, or `info` with `--all` for a check that is ok, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 
-JSON adds one `config_file` event (`tool`, `path`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
+With `--all`, JSON adds one `config_file` event (`tool`, `path`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 

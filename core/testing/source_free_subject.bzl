@@ -1,4 +1,4 @@
-"""A subject without sources or providers whose .bzl file is registered as a carrier, so the quality aspects visit it."""
+"""A subject without sources or providers that the quality aspects visit."""
 
 visibility(["//d/tests", "//rust/tests"])
 

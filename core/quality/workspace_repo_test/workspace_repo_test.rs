@@ -9,10 +9,12 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "css", format = [], lint = ["ast_grep"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
 "#;
 
@@ -30,6 +32,11 @@ def dx_generated_policy(name, **_kwargs):
 "#;
 
     const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+
+    const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
+
+[filegroup(name = flag) for flag in OFF_TOOL_FLAGS]
+"#;
 
     const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
@@ -237,6 +244,24 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
+        let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);
+        let unowned = "--repo_env=DX_CONFIGS=";
+        assert_eq!(
+            bound(&case, unowned, "biome", "no biome config"),
+            made,
+            "biome matches paths from the folder of its root config"
+        );
+        let unowned_build = case.bazel(&["build", FAMILIES, unowned, "@dx_workspace//:biome"]);
+        assert!(
+            unowned_build.status.success(),
+            "{}",
+            unowned_build.combined()
+        );
+        assert!(
+            !case.root().join("biome.json").exists(),
+            "biome.json is written in the workspace"
+        );
+
         let configs = "--repo_env=DX_CONFIGS=web/biome.json";
         case.write("web/biome.json", "{}\n");
         let unbound = nested_files(&case, configs, "biome", "a second root config");
@@ -304,6 +329,16 @@ def dx_generated_policy(name, **_kwargs):
             ]),
             "a package that was added later"
         );
+        links("web/", "eslint");
+        case.write("web/eslint.config.mjs", "import \"eslint/config\";\n");
+        assert_eq!(
+            packages(),
+            set(&[
+                "//:node_modules/eslint-plugin-acme",
+                "//web:node_modules/eslint",
+            ]),
+            "a package that rules_dx ships and the user links"
+        );
 
         let clippy = |listed: &str| {
             let listing = format!("--repo_env=DX_CONFIGS={listed}");
@@ -338,6 +373,32 @@ def dx_generated_policy(name, **_kwargs):
                 "{}",
                 broken.combined()
             );
+        }
+
+        case.write("off_tools/BUILD.bazel", OFF_TOOLS_BUILD);
+        let off_tools: [(&str, &[&str]); 4] = [
+            ("go", &["tool_ast_grep", "tool_tombi"]),
+            ("css,go", &["tool_tombi"]),
+            ("go,toml", &["tool_ast_grep"]),
+            ("css,go,toml", &[]),
+        ];
+        for (families, want) in off_tools {
+            let listed = format!("--repo_env=DX_FAMILIES={families}");
+            let flags = case.bazel(&[
+                "query",
+                &listed,
+                "--repo_env=DX_CONFIGS=",
+                "//off_tools:all",
+            ]);
+            assert!(flags.status.success(), "{families}:\n{}", flags.combined());
+            let off = flags
+                .stdout
+                .lines()
+                .filter_map(|line| line.strip_prefix("//off_tools:"))
+                .filter(|flag| ["tool_ast_grep", "tool_tombi"].contains(flag))
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>();
+            assert_eq!(off, set(want), "{families}: tools that are off");
         }
 
         let tag = "dx.tools(language = \"pythn\")\n";

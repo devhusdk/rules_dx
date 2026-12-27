@@ -8,24 +8,24 @@ load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//apple/private/bundle:checks.bzl", "APPLE_CHECKS")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
+load("//cc/private/quality:checks.bzl", "CC_AND_OBJC_SOURCE_SPECS")
+load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_test_cpu_attr")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
-load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
+load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers", "simulator_app_rule")
 load(":defs.bzl", "ios_app_transition")
 load(":simulator.bzl", "test_simulator")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
 
 visibility(["//apple", "//apple/tests"])
-
-_QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
 _INFO_PLIST = info_plist("APPL", """  <key>LSRequiresIPhoneOS</key>
   <true/>
@@ -263,7 +263,7 @@ def _device_app_impl(ctx):
             profile = ctx.file.profile,
         ),
         bundle[AppleBundleInfo],
-        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label)),
     ]
     if OutputGroupInfo in bundle:
         providers.append(bundle[OutputGroupInfo])
@@ -297,15 +297,14 @@ _device_app = rule(
 
 def _simulator_app_impl(ctx):
     return simulator_app_providers(ctx, ctx.attr.bundle) + [
-        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label)),
     ]
 
-_simulator_app = rule(
+_simulator_app = simulator_app_rule(
     implementation = _simulator_app_impl,
     doc = "Builds one simulator app bundle for the declared platform whatever platform flags are set.",
     cfg = ios_app_transition(),
     attrs = _APP_ATTRS,
-    executable = True,
 )
 
 def apple_ios_app(
@@ -433,7 +432,7 @@ def apple_ios_app(
             target_compatible_with = APPLE_BUILD_HOST,
             visibility = ["//visibility:private"],
         )
-        _device_app(name = name, profile = provisioning_profile, **app)
+        dx_declare_checked(_device_app, name = name, checks = APPLE_CHECKS, profile = provisioning_profile, **app)
         return
     ios_application(
         name = name + "_bundle",
@@ -451,7 +450,7 @@ def apple_ios_app(
         target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
     )
-    _simulator_app(name = name, **app)
+    dx_declare_checked(_simulator_app, name = name, checks = APPLE_CHECKS, **app)
 
 def _xctest_selection_impl(ctx):
     failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.min_os)
@@ -503,23 +502,27 @@ def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {})
 
 _CREATE_SIMULATOR = "  simulator_id=\"$(SIMULATOR_DEVICE_TYPE="
 
-def _locking_template(ctx, template):
-    """Returns the runner script with the simulator lock open on descriptor 9 before it starts the claim hook."""
-    claim = ctx.executable.claim_simulator.short_path
-    device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
-    locking = ctx.actions.declare_file(ctx.label.name + ".sh")
+_XCODEBUILD = "  xcodebuild test-without-building "
 
-    # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
-    ctx.actions.expand_template(
-        template = template,
-        output = locking,
-        substitutions = {
-            _CREATE_SIMULATOR: """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
+def _runner_script(ctx, template):
+    """Returns the runner script with xcodebuild under its watcher, and the lock of a declared simulator open on descriptor 9 before the claim hook starts."""
+
+    # Why: the watcher copies files from the directory that the script removes when it exits, and bash runs a trap only after the running command ends.
+    substitutions = {
+        _XCODEBUILD: """  trap 'exit 143' TERM
+  bash "{}" "$test_tmp_dir/derived_data" "$TEST_UNDECLARED_OUTPUTS_DIR" 8>&2 {}""".format(ctx.file._xcodebuild_watch.short_path, _XCODEBUILD.lstrip()),
+    }
+    if ctx.attr.claim_simulator:
+        claim = ctx.executable.claim_simulator.short_path
+        device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
+
+        # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
+        substitutions[_CREATE_SIMULATOR] = """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
   exec 9>>"$simulator_lock"
-""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR,
-        },
-    )
-    return locking
+""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.expand_template(template = template, output = script, substitutions = substitutions)
+    return script
 
 def _test_action_runner_impl(ctx):
     runner = ctx.attr.runner
@@ -527,17 +530,19 @@ def _test_action_runner_impl(ctx):
     requirements = dict(info.execution_requirements or {})
     if ctx.attr.test_cpu:
         requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
-    template = info.test_runner_template
     if ctx.attr.claim_simulator:
         requirements["resources:ios_simulator:1"] = ""
-        template = _locking_template(ctx, template)
+    script = _runner_script(ctx, info.test_runner_template)
     providers = [
-        runner[DefaultInfo],
+        DefaultInfo(
+            files = depset([script]),
+            runfiles = ctx.runfiles([ctx.file._xcodebuild_watch]).merge(runner[DefaultInfo].default_runfiles),
+        ),
         apple_provider.make_apple_test_runner_info(
             execution_environment = info.execution_environment,
             execution_requirements = requirements,
             test_environment = info.test_environment,
-            test_runner_template = template,
+            test_runner_template = script,
         ),
     ]
     if AppleDeviceTestRunnerInfo in runner:
@@ -546,7 +551,7 @@ def _test_action_runner_impl(ctx):
 
 test_action_runner = rule(
     implementation = _test_action_runner_impl,
-    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, and locks a declared simulator.",
+    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, locks a declared simulator, and keeps what explains a failed or stopped xcodebuild.",
     attrs = {
         "claim_simulator": attr.label(
             cfg = "exec",
@@ -558,8 +563,40 @@ test_action_runner = rule(
             mandatory = True,
             providers = [AppleTestRunnerInfo],
         ),
+        "_xcodebuild_watch": attr.label(
+            allow_single_file = True,
+            default = Label(":xcodebuild_watch"),
+        ),
     } | dx_test_cpu_attr(),
 )
+
+def _simulator_sources_impl(ctx):
+    return [dx_quality_sources(ctx.files.srcs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label))]
+
+_simulator_sources = rule(
+    implementation = _simulator_sources_impl,
+    doc = "Holds the native sources of an iOS app test or XCFramework for its checks, which compile them for the iOS simulator whatever platform flags are set.",
+    cfg = ios_app_transition(),
+    attrs = {
+        "srcs": attr.label_list(doc = "Native sources.", allow_files = True),
+        "upstream": attr.label(
+            doc = "The objc_library of the sources.",
+            providers = [CcInfo],
+        ),
+    } | PLATFORMS_ATTRS,
+)
+
+def _declare_simulator_checks(name, public_name, srcs, tags, **kwargs):
+    dx_declare_checked(
+        _simulator_sources,
+        name = name,
+        checks = APPLE_CHECKS,
+        srcs = srcs,
+        tags = dx_public_tags(public_name, tags),
+        target_compatible_with = APPLE_BUILD_HOST,
+        visibility = ["//visibility:private"],
+        **(kwargs | platforms_kwargs(["ios_sim_arm64"])),
+    )
 
 def apple_ios_app_test(
         name,
@@ -593,6 +630,15 @@ def apple_ios_app_test(
             deps = [":" + name + "_selection"] + deps,
             testonly = True,
             target_compatible_with = APPLE_BUILD_HOST,
+        )
+        _declare_simulator_checks(
+            name = name + "_sources",
+            min_os = {"ios": ios_version},
+            public_name = name,
+            srcs = srcs,
+            tags = dx_without_cpu_tags(tags),
+            testonly = True,
+            upstream = ":" + name + "_lib",
         )
         test_deps = [":" + name + "_lib"]
     else:
@@ -842,6 +888,23 @@ def apple_ios_xcframework(
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
+    if hdrs:
+        app_objc_library(
+            name = name + "_headers_lib",
+            hdrs = hdrs,
+            deps = deps,
+            testonly = testonly,
+            target_compatible_with = APPLE_BUILD_HOST,
+        )
+        _declare_simulator_checks(
+            name = name + "_headers",
+            min_os = {"ios": ios_version},
+            public_name = name,
+            srcs = hdrs,
+            tags = tags,
+            testonly = testonly,
+            upstream = ":" + name + "_headers_lib",
+        )
     if len(infoplists) == 0:
         write_file(
             name = name + "_infoplist",

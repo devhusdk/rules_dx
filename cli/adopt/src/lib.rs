@@ -1,11 +1,10 @@
 extern crate alloc;
 
-pub mod avro_cpp;
 pub mod build_output;
+pub mod build_scripts;
 pub mod cargo_members;
 pub mod cargo_paths;
 mod configs;
-pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
 mod exclude;
@@ -21,6 +20,7 @@ pub mod module_deps;
 pub mod module_lock;
 pub mod module_pin;
 pub mod ownership;
+mod placeable;
 pub mod preflight;
 pub mod preset;
 pub mod preset_fragment;
@@ -33,16 +33,12 @@ pub mod user_patches;
 pub mod version;
 pub mod watch;
 
-pub use avro_cpp::plan_avro_cpp;
+pub use build_scripts::build_scripts;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
-pub use configs::{detected, selected_tools};
+pub use configs::{detected, old_formats, selected_tools};
 pub use error::AdoptError;
-pub use exclude::excluded_scopes;
-pub use families::{
-    FileSnapshot, QualityMarks, SnapshotHandle, consumer_quality_marks, content_marks,
-    detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,
-    quality_marks,
-};
+pub use exclude::{excluded_scopes, packages_in};
+pub use families::{FileSnapshot, SnapshotHandle, detected_families, families_of};
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
     nearest_package_pattern, parse_name_status_nul,
@@ -58,8 +54,9 @@ pub use licenses::{
 pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
-    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests, wires_npm_folder,
+    LockHubs, PNPM_SETTINGS, ResolverSet, Unlocked, UnlockedManifest, lock_inputs, plan_lock_hubs,
+    plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    wires_npm_folder,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{
@@ -67,6 +64,7 @@ pub use module_pin::{
     write_module_edit,
 };
 pub use ownership::Ownership;
+pub use placeable::{Placeable, holder_packages, placeable_files, root_loads_rules_dx};
 pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{
     PresetDrift, PresetState, inspect_preset, preflight_preset, preset_drift, preset_files,

@@ -17,6 +17,7 @@ const FOO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "fix.patch",
+        runtimes: false,
         text: "Upstream: o/foo#1\n--- a/x\n+++ b/x\n",
     }],
 };
@@ -28,6 +29,7 @@ const BAR: Module = Module {
     opt_in: true,
     patches: &[Patch {
         file: "bar.patch",
+        runtimes: false,
         text: "Upstream: o/bar#2\n",
     }],
 };
@@ -39,6 +41,7 @@ const GO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "root_sdk_toolchains.patch",
+        runtimes: false,
         text: "Upstream: bazel-contrib/rules_go#4810\n",
     }],
 };
@@ -51,11 +54,18 @@ const LLVM: Module = Module {
     patches: &[
         Patch {
             file: "first.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#1\n",
         },
         Patch {
             file: "prebuilt_runtimes.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#2\n",
+        },
+        Patch {
+            file: "tools.patch",
+            runtimes: false,
+            text: "Upstream: o/llvm#3\n",
         },
     ],
 };
@@ -66,7 +76,7 @@ const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\"
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
-const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
+const DEV_ONLY: [&str; 1] = ["grpc"];
 
 fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, UserPatches) {
     let dir = tempdir("user_patches");
@@ -92,10 +102,6 @@ fn included(plan: &UserPatches) -> ModuleFile {
     ModuleFile::parse(edited(plan, INCLUDE)).expect("the include parses")
 }
 
-fn call_names(file: &ModuleFile) -> Vec<&str> {
-    file.calls().iter().map(|call| call.name.as_str()).collect()
-}
-
 fn paths(plan: &UserPatches) -> Vec<&str> {
     plan.edits.iter().map(|edit| edit.path.as_str()).collect()
 }
@@ -118,7 +124,7 @@ fn writes_the_include_and_the_patches_once() {
     assert_eq!(plan.edits[0].new, "* -text linguist-generated=true\n");
     assert_eq!(
         plan.edits[1].new,
-        "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
+        "# Managed by dx generate; it rewrites this directory.\n# gazelle:ignore\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
     assert_eq!(applied(dir.path(), &plan), paths(&plan));
@@ -137,6 +143,7 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
         opt_in: false,
         patches: &[Patch {
             file: "rooted.patch",
+            runtimes: false,
             text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n+    actual = \"@@//rust/toolchain:cargo\",\n",
         }],
     };
@@ -313,60 +320,6 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
 }
 
 #[test]
-fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
-    let (_dir, plan) = plan_for(CONSUMER, &[GO]);
-    let include = included(&plan);
-    assert_eq!(
-        call_names(&include),
-        [
-            "single_version_override",
-            "bazel_dep",
-            "use_extension",
-            "dx_go_sdk.download",
-            "dx_go_sdk.ignore_shadowed_dependency_sdks",
-        ]
-    );
-    let dep = include.bazel_dep("rules_go").expect("rules_go dep");
-    let dev = Some(&Value::Ident("True".to_owned()));
-    assert_eq!(
-        (dep.str("version"), dep.arg("dev_dependency")),
-        (Some("0.65.0"), dev)
-    );
-    let extension = &include.calls()[2];
-    assert_eq!(
-        (
-            extension.binding.as_deref(),
-            first_str(extension, 0, "extension_bzl_file"),
-            first_str(extension, 1, "extension_name"),
-            extension.arg("dev_dependency"),
-        ),
-        (
-            Some("dx_go_sdk"),
-            Some("@rules_go//go:extensions.bzl"),
-            Some("go_sdk"),
-            dev
-        )
-    );
-    assert_eq!(include.calls()[3].str("version"), Some(GO_SDK_VERSION));
-}
-
-#[test]
-fn keeps_a_go_sdk_the_consumer_downloads() {
-    let module = format!(
-        "{CONSUMER}bazel_dep(name = \"rules_go\", version = \"0.65.0\")\ngo_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\ngo_sdk.download(version = \"1.26.0\")\n"
-    );
-    let (_dir, plan) = plan_for(&module, &[GO]);
-    assert_eq!(
-        call_names(&included(&plan)),
-        [
-            "single_version_override",
-            "use_extension",
-            "dx_go_sdk.ignore_shadowed_dependency_sdks",
-        ]
-    );
-}
-
-#[test]
 fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(INCLUDING), CONSUMER);
     assert_eq!(without_include(CONSUMER), CONSUMER);
@@ -415,12 +368,15 @@ fn the_include_is_dev_only_when_the_rules_dx_dependency_is() {
     };
     let dev_include = |text: &str| {
         text.replace(
-            "rules_dx.MODULE.bazel\")",
-            "rules_dx.MODULE.bazel\", dev_dependency = True)",
+            "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")",
+            "include(\n    \"//third_party/rules_dx:rules_dx.MODULE.bazel\",\n    dev_dependency = True,\n)",
         )
     };
     let rule_set = dev_include(&dev(INCLUDING));
+    let rule_set_crlf = rule_set.replace('\n', "\r\n");
     for (module, want) in [
+        (dev(CONSUMER).replace('\n', "\r\n"), rule_set_crlf.as_str()),
+        (dev(INCLUDING).replace('\n', "\r\n"), rule_set_crlf.as_str()),
         (dev(CONSUMER), rule_set.as_str()),
         (dev(INCLUDING), rule_set.as_str()),
         (dev_include(INCLUDING), INCLUDING),
@@ -472,22 +428,6 @@ fn a_bare_consumer_gets_the_llvm_patches() {
 }
 
 #[test]
-fn a_consumer_on_gcc_toolchain_gets_its_patches() {
-    let gcc = shipped("gcc_toolchain");
-    let module = format!(
-        "{CONSUMER}bazel_dep(name = \"gcc_toolchain\", version = \"{}\")\n",
-        gcc.version
-    );
-    let (_dir, plan) = plan_for(&module, MODULES);
-    assert!(
-        included(&plan)
-            .single_version_override("gcc_toolchain")
-            .is_ok(),
-        "{plan:?}"
-    );
-}
-
-#[test]
 fn every_shipped_patch_reaches_a_consumer_of_its_module() {
     let mut module = CONSUMER.to_owned();
     for Module { name, version, .. } in MODULES {
@@ -510,7 +450,7 @@ fn every_shipped_patch_reaches_a_consumer_of_its_module() {
 
 #[test]
 fn no_shipped_patch_is_marked_for_the_root_module() {
-    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+    for Patch { file, text, .. } in MODULES.iter().flat_map(|shipped| shipped.patches) {
         assert!(
             !text.lines().any(|line| line.starts_with("Scope:")),
             "{file} is only for rules_dx itself"
@@ -532,7 +472,7 @@ fn runtimes_tags(include: &ModuleFile) -> Vec<&Call> {
 }
 
 #[test]
-fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
+fn keys_the_llvm_runtimes_on_the_patches_they_are_built_from() {
     let include = llvm_include(CONSUMER);
     let applied = include
         .single_version_override("llvm")
@@ -543,7 +483,13 @@ fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
     let [tag] = tags.as_slice() else {
         panic!("want one prebuilt_runtimes tag: {tags:?}");
     };
-    assert_eq!(tag.str_list("patches"), applied);
+    assert_eq!(
+        tag.str_list("patches"),
+        [
+            "//third_party/rules_dx:llvm.first.patch",
+            "//third_party/rules_dx:llvm.prebuilt_runtimes.patch",
+        ]
+    );
     assert_eq!(
         tag.str("index"),
         Some("@rules_dx//cli/prebuilt:prebuilt.json")

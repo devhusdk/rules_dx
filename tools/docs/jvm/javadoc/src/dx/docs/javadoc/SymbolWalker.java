@@ -24,9 +24,6 @@ final class SymbolWalker {
   /** The compiler's doc tree utilities. */
   private final DocTrees trees;
 
-  /** The printer for types and symbol keys. */
-  private final Names names;
-
   /** Prints declarations. */
   private final Signatures signatures;
 
@@ -40,7 +37,6 @@ final class SymbolWalker {
     this.environment = environment;
     this.elements = EnvironmentFacts.elementsOf(environment);
     this.trees = EnvironmentFacts.treesOf(environment);
-    this.names = names;
     this.signatures = new Signatures(names);
     this.sink = sink;
   }
@@ -65,7 +61,7 @@ final class SymbolWalker {
     }
     sink.emit(
         element,
-        new SymbolHeader("package", Names.qualified(element), null, Names.qualified(element)),
+        new SymbolHeader("package", Names.qualified(element), Names.qualified(element)),
         null);
   }
 
@@ -77,7 +73,7 @@ final class SymbolWalker {
       sink.emit(
           element,
           new SymbolHeader(
-              Kinds.ofType(element), Names.qualified(element), null, signatures.type(element)),
+              Kinds.ofType(element), Names.qualified(element), signatures.type(element)),
           null);
     }
     for (final Element member : element.getEnclosedElements()) {
@@ -106,18 +102,14 @@ final class SymbolWalker {
     sink.emit(
         member,
         new SymbolHeader(
-            Kinds.ofExecutable(member),
-            Names.qualified(member),
-            names.overload(member),
-            signatures.executable(member)),
+            Kinds.ofExecutable(member), Names.qualified(member), signatures.executable(member)),
         owner);
   }
 
   private void field(final TypeElement owner, final VariableElement member) {
     sink.emit(
         member,
-        new SymbolHeader(
-            Kinds.ofField(member), Names.qualified(member), null, signatures.field(member)),
+        new SymbolHeader(Kinds.ofField(member), Names.qualified(member), signatures.field(member)),
         owner);
   }
 

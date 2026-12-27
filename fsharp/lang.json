@@ -5,8 +5,8 @@
 	"family": "core",
 	"ecosystems": ["nuget"],
 	"semver": false,
-	"manifests": ["paket.dependencies"],
-	"lockfiles": ["paket.lock"],
+	"manifests": ["Directory.Packages.props"],
+	"lockfiles": ["nuget.lock.json"],
 	"commands": {
 		"dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
 	},

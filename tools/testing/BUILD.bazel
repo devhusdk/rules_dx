@@ -1,5 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -12,14 +13,10 @@ load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
-# gazelle:exclude web_app_site_client.test.js
-
 exports_files(
     [
-        "cc_windows_facts_test.rs",
-        "rebuilt_identical.bzl",
         "web_app_logo.png",
-        "web_app_site_client.test.js",
+        "web_app_site_client.js",
     ],
     visibility = VIS_TOOLS_PUBLIC,
 )
@@ -29,26 +26,32 @@ exports_files(
         name = name + "_crate",
         testonly = True,
         srcs = [name + ".rs"],
-        visibility = visibility,
+        visibility = VIS_TOOLS_PUBLIC,
     )
-    for name, visibility in [
-        ("action_replay_test", VIS_TOOLS_PUBLIC),
-        ("bench_output_test", VIS_TOOLS_PUBLIC),
-        (
-            "binary_exit_test",
-            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-        ),
-        ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
-        (
-            "hello_output_test",
-            ["//visibility:public"],
-        ),
-        ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
+    for name in [
+        "action_replay_test",
+        "bench_output_test",
+        "clang_diagnostics_test",
+        "gazelle_compile_test",
+        "java_diagnostics_test",
+        "kotlin_diagnostics_test",
+        "node_diagnostics_test",
     ]
 ]
+
+rust_library(
+    name = "binary_exit_test_crate",
+    testonly = True,
+    srcs = ["binary_exit_test.rs"],
+    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+)
+
+rust_library(
+    name = "hello_output_test_crate",
+    testonly = True,
+    srcs = ["hello_output_test.rs"],
+    visibility = ["//visibility:public"],
+)
 
 rust_library(
     name = "dx_testing",
@@ -266,28 +269,6 @@ rust_test(
 )
 
 rust_test(
-    name = "quality_carriers_test",
-    size = "small",
-    srcs = ["quality_carriers_test.rs"],
-    data = [
-        "//cc/tests:module_srcs",
-        "//core/quality/testdata:module_srcs",
-        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
-        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
-        "//core/tests:module_srcs",
-        "//platforms/tests:module_srcs",
-        "//rust/tests/fixtures/native_call:build_script_tests.bzl",
-        "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
-        "//tools/testing/consumer:guard_module_srcs",
-    ],
-    deps = [
-        ":dx_testing",
-        "//tools/testing/starlark_source:dx_starlark_source",
-        "@dx_crates//starlark_syntax",
-    ],
-)
-
-rust_test(
     name = "repo_watch_test",
     size = "small",
     srcs = ["repo_watch_test.rs"],
@@ -296,22 +277,6 @@ rust_test(
         ":dx_testing",
         "//tools/testing/starlark_source:dx_starlark_source",
         "@dx_crates//starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "root_corpus_fresh_test",
-    size = "small",
-    srcs = ["root_corpus_fresh_test.rs"],
-    data = [
-        "//core/quality/tests/testdata:module_srcs",
-        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
-        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
-        "//tools/testing/consumer:guard_module_srcs",
-    ],
-    deps = [
-        ":dx_testing",
-        "//cli/module_bazel:dx_module_bazel",
     ],
 )
 
@@ -510,6 +475,20 @@ rust_test(
 )
 
 rust_binary(
+    name = "no_build_paths_check",
+    testonly = True,
+    srcs = ["src/bin/no_build_paths_check.rs"],
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = ["//tools/testing/base:dx_testing_base"],
+)
+
+rust_test(
+    name = "no_build_paths_check_test",
+    crate = ":no_build_paths_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
     name = "rebuilt_identical_check",
     testonly = True,
     srcs = ["src/bin/rebuilt_identical_check.rs"],
@@ -634,49 +613,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-exports_files(
-    ["Cargo.toml"],
-    visibility = VIS_TOOLS_CLI_TEST,
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "child_runfiles.bzl",
-        "crate_tests.bzl",
-        "hello_output.bzl",
-        "host_build_test.bzl",
-        "javac_lint.bzl",
-        "module_srcs.bzl",
-        "nested_bazel.bzl",
-        "nested_sources.bzl",
-        "extensions.bzl",
-        "action_input.bzl",
-        "analysis_actions.bzl",
-        "no_build_paths.bzl",
-        "path_mapping.bzl",
-        "rebuilt_identical.bzl",
-        "rebuilt_identical_tests.bzl",
-        "platform_config.bzl",
-        "prost_crate.bzl",
-        "stub_target.bzl",
-        "test_macros.bzl",
-        "web_hello.bzl",
-        "analysis_srcs.bzl",
-        "analysis_srcs_test.bzl",
-        "action_replay.bzl",
-        "bench_output.bzl",
-        "binary_exit_test.bzl",
-        "android_rebuilt_identical.bzl",
-        "apple_rebuilt_identical.bzl",
-        "flutter_rebuilt_identical.bzl",
-        "typescript_rebuilt_identical.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 analysis_srcs_tests(name = "analysis_srcs_test")
 
 module_srcs(name = "module_srcs")
@@ -766,4 +702,50 @@ test_suite(
         ":rust_action_replay_test",
         ":scala_action_replay_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "action_input.bzl",
+        "action_replay.bzl",
+        "analysis_actions.bzl",
+        "analysis_srcs.bzl",
+        "analysis_srcs_test.bzl",
+        "android_rebuilt_identical.bzl",
+        "apple_rebuilt_identical.bzl",
+        "bench_output.bzl",
+        "binary_exit_test.bzl",
+        "child_runfiles.bzl",
+        "crate_tests.bzl",
+        "extensions.bzl",
+        "flutter_rebuilt_identical.bzl",
+        "hello_output.bzl",
+        "host_build_test.bzl",
+        "javac_lint.bzl",
+        "module_srcs.bzl",
+        "nested_bazel.bzl",
+        "nested_sources.bzl",
+        "no_build_paths.bzl",
+        "path_mapping.bzl",
+        "platform_config.bzl",
+        "prost_crate.bzl",
+        "rebuilt_identical.bzl",
+        "rebuilt_identical_tests.bzl",
+        "stub_target.bzl",
+        "test_macros.bzl",
+        "typescript_rebuilt_identical.bzl",
+        "web_hello.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+javascript_library(
+    name = "web_app_site_client",
+    srcs = ["web_app_site_client.js"],
 )

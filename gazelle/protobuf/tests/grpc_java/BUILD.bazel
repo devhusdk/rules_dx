@@ -1,14 +1,10 @@
 load("@grpc-java//:java_grpc_library.bzl", "java_grpc_library")
 load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_test")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
-
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     testonly = True,
     srcs = ["v1/greeter.proto"],
@@ -35,9 +31,16 @@ java_test(
     deps = [
         ":greeter_java_grpc",
         ":greeter_java_proto",
-        "@grpc-java//api",
         "@grpc-java//inprocess",
-        "@grpc-java//stub",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_grpc_grpc_stub",
         "@maven//:junit_junit",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

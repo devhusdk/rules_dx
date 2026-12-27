@@ -6,6 +6,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 visibility("private")
 
 _NVCC = "external/cuda/bin/nvcc"
+_NVCC_EXE = _NVCC + ".exe"
 
 def _rewrite(argv, src = "a.cu"):
     return nvcc_syntax_argv(argv, src)
@@ -25,6 +26,21 @@ def nvcc_syntax_unit_tests(name, size):
                 "--output-file= goes to /dev/null",
                 _rewrite([_NVCC, "-c", "a.cu", "--output-file=a.o"]).argv,
                 [_NVCC, "-cuda", "a.cu", "--output-file=/dev/null"],
+            ),
+            expect_equal(
+                "nvcc.exe writes to NUL",
+                _rewrite([_NVCC_EXE, "-c", "a.cu", "-o", "bazel-out/a.obj"]).argv,
+                [_NVCC_EXE, "-cuda", "a.cu", "-o", "NUL"],
+            ),
+            expect_equal(
+                "nvcc.exe writes --output-file= to NUL",
+                _rewrite([_NVCC_EXE, "-c", "a.cu", "--output-file=a.obj"]).argv,
+                [_NVCC_EXE, "-cuda", "a.cu", "--output-file=NUL"],
+            ),
+            expect_equal(
+                "nvcc.exe in a path with backslashes is accepted",
+                _rewrite(["external\\cuda\\bin\\nvcc.exe", "-c", "a.cu", "-o", "a.obj"]).argv,
+                ["external\\cuda\\bin\\nvcc.exe", "-cuda", "a.cu", "-o", "NUL"],
             ),
             expect_equal(
                 "gencode, Xcompiler and ccbin stay byte-identical",

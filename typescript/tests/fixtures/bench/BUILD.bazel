@@ -1,12 +1,8 @@
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//typescript:defs.bzl", "typescript_bench")
+load("//typescript:defs.bzl", "typescript_bench", "typescript_config")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_bench(
     name = "sum_bench",
@@ -23,15 +19,20 @@ typescript_bench(
     tsconfig = "tsconfig.json",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 dx_runner_attr_test(
     name = "sum_bench_default_size",
     expected = {"size": "small"},
     runner = "sum_bench",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

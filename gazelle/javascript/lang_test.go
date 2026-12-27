@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
@@ -112,62 +113,48 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	}
 }
 
-func TestGenerateESLintConfigTargets(t *testing.T) {
-	const base = "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n"
-	const nested = "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n"
-	const viaHelper = "import shared from \"../../tools/shared.mjs\";\nexport default [...shared];\n"
-	const own = "import js from \"@eslint/js\";\nexport default [js.configs.recommended];\n"
-	cases := []struct {
-		name string
-		root string
-		pkg  string
-		want int
-	}{
-		{"extends a helper that extends the base", own, viaHelper, 0},
-		{"extends the base", own, "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n", 0},
-		{"extends a root config that extends the base", base, nested, 0},
-		{"extends a root config of its own", own, nested, 1},
-		{"extends nothing of dx", base, own, 1},
+func TestGenerateListsConfigsThatExtendTheESLintBase(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"eslint.config.mjs":          "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"pkg/demo/eslint.config.mjs": "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n",
+		"pkg/demo/helper.mjs":        "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nimport \"./own.mjs\";\nexport default [...base];\n",
+		"pkg/demo/own.mjs":           "export default [];\n",
+		"pkg/demo/required.cjs":      "module.exports = require(\"../../.cache/dx/config/eslint/base.mjs\");\n",
+	}, []string{"eslint.config.mjs", "helper.mjs", "own.mjs", "required.cjs"})
+	want := map[string]string{
+		"eslint_config": "eslint.config",
+		"helper":        "pkg/demo/own",
+		"own":           "",
+		"required":      "",
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := fixture.Generate(t, NewLanguage(), map[string]string{
-				"eslint.config.mjs":          tc.root,
-				"pkg/demo/eslint.config.mjs": tc.pkg,
-				"pkg/demo/helper.mjs":        "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-				"tools/shared.mjs":           "import base from \"../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-			}, []string{"eslint.config.mjs", "helper.mjs"})
-			if len(result.Gen) != tc.want {
-				t.Errorf("generated %d rules, want %d", len(result.Gen), tc.want)
-			}
-		})
+	if len(result.Gen) != len(want) {
+		t.Fatalf("generated %d rules, want %d", len(result.Gen), len(want))
+	}
+	for i, r := range result.Gen {
+		imports, listed := want[r.Name()]
+		if got := strings.Join(common.RefRoots(importRefs(result.Imports[i])), ","); !listed || r.Kind() != libraryKind || got != imports {
+			t.Errorf("generated %s %q with imports %q, want %s with %q", r.Kind(), r.Name(), got, libraryKind, imports)
+		}
 	}
 }
 
-func TestGenerateDropsEverySourceThatReachesTheESLintBase(t *testing.T) {
-	const reach = "import base from \"../../tools/base.mjs\";\nexport default [...base];\n"
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/bare.cjs":          "require(\"./direct\");\n",
-		"pkg/demo/folder.cjs":        "require(\"../../tools\");\n",
-		"pkg/demo/other_ext.mjs":     "import \"./direct.js\";\n",
-		"pkg/demo/plain.cjs":         "require(\"./own\");\nrequire(\"./missing\");\n",
-		"tools/index.js":             "module.exports = require(\"./base\");\n",
-		"pkg/demo/direct.mjs":        reach,
-		"pkg/demo/loop_a.mjs":        "import \"./loop_b.mjs\";\nimport \"./direct.mjs\";\n",
-		"pkg/demo/loop_b.mjs":        "import \"./loop_a.mjs\";\n",
-		"pkg/demo/own.mjs":           "import \"../../tools/own.mjs\";\nimport \"./chart.js\";\n",
-		"pkg/demo/chart.js/index.js": "export default [];\n",
-		"pkg/demo/ring_a.mjs":        "import \"./ring_b.mjs\";\n",
-		"pkg/demo/ring_b.mjs":        "import \"./ring_a.mjs\";\n",
-		"tools/base.mjs":             "import base from \"../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-		"tools/own.mjs":              "export default [];\n",
-	}, []string{"bare.cjs", "direct.mjs", "folder.cjs", "loop_a.mjs", "loop_b.mjs", "other_ext.mjs", "own.mjs", "plain.cjs", "ring_a.mjs", "ring_b.mjs"})
+func TestGenerateSkipsTheRootConfigGitIgnores(t *testing.T) {
+	files := map[string]string{
+		".gitignore":        "/eslint.config.mjs\n/own.mjs\n",
+		"eslint.config.mjs": "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"own.mjs":           "export default [];\n",
+	}
 	var names []string
-	for _, r := range result.Gen {
+	for _, r := range fixture.GenerateRoot(t, NewLanguage(), "demo", files).Gen {
 		names = append(names, r.Name())
 	}
-	if got := strings.Join(names, ","); got != "own,plain,ring_a,ring_b" {
-		t.Errorf("generated %s, want own,plain,ring_a,ring_b", got)
+	if !slices.Equal(names, []string{"own"}) {
+		t.Errorf("generated %q in the root, want only own", names)
+	}
+	files["pkg/demo/eslint.config.mjs"] = "import root from \"../../eslint.config.mjs\";\nimport own from \"../../own.mjs\";\nexport default [...root, ...own];\n"
+	result := fixture.Generate(t, NewLanguage(), files, []string{"eslint.config.mjs"})
+	if len(result.Gen) != 1 || !slices.Equal(common.RefRoots(importRefs(result.Imports[0])), []string{"own"}) {
+		t.Errorf("generated %+v, want one library that imports only own", result)
 	}
 }
 
@@ -275,7 +262,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}, nil); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
@@ -283,7 +270,7 @@ func TestMergeStale(t *testing.T) {
 	rule.NewRule("filegroup", "keep").Insert(f)
 	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}}, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -529,6 +516,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 		}
 	}
 	return found
+}
+
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.js", ":tool.js", "//pkg/demo:tool.js"} {
+		found := binaries(regenerate(t, map[string]string{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n"}, `javascript_library(
+    name = "tool",
+    srcs = ["tool.js"],
+)
+
+javascript_binary(
+    name = "tool_bin",
+    data = ["//pkg/demo:tool"],
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.js" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.js", main, got)
+		}
+	}
 }
 
 func TestMergeStaleCleansBinary(t *testing.T) {
@@ -842,6 +851,20 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	}
 }
 
+func TestGenerateLinksOnlyLocksOfAHub(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:pnpm-lock.yaml")
+`)
+	for rel, want := range map[string]int{"web": 1, "sample": 0} {
+		fixture.Write(t, root, rel+"/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+		result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel})
+		if len(result.Gen) != want {
+			t.Errorf("%s: generated %v, want %d rules", rel, result.Gen, want)
+		}
+	}
+}
+
 func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
@@ -885,17 +908,21 @@ func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 	}
 }
 
-func TestGenerateJestNeedsRootDevDependencies(t *testing.T) {
+func TestTestWithoutARunnerLeavesTheRestOfThePackage(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
 	fixture.Write(t, root, "pkg/demo/helper_test.js", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/helper.js", "export {};\n")
+	common.TakeSkippedFiles()
 	l := newLang()
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper_test.js"}})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %v despite the missing jest packages", result.Gen)
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper.js", "helper_test.js"}})
+	if len(result.Gen) != 1 || result.Gen[0].Name() != "helper" {
+		t.Errorf("generated %v, want only the library", result.Gen)
 	}
-	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
-		t.Errorf("errors = %q, want the jest devDependencies remedy", errs)
+	fixture.WantErrors(t, l.Errors())
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "pkg/demo/helper_test.js" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
+		t.Errorf("notices = %v, want the jest devDependencies remedy", notices)
 	}
 }
 
@@ -903,7 +930,7 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
 	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, Rel: ""})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != packageJSONName {
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != common.PackageJSONName {
 		t.Fatalf("generated %v, want javascript_library(package_json)", result.Gen)
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "package.json" {
@@ -967,6 +994,7 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
 		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
 		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"unsupported bin", nil, map[string]string{"pkg/demo/package.json": `{"bin": ["app.js"]}`}, "app.js", []string{`"bin" is neither a path nor an object`}},
 		{"valid jest setup", jest, nil, "app.test.js", nil},
 		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
 		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},
@@ -986,6 +1014,35 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 			fixture.WantErrors(t, l.Errors(), tc.want...)
 			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}
+
+func TestLockThatCannotBeReadIsNotAbsent(t *testing.T) {
+	const lock = "pnpm-lock.yaml"
+	for name, place := range map[string]func(t *testing.T, path string){
+		"dangling link":  func(t *testing.T, path string) { linktest.Link(t, "missing", path) },
+		"link to itself": func(t *testing.T, path string) { linktest.Link(t, lock, path) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			place(t, filepath.Join(root, lock))
+			cfg := config.New()
+			cfg.RepoRoot = root
+			configured := newLang()
+			configured.Configure(cfg, "", nil)
+			fixture.WantErrors(t, configured.Errors(), "("+lock+")")
+			generated := newLang()
+			result := generated.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root})
+			fixture.WantErrors(t, generated.Errors(), "("+lock+")")
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %v beside a lock that cannot be read", result.Gen)
 			}
 		})
 	}

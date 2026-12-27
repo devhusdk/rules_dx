@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_library")
 load("//fortran/tests/fixtures/negative:negative_tests.bzl", "fortran_module_input_test")
 
@@ -8,9 +8,14 @@ fortran_library(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "needs_dep",
+    srcs = ["needs_dep.f90"],
+)
+
 fortran_library(
     name = "missing_dep",
-    srcs = ["needs_dep.f90"],
+    srcs = [":needs_dep"],
     tags = ["manual"],
 )
 
@@ -54,16 +59,11 @@ fortran_module_input_test(
     target = ":same_target_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "negative_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
+    visibility = ["//visibility:public"],
 )

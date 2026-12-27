@@ -10,6 +10,7 @@
 	"lockfiles": ["pnpm-lock.yaml"],
 	"unmanaged_lockfiles": {
 		"bun.lock": "npm",
+		"bun.lockb": "npm",
 		"npm-shrinkwrap.json": "npm",
 		"package-lock.json": "npm",
 		"yarn.lock": "npm"
@@ -25,7 +26,23 @@
 				"tag": "npm_translate_lock",
 				"hub": "npm",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": [
+						"bun.lock",
+						"bun.lockb",
+						"yarn.lock",
+						"npm-shrinkwrap.json",
+						"package-lock.json",
+						"package.json"
+					],
+					"locks": true,
+					"tool": "@rules_dx//javascript/private/tools/import",
+					"unlocked": {
+						"key": "workspaces",
+						"not_beside": "pnpm-workspace.yaml"
+					}
+				}
 			},
 			{
 				"ecosystem": "pnpm",
@@ -79,29 +96,7 @@
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["javascript", "jsx"],
-		"defaults": {
-			"format": ["biome"],
-			"lint": ["biome", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"],
-		"aspects": {
-			"format": [
-				"real_js_prettier_format_aspect",
-				"real_js_remark_format_aspect"
-			],
-			"lint": [
-				"real_js_eslint_lint_aspect",
-				"real_js_gplint_lint_aspect",
-				"real_js_graphql_eslint_lint_aspect",
-				"real_js_redocly_lint_aspect",
-				"real_js_stylelint_lint_aspect"
-			],
-			"typecheck": [
-				"real_js_graphql_eslint_typecheck_aspect",
-				"real_js_typecheck_aspect"
-			]
-		}
+		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/javascript:aspect.bzl"

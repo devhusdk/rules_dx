@@ -1,6 +1,6 @@
 """The Scala releases rules_dx supports, with the options of each."""
 
-visibility(["//java/tests", "//scala/..."])
+visibility(["//core/quality/testdata", "//java/tests", "//scala/..."])
 
 SCALA2_STRICT_FLAGS = [
     "-deprecation",

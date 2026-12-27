@@ -22,8 +22,16 @@
 	"limits": {
 		"typescript_playwright": {
 			"title": "typescript_playwright_test",
-			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
-			"reason": "rules_dx has no Chromium pin for this platform"
+			"platforms": [
+				"linux_arm64",
+				"linux_x86_64",
+				"macos_arm64",
+				"windows_x86_64"
+			],
+			"evidence": {
+				"vendor": "https://googlechromelabs.github.io/chrome-for-testing/"
+			},
+			"reason": "Chrome for Testing has no Windows arm64 build"
 		}
 	},
 	"pins": ["pins.json"],
@@ -31,11 +39,6 @@
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["tsx", "typescript"],
-		"defaults": {
-			"format": ["biome"],
-			"lint": ["biome", "typos"],
-			"typecheck": ["tsc"]
-		},
 		"file_extensions": [".cts", ".mts", ".ts", ".tsx"]
 	},
 	"docs": {

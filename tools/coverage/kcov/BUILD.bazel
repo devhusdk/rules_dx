@@ -1,9 +1,10 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//cc:defs.bzl", "cc_binary")
+load("//core:defs.bzl", "json_library", "shell_library")
 load("//core:platform_key.bzl", "on_aarch64", "on_os")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -13,20 +14,9 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(
     [
-        "kcov.BUILD",
         "pins.json",
     ],
     visibility = VIS_TOOLS,
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "kcov.bzl",
-        "kcov_tests.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 alias(
@@ -179,13 +169,23 @@ dx_kcov_unpinned_test(
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "kcov_launcher.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "kcov.bzl",
+        "kcov_tests.bzl",
     ],
 )

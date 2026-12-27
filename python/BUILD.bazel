@@ -1,5 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core:tool_files.bzl", "tool_files")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -43,16 +44,11 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-        "grpc.bzl",
-    ],
-    tags = ["corpus"],
+tool_files(
+    name = "interpreter_tool",
+    files = [":interpreter_files"],
+    tool = ":interpreter",
+    visibility = ["//visibility:public"],
 )
 
 module_srcs(
@@ -63,4 +59,27 @@ module_srcs(
         "BUILD.bazel",
         "pins.json",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+        "grpc.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

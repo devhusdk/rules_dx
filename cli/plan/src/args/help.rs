@@ -70,6 +70,14 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     (Command::Clean, &["clean", "clean --bazel"]),
     (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
+    (
+        Command::Add,
+        &["add crates:anyhow", "add --apply --group=dev web:vitest"],
+    ),
+    (
+        Command::Remove,
+        &["remove crates:anyhow", "remove --apply web:vitest"],
+    ),
     (Command::Sync, &["sync", "sync //proto:api"]),
     (
         Command::Init,
@@ -226,7 +234,7 @@ pub(crate) fn render_top_help() -> String {
 }
 
 fn render_env_help() -> String {
-    use dx_adopt::defaults::ENV_DEFAULTS;
+    use dx_output::defaults::ENV_DEFAULTS;
     let mut out = String::new();
     out.push_str("\nEnvironment:\n");
     for (env, flag, shape) in ENV_DEFAULTS {
@@ -287,6 +295,8 @@ pub const fn runs_bazel(command: Command) -> bool {
             | Command::Config
             | Command::Clean
             | Command::Update
+            | Command::Add
+            | Command::Remove
             | Command::Upgrade
             | Command::Completion
             | Command::Explain
@@ -381,7 +391,7 @@ mod tests {
     use super::{render_command_help, render_top_help};
     use crate::plan;
     use crate::reports;
-    use dx_adopt::defaults::ENV_DEFAULTS;
+    use dx_output::defaults::ENV_DEFAULTS;
     use dx_testing::cli::strings;
 
     fn help_of(words: &[&str]) -> String {
@@ -519,6 +529,7 @@ mod tests {
             Command::Upgrade => owned(&["--to", "0.2.0"]),
             Command::Completion => owned(&["bash"]),
             Command::Watch => owned(&["lint"]),
+            Command::Add | Command::Remove => owned(&["crates:anyhow"]),
             Command::Security
             | Command::License
             | Command::Lint

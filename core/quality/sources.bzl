@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
+load("//core/modules:quality_members.bzl", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
 
@@ -86,11 +86,14 @@ _UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extensio
     {_SHELL: _bare(CORE_FAMILIES[_SHELL]["file_extensions"])},
 )
 
+_TEMPLATE_FAMILY = "html_template"
+
 def _language_class_by_extension():
-    """Maps each file extension to a class of the family that claims it, else to the class with its name, such as .scss. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
+    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds. The template family claims nothing here: a template tag makes an HTML page a template, its extension does not."""
     claims = {}
     by_class = {}
-    for quality in CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]:
+    families = [row for family, row in CORE_FAMILIES.items() if family != _TEMPLATE_FAMILY] + [row.get("quality", {}) for row in LANGS.values()]
+    for quality in families:
         extensions = _bare(quality.get("file_extensions", []))
         if quality.get("classes"):
             by_class[quality["classes"][0]] = extensions
@@ -98,8 +101,9 @@ def _language_class_by_extension():
         for extension in extensions + named:
             claims[extension] = claims.get(extension, 0) + 1
     distinct = {class_id: extensions for class_id, extensions in by_class.items() if all([claims[e] == 1 for e in extensions])}
+    own_class = {e: e for quality in families if quality.get("classes") and quality["classes"][0] in distinct for e in distinct[quality["classes"][0]] if e in quality["classes"]}
     unclaimed = {class_id: class_id for class_id in TAXONOMY_CLASSES if class_id not in claims}
-    return unclaimed | _class_by_extension(distinct) | _UPSTREAM_CLASS_BY_EXTENSION
+    return unclaimed | _class_by_extension(distinct) | own_class | _UPSTREAM_CLASS_BY_EXTENSION
 
 _LANGUAGE_CLASS_BY_EXTENSION = _language_class_by_extension()
 
@@ -116,7 +120,9 @@ def spec_extensions(spec):
     return spec[1] if type(spec[1]) == "list" else [spec[1]]
 
 def spec_source_files(files, spec):
-    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches."""
+    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches, or the files named like a class in a (class,) spec."""
+    if len(spec) == 1:
+        return [f for f in files if f.is_source and is_named_source(spec[0], f.basename)]
     extensions = spec_extensions(spec)
     excluded = tuple(spec[2]) if len(spec) > 2 else ()
     return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
@@ -250,17 +256,30 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
         },
     )
 
-LINKS_ATTRS = {
-    "links": attr.label_list(allow_files = True, doc = "The files that the Markdown files link to. They are never checked as sources."),
+SCHEMAS_ATTRS = {
+    "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
 }
 
-def links_error(what, links, markdown_srcs, srcs_attr):
-    """Returns the error for the links attribute of a target whose Markdown files are in srcs_attr, or ""."""
+LINKS_ATTRS = {
+    "links": attr.label_list(allow_files = True, doc = "The files that the checked pages link to. They are never checked as sources."),
+    "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and any other page has no root unless root_dir in lychee.toml names one."),
+}
+
+def links_error(what, links, pages, srcs_attr, generated_links = False):
+    """Returns the error for the links attribute of a target whose linking files are in srcs_attr, or ""; generated_links accepts files that a build makes."""
     generated = [link.short_path for link in links if not link.is_source]
-    if generated:
+    if generated and not generated_links:
         return what + ": links holds generated files, which are missing when the source is read on GitHub; link to the page's site URL instead of " + ", ".join(generated)
-    if links and not markdown_srcs:
-        return "%s: links needs %s; links are the targets of links in checked markdown, never sources" % (what, srcs_attr)
+    if links and not pages:
+        return "%s: links needs %s; links are the targets of links in checked pages, never sources" % (what, srcs_attr)
+    return ""
+
+def site_root_error(what, site_root):
+    """Returns the error for a site_root that is not a clean path from the workspace root, or ""."""
+    if site_root in ["", "."]:
+        return ""
+    if "\\" in site_root or any([part in ["", ".", ".."] for part in site_root.split("/")]):
+        return "%s: site_root is a folder's path from the workspace root, such as docs/site, or . for the workspace root; got '%s'" % (what, site_root)
     return ""
 
 def sources_schema_error(classes = None):
@@ -310,8 +329,6 @@ _INERT_NATIVE_KINDS = {kind: True for kind in QUALITY_INERT["kinds"]}
 
 _INERT_RULE_FILES = {Label(f): True for f in QUALITY_INERT["rule_files"]}
 
-_FIXTURE_RULE_FILE = Label("//core/quality:fixtures.bzl")
-
 OWN_REPO = Label("//core").repo_name
 
 def _is_inert(kind):
@@ -319,19 +336,9 @@ def _is_inert(kind):
         return kind.rule_name in _INERT_NATIVE_KINDS
     return kind.file_label in _INERT_RULE_FILES
 
-def unregistered_kind(ctx):
-    """Propagation predicate of the guard aspect: a rule of rules_dx whose .bzl file is neither inert nor a registered carrier of quality sources."""
-    kind = ctx.rule.qualified_kind
-    return kind.file_label != None and kind.file_label.repo_name == OWN_REPO and kind.file_label not in _CARRIER_RULE_FILES and not _is_inert(kind)
-
 def quality_admits(ctx):
-    """Propagation predicate for the bundle aspects: visits the rules_dx rule files registered as carriers, and every other repository's rule kinds except those known to carry no sources."""
-    return not _is_inert(ctx.rule.qualified_kind) and not unregistered_kind(ctx)
-
-def helper_admits(ctx):
-    """Propagation predicate for docs aspects: visits every rule kind except those known to carry no sources and the QualitySourcesInfo fixtures."""
-    kind = ctx.rule.qualified_kind
-    return not _is_inert(kind) and kind.file_label != _FIXTURE_RULE_FILE
+    """Propagation predicate for the bundle and docs aspects: visits every rule kind except those known to carry no sources."""
+    return not _is_inert(ctx.rule.qualified_kind)
 
 _HELPER_LANGUAGES = {
     "cc": "cc",
@@ -361,22 +368,11 @@ _RULE_FILE_LANGUAGES = {
     for f in ["//{}/private:defs.bzl".format(lang)] + LANGS[lang]["rule_files"]
 }
 
-_CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
-
 def language_helper_admits(language):
     """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""
 
     def admits(ctx):
-        return helper_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
-
-    return admits
-
-def quality_helper_admits(language):
-    """Returns the propagation predicate of a helper aspect of the bundles: it also skips unregistered rule kinds, except the upstream targets that a registered forwarder reads the helper's result from."""
-    language_admits = language_helper_admits(language)
-
-    def admits(ctx):
-        return language_admits(ctx) and (ctx.rule.label.name.endswith("_upstream") or not unregistered_kind(ctx))
+        return quality_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
 
     return admits
 

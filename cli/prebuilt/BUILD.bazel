@@ -1,8 +1,9 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "dx_bundle_tool")
 load(":fail.bzl", "dx_unavailable")
@@ -36,6 +37,8 @@ module_srcs(
         "launcher.bzl",
         "pins.bzl",
         "prebuilt.json",
+        "source_files.bzl",
+        "source_pins.bzl",
         "tools.bzl",
     ],
 )
@@ -84,7 +87,10 @@ write_file(
     name = "go_hub_targets",
     out = "go_hub_targets.txt",
     content = sorted(GO_TOOLS) + [""],
-    visibility = ["//tools/testing/consumer:__pkg__"],
+    visibility = [
+        "//tools/ci:__pkg__",
+        "//tools/testing/consumer:__pkg__",
+    ],
 )
 
 write_file(
@@ -116,8 +122,11 @@ write_file(
 dx_bundle_tool(
     name = "fixture_hello",
     testonly = True,
-    srcs = ["//cli/prebuilt/testdata/bundle:files"],
-    main = "site/hello_main.py",
+    srcs = [
+        "//cli/prebuilt/testdata/bundle/site:hello_main",
+        "//cli/prebuilt/testdata/bundle/site:hello_text",
+    ],
+    main = "hello_main.py",
 )
 
 run_binary(
@@ -144,10 +153,12 @@ dx_unavailable(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "unavailable_fails_test",
-    expected_failure_substring = "no prebuilt binary for linux riscv64",
-    target = ":unavailable",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "unavailable_fails_test": (":unavailable", "no prebuilt binary for linux riscv64"),
+        "repeated_asset_test": (":repeated_asset", "dx_prebuilt.asset may appear only once for dx on linux x86_64; found"),
+    },
 )
 
 repeated_asset(
@@ -155,15 +166,15 @@ repeated_asset(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "repeated_asset_test",
-    expected_failure_substring = "dx_prebuilt.asset may appear only once for dx on linux x86_64; found",
-    target = ":repeated_asset",
+json_library(
+    name = "json_files",
+    srcs = ["prebuilt.json"],
+    visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "bundle.bzl",
         "extension.bzl",
@@ -175,7 +186,9 @@ real_source_target(
         "hub_tests.bzl",
         "launcher.bzl",
         "pins.bzl",
+        "source_files.bzl",
+        "source_pins.bzl",
         "tools.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

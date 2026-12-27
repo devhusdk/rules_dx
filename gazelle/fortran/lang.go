@@ -1,6 +1,7 @@
 package fortran
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -79,10 +80,10 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		}
 		facts := d.facts(content)
 		for _, ref := range facts.includes {
-			d.included[filepath.Clean(ref.name)] = true
+			d.included[path.Clean(ref.name)] = true
 		}
 		d.uses[name] = facts.uses
-		d.helpers[name] = IsTestSource(name) && len(facts.modules) > 0 && !facts.program
+		d.helpers[name] = !facts.program && (len(facts.modules) > 0 || !IsTestSource(name))
 	}
 	return d
 }
@@ -102,27 +103,21 @@ func (d *directory) facts(content []byte) fileFacts {
 }
 
 func (d *directory) isTest(name string) bool {
-	return IsTestSource(name) && !d.helpers[name] && !d.included[name]
+	named := IsTestSource(name) || isSupported(name) && inTestDir(d.args.Rel)
+	return named && !d.helpers[name] && !d.included[name]
 }
 
 func (d *directory) isSource(name string) bool {
 	return isSupported(name) && !d.isTest(name) && !d.included[name]
 }
 
-func (d *directory) setOptionalImports(result language.GenerateResult) {
-	for i, r := range result.Gen {
-		modules, ok := common.UnwrapImportSet(result.Imports[i])
-		if !ok {
-			continue
-		}
-		srcs := r.AttrStrings("srcs")
-		refs := make([]common.ImportRef, 0, len(modules))
-		for _, name := range modules {
-			required := slices.ContainsFunc(srcs, func(src string) bool { return slices.Contains(d.uses[src], reference{name: name}) })
-			refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: !required})
-		}
-		result.Imports[i] = common.WrapRefImportSet(refs)
+func (d *directory) wrapImports(srcs, modules []string) any {
+	refs := make([]common.ImportRef, 0, len(modules))
+	for _, name := range modules {
+		required := slices.ContainsFunc(srcs, func(src string) bool { return slices.Contains(d.uses[src], reference{name: name}) })
+		refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: !required})
 	}
+	return common.WrapRefImportSet(refs)
 }
 
 func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
@@ -131,15 +126,14 @@ func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
 	for src, content := range contents {
 		refs[src] = slices.DeleteFunc(names(d.facts(content).includes), entries.Gone)
 	}
-	return entries.SetFileRefs(r, "hdrs", nil, refs)
+	return entries.SetFileRefs(r, "hdrs", nil, refs, nil)
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	d := readDirectory(args, rep)
-	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource:     d.isSource,
 		DirName:      common.DirTargetName,
 		DefinesMain:  func(content []byte) bool { return d.facts(content).program },
@@ -150,12 +144,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return d.setHeaders(r, map[string][]byte{src: content})
 			},
 		},
-		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error { return d.setHeaders(r, contents) },
-		Wrap:   common.WrapImportSet,
+		Extend:    func(r *rule.Rule, _ []string, contents map[string][]byte) error { return d.setHeaders(r, contents) },
+		WrapFiles: d.wrapImports,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: d.isTest,
-			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			Name:     testName,
 			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("srcs", []string{src})
@@ -163,8 +157,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
-	d.setOptionalImports(result)
-	return result
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

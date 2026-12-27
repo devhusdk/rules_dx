@@ -16,9 +16,13 @@ _FLAG_RUNNERS = {
     "trivy": ["trivy_config", "trivy_image_config"],
 }
 
-_ALWAYS_ON = ["ast_grep", "avro", "helm", "opa", "tombi"]
+_ALWAYS_ON = ["avro", "helm", "opa"]
 
 CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
+
+_GO_MOD = "go.mod"
+
+_GO_UNSTATED = "1.16"
 
 _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
@@ -27,8 +31,6 @@ _SKIPPED_NAMES = [".git", "BUILD", "BUILD.bazel", "node_modules"]
 _JS_IMPORTS = ["from", "import", "import(", "require("]
 
 _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
-
-_ESLINT_PACKAGES = Label("//javascript/private/quality/bin:eslint_packages.json")
 
 _MAX_ENTRIES = 1000000
 
@@ -245,9 +247,18 @@ def _dict(items, indent):
     pad = " " * indent
     return "{\n" + "".join(["%s    %s: %s,\n" % (pad, json.encode(key), json.encode(items[key])) for key in sorted(items)]) + pad + "}"
 
-def workspace_build(configs, policy, clippy_toml, nested_clippy = []):
-    """Renders the BUILD file; configs maps a tool id to its tool_binding(), and nested_clippy lists the clippy config of each folder below the root."""
+def go_line_version(text):
+    """Returns the version of the go line of a go.mod; without one Go uses 1.16."""
+    for line in text.splitlines():
+        words = [word for word in line.partition("//")[0].replace("\t", " ").replace("\r", "").split(" ") if word]
+        if len(words) == 2 and words[0] == "go":
+            return words[1]
+    return _GO_UNSTATED
+
+def workspace_build(configs, policy, clippy_toml, nested_clippy = [], go_versions = {}):
+    """Renders the BUILD file; configs maps a tool id to its tool_binding(), nested_clippy lists the clippy config of each folder below the root, and go_versions maps the folder of each go.mod to its Go version."""
     text = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core/quality:go_versions.bzl", "go_versions")
 load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
 
 package(default_visibility = ["//visibility:public"])
@@ -277,6 +288,7 @@ package(default_visibility = ["//visibility:public"])
             text += _unbound(name, problems)
     text += "\nfilegroup(\n    name = \"clippy_config\",\n    srcs = %s,\n)\n" % _list([clippy_toml] if clippy_toml else [], 4)
     text += "\nfilegroup(\n    name = \"nested_clippy_configs\",\n    srcs = %s,\n)\n" % _list([_label(path) for path in nested_clippy], 4)
+    text += "\ngo_versions(\n    name = \"go_versions\",\n    versions = %s,\n)\n" % (_dict(go_versions, 4) if go_versions else "{}")
     text += "\ndx_generated_policy(\n    name = \"policy\",\n"
     families = policy.get("families", {})
     entries = [_family_entry(family, families[family]) for family in sorted(families)]
@@ -344,9 +356,7 @@ def _package_label(rctx, package, folder):
 
 def _package_labels(rctx, text, folder):
     """Lists the labels of the user's own packages that a config in folder imports; eslint.mjs reports the ones without a label."""
-    packages = imported_packages(text)
-    shipped = json.decode(rctx.read(_ESLINT_PACKAGES)) if packages else []
-    labels = [_package_label(rctx, package, folder) for package in packages if package not in shipped]
+    labels = [_package_label(rctx, package, folder) for package in imported_packages(text)]
     return [label for label in labels if label]
 
 def _binding(rctx, tool, file, given):
@@ -407,11 +417,11 @@ def owned_folders(names, owned):
     return folders
 
 def _bind(rctx, tool, owned):
-    """Returns the tool_binding() of a tool, or None when the user owns no config of it."""
+    """Returns the tool_binding() of a tool, or None when the user owns no config of it. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
     names = config_candidates(tool.config)
     root = owned_root(names, owned)
     folders = owned_folders(names, owned) if tool.config.extend_base and not tool.config.root_only else {}
-    if not root and not folders:
+    if not root and not folders and not tool.config.root_key:
         return None
     given = [] if root else [root_name(tool)]
     nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
@@ -435,6 +445,14 @@ def _is_owned(rctx, path):
     if file.exists or file.basename not in CLIPPY_FILES or not file.dirname.exists:
         return file.exists
     return file.basename in [entry.basename for entry in file.dirname.readdir()]
+
+def _go_versions(rctx, owned):
+    """Maps the folder of each listed go.mod to the version of its go line."""
+    return {
+        path.rpartition("/")[0]: go_line_version(rctx.read(rctx.workspace_root.get_child(path)))
+        for path in owned
+        if path.rpartition("/")[2] == _GO_MOD
+    }
 
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
@@ -470,7 +488,7 @@ def _dx_workspace_repo_impl(rctx):
         if not rctx.path(path).exists:
             _link(rctx, path)
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy))
+    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy, _go_versions(rctx, owned)))
     rctx.file("defs.bzl", workspace_defs(configs, off))
     rctx.file("tool_resolvers.bzl", tool_resolvers_bzl(RESOLVED_TOOLS))
     return rctx.repo_metadata(reproducible = False)
@@ -481,5 +499,5 @@ dx_workspace_repo = repository_rule(
         "policy": attr.string(default = "{}", doc = "JSON of the tools of each family that differs from the curated defaults."),
     },
     environ = ["DX_CONFIGS", "DX_FAMILIES"],
-    doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
+    doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there, and a root config for a tool that needs one; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
 )

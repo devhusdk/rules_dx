@@ -3,11 +3,12 @@
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
+load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
-load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_file", "rust_toolchain_runtime_files", "rust_toolchain_toolchains")
 
 visibility(["//core/..."])
 
@@ -35,12 +36,15 @@ def _tool_env_entry(entry):
         fail("runner_matrix_test: malformed tool_env '" + entry + "': want TOOL=KEY=VALUE")
     return {"key": key, "tool": tool, "value": value}
 
-def _request_stage(entry):
+def _request_stage(entry, capability):
     tool, sep, rest = entry.partition(";")
     classes, paths_sep, paths = rest.partition(";")
     if sep == "" or paths_sep == "" or not tool or not classes or not paths:
         fail("runner_matrix_test: malformed stage '" + entry + "': want TOOL;classes;paths")
-    return real_request_stage(tool, classes.split(","), paths.split(","))
+    unfixed = [class_id for class_id in classes.split(",") if class_id in CHECK_ONLY_CLASSES.get(tool, {}).get(capability, [])]
+    if unfixed and unfixed != classes.split(","):
+        fail("runner_matrix_test: stage '" + entry + "' mixes classes that " + tool + " fixes with classes it only checks")
+    return real_request_stage(tool, classes.split(","), paths.split(","), check_only = paths.split(",") if unfixed else [])
 
 def _clean_report(producer, capability, stages):
     """Returns the report of a run that finds and changes nothing."""
@@ -52,7 +56,7 @@ def _clean_report(producer, capability, stages):
 
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
-    upstream_only = all([_request_stage(s)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
+    upstream_only = all([_request_stage(s, ctx.attr.capability)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
     runner_target = ctx.attr._quality_parse if upstream_only else ctx.attr._runner
     runner = runner_target[DefaultInfo].files_to_run.executable
     printer = ctx.executable._printer
@@ -86,8 +90,7 @@ def _runner_matrix_test_impl(ctx):
     if ctx.attr.rustfmt_from_toolchain:
         if "rustfmt" in tools:
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
-        _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
-        tools["rustfmt"] = rustfmt
+        tools["rustfmt"] = rust_toolchain_file(ctx, "rustfmt")
         tool_runtime = rust_toolchain_runtime_files(ctx, "rustfmt")
 
     tool_files = []
@@ -148,7 +151,7 @@ def _runner_matrix_test_impl(ctx):
     producer = str(ctx.label)
     if is_canonical(producer):
         producer = strip_canonical(producer)
-    stages = [_request_stage(s) for s in ctx.attr.stages]
+    stages = [_request_stage(s, ctx.attr.capability) for s in ctx.attr.stages]
 
     expected = ctx.file.golden
     if expected == None:
@@ -294,7 +297,7 @@ def _runner_matrix_test_impl(ctx):
 _runner_matrix_test = rule(
     implementation = _runner_matrix_test_impl,
     test = True,
-    toolchains = rust_toolchain_toolchains(),
+    toolchains = rust_toolchain_toolchains(["rustfmt"]),
     attrs = {
         "srcs": attr.label_list(
             allow_files = True,
@@ -440,8 +443,8 @@ def compatible(flags):
     return on_os(linux, macos = ["@platforms//cpu:aarch64"] if macos_arm64 else linux, windows = windows)
 
 def matrix_case_platforms(case):
-    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS."""
-    return ["linux_x86_64"] + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
+    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS and a `linux_x86_64` flag that defaults to True."""
+    return (["linux_x86_64"] if case.get("linux_x86_64", True) else []) + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
 
 def matrix_case_size(case):
     """Returns the Bazel test size of one matrix case: its `size` key, else "small"."""

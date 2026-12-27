@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:tag_probe.bzl", "tag_subject")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//elixir:defs.bzl", "elixir_app")
 
@@ -8,6 +8,7 @@ elixir_app(
     app_name = "dx_tags_probe",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -34,22 +35,21 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //elixir/tests/fixtures/tags:tags_subject
-field plain=(none)
+field plain=dx-has-checks
 field plain_upstream=manual
 field plain_upstream_app_file=manual
 field plain_upstream_beam_files=manual
-field tagged=manual,no-lint
-field tagged_upstream=dx:no-lint,manual
-field tagged_upstream_app_file=dx:no-lint,manual
-field tagged_upstream_beam_files=dx:no-lint,manual
+field tagged=dx-has-checks,manual,negative-fixture,no-lint
+field tagged_upstream=dx:no-lint,manual,negative-fixture
+field tagged_upstream_app_file=dx:no-lint,manual,negative-fixture
+field tagged_upstream_beam_files=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

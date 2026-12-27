@@ -1,6 +1,6 @@
-# gazelle:ignore
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_rust_library")
 load("//capnproto:defs.bzl", "capnproto_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
@@ -9,10 +9,26 @@ capnproto_library(
     srcs = ["common.capnp"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
+)
+
+capnproto_cc_library(
+    name = "base_cc",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+capnproto_java_library(
+    name = "base_java",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+capnproto_rust_library(
+    name = "base_rust",
+    library = ":base",
+    visibility = ["//visibility:public"],
 )

@@ -1,9 +1,8 @@
 load("@dx_crates//site_browser:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
-load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -15,17 +14,6 @@ filegroup(
 filegroup(
     name = "firefox_tree",
     srcs = ["@dx_firefox//:tree"],
-)
-
-exports_files(
-    [
-        "Cargo.toml",
-        "extensions.bzl",
-        "pins.json",
-        "src/lib.rs",
-        "src/lib_tests.rs",
-    ],
-    visibility = VIS_TOOLS,
 )
 
 rust_library(
@@ -55,18 +43,14 @@ rust_test(
     ],
 )
 
-repos_tests(name = "repos_test")
+module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "repos.bzl",
-        "repos_tests.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

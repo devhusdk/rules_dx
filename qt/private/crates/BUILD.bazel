@@ -1,15 +1,17 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-# gazelle:ignore
-
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["Cargo.toml"])
-
 filegroup(
     name = "crate_carrier",
     srcs = ["src/lib.rs"],
+    tags = [
+        "issue-20864",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 alias(
@@ -27,18 +29,14 @@ alias(
     actual = "@dx_crates//cxx_qt_runtime_files",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

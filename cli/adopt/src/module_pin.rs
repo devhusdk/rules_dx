@@ -1,12 +1,12 @@
 use core::fmt::Display;
 use core::slice;
-use std::fs::{self, create_dir_all, read_to_string};
+use std::fs::{create_dir_all, read_to_string};
 use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{if_exists, list_reason, read_file_if_exists, read_reason};
 use dx_atomic_fs::{write_atomic, write_atomic_all};
-use dx_error::{DxError, Location};
+use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
 
@@ -33,16 +33,24 @@ fn refuse_at(path: &str, detail: DxError) -> AdoptError {
     }
 }
 
-pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+pub(crate) fn read_error(root: &Path, rel: &str) -> impl Fn(IoError) -> AdoptError {
     move |error| {
+        let detail = read_reason(&root.join(rel), &error);
         if error.kind() == ErrorKind::InvalidData {
-            parse_error(rel, None)(error)
+            parse_error(rel, None)(detail)
         } else {
             AdoptError::ReadFile {
-                detail: error.to_string(),
+                detail,
                 path: rel.to_owned(),
             }
         }
+    }
+}
+
+pub(crate) fn list_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+    move |error| AdoptError::ReadFile {
+        detail: list_reason(&error),
+        path: rel.to_owned(),
     }
 }
 
@@ -54,20 +62,23 @@ pub(crate) fn parse_error<E: Display>(rel: &str, line: Option<usize>) -> impl Fn
     }
 }
 
+pub(crate) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, AdoptError> {
+    text.parse().map_err(|error: toml::de::Error| {
+        let line = error.span().map(|span| line_at(text, span.start));
+        parse_error(rel, line)(error.message())
+    })
+}
+
 pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    if_exists(read_to_string(root.join(rel))).map_err(read_error(rel))
+    if_exists(read_to_string(root.join(rel))).map_err(read_error(root, rel))
 }
 
 pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
-    match fs::read(path) {
-        Err(_) if path.is_dir() => Ok(None),
-        result => if_exists(result)
-            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned())),
-    }
+    Ok(read_file_if_exists(path)?.map(|text| String::from_utf8_lossy(&text).into_owned()))
 }
 
 pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    listed_text(&root.join(rel)).map_err(read_error(rel))
+    listed_text(&root.join(rel)).map_err(read_error(root, rel))
 }
 
 pub(crate) fn read_build_file(
@@ -160,7 +171,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
-    unchanged(&full, edit)?;
+    unchanged(root, edit)?;
     write_atomic(&full, edit.new.as_bytes()).map_err(write_error(edit))
 }
 
@@ -175,7 +186,7 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
     for edit in edits {
         let full = root.join(&edit.path);
         if !edit.old.is_empty() || full.exists() {
-            unchanged(&full, edit)?;
+            unchanged(root, edit)?;
         } else if let Some(parent) = full.parent() {
             create_dir_all(parent).map_err(write_error(edit))?;
         }
@@ -198,8 +209,8 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
     })
 }
 
-fn unchanged(full: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let current = read_to_string(full).map_err(read_error(&edit.path))?;
+fn unchanged(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
+    let current = read_to_string(root.join(&edit.path)).map_err(read_error(root, &edit.path))?;
     if current == edit.old {
         Ok(())
     } else {
@@ -216,6 +227,7 @@ fn write_error(edit: &ModuleEdit) -> impl Fn(IoError) -> AdoptError + '_ {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     #[cfg(unix)]
     use std::fs::{Permissions, set_permissions};
     #[cfg(unix)]
@@ -224,7 +236,6 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write};
 
     use super::*;
-    use crate::avro_cpp::{AvroCpp, plan_avro_cpp};
     use crate::loaded_deps::plan_loaded_deps;
     use crate::lock_hubs::{LockHubs, plan_lock_hubs};
     use crate::source_tree::SourceTree;
@@ -232,10 +243,7 @@ mod tests {
 
     type PlansNothing = fn(&SourceTree) -> Result<bool, AdoptError>;
 
-    const PLANNERS: [(&str, PlansNothing); 4] = [
-        ("avro_cpp", |tree| {
-            plan_avro_cpp(tree).map(|plan| plan == AvroCpp::default())
-        }),
+    const PLANNERS: [(&str, PlansNothing); 3] = [
         ("loaded_deps", |tree| {
             plan_loaded_deps(tree).map(|plan| plan == LockHubs::default())
         }),

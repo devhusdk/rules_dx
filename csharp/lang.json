@@ -5,20 +5,31 @@
 	"family": "core",
 	"ecosystems": ["nuget"],
 	"semver": false,
-	"manifests": ["paket.dependencies"],
-	"lockfiles": ["nuget.lock.json", "paket.lock"],
+	"manifests": ["Directory.Packages.props"],
+	"lockfiles": ["nuget.lock.json"],
 	"setup": {
 		"hubs": [
 			{
 				"ecosystem": "nuget",
-				"manifest": "paket.dependencies",
+				"manifest": "Directory.Packages.props",
 				"lock": "nuget.lock.json",
-				"state": "paket.lock",
+				"state": null,
+				"toolchain_inputs": ["@rules_dx//dotnet:target_framework"],
 				"extension": "@rules_dx//csharp:extensions.bzl",
 				"tag": "lock",
 				"hub": "nuget",
 				"resolver": "@rules_dx//csharp/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": [
+						"packages.config",
+						"*.csproj",
+						"*.fsproj",
+						"paket.dependencies",
+						"Directory.Packages.props"
+					],
+					"tool": "@rules_dx//csharp/private/tools/import"
+				}
 			}
 		]
 	},

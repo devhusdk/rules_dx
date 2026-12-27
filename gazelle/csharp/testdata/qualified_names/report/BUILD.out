@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "report",
+    srcs = ["Report.cs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@nuget//google.protobuf",
+        "@nuget//yamldotnet",
+        "@tools_nuget//newtonsoft.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

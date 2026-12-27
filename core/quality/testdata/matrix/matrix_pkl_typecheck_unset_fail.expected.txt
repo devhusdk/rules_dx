@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_pkl_typecheck_unset_fail
+capability TYPECHECK
+stages 1
+stage pkl classes=pkl sources=matrix/pkl_tc_unset/app.pkl,matrix/pkl_tc_unset/base.pkl
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR pkl - matrix/pkl_tc_unset/app.pkl - - fixable=false "Tried to read property `name` but its value is undefined."
+terminal 1
+terminal ERROR pkl - matrix/pkl_tc_unset/app.pkl - - fixable=false "Tried to read property `name` but its value is undefined."
+replacements 0

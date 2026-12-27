@@ -1,17 +1,15 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("//core:defs.bzl", "starlark_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 [
-    proto_library(
+    protobuf_library(
         name = name,
         testonly = True,
         srcs = [name + ".proto"],
@@ -25,7 +23,7 @@ exports_files(
     ]
 ]
 
-proto_library(
+protobuf_library(
     name = "external_type_dirty",
     testonly = True,
     srcs = ["external_type_dirty.proto"],
@@ -33,7 +31,7 @@ proto_library(
     deps = ["@bazel_build_event_stream//:analysis_cache_service_metadata_status_proto"],
 )
 
-proto_library(
+protobuf_library(
     name = "stable_user",
     testonly = True,
     srcs = [
@@ -41,4 +39,10 @@ proto_library(
         "unstable_dep.proto",
     ],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

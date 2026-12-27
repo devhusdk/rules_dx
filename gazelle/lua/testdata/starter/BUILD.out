@@ -1,9 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
 
 lua_library(
     name = "app",
     srcs = ["hello.lua"],
-    visibility = ["//visibility:public"],
 )
 
 lua_binary(
@@ -18,4 +18,13 @@ lua_test(
     srcs = ["hello_test.lua"],
     main = "hello_test.lua",
     deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

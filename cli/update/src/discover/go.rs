@@ -1,25 +1,31 @@
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, Scope, github_repo, wanted};
+use super::{Candidate, Fetch, Findings, LookupError, ParseFault, Scope, github_repo, wanted};
+use dx_gomod::GoModFile;
 use semver::Version;
 use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 
 #[inline]
+pub fn manifest(text: &str) -> Result<GoModFile, ParseFault> {
+    dx_gomod::parse_mod(text).map_err(|message| ParseFault {
+        line: None,
+        message,
+    })
+}
+
+#[inline]
 pub fn outdated(
     set: &str,
-    go_mods: &[String],
+    go_mods: &[GoModFile],
     scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    for text in go_mods {
-        let Ok(file) = dx_gomod::parse_mod(text) else {
-            continue;
-        };
+    for file in go_mods {
         for requirement in &file.require {
             let module = requirement.module.as_str();
             if requirement.indirect
@@ -76,6 +82,13 @@ pub fn outdated(
         }
     }
     found
+}
+
+#[inline]
+pub fn latest_stable(module: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let escaped = dx_gomod::proxy_escape(module);
+    let body = fetch.get(&format!("{base}/{escaped}/@v/list"))?;
+    newest(&body, false, false).map(|(_, text)| text)
 }
 
 fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, String))> {
@@ -161,7 +174,7 @@ mod tests {
     fn run(only: &[String]) -> Findings {
         outdated(
             "go",
-            &[GO_MOD.to_owned()],
+            &[manifest(GO_MOD).expect("go.mod")],
             Scope::public(only),
             false,
             DEFAULT_BASE,
@@ -173,7 +186,7 @@ mod tests {
     fn prereleases_on_lists_the_newest_prerelease() {
         let found = outdated(
             "go",
-            &[GO_MOD.to_owned()],
+            &[manifest(GO_MOD).expect("go.mod")],
             Scope::public(&["github.com/fresh/lib".to_owned()]),
             true,
             DEFAULT_BASE,
@@ -295,7 +308,7 @@ mod tests {
     fn a_missing_info_file_leaves_the_publish_time_empty() {
         let found = outdated(
             "go",
-            &[GO_MOD.to_owned()],
+            &[manifest(GO_MOD).expect("go.mod")],
             Scope::public(&["github.com/old/inc".to_owned()]),
             false,
             DEFAULT_BASE,

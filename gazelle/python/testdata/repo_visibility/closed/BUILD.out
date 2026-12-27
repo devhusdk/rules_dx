@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+# Only this package may use it.
+package(default_visibility = ["//visibility:private"])  # own choice
+
+python_library(
+    name = "closed",
+    srcs = ["closed.py"],
+    imports = ["."],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

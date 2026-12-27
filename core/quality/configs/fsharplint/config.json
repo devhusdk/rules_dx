@@ -41,7 +41,7 @@
 	},
 	"reimplementsFunction": { "enabled": true },
 	"canBeReplacedWithComposition": { "enabled": true },
-	"avoidSinglePipeOperator": { "enabled": true },
+	"avoidSinglePipeOperator": { "enabled": false },
 	"usedUnderscorePrefixedElements": { "enabled": true },
 	"failwithWithSingleArgument": { "enabled": true },
 	"raiseWithSingleArgument": { "enabled": true },
@@ -53,7 +53,7 @@
 	"maxLinesInLambdaFunction": {
 		"enabled": true,
 		"config": {
-			"maxLines": 7
+			"maxLines": 100
 		}
 	},
 	"maxLinesInMatchLambdaFunction": {
@@ -134,8 +134,7 @@
 		"enabled": true,
 		"config": {
 			"naming": "PascalCase",
-			"underscores": "None",
-			"suffix": "Exception"
+			"underscores": "None"
 		}
 	},
 	"typeNames": {
@@ -242,7 +241,7 @@
 		}
 	},
 	"unnestedFunctionNames": {
-		"enabled": true,
+		"enabled": false,
 		"config": {
 			"naming": "PascalCase",
 			"underscores": "None"
@@ -283,18 +282,18 @@
 	"wildcardNamedWithAsPattern": { "enabled": true },
 	"uselessBinding": { "enabled": true },
 	"tupleOfWildcards": { "enabled": true },
-	"favourTypedIgnore": { "enabled": true },
+	"favourTypedIgnore": { "enabled": false },
 	"favourNonMutablePropertyInitialization": { "enabled": true },
 	"favourReRaise": { "enabled": true },
-	"favourStaticEmptyFields": { "enabled": true },
+	"favourStaticEmptyFields": { "enabled": false },
 	"favourConsistentThis": {
-		"enabled": true,
+		"enabled": false,
 		"config": {
 			"symbol": "this"
 		}
 	},
-	"suggestUseAutoProperty": { "enabled": true },
-	"avoidTooShortNames": { "enabled": true },
+	"suggestUseAutoProperty": { "enabled": false },
+	"avoidTooShortNames": { "enabled": false },
 	"asyncExceptionWithoutReturn": { "enabled": true },
 	"unneededRecKeyword": { "enabled": true },
 	"indentation": {
@@ -329,23 +328,23 @@
 			"additionalPartials": []
 		}
 	},
-	"ensureTailCallDiagnosticsInRecursiveFunctions": { "enabled": true },
+	"ensureTailCallDiagnosticsInRecursiveFunctions": { "enabled": false },
 	"favourAsKeyword": { "enabled": true },
 	"interpolatedStringWithNoSubstitution": { "enabled": true },
 	"indexerAccessorStyleConsistency": {
-		"enabled": true,
+		"enabled": false,
 		"config": {
 			"style": "OCaml"
 		}
 	},
-	"favourSingleton": { "enabled": true },
+	"favourSingleton": { "enabled": false },
 	"noAsyncRunSynchronouslyInLibrary": { "enabled": true },
-	"favourNestedFunctions": { "enabled": true },
-	"disallowShadowing": { "enabled": true },
+	"favourNestedFunctions": { "enabled": false },
+	"disallowShadowing": { "enabled": false },
 	"discourageStringInterpolationWithStringFormat": {
 		"enabled": true
 	},
-	"favourNamedMembers": { "enabled": true },
+	"favourNamedMembers": { "enabled": false },
 	"synchronousFunctionNames": { "enabled": true },
 	"asynchronousFunctionNames": {
 		"enabled": true,

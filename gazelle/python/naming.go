@@ -30,8 +30,4 @@ func ModuleName(name string) string { return common.Stem(name, SupportedExts) }
 
 func TargetName(name string) (string, error) { return common.Normalize(ModuleName(name)) }
 
-func IsEntryFile(name string) bool {
-	return !IsTestFile(name) && path.Base(name) == "main.py"
-}
-
 type Claimant = common.Claimant

@@ -58,8 +58,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "php/private/quality:php.bzl",
-		"file_extensions": [".php"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".php"]
 	},
 	"docs": {
 		"bzl": "tools/docs/php:aspect.bzl"

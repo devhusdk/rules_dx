@@ -1,0 +1,3 @@
+Common/Code/Two.swift is in no target: Package.swift leaves it out of target "Shared"
+Package.swift computes the exclude of target "Computed", so each folder of that target gets its own library: write a plain string or list of strings to get one library
+Sources/Greeter/Text/Draft.swift is in no target: Package.swift leaves it out of target "Greeter"

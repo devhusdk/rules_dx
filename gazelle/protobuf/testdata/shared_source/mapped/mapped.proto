@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package mapped;
+
+option go_package = "example.com/gen/mapped";
+
+import "a/a.proto";
+
+message App {
+  a.A owner = 1;
+}

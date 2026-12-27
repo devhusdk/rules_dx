@@ -7,13 +7,13 @@ load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "re
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
-load("//go/private:go_analysis.bzl", "go_lang_version")
+load("//go/private:go_analysis.bzl", "go_lang_version", "go_lint_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
-load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "check_only_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
-load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
+load(":pipeline.bzl", "check_only_sources", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
 load(":quality_tool.bzl", "DxQualityToolInfo")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
@@ -175,9 +175,9 @@ def real_pipeline_unit_tests(name):
                     _merged_groups([{"other": ["x"]}]),
                 ],
                 [
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["own.pb", "crate.pb"], "dx_results_unsafe": ["own.pb", "crate-unsafe.pb"], "dx_skips": ["own.txt"], "dx_unrecognized": []},
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["crate.pb"], "dx_results_unsafe": [], "dx_skips": ["own.txt", "crate.txt"], "dx_unrecognized": []},
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": [], "dx_results_unsafe": [], "dx_skips": [], "dx_unrecognized": []},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["own.pb", "crate.pb"], "dx_results_unsafe": ["own.pb", "crate-unsafe.pb"], "dx_skips": ["own.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["crate.pb"], "dx_results_unsafe": [], "dx_skips": ["own.txt", "crate.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": [], "dx_results_unsafe": [], "dx_skips": []},
                 ],
             ),
             expect_equal(
@@ -207,7 +207,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "notebook_outputs is opt-in: absent under a ruff-only family",
+                "a jupyter linter runs only when the family selects it",
                 [
                     pipeline_stages(
                         ["jupyter"],
@@ -258,7 +258,7 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages orders python lint opt-ins in registry order",
+                "pipeline_stages orders python linters in registry order",
                 pipeline_stages(
                     ["python"],
                     "lint",
@@ -272,7 +272,7 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages orders javascript lint opt-ins in registry order",
+                "pipeline_stages orders the javascript linters in registry order",
                 pipeline_stages(
                     ["javascript"],
                     "lint",
@@ -585,6 +585,16 @@ def real_pipeline_unit_tests(name):
                 ["go1.26", "go1.26", "go1.27", "go1.26"],
             ),
             expect_equal(
+                "a package is linted with the version of the nearest go.mod, and at most the version of the SDK",
+                [go_lint_version("go1.26", {"": "1.15", "a": "1.22.3", "a/new": "1.30"}, package) for package in ["", "ab", "a", "a/b", "a/new/c"]],
+                ["go1.15", "go1.15", "go1.22", "go1.22", "go1.26"],
+            ),
+            expect_equal(
+                "a package outside every go.mod is linted with the version of the SDK",
+                [go_lint_version("go1.26", {"a": "1.15"}, "b"), go_lint_version("", {"": "1.15"}, "b")],
+                ["go1.26", "go1.15"],
+            ),
+            expect_equal(
                 "go_lang_version leaves an SDK version without a major and minor to its caller to name",
                 [go_lang_version("devel go1.27-abc"), go_lang_version("go1"), go_lang_version("1.x"), go_lang_version("x.26")],
                 [None, None, None, None],
@@ -708,6 +718,31 @@ def real_pipeline_unit_tests(name):
                 "real_request_stage keeps tool classes and sources as fields",
                 real_request_stage("ruff", ["python"], ["a.py", "b.py"]),
                 {"classes": ["python"], "sources": ["a.py", "b.py"], "tool": "ruff"},
+            ),
+            expect_equal(
+                "check_only_sources keeps the paths of the stage whose class the tool only checks",
+                check_only_sources(
+                    {"classes": ["markdown", "php"], "sources": ["a.md", "a.php"], "tool": "typos"},
+                    {
+                        "markdown": [struct(short_path = "a.md")],
+                        "php": [struct(short_path = "a.php"), struct(short_path = "generated.php")],
+                    },
+                    ["php", "ruby"],
+                ),
+                ["a.php"],
+            ),
+            expect_equal(
+                "check_only_classes names the classes a tool only checks",
+                check_only_classes([
+                    struct(id = "mixed", adapters = {"lint": ["markdown", "php"]}, support = [
+                        {"capability": "lint", "classes": ["markdown"], "fix": "supported"},
+                        {"capability": "lint", "classes": ["php"], "fix": "check_only"},
+                    ]),
+                    struct(id = "checker", adapters = {"lint": ["php"]}, support = [
+                        {"capability": "lint", "classes": ["php"], "fix": "check_only"},
+                    ]),
+                ]),
+                {"mixed": {"lint": ["php"]}, "checker": {"lint": ["php"]}},
             ),
             expect_equal(
                 "real_request_mapping keeps workspace and exec as fields",

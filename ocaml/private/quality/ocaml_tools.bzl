@@ -1,16 +1,27 @@
 """Quality tool rows for the ocaml family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "ocaml",
+        suppressions = markers(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"]),
         adapters = {"typecheck": ["ocaml"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["ocaml"],
+                context = "target_coupled",
+                family = "ocaml",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "topiary",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["ocaml"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -25,6 +36,7 @@ TOOLS = [
     ),
     tool(
         id = "zanuda",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["ocaml"]},
         config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [
@@ -37,8 +49,8 @@ TOOLS = [
                 platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"],
                 transport = "single",
                 unsupported = {
-                    "windows_arm64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
-                    "windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+                    "windows_arm64": "no zanuda prebuilt is published for Windows",
+                    "windows_x86_64": "no zanuda prebuilt is published for Windows",
                 },
             ),
         ],

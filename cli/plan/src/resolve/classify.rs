@@ -51,12 +51,6 @@ fn dir_pattern(rel: &str) -> String {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn first_line(bytes: &[u8]) -> String {
-    dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
-}
-
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
     use core::str;
     let text = str::from_utf8(stdout).ok().ok_or_else(|| {
@@ -197,7 +191,7 @@ fn classify(
     Ok(classified)
 }
 
-fn no_owner_error(files: &[FileScope]) -> ResolveError {
+pub(crate) fn no_owner_error(files: &[FileScope]) -> ResolveError {
     use std::collections;
     let mut seen = collections::HashSet::new();
     let mut scopes = Vec::new();
@@ -837,12 +831,23 @@ mod tests {
             &workspace.join("file_link"),
         )
         .expect("file link");
-        for (root, scope) in [
-            (workspace, "dir_link"),
+        #[cfg(unix)]
+        {
+            use dx_testing::CommandExt as _;
+            use std::process::Command;
+            let tools = dx_test_scratch::tempdir("dx-resolve-test-tools-");
+            let bound = Command::new(dx_testing::stub_tool(tools.path(), "bind-socket"))
+                .current_dir(workspace)
+                .run_output()
+                .expect("bind socket");
+            dx_testing::assert_success(&bound);
+        }
+        for scope in [
+            "dir_link",
             #[cfg(unix)]
-            (workspace, "file_link"),
+            "file_link",
             #[cfg(unix)]
-            (Path::new("/dev"), "null"),
+            "sock",
         ] {
             let scopes = strings(&[scope]);
             let expected = ResolveError::NotFileOrDir {
@@ -851,15 +856,15 @@ mod tests {
             for (command, result) in [
                 (
                     "resolve",
-                    resolve(&scopes, &tree(root), &NeverQuery, &[]).map(drop),
+                    resolve(&scopes, &tree(workspace), &NeverQuery, &[]).map(drop),
                 ),
                 (
                     "test",
-                    resolve_for_test(&scopes, &tree(root), &NeverQuery, &[]).map(drop),
+                    resolve_for_test(&scopes, &tree(workspace), &NeverQuery, &[]).map(drop),
                 ),
                 (
                     "run",
-                    resolve_run(&scopes, root, &NeverQuery, &[]).map(drop),
+                    resolve_run(&scopes, workspace, &NeverQuery, &[]).map(drop),
                 ),
             ] {
                 assert_eq!(result.expect_err(scope), expected, "{command}");

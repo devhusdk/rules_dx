@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_markdown_lint_filler
+capability LINT
+stages 1
+stage vale classes=markdown sources=matrix/vale_filler.md
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR vale Dx.Filler matrix/vale_filler.md 13 18 fixable=false "Remove the filler 'delve'."
+terminal 1
+terminal ERROR vale Dx.Filler matrix/vale_filler.md 13 18 fixable=false "Remove the filler 'delve'."
+replacements 0

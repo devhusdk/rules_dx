@@ -1,40 +1,11 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//ocaml:__subpackages__"])
 
 exports_files([
-    "dune.bzl",
     "defs.bzl",
 ])
-
-exports_files(
-    [
-        "afl-persistent.BUILD.bazel",
-        "cmdliner.BUILD.bazel",
-        "crowbar.BUILD.bazel",
-        "dune.BUILD.bazel",
-        "opam_repository.BUILD.bazel",
-    ],
-    visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "afl-persistent.BUILD.bazel",
-        "cmdliner.BUILD.bazel",
-        "crowbar.BUILD.bazel",
-        "defs.bzl",
-        "dune.bzl",
-        "kwargs.bzl",
-        "providers.bzl",
-        "dune.BUILD.bazel",
-        "opam_repository.BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(
     name = "module_srcs",
@@ -42,4 +13,20 @@ module_srcs(
         "*.BUILD.bazel",
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "afl-persistent.BUILD.bazel",
+        "cmdliner.BUILD.bazel",
+        "crowbar.BUILD.bazel",
+        "defs.bzl",
+        "dune.BUILD.bazel",
+        "dune.bzl",
+        "kwargs.bzl",
+        "opam_repository.BUILD.bazel",
+        "providers.bzl",
+    ],
 )

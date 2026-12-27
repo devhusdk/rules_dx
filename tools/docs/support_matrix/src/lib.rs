@@ -51,7 +51,7 @@ pub enum SupportMatrixError {
         source: serde_json::Error,
     },
     #[error(
-        "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
+        "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a not_applicable entry"
     )]
     ManifestEntries {
         row: String,
@@ -66,7 +66,7 @@ pub enum SupportMatrixError {
     #[error("cannot open runfiles: {0}")]
     Runfiles(#[source] std::io::Error),
     #[error(
-        "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
+        "{row} {test} on {platform} runs but its suite declares no test; add a not_applicable entry"
     )]
     UndeclaredSuiteTest {
         row: String,
@@ -108,12 +108,14 @@ pub struct PlatformFact {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Row {
     #[serde(default)]
-    pub dead_code: Option<Vec<String>>,
+    pub dead_code: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub doc: Option<String>,
     #[serde(default)]
     pub doc_not_applicable: BTreeMap<String, String>,
     pub families: Vec<String>,
+    #[serde(default)]
+    pub gaps: BTreeMap<String, Gap>,
     #[serde(default)]
     pub identity: Identity,
     pub name: String,
@@ -122,6 +124,13 @@ pub struct Row {
     pub section: String,
     pub title: String,
     pub workflows: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Gap {
+    #[serde(default)]
+    pub ours: Option<u64>,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

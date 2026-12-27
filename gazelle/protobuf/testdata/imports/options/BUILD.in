@@ -1,6 +1,6 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
-proto_library(
+protobuf_library(
     name = "options_proto",
     srcs = ["audit.proto"],
     option_deps = ["//gone:gone_proto"],

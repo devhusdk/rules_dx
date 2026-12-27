@@ -10,7 +10,7 @@ load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "replay_aspect_requiring")
 
-visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/nearest_clippy"])
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/checks", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/nearest_clippy"])
 
 def _clippy_out_dir_test_impl(env, target):
     actions = target.actions

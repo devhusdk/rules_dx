@@ -1,10 +1,11 @@
 Upstream: held (apache/avro)
 Why: `avrogencpp --import SCHEMA=HEADER[=NAMESPACE]` includes the header of an imported schema instead of defining its types again, so two generated headers that share a type can be used together. `--guard` names the include guard. A union field of two types with one simple name is an error that names them, not a header that does not compile. AVRO-1936 reports the problem; its open pull request guards each repeated definition instead.
-diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
+
+diff -ruN a/impl/avrogencpp.cc b/impl/avrogencpp.cc
 --- a/impl/avrogencpp.cc
 +++ b/impl/avrogencpp.cc
-@@ -67,6 +67,15 @@ struct PendingConstructor {
-     PendingConstructor(string sn, string n, bool im) : structName(std::move(sn)), memberName(std::move(n)), initMember(im) {}
+@@ -77,6 +77,15 @@
+     void setTraitsGenerated(const std::string &unionClassName);
  };
  
 +/**
@@ -17,9 +18,9 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
 +};
 +
  class CodeGen {
-     size_t unionNumber_;
+     UnionCodeTracker unionTracker_;
      std::ostream &os_;
-@@ -85,6 +94,13 @@ class CodeGen {
+@@ -95,6 +104,13 @@
      map<NodePtr, string> done;
      set<NodePtr> doing;
  
@@ -33,7 +34,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      std::string guard();
      std::string fullname(const string &name) const;
      std::string generateEnumType(const NodePtr &n);
-@@ -113,6 +129,7 @@ public:
+@@ -123,6 +139,7 @@
                                                         random_(static_cast<uint32_t>(::time(nullptr))) {
      }
  
@@ -41,7 +42,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      void generate(const ValidSchema &schema);
  };
  
-@@ -144,6 +161,32 @@ string CodeGen::fullname(const string &n
+@@ -154,6 +171,32 @@
      return ns_.empty() ? name : (ns_ + "::" + name);
  }
  
@@ -74,7 +75,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
  string CodeGen::generateEnumType(const NodePtr &n) {
      string s = decorate(n->name());
      os_ << "enum class " << s << ": unsigned {\n";
-@@ -173,6 +216,9 @@ string CodeGen::cppTypeOf(const NodePtr
+@@ -183,6 +226,9 @@
              return "bool";
          case avro::AVRO_RECORD:
          case avro::AVRO_ENUM: {
@@ -84,7 +85,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
              string nm = decorate(n->name());
              return inNamespace_ ? nm : fullname(nm);
          }
-@@ -226,9 +272,37 @@ static string cppNameOf(const NodePtr &n
+@@ -236,9 +282,37 @@
      }
  }
  
@@ -122,7 +123,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      vector<string> types;
      for (size_t i = 0; i < c; ++i) {
          types.push_back(generateType(n->leafAt(i)));
-@@ -413,6 +487,9 @@ string CodeGen::generateUnionType(const
+@@ -461,6 +535,9 @@
  string CodeGen::generateType(const NodePtr &n) {
      NodePtr nn = (n->type() == avro::AVRO_SYMBOLIC) ? resolveSymbol(n) : n;
  
@@ -132,7 +133,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      map<NodePtr, string>::const_iterator it = done.find(nn);
      if (it != done.end()) {
          return it->second;
-@@ -472,6 +549,9 @@ string CodeGen::doGenerateType(const Nod
+@@ -520,6 +597,9 @@
  
  string CodeGen::generateDeclaration(const NodePtr &n) {
      NodePtr nn = (n->type() == avro::AVRO_SYMBOLIC) ? resolveSymbol(n) : n;
@@ -142,7 +143,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      switch (nn->type()) {
          case avro::AVRO_STRING:
          case avro::AVRO_BYTES:
-@@ -656,6 +736,9 @@ void CodeGen::generateUnionTraits(const
+@@ -708,6 +788,9 @@
  }
  
  void CodeGen::generateTraits(const NodePtr &n) {
@@ -152,8 +153,8 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
      switch (n->type()) {
          case avro::AVRO_STRING:
          case avro::AVRO_BYTES:
-@@ -732,8 +815,11 @@ void CodeGen::generate(const ValidSchema
-         << "#include <any>\n"
+@@ -822,8 +905,11 @@
+         << "#include <utility>\n"
          << "#include \"" << includePrefix_ << "Specific.hh\"\n"
          << "#include \"" << includePrefix_ << "Encoder.hh\"\n"
 -        << "#include \"" << includePrefix_ << "Decoder.hh\"\n"
@@ -166,7 +167,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
  
      if (!ns_.empty()) {
          os_ << "namespace " << ns_ << " {\n";
-@@ -797,10 +883,33 @@ static string readGuard(const string &fi
+@@ -890,6 +976,33 @@
      return candidate;
  }
  
@@ -179,8 +180,14 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
 + * Reads an import given as SCHEMA=HEADER or SCHEMA=HEADER=NAMESPACE.
 + */
 +static ImportedSchema readImport(const string &spec) {
-+    vector<string> parts;
-+    boost::algorithm::split(parts, spec, boost::algorithm::is_any_of("="));
++    vector<string> parts(1);
++    for (char c : spec) {
++        if (c == '=') {
++            parts.emplace_back();
++        } else {
++            parts.back().push_back(c);
++        }
++    }
 +    if (parts.size() < 2 || parts.size() > 3) {
 +        throw avro::Exception("Invalid import {}, expected SCHEMA=HEADER[=NAMESPACE]", spec);
 +    }
@@ -191,25 +198,47 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
 +    return imported;
 +}
 +
- int main(int argc, char **argv) {
-     const string NS("namespace");
-     const string OUT_FILE("output");
-     const string IN_FILE("input");
-+    const string IMPORT("import");
-+    const string GUARD("guard");
-     const string INCLUDE_PREFIX("include-prefix");
-     const string NO_UNION_TYPEDEF("no-union-typedef");
+ struct ProgramOptions {
+     bool helpRequested = false;
+     bool versionRequested = false;
+@@ -898,6 +1011,8 @@
+     std::string nameSpace;
+     std::string inputFile;
+     std::string outputFile;
++    std::string guard;
++    std::vector<std::string> imports;
+ };
  
-@@ -812,6 +921,8 @@ int main(int argc, char **argv) {
-         ("include-prefix,p", po::value<string>()->default_value("avro"), "prefix for include headers, - for none, default: avro")
-         ("no-union-typedef,U", "do not generate typedefs for unions in records")
-         ("namespace,n", po::value<string>(), "set namespace for generated code")
-+        ("import", po::value<vector<string>>()->composing(), "SCHEMA=HEADER[=NAMESPACE]: include HEADER for the types of SCHEMA instead of generating them, may be repeated, dependencies first")
-+        ("guard", po::value<string>(), "include guard of the generated header, default: made from the output path")
-         ("input,i", po::value<string>(), "input file")
-         ("output,o", po::value<string>(), "output file to generate");
-     // clang-format on
-@@ -851,18 +962,30 @@ int main(int argc, char **argv) {
+ static void printUsage() {
+@@ -907,6 +1022,10 @@
+               << "  -p [ --include-prefix ] arg (=avro) prefix for include headers, - for none, default: avro\n"
+               << "  -U [ --no-union-typedef ]           do not generate typedefs for unions in records\n"
+               << "  -n [ --namespace ] arg              set namespace for generated code\n"
++              << "  --import SCHEMA=HEADER[=NAMESPACE]  include HEADER for the types of SCHEMA instead of generating\n"
++              << "                                      them, may be repeated, dependencies first\n"
++              << "  --guard arg                         include guard of the generated header, default: made from the\n"
++              << "                                      output path\n"
+               << "  -i [ --input ] arg                  input file\n"
+               << "  -o [ --output ] arg                 output file to generate\n";
+ }
+@@ -940,6 +1059,16 @@
+                 opts.nameSpace = argv[++i];
+                 continue;
+             }
++        } else if (arg == "--import") {
++            if (i + 1 < argc) {
++                opts.imports.emplace_back(argv[++i]);
++                continue;
++            }
++        } else if (arg == "--guard") {
++            if (i + 1 < argc) {
++                opts.guard = argv[++i];
++                continue;
++            }
+         } else if (arg == "-i" || arg == "--input") {
+             if (i + 1 < argc) {
+                 opts.inputFile = argv[++i];
+@@ -1001,18 +1130,28 @@
          ValidSchema schema;
  
          if (!inf.empty()) {
@@ -221,10 +250,8 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
          }
  
 +        vector<ImportedSchema> imports;
-+        if (vm.count(IMPORT) > 0) {
-+            for (const auto &spec : vm[IMPORT].as<vector<string>>()) {
-+                imports.push_back(readImport(spec));
-+            }
++        for (const auto &spec : opts.imports) {
++            imports.push_back(readImport(spec));
 +        }
 +        auto generate = [&](CodeGen generator) {
 +            for (const auto &imported : imports) {
@@ -235,7 +262,7 @@ diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
 +
          if (!outf.empty()) {
 -            string g = readGuard(outf);
-+            string g = vm.count(GUARD) > 0 ? vm[GUARD].as<string>() : readGuard(outf);
++            string g = opts.guard.empty() ? readGuard(outf) : opts.guard;
              ofstream out(outf.c_str());
 -            CodeGen(out, ns, inf, outf, g, incPrefix, noUnion).generate(schema);
 +            generate(CodeGen(out, ns, inf, outf, g, incPrefix, noUnion));

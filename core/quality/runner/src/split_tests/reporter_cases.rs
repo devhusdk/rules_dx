@@ -97,6 +97,7 @@ const JET: ToolCase = ToolCase {
             "\n"
         ),
     ),
+    env: &[("RULES_JULIA_COMPILED_MODULES", "existing")],
     failures: &[(exit(2, "", "boom"), "exited 2")],
     found: &[("lib/bad.jl", "jet/UndefVarError", Error, "x is not defined")],
     shard: Shard {
@@ -121,6 +122,7 @@ const SORBET: ToolCase = ToolCase {
         "--color=never",
         "--no-error-sections",
         "--silence-dev-message",
+        "--max-threads=1",
         "--",
         "${files}",
         "${scratch}/dx-sorbet/dep/lib/dep.rb",

@@ -1,11 +1,9 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-
-# gazelle:exclude fixtures/unlisted
-
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rust:defs.bzl", "rust_test")
 load(":layout_tests.bzl", "layout_unit_tests")
@@ -72,6 +70,12 @@ failure_test(
     target = ":bad_playbook",
 )
 
+ansible_library(
+    name = "unlisted",
+    srcs = ["fixtures/unlisted/site.yml"],
+    playbooks = ["fixtures/unlisted/site.yml"],
+)
+
 layout_unit_tests(name = "layout_unit")
 
 lock_unit_tests(name = "lock_unit")
@@ -90,22 +94,28 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "layout_corpus.bzl",
-        "layout_tests.bzl",
-        "lock_tests.bzl",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [
+            "ansible",
+            "yaml",
+        ],
+        "lint": [
+            "ansible",
+            "text",
+            "yaml",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "mixed",
 )
 
 ansible_library(
     name = "dirty",
     srcs = ["fixtures/dirty/site.yml"],
     playbooks = ["fixtures/dirty/site.yml"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
@@ -130,4 +140,41 @@ dx_lock_check(
     dir = "fixtures/collections",
     ecosystem = "ansible",
     set = "dx_ansible_test_collections",
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "fixtures/become_method/site.yml",
+        "fixtures/dirty/site.yml",
+        "fixtures/strict/site.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [
+        "fixtures/collections/requirements.yml",
+        "fixtures/plain/yamlfmt.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "layout_corpus.bzl",
+        "layout_tests.bzl",
+        "lock_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

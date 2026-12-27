@@ -1,13 +1,13 @@
-# gazelle:ignore
-
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//cc:defs.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//csharp:defs.bzl", "csharp_binary")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
+load("//javascript:defs.bzl", "javascript_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -16,25 +16,22 @@ load("//zig:defs.bzl", "zig_binary")
 package(default_visibility = ["//deploy/private:__pkg__"])
 
 rust_binary(
-    name = "hello",
+    name = "hello_rs",
     srcs = ["hello.rs"],
+    crate_name = "hello",
+    deps = [],
 )
 
 oci_image_from_binary(
     name = "image",
-    binary = ":hello",
+    binary = ":hello_rs",
     structure_tests = ["image_structure_test.yaml"],
-)
-
-rust_binary(
-    name = "hello_static",
-    srcs = ["hello.rs"],
-    platforms = ["//tools/platforms:linux_x86_64_musl"],
 )
 
 oci_image_from_binary(
     name = "image_static",
-    binary = ":hello_static",
+    binary = ":hello_rs",
+    platforms = ["linux_x86_64_musl"],
 )
 
 oci_deploy(
@@ -45,7 +42,7 @@ oci_deploy(
 
 oci_image_from_binary(
     name = "image_multi",
-    binary = ":hello",
+    binary = ":hello_rs",
     platforms = [
         "linux_x86_64",
         "linux_arm64",
@@ -110,9 +107,10 @@ oci_image_from_binary(
     binary = ":hello_java",
 )
 
-js_binary(
+javascript_binary(
     name = "hello_node",
-    entry_point = "hello.js",
+    srcs = ["hello.js"],
+    main = "hello.js",
 )
 
 oci_image_from_binary(
@@ -169,13 +167,35 @@ oci_image_from_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+check_results_tests(
+    name = "image_checks",
+    families = {
+        "format": [],
+        "lint": ["oci_image"],
+        "typecheck": ["oci_image"],
+    },
+    owner = "image",
+    target = "image_quality",
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["image_structure_test.yaml"],
+)
+
+javascript_library(
+    name = "hello",
+    srcs = ["hello.js"],
+)

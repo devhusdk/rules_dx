@@ -1,16 +1,12 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", dx_rust_library = "rust_library")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_config_test", "linked_config")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:private"],
-)
-
-exports_files(
-    ["global/clippy.toml"],
-    visibility = ["//rust/tests:__subpackages__"],
 )
 
 rust_library(
@@ -130,11 +126,27 @@ rust_test(
     }.items()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
+dx_rust_library(
+    name = "rust_files",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_files",
+)
+
+dx_rust_library(
+    name = "subfolder_files",
+    srcs = ["crates/src/lib.rs"],
+    crate_name = "nearest_clippy_subfolder_files",
+    crate_root = "crates/src/lib.rs",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "clippy.toml",
         "crates/clippy.toml",
         "explicit/clippy.toml",

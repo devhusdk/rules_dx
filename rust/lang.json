@@ -14,6 +14,7 @@
 			"build --@rules_dx//config:clippy_output_diagnostics=true",
 			"build --@rules_dx//config:rustc_output_diagnostics=true",
 			"build:windows --@rules_dx//config:toolchain_linker_preference=rust",
+			"build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_linker",
 			"build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian",
 			"build --@rules_dx//config:transitive_srcs_in_inputs=true",
 			"build --@rules_dx//config:cc_common_supports_path_mapping=true"
@@ -45,11 +46,6 @@
 		"windows_x86_64"
 	],
 	"limits": {
-		"rust_browser_test": {
-			"title": "rust_wasm_bindgen_test",
-			"platforms": ["linux_x86_64"],
-			"reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only"
-		},
 		"rust_fuzz": {
 			"title": "rust_fuzz_test",
 			"platforms": [
@@ -58,6 +54,9 @@
 				"macos_arm64",
 				"windows_x86_64"
 			],
+			"evidence": {
+				"vendor": "https://learn.microsoft.com/en-us/cpp/sanitizers/asan"
+			},
 			"reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only"
 		},
 		"rust_fuzz_without_asan": {
@@ -76,11 +75,8 @@
 			"windows_arm64",
 			"windows_x86_64"
 		],
-		"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain",
-		"target_settings": [
-			"@rules_dx//config:toolchains_on",
-			"@rules_dx//rust/private/toolchain/types:channel_stable"
-		],
+		"target": "@rust_toolchains//:{release}_rust",
+		"target_settings": ["@rules_dx//config:toolchains_on"],
 		"extra": [
 			{
 				"name": "bindgen",
@@ -91,7 +87,7 @@
 			{
 				"name": "no_std",
 				"type": "@rules_dx//rust/private/toolchain/types:rust",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}",
+				"target": "@rust_toolchains//:{release}_rust_{linker}",
 				"variants": {
 					"linker": {
 						"bpf": {
@@ -110,12 +106,12 @@
 			{
 				"name": "bootstrap",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_bootstrap"
+				"target": "@rust_toolchains//:{release}_rust_bootstrap"
 			},
 			{
 				"name": "bootstrap_no_std",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}_bootstrap",
+				"target": "@rust_toolchains//:{release}_rust_{linker}_bootstrap",
 				"variants": {
 					"linker": {
 						"uefi": {
@@ -129,17 +125,41 @@
 			{
 				"name": "cargo",
 				"type": "@rules_dx//rust/private/toolchain/types:cargo",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_cargo_toolchain"
+				"target": "@rust_toolchains//:{release}_cargo"
+			},
+			{
+				"name": "clippy",
+				"type": "@rules_dx//rust/private/toolchain/types:clippy",
+				"target": "@rust_toolchains//:{release}_clippy"
+			},
+			{
+				"name": "clippy_no_std",
+				"type": "@rules_dx//rust/private/toolchain/types:clippy",
+				"target": "@rust_toolchains//:{release}_clippy_{linker}",
+				"variants": {
+					"linker": {
+						"bpf": {
+							"target_settings": [
+								"@rules_dx//rust/private/toolchain/types:bpf_target"
+							]
+						},
+						"uefi": {
+							"target_settings": [
+								"@rules_dx//rust/private/toolchain/types:uefi_target"
+							]
+						}
+					}
+				}
 			},
 			{
 				"name": "rustfmt",
 				"type": "@rules_dx//rust/private/toolchain/types:rustfmt",
-				"target": "@dx_rust_toolchains//rustfmt:{release}_1_99_1_rustfmt_toolchain"
+				"target": "@rust_toolchains//:{release}_rustfmt"
 			},
 			{
 				"name": "rust_analyzer",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_analyzer",
-				"target": "@dx_rust_toolchains//rust-analyzer:{release}_1_99_1_rust_analyzer_toolchain"
+				"target": "@rust_toolchains//:{release}_rust_analyzer"
 			},
 			{
 				"name": "prost",
@@ -163,16 +183,10 @@
 	],
 	"quality": {
 		"bzl": "rust/private/quality:rust.bzl",
-		"defaults": {
-			"format": ["rustfmt"],
-			"lint": ["clippy", "typos"],
-			"typecheck": ["rustc"]
-		},
 		"file_extensions": [".rs"],
 		"source_edges": {
 			"crate": ["rust_test"]
-		},
-		"capabilities": ["format", "lint", "typecheck"]
+		}
 	},
 	"docs": {
 		"bzl": "tools/docs/rust:aspect.bzl"

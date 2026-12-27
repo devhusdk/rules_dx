@@ -6,14 +6,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_digest::sha256_hex;
+use dx_error::code::ErrorCode;
+use dx_output::{EXCERPT_BYTES, EXCERPT_LINES, diagnostic_excerpt};
 use dx_path::host::host_filename;
+use dx_process::stderr_tail;
 use dx_process_core::capture;
-use dx_process_core::lifecycle::{Exit, StreamOutput, run_command_routed};
+use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
 use dx_worktree::host::same_path;
 use dx_worktree::pool::main_checkout;
 
 use crate::protocol::LaunchError;
-use crate::spec::{Flags, Spec};
+use crate::spec::Spec;
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const SERVER_IDLE: &str = "--max_idle_secs=600";
@@ -99,7 +102,7 @@ impl SharedBuild {
             .arg(work_tree)
             .args(["read-tree", "--reset", "-u", tree]))?;
         let spec = Spec::read(&src)?;
-        let flags = Flags::new(vec![SERVER_IDLE.to_owned()], Vec::new());
+        let flags = spec.first_flags(&src, &[SERVER_IDLE.to_owned()]);
         build(&src, &spec.build_args(&flags), "cannot build dx from HEAD")?;
         dx_atomic_fs::copy_atomic(&spec.binary(&src), bin)
             .map_err(|error| io_failure("write", bin, &error))
@@ -128,25 +131,49 @@ impl SharedBuild {
 fn git(command: &mut Command) -> Result<String, LaunchError> {
     capture::run_checked(command, TOOL_TIMEOUT)
         .map(|done| done.stdout_text().trim().to_owned())
-        .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
+        .map_err(|error| {
+            LaunchError::of(
+                ErrorCode::GitFailed,
+                format!("cannot copy HEAD for dx worktree: {error}"),
+            )
+        })
 }
 
 pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), LaunchError> {
-    let failed =
-        |detail: String| LaunchError::failure(format!("{context} in {}: {detail}", dir.display()));
+    let failed = |kind: ErrorCode, detail: String| {
+        LaunchError::of(kind, format!("{context} in {}: {detail}", dir.display()))
+    };
     let ran = run_command_routed(
         Command::new("bazel").args(args).current_dir(dir),
         StreamOutput::Forward(Box::new(io::stderr())),
-        StreamOutput::Inherit,
+        stderr_tail::copied(dir),
     );
-    match ran {
-        Ok(Exit::Code(0)) => Ok(()),
-        Ok(exit) => Err(failed(format!(
-            "bazel {} ended with {exit:?}",
-            args.join(" ")
-        ))),
-        Err(error) => Err(failed(error.to_string())),
-    }
+    let exit = ran.map_err(|error| {
+        failed(
+            ErrorCode::LaunchFailed,
+            format!("cannot run bazel: {error}"),
+        )
+    })?;
+    let error = match exit.code() {
+        Some(0) => return Ok(()),
+        Some(code) => failed(
+            ErrorCode::BazelFailed,
+            format!("Bazel ended with exit code {code}"),
+        ),
+        None => failed(
+            ErrorCode::BazelSignalled,
+            "a signal stopped Bazel".to_owned(),
+        ),
+    };
+    Err(LaunchError {
+        excerpt: diagnostic_excerpt(
+            stderr_tail::last_bazel_stderr().as_bytes(),
+            EXCERPT_LINES,
+            EXCERPT_BYTES,
+        ),
+        status: exit.code(),
+        ..error
+    })
 }
 
 fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {

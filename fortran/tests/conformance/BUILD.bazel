@@ -1,12 +1,10 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fortran_library(
     name = "greet",
@@ -106,9 +104,32 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [
+                "fortran",
+                "text",
+            ],
+            "typecheck": ["fortran"],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "greet",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+json_library(
+    name = "json_files",
+    srcs = ["fpm.stale.lock.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

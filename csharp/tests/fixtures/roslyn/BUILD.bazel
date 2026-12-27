@@ -1,35 +1,19 @@
 load("@dx_crates//csharp_roslyn_fixture:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
-
-exports_files([
-    "Sample.cs",
-    "net8.sarif",
-    "net10.sarif",
-    "aggregated.sarif",
-])
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "roslyn",
     testonly = True,
     srcs = ["Sample.cs"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
     target_frameworks = [
         "net8.0",
         "net10.0",
@@ -59,3 +43,13 @@ rust_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

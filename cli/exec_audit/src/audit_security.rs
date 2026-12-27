@@ -649,6 +649,9 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     let images = inputs.images(&bazel, &policy, &live_exceptions);
     acc.diagnostics.extend(images.diagnostics);
     acc.candidates.extend(images.candidates);
+    for image in &images.excluded {
+        acc.unchecked.add_excluded_image(image);
+    }
     if acc.incomplete.is_none() {
         acc.incomplete = images.incomplete;
     }

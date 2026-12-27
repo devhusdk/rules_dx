@@ -16,11 +16,13 @@ _HOOKS = {
 
 _REASONS = {"ghc": LISTED_ONLY, "zig": "no binary uses it"}
 
+_CTX = struct(rule = struct(kind = "other_library"))
+
 def _dropped(hook, tool, target = {}):
-    return hook(target, None, [{"sources": ["app/a"], "tool": tool}, _KEPT], "typecheck", "what", None)
+    return hook(target, _CTX, [{"sources": ["app/a"], "tool": tool}, _KEPT], "typecheck", "what", None)
 
 def _replay(skipped):
-    return {CompileCheckInfo: CompileCheckInfo(diagnostics = [], scratch = [], skipped = skipped, sources = [], statuses = [], tool = "ocaml")}
+    return {CompileCheckInfo: CompileCheckInfo(diagnostics = [], hidden_modules = [], main_function = "", scratch = [], skipped = skipped, sources = [], statuses = [], tool = "ocaml")}
 
 def skip_notes_unit_tests(name):
     """Declares the test that each hook drops its tool from a target it cannot check and names the files and the reason."""

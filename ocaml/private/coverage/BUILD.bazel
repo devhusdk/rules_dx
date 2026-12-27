@@ -1,17 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "shell_library")
+load("//ocaml:defs.bzl", "ocaml_binary")
 load("//ocaml/private:dune.bzl", "dx_dune_build")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
+load(":bytecode.bzl", "bisect_bytecode_tool")
 
 dx_dune_build(
     name = "bisect_report",
@@ -21,12 +14,31 @@ dx_dune_build(
     workspace = "@dx_ocaml_tools_duniverse//:dune-project",
 )
 
+ocaml_binary(
+    name = "bisect_bytecode",
+    instrument_coverage = False,
+    deps = ["//ocaml:unix"],
+)
+
+bisect_bytecode_tool(
+    name = "bisect_report_bytecode",
+    tool = "report",
+)
+
+alias(
+    name = "bisect_report_tool",
+    actual = select({
+        "//ocaml/coverage:windows_arm64": ":bisect_report_bytecode",
+        "//conditions:default": ":bisect_report",
+    }),
+)
+
 filegroup(name = "none")
 
 alias(
     name = "report_or_none",
     actual = select({
-        "//ocaml/coverage:bisect_cell": ":bisect_report",
+        "//ocaml/coverage:bisect_cell": ":bisect_report_tool",
         "//conditions:default": ":none",
     }),
 )
@@ -48,15 +60,20 @@ filegroup(
     srcs = ["@dx_ocaml_tools_duniverse//:licenses"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "collect.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
+        "collect_test_upstream.sh",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bytecode.bzl",
+    ],
+)

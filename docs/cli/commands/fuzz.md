@@ -67,7 +67,7 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 - `<name>_bin` is the private program. `ocaml_fuzz_test` has none: `<name>` holds the source itself.
 - `<name>_run` is the runner dx calls.
 
-`args` goes to `<name>`, `env` goes to `<name>_run`, and `target_compatible_with`, `deprecation` and `toolchains` go to `<name>` and `<name>_bin`. `args` and `env` can use the make variables of `toolchains`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` are merged with `dx-fuzz`. A fuzz target is always `testonly`, so `testonly = False` is an error.
+`args` goes to `<name>`, `env` goes to `<name>_run`, and `target_compatible_with`, `deprecation` and `toolchains` go to `<name>` and `<name>_bin`. `args` and `env` can use the make variables of `toolchains`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` go to all of these targets, and `<name>` also gets `dx-fuzz`. A fuzz target is always `testonly`, so `testonly = False` is an error.
 
 `dx fuzz` runs the program with the `args` and `env` of the target, also when it replays a crash:
 
@@ -90,7 +90,7 @@ cc_fuzz_test(
 
 | Language | Macro | Load from | Notes |
 | --- | --- | --- | --- |
-| Go | `go_fuzz_test(name, srcs, embed)` | `@rules_dx//go:defs.bzl` | Runs the `Fuzz` function in `srcs`. When there is more than one, set `target = "FuzzParse"`. |
+| Go | `go_fuzz_test(name, srcs, embed)` | `@rules_dx//go:defs.bzl` | Runs the `Fuzz` function in `srcs`. When there is more than one, set `target_function = "FuzzParse"`. |
 | C and C++ | `cc_fuzz_test(name, srcs)` | `@rules_dx//cc:defs.bzl` | A libFuzzer binary with AddressSanitizer. `srcs` define `LLVMFuzzerTestOneInput`. |
 | D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
 | Rust | `rust_fuzz_test(name, srcs, deps = ["@crates//libfuzzer-sys"])` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `@crates` is your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |

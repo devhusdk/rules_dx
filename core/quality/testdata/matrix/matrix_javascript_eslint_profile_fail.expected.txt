@@ -5,7 +5,7 @@ stage eslint classes=javascript sources=core/quality/testdata/eslint_profile/a.j
 completed_rounds 1
 convergence STABLE
 initial 1
-initial WARNING eslint no-unused-vars core/quality/testdata/eslint_profile/a.js 36 42 fixable=false "'unused' is assigned a value but never used."
+initial WARNING eslint no-script-url core/quality/testdata/eslint_profile/a.js 20 40 fixable=false "Script URL is a form of eval."
 terminal 1
-terminal WARNING eslint no-unused-vars core/quality/testdata/eslint_profile/a.js 36 42 fixable=false "'unused' is assigned a value but never used."
+terminal WARNING eslint no-script-url core/quality/testdata/eslint_profile/a.js 20 40 fixable=false "Script URL is a form of eval."
 replacements 0

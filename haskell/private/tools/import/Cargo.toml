@@ -1,0 +1,19 @@
+[package]
+license = "Apache-2.0"
+name = "haskell_import"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "haskell_import"
+path = "src/main.rs"
+
+[[test]]
+name = "import_test"
+path = "import_test.rs"
+
+[dependencies]
+chrono = "0.4"

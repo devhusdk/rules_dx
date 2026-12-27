@@ -1,13 +1,10 @@
-# gazelle:ignore
 load("//astro:defs.bzl", "astro_library", "astro_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "helper_lib",
@@ -96,7 +93,7 @@ dx_conformance_suite(
             "//astro/tests/fixtures/app:components",
             "//astro/tests/fixtures/app:serve",
             "//astro/tests/fixtures/app:site",
-            "//tools/docs/components/fixture/astro:ui_docs",
+            "//tools/docs/components/fixture/astro:ui.docs",
         ],
     },
     lang = "astro",
@@ -118,10 +115,34 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "library_checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "eslint",
+            "text",
+        ],
+        "typecheck": ["js"],
+    },
+    owner = "conformance",
+)
+
+check_results_tests(
+    name = "test_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "eslint",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "pass_subject_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

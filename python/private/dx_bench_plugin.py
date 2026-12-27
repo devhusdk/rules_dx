@@ -17,7 +17,7 @@ def convert(benchmark_json: dict[str, Any]) -> dict[str, Any]:
 
     Parameters
     ----------
-    benchmark_json
+    benchmark_json : dict[str, Any]
         The parsed pytest-benchmark JSON document.
 
     Returns
@@ -46,7 +46,7 @@ def pytest_cmdline_main(config: _Config) -> None:
 
     Parameters
     ----------
-    config
+    config : _Config
         The pytest configuration object.
 
     """
@@ -60,7 +60,7 @@ def pytest_unconfigure(config: _Config) -> None:
 
     Parameters
     ----------
-    config
+    config : _Config
         The pytest configuration object.
 
     """

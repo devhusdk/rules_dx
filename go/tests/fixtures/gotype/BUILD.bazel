@@ -1,9 +1,7 @@
+load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_library", "go_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "base",
@@ -46,4 +44,9 @@ go_test(
     name = "external_test",
     srcs = ["clean_test.go"],
     embed = [":clean"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

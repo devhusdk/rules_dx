@@ -1,3 +1,4 @@
+use super::explicit_steps::staged_path;
 use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
@@ -79,6 +80,13 @@ const ROWS: &[Row] = &[
     Row {
         ops: &[Op::Set("PYTHONUTF8", Value::Text("1"))],
         tool: "docstrfmt",
+    },
+    Row {
+        ops: &[Op::Set(
+            "RULES_JULIA_COMPILED_MODULES",
+            Value::Text("existing"),
+        )],
+        tool: "jet",
     },
     Row {
         ops: &[
@@ -285,7 +293,7 @@ pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
 }
 
 pub(super) fn short_tmp(tool_id: &str) -> bool {
-    matches!(tool_id, "terraform" | "tflint")
+    matches!(tool_id, "docstrfmt" | "terraform" | "tflint")
 }
 
 pub(super) fn subcommand(argv: &[OsString]) -> &str {
@@ -389,7 +397,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    matches!(tool_id, "luals" | "lychee")
+    matches!(tool_id, "luals" | "lychee" | "terraform")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
@@ -414,12 +422,12 @@ pub(super) fn scrub(tool_id: &str) -> Vec<String> {
 fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
     Ok(match value {
         Value::Scratch(rel) | Value::ScratchDir(rel) | Value::ScratchFile(rel) => {
-            Some(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned())
+            Some(utf8(tool_id, &staged_path(Path::new(SCRATCH), rel))?.to_owned())
         }
         Value::TexLiveConfig => Some(tex_live_config(tool_id, &tool.binary)?),
         Value::Text(text) => Some(text.to_owned()),
         Value::BesideScratchDir(rel) => {
-            Some(utf8(tool_id, &Path::new(SCRATCH_PARENT).join(rel))?.to_owned())
+            Some(utf8(tool_id, &staged_path(Path::new(SCRATCH_PARENT), rel))?.to_owned())
         }
         Value::System32 => host_value(value).and_then(|path| path.to_str().map(str::to_owned)),
     })
@@ -472,7 +480,7 @@ pub(super) fn plan(
         let (key, value, planned) = match change {
             Change::MakeDir(rel) => {
                 made.dirs
-                    .push(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned());
+                    .push(utf8(tool_id, &staged_path(Path::new(SCRATCH), rel))?.to_owned());
                 continue;
             }
             Change::Set(key, value, planned) => (key, value, planned),

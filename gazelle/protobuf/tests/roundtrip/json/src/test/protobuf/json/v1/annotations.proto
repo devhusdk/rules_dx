@@ -1,0 +1,12 @@
+edition = "2023";
+
+// Messages below the source folder of a module.
+package json.v1;
+
+option java_package = "com.example.json.v1";
+
+// Describes a bag.
+message Label {
+  // What the label says.
+  string text = 1;
+}

@@ -118,7 +118,8 @@ pub(super) fn emit_outcome(
     if output == OutputMode::Json {
         let quiet = outcome.evidence_complete
             && (outcome.outcome == "passed"
-                || (outcome.outcome == "no_cases" && !outcome.superseded));
+                || (outcome.outcome == "no_cases" && !outcome.superseded))
+            || outcome.outcome == "skipped";
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }
@@ -364,7 +365,15 @@ pub(super) fn account_sources(
     })
 }
 
-pub(super) fn sources_report(sources: &Sources, account: &CellAccount) -> String {
+fn passes(sources: &Sources, account: &CellAccount, minimum: Option<u32>) -> bool {
+    sources.invalid.is_empty() && account.meets(minimum.unwrap_or(0))
+}
+
+pub(super) fn sources_report(
+    sources: &Sources,
+    account: &CellAccount,
+    minimum: Option<u32>,
+) -> String {
     let owned: BTreeMap<&str, &str> = account
         .files
         .iter()
@@ -385,7 +394,12 @@ pub(super) fn sources_report(sources: &Sources, account: &CellAccount) -> String
         .as_ref()
         .map(|found| serde_json::json!({"sha": found.sha, "dirty": found.dirty}));
     let document = serde_json::json!({
-        "record_version": 2i32,
+        "record_version": 3i32,
+        "status": if passes(sources, account, minimum) { "pass" } else { "fail" },
+        "minimum": minimum,
+        "covered_lines": account.covered_lines,
+        "eligible_lines": account.eligible_lines,
+        "lines": account.file_lines,
         "cell": account.cell,
         "candidate": candidate,
         "collector": sources.collector,
@@ -471,7 +485,7 @@ pub(super) fn coverage_event(
         excluded_files: account.excluded_files,
         unsupported_files: account.unsupported_files,
         minimum,
-        passed: errors == 0 && account.meets(minimum.unwrap_or(0)),
+        passed: passes(sources, account, minimum),
         errors,
         dx_version: dx_adopt::DX_VERSION.to_owned(),
         sha: sources.candidate.as_ref().map(|found| found.sha.clone()),

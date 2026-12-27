@@ -1,4 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(glob(
@@ -6,10 +8,33 @@ exports_files(glob(
     allow_empty = True,
 ))
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+run_binary(
+    name = "generated_pbs_index",
+    testonly = True,
+    srcs = [
+        "pinned_pbs_index.patch",
+        "//:MODULE.bazel.lock",
+    ],
+    outs = ["generated/pinned_pbs_index.patch"],
+    args = [
+        "$(execpath //:MODULE.bazel.lock)",
+        "$(execpath pinned_pbs_index.patch)",
+        "$(execpath generated/pinned_pbs_index.patch)",
+    ],
+    tool = "//patches:pbs_index",
+)
+
+write_source_files(
+    name = "update_pbs_index",
+    testonly = True,
+    files = {"pinned_pbs_index.patch": ":generated_pbs_index"},
+    visibility = ["//core/modules:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

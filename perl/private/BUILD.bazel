@@ -1,14 +1,9 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "perl_library")
 
 package(default_visibility = ["//perl:__subpackages__"])
-
-exports_files([
-    "defs.bzl",
-    "hub.bzl",
-])
 
 bool_setting(
     name = "probe_flag",
@@ -27,9 +22,11 @@ perl_library(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "hub.bzl",
@@ -37,7 +34,4 @@ real_source_target(
         "repositories.bzl",
         "source_specs.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

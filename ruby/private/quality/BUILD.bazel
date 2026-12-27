@@ -1,36 +1,19 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":unconfigured.bzl", "unconfigured_tool")
-
-package(default_visibility = ["//:__subpackages__"])
-
-unconfigured_tool(
-    name = "rubocop_unconfigured",
-    tool = "rubocop",
-)
-
-label_flag(
-    name = "rubocop",
-    build_setting_default = ":rubocop_unconfigured",
-    scope = "universal",
-)
-
-exports_files(["ruby.bzl"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "ruby.bzl",
-        "ruby_tools.bzl",
-        "unconfigured.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks.bzl",
+        "ruby.bzl",
+        "ruby_tools.bzl",
+    ],
 )

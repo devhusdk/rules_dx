@@ -1,11 +1,9 @@
 use crate::args::Command;
 use crate::reports::StandardFormat;
-use alloc::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use alloc::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandSpec {
-    pub aspects: &'static [&'static str],
     pub command: Command,
     pub reports: &'static [StandardFormat],
 }
@@ -18,65 +16,20 @@ impl CommandSpec {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Consumer<'ext> {
-    pub extensions: &'ext BTreeSet<String>,
-}
-
-fn leak(label: String) -> &'static str {
-    Box::leak(label.into_boxed_str())
-}
-
-fn core_labels(command: &str) -> Vec<String> {
-    dx_families::core_quality()
-        .iter()
-        .flat_map(|files| files.labels(command))
-        .collect()
-}
-
-fn with_languages(command: &'static str) -> &'static [&'static str] {
-    static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        let mut all = BTreeMap::new();
-        for verb in ["lint", "typecheck", "format"] {
-            let mut labels: Vec<&'static str> = core_labels(verb).into_iter().map(leak).collect();
-            for language in dx_families::quality_languages() {
-                labels.extend(language.labels(verb).into_iter().map(leak));
-            }
-            all.extend([(verb, &*Box::leak(labels.into_boxed_slice()))]);
-        }
-        all
-    });
-    all.get(command).copied().unwrap_or_default()
-}
-
 #[must_use]
 #[inline]
 pub fn spec(command: Command) -> CommandSpec {
     match command {
-        Command::Lint => CommandSpec {
+        Command::Lint | Command::Typecheck | Command::Security => CommandSpec {
             command,
-            aspects: with_languages("lint"),
             reports: &[StandardFormat::Sarif],
-        },
-        Command::Typecheck => CommandSpec {
-            command,
-            aspects: with_languages("typecheck"),
-            reports: &[StandardFormat::Sarif],
-        },
-        Command::Format => CommandSpec {
-            command,
-            aspects: with_languages("format"),
-            reports: &[],
         },
         Command::Build => CommandSpec {
             command,
-            aspects: &[],
             reports: &[StandardFormat::Failures],
         },
         Command::Test => CommandSpec {
             command,
-            aspects: &[],
             reports: &[
                 StandardFormat::Junit,
                 StandardFormat::Failures,
@@ -85,7 +38,6 @@ pub fn spec(command: Command) -> CommandSpec {
         },
         Command::Coverage => CommandSpec {
             command,
-            aspects: &[],
             reports: &[
                 StandardFormat::Lcov,
                 StandardFormat::Sources,
@@ -95,7 +47,6 @@ pub fn spec(command: Command) -> CommandSpec {
         },
         Command::Check => CommandSpec {
             command,
-            aspects: &[],
             reports: &[
                 StandardFormat::Sarif,
                 StandardFormat::Lcov,
@@ -103,13 +54,16 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Results,
             ],
         },
-        Command::Generate
+        Command::Format
+        | Command::Generate
         | Command::Run
         | Command::Deploy
         | Command::Clean
         | Command::Docs
         | Command::Sync
         | Command::Update
+        | Command::Add
+        | Command::Remove
         | Command::Bench
         | Command::Lock
         | Command::Init
@@ -123,17 +77,10 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Completion
         | Command::Explain => CommandSpec {
             command,
-            aspects: &[],
             reports: &[],
-        },
-        Command::Security => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[StandardFormat::Sarif],
         },
         Command::License => CommandSpec {
             command,
-            aspects: &[],
             reports: &[
                 StandardFormat::Sarif,
                 StandardFormat::Spdx,
@@ -159,82 +106,9 @@ pub fn docs_aspects(languages: &BTreeSet<&str>) -> Vec<String> {
         .collect()
 }
 
-#[must_use]
-#[inline]
-pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str> {
-    spec(command)
-        .aspects
-        .iter()
-        .copied()
-        .filter(|aspect| wanted(aspect, consumer))
-        .collect()
-}
-
-fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
-    aspect_requirements(label)
-        .iter()
-        .all(|any| any.iter().any(|mark| consumer.extensions.contains(mark)))
-}
-
-#[must_use]
-#[inline]
-pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
-    let (file, name) = label.split_once('%').unwrap_or((label, ""));
-    if let Some(row) = dx_families::core_scoped_quality()
-        .iter()
-        .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
-    {
-        return row.requirements();
-    }
-    quality_owner(file)
-        .map(dx_families::QualityFiles::requirements)
-        .unwrap_or_default()
-}
-
-#[must_use]
-#[inline]
-pub fn runs_on(label: &str, platform: &str) -> bool {
-    let file = label.split_once('%').map_or(label, |(file, _)| file);
-    quality_owner(file).is_none_or(|language| language.runs_on(platform))
-}
-
-fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
-    dx_families::quality_languages()
-        .iter()
-        .find(|language| language.bzl == file && !language.aspects.is_empty())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn labels_point_at_the_file_that_defines_the_aspect() {
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            let entry = spec(*command);
-            for label in entry.aspects {
-                let (file, _) = label.rsplit_once('%').expect("label has a name");
-                if file.starts_with("tools/docs") {
-                    assert_eq!(*command, Command::Docs, "{label}");
-                    continue;
-                }
-                assert!(
-                    file.starts_with("core/quality:families/")
-                        || file.contains("/private/quality:"),
-                    "{label}"
-                );
-            }
-        }
-    }
-
-    fn extensions(names: &[&str]) -> BTreeSet<String> {
-        names.iter().map(|name| (*name).to_owned()).collect()
-    }
-
-    fn consumer(extensions: &BTreeSet<String>) -> Consumer<'_> {
-        Consumer { extensions }
-    }
 
     #[test]
     fn docs_run_the_core_aspect_and_the_aspects_of_the_languages_in_scope() {
@@ -254,301 +128,6 @@ mod tests {
             assert_eq!(core, "tools/docs:aspect.bzl%real_docs_aspect");
             assert_eq!(own, want, "{languages:?}");
         }
-    }
-
-    #[test]
-    fn a_language_sharing_the_core_file_does_not_gate_it() {
-        let extensions = extensions(&[".go"]);
-        let lint = aspects_for(Command::Lint, consumer(&extensions));
-        assert!(lint.contains(&"core/quality:families/core.bzl%real_lint_aspect"));
-        assert!(quality_owner("core/quality:families/core.bzl").is_none());
-    }
-
-    #[test]
-    fn core_tool_shards_run_only_with_their_files() {
-        let biome = "core/quality:families/core.bzl%real_biome_lint_aspect";
-        let vale = "core/quality:families/core.bzl%real_vale_lint_aspect";
-        let core = "core/quality:families/core.bzl%real_lint_aspect";
-        let rust = extensions(&[".bazel", ".rs"]);
-        let lint = aspects_for(Command::Lint, consumer(&rust));
-        assert!(lint.contains(&core), "{lint:?}");
-        assert!(!lint.contains(&biome), "{lint:?}");
-        assert!(!lint.contains(&vale), "{lint:?}");
-        let format = aspects_for(Command::Format, consumer(&rust));
-        assert!(
-            format
-                .iter()
-                .all(|label| !label.contains("biome") && !label.contains("docstrfmt")),
-            "{format:?}"
-        );
-        let biome_on = dx_families::tool_mark("biome");
-        let vale_on = dx_families::tool_mark("vale");
-        let defaults = extensions(&[".json", ".md", &biome_on]);
-        let lint_second = aspects_for(Command::Lint, consumer(&defaults));
-        assert!(
-            lint_second.contains(&biome) && !lint_second.contains(&vale),
-            "{lint_second:?}"
-        );
-        let prose = extensions(&[".json", ".md", &biome_on, &vale_on]);
-        let lint_third = aspects_for(Command::Lint, consumer(&prose));
-        assert!(
-            lint_third.contains(&biome) && lint_third.contains(&vale),
-            "{lint_third:?}"
-        );
-        let selected_only = extensions(&[".rs", &biome_on, &vale_on]);
-        let lint_fourth = aspects_for(Command::Lint, consumer(&selected_only));
-        assert!(
-            !lint_fourth.contains(&biome) && !lint_fourth.contains(&vale),
-            "{lint_fourth:?}"
-        );
-        let docstrfmt = "core/quality:families/core.bzl%real_docstrfmt_format_aspect";
-        let docs_only = extensions(&[".rst"]);
-        assert!(!aspects_for(Command::Format, consumer(&docs_only)).contains(&docstrfmt));
-        let rst_second = extensions(&[".rst", &dx_families::tool_mark("docstrfmt")]);
-        let format_second = aspects_for(Command::Format, consumer(&rst_second));
-        assert!(format_second.contains(&docstrfmt), "{format_second:?}");
-    }
-
-    #[test]
-    fn core_family_aspects_skip_a_consumer_without_their_files() {
-        let java = extensions(&[".bazel", ".java", ".md", ".yml", "BUILD"]);
-        let mut labels = Vec::new();
-        for command in [Command::Format, Command::Lint, Command::Typecheck] {
-            labels.extend(aspects_for(command, consumer(&java)));
-        }
-        for family in [
-            "cue",
-            "html_template",
-            "jsonnet",
-            "latex",
-            "nix",
-            "pkl",
-            "shell",
-            "typst",
-            "xml",
-        ] {
-            let file = format!("core/quality:families/{family}.bzl%");
-            assert!(
-                labels.iter().all(|label| !label.starts_with(&file)),
-                "{family}: {labels:?}"
-            );
-        }
-        for kept in [
-            "core/quality:families/core.bzl%real_lint_aspect",
-            "core/quality:families/text.bzl%real_text_lint_aspect",
-            "core/quality:families/yaml.bzl%real_yaml_lint_aspect",
-        ] {
-            assert!(labels.contains(&kept), "{kept}: {labels:?}");
-        }
-        let image = "core/quality:families/oci_image.bzl%real_oci_image_lint_aspect";
-        assert!(!labels.contains(&image), "{labels:?}");
-        let mut with_image = java.clone();
-        let _new = with_image.insert(dx_families::rule_kind_mark("oci_image_quality"));
-        let lint = aspects_for(Command::Lint, consumer(&with_image));
-        assert!(lint.contains(&image), "{lint:?}");
-    }
-
-    #[test]
-    fn core_family_aspects_run_with_their_files() {
-        let present = extensions(&[".cue", ".java", ".sh"]);
-        let format = aspects_for(Command::Format, consumer(&present));
-        let lint = aspects_for(Command::Lint, consumer(&present));
-        let typecheck = aspects_for(Command::Typecheck, consumer(&present));
-        assert!(format.contains(&"core/quality:families/cue.bzl%real_cue_format_aspect"));
-        assert!(typecheck.contains(&"core/quality:families/cue.bzl%real_cue_typecheck_aspect"));
-        assert!(format.contains(&"core/quality:families/shell.bzl%real_shell_format_aspect"));
-        assert!(lint.contains(&"core/quality:families/shell.bzl%real_shell_lint_aspect"));
-        assert!(!lint.contains(&"core/quality:families/nix.bzl%real_nix_lint_aspect"));
-        let kubernetes_json = extensions(&[".json"]);
-        let format_second = aspects_for(Command::Format, consumer(&kubernetes_json));
-        assert!(format_second.contains(&"core/quality:families/yaml.bzl%real_yaml_format_aspect"));
-        for row in dx_families::core_scoped_quality()
-            .iter()
-            .filter(|row| row.tools.is_empty())
-        {
-            for extension in &row.file_extensions {
-                let marks = extensions(&[extension]);
-                for (command, name) in [
-                    (Command::Format, "format"),
-                    (Command::Lint, "lint"),
-                    (Command::Typecheck, "typecheck"),
-                ] {
-                    let wanted = aspects_for(command, consumer(&marks));
-                    for label in row.labels(name) {
-                        assert!(
-                            wanted.contains(&label.as_str()),
-                            "{extension} selects {label}"
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn go_only_consumer_selects_core_and_go() {
-        let extensions = extensions(&[".go", ".json", ".md"]);
-        for command in [Command::Lint, Command::Typecheck, Command::Format] {
-            let entry = spec(command);
-            let labels = aspects_for(command, consumer(&extensions));
-            for label in &labels {
-                let file = label.split_once('%').expect("label has a name").0;
-                let language = quality_owner(file);
-                assert!(
-                    language.is_none_or(|owner| owner.bzl == "go/private/quality:go.bzl"
-                        || owner.file_extensions.iter().any(|ext| ext == ".json")),
-                    "{command:?}: {label}"
-                );
-            }
-            assert!(
-                labels
-                    .iter()
-                    .any(|label| label.contains("go/private/quality:go.bzl"))
-            );
-            assert!(
-                labels
-                    .iter()
-                    .any(|label| label.contains("families/core.bzl"))
-            );
-            assert!(labels.len() < entry.aspects.len());
-        }
-    }
-
-    #[test]
-    fn every_non_core_aspect_label_maps_to_one_language_file() {
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            let entry = spec(*command);
-            for label in entry.aspects {
-                let file = label.split_once('%').expect("label has a name").0;
-                let owners = dx_families::quality_languages()
-                    .iter()
-                    .filter(|language| language.bzl == file)
-                    .count();
-                assert!(owners <= 1, "{label}");
-            }
-            let mut sorted: Vec<&str> = entry.aspects.to_vec();
-            sorted.sort_unstable();
-            let before = sorted.len();
-            sorted.dedup();
-            assert_eq!(before, sorted.len(), "{command:?} lists a label twice");
-        }
-    }
-
-    #[test]
-    fn languages_without_their_files_are_not_selected() {
-        let extensions = extensions(&[".go"]);
-        let lint = aspects_for(Command::Lint, consumer(&extensions));
-        assert!(
-            !lint
-                .contains(&"kubernetes/private/quality:kubernetes.bzl%real_kubernetes_lint_aspect")
-        );
-        assert!(
-            !lint
-                .contains(&"dockerfile/private/quality:dockerfile.bzl%real_dockerfile_lint_aspect")
-        );
-        assert!(!lint.contains(&"make/private/quality:make.bzl%real_make_lint_aspect"));
-        assert!(!lint.contains(&"sql/private/quality:sql.bzl%real_sql_lint_aspect"));
-    }
-
-    const KUBERNETES_LINT: &str =
-        "kubernetes/private/quality:kubernetes.bzl%real_kubernetes_lint_aspect";
-
-    fn manifest_mark() -> String {
-        dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()])
-    }
-
-    #[test]
-    fn a_plain_yaml_file_selects_the_yaml_languages_but_not_kubernetes() {
-        let yaml = extensions(&[".json", ".yaml", ".yml"]);
-        let lint = aspects_for(Command::Lint, consumer(&yaml));
-        for label in [
-            "ansible/private/quality:ansible.bzl%real_ansible_lint_aspect",
-            "cloudformation/private/quality:cloudformation.bzl%real_cloudformation_lint_aspect",
-            "core/quality:families/yaml.bzl%real_yaml_lint_aspect",
-        ] {
-            assert!(lint.contains(&label), "{label}");
-        }
-        assert!(!lint.contains(&KUBERNETES_LINT), "{lint:?}");
-    }
-
-    #[test]
-    fn a_kubernetes_manifest_selects_the_kubernetes_lint() {
-        let manifest = extensions(&[".yaml", &manifest_mark()]);
-        let lint = aspects_for(Command::Lint, consumer(&manifest));
-        assert!(lint.contains(&KUBERNETES_LINT), "{lint:?}");
-        assert!(lint.contains(&"core/quality:families/yaml.bzl%real_yaml_lint_aspect"));
-    }
-
-    #[test]
-    fn a_helm_chart_selects_the_kubernetes_lint() {
-        let chart = extensions(&[".yaml", "Chart.yaml"]);
-        let lint = aspects_for(Command::Lint, consumer(&chart));
-        assert!(lint.contains(&KUBERNETES_LINT), "{lint:?}");
-    }
-
-    #[test]
-    fn a_file_name_selects_its_language() {
-        let make = extensions(&["Makefile"]);
-        let lint = aspects_for(Command::Lint, consumer(&make));
-        assert!(lint.contains(&"make/private/quality:make.bzl%real_make_lint_aspect"));
-        let cmake = extensions(&["CMakeLists.txt"]);
-        let format = aspects_for(Command::Format, consumer(&cmake));
-        assert!(format.contains(&"cmake/private/quality:cmake.bzl%real_cmake_format_aspect"));
-        for mark in ["Dockerfile", "Containerfile", ".dockerfile"] {
-            let docker = extensions(&[mark]);
-            let lint_second = aspects_for(Command::Lint, consumer(&docker));
-            assert!(lint_second.contains(
-                &"dockerfile/private/quality:dockerfile.bzl%real_dockerfile_lint_aspect"
-            ));
-        }
-    }
-
-    #[test]
-    fn a_language_outside_the_core_table_is_selected_by_its_files() {
-        for (extension, label) in [
-            (
-                ".bicep",
-                "bicep/private/quality:bicep.bzl%real_bicep_lint_aspect",
-            ),
-            (
-                ".rego",
-                "rego/private/quality:rego.bzl%real_rego_lint_aspect",
-            ),
-            (".sql", "sql/private/quality:sql.bzl%real_sql_lint_aspect"),
-            (
-                ".tf",
-                "terraform/private/quality:terraform.bzl%real_terraform_lint_aspect",
-            ),
-        ] {
-            let extensions = extensions(&[extension]);
-            let lint = aspects_for(Command::Lint, consumer(&extensions));
-            assert!(lint.contains(&label), "{label}");
-        }
-    }
-
-    #[test]
-    fn every_language_file_has_aspects() {
-        use clap::ValueEnum as _;
-        for language in dx_families::quality_languages() {
-            let used = Command::value_variants().iter().any(|command| {
-                let entry = spec(*command);
-                entry.aspects.iter().any(|label| {
-                    label.split_once('%').map(|(file, _)| file) == Some(language.bzl.as_str())
-                })
-            });
-            assert!(used, "{} names no aspect", language.bzl);
-        }
-    }
-
-    #[test]
-    fn aspects_of_a_language_run_only_on_its_platforms() {
-        let haskell = "haskell/private/quality:haskell.bzl%real_haskell_lint_aspect";
-        assert!(spec(Command::Lint).aspects.contains(&haskell));
-        assert!(runs_on(haskell, "linux_x86_64"));
-        assert!(!runs_on(haskell, "windows_arm64"));
-        let core = "core/quality:families/core.bzl%real_lint_aspect";
-        assert!(runs_on(core, "windows_arm64"));
     }
 
     #[test]

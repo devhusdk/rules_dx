@@ -43,10 +43,10 @@ def _runner_impl(ctx):
     asserts.equals(env, ctx.attr.reserved, "resources:ios_simulator:1" in requirements)
     asserts.true(env, "requires-darwin" in requirements and "resources:cpu:2" in requirements, str(requirements))
     scripts = [action for action in analysistest.target_actions(env) if action.mnemonic == "TemplateExpand"]
-    asserts.equals(env, 1 if ctx.attr.reserved else 0, len(scripts))
-    for script in scripts:
-        asserts.equals(env, script.outputs.to_list(), [runner[AppleTestRunnerInfo].test_runner_template])
-        [(create_hook, locked)] = script.substitutions.items()
+    asserts.equals(env, [runner[AppleTestRunnerInfo].test_runner_template], [file for script in scripts for file in script.outputs.to_list()])
+    locks = [item for item in scripts[0].substitutions.items() if "--lock-file" in item[1]]
+    asserts.equals(env, 1 if ctx.attr.reserved else 0, len(locks))
+    for create_hook, locked in locks:
         lock, opened, hook = locked.split("\n")
         asserts.true(env, lock.startswith("  simulator_lock=\"$(SIMULATOR_DEVICE_TYPE=\"iPhone 16\" SIMULATOR_OS_VERSION=\"18.5\" ") and lock.endswith("/claim_test_simulator\" --lock-file)\""), lock)
         asserts.equals(env, "  exec 9>>\"$simulator_lock\"", opened)

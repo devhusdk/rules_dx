@@ -693,7 +693,7 @@ mod tests {
             "<h1 id=\"geometrycirclearea\"><a class=\"header\" href=\"#geometrycirclearea\"><code>Geometry::Circle#area</code></a></h1>\n\
              <pre><code class=\"language-ruby\">def area\n</code></pre>\n\
              <p>Computes the area of the circle.</p>\n\
-             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L37\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:37</a></p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L38\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:38</a></p>\n\
              <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
         assert_eq!(
@@ -701,7 +701,7 @@ mod tests {
             "<h1 id=\"geometrycircleempty\"><a class=\"header\" href=\"#geometrycircleempty\"><code>Geometry::Circle#empty?</code></a></h1>\n\
              <pre><code class=\"language-ruby\">def empty?\n</code></pre>\n\
              <p>Reports whether the circle has no area.</p>\n\
-             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L51\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:51</a></p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L52\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:52</a></p>\n\
              <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
         assert!(
@@ -1150,8 +1150,8 @@ mod tests {
             pages,
             [
                 "Add-LedgerEntry.html",
+                "Clear-LedgerEntry.html",
                 "Get-LedgerBalance.html",
-                "Remove-LedgerEntry.html",
                 "Test-LedgerBalance.html",
             ],
             "only exported functions get pages"

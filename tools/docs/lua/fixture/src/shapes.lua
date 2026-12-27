@@ -9,7 +9,7 @@ local shapes = {}
 -- @treturn number The area.
 -- @usage local a = shapes.circle_area(2)
 function shapes.circle_area(radius)
-  return math.pi * radius * radius
+	return math.pi * radius * radius
 end
 
 --- The area of a rectangle.
@@ -17,7 +17,7 @@ end
 -- @param height Height of the rectangle.
 -- @return The area.
 function shapes.rect_area(width, height)
-  return width * height
+	return width * height
 end
 
 --- Default unit of every length.
@@ -25,7 +25,7 @@ end
 shapes.unit = { name = "m" }
 
 local function hidden()
-  return shapes
+	return shapes
 end
 
 return hidden()

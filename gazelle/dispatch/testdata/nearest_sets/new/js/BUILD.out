@@ -1,0 +1,25 @@
+load("@npm_new_js//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_test")
+
+npm_link_all_packages(name = "node_modules")
+
+javascript_test(
+    name = "odd_test",
+    srcs = ["odd.test.js"],
+    data = [":node_modules/is-odd"],
+    main = "odd.test.js",
+    runner = "node",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

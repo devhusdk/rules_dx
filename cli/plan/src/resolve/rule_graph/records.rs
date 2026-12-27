@@ -1,3 +1,4 @@
+use super::links::{LINK_ATTRS, LinkedRule};
 use super::{Kind, OPT_IN_TAG, Record, SOURCES_ATTR};
 use crate::resolve::checks::CHECK_TAG;
 use crate::resolve::{QueryFailure, ResolveError};
@@ -165,6 +166,36 @@ pub(super) fn parse_graph(bytes: &[u8], expression: &str) -> Result<Graph, Resol
         }
     }
     Ok(graph)
+}
+
+fn main_repository_label(label: String) -> String {
+    match label.strip_prefix("@@") {
+        Some(local) if local.starts_with("//") => local.to_owned(),
+        _ => label,
+    }
+}
+
+fn linked_rule(line: &Line<'_>) -> Option<LinkedRule> {
+    let rule = line.rule.as_ref()?;
+    Some(LinkedRule {
+        class: rule.class.text()?.to_owned(),
+        links: edge_labels(rule, |edge| LINK_ATTRS.contains(&edge))
+            .into_iter()
+            .map(main_repository_label)
+            .collect(),
+        name: rule.name.text()?.to_owned(),
+        outputs: rule.output.texts().map(str::to_owned).collect(),
+    })
+}
+
+pub(super) fn parse_linked_rules(
+    bytes: &[u8],
+    expression: &str,
+) -> Result<Vec<LinkedRule>, ResolveError> {
+    Ok(parse_lines(bytes, expression, linked_rule)?
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 fn platform_list(line: &Line<'_>) -> Option<(String, Vec<String>)> {

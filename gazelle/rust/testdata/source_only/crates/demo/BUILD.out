@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 # A user-owned rule must survive generation unchanged.
@@ -39,4 +40,10 @@ rust_test(
     srcs = ["tests/smoke.rs"],
     crate_name = "smoke",
     deps = [":demo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

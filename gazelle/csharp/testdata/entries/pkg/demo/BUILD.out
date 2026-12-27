@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
 
 # A user-owned rule must survive generation unchanged.
@@ -20,4 +21,10 @@ csharp_test(
     name = "helper_test",
     srcs = ["HelperTest.cs"],
     deps = [":demo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:member_coverage_tests.bzl", "member_coverage_unit_tests")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
 load("//core/quality:support_tests.bzl", "support_unit_tests")
@@ -54,10 +54,10 @@ consumer_policy_tests(
         },
         {
             "case": "default_d",
-            "absent_keys": ["typecheck-d"],
             "expected_dx_results": [
                 "greet-real-lint-d.pb",
                 "greet-real-lint-text.pb",
+                "greet-real-typecheck-d.pb",
             ],
             "config": "default",
             "subject": "//d/tests/fixtures/hello:greet",
@@ -67,6 +67,7 @@ consumer_policy_tests(
             "expected_dx_results": [
                 "calc-real-lint-fortran.pb",
                 "calc-real-lint-text.pb",
+                "calc-real-typecheck-fortran.pb",
             ],
             "config": "default",
             "subject": "//fortran/tests/fixtures/calc:calc",
@@ -86,8 +87,11 @@ consumer_policy_tests(
             "case": "default_ocaml",
             "expected_dx_results": [
                 "clean-real-format-ocaml.pb",
+                "clean-real-lint-ocaml.pb",
                 "clean-real-lint-text.pb",
+                "clean-real-typecheck-ocaml.pb",
             ],
+            "windows_exec_skipped": ["clean-real-lint-ocaml.pb"],
             "config": "default",
             "subject": "//core/quality/testdata/ocaml_owned:clean",
         },
@@ -130,7 +134,10 @@ consumer_policy_tests(
         {
             "case": "default_haskell",
             "expected_dx_results": [
+                "cli-real-format-haskell.pb",
+                "cli-real-lint-haskell.pb",
                 "cli-real-lint-text.pb",
+                "cli-real-typecheck-haskell.pb",
             ],
             "config": "default",
             "subject": "//haskell/tests/fixtures/haskell_app/cli:cli",
@@ -323,9 +330,10 @@ consumer_policy_tests(
         {
             "case": "jupyter_checked",
             "expected_dx_results": [
-                "clean_jupyter-real-format-py.pb",
-                "clean_jupyter-real-lint-py.pb",
+                "clean_jupyter-real-format-jupyter.pb",
+                "clean_jupyter-real-lint-jupyter.pb",
                 "clean_jupyter-real-lint.pb",
+                "clean_jupyter-real-typecheck-jupyter.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_jupyter",
@@ -365,7 +373,6 @@ consumer_policy_tests(
             "config": "shared",
             "macos_x86_64_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_ansible",
-            "windows_arm64_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
         },
         {
             "case": "cloudformation_linted",
@@ -429,9 +436,8 @@ consumer_policy_tests(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,16 +1,18 @@
 """Quality tool rows for the pkl family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "row", "severity", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "pkl",
+        suppressions = NO_MARKERS,
         adapters = {
             "format": ["pkl"],
             "typecheck": ["pkl"],
         },
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "format",
@@ -32,6 +34,7 @@ TOOLS = [
     ),
     tool(
         id = "pkl_lsp",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["pkl"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),

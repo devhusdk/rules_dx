@@ -1,0 +1,15 @@
+---
+name: dx-update
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: dx-update
+  cancel-in-progress: false
+jobs:
+  greet:
+    name: greet
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello

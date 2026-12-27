@@ -167,6 +167,7 @@ pub(crate) struct Flags {
     pub accept_license: Vec<String>,
     pub add_missing: bool,
     pub agents: Vec<Agent>,
+    pub all: bool,
     pub allow_major: bool,
     pub apply: bool,
     pub automerge: Option<String>,
@@ -193,6 +194,7 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -201,6 +203,7 @@ pub(crate) struct Flags {
     pub max_prs: Option<u16>,
     pub max_regression: Option<u32>,
     pub min_age: Option<u32>,
+    pub no_coverage_min: bool,
     pub no_generate: bool,
     pub offline: bool,
     pub online: bool,
@@ -718,6 +721,13 @@ flag_group! {
 }
 
 flag_group! {
+    GroupFlag, {
+        #[arg(long, value_name = "NAME", overrides_with = "group", value_parser = non_empty, help = "The group to add the package to, such as dev (default: the packages your code needs at run time)")]
+        group: Option<String>,
+    }
+}
+
+flag_group! {
     PrFlag, {
         #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline or a version)")]
         pr: bool,
@@ -891,6 +901,13 @@ flag_group! {
 }
 
 flag_group! {
+    AllFlag, {
+        #[arg(long, overrides_with = "all", help = "Also show the checks that pass, the tool configs dx binds and the tools of each language")]
+        all: bool,
+    }
+}
+
+flag_group! {
     CapabilitiesFlag, {
         #[arg(long, overrides_with = "capabilities", help = "Add one capability record per command and one for the workspace tools")]
         capabilities: bool,
@@ -915,8 +932,15 @@ composite_group! {
 
 flag_group! {
     CoverageFlag, {
-        #[arg(long, overrides_with = "coverage", help = "Run the tests that take coverage under coverage (whole-repository scope only; not with --apply)")]
+        #[arg(long, overrides_with = "coverage", help = "Run the tests under coverage (whole-repository scope only; not with --apply)")]
         coverage: bool,
+    }
+}
+
+flag_group! {
+    NoCoverageMinFlag, {
+        #[arg(long, overrides_with = "no_coverage_min", help = "Report coverage_min without failing below it (needs --coverage)")]
+        no_coverage_min: bool,
     }
 }
 
@@ -1079,6 +1103,7 @@ command_args! {
         report: ReportFlag,
         here: HereFlag,
         coverage: CoverageFlag,
+        no_coverage_min: NoCoverageMinFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
@@ -1112,6 +1137,7 @@ command_args! {
     Upgrade => 17, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, own: ToFlag, };
     Status => 18, NoScopeTail, {
         output: OutputFlag,
+        all: AllFlag,
         capabilities: CapabilitiesFlag,
         files: FilesFlag,
     };
@@ -1159,6 +1185,17 @@ command_args! {
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
+    Add => 28, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+        group: GroupFlag,
+    };
+    Remove => 29, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+    };
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {

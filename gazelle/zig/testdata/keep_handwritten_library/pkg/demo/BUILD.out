@@ -1,6 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//zig:defs.bzl", "zig_library")
 
 zig_library(
     name = "units",
     main = "units/units.zig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

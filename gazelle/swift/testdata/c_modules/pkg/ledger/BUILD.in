@@ -1,0 +1,14 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//swift:defs.bzl", "swift_interop_hint")
+
+swift_interop_hint(
+    name = "ledger_hint",
+    module_name = "Ledger",
+)
+
+cc_library(
+    name = "ledger",
+    hdrs = ["ledger.h"],
+    aspect_hints = [":ledger_hint"],
+    visibility = ["//visibility:public"],
+)

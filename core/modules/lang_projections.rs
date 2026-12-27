@@ -25,10 +25,10 @@ mod toolchains_tests;
 use crate::aspects::all_languages_bzl;
 use crate::manifests::{read_languages, read_manifest, read_text};
 use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
-use crate::quality::{conformance_quality_bzl, quality_members_bzl};
+use crate::quality::quality_members_bzl;
 use crate::registries::{
-    ecosystems_languages_json, families_languages_json, lock_files_json, lock_registry_bzl,
-    lock_registry_entries, lock_registry_json, typos_config_toml,
+    ecosystems_languages_json, families_languages_json, lock_registry_bzl, lock_registry_entries,
+    lock_registry_json, typos_config_toml,
 };
 use crate::toolchains::toolchains_build;
 use alloc::collections::BTreeMap;
@@ -40,15 +40,14 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const KINDS: [&str; 17] = [
+const KINDS: [&str; 16] = [
     "all_languages.bzl",
     "all_languages_src",
-    "conformance_quality.bzl",
     "core_aspects",
     "ecosystems_languages.json",
     "families_languages.json",
     "languages_json",
-    "lock_files.json",
+    "lock_files_json",
     "lock_registry.bzl",
     "lock_registry.json",
     "quality_members.bzl",
@@ -105,18 +104,19 @@ fn render(
             let current = read_text(src)?;
             all_languages_bzl(languages, core, &current)
         }
-        "conformance_quality.bzl" => conformance_quality_bzl(languages),
         "ecosystems_languages.json" => ecosystems_languages_json(languages),
         "families_languages.json" => families_languages_json(languages, core),
-        "lock_files.json" => lock_files_json(languages),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(languages)?),
-        "quality_members.bzl" => quality_members_bzl(languages, core),
+        "quality_members.bzl" => quality_members_bzl(core),
         "typos_config.toml" => {
             let src = named
                 .get("typos_config_src")
                 .ok_or("typos_config.toml needs typos_config_src=<path>")?;
-            typos_config_toml(languages, &read_text(src)?)
+            let lock_files = named
+                .get("lock_files_json")
+                .ok_or("typos_config.toml needs lock_files_json=<lock_files.json>")?;
+            typos_config_toml(&read_manifest(lock_files)?, &read_text(src)?)
         }
         "platform_keys.bzl" | "platforms.bzl" | "platforms.rs" => {
             let table =
@@ -166,6 +166,7 @@ fn run(args: &[OsString]) -> Result<(), String> {
             "all_languages_src"
                 | "core_aspects"
                 | "languages_json"
+                | "lock_files_json"
                 | "platforms_json"
                 | "typos_config_src"
         ) {

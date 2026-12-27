@@ -7,7 +7,7 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_atomic_fs::path_io::{PathIoError, read_if_exists};
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::{DxError, Location};
 
 use super::claude_md::State;
@@ -224,7 +224,7 @@ fn generated(
 fn detected(
     root: &Path,
     planned: &BTreeMap<String, String>,
-) -> Result<dx_generate::Detected, PathIoError> {
+) -> Result<dx_generate::Detected, dx_generate::SyncError> {
     let mut detected = if root.is_dir() {
         dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
     } else {
@@ -262,8 +262,8 @@ pub(super) fn sync_generated(
     })
 }
 
-pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
-    match dx_adopt::module_rules_dx_version(root) {
+pub(super) fn check_module_version(root: &Path, prefix: &str) -> Result<(), DxError> {
+    match dx_adopt::module_rules_dx_version(root).map_err(|error| from_adopt(prefix, &error))? {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
         {
@@ -283,7 +283,8 @@ fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
             prefix,
             &AdoptError::InvalidVersionPin { version: pin },
         )),
-        _ => Ok(()),
+        Ok(_) | Err(AdoptError::MissingVersionPin { .. }) => Ok(()),
+        Err(error) => Err(from_adopt(prefix, &error)),
     }
 }
 
@@ -330,7 +331,7 @@ pub(super) fn apply(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    check_module_version(root)?;
+    check_module_version(root, prefix)?;
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
     let module = match mode {
         Mode::Create(module) => module,
@@ -732,7 +733,7 @@ mod tests {
             }
             let expected = file.ownership().header(&file.path, None).expect(&file.path);
             assert_eq!(
-                file.content.lines().next(),
+                file.content.lines().find(|line| *line != "---"),
                 Some(expected.as_str()),
                 "{}",
                 file.path
@@ -780,7 +781,6 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
         let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
-        assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
 
         let other = dx_test_scratch::tempdir("dx-init-headers-hand-");
         let root_2 = other.path();
@@ -788,8 +788,9 @@ mod tests {
         fs::write(root_2.join(".editorconfig"), "root = true\n").expect("editorconfig");
         fs::write(root_2.join(".gitignore"), "target/\n").expect("gitignore");
         fs::create_dir_all(root_2.join(".github/workflows")).expect("workflows");
-        let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
-        hand.push('\n');
+        let header = "# dx: yours, except the rules_dx pin\n";
+        let hand = ci.replacen(header, "", 1);
+        assert_ne!(hand, ci);
         fs::write(root_2.join(".github/workflows/ci.yml"), &hand).expect("ci");
         let (code_2, _out_2, err_2) = run(&invocation(&["init", "--apply"]), root_2);
         assert_eq!(code_2, 0i32, "{err_2}");

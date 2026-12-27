@@ -2,10 +2,10 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_env", "node_test_inputs", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
-load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
+load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_library_types", "javascript_test_rejection")
 
 visibility(["//..."])
 
@@ -23,6 +23,15 @@ def javascript_wrapper_contract_tests(name):
         name,
         extra_checks = [
             expect_equal(
+                "a library gives its JavaScript files to tsc once, next to the types it sets",
+                [
+                    javascript_library_types(["a.js", "b.mjs", "c.css", "d.json"], None),
+                    javascript_library_types(["a.js", "b.jsx"], ["a.js", "a.d.ts"]),
+                    javascript_library_types(["c.css"], None),
+                ],
+                [["a.js", "b.mjs"], ["a.js", "a.d.ts", "b.jsx"], []],
+            ),
+            expect_equal(
                 "binary rejects entry_point",
                 javascript_binary_rejection({"entry_point": "main.js"}),
                 "javascript_binary sets entry_point from main; set main instead of entry_point.",
@@ -34,17 +43,19 @@ def javascript_wrapper_contract_tests(name):
             ),
             expect_equal(
                 "unknown runner is rejected",
-                javascript_test_rejection("t", "vitest", "//:nm", None, {}),
-                "javascript_test //javascript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
+                javascript_test_rejection("t", "mocha", "//:nm", None, {}),
+                "javascript_test //javascript/tests:t runner must be \"jest\", \"node\" or \"vitest\", got \"mocha\".",
             ),
             expect_equal(
-                "jest uses the npm packages and manifest of the root package unless set",
+                "jest and vitest use the npm packages and manifest of the root package unless set",
                 [
-                    node_jest_inputs("jest", None, None),
-                    node_jest_inputs("jest", "//web:node_modules", None),
-                    node_jest_inputs("jest", None, "//web:package_json"),
+                    node_test_inputs("jest", None, None),
+                    node_test_inputs("vitest", None, None),
+                    node_test_inputs("jest", "//web:node_modules", None),
+                    node_test_inputs("jest", None, "//web:package_json"),
                 ],
                 [
+                    struct(node_modules = "//:node_modules", package_json = "//:package_json"),
                     struct(node_modules = "//:node_modules", package_json = "//:package_json"),
                     struct(node_modules = "//web:node_modules", package_json = "//:package_json"),
                     struct(node_modules = "//:node_modules", package_json = "//web:package_json"),
@@ -52,7 +63,7 @@ def javascript_wrapper_contract_tests(name):
             ),
             expect_equal(
                 "plain Node gets no npm packages or manifest by default",
-                node_jest_inputs("node", None, None),
+                node_test_inputs("node", None, None),
                 struct(node_modules = None, package_json = None),
             ),
             expect_equal(
@@ -71,6 +82,18 @@ def javascript_wrapper_contract_tests(name):
                 "javascript_test //javascript/tests:t with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
             ),
             expect_equal(
+                "vitest rejects main and the attributes of jest",
+                [
+                    javascript_test_rejection("t", "vitest", None, main, kwargs)
+                    for main, kwargs in [(None, {"config": "vitest.config.js"}), ("main.js", {}), (None, {"snapshots": True})]
+                ],
+                [
+                    None,
+                    "javascript_test //javascript/tests:t with runner = \"vitest\" runs vitest; set runner = \"node\" to use main.",
+                    "javascript_test //javascript/tests:t with runner = \"vitest\" runs vitest; `snapshots` needs runner = \"jest\".",
+                ],
+            ),
+            expect_equal(
                 "node needs main",
                 javascript_test_rejection("t", "node", None, None, {}),
                 "javascript_test //javascript/tests:t with runner = \"node\" needs main.",
@@ -78,12 +101,12 @@ def javascript_wrapper_contract_tests(name):
             expect_equal(
                 "node rejects node_modules",
                 javascript_test_rejection("t", "node", "//:nm", "main.js", {}),
-                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
+                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\" or \"vitest\".",
             ),
             expect_equal(
                 "node rejects the jest config",
                 javascript_test_rejection("t", "node", None, "main.js", {"config": "jest.config.cjs"}),
-                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\" or \"vitest\".",
             ),
             expect_equal(
                 "a macro that always runs jest names itself",

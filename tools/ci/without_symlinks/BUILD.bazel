@@ -1,10 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
-
-package(default_visibility = ["//:__subpackages__"])
 
 powershell_test(
     name = "without_symlinks_test",
@@ -15,13 +12,7 @@ powershell_test(
         "without_symlinks.Describe.ps1",
     ],
     target_compatible_with = ["@platforms//os:windows"],
-    deps = ["//powershell:dx_coverage"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    deps = ["//powershell/private/coverage:dx_coverage"],
 )
 
 module_srcs(
@@ -32,4 +23,18 @@ module_srcs(
 powershell_library(
     name = "without_symlinks",
     srcs = ["WithoutSymlinks.psm1"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "install.ps1",
+        "without_symlinks.Describe.ps1",
+        "without_symlinks.ps1",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

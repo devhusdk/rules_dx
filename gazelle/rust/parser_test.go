@@ -315,31 +315,54 @@ func TestParseInnerCfgTest(t *testing.T) {
 	}
 }
 
-func TestParseCfgAllTestIsTestOnly(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", "#[cfg(all(test, not(unix)))]\nuse only_tests::Thing;\n#[cfg(all(unix, test))]\nuse also_tests::Other;\n")
-	if len(facts.Uses) != 2 {
-		t.Fatalf("uses = %+v, want 2", facts.Uses)
-	}
-	for _, u := range facts.Uses {
-		if !u.CfgTest {
-			t.Errorf("use %+v under cfg(all(test, ...)) must be test-only", u)
+func TestParseCfgPredicateDecidesTestOnly(t *testing.T) {
+	for predicate, testOnly := range map[string]bool{
+		`test`:                               true,
+		`test,`:                              true,
+		`all(test, not(unix))`:               true,
+		`all(unix, test)`:                    true,
+		`all(unix, any(test, all(test)))`:    true,
+		`not(not(test))`:                     true,
+		`not(any(unix, not(test)))`:          true,
+		`all(test, feature = "),(")`:         true,
+		`any(test, feature = "x")`:           false,
+		`any(target_os = "linux", test)`:     false,
+		`any(unix, all(test, windows))`:      false,
+		`all(any(test, unix), unix)`:         false,
+		`not(test)`:                          false,
+		`all(unix, not(test))`:               false,
+		`not(all(test, unix))`:               false,
+		`any()`:                              false,
+		`all()`:                              false,
+		`feature = "test"`:                   false,
+		`all(test, not(test))`:               false,
+		`any(/* test */ unix, /* c */ test)`: false,
+	} {
+		facts := mustParse(t, "src/lib.rs", "#[cfg("+predicate+")]\nuse dep::Thing;\n#[cfg("+predicate+")]\nmod m;\n#[cfg("+predicate+")]\nfn f() { other::g(); }\n")
+		if len(facts.Uses) != 1 || facts.Uses[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): uses = %+v, want test-only %v", predicate, facts.Uses, testOnly)
+		}
+		if len(facts.Modules) != 1 || facts.Modules[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): modules = %+v, want test-only %v", predicate, facts.Modules, testOnly)
+		}
+		if len(facts.PathRefs) != 1 || facts.PathRefs[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): path refs = %+v, want test-only %v", predicate, facts.PathRefs, testOnly)
 		}
 	}
 }
 
-func TestParseAmbiguousCfgFails(t *testing.T) {
+func TestParseAmbiguousAttributeFails(t *testing.T) {
 	for _, tc := range []struct {
 		src       string
 		line, col int
 		attr      string
 	}{
-		{"#[cfg(any(test, feature = \"x\"))]\nmod maybe;\n", 1, 1, "#[cfg(any(test, feature = \"x\"))]"},
-		{"#[cfg(all(unix, not(test)))]\nuse maybe::Thing;\n", 1, 1, "#[cfg(all(unix, not(test)))]"},
+		{"#[cfg_attr(test, path = \"fake.rs\")]\nmod maybe;\n", 1, 1, "#[cfg_attr(test, path = \"fake.rs\")]"},
+		{"#[cfg_attr(test, allow(unused))]\nuse maybe::Thing;\n", 1, 1, "#[cfg_attr(test, allow(unused))]"},
 		{"#[cfg_attr(test, ignore)]\nfn flaky() {}\n", 1, 1, "#[cfg_attr(test, ignore)]"},
-		{"#[cfg(not(test))]\nmod also_mentions;\n", 1, 1, "#[cfg(not(test))]"},
-		{"// c\nconst S: &str = \"a\nb\";\nfn a() {}\n\n#[cfg(any(target_os = \"linux\", test))]\nfn b() {}\n", 6, 1, "#[cfg(any(target_os = \"linux\", test))]"},
-		{"mod x {\n    #[test]\n    #[cfg(any(unix, test))]\n    fn b() {}\n}\n", 3, 5, "#[cfg(any(unix, test))]"},
-		{"const S: &str = \"é\"; #[cfg(all(any(test, unix), unix))] fn b() {}\n", 1, 23, "#[cfg(all(any(test, unix), unix))]"},
+		{"// c\nconst S: &str = \"a\nb\";\nfn a() {}\n\n#[cfg_attr(any(target_os = \"linux\", test), inline)]\nfn b() {}\n", 6, 1, "#[cfg_attr(any(target_os = \"linux\", test), inline)]"},
+		{"mod x {\n    #[test]\n    #[cfg_attr(test, ignore)]\n    fn b() {}\n}\n", 3, 5, "#[cfg_attr(test, ignore)]"},
+		{"const S: &str = \"é\"; #[cfg_attr(test, ignore)] fn b() {}\n", 1, 23, "#[cfg_attr(test, ignore)]"},
 	} {
 		_, err := ParseFacts("src/lib.rs", []byte(tc.src))
 		var amb *AmbiguousError
@@ -427,6 +450,21 @@ func TestExternAliasImportsCrateName(t *testing.T) {
 	}
 }
 
+func TestTestFeatureGivesTheTestCrate(t *testing.T) {
+	const uses = "extern crate test as libtest;\nuse test::Bencher;\n"
+	for source, want := range map[string]string{
+		"#![feature(test)]\n" + uses:               "",
+		"#![feature(never_type, test)]\n" + uses:   "",
+		"#![feature(never_type)]\n" + uses:         "test",
+		"mod inner { #![feature(test)] }\n" + uses: "test",
+	} {
+		got := importsForEdition(map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", source)}, "2021", "src/lib.rs")
+		if production := strings.Join(got.production, ","); production != want {
+			t.Errorf("%q: production = %q, want %q", source, production, want)
+		}
+	}
+}
+
 func TestParseTestAttributesOnAllItems(t *testing.T) {
 	facts := mustParse(t, "tests.rs", `
 #[cfg(test)] use test_use::Thing;
@@ -444,10 +482,10 @@ mod inline {
 
 func TestParseAmbiguousAttributesOnAllItems(t *testing.T) {
 	for _, source := range []string{
-		"#[cfg(any(test, unix))] use maybe::Thing;",
-		"#[cfg(any(test, unix))] extern crate maybe;",
-		"mod inline { #[cfg(any(test, unix))] use maybe::Thing; }",
-		"fn f() { #[cfg(any(test, unix))] use m::T; }",
+		"#[cfg_attr(test, allow(unused))] use maybe::Thing;",
+		"#[cfg_attr(test, allow(unused))] extern crate maybe;",
+		"mod inline { #[cfg_attr(test, allow(unused))] use maybe::Thing; }",
+		"fn f() { #[cfg_attr(test, allow(unused))] use m::T; }",
 	} {
 		if _, err := ParseFacts("ambiguous.rs", []byte(source)); err == nil {
 			t.Errorf("ambiguous item accepted: %s", source)
@@ -680,7 +718,7 @@ func TestParserCoverageClosure(t *testing.T) {
 	if _, err := ParseFacts("closure.rs", []byte("extern C foo;\n")); err == nil {
 		t.Error("malformed extern accepted")
 	}
-	if _, err := ParseFacts("closure.rs", []byte("#[doc = \"a\\\\b\"] #[cfg(any(test, unix))] mod m;")); err == nil {
+	if _, err := ParseFacts("closure.rs", []byte("#[doc = \"a\\\\b\"] #[cfg_attr(test, path = \"n.rs\")] mod m;")); err == nil {
 		t.Error("escaped string hid the test token")
 	}
 }
@@ -708,13 +746,13 @@ func TestParseNestedMacroItemsKeepFilePositions(t *testing.T) {
 	if len(facts.Modules) != 1 || facts.Modules[0].Name != "inner" || strings.Join(usePaths(facts), ",") != "dep::X,real::Dep" {
 		t.Errorf("facts = %+v", facts)
 	}
-	src := "// lead\nwrap! {\n  odd + syntax {\n    #[cfg(any(test, unix))]\n    mod m;\n  }\n}\n"
+	src := "// lead\nwrap! {\n  odd + syntax {\n    #[cfg_attr(test, path = \"n.rs\")]\n    mod m;\n  }\n}\n"
 	_, err := ParseFacts("src/lib.rs", []byte(src))
 	var amb *AmbiguousError
 	if !errors.As(err, &amb) {
 		t.Fatalf("expected ambiguous-context error, got %v", err)
 	}
-	if amb.Line != 4 || amb.Col != 5 || src[amb.StartByte:amb.EndByte] != "#[cfg(any(test, unix))]" {
+	if amb.Line != 4 || amb.Col != 5 || src[amb.StartByte:amb.EndByte] != "#[cfg_attr(test, path = \"n.rs\")]" {
 		t.Errorf("got %d:%d span %q", amb.Line, amb.Col, src[amb.StartByte:amb.EndByte])
 	}
 }

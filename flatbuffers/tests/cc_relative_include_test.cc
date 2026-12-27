@@ -3,8 +3,6 @@
 #include <exception>
 #include <iostream>
 
-#include "flatbuffers/buffer.h"
-#include "flatbuffers/flatbuffer_builder.h"
 #include "flatbuffers/tests/fixtures/chain/a_generated.h"
 #include "flatbuffers/tests/fixtures/chain/b_generated.h"
 #include "flatbuffers/tests/fixtures/chain/c_generated.h"
@@ -13,6 +11,8 @@
 #include "flatbuffers/tests/fixtures/dup/b/pair_generated.h"
 #include "flatbuffers/tests/fixtures/multi/one_generated.h"
 #include "flatbuffers/tests/fixtures/multi/two_generated.h"
+#include <flatbuffers/buffer.h>
+#include <flatbuffers/flatbuffer_builder.h>
 
 namespace {
 

@@ -1,37 +1,74 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@dx_npm_tools//javascript/private/quality:@bufbuild/protoc-gen-es/package_json.bzl", protoc_gen_es_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:@microsoft/api-extractor/package_json.bzl", api_extractor_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:@redocly/cli/package_json.bzl", redocly_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:esbuild/package_json.bzl", esbuild_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:gplint/package_json.bzl", gplint_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:typedoc/package_json.bzl", typedoc_bin = "bin")
-load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wrangler_bin = "bin")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
+load(":package_binary.bzl", "package_binary")
 
 exports_files(
-    ["eslint_packages.json"],
-    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
+    [
+        "asciidoctor.mjs",
+        "astro_component_meta.mjs",
+        "astro_tsc.mjs",
+        "component_meta_common.mjs",
+        "eslint.mjs",
+        "eslint_hooks.mjs",
+        "eslint_rules.mjs",
+        "graphql_eslint.mjs",
+        "mdx_component_meta.mjs",
+        "mdx_tsc.mjs",
+        "openapi_ts_client.mjs",
+        "prettier.mjs",
+        "remark.mjs",
+        "stylelint.mjs",
+        "svelte_component_meta.mjs",
+        "svelte_tsc.mjs",
+        "tsc_common.mjs",
+        "typedoc.mjs",
+        "vue_component_meta.mjs",
+        "vue_tsc.mjs",
+    ],
+    visibility = ["//javascript/private/quality/bin/tests:__pkg__"],
 )
 
-javascript_library(
+filegroup(
+    name = "checked_in_tests",
+    srcs = glob(["*.mjs"]),
+    tags = [
+        "issue-20864",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+js_library(
     name = "eslint_mjs",
-    srcs = ["eslint.mjs"],
+    srcs = [
+        "eslint.mjs",
+        "eslint_hooks.mjs",
+    ],
     data = ["eslint_packages.json"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
+    name = "eslint_rules_mjs",
+    testonly = True,
+    srcs = [
+        "eslint_hooks.mjs",
+        "eslint_rules.mjs",
+    ],
+    data = ["eslint_packages.json"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
     name = "graphql_eslint_mjs",
     srcs = ["graphql_eslint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
     name = "mdx_tsc_mjs",
     srcs = [
         "mdx_tsc.mjs",
@@ -40,7 +77,7 @@ javascript_library(
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
     name = "stylelint_mjs",
     srcs = ["stylelint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],
@@ -70,6 +107,7 @@ js_library(
 js_binary(
     name = "eslint",
     data = [
+        "eslint_hooks.mjs",
         "eslint_packages.json",
         ":eslint_packages",
     ],
@@ -176,7 +214,11 @@ js_binary(
     entry_point = "openapi_ts_client.mjs",
 )
 
-redocly_bin.redocly_binary(name = "redocly")
+package_binary(
+    name = "redocly",
+    entry_point = "bin/cli.js",
+    package = "@redocly/cli",
+)
 
 js_binary(
     name = "remark",
@@ -192,7 +234,11 @@ js_binary(
     entry_point = "remark.mjs",
 )
 
-gplint_bin.gplint_binary(name = "gplint")
+package_binary(
+    name = "gplint",
+    entry_point = "bin/gplint.js",
+    package = "gplint",
+)
 
 js_library(
     name = "stylelint_packages",
@@ -270,37 +316,55 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-typedoc_bin.typedoc_binary(
+package_binary(
     name = "typedoc_stock",
     testonly = True,
+    entry_point = "bin/typedoc",
+    package = "typedoc",
 )
 
-wrangler_bin.wrangler_binary(
+package_binary(
     name = "wrangler",
+    entry_point = "bin/wrangler.js",
+    package = "wrangler",
     visibility = ["//visibility:public"],
 )
 
-api_extractor_bin.api_extractor_binary(
+package_binary(
     name = "api_extractor",
+    entry_point = "bin/api-extractor",
+    package = "@microsoft/api-extractor",
     visibility = ["//visibility:public"],
 )
 
-protoc_gen_es_bin.protoc_gen_es_binary(
+package_binary(
     name = "protoc_gen_es",
+    entry_point = "bin/protoc-gen-es",
+    package = "@bufbuild/protoc-gen-es",
     visibility = ["//visibility:public"],
 )
 
-esbuild_bin.esbuild_binary(
+package_binary(
     name = "esbuild",
+    entry_point = "bin/esbuild",
     env = {"BAZEL_BINDIR": "."},
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    package = "esbuild",
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "package_binary.bzl",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "eslint_packages.json",
+        "remark_options.json",
+    ],
+)

@@ -1,15 +1,20 @@
 load("@dx_crates//quality_adapter:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:tools_gen.bzl", "severity_gen")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//core/quality:tools_gen.bzl", "severity_gen", "suppression_guard_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_QUALITY", "VIS_QUALITY_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
 
 severity_gen(
     name = "severity_gen",
     out = "src/severity_gen.rs",
+)
+
+suppression_guard_gen(
+    name = "suppression_guard_gen",
+    out = "src/suppression_guard_gen.rs",
 )
 
 rust_library(
@@ -115,11 +120,16 @@ rust_library(
         "src/parsers/zizmor.rs",
         "src/perl_guard.rs",
         "src/severity.rs",
+        "src/suppression_guard.rs",
         "src/zig_guard.rs",
     ],
-    compile_data = [":severity_gen"],
+    compile_data = [
+        ":severity_gen",
+        ":suppression_guard_gen",
+    ],
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
+        "DX_SUPPRESSION_GUARD_GEN": "$(execpath :suppression_guard_gen)",
     },
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
@@ -136,10 +146,14 @@ rust_library(
 
 rust_test(
     name = "quality_adapter_test",
-    compile_data = [":severity_gen"],
+    compile_data = [
+        ":severity_gen",
+        ":suppression_guard_gen",
+    ],
     crate = ":quality_adapter",
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
+        "DX_SUPPRESSION_GUARD_GEN": "$(execpath :suppression_guard_gen)",
     },
     deps = all_crate_deps(
         normal = True,
@@ -169,23 +183,17 @@ rust_test(
     ],
 )
 
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = VIS_QUALITY_CLI,
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["src/parsers/container_structure_test.rs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

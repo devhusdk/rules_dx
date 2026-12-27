@@ -289,6 +289,135 @@ fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
 }
 
 #[test]
+fn failed_targets_keep_their_findings_and_stay_incomplete() {
+    let target = |label: &str, success: bool, incomplete: bool, sets: &[&str]| {
+        let groups = if sets.is_empty() {
+            serde_json::json!([])
+        } else {
+            let refs: Vec<_> = sets
+                .iter()
+                .map(|set| serde_json::json!({"id": set}))
+                .collect();
+            serde_json::json!([{
+                "name": "dx_results",
+                "incomplete": incomplete,
+                "fileSets": refs,
+            }])
+        };
+        let done = |id: serde_json::Value| {
+            serde_json::json!({
+                "id": id,
+                "completed": {"success": success, "outputGroup": groups},
+            })
+            .to_string()
+        };
+        let aspect = done(completion_id(label));
+        let mut rule = completion_id(label);
+        drop(
+            rule["targetCompleted"]
+                .as_object_mut()
+                .and_then(|id| id.remove("aspect")),
+        );
+        [aspect, done(rule)]
+    };
+    let cases = [
+        (
+            "the target itself fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "a dependency fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", false, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "the group is incomplete",
+            target("//a:top", false, true, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "a file is missing",
+            target("//a:top", false, false, &["top", "gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "every file is missing",
+            target("//a:top", false, false, &["gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            true,
+        ),
+        (
+            "the group is not listed",
+            target("//a:top", false, false, &[]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            false,
+        ),
+    ];
+    for (case, top, dep, findings, reported, named) in cases {
+        for kind in 0..2 {
+            let harness = QualityWorkspace::new("failed-targets");
+            harness.write_source("src/a.py", "x = 1\n");
+            let mut lines: Vec<String> = ["top", "dep", "gone"]
+                .iter()
+                .map(|set| {
+                    let artifact = harness.temp().join(format!("{set}.pb"));
+                    if *set != "gone" {
+                        let found = vec![diagnostic(&format!("in {set}"), false)];
+                        fs::write(&artifact, harness.valid_result(found, vec![]))
+                            .expect("artifact");
+                    }
+                    serde_json::json!({
+                        "id": {"namedSet": {"id": set}},
+                        "namedSetOfFiles": {
+                            "files": [{"uri": format!("file://{}", artifact.display())}],
+                        },
+                    })
+                    .to_string()
+                })
+                .collect();
+            lines.extend([top[kind].clone(), dep[kind].clone(), LAST_EVENT.to_owned()]);
+            let collected = collect(&harness, &lines);
+            assert!(!collected.complete, "{case}");
+            assert!(collected.quiet.is_empty(), "{case}: {:?}", collected.quiet);
+            let messages: BTreeSet<&str> = collected
+                .initial
+                .iter()
+                .map(|event| event.message.as_str())
+                .collect();
+            assert_eq!(messages, BTreeSet::from_iter(findings.clone()), "{case}");
+            let targets: BTreeSet<&str> = collected.targets.iter().map(String::as_str).collect();
+            assert_eq!(targets, BTreeSet::from_iter(reported.clone()), "{case}");
+            assert_eq!(
+                collected
+                    .problems
+                    .iter()
+                    .any(|problem| problem.contains("//a:top") && problem.contains("incomplete")),
+                named,
+                "{case}: {:?}",
+                collected.problems
+            );
+        }
+    }
+}
+
+#[test]
 fn two_producers_both_reported_are_complete() {
     let harness = QualityWorkspace::new("producers-both");
     harness.write_source("src/a.py", "x = 1\n");
@@ -692,6 +821,81 @@ fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
 }
 
 #[test]
+fn a_build_file_that_is_not_utf8_keeps_its_tags_and_says_why_it_is_not_fixed() {
+    let harness = QualityWorkspace::new("unused-deps-latin1");
+    fs::create_dir_all(harness.workspace().join("p")).expect("package");
+    let write = |tags: &str| {
+        let mut bytes = b"# caf\xe9\n".to_vec();
+        bytes.extend(
+            TWO_DEPS
+                .replace("\"one\",", &format!("\"one\",{tags}"))
+                .bytes(),
+        );
+        fs::write(harness.workspace().join("p/BUILD.bazel"), bytes).expect("build");
+        let artifact = unused_deps_artifact(&[("one", "a")]);
+        collect_artifacts(&harness, &[("//p:one", artifact)])
+    };
+    let kept = write("\n    tags = [\"dx-keep\"],");
+    assert!(kept.initial.is_empty() && kept.terminal.is_empty());
+    assert!(kept.complete, "{:?}", kept.problems);
+
+    let reported = write("");
+    assert!(reported.changes.is_empty());
+    assert!(reported.complete, "{:?}", reported.problems);
+    let [finding] = reported.terminal.as_slice() else {
+        panic!("{:?}", reported.terminal);
+    };
+    assert_eq!(finding.path.as_deref(), Some("p/BUILD.bazel"));
+    assert_eq!(finding.range, None);
+    let reason = finding.unfixable_reason.as_deref().unwrap_or_default();
+    assert!(reason.contains("save it as UTF-8"), "{reason}");
+}
+
+#[test]
+fn a_folder_named_like_a_build_file_is_not_the_build_file() {
+    let harness = QualityWorkspace::new("unused-deps-folder");
+    fs::create_dir_all(harness.workspace().join("p/BUILD.bazel")).expect("folder");
+    harness.write_source("p/BUILD", TWO_DEPS);
+    let artifact = unused_deps_artifact(&[("one", "a")]);
+    let collected = collect_artifacts(&harness, &[("//p:one", artifact)]);
+    assert!(collected.complete, "{:?}", collected.problems);
+    let changed: Vec<_> = collected
+        .changes
+        .iter()
+        .map(|change| &change.path)
+        .collect();
+    assert_eq!(changed, ["p/BUILD"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
+    let harness = QualityWorkspace::new("unused-deps-unreadable");
+    let package = harness.workspace().join("p");
+    fs::create_dir_all(&package).expect("package");
+    std::os::unix::fs::symlink("BUILD.bazel", package.join("BUILD.bazel")).expect("loop");
+    let artifact = unused_deps_artifact(&[("one", "a"), ("two", "b")]);
+    let mut collected = collect_artifacts(&harness, &[("//p:one", artifact.clone())]);
+    let named = |problems: &[String]| {
+        let [problem] = problems else {
+            panic!("{problems:?}");
+        };
+        assert!(
+            problem.starts_with("cannot read p/BUILD.bazel: "),
+            "{problem}"
+        );
+    };
+    named(&collected.problems);
+    assert!(!collected.complete);
+
+    collected.problems.clear();
+    collected.complete = true;
+    collected.absorb_host_result(&artifact, "host", harness.workspace());
+    named(&collected.problems);
+    assert!(!collected.complete);
+}
+
+#[test]
 fn unused_deps_in_one_build_file_become_one_change() {
     let harness = QualityWorkspace::new("unused-deps-one");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);
@@ -859,4 +1063,43 @@ fn editor_and_observer_artifacts_of_one_target_do_not_conflict() {
     assert!(collected.conflicts.is_empty());
     assert_eq!(collected.changes.len(), 1);
     assert_eq!(collected.terminal_digests["src/App.vue"], fixed.as_slice());
+}
+
+#[test]
+fn only_a_settled_formatter_that_finds_a_file_clean_conflicts_with_a_change() {
+    use proto::{Capability, Convergence};
+
+    let harness = QualityWorkspace::new("clean-in-one-target");
+    harness.write_source("src/a.py", "ab\n");
+    let snapshot = |text: &[u8]| proto::FileSnapshot {
+        path: "src/a.py".to_owned(),
+        digest: dx_digest::blake3(text).to_vec(),
+    };
+    for (capability, convergence, conflicts) in [
+        (Capability::Format, Convergence::Stable, 1),
+        (Capability::Format, Convergence::Oscillation, 0),
+        (Capability::Lint, Convergence::Stable, 0),
+    ] {
+        let result = |replacements, terminal, ended: Convergence| {
+            let bytes = result_full(vec![], vec![], replacements, vec![snapshot(b"ab\n")]);
+            let mut decoded = decode_validated(&bytes).expect("result");
+            decoded.capability = capability.into();
+            decoded.convergence = ended.into();
+            decoded.terminal_snapshot = vec![snapshot(terminal)];
+            encode_validated(&decoded).expect("encode")
+        };
+        let change = harness.replacement_in("src/a.py", b"X");
+        let collected = collect_artifacts(
+            &harness,
+            &[
+                (
+                    "//a:three",
+                    result(vec![change], b"Xb\n", Convergence::Stable),
+                ),
+                ("//a:two", result(vec![], b"ab\n", convergence)),
+            ],
+        );
+        assert_eq!(collected.conflicts.len(), conflicts);
+        assert_eq!(collected.changes.len(), 1 - conflicts);
+    }
 }

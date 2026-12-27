@@ -1,10 +1,13 @@
-# gazelle:exclude src
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//fortran/private:defs.bzl", "fpm_package")
 
 fpm_package(
     name = "fpm_package",
+    defines = ["SCALE=4"],
+    include_dirs = ["src/headers"],
+    preprocess = True,
     source_dir = "src",
 )
 
@@ -14,9 +17,21 @@ fortran_test(
     deps = [":fpm_package"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+check_results_tests(
+    name = "fpm_package_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "fortran",
+            "text",
+        ],
+        "typecheck": ["fortran"],
+    },
+    owner = "fpm_package",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,8 +1,6 @@
 use super::found;
 use crate::dependency_sets::layouts::{check_ansible_layout, check_julia_layout};
-use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, HexBackend, ResolvedSet, hex_backend,
-};
+use crate::dependency_sets::{DependencySetsError, Ecosystem, ResolvedSet};
 use dx_testing::cli::strings;
 use std::fs;
 
@@ -29,9 +27,13 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Bicep,
-        files: &[],
+        files: &[
+            ("infra/main.bicep", ""),
+            ("infra/net.bicep", ""),
+            ("infra/sub/other.bicep", ""),
+        ],
         locks: &["infra/bicep.lock.json"],
-        manifests: &["infra/*.bicep"],
+        manifests: &["infra/main.bicep", "infra/net.bicep"],
         module: [
             r#"bicep = use_extension("//bicep:extensions.bzl", "bicep")"#,
             r#"bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
@@ -40,12 +42,8 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Cabal,
-        files: &[("hs/stack.yaml.lock", "packages: []\n")],
-        locks: &[
-            "hs/cabal.project.freeze",
-            "hs/cabal.lock.json",
-            "hs/stack.yaml.lock",
-        ],
+        files: &[],
+        locks: &["hs/cabal.project.freeze", "hs/cabal.lock.json"],
         manifests: &["hs/cabal.project"],
         module: [
             r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")"#,
@@ -142,11 +140,8 @@ const HUB_TAGS: &[HubTag] = &[
     HubTag {
         ecosystem: Ecosystem::Nuget,
         files: &[],
-        locks: &[
-            "third_party/dotnet/nuget.lock.json",
-            "third_party/dotnet/paket.lock",
-        ],
-        manifests: &["third_party/dotnet/paket.dependencies"],
+        locks: &["third_party/dotnet/nuget.lock.json"],
+        manifests: &["third_party/dotnet/Directory.Packages.props"],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")"#,
@@ -297,17 +292,4 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
     .expect("write");
     let message = check_julia_layout(&dir, &set).unwrap_err().to_string();
     assert!(message.contains("Glob 1.3.0"), "{message}");
-}
-
-#[test]
-fn a_hex_lock_beside_rebar_config_becomes_a_rebar_set() {
-    let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"erl\", lock = \"//erl:hex.lock.json\")\n";
-    let registry = found(module, &[("erl/rebar.config", "{deps, []}.\n")]);
-    let set = registry.find("erl").expect("set");
-    assert_eq!(set.manifests, ["erl/rebar.config"]);
-    assert_eq!(set.locks, ["erl/rebar.lock", "erl/hex.lock.json"]);
-    assert_eq!(
-        hex_backend(&ResolvedSet::of(set)),
-        Ok(Some(HexBackend::Rebar3))
-    );
 }

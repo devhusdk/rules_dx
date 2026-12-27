@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_library", "lua_test")
 
 lua_library(name = "none")
@@ -6,4 +7,10 @@ lua_test(
     name = "probe_test",
     data = ["data.txt"],
     main = "probe_test.lua",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

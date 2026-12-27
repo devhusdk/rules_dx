@@ -71,6 +71,10 @@ impl Rollback {
     }
 }
 
+fn not_restored(rel: &str, error: &io::Error) -> String {
+    format!("{rel} (not restored: {error}; check it with `git diff`)")
+}
+
 pub(super) struct FileGuard {
     files: Vec<GuardedFile>,
 }
@@ -90,9 +94,9 @@ impl FileGuard {
             let rel = &file.rel;
             match file.undo(workspace) {
                 Ok(()) => rollback.restored.push(rel.clone()),
-                Err(error) if file.before.is_some() => rollback.stuck.push(format!(
-                    "{rel} (not restored: {error}; check it with `git diff`)"
-                )),
+                Err(error) if file.before.is_some() => {
+                    rollback.stuck.push(not_restored(rel, &error));
+                }
                 Err(error) => rollback
                     .stuck
                     .push(format!("{rel} (not removed: {error}; delete it)")),
@@ -160,22 +164,15 @@ impl ApplyGuard {
     }
 
     pub(super) fn take(workspace: &Path, targets: &[ResolvedTarget]) -> Self {
-        let sets = targets
-            .iter()
-            .map(|target| {
-                let set = &target.set;
-                // Why: other sets may edit a shared manifest in the same run and must keep their edits.
-                let guard = if set.ecosystem.shared_manifest() {
-                    FileGuard::take(workspace, set.locks.iter().map(String::as_str))
-                } else {
-                    FileGuard::take(workspace, set_files(set))
-                };
-                (set.name.clone(), guard)
-            })
-            .collect();
         Self {
             root: FileGuard::take(workspace, [root_lock::ROOT_LOCK]),
-            sets,
+            sets: targets
+                .iter()
+                .map(|target| {
+                    let set = &target.set;
+                    (set.name.clone(), FileGuard::take(workspace, set_files(set)))
+                })
+                .collect(),
         }
     }
 }

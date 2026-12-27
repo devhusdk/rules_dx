@@ -1,3 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+
 exports_files([
     "ruff.toml",
 ])
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["ruff.toml"],
+    visibility = ["//visibility:public"],
+)

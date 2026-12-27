@@ -1,0 +1,4 @@
+{
+	"autoload": { "psr-4": { "Shop\\": "Shop/", "Plain\\": "plain" } },
+	"autoload-dev": { "psr-4": { "Checks\\": "checks/" } }
+}

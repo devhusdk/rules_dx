@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//haskell:defs.bzl", "haskell_binary")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -6,25 +6,24 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "coverage.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 haskell_binary(
     name = "hpc_lcov_source",
     srcs = ["src/HpcLcov.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     visibility = VIS_TOOLS + ["@dx_prebuilt//:__pkg__"],
     deps = [
-        "@dx_haskell_toolchains//lib:base",
-        "@dx_haskell_toolchains//lib:containers",
-        "@dx_haskell_toolchains//lib:hpc",
+        "//haskell/lib:base",
+        "//haskell/lib:containers",
+        "//haskell/lib:hpc",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "coverage.bzl",
+    ],
+)

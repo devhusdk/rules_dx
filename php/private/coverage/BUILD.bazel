@@ -1,22 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:pins_data.bzl", "PINS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":coverage.bzl", "php_pcov_runtimes")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "coverage.bzl",
-        "extensions.bzl",
-        "repos.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 php_pcov_runtimes(
     name = "runtime",
@@ -35,13 +22,6 @@ rust_library(
     ],
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
 rust_test(
     name = "dx_php_coverage_test",
     crate = ":dx_php_coverage",
@@ -49,3 +29,13 @@ rust_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "coverage.bzl",
+        "extensions.bzl",
+        "repos.bzl",
+    ],
+)

@@ -1,16 +1,11 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pins.bzl", "CELLS")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files([
-    "extensions.bzl",
-    "transition.bzl",
-])
 
 cell_settings(
     name = "cell",
@@ -50,22 +45,21 @@ alias(
     }),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "extensions.bzl",
         "hackage_package.bzl",
         "hub.bzl",
         "lock.bzl",
+        "musl.bzl",
         "package_db.bzl",
         "packages.bzl",
         "pins.bzl",
         "repos.bzl",
         "transition.bzl",
-        "musl.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

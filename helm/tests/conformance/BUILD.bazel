@@ -1,13 +1,10 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//helm:defs.bzl", "helm_library")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-load("//tools/testing/conformance:quality.bzl", "kubernetes_lint_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kubernetes_schemas(
     name = "schemas",
@@ -25,6 +22,42 @@ helm_library(
     aspect_hints = [":schemas"],
 )
 
+helm_library(
+    name = "lint_dirty",
+    srcs = [
+        "Chart.yaml",
+        "templates/lint_dirty.yaml",
+        "values.yaml",
+    ],
+    aspect_hints = [":schemas"],
+    tags = ["manual"],
+)
+
+helm_library(
+    name = "format_dirty",
+    srcs = [
+        "Chart.yaml",
+        "format_dirty.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    aspect_hints = [":schemas"],
+    tags = ["manual"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "kubernetes",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -40,8 +73,6 @@ dx_conformance_suite(
         "cross_test": "helm has no binary rule",
         "empty_test": "helm has no test rule",
         "fail_test": "helm has no test rule",
-        "format_error_test": "helm has no formatter of its own",
-        "format_test": "helm has no formatter of its own",
         "identical_test": "helm has only lint and format; nothing is built",
         "lock_test": "helm has no lockfile",
         "pass_test": "helm has no test rule",
@@ -50,17 +81,30 @@ dx_conformance_suite(
     passing_test = ":conformance",
     quality = {
         "clean": ":conformance",
-        "lint_dirty": "//helm/tests/fixtures/dirty",
+        "format_dirty": ":format_dirty",
+        "format_source": "format_dirty.yaml",
+        "lint_dirty": ":lint_dirty",
         "lint_line": 0,
         "lint_rule": "invalid",
-        "lint_source": "//helm/tests/fixtures/dirty:templates/configmap.yaml",
-        "lint_subject": kubernetes_lint_subject,
+        "lint_source": "templates/lint_dirty.yaml",
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "format_dirty.yaml",
+        "templates/lint_dirty.yaml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,6 +1,6 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_os")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_library", "swift_test")
 load("//swift/tests:defs_tests.bzl", "swift_library_provider_test")
 
@@ -57,7 +57,10 @@ swift_library(
     srcs = ["ledger.swift"],
     module_name = "BadDep",
     tags = ["manual"],
-    deps = [":a_filegroup"],
+    deps = [
+        ":a_filegroup",
+        "//swift/tests/fixtures/swift_app/ledger/cdigest",
+    ],
 )
 
 failure_test(
@@ -67,8 +70,7 @@ failure_test(
     target = ":bad_dep",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,5 +1,6 @@
+---
 extends: existence
-message: "Remove '%s' markers."
 level: error
+message: Remove '%s' markers.
 tokens:
   - TODO

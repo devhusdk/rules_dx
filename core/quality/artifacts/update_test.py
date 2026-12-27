@@ -269,7 +269,7 @@ class TestTrivyPin:
 
         """
         platforms = update.TOOLS["trivy"]["platforms"]
-        lock_path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        lock_path = pathlib.Path(__file__).resolve().parent / "tools.lock.json"
         locked = json.loads(lock_path.read_text(encoding="utf-8"))["trivy"]
         assert {key: artifact["url"] for key, artifact in locked.items()} == {
             key: platform["url"] for key, platform in platforms.items()
@@ -443,14 +443,7 @@ class TestRequireTool:
 
     @pytest.fixture(autouse=True)
     def _isolated_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
-        """Point PATH at an empty directory.
-
-        Yields
-        ------
-        None
-            Control to the test.
-
-        """
+        """Point PATH at an empty directory."""
         self.tmp = tmp_path
         with mock.patch.dict(os.environ, {"PATH": str(tmp_path), "PATHEXT": ".EXE"}):
             yield
@@ -533,7 +526,9 @@ class TestVerifyOnlyPath:
             mock.patch.object(update, "source_dir", return_value=pathlib.Path(empty)),
             mock.patch.object(update, "check_hadolint_shellcheck"),
         ):
-            (pathlib.Path(empty) / "lock.json").write_text("{}\n", encoding="utf-8")
+            (pathlib.Path(empty) / "tools.lock.json").write_text(
+                "{}\n", encoding="utf-8"
+            )
             assert update.main(["--verify-only"]) is None
 
 
@@ -598,7 +593,7 @@ class TestLock:
         None
 
         """
-        path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        path = pathlib.Path(__file__).resolve().parent / "tools.lock.json"
         text = path.read_text(encoding="utf-8")
         locked = json.loads(text)
         assert text == update.lock_content(locked)
@@ -631,7 +626,7 @@ class TestLock:
                         "windows_x86_64": {"size": 2, "tool": "demo"},
                     }
                 },
-                indent=1,
+                indent=2,
             )
             + "\n"
         )
@@ -709,14 +704,7 @@ class TestElf:
 
     @pytest.fixture(autouse=True)
     def _empty_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
-        """Empty PATH and choose the tool path.
-
-        Yields
-        ------
-        None
-            Control to the test.
-
-        """
+        """Empty PATH and choose the tool path."""
         self.path = tmp_path / "tool"
         with mock.patch.dict(os.environ, {"PATH": ""}):
             yield

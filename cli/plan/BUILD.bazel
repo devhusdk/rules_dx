@@ -1,5 +1,5 @@
 load("@dx_crates//dx_plan:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY_CLI")
@@ -19,7 +19,6 @@ rust_library(
         "src/args/invocation.rs",
         "src/args/parser.rs",
         "src/args/reference.rs",
-        "src/args/test_tags.rs",
         "src/args/tokenizer.rs",
         "src/disk.rs",
         "src/finalize.rs",
@@ -59,15 +58,19 @@ rust_library(
         "src/resolve/info_cache.rs",
         "src/resolve/no_targets.rs",
         "src/resolve/packages.rs",
+        "src/resolve/placed.rs",
         "src/resolve/query.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/direct_inputs.rs",
         "src/resolve/rule_graph/kinds.rs",
         "src/resolve/rule_graph/languages.rs",
+        "src/resolve/rule_graph/links.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
+        "src/resolve/rule_graph/offline.rs",
         "src/resolve/rule_graph/ownership.rs",
         "src/resolve/rule_graph/platform_rounds.rs",
+        "src/resolve/rule_graph/probe.rs",
         "src/resolve/rule_graph/reach.rs",
         "src/resolve/rule_graph/records.rs",
         "src/resolve/rule_graph/rule_selection.rs",
@@ -83,6 +86,7 @@ rust_library(
         "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/quality/check_coverage:__pkg__",
+        "//tools/quality/check_scale:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -140,7 +144,6 @@ rust_test(
         "src/args/reference.rs",
         "src/args/scope_flag_tests.rs",
         "src/args/strict_tests.rs",
-        "src/args/test_tags.rs",
         "src/args/tokenizer.rs",
         "src/disk.rs",
         "src/finalize.rs",
@@ -187,15 +190,20 @@ rust_test(
         "src/resolve/info_cache.rs",
         "src/resolve/no_targets.rs",
         "src/resolve/packages.rs",
+        "src/resolve/placed.rs",
         "src/resolve/query.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/direct_inputs.rs",
         "src/resolve/rule_graph/kinds.rs",
         "src/resolve/rule_graph/languages.rs",
+        "src/resolve/rule_graph/links.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
+        "src/resolve/rule_graph/offline.rs",
+        "src/resolve/rule_graph/offline_tests.rs",
         "src/resolve/rule_graph/ownership.rs",
         "src/resolve/rule_graph/platform_rounds.rs",
+        "src/resolve/rule_graph/probe.rs",
         "src/resolve/rule_graph/reach.rs",
         "src/resolve/rule_graph/records.rs",
         "src/resolve/rule_graph/rule_selection.rs",
@@ -224,9 +232,15 @@ rust_test(
     ],
     coverage_lib = ":dx_plan",
     crate_name = "dx_plan",
-    data = ["//tools/testing/process_probe"],
+    data = [
+        "//core/quality/testdata:output_group_files",
+        "//tools/testing/process_probe",
+        "//tools/testing/stub_tool",
+    ],
     env = {
+        "DX_OUTPUT_GROUP_FILES": "$(rlocationpath //core/quality/testdata:output_group_files)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     visibility = VIS_QUALITY_CLI,
     deps = all_crate_deps(
@@ -273,11 +287,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

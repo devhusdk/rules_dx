@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_setting")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
 load("//platforms/private:names.bzl", "PLATFORMS", "name_constraints")
@@ -10,7 +10,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "platforms.json",
 ])
 
@@ -49,29 +48,43 @@ string_setting(
     build_setting_default = "",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "platforms.json",
-        "//android:README.md",
-        "//appimage:README.md",
-        "//apple:README.md",
-        "//cc:README.md",
-        "//dart:README.md",
-        "//deploy:README.md",
-        "//docs:cli/commands/build.md",
-        "//go:README.md",
-        "//msix:README.md",
-        "//rust:README.md",
-        "//zig:README.md",
-    ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["platforms.json"],
 )
 
-module_srcs(name = "module_srcs")
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
+    links = [
+        "//android:markdown_linked_files",
+        "//appimage:markdown_linked_files",
+        "//apple:markdown_linked_files",
+        "//cc:markdown_linked_files",
+        "//dart:markdown_linked_files",
+        "//deploy:markdown_linked_files",
+        "//docs:markdown_linked_files",
+        "//go:markdown_linked_files",
+        "//msix:markdown_linked_files",
+        "//rust:markdown_linked_files",
+        "//zig:markdown_linked_files",
+        "platforms.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)

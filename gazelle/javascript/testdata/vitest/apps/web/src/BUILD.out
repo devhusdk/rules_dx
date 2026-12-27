@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+javascript_library(
+    name = "greet",
+    srcs = ["greet.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "greet_test",
+    srcs = ["greet.test.js"],
+    config = "//apps/web:vitest_config",
+    data = [
+        ":greet",
+        "//apps/web:node_modules/@vitest/coverage-v8",
+        "//apps/web:node_modules/vitest",
+    ],
+    node_modules = "//apps/web:node_modules",
+    package_json = "//apps/web:package_json",
+    runner = "vitest",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

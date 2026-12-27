@@ -63,11 +63,12 @@ A scope is a Bazel target, a pattern, a file or a directory. A target is somethi
 
 - A file checks the targets in its own package that use it, and the targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports the findings of all these targets in all of their files, and `--apply` fixes them too.
 - When none of these targets checks the file, dx warns with `files_unchecked` and names `dx check //...`.
-- When dx does not know how the rule of a selected target uses a source file, and no other target checks that file, dx warns with `files_unchecked` and names the rule and the files. It does not warn about files that such a target lists only through a `filegroup`.
+- With `//...`, `//pkg/...` or a directory, dx prints a `files_unchecked` line for each file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked) and that no target checks, and for each source file of another language that no target lists. The exit code does not change. [`dx check`](check.md#scopes) fails on these files.
 - A file that no target uses exits `2`.
-- Targets that do not fit the target platform are skipped.
+- Targets that do not fit the target platform are skipped. When no target that lists a file you name fits it, dx warns with `files_unchecked` and names the file, the targets and the reason. The exit code does not change.
 - A target tagged `dx-has-checks` has its own check targets, named after it, such as `mylib.lint` for `mylib`. dx runs them when you check the target and reports the results under its name. To turn one command off for a target, tag it `no-format`, `no-lint` or `no-typecheck`. A tagged target that has no check target for a command, and no such tag, fails that command with `invalid_config`.
 - A pattern leaves out the check targets of a target tagged `manual`. Name the target to check it. dx prints a `targets_skipped` note for each target it leaves out this way, by a `no-` tag, because the target does not fit the platform, because its package has errors, or because a Bazel filter such as `--build_tag_filters` leaves out its check target.
+- dx checks only targets of the dx rules. It prints a `targets_skipped` note for any other target that lists a source file that dx can check and no selected target checks, such as a `py_library` of `@rules_python` or a rule of your own, and for a dx rule that has no check targets. For a target you name, also through a file, an `alias` or a `test_suite`, this includes a target tagged `manual`, a `filegroup`, and a file in any attribute except `data`. For a file you name, the note is about that file only. The exit code does not change. To check the file, list it in a target of the dx rule of its language. A `no-format`, `no-lint` or `no-typecheck` tag turns the note off for that command.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.
 
 See [Scope defaults](scope-defaults.md).
@@ -96,8 +97,9 @@ JSON emits `command_started`, the events below and `command_finished`:
   - `write_failed`: dx could not write the file.
   - `outside_workspace`: the file is a link to a file outside the workspace.
   - `incomplete_collection`: the run did not complete.
+  - `breaks_build`: a target no longer builds with the lint fixes, so dx put the file back.
   - `conflicting_digests`: targets saw different versions of the file.
-  - `conflicting_candidates`: targets have fixes that disagree.
+  - `conflicting_candidates`: targets have fixes that disagree, or a formatter changes the file for one target and finds it clean for another.
 - A check with fixes to apply emits a `changes_proposed` notice with the `--apply` command.
 - A tool that was skipped emits a `tool_skipped` notice with the reason.
 - When `--max-findings` leaves findings out, a `findings_truncated` notice says how many. `command_finished` still counts all of them.
@@ -127,6 +129,8 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 - The run did not complete (`incomplete_results`), for example because a target does not build. dx writes no fixes. Fix the build and run again.
 - Two fixes disagree about a file. dx leaves the file as it is and prints a `Conflict:` line.
+- A formatter gives two answers for a file in two targets, for example because each target has its own language version. dx leaves the file as it is and prints a `Conflict:` line. Set one version in the formatter's configuration, such as `runner.dialect` in `.scalafmt.conf`.
+- The lint fixes break the build (`verification_failed`). After `dx lint --apply` writes fixes, it builds the lint checks again. When that fails, dx puts back the files that the compile errors name and builds again. It keeps the other fixes when they build. Otherwise it puts back every file that the lint run changed; run `dx lint --apply <file>` for one file at a time to keep the fixes that build. dx builds only the targets of the paths you give it, so a target you left out can still break. A file that changed again in the meantime stays as it is, and dx names it.
 - The file changed while dx ran. Run the command again.
 - The fixes of a target never settle (`not_converged`), for example because two tools undo each other's changes. That target gets no fixes; other targets still do.
 - The file is a link to a file outside the workspace.
@@ -166,7 +170,7 @@ Pick the tools in `MODULE.bazel` at the workspace root:
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.settings(skip_tools = ["typos"])
-dx.tools(language = "python", lint = ["+pydoclint"])
+dx.tools(language = "python", lint = ["-pydoclint"])
 dx.tools(
     language = "toml",
     format = ["taplo"],
@@ -189,9 +193,9 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. Every tool runs by default, except the few that the page lists with the reason.
 
-dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
+dx finds a language by its files. It finds a language without a file name of its own, such as `kubernetes`, by the rules that your `BUILD` files load from rules_dx. When only a macro in a `.bzl` file of yours loads them, the targets skip tools and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`.
 
 ## Lint for other hosts
 
@@ -222,6 +226,8 @@ buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
 ```sh
 dx lint --online //docs/...
 ```
+
+In AsciiDoc and reStructuredText files only full URLs, such as `https://` and `file://` links, are checked. A relative link to a missing file is not reported.
 
 ## Extra lint checks
 

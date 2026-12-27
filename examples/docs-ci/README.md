@@ -1,14 +1,8 @@
 # Docs CI example
 
-This example helps you check and publish an mdBook docs site on GitHub Actions.
+This example helps you check and publish the site `dx docs` builds on GitHub Actions.
 
-Copy the caller workflow into your repository:
-
-```sh
-cp caller.yml .github/workflows/docs.yml
-```
-
-Set `site` in the copied file to the label of the target that builds your rendered mdBook site.
+Copy `.github/workflows/docs.yml` from this directory to the same path in your repository.
 
 Then add `rules_dx` to `MODULE.bazel`, the file at the root of your repository that lists the Bazel modules you depend on:
 

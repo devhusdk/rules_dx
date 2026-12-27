@@ -413,6 +413,9 @@ func TestWitnessCreatesAWholeBuildFile(t *testing.T) {
 	gen.SetAttr("srcs", []string{"demo.dot"})
 	other := rule.NewRule(dotKind, "native")
 	other.SetAttr("srcs", []string{"native.dot"})
+	load := rule.NewLoad("@hub//pkg:data.bzl")
+	load.Add("versions")
+	SetNewFileLoads([]*rule.Rule{gen, other}, []*rule.Load{load})
 	rec.Record(
 		language.GenerateArgs{Rel: "pkg", Dir: filepath.Join(dir, "pkg"), Config: manifestConfig(), OtherGen: []*rule.Rule{other}},
 		language.GenerateResult{Gen: []*rule.Rule{gen}},
@@ -443,6 +446,15 @@ func TestWitnessCreatesAWholeBuildFile(t *testing.T) {
 		return l.Name() == "@rules_dx//dot:defs.bzl" && l.Has("dot_library")
 	}) {
 		t.Errorf("create content must load dot_library from @rules_dx//dot:defs.bzl, got:\n%s", file.CreateContent)
+	}
+	var hubs [][]string
+	for _, l := range created.Loads {
+		if l.Name() == load.Name() {
+			hubs = append(hubs, l.Symbols())
+		}
+	}
+	if !reflect.DeepEqual(hubs, [][]string{{"versions"}}) {
+		t.Errorf("loads of the hub = %v, want versions once, got:\n%s", hubs, file.CreateContent)
 	}
 
 	root, changed, err := rec.Witness(PackageRecord{Rel: "", Dir: dir, Cfg: manifestConfig(), Gen: []*rule.Rule{gen}})
@@ -724,6 +736,17 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	TakeNamesTaken()
 	taken := language.GenerateArgs{Rel: "a/pkg", Dir: "/repo/a/pkg", File: changed, Config: cfg, OtherGen: []*rule.Rule{rule.NewRule("filegroup", "tool")}}
 	YieldClaims(taken, "cc", []Claimant{{Name: "tool", Source: "a/pkg/tool.cc", Kind: "cc_binary", Yield: func() {}}})
+	TakeMissingMains()
+	missingMains.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"app\" is broken"})
+	TakeLostDeps()
+	lostDeps.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"old\" is deleted"})
+	TakeDepNotices()
+	depNotices.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_library \"lib\" does not need \":old\""})
+	noticeUnplaced(GenerationError{Message: "dot: unresolved import \"gone\"", Fix: Fix{File: "a/pkg/BUILD.bazel", Directive: "# gazelle:dx_ignore_import dot gone"}})
+	TakeSkippedFiles()
+	NoticeSkippedFile("a/pkg/helper.dot", "is in no target")
+	TakeUncheckedFiles()
+	uncheckedFiles.add(UncheckedFile{Path: "a/pkg/main.dot", Reason: reasonThirdParty, Rule: "dot_binary \"theirs\""})
 	if err := rec.Emit(ignores); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}

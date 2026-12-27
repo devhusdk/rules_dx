@@ -1,0 +1,2 @@
+Generation failed:
+haskell: //:lib: unresolved import "Paths_app"; Cabal makes this module from the .cabal file of the package, and no .cabal file here has that name; for a package.yaml without one, `dx init --apply` writes it; add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @hackage//:<package>; or add "# gazelle:dx_ignore_import haskell Paths_app" to BUILD.bazel

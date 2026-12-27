@@ -113,6 +113,7 @@ struct ActionFailure {
 struct TargetFailure {
     category: &'static str,
     configuration: Option<String>,
+    follow_on: bool,
     label: String,
     message: Option<String>,
     stage: FailureStage,
@@ -272,6 +273,7 @@ fn record_aborted(id: &Id, aborted: &Aborted, targets: &mut Vec<TargetFailure>) 
     targets.push(TargetFailure {
         category,
         configuration,
+        follow_on: reason == AbortReason::Incomplete,
         label,
         message: summary_line(&aborted.description),
         stage,
@@ -292,6 +294,7 @@ fn record_completed(id: &Id, completed: &TargetComplete, targets: &mut Vec<Targe
     targets.push(TargetFailure {
         category,
         configuration: configuration_id(target.configuration.as_ref()),
+        follow_on: false,
         label: target.label.clone(),
         message: detail
             .filter(|_| stage != FailureStage::Unknown)
@@ -341,8 +344,12 @@ fn assemble(
             target_kind: kind_of(action.label.as_deref()),
         });
     }
+    let explained = !failures.is_empty() || targets.iter().any(|target| !target.follow_on);
     let mut seen_targets = BTreeSet::new();
     for target in targets {
+        if explained && target.follow_on {
+            continue;
+        }
         let explicit = !matches!(target.category, "target_not_built" | "aborted");
         if labels_with_action.contains(target.label.as_str()) && !explicit {
             continue;
@@ -741,6 +748,33 @@ mod tests {
         assert_eq!(found.failures.len(), 1);
         assert_eq!(found.failures[0].target.as_deref(), Some("//a:bad"));
         assert_eq!(found.failures[0].category, "analysis_failed");
+    }
+
+    #[test]
+    fn targets_bazel_gave_up_on_appear_only_when_nothing_explains_them() {
+        let given_up = [0, 1].map(|index| {
+            format!(
+                r#"{{"id":{{"targetCompleted":{{"label":"//b:t{index}"}}}},"aborted":{{"reason":"INCOMPLETE"}}}}"#
+            )
+        });
+        let action = action_line("//a:lib", "c1", "Rustc", "a/lib.rlib");
+        let not_built =
+            r#"{"id":{"targetCompleted":{"label":"//a:lib"}},"completed":{"success":false}}"#;
+        let cases: [(Option<&str>, &[&str]); 3] = [
+            (None, &["//b:t0", "//b:t1"]),
+            (Some(&action), &["//a:lib"]),
+            (Some(not_built), &["//a:lib"]),
+        ];
+        for (failure, expected) in cases {
+            let lines: Vec<&str> = given_up.iter().map(String::as_str).chain(failure).collect();
+            let found = collect(&lines);
+            let targets: Vec<&str> = found
+                .failures
+                .iter()
+                .filter_map(|record| record.target.as_deref())
+                .collect();
+            assert_eq!(targets, expected, "{failure:?}");
+        }
     }
 
     #[test]

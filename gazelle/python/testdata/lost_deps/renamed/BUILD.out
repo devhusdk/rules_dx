@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "web",
+    srcs = ["web.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "web_bin",
+    imports = ["."],
+    main = "web.py",
+    deps = [":web"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

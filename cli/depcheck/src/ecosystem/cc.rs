@@ -6,13 +6,14 @@ use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
 use super::{
-    keyed_strings, lock_json, manifest_json, manifest_section, normalize_snake, wrong_shape,
+    keyed_strings, lock_json, manifest_json, manifest_section, manifest_text, normalize_snake,
+    wrong_shape,
 };
 
 pub(crate) const VCPKG: &str = "vcpkg";
 
 pub(crate) fn vcpkg_declares(path: &Path) -> Result<bool, DepcheckError> {
-    let data = manifest_json(path)?;
+    let data = manifest_json(&manifest_text(path)?)?;
     if !data.is_object() {
         return Err(wrong_shape("the top level", "an object"));
     }
@@ -36,9 +37,8 @@ fn lists_any(owner: &Value, prefix: &str) -> Result<bool, DepcheckError> {
 }
 
 #[inline]
-pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
+pub fn parse_cc_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data: toml::Value = toml::from_str(text).map_err(DepcheckError::manifest_toml(text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")

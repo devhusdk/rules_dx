@@ -1,4 +1,4 @@
-"""Shared Jest and plain Node test core for the JavaScript and TypeScript wrappers."""
+"""Shared Jest, vitest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
@@ -10,8 +10,9 @@ ROOT_NODE_MODULES = "//:node_modules"
 
 _ROOT_PACKAGE_JSON = "//:package_json"
 
+_RUNNERS = ["jest", "node", "vitest"]
+
 _JEST_ONLY_KEYS = [
-    "config",
     "snapshots",
     "run_in_band",
     "colors",
@@ -21,8 +22,8 @@ _JEST_ONLY_KEYS = [
     "quiet_snapshot_updates",
 ]
 
-def _node_jest_chdir(label, kwargs):
-    """Returns the jest working directory: the package of a main-repository package_json below the root, or None."""
+def _node_test_chdir(label, kwargs):
+    """Returns the working directory of a jest or vitest test: the package of a main-repository package_json below the root, or None."""
     if label == None or "chdir" in kwargs:
         return None
     if label.repo_name != "" or label.package == "":
@@ -35,14 +36,29 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
         "node_modules": node_modules,
         "fixed_args": kwargs.pop("fixed_args", None) or [],
     }
-    chdir = _node_jest_chdir(package_json_label, kwargs)
+    chdir = _node_test_chdir(package_json_label, kwargs)
     if chdir != None:
         attrs["chdir"] = chdir
     return attrs
 
-def node_jest_inputs(runner, node_modules, package_json):
-    """Returns node_modules and package_json, with those of the root package for a jest test that sets none."""
-    if runner != "jest":
+def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, package_json_label, present):
+    """Returns the js_test attributes that make driver run the test files in srcs with vitest, plus the env they need and the data that is not in present yet."""
+    env = dict(kwargs.get("env") or {})
+    env["DX_VITEST_SRCS"] = " ".join(["$(rlocationpaths %s)" % src for src in srcs])
+    data = [node_modules + "/vitest"]
+    if config != None:
+        env["DX_VITEST_CONFIG"] = "$(rlocationpaths %s)" % config
+        data.append(config)
+    attrs = {"entry_point": driver, "patch_node_fs": False}
+    chdir = _node_test_chdir(package_json_label, kwargs)
+    if chdir != None:
+        attrs["chdir"] = chdir
+    known = [native.package_relative_label(label) for label in present]
+    return struct(attrs = attrs, env = env, data = [label for label in data if native.package_relative_label(label) not in known])
+
+def node_test_inputs(runner, node_modules, package_json):
+    """Returns node_modules and package_json, with those of the root package for a jest or vitest test that sets none."""
+    if runner == "node":
         return struct(node_modules = node_modules, package_json = package_json)
     return struct(
         node_modules = ROOT_NODE_MODULES if node_modules == None else node_modules,
@@ -52,18 +68,25 @@ def node_jest_inputs(runner, node_modules, package_json):
 def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs):
     """Returns the rejection for a bad runner or runner arguments, or None."""
     target = "{} //{}:{}".format(kind, native.package_name(), name)
-    if runner not in ("jest", "node"):
-        return target + ' runner must be "jest" or "node", got "' + str(runner) + '".'
+    if runner not in _RUNNERS:
+        return target + ' runner must be "jest", "node" or "vitest", got "' + str(runner) + '".'
+    if runner != "node" and main != None:
+        return target + ' with runner = "' + runner + '" runs ' + runner + '; set runner = "node" to use main.'
+    if runner == "vitest":
+        for key in _JEST_ONLY_KEYS:
+            if key in kwargs:
+                return target + ' with runner = "vitest" runs vitest; `' + key + '` needs runner = "jest".'
+        return None
     if runner == "jest":
-        if main != None:
-            return target + ' with runner = "jest" runs jest; set runner = "node" to use main.'
         if kwargs.get("auto_configure_reporters", True) == False:
             return target + ' with runner = "jest" keeps the standard reporters; set runner = "node" for a custom runner.'
         return None
     if main == None:
         return target + ' with runner = "node" needs main.'
     if node_modules != None:
-        return target + ' with runner = "node" runs plain Node; `node_modules` needs runner = "jest".'
+        return target + ' with runner = "node" runs plain Node; `node_modules` needs runner = "jest" or "vitest".'
+    if "config" in kwargs:
+        return target + ' with runner = "node" runs plain Node; `config` needs runner = "jest" or "vitest".'
     for key in _JEST_ONLY_KEYS:
         if key in kwargs:
             return target + ' with runner = "node" runs plain Node; `' + key + '` needs runner = "jest".'
@@ -80,7 +103,7 @@ def node_fixed_runner_rejection(kind, name, runner, node_modules, kwargs):
         if kwargs.get("auto_configure_reporters", True) == False:
             return target + " keeps the standard reporters."
         return None
-    for key in _JEST_ONLY_KEYS:
+    for key in ["config"] + _JEST_ONLY_KEYS:
         if key in kwargs:
             return target + " runs plain Node and takes no `" + key + "`."
     return None

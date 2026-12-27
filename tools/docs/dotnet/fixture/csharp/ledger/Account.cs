@@ -51,7 +51,7 @@ namespace Dx.Fixture.Ledger
 
         /// <summary>Gets the currency of the account.</summary>
         /// <returns>The currency.</returns>
-        public Currency GetCurrency()
+        public Currency ReadCurrency()
         {
             return currency;
         }
@@ -61,7 +61,8 @@ namespace Dx.Fixture.Ledger
         /// <param name="left">The first value.</param>
         /// <param name="right">The second value.</param>
         /// <returns>The larger value.</returns>
-        public static T Larger<T>(T left, T right) where T : IComparable<T>
+        public static T Larger<T>(T left, T right)
+            where T : IComparable<T>
         {
             return left.CompareTo(right) >= 0 ? left : right;
         }
@@ -76,6 +77,7 @@ namespace Dx.Fixture.Ledger
         /// <summary>Freezes the account; only built with DX_EXTRA.</summary>
         public void Freeze()
         {
+            Changed = null;
         }
 #endif
     }

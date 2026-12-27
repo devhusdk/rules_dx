@@ -2,6 +2,7 @@ package common
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -15,60 +16,107 @@ type JSLookup struct {
 	HasOverride bool
 	Matches     []resolve.FindResult
 	Matched     string
+	Hint        string
+	Asset       bool
+	With        []label.Label
 }
 
 func ModuleNames(root string) []string { return []string{root, path.Join(root, "index")} }
 
-func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, local bool) JSLookup {
-	try := func(cand string) (JSLookup, bool) {
-		spec := resolve.ImportSpec{Lang: lang, Imp: cand}
-		if override, found := FindRuleWithOverride(c, spec, lang); found {
-			return JSLookup{Override: override, HasOverride: true, Matched: cand}, true
-		}
-		if matches := ix.FindRulesByImportWithConfig(c, spec, lang); len(matches) > 0 {
-			return JSLookup{Matches: matches, Matched: cand}, true
-		}
-		return JSLookup{}, false
-	}
-	if local {
-		for _, cand := range ModuleNames(name) {
-			if found, ok := try(cand); ok {
-				return found
-			}
-		}
-		return JSLookup{Matched: name}
-	}
-	if override, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: name}, lang); found {
-		return JSLookup{Override: override, HasOverride: true, Matched: name}
-	}
-	for _, cand := range tsPathsFor(c).Candidates(name) {
-		id := aliasIdentity(cand)
-		if id == "" {
-			continue
-		}
-		for _, imp := range ModuleNames(id) {
-			if found, ok := try(imp); ok {
-				return found
-			}
-		}
-	}
-	if found, ok := try(name); ok {
+func namesFile(names []string) bool { return len(names) > 1 }
+
+type moduleRef struct{ root, ext string }
+
+type moduleSearch struct {
+	exts   []string
+	mapped func(name string) (JSLookup, bool)
+	find   func(ref moduleRef, names []string) (JSLookup, bool)
+}
+
+func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup {
+	if found, ok := s.mapped(name.root); ok {
 		return found
 	}
-	return JSLookup{Matched: name}
+	if !local {
+		for _, cand := range tsPathsFor(c).Candidates(name.root) {
+			ref := aliasRef(cand, s.exts)
+			if ref.root == "" {
+				continue
+			}
+			if found, ok := s.find(ref, ModuleNames(ref.root)); ok {
+				return found
+			}
+			if s.isAsset(c, cand) {
+				return JSLookup{Matched: cand, Asset: true}
+			}
+		}
+		if self, ok := selfImportOf(c, name.root); ok {
+			for _, file := range self.files {
+				ref := aliasRef(file, s.exts)
+				if found, foundOK := s.find(ref, ModuleNames(ref.root)); foundOK {
+					found.With = []label.Label{self.manifest}
+					return found
+				}
+				if s.isAsset(c, file) {
+					return JSLookup{Matched: file, Asset: true}
+				}
+			}
+		}
+	}
+	names := []string{name.root}
+	if local {
+		names = ModuleNames(name.root)
+	}
+	if found, ok := s.find(name, names); ok {
+		return found
+	}
+	return JSLookup{Matched: name.root}
+}
+
+func (s moduleSearch) isAsset(c *config.Config, cand string) bool {
+	file, _, _ := strings.Cut(cand, "?")
+	ext := path.Ext(file)
+	return ext != "" && !slices.Contains(s.exts, ext) && IsFile(c, file)
+}
+
+func findMapped(c *config.Config, indexedAs, lang, name string) (JSLookup, bool) {
+	override, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: indexedAs, Imp: name}, lang)
+	return JSLookup{Override: override, HasOverride: found, Matched: name}, found
+}
+
+func findModule(c *config.Config, ix *resolve.RuleIndex, indexedAs, lang string, names []string) (JSLookup, bool) {
+	for _, name := range names {
+		if found, ok := findMapped(c, indexedAs, lang, name); ok {
+			return found, true
+		}
+		if matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: indexedAs, Imp: name}, lang); len(matches) > 0 {
+			return JSLookup{Matches: matches, Matched: name}, true
+		}
+	}
+	return JSLookup{}, false
+}
+
+func findJSImportAs(c *config.Config, ix *resolve.RuleIndex, indexedAs, lang, name string, local bool) JSLookup {
+	return moduleSearch{
+		exts:   JSModuleExts,
+		mapped: func(name string) (JSLookup, bool) { return findMapped(c, indexedAs, lang, name) },
+		find: func(_ moduleRef, names []string) (JSLookup, bool) {
+			return findModule(c, ix, indexedAs, lang, names)
+		},
+	}.run(c, moduleRef{root: name}, local)
 }
 
 var declarationSuffixes = []string{".d.ts", ".d.mts", ".d.cts"}
 
-func aliasIdentity(cand string) string {
+func aliasRef(cand string, exts []string) moduleRef {
 	for _, suffix := range declarationSuffixes {
 		if trimmed, ok := strings.CutSuffix(cand, suffix); ok {
 			cand = trimmed
 			break
 		}
 	}
-	root, _, _ := relativeRef("", "/"+cand, JSModuleExts)
-	return root
+	root, _, moduleExt := relativeRef("", "/"+cand, exts)
+	return moduleRef{root: root, ext: moduleExt}
 }
 
 func IsAssetSource(src string) bool {
@@ -80,8 +128,50 @@ func IsAssetSource(src string) bool {
 
 func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
 	return func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
-		return FindJSImport(c, ix, lang, ref.Root, ref.Relative)
+		found := moduleSearch{
+			exts:   JSModuleExts,
+			mapped: func(name string) (JSLookup, bool) { return findMapped(c, lang, lang, name) },
+			find: func(ref moduleRef, names []string) (JSLookup, bool) {
+				if found, ok := findComponent(c, ix, ref); ok {
+					return found, true
+				}
+				if found, ok := findModule(c, ix, lang, lang, names); ok || !namesFile(names) {
+					return found, ok
+				}
+				return findScript(c, ix, otherScripts(lang), names)
+			},
+		}.run(c, moduleRef{root: ref.Root}, ref.Relative)
+		for _, script := range append([]string{lang}, otherScripts(lang)...) {
+			if !found.resolved() && found.Hint == "" {
+				found.Hint = programHint(c, ix, script, ref)
+			}
+		}
+		return found
 	}
+}
+
+func findComponent(c *config.Config, ix *resolve.RuleIndex, ref moduleRef) (JSLookup, bool) {
+	ext := path.Ext(ref.root)
+	if !slices.Contains(componentExts, ext) {
+		return JSLookup{}, false
+	}
+	component := strings.TrimPrefix(ext, ".")
+	return findModule(c, ix, component, component, []string{strings.TrimSuffix(ref.root, ext)})
+}
+
+func otherScripts(lang string) []string {
+	return slices.DeleteFunc(slices.Clone(ScriptLanguages), func(script string) bool { return script == lang })
+}
+
+func (l JSLookup) resolved() bool { return l.HasOverride || l.Asset || len(l.Matches) > 0 }
+
+func programHint(c *config.Config, ix *resolve.RuleIndex, lang string, ref ImportRef) string {
+	for _, kind := range []string{lang + "_binary", lang + "_test"} {
+		if programs := findJSImportAs(c, ix, kind, lang, ref.Root, ref.Relative).Matches; len(programs) > 0 {
+			return "the file is in the srcs of " + kind + " " + JoinMatches(programs) + ", which nothing can import; move the imported code to a " + lang + "_library"
+		}
+	}
+	return ""
 }
 
 func JSImportRefs(refs []ImportRef) []ImportRef {
@@ -90,6 +180,7 @@ func JSImportRefs(refs []ImportRef) []ImportRef {
 	for _, ref := range refs {
 		if i, ok := index[ref.Root]; ok {
 			out[i].Relative = out[i].Relative || ref.Relative
+			out[i].Optional = out[i].Optional && ref.Optional
 			if out[i].Ext == "" {
 				out[i].Ext = ref.Ext
 			}

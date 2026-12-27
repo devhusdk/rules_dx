@@ -1,1 +1,1 @@
-export const word: string = "hello";
+export const word = "hello";

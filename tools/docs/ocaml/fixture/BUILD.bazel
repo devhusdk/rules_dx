@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "only_on")
 load("//ocaml:defs.bzl", "ocaml_library", "ocaml_module", "ocaml_signature")
-load("//tools/docs/ocaml:defs.bzl", "ocaml_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -12,6 +12,7 @@ package(
 ocaml_signature(
     name = "shapes_sig",
     src = "src/shapes.mli",
+    docs_package = "shapes",
 )
 
 ocaml_module(
@@ -22,35 +23,24 @@ ocaml_module(
 
 ocaml_library(
     name = "shapes_lib",
+    docs_config = "odoc=fixture",
+    docs_package = "shapes",
     manifest = [
         ":shapes",
         ":shapes_sig",
     ],
 )
 
-ocaml_doc_shard(
-    name = "shapes_lib_docs",
-    config = "odoc=fixture",
-    lib = ":shapes_lib",
-    package = "shapes",
-)
-
-ocaml_doc_shard(
-    name = "shapes_docs",
-    lib = ":shapes_sig",
-    package = "shapes",
-)
-
 build_test(
     name = "shards_build_test",
+    target_compatible_with = only_on(["//tools/docs/ocaml:odoc_cell"]),
     targets = [
-        ":shapes_docs",
-        ":shapes_lib_docs",
+        ":shapes_lib.docs",
+        ":shapes_sig.docs",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -125,7 +125,7 @@ fn go_mod_ignores_non_dependency_directives_and_missing_module_fails() {
 
 #[test]
 fn go_mod_keeps_comments_and_urls_out_of_the_parse() {
-    let text = "module example.com/root\n\ngo 1.24.12\n\nrequire (\n\thttps://example.com/a v1.0.0 // indirect\n\texample.com/b v1.0.0\n)\n\nreplace https://example.com/a => example.com/a v1.1.0\n";
+    let text = "module example.com/root\n\ngo 1.24.12\n\nrequire (\n\texample.com/a v1.0.0 // see https://example.com/a v0.9.0\n\texample.com/b v1.0.0\n)\n\nreplace example.com/a => example.com/a v1.1.0 // from https://example.com/a v0.8.0\n";
     let packages = go_locked_packages(text).expect("parses");
     assert_eq!(
         packages

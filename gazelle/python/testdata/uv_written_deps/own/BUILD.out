@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "fetch",
+    srcs = ["fetch.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@tools//requests"],
+)
+
+python_library(
+    name = "send",
+    srcs = ["send.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@tools//requests"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

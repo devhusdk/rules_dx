@@ -1,8 +1,7 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//android:defs.bzl", "android_apk")
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//core:platform_key.bzl", "platform_constraints")
 
 package(default_visibility = ["//android:__subpackages__"])
 
@@ -35,30 +34,6 @@ android_apk(
         ":report",
         "//android/tests/fixtures/adopt_android/native:jni_bridge",
     ],
-)
-
-android_adb_install(
-    name = "install",
-    apk = ":adopt_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start",
-    activity = "org.example.adoptandroid.MainActivity",
-    app_id = "org.example.adoptandroid",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "log",
-    serial = "emulator-5554",
-)
-
-android_check(
-    name = "check_apk_test",
-    package = ":adopt_apk_unsigned_file",
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 rust_test(
@@ -94,8 +69,16 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = [
+        "src/main/AndroidManifest.xml",
+        "src/main/res/values/strings.xml",
+    ],
 )

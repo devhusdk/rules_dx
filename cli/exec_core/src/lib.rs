@@ -7,4 +7,6 @@ pub mod common;
 pub mod failure;
 pub mod guidance;
 pub mod lock_files;
+pub mod lock_scope;
+pub mod mixed_sets;
 pub mod repo_mapping;

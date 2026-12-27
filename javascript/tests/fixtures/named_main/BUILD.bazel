@@ -1,12 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//core/tests:entry_point.bzl", "entry_point_test")
-load("//javascript:defs.bzl", "javascript_binary")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "greeter",
@@ -38,9 +35,13 @@ dx_direct_sources_test(
     target_under_test = ":main_outside_srcs",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "format",
+    srcs = ["format.js"],
 )

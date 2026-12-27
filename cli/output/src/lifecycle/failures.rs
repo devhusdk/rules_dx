@@ -3,6 +3,7 @@ use super::types::{
     BuildFailureEvent, FailureFacts, FailureRelated, GenerationDetail, TestCase, TestOutcome,
 };
 use super::{BUILD_FAILURE_RECORD_VERSION, EVENT_MESSAGE_LIMIT, FAILING_CASE_LIMIT};
+use crate::findings::fix_value;
 use crate::validation::{OutputError, check_path};
 use dx_error::Location;
 use dx_error::code::ErrorCode;
@@ -49,10 +50,7 @@ pub fn generation_error_event(
         let _unused86 = map.insert("import".to_owned(), Value::String(import.to_owned()));
     }
     if let Some((file, directive)) = detail.fix {
-        let _unused87 = map.insert(
-            "fix".to_owned(),
-            serde_json::json!({ "path": file, "directive": directive }),
-        );
+        let _unused87 = map.insert("fix".to_owned(), fix_value(file, directive));
     }
     Ok(Value::Object(map))
 }

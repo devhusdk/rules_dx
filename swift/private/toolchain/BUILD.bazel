@@ -1,15 +1,13 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:exclude libc_single_threaded.S
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "archives.bzl",
-    "extensions.bzl",
     "repos.bzl",
     "toolchain.bzl",
 ])
@@ -130,20 +128,6 @@ cc_library(
     alwayslink = True,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "archives.bzl",
-        "repos.bzl",
-        "extensions.bzl",
-        "tests.bzl",
-        "toolchain.bzl",
-        "windows.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([
@@ -151,5 +135,26 @@ module_srcs(
         "*.lock.json",
     ]) + ["BUILD.bazel"] + [
         "libc_single_threaded.S",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "ubuntu22.04_amd64_sysroot.lock.json",
+        "ubuntu22.04_arm64_sysroot.lock.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "archives.bzl",
+        "extensions.bzl",
+        "repos.bzl",
+        "tests.bzl",
+        "toolchain.bzl",
+        "windows.bzl",
     ],
 )

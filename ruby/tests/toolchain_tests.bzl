@@ -244,6 +244,21 @@ def ruby_missing_cc_toolchain_tests(name, size):
         target_under_test = name + "_ruby_install",
         size = size,
     )
+    rb_bundle_install(
+        name = name + "_pure_install",
+        testonly = True,
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        native_extensions = False,
+        ruby = name + "_ruby",
+        tags = ["manual"],
+    )
+    _no_gem_compiler_test(
+        name = name + "_pure_test",
+        target_under_test = name + "_pure_install",
+        size = size,
+    )
     _jruby_without_cc_toolchain_test(
         name = name + "_jruby_test",
         target_under_test = name + "_jruby_install",
@@ -263,6 +278,13 @@ def _gem_compiler_impl(ctx):
         asserts.true(env, "/check_platform.rb \"$bundle_dir\" " in command and " \"riscv64 Linux\" && " in command, "the install for riscv64 does not check for extensions of another platform: " + command)
     return analysistest.end(env)
 
+def _no_gem_compiler_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "BundleInstall")
+    if action:
+        asserts.equals(env, [], [file.path for file in action.inputs.to_list() if file.basename == "cc_install.txt"], "an install without native extensions uses the C++ toolchain")
+    return analysistest.end(env)
+
 def _for_platform(platform):
     return {
         "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_java"))],
@@ -270,6 +292,10 @@ def _for_platform(platform):
     }
 
 _gem_compiler_test = platform_analysistest(_gem_compiler_impl, config_settings = _for_platform(Label("//tools/platforms:linux_riscv64")))
+
+_no_gem_compiler_test = platform_analysistest(_no_gem_compiler_impl, config_settings = _NO_CC_TOOLCHAIN | {
+    "//command_line_option:platforms": [str(Label("//ruby/tests:linux_ppc64le"))],
+})
 
 def _no_platform_check_impl(ctx):
     env = analysistest.begin(ctx)
@@ -329,7 +355,7 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
             **kwargs,
         )
 
-_SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
+_SEVEN_ZIP = Label("@dx_seven_zip_host//:7z.exe")
 
 def _install_steps(platform):
     steps = []

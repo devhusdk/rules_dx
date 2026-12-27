@@ -1,5 +1,5 @@
 use super::check::{
-    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
+    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, terraform_mirrors,
 };
 use super::config_tools::{
     ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
@@ -16,7 +16,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH_JSON, StdoutTo};
 use quality_plan_types::cue::cue_module_roots;
 use quality_plan_types::{
     JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, OCI_LAYOUT_DIR_REL, ZANUDA_REPORT_REL,
@@ -62,7 +62,9 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
 ];
 
 pub(crate) struct Surroundings<'plan> {
+    pub check_only: &'plan [String],
     pub known: &'plan BTreeSet<String>,
+    pub listed: &'plan [String],
     pub resolves: &'plan [String],
     pub siblings: &'plan [String],
     pub sources: &'plan [FileInput],
@@ -116,17 +118,14 @@ fn trivy_steps(
         tokenized(
             TOOL,
             root,
-            input.scratch_root.join(OCI_LAYOUT_DIR_REL).as_os_str(),
+            staged_path(input.scratch_root, OCI_LAYOUT_DIR_REL).as_os_str(),
         )?,
     ));
     made.files.push((
         tokenized(
             TOOL,
             root,
-            input
-                .scratch_root
-                .join(commands::TRIVY_IMAGE_IGNORE_REL)
-                .as_os_str(),
+            staged_path(input.scratch_root, commands::TRIVY_IMAGE_IGNORE_REL).as_os_str(),
         )?,
         tokenized(TOOL, root, OsStr::new(commands::TRIVY_IMAGE_IGNORE_BODY))?,
     ));
@@ -153,7 +152,7 @@ fn structure_test_steps(
     if configs.is_empty() || files.is_empty() {
         return Ok(Vec::new());
     }
-    let archive = input.scratch_root.join(DOCKER_ARCHIVE_REL);
+    let archive = staged_path(input.scratch_root, DOCKER_ARCHIVE_REL);
     made.archives.push((
         Path::new(EXECROOT)
             .join(layout)
@@ -287,7 +286,13 @@ pub(super) fn plan(
                 .iter()
                 .map(|name| {
                     let file = staged_path(input.scratch_root, name);
-                    commands::flatc_check(binary, &file, input.scratch_root, &out)
+                    commands::flatc_check(
+                        binary,
+                        &file,
+                        input.scratch_root,
+                        &out,
+                        input.capability == "lint",
+                    )
                 })
                 .collect()
         }
@@ -296,7 +301,7 @@ pub(super) fn plan(
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
         "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
-        "pkl" => pkl_steps(input, files, around.sources)?,
+        "pkl" => pkl_steps(input, files),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -351,7 +356,7 @@ pub(super) fn plan(
             input.config,
         )?],
         "schema_check" => {
-            let groups = serde_json::json!({"schemas": around.resolves, "sources": files});
+            let groups = serde_json::json!({"schemas": around.listed, "sources": files});
             vec![listed_files_step(
                 tool_id,
                 input,
@@ -364,7 +369,7 @@ pub(super) fn plan(
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, around.sources, root),
-        "trivy_config" => return trivy_config(input, files, around),
+        "trivy_config" => return trivy_config(input, files, around, root),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
         "julialint" => return julialint(input, files, root),
@@ -616,6 +621,7 @@ fn fsharplint_steps(
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
     let flags = commands::FsharplintContext {
+        assembly: &context.assembly,
         compile: &compile,
         refs: &references,
         defines: &context.defines,
@@ -744,7 +750,7 @@ fn pkl_lsp_steps(
     made.dirs.push(tokenized(
         TOOL,
         root,
-        input.scratch_root.join(PKL_LSP_HOME_REL).as_os_str(),
+        staged_path(input.scratch_root, PKL_LSP_HOME_REL).as_os_str(),
     )?);
     Ok(vec![super::scripting::pkl_lsp_invocation(
         input.tool,
@@ -925,23 +931,17 @@ fn cue(
     Ok(explicit)
 }
 
-fn pkl_steps(
-    input: &CheckInput<'_>,
-    files: &[String],
-    sources: &[FileInput],
-) -> Result<Vec<Invocation>, RunnerError> {
-    const TOOL: &str = "pkl";
-    let mut spawns = Vec::with_capacity(files.len());
-    for name in files {
-        let bytes = source(TOOL, name, sources)?;
-        spawns.push(commands::pkl_eval(
-            &input.tool.binary,
-            &staged_path(input.scratch_root, name),
-            input.scratch_root,
-            pkl_load_only(&text(TOOL, name, bytes)?),
-        ));
-    }
-    Ok(spawns)
+fn pkl_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> {
+    files
+        .iter()
+        .map(|name| {
+            commands::pkl_eval(
+                &input.tool.binary,
+                &staged_path(input.scratch_root, name),
+                input.scratch_root,
+            )
+        })
+        .collect()
 }
 
 fn markdown_step(
@@ -1036,6 +1036,7 @@ fn scalafix_steps(
     made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
     let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
+        args: &input.tool.args,
         config: required(TOOL, input)?,
         sourceroot: input.scratch_root,
         classpath: &jars,
@@ -1062,12 +1063,13 @@ fn weeder_step(
             "the target wrote no .hie files; weeder needs the Haskell compile replay".to_owned(),
         ));
     }
-    let config = input.scratch_root.join(super::weeder::CONFIG_FILE);
+    let config = staged_path(input.scratch_root, super::weeder::CONFIG_FILE);
     made.files.push((
         tokenized(TOOL, root, config.as_os_str())?,
-        super::weeder::DEFAULT_CONFIG.to_owned(),
+        super::weeder::config(&input.tool.args, input.staged)
+            .map_err(|message| execution(TOOL, message))?,
     ));
-    let hie = input.scratch_root.join(super::weeder::HIE_REL);
+    let hie = staged_path(input.scratch_root, super::weeder::HIE_REL);
     Ok(vec![commands::weeder_check(
         &input.tool.binary,
         &config,
@@ -1096,15 +1098,16 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             .map(str::to_owned)
             .collect()
     };
-    let known = shipped(super::ZANUDA_SHIPPED);
+    let shipped_lints = shipped(super::ZANUDA_SHIPPED);
     let enabled = match input.tool.bound_config() {
         Some(bytes) => shipped(&text(TOOL, "config", bytes)?),
-        None => known.clone(),
+        None => shipped_lints.clone(),
     };
-    let disabled: Vec<&str> = known
+    let disabled: Vec<&str> = shipped_lints
         .iter()
-        .filter(|lint| !enabled.contains(lint))
         .map(String::as_str)
+        .chain(super::ZANUDA_OPT_IN.iter().copied())
+        .filter(|lint| !enabled.iter().any(|kept| kept == lint))
         .collect();
     let mut lines = Vec::with_capacity(files.len());
     for workspace in files {
@@ -1127,7 +1130,7 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             "{}\t{}\t{}",
             kind.0,
             staged_path(input.scratch_root, workspace).display(),
-            input.scratch_root.join(&rel).display()
+            staged_path(input.scratch_root, &rel).display()
         ));
     }
     if lines.is_empty() {
@@ -1184,7 +1187,7 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
     Ok(Explicit {
         invocations: vec![commands::jet_check(
             &input.tool.binary,
-            &input.scratch_root.join("dx-jet/config.toml"),
+            &staged_path(input.scratch_root, "dx-jet/config.toml"),
             input.scratch_root,
             &report,
         )],
@@ -1262,7 +1265,7 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
         .staged
         .iter()
         .any(|name| name.starts_with("dx-luals/mod/"))
-        .then(|| PathBuf::from(format!("{SCRATCH_JSON}/dx-luals/mod")));
+        .then(|| staged_path(Path::new(SCRATCH_JSON), "dx-luals/mod"));
     let luarc = work.join("luarc.json");
     made.files.push((
         tokenized(TOOL, root, luarc.as_os_str())?,
@@ -1306,11 +1309,7 @@ fn terraform(
     for (dir, members) in &group_by_parent(input.scratch_root, &sources) {
         let checked: Vec<String> = members.iter().map(|member| member.1.clone()).collect();
         explicit.checked.extend(vec![Some(checked); 3]);
-        let abs_dir = if dir == "." {
-            input.scratch_root.to_path_buf()
-        } else {
-            input.scratch_root.join(dir)
-        };
+        let abs_dir = staged_path(input.scratch_root, dir);
         explicit.invocations.push(preflight_invocation(
             preflight,
             terraform_preflight::MODE_INIT,
@@ -1339,8 +1338,10 @@ fn bicep_scan(
     bicep: &Path,
     cache: &Path,
     severities: &[&str],
-) -> Explicit {
-    let arm_dir = input.scratch_root.join(ARM_DIR_REL);
+    root: &str,
+) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "trivy_config";
+    let arm_dir = staged_path(input.scratch_root, ARM_DIR_REL);
     let mut explicit = Explicit::default();
     for (index, name) in files.iter().enumerate() {
         explicit.invocations.push(commands::bicep_build_stdout(
@@ -1349,28 +1350,32 @@ fn bicep_scan(
         ));
         explicit.if_ok.push(false);
         explicit.checked.extend(vec![Some(vec![name.clone()]); 2]);
-        let template = format!("{index}.json");
+        let template = arm_dir.join(format!("{index}.json"));
         explicit.stdout_to.push(Some(StdoutTo {
             arm_template: true,
-            path: format!("{SCRATCH}/{ARM_DIR_REL}/{template}"),
+            path: tokenized(TOOL, root, template.as_os_str())?,
         }));
         explicit.invocations.push(commands::trivy_config_check(
             &input.tool.binary,
-            &arm_dir.join(&template),
+            &template,
             cache,
             severities,
         ));
         explicit.if_ok.push(true);
         explicit.stdout_to.push(None);
     }
-    explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
     explicit
+        .made
+        .dirs
+        .push(tokenized(TOOL, root, arm_dir.as_os_str())?);
+    Ok(explicit)
 }
 
 fn trivy_config(
     input: &CheckInput<'_>,
     files: &[String],
     around: &Surroundings<'_>,
+    root: &str,
 ) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "trivy_config";
     let owned = trivy_severities(TOOL, input.tool, input.config)?;
@@ -1383,7 +1388,7 @@ fn trivy_config(
         .iter()
         .find(|helper| helper.name == "bicep")
     {
-        return Ok(bicep_scan(input, files, &bicep.binary, &cache, &severities));
+        return bicep_scan(input, files, &bicep.binary, &cache, &severities, root);
     }
     if let Some(chart_root) = helm_chart_root(input.tool) {
         let chart = if chart_root.is_empty() {

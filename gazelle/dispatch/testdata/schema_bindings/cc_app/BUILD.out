@@ -1,0 +1,20 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_library(
+    name = "cc_app",
+    srcs = ["app.cc"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//avro/api:api_cc",
+        "//capnp/api:api_cc",
+        "//fbs/api:api_cc",
+        "//thrift/shapes:shapes_cc",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

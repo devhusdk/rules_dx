@@ -146,9 +146,9 @@ fn a_lock_replaced_by_an_escaping_link_is_restored_without_touching_the_target()
 }
 
 #[test]
-fn restore_all_leaves_a_manifest_that_other_sets_share() {
+fn restore_all_puts_back_every_set_and_the_root_lock() {
     let sets = [
-        ("maven", Ecosystem::Maven, "MODULE.bazel", "maven.json"),
+        ("maven", Ecosystem::Maven, "libs.toml", "maven.json"),
         (
             "web",
             Ecosystem::Npm,
@@ -171,8 +171,8 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
     let scratch = tempdir("apply-guard-");
     let root = scratch.path();
     let files = [
-        ("MODULE.bazel", "new"),
         ("MODULE.bazel.lock", "old"),
+        ("libs.toml", "old"),
         ("maven.json", "old"),
         ("web/package.json", "old"),
         ("web/pnpm-lock.yaml", "old"),
@@ -186,11 +186,13 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
     }
     assert_eq!(
         guard.changed_in(root, "maven"),
-        ["maven.json", "MODULE.bazel.lock"]
+        ["libs.toml", "maven.json", "MODULE.bazel.lock"]
     );
     assert_eq!(
         guard.restore_all(root).summary().as_deref(),
-        Some("maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel.lock (restored)")
+        Some(
+            "libs.toml, maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel.lock (restored)"
+        )
     );
     for (rel, want) in files {
         assert_eq!(read_file(root, rel), want, "{rel}");

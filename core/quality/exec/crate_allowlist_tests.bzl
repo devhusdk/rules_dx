@@ -3,15 +3,10 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_rust//rust:rust_common.bzl", "rust_common")
 
-visibility([
-    "//core/quality",
-    "//core/quality/capture",
-    "//core/quality/exec",
-    "//core/quality/parse",
-    "//core/quality/plan",
-])
+visibility("//core/quality/...")
 
 _SHARED_CRATES = [
+    "dx_os_sys_core",
     "dx_portable_name",
     "dx_tool_sys",
     "quality_exec_schema",
@@ -44,6 +39,7 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
 
 QUALITY_PLAN_CRATES = [
     "dx_host",
+    "dx_os_sys_core",
     "dx_path_core",
     "dx_subcommand",
     "dx_tool_sys",

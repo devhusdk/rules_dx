@@ -1,5 +1,5 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 
 package(default_visibility = ["//cc/tests/fixtures/cpp_app:__subpackages__"])
@@ -35,11 +35,26 @@ dx_diagnostics_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//tools/ci:__pkg__",
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "clean.cc",
+        "findings.cc",
+        "lint_error.cc",
+        "modernize.cc",
+        "syntax_error.cc",
+        "type_error.cc",
+        "unused.cc",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )

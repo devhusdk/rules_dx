@@ -4,7 +4,7 @@ load("@rules_powershell//powershell:defs.bzl", "PwshInfo")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
-visibility(["//core/quality/testdata", "//powershell/tests/quality", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//powershell/tests/quality", "//tools/testing/conformance"])
 
 TOOLS = {
     "psscriptanalyzer": {

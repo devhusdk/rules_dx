@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = [
+    "//core/quality:__subpackages__",
+    "//protobuf:__subpackages__",
+])
+
+module_srcs(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks.bzl",
+    ],
+)

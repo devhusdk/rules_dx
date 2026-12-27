@@ -1,7 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library")
-load("//tools/docs/dart:defs.bzl", "dart_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -18,13 +18,13 @@ flutter_library(
     deps = ["@dx_flutter_app_deps//:flutter"],
 )
 
-dart_doc_shard(
-    name = "badge_docs",
-    lib = ":badge",
+build_test(
+    name = "docs_build_test",
+    size = "small",
+    targets = [":badge.docs"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

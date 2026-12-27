@@ -9,8 +9,16 @@
 	"setup": {
 		"cc_toolchains": true
 	},
+	"commands": {
+		"pub": "@rules_dx//flutter:pub"
+	},
 	"tools": [],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+	"evidence": {
+		"windows_arm64": {
+			"vendor": "https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json"
+		}
+	},
 	"unsupported": {
 		"windows_arm64": "rules_flutter 0.4.1 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
 	},

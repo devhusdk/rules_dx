@@ -2,20 +2,15 @@ use crate::manifests::str_at;
 use crate::quality::rules_dx_label;
 use crate::registries::core_manifests;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
 use serde_json::Value;
 
 pub(super) const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
 
 pub(super) const LOADS_END: &str = "# END GENERATED LANG ASPECT LOADS\n";
 
-pub(super) const EXPORTS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT EXPORTS\n";
+pub(super) const EXPORTS_BEGIN: &str = "# BEGIN GENERATED DOCS ASPECT EXPORTS\n";
 
-pub(super) const EXPORTS_END: &str = "# END GENERATED LANG ASPECT EXPORTS\n";
-
-pub(super) const SHARDS_BEGIN: &str = "# BEGIN GENERATED LANG SHARD ASPECTS\n";
-
-pub(super) const SHARDS_END: &str = "# END GENERATED LANG SHARD ASPECTS\n";
+pub(super) const EXPORTS_END: &str = "# END GENERATED DOCS ASPECT EXPORTS\n";
 
 pub(super) const TABLES_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLES\n";
 
@@ -25,51 +20,17 @@ pub(super) const MEMBER: &str = "MEMBER";
 
 type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
 
-pub(super) fn aspect_names(value: &Value) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-    match value {
-        Value::Null => {}
-        Value::Array(listed) => push_names(&mut names, listed)?,
-        Value::Object(groups) => {
-            for (group, listed) in groups {
-                let listed = listed
-                    .as_array()
-                    .ok_or_else(|| format!("aspects.{group} is not a list of aspect names"))?;
-                push_names(&mut names, listed)?;
-            }
-        }
-        Value::Bool(_) | Value::Number(_) | Value::String(_) => {
-            return Err(format!(
-                "aspects is {value}, not a list of aspect names or an object of lists"
-            ));
-        }
-    }
-    Ok(names)
-}
-
-fn push_names(names: &mut Vec<String>, listed: &[Value]) -> Result<(), String> {
-    for name in listed {
-        names.push(str_at(name, "aspect")?.to_owned());
-    }
-    Ok(())
-}
-
-pub(super) fn is_shard(name: &str) -> bool {
-    name.starts_with("real_")
-}
-
-fn lang_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
-    let mut found = Vec::new();
-    for table_key in ["quality", "docs"] {
-        let Some(table) = manifest.get(table_key) else {
-            continue;
-        };
-        let label = str_at(&table["bzl"], "bzl")?;
-        for name in aspect_names(&table["aspects"])? {
-            found.push((label.to_owned(), name));
-        }
-    }
-    Ok(found)
+fn docs_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
+    let Some(docs) = manifest.get("docs") else {
+        return Ok(Vec::new());
+    };
+    let label = str_at(&docs["bzl"], "docs.bzl")?;
+    docs["aspects"]
+        .as_array()
+        .ok_or_else(|| format!("{label}: docs.aspects is not a list of aspect names"))?
+        .iter()
+        .map(|name| Ok((label.to_owned(), str_at(name, "docs aspect")?.to_owned())))
+        .collect()
 }
 
 fn split_block<'text>(
@@ -98,13 +59,7 @@ fn table_files<'manifest>(
 ) -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     for manifest in manifests {
-        let Some(quality) = manifest.get("quality") else {
-            continue;
-        };
-        if quality
-            .get("aspects")
-            .is_some_and(|aspects| !aspects.is_null())
-        {
+        if let Some(quality) = manifest.get("quality") {
             let _previous = found.insert(str_at(&quality["bzl"], "quality.bzl")?.to_owned());
         }
     }
@@ -199,7 +154,7 @@ pub(super) fn parse_loads(block: &str) -> Result<Loads, String> {
 
 fn generated_symbol(label: &str, symbol: &(String, String)) -> Result<bool, String> {
     let (local, exported) = (&symbol.0, &symbol.1);
-    if exported.ends_with("_aspect") && local.strip_prefix('_') == Some(exported.as_str()) {
+    if exported.ends_with("_docs_aspect") && local.strip_prefix('_') == Some(exported.as_str()) {
         return Ok(true);
     }
     if exported == MEMBER {
@@ -215,22 +170,9 @@ pub(super) fn all_languages_bzl(
 ) -> Result<String, String> {
     let core_rows = core_manifests(core)?;
     let files = table_files(manifests.values().chain(&core_rows))?;
-    let mut table_loads = table_symbols(&files)?;
     let mut aspects = BTreeSet::new();
-    let mut shard_aspects = BTreeSet::new();
     for manifest in manifests.values().chain(&core_rows) {
-        aspects.extend(lang_aspects(manifest)?);
-        if let Some(groups) = manifest
-            .get("quality")
-            .and_then(|quality| quality.get("aspects"))
-            .filter(|groups| groups.is_object())
-        {
-            shard_aspects.extend(aspect_names(groups)?.into_iter().filter(|n| is_shard(n)));
-        }
-    }
-    let mut by_label: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for aspect in &aspects {
-        by_label.entry(&aspect.0).or_default().push(&aspect.1);
+        aspects.extend(docs_aspects(manifest)?);
     }
     let (_, current_loads, _) = split_block(current, LOADS_BEGIN, LOADS_END)?;
     let mut loads = Loads::new();
@@ -241,35 +183,26 @@ pub(super) fn all_languages_bzl(
             }
         }
     }
-    for (label, names) in &by_label {
-        let symbols = loads.entry((*label).to_owned()).or_default();
-        symbols.extend(table_loads.remove(*label).unwrap_or_default());
-        symbols.extend(names.iter().map(|n| (format!("_{n}"), (*n).to_owned())));
+    for (label, symbols) in table_symbols(&files)? {
+        loads.entry(label).or_default().extend(symbols);
     }
-    if let Some(label) = table_loads.keys().next() {
-        return Err(format!("{label} names no aspect"));
+    for aspect in &aspects {
+        let _previous = loads
+            .entry(aspect.0.clone())
+            .or_default()
+            .insert((format!("_{}", aspect.1), aspect.1.clone()));
     }
-    let load_text = load_lines(&loads);
     let export_lines: Vec<String> = aspects
         .iter()
         .map(|aspect| format!("{0} = _{0}", aspect.1))
         .collect();
     let exports = format!("{}\n", export_lines.join("\n\n"));
-    let mut shards = String::from("_SHARD_ASPECTS = {\n");
-    for name in &shard_aspects {
-        let shard = name
-            .strip_suffix("_aspect")
-            .ok_or_else(|| format!("{name}: aspect names end in _aspect"))?;
-        writeln!(shards, "    \"{shard}\": _{name},").map_err(|error| error.to_string())?;
-    }
-    shards.push_str("}\n");
-    let with_loads = splice(current, LOADS_BEGIN, LOADS_END, &load_text)?;
+    let with_loads = splice(current, LOADS_BEGIN, LOADS_END, &load_lines(&loads))?;
     let with_exports = splice(&with_loads, EXPORTS_BEGIN, EXPORTS_END, &exports)?;
-    let with_tables = splice(
+    splice(
         &with_exports,
         TABLES_BEGIN,
         TABLES_END,
         &family_members(&files)?,
-    )?;
-    splice(&with_tables, SHARDS_BEGIN, SHARDS_END, &shards)
+    )
 }

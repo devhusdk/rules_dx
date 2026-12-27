@@ -104,7 +104,9 @@ dart_config(
 
 Then set `aspect_hints = [":analysis_options"]` on your targets. Format
 ignores `deps`. The analyzer checks `analysis_options.yaml` too, so an
-include it cannot load or an unknown lint is an error.
+include it cannot load or an unknown lint is an error. `dx generate` lists the
+file in a `yaml_library`, whose checks read it as YAML. If you do not use
+`dx generate`, list it yourself.
 
 ### Shipped config
 
@@ -118,38 +120,60 @@ uses the analyzer's own lint names.
 A test reads the pinned analyzer's lint list, so a lint added by an SDK upgrade
 fails until it is enabled or excluded with a reason.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Dart target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
+
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every Dart library with a `lib/`
 source. It works for `flutter_library` targets too. The docs hold each
-symbol's first doc paragraph, not its signature or source location. To
-declare a docs target yourself, use `dart_doc_shard` from
-`@rules_dx//dart:defs.bzl`.
+symbol's first doc paragraph, not its signature or source location. To build
+the docs of one library, run `bazel build //path:name.docs`. The docs use the
+Dart package name. Set `docs_package` on the library to use another one.
 
 ## Toolchain
 
-rules_dx registers the toolchains of the default Dart SDK, so a project that
-declares no other SDK needs no setup.
-
-To use another SDK, add a `bazel_dep` on `rules_dart`, declare the SDK with a
-`dart` tag (`dart.toolchain`, `dart.release`, `dart.custom_sdk` or
-`dart.checkout`) and register the SDK toolchains yourself:
+rules_dx registers the Dart toolchains, so you need no setup to use the pinned
+SDK. To pick another version, add this to `MODULE.bazel`:
 
 ```python
-dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
-use_repo(dart, "dart_host_toolchains", "dart_toolchains")
-
-register_toolchains(
-    "@dart_toolchains//:all",
-    "@dart_host_toolchains//:all",
-)
+dart = use_extension("@rules_dx//dart:extensions.bzl", "dart")
+dart.toolchain(dart_version = "3.14.3")
 ```
 
-Choose the SDK with `dart.use_sdk` or with
-`--@rules_dart//dart:sdk=<name>`. If the flag names an SDK and you did not
-register those toolchains, the build fails and names `register_toolchains`.
-The same holds when `dart.use_sdk` chooses another SDK and you do not register
-the toolchains: the build fails instead of using the default SDK.
+You can declare more SDKs beside it. Give each one a `name`:
+
+| Tag | Declares |
+| --- | --- |
+| `dart.toolchain` | A release with checksums that rules_dx knows |
+| `dart.release` | Another published release. You give its checksums |
+| `dart.custom_sdk` | An SDK in another repository, such as a fork's build |
+| `dart.checkout` | An SDK you built in a dart-lang/sdk checkout |
+
+Builds use the SDK named `dart`. To use another one for every build, name it
+with `dart.use_sdk`:
+
+```python
+dart.toolchain(name = "next", dart_version = "3.14.3")
+dart.use_sdk(name = "next")
+```
+
+To use it for one build, pass `--@rules_dx//dart:sdk=next`. If you name an SDK
+that you did not declare, the build fails and lists the names you can use.
 
 ### Examples
 

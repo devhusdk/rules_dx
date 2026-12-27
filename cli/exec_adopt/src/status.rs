@@ -1,4 +1,3 @@
-use dx_error::stdio::counted;
 use std::io::Write;
 
 use clap::ValueEnum as _;
@@ -16,14 +15,15 @@ use super::AdoptEnv;
 use super::config;
 use super::init_files;
 use super::init_files::Drift;
-use super::operational;
 use super::status_environment::{Environment, environment_checks};
 use super::status_tools;
 use super::status_unsupported::unsupported_checks;
+use super::{operational, summaries_suppressed};
 use alloc::collections::BTreeSet;
 use dx_adopt::scaffold::{Deployments, RELEASE_CALLER};
 use dx_adopt::{CiProvider, FileSnapshot, Ownership};
 use dx_error::code::ErrorCode;
+use dx_error::stdio::counted;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
 use dx_module_bazel::MODULE_BAZEL;
@@ -38,6 +38,14 @@ use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::path::Path;
+
+struct Report {
+    bound: Bindings,
+    checks: Vec<dx_adopt::StatusCheck>,
+    owned: Vec<OwnedFileEvent>,
+    passed: usize,
+    records: Vec<CapabilityEvent>,
+}
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -374,6 +382,11 @@ fn remote_cache_check(
         Err(problem) => return check("warn", problem.to_string(), problem.hint().to_owned()),
     };
     let url = state.cache.url.clone();
+    let key = if state.key_accepted {
+        "accepted key"
+    } else {
+        "untested key"
+    };
     let credential = match &state.status {
         RemoteStatus::TurnedOff => {
             return check(
@@ -382,7 +395,7 @@ fn remote_cache_check(
                 format!("unset {OFF_ENV}"),
             );
         }
-        RemoteStatus::MissingKey(_) => {
+        RemoteStatus::MissingKey(_) | RemoteStatus::RejectedKey(_) => {
             let message = state.gap().unwrap_or_default();
             let (detail, hint) = message.split_once("; ").unwrap_or((&message, ""));
             return check("warn", detail.to_owned(), hint.to_owned());
@@ -394,8 +407,8 @@ fn remote_cache_check(
                 "make the user cache directory writable".to_owned(),
             );
         }
-        RemoteStatus::Active(Credential::Env(name)) => format!("key from {name}"),
-        RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
+        RemoteStatus::Active(Credential::Env(name)) => format!("{key} from {name}"),
+        RemoteStatus::Active(Credential::File(path)) => format!("{key} from {}", path.display()),
         RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
         RemoteStatus::Active(Credential::RcFiles) => "credentials from the rc files".to_owned(),
     };
@@ -435,17 +448,14 @@ fn remote_cache_check(
 
 fn emit_status_json(
     invocation: &Invocation,
-    checks: &[dx_adopt::StatusCheck],
-    bound: &Bindings,
-    records: &[CapabilityEvent],
-    owned: &[OwnedFileEvent],
+    report: &Report,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
     if let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default")) {
         return exit;
     }
-    for check in checks {
+    for check in &report.checks {
         if let Err(exit) = emit_built(
             out,
             status_event(&StatusEvent {
@@ -458,11 +468,12 @@ fn emit_status_json(
             return exit;
         }
     }
-    let events = bound
+    let events = report
+        .bound
         .configs
         .iter()
         .map(config_file_event)
-        .chain(bound.tools.iter().map(family_tools_event));
+        .chain(report.bound.tools.iter().map(family_tools_event));
     for event in events {
         match event {
             Ok(item) => {
@@ -481,7 +492,7 @@ fn emit_status_json(
             }
         }
     }
-    for capability in records {
+    for capability in &report.records {
         match capability_event(capability) {
             Ok(event) => {
                 if let Err(exit) = emit_event(out, &event) {
@@ -499,7 +510,7 @@ fn emit_status_json(
             }
         }
     }
-    for file in owned {
+    for file in &report.owned {
         match owned_file_event(file) {
             Ok(event) => {
                 if let Err(exit) = emit_event(out, &event) {
@@ -517,7 +528,7 @@ fn emit_status_json(
             }
         }
     }
-    if let Some((code, message)) = failure(checks) {
+    if let Some((code, message)) = failure(&report.checks) {
         return operational(invocation, out, err, code, &message);
     }
     if let Err(exit) = emit_event(out, &command_finished(0, &FinishedCounts::default())) {
@@ -528,22 +539,35 @@ fn emit_status_json(
 
 fn print_status_text(
     invocation: &Invocation,
-    checks: &[dx_adopt::StatusCheck],
-    bound: &Bindings,
-    records: &[CapabilityEvent],
-    owned: &[OwnedFileEvent],
+    report: &Report,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    if let Err(exit) = check_stdout_write(writeln!(out, "{}", dx_adopt::render_status_text(checks)))
+    if !report.checks.is_empty()
+        && let Err(exit) = check_stdout_write(writeln!(
+            out,
+            "{}",
+            dx_adopt::render_status_text(&report.checks)
+        ))
     {
         return exit;
     }
-    let config_lines = bound
+    if report.passed > 0
+        && !summaries_suppressed(invocation)
+        && let Err(exit) = check_stdout_write(writeln!(
+            out,
+            "{} ok; run `dx status --all` to see every check",
+            counted(report.passed, "check", "checks")
+        ))
+    {
+        return exit;
+    }
+    let config_lines = report
+        .bound
         .configs
         .iter()
         .map(|config| format!("config {}: {}", config.tool, config.file));
-    let tool_lines = bound.tools.iter().map(|entry| {
+    let tool_lines = report.bound.tools.iter().map(|entry| {
         format!(
             "tools {} {}: {}",
             entry.family,
@@ -556,12 +580,12 @@ fn print_status_text(
             return exit;
         }
     }
-    for capability in records {
+    for capability in &report.records {
         if let Err(exit) = check_stdout_write(writeln!(out, "{}", capability_line(capability))) {
             return exit;
         }
     }
-    for file in owned {
+    for file in &report.owned {
         if let Err(exit) = check_stdout_write(writeln!(
             out,
             "file {} {} {}",
@@ -570,7 +594,7 @@ fn print_status_text(
             return exit;
         }
     }
-    if let Some((code, message)) = failure(checks) {
+    if let Some((code, message)) = failure(&report.checks) {
         return operational(invocation, out, err, code, &message);
     }
     0
@@ -636,10 +660,24 @@ pub(crate) fn execute_status(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 
     if let Some(host) = plan::host_platform_key() {
         checks.extend(unsupported_checks(&host, &bound.tools));
     }
-    if invocation.output == OutputMode::Json {
-        return emit_status_json(invocation, &checks, &bound, &records, &owned, out, err);
+    let mut report = Report {
+        bound,
+        checks,
+        owned,
+        passed: 0,
+        records,
+    };
+    if !invocation.all {
+        let total = report.checks.len();
+        report.checks.retain(|check| check.status != "ok");
+        report.passed = total - report.checks.len();
+        report.bound.configs.clear();
+        report.bound.tools.clear();
     }
-    print_status_text(invocation, &checks, &bound, &records, &owned, out, err)
+    if invocation.output == OutputMode::Json {
+        return emit_status_json(invocation, &report, out, err);
+    }
+    print_status_text(invocation, &report, out, err)
 }
 
 #[cfg(test)]
@@ -820,7 +858,7 @@ mod tests {
         fs::write(&key, "s3cr3t-value\n").expect("key");
         let fresh = remote_cache_check(root, &keyed(), &|_| true);
         let reached = format!(
-            "grpcs://remote.buildbuddy.io reachable; key from {}",
+            "grpcs://remote.buildbuddy.io reachable; untested key from {}",
             key.display()
         );
         assert_eq!(
@@ -862,13 +900,49 @@ mod tests {
             (
                 "warn",
                 format!(
-                    "grpcs://remote.buildbuddy.io unreachable; key from {}; {last_run}",
+                    "grpcs://remote.buildbuddy.io unreachable; untested key from {}; {last_run}",
                     key.display()
                 ),
                 "check the network path to remote.buildbuddy.io:443; builds run locally until it answers"
             )
         );
-        for check in [missing, fresh, ok, down] {
+        let with_state = |change: &dyn Fn(&mut RemoteState)| {
+            let mut changed = keyed();
+            if let Ok(Some(state)) = changed.remote.as_mut() {
+                change(state);
+            }
+            remote_cache_check(root, &changed, &|_| true)
+        };
+        let accepted = with_state(&|state| state.key_accepted = true);
+        assert_eq!(
+            (accepted.status.as_str(), accepted.detail.clone()),
+            (
+                "ok",
+                format!(
+                    "grpcs://remote.buildbuddy.io reachable; accepted key from {}; {last_run}",
+                    key.display()
+                )
+            )
+        );
+        let rejected = with_state(&|state| {
+            state.status = RemoteStatus::RejectedKey(Credential::File(key.clone()));
+        });
+        assert_eq!(
+            (
+                rejected.status.as_str(),
+                rejected.detail.clone(),
+                rejected.hint.as_str()
+            ),
+            (
+                "warn",
+                format!(
+                    "remote cache grpcs://remote.buildbuddy.io is off: it rejected the key from {}",
+                    key.display()
+                ),
+                "write a working key to that file"
+            )
+        );
+        for check in [missing, fresh, ok, down, accepted, rejected] {
             assert!(!check.detail.contains("s3cr3t") && !check.hint.contains("s3cr3t"));
         }
     }
@@ -971,7 +1045,7 @@ mod tests {
 
     #[test]
     fn status_reports_a_matching_rules_dx_version() {
-        let inv = invocation(&["status"]);
+        let inv = invocation(&["status", "--all"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-status-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
@@ -985,8 +1059,43 @@ mod tests {
     }
 
     #[test]
+    fn status_shows_what_needs_attention_and_counts_the_rest() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-attention-");
+        let root = scratch.path().to_path_buf();
+        write_module(&root);
+        fs::write(root.join("a.py"), "x = 1\n").expect("source");
+        fs::write(root.join("ruff.toml"), "").expect("config");
+        let json = |words: &[&str]| json_events(&run(&invocation(words), &root).1);
+        let shown = json(&["status", "--output=json"]);
+        let every = json(&["status", "--all", "--output=json"]);
+        let severe: Vec<&serde_json::Value> = every
+            .iter()
+            .filter(|event| event["event"] == "status" && event["severity"] != "info")
+            .collect();
+        assert!(!severe.is_empty(), "{every:?}");
+        let kept: Vec<&serde_json::Value> = shown
+            .iter()
+            .filter(|event| {
+                event["event"] != "command_started" && event["event"] != "command_finished"
+            })
+            .collect();
+        assert_eq!(kept, severe);
+
+        let passed = test_support::events_of_kind(&every, "status").len() - severe.len();
+        let summary = format!("{passed} checks ok; run `dx status --all` to see every check");
+        let text = |words: &[&str]| run(&invocation(words), &root).1;
+        let loud = text(&["status"]);
+        assert_eq!(loud.lines().last(), Some(summary.as_str()), "{loud}");
+        assert_eq!(loud.lines().count(), severe.len() + 1, "{loud}");
+        let quiet = text(&["status", "--quiet"]);
+        assert_eq!(quiet.lines().count(), severe.len(), "{quiet}");
+        let all = text(&["status", "--all"]);
+        assert!(!all.lines().any(|line| line == summary), "{all}");
+    }
+
+    #[test]
     fn status_json_streams_envelope() {
-        let inv = invocation(&["status", "--output=json"]);
+        let inv = invocation(&["status", "--all", "--output=json"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-json-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
@@ -1040,40 +1149,55 @@ mod tests {
         );
     }
 
+    fn python_tools(tags: &str) -> BTreeMap<String, Vec<String>> {
+        let module = module_with(tags);
+        let files = [("a.py", "x = 1\n"), ("MODULE.bazel", module.as_str())];
+        let out = status_with(&files, &["status", "--all"]);
+        let text: BTreeMap<String, String> = text_lines(&out)
+            .into_iter()
+            .filter_map(|(key, value)| {
+                let capability = key.strip_prefix("tools python ")?;
+                Some((capability.to_owned(), value.to_owned()))
+            })
+            .collect();
+        let json = json_events(&status_with(&files, &["status", "--all", "--output=json"]));
+        let tools: BTreeMap<String, Vec<String>> = json
+            .iter()
+            .filter(|event| event["event"] == "tools" && event["family"] == "python")
+            .map(|event| {
+                let capability = event["capability"].as_str().expect("capability");
+                let tools = serde_json::from_value(event["tools"].clone()).expect("tools");
+                (capability.to_owned(), tools)
+            })
+            .collect();
+        let joined: BTreeMap<String, String> = tools
+            .iter()
+            .map(|(capability, tools)| (capability.clone(), tools.join(", ")))
+            .collect();
+        assert_eq!(text, joined, "{out}");
+        tools
+    }
+
     #[test]
     fn status_lists_the_effective_tools_per_family() {
-        let files = [
-            ("a.py", "x = 1\n"),
-            (
-                "MODULE.bazel",
-                &module_with(
-                    "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [\"-ruff\"])",
-                ),
-            ),
-        ];
-        let out = status_with(&files, &["status"]);
-        let python: Vec<(&str, &str)> = text_lines(&out)
-            .into_iter()
-            .filter(|line| line.0.starts_with("tools python "))
-            .collect();
+        let mut want = python_tools("");
+        let lint = want.get_mut("lint").expect("default lint tools");
+        assert!(lint.contains(&"typos".to_owned()), "{lint:?}");
+        lint.retain(|tool| tool != "typos");
+        assert!(!lint.is_empty(), "typos is the only default lint tool");
+        let first = lint.remove(0);
+        assert!(!want["format"].is_empty(), "{want:?}");
+        want.extend([
+            ("format".to_owned(), Vec::new()),
+            ("typecheck".to_owned(), vec!["ty".to_owned()]),
+        ]);
+        want.retain(|_, tools| !tools.is_empty());
         assert_eq!(
-            python,
-            [
-                ("tools python lint", "ruff"),
-                ("tools python typecheck", "ty")
-            ],
-            "{out}"
+            python_tools(&format!(
+                "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [], lint = [\"-{first}\"], typecheck = [\"ty\"])"
+            )),
+            want
         );
-        let json = json_events(&status_with(&files, &["status", "--output=json"]));
-        let lint = json
-            .iter()
-            .find(|event| {
-                event["event"] == "tools"
-                    && event["family"] == "python"
-                    && event["capability"] == "lint"
-            })
-            .expect("python lint tools event");
-        assert_eq!(lint["tools"], serde_json::json!(["ruff"]));
     }
 
     fn module_with(tags: &str) -> String {
@@ -1106,13 +1230,13 @@ mod tests {
     #[test]
     fn status_lists_the_root_config_of_a_detected_tool() {
         let files = [("a.py", "x = 1\n"), ("ruff.toml", "")];
-        let out = status_with(&files, &["status"]);
+        let out = status_with(&files, &["status", "--all"]);
         assert_eq!(
             text_lines(&out).get("config ruff"),
             Some(&"ruff.toml"),
             "{out}"
         );
-        let json = json_events(&status_with(&files, &["status", "--output=json"]));
+        let json = json_events(&status_with(&files, &["status", "--all", "--output=json"]));
         let config = event(&json, "config_file");
         assert_eq!(config["tool"], "ruff");
         assert_eq!(config["path"], "ruff.toml");
@@ -1535,7 +1659,7 @@ mod tests {
 
     #[test]
     fn status_reports_actionable_health_checks() {
-        let inv = invocation(&["status", "--output=json"]);
+        let inv = invocation(&["status", "--all", "--output=json"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-health-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join(".dx")).expect("dx");
@@ -1660,7 +1784,7 @@ mod tests {
             }
         }
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-disk-");
-        let inv = invocation(&["status", "--output=json"]);
+        let inv = invocation(&["status", "--output=json", "--all"]);
         for (free, want) in [
             (None, None),
             (Some(0), Some("warning")),

@@ -1,22 +1,12 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fsharp_test(
     name = "layouts_test",
     srcs = ["LayoutsTest.fs"],
     deps = [":layouts"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 fsharp_library(
@@ -33,4 +23,9 @@ fsharp_library(
         "App.fs",
     ],
     internals_visible_to = ["layouts_test"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

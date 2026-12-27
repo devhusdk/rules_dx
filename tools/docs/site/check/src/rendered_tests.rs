@@ -3,8 +3,9 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    AssetError, Page, Rendered, RenderedFinding, asset, check_rendered, decode_fragment,
-    first_publisher, is_internal, pages, resolve, route_report, split_target, usage,
+    AssetError, Page, Rendered, RenderedFinding, asset, broken_links, check_rendered,
+    decode_fragment, first_publisher, is_internal, pages, resolve, route_report, split_target,
+    usage,
 };
 use documentation_ir::tool::PathIoError;
 
@@ -507,7 +508,7 @@ fn an_unreadable_page_is_reported_with_its_path() {
     assert_eq!(
         route_report(&rendered(dir)),
         format!(
-            "cannot read {}: stream did not contain valid UTF-8",
+            "cannot read {}: stream did not contain valid UTF-8; save it as UTF-8",
             dir.join("page.html").display()
         )
     );
@@ -599,5 +600,23 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
             dir.join("fonts").display(),
             fs::read_dir(dir.join("fonts")).expect_err("no fonts directory")
         )
+    );
+}
+
+#[test]
+fn broken_links_are_found_in_written_pages_of_any_book() {
+    let guard = dx_test_scratch::tempdir("rendered-broken-links");
+    let dir = guard.path();
+    write_file(
+        dir,
+        "index.html",
+        "<h1 id=\"top\">t</h1><a href=\"#top\">a</a><a href=\"/other/\">b</a><a href=\"tel:1\">c</a><a href=\"gone.html\">d</a><img src=\"gone.png\">",
+    );
+    write_file(dir, "api/lib.html", "<a href=\"gone.html\">a</a>");
+    write_file(dir, "print.html", "<a href=\"gone.html\">a</a>");
+    let findings = broken_links(dir).expect("read the site");
+    assert_eq!(
+        joined(&findings),
+        "index.html links to missing 'gone.html'\nindex.html references missing asset 'gone.png'"
     );
 }

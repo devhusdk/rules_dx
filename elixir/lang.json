@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "hex",
 				"resolver": "@rules_dx//elixir/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["mix.exs", "rebar.config"],
+					"tool": "@rules_dx//elixir/private/tools/import"
+				}
 			}
 		]
 	},
@@ -47,8 +51,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
-		"file_extensions": [".ex", ".exs"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".ex", ".exs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/beam:aspect.bzl",

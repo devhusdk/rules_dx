@@ -176,7 +176,13 @@ impl Collected {
         };
         let licensed = match set.ecosystem {
             Ecosystem::Cargo => {
-                let hub = dependency_sets::cargo_fetch_repository(workspace, set);
+                let hub = match dependency_sets::cargo_fetch_repository(workspace, set) {
+                    Ok(hub) => hub,
+                    Err(error) => {
+                        self.note_incomplete(&set.name, DxError::from(&error));
+                        None
+                    }
+                };
                 let (licensed, problem) = configured_cargo_licenses(
                     &locks,
                     &locked,

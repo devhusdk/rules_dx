@@ -1,13 +1,13 @@
 """Builds an OCI image from one binary on a pinned distroless base."""
 
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_load")
+load("@rules_oci//oci:defs.bzl", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
-load(":image_quality.bzl", "oci_image_quality")
+load(":image_checks.bzl", "oci_image")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 visibility(["//deploy/private/image_demo"])
@@ -349,21 +349,13 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
             base = name + "_base" + suffix,
             entrypoint = entrypoint,
             env = env,
-            tags = tags or [],
+            structure_tests = structure_tests,
+            tags = (tags or []) if single else (tags or []) + ["dx-public-" + name],
             tars = layers,
             target_compatible_with = target_compatible_with,
             testonly = testonly,
             user = "65532",
             visibility = visibility if single else None,
-        )
-        oci_image_quality(
-            name = image + "_quality",
-            build_files = native.glob(["BUILD", "BUILD.bazel"], allow_empty = True),
-            image = image,
-            structure_tests = structure_tests,
-            tags = tags,
-            target_compatible_with = target_compatible_with,
-            testonly = testonly,
         )
         images.append(image)
 

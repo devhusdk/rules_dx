@@ -1,0 +1,72 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+zig_library(
+    name = "area",
+    srcs = ["square.zig"],
+    main = "area.zig",
+)
+
+zig_test(
+    name = "area_test",
+    size = "small",
+    module = ":area",
+)
+
+dx_kcov_env_test(
+    name = "area_test_kcov_test",
+    instrumented = [
+        "zig/tests/fixtures/module_tests/area.zig",
+        "zig/tests/fixtures/module_tests/square.zig",
+    ],
+    linux_platform = "//tools/platforms:linux_x86_64",
+    other_platforms = ["//tools/platforms:macos_arm64"],
+    sancov_platforms = ["//tools/platforms:macos_arm64"],
+    target = ":area_test",
+    upstream = "area_test_upstream",
+)
+
+zig_binary(
+    name = "tool",
+    copts = ["-DFACTOR=2"],
+    csrcs = [
+        "twice.c",
+        "twice.h",
+    ],
+    main = "tool.zig",
+    deps = [":area"],
+)
+
+zig_test(
+    name = "tool_test",
+    size = "small",
+    module = ":tool",
+    zigopts = ["-fsingle-threaded"],
+)
+
+dx_kcov_env_test(
+    name = "tool_test_kcov_test",
+    instrumented = [
+        "zig/tests/fixtures/module_tests/area.zig",
+        "zig/tests/fixtures/module_tests/square.zig",
+        "zig/tests/fixtures/module_tests/tool.zig",
+        "zig/tests/fixtures/module_tests/twice.c",
+        "zig/tests/fixtures/module_tests/twice.h",
+    ],
+    linux_platform = "//tools/platforms:linux_x86_64",
+    other_platforms = ["//tools/platforms:macos_arm64"],
+    sancov_platforms = ["//tools/platforms:macos_arm64"],
+    target = ":tool_test",
+    upstream = "tool_test_upstream",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,0 +1,6 @@
+[workspace]
+members = ["edge"]
+exclude = ["outside"]
+
+[workspace.dependencies]
+serde = "1"

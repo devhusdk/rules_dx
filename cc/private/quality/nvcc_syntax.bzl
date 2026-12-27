@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 
 visibility(["//cc/..."])
 
@@ -11,14 +11,17 @@ NvccSyntaxInfo = provider(
     doc = "Front-end-only replays of the CudaCompile actions of one CUDA target.",
     fields = {
         "diagnostics": "list of File: nvcc stderr, one per replayed compile action.",
+        "skipped": "string: why the target's command lines cannot be replayed, or \"\".",
         "sources": "list of string: source path (execroot relative) per replayed action.",
         "statuses": "list of File: nvcc exit code, one per replayed action.",
     },
 )
 
 _MNEMONICS = ["CudaCompile"]
+_HEADERS_ONLY_SOURCE = Label("//cuda/private/toolchain:empty_cu")
 
 _PHASES = ["-dc", "-dw", "-E", "-cuda", "-ptx", "-cubin", "-fatbin", "-dlink", "-lib", "-link", "-run", "--device-c", "--device-w", "--preprocess", "--ptx", "--cubin", "--fatbin", "--device-link", "--lib", "--link", "--run", "--cuda", "--compile"]
+_NULL_DEVICE = {"nvcc": "/dev/null", "nvcc.exe": "NUL"}
 _OUTPUT = ["-o", "--output-file"]
 _DROP = ["-MD", "-MMD", "-keep", "--keep", "-save-temps", "--save-temps", "--generate-dependencies-with-compile", "--generate-nonsystem-dependencies-with-compile"]
 _DROP_WITH_VALUE = ["-MF", "-MT", "-keep-dir", "--keep-dir", "--dependency-output"]
@@ -27,8 +30,10 @@ def nvcc_syntax_argv(argv, src):
     """Rewrites an nvcc compile command line so it stops after the front end (-cuda)."""
     if len(argv) == 0:
         return struct(argv = [], error = "the compile action has an empty command line")
-    if argv[0].rpartition("/")[2] != "nvcc":
+    program = argv[0].replace("\\", "/").rpartition("/")[2]
+    if program not in _NULL_DEVICE:
         return struct(argv = [], error = "only nvcc compile commands are supported (found " + argv[0] + ")")
+    null_device = _NULL_DEVICE[program]
     out = []
     compiles = 0
     skip = False
@@ -38,7 +43,7 @@ def nvcc_syntax_argv(argv, src):
             skip = False
             if set_output:
                 set_output = False
-                out.append("/dev/null")
+                out.append(null_device)
             continue
         if arg.startswith("@") or arg in ["-optf", "--options-file"] or arg.startswith("--options-file="):
             return struct(argv = [], error = "params and options files are not supported (found " + arg + ")")
@@ -52,7 +57,7 @@ def nvcc_syntax_argv(argv, src):
             skip = True
             set_output = True
         elif arg.startswith("--output-file="):
-            out.append("--output-file=/dev/null")
+            out.append("--output-file=" + null_device)
         elif arg in _DROP_WITH_VALUE:
             skip = True
         elif arg in _DROP:
@@ -93,15 +98,18 @@ def nvcc_syntax_select(argvs):
             chosen[src] = i
     return [chosen[src] for src in order]
 
-def _compile_actions(target):
-    actions = getattr(target, "actions", None)
-    if actions == None:
-        return []
-    return [action for action in actions if action.mnemonic in _MNEMONICS]
+def _compile_actions(target, srcs):
+    """Returns the CUDA compiles of the target, without the empty source a library of only headers compiles on Windows."""
+    placeholders = [f.path for f in srcs if f.owner == _HEADERS_ONLY_SOURCE]
+    return [
+        action
+        for action in getattr(target, "actions", None) or []
+        if action.mnemonic in _MNEMONICS and nvcc_syntax_source(list(action.argv or [])) not in placeholders
+    ]
 
 def _nvcc_syntax_impl(target, ctx):
     attrs = ctx.rule.attr
-    actions = _compile_actions(target)
+    actions = _compile_actions(target, getattr(ctx.rule.files, "srcs", []))
     if len(actions) == 0:
         upstream = forwarded_upstream(attrs, NvccSyntaxInfo)
         if upstream == None:
@@ -126,7 +134,7 @@ def _nvcc_syntax_impl(target, ctx):
         src = nvcc_syntax_source(list(argv))
         rewritten = nvcc_syntax_argv(list(argv), src)
         if rewritten.error != "":
-            fail("nvcc_syntax: " + str(target.label) + ": " + rewritten.error)
+            return [NvccSyntaxInfo(skipped = rewritten.error, sources = [], diagnostics = [], statuses = [])]
         stem = "%s_%d" % (target.label.name, i)
         log = ctx.actions.declare_file("dx_nvcc_syntax/%s.log" % stem)
         status = ctx.actions.declare_file("dx_nvcc_syntax/%s.exit" % stem)
@@ -135,7 +143,7 @@ def _nvcc_syntax_impl(target, ctx):
             mnemonic = "NvccSyntax",
             progress_message = "CUDA front-end check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture", "--stderr", log.path, "--status", status.path, "--"] + rewritten.argv,
+            arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--"] + rewritten.argv,
             inputs = all_inputs,
             outputs = [log, status],
             env = action.env,
@@ -145,7 +153,7 @@ def _nvcc_syntax_impl(target, ctx):
         diagnostics.append(log)
         statuses.append(status)
     return [
-        NvccSyntaxInfo(sources = sources, diagnostics = diagnostics, statuses = statuses),
+        NvccSyntaxInfo(skipped = "", sources = sources, diagnostics = diagnostics, statuses = statuses),
         OutputGroupInfo(nvcc_syntax = depset(diagnostics + statuses)),
     ]
 
@@ -153,7 +161,7 @@ nvcc_syntax_aspect = aspect(
     implementation = _nvcc_syntax_impl,
     doc = "Replays the CudaCompile actions of a CUDA target up to nvcc's -cuda stage.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     attrs = {
         "_capture": helper_attr("capture"),
     },

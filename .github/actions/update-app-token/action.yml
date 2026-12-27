@@ -1,4 +1,4 @@
-name: update-app-token
+---
 description: Create a token of the update App that can write contents and pull requests, or fail with a message that names what the App or its secrets lack.
 inputs:
   app-id:
@@ -7,27 +7,28 @@ inputs:
   private-key:
     description: The secret DX_UPDATE_APP_PRIVATE_KEY.
     required: true
+name: update-app-token
 outputs:
   token:
     description: The token. It lasts one hour, so create it right before its use.
     value: ${{ steps.app.outputs.token }}
 runs:
-  using: composite
   steps:
-    - if: ${{ inputs.app-id == '' || inputs.private-key == '' }}
-      shell: bash
-      env:
+    - env:
         HAS_SECRETS: "false"
+      if: ${{ inputs.app-id == '' || inputs.private-key == '' }}
       run: tools/ci/maintenance/app_token_missing.sh
-    - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-      id: app
+      shell: bash
+    - id: app
+      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510  # v3.3.0
       with:
         app-id: ${{ inputs.app-id }}
-        private-key: ${{ inputs.private-key }}
         permission-contents: write
         permission-pull-requests: write
-    - if: ${{ always() && steps.app.outcome == 'failure' }}
-      shell: bash
-      env:
+        private-key: ${{ inputs.private-key }}
+    - env:
         HAS_SECRETS: "true"
+      if: ${{ always() && steps.app.outcome == 'failure' }}
       run: tools/ci/maintenance/app_token_missing.sh
+      shell: bash
+  using: composite

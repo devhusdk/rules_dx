@@ -1,5 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::io::BufRead;
+use std::io::{self, BufRead};
 use std::path::Path;
 
 use super::proto::build_event::Payload;
@@ -177,14 +177,19 @@ impl OutputEvents {
         let mut outputs = Vec::with_capacity(pending.len());
         for target in &pending {
             let seen = referenced_files(&self.sets, target)?;
+            let (found, absent) = target_artifacts(&seen, artifacts, workspace)?;
+            let incomplete = target.incomplete || absent.is_some();
+            if let Some(error) = absent.filter(|_| target.success) {
+                return Err(error);
+            }
             outputs.push(TargetOutput {
                 label: target.label.clone(),
                 aspect: target.aspect.clone(),
                 configuration: target.configuration.clone(),
                 success: target.success,
                 declared: target.declared,
-                incomplete: target.incomplete,
-                artifacts: target_artifacts(&seen, artifacts, workspace)?,
+                incomplete,
+                artifacts: found,
             });
         }
         outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
@@ -320,11 +325,7 @@ fn read_completion(
             .filter(|config_id| !config_id.is_empty()),
         event: number,
         label: target.label,
-        output_groups: if completed.success {
-            completed.output_group
-        } else {
-            Vec::new()
-        },
+        output_groups: completed.output_group,
         success: completed.success,
     });
     Ok(())
@@ -385,8 +386,9 @@ fn target_artifacts(
     seen: &BTreeMap<String, (u64, Option<String>, Vec<String>)>,
     artifacts: &dyn ArtifactReader,
     workspace: Option<&Path>,
-) -> Result<Vec<CollectedArtifact>, BepError> {
+) -> Result<(Vec<CollectedArtifact>, Option<BepError>), BepError> {
     let mut collected = Vec::with_capacity(seen.len());
+    let mut absent = None;
     for (uri, entry) in seen {
         let (event, name, path_prefix) = (entry.0, &entry.1, &entry.2);
         let path = if is_bytestream_uri(uri) {
@@ -410,17 +412,20 @@ fn target_artifacts(
         } else {
             file_uri_to_path(uri)?
         };
-        let bytes =
-            artifacts
-                .read_artifact(&path)
-                .map_err(|error| BepError::UnreadableArtifact {
-                    path: path.display().to_string(),
-                    message: error.to_string(),
-                })?;
-        collected.push(CollectedArtifact {
-            exec_path: path,
-            bytes,
-        });
+        let unreadable = |error: &io::Error| BepError::UnreadableArtifact {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        };
+        match artifacts.read_artifact(&path) {
+            Ok(bytes) => collected.push(CollectedArtifact {
+                exec_path: path,
+                bytes,
+            }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                absent = absent.or_else(|| Some(unreadable(&error)));
+            }
+            Err(error) => return Err(unreadable(&error)),
+        }
     }
     collected.sort_by(|left, right| {
         left.exec_path
@@ -428,7 +433,7 @@ fn target_artifacts(
             .as_encoded_bytes()
             .cmp(right.exec_path.as_os_str().as_encoded_bytes())
     });
-    Ok(collected)
+    Ok((collected, absent))
 }
 
 fn mentions_group(output_groups: &[OutputGroup], group: &str) -> bool {
@@ -442,7 +447,6 @@ mod tests {
     use dx_path::host::Os;
     use std::collections::HashMap;
     use std::fs;
-    use std::io;
     use std::io::BufReader;
     use std::io::Cursor;
 
@@ -1041,18 +1045,71 @@ mod tests {
     }
 
     #[test]
-    fn failed_targets_report_without_artifacts() {
-        let stream = [completed("//q:a", false, &group_ref("dx_results", &["1"]))].join("\n");
-        let artifacts = FakeArtifacts {
-            files: HashMap::new(),
-        };
-        let got = read_output_events(events(&stream))
-            .account(&config(), &artifacts, None)
-            .expect("collect")
-            .targets;
-        assert_eq!(got.len(), 1);
-        assert!(!got[0].success);
-        assert_eq!(got[0].artifacts, Vec::<CollectedArtifact>::new());
+    fn failed_targets_keep_the_files_they_built() {
+        let complete = group_ref("dx_results", &["1"]);
+        let partial = complete.replace(r#""name""#, r#""incomplete": true, "name""#);
+        let both = [("a.pb", 1), ("b.pb", 2)];
+        for aspect in [None, Some("//q:defs.bzl%checks")] {
+            for (case, group, on_disk, incomplete) in [
+                ("complete", &complete, &both[..], false),
+                ("incomplete group", &partial, &both[..], true),
+                ("one file missing", &complete, &both[..1], true),
+                ("every file missing", &complete, &[], true),
+            ] {
+                let id = serde_json::json!({"label": "//q:a", "aspect": aspect.unwrap_or("")});
+                let stream = [
+                    named_set("1", &both.map(|(name, _)| out_uri(name))),
+                    completed("//q:a", false, group)
+                        .replace(r#"{"label": "//q:a"}"#, &id.to_string()),
+                ]
+                .join("\n");
+                let artifacts = FakeArtifacts {
+                    files: on_disk
+                        .iter()
+                        .map(|&(name, byte)| (out_path(name), vec![byte]))
+                        .collect(),
+                };
+                let account = read_output_events(events(&stream))
+                    .account(&config(), &artifacts, None)
+                    .expect(case);
+                assert_eq!(account.no_work, [], "{case}");
+                let [target] = account.targets.as_slice() else {
+                    panic!("{case}: {:?}", account.targets);
+                };
+                assert_eq!(target.aspect.as_deref(), aspect, "{case}");
+                assert!(!target.success, "{case}");
+                assert_eq!(target.incomplete, incomplete, "{case}");
+                let read: Vec<(PathBuf, Vec<u8>)> = target
+                    .artifacts
+                    .iter()
+                    .map(|artifact| (artifact.exec_path.clone(), artifact.bytes.clone()))
+                    .collect();
+                let want: Vec<(PathBuf, Vec<u8>)> = on_disk
+                    .iter()
+                    .map(|&(name, byte)| (out_path(name), vec![byte]))
+                    .collect();
+                assert_eq!(read, want, "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_of_a_failed_target_that_cannot_be_read_fails() {
+        struct Denied;
+        impl ArtifactReader for Denied {
+            fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
+                Err(io::Error::new(ErrorKind::PermissionDenied, "denied"))
+            }
+        }
+        let stream = [
+            named_set("1", &[out_uri("a.pb")]),
+            completed("//q:a", false, &group_ref("dx_results", &["1"])),
+        ]
+        .join("\n");
+        let error = read_output_events(events(&stream))
+            .account(&config(), &Denied, None)
+            .expect_err("denied");
+        assert!(matches!(error, BepError::UnreadableArtifact { .. }));
     }
 
     #[test]

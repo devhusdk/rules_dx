@@ -1,15 +1,13 @@
 load("//cli/web_server:server.bzl", "javascript_web_server", "javascript_web_server_launcher")
-load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_bundle")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/tests/fixtures/wasm_bindgen:js_parity.bzl", "synthetic_bindgen")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_web_app(
     name = "app",
@@ -23,6 +21,30 @@ javascript_web_app(
     name = "app_bundler",
     bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_bundler",
     html = ":index.html",
+)
+
+javascript_web_app(
+    name = "app_unformatted",
+    bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
+    html = "unformatted.html",
+    tags = ["manual"],
+)
+
+alias(
+    name = "app_unformatted_format",
+    actual = ":app_unformatted.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+check_results_tests(
+    name = "app_checks",
+    families = {
+        "format": ["prettier"],
+        "lint": ["text"],
+        "typecheck": [],
+    },
+    owner = "app",
 )
 
 javascript_web_server(
@@ -187,22 +209,21 @@ javascript_web_server_launcher(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "asset_collision_test": (":app_collision", "duplicate path"),
-    "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
-    "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
-    "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
-    "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
-    "bundler_executable_test": (":bundle_no_executable", "has no executable"),
-    "header_name_test": (":serve_bad_header", "invalid header name"),
-    "missing_wasm_test": (":app_missing_wasm", "produces no Wasm output"),
-    "rebundle_test": (":bundle_rebundle", "is already bundled"),
-    "threads_require_isolation_test": (":serve_threads_plain", "requires cross_origin_isolated = True"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "asset_collision_test": (":app_collision", "duplicate path"),
+        "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
+        "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
+        "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
+        "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
+        "bundler_executable_test": (":bundle_no_executable", "has no executable"),
+        "header_name_test": (":serve_bad_header", "invalid header name"),
+        "missing_wasm_test": (":app_missing_wasm", "produces no Wasm output"),
+        "rebundle_test": (":bundle_rebundle", "is already bundled"),
+        "threads_require_isolation_test": (":serve_threads_plain", "requires cross_origin_isolated = True"),
+    },
+)
 
 javascript_web_app(
     name = "app_raw",
@@ -287,11 +308,24 @@ javascript_web_bundle(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = ["unformatted.html"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
-    tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["bundle.config.json"],
 )

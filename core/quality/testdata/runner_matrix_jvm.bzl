@@ -90,4 +90,15 @@ JVM_CASES = [
         },
         config = "//core/quality/configs/detekt:config.yml",
     ),
+    matrix_case(
+        name = "matrix_kotlin_detekt_suppress",
+        capability = "lint",
+        tool = "detekt",
+        binary = "//java/private/quality/tools:detekt",
+        source_class = "kotlin",
+        generated = {
+            "matrix/detektsuppress/Hidden.kt": "package matrix.detektsuppress\n\n/** Hides a finding. */\n@Suppress(\"MagicNumber\")\nfun scaled(value: Int): Int = value * 42\n",
+        },
+        config = "//core/quality/configs/detekt:config.yml",
+    ),
 ]

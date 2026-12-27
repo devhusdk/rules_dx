@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/pins:dx_portable_git.bzl", _PORTABLE_GIT = "DATA")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
@@ -73,6 +73,7 @@ rust_library(
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
+        "//cli/import:dx_import",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -130,7 +131,6 @@ rust_binary(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_notices:dx_exec_notices",
         "//cli/exec_preset:dx_exec_preset",
-        "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",
@@ -152,6 +152,7 @@ rust_binary(
         "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//deploy/private/symbols:dx_symbols",
+        "//haskell/private/tools/cabal_paths:haskell_cabal_paths_lib",
         "//haskell/private/tools/ghc_musl",
         "//qt/private/tools/rust:qt_rust_bridge",
         "//rust/private/tools/msvc_paths",
@@ -310,8 +311,10 @@ rust_test(
     ],
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
-    data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
-    env = _LAUNCHER_TEST_ENV,
+    data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA + ["//dx/launch:shim.json"],
+    env = _LAUNCHER_TEST_ENV | {
+        "DX_SHIM_SPEC": "$(rlocationpath //dx/launch:shim.json)",
+    },
     rustc_env = _PORTABLE_GIT_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
@@ -344,6 +347,7 @@ rust_test(
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
+        "//cli/import:dx_import",
         "//cli/lock_tools:dx_lock_tools",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -447,6 +451,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
+        "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/test_git:dx_test_git",
@@ -544,7 +549,6 @@ rust_test(
         "//cli/exec_quality:dx_exec_quality",
         "//cli/families:dx_families",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/test_git:dx_test_git",
@@ -678,16 +682,14 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-    ],
-    visibility = ["//tools/ci:__pkg__"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

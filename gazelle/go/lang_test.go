@@ -119,6 +119,21 @@ func TestGeneratePackageMainMixedFails(t *testing.T) {
 	fixture.WantRefusal(t, got, "go: pkg/demo: package main is mixed with another package in one directory;")
 }
 
+func TestGenerateMixedPackagesWithAFileInNoTargetFails(t *testing.T) {
+	existing, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ngo_library(name = \"engine\", srcs = [\"demo.go\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/demo.go": "package demo\n",
+		"pkg/demo/main.go": "package main\n\nfunc main() {}\n",
+	}, []string{"demo.go", "main.go"})
+	args.File = existing
+	fixture.GenerateAndFinish(l, args)
+	fixture.WantRefusal(t, fixture.Refusal(t, l), "go: pkg/demo: package main is mixed with another package in one directory;")
+}
+
 func TestGenerateMixedPackagesFail(t *testing.T) {
 	regular := []string{"a.go", "b.go"}
 	got := fixture.Refuse(t, NewLanguage(), map[string]string{
@@ -1018,5 +1033,69 @@ func TestEveryPackageReportsAnUnreadableGoMod(t *testing.T) {
 		if len(lang.Errors()) != 1 {
 			t.Errorf("%s: errors = %q, want one", rel, lang.Errors())
 		}
+	}
+}
+
+func TestResolveAmbiguousPrefersTheModuleOfTheNearestGoMod(t *testing.T) {
+	const module = "bazel_dep(name = \"gazelle\", version = \"0\")\ngo_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n"
+	const needs = "module example.test/m\n\nrequire example.test/dup v1.0.0\n"
+	const bare = "module example.test/m\n"
+	tagged := module + "go_deps.from_file(go_mod = \"//:go.mod\")\ngo_deps.from_file(go_mod = \"//app:go.mod\")\ngo_deps.from_file(go_mod = \"//other:go.mod\")\nuse_repo(go_deps, \"test_example_dup\")\n"
+	onlyRoot := module + "go_deps.from_file(go_mod = \"//:go.mod\")\nuse_repo(go_deps, \"test_example_dup\")\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		deps  []string
+		want  string
+	}{
+		{name: "the nearest requires it", files: map[string]string{"app/go.mod": needs}, want: "@test_example_dup//sub"},
+		{name: "the only one requires it", files: map[string]string{"go.mod": needs}, want: "@test_example_dup//sub"},
+		{name: "the nearest requires it indirectly", files: map[string]string{"app/go.mod": strings.TrimSuffix(needs, "\n") + " // indirect\n"}},
+		{name: "one above requires it", files: map[string]string{"go.mod": needs, "app/go.mod": bare}},
+		{name: "an untagged one hides one above", files: map[string]string{"MODULE.bazel": onlyRoot, "go.mod": needs, "app/go.mod": bare}},
+		{name: "another tagged one requires it", files: map[string]string{"MODULE.bazel": tagged, "go.mod": bare, "app/go.mod": bare, "other/go.mod": needs}},
+		{name: "go.work uses the module", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./dup\n)\n", "app/go.mod": needs, "dup/go.mod": "module example.test/dup\n"}},
+		{name: "go.work uses a module below the required one", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./sub\n)\n", "app/go.mod": needs, "sub/go.mod": "module example.test/dup/sub\n"}},
+		{name: "go.work replaces the module with a folder", files: map[string]string{"go.work": "go 1.26\n\nuse ./app\n\nreplace example.test/dup => ./dup\n", "app/go.mod": needs}},
+		{name: "go.work beside go.mod uses the module", files: map[string]string{"app/go.work": "go 1.26\n\nuse (\n\t.\n\t../dup\n)\n", "app/go.mod": needs, "dup/go.mod": "module example.test/dup\n"}},
+		{name: "go.work uses a shorter module", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./all\n)\n", "app/go.mod": needs, "all/go.mod": "module example.test\n"}, want: "@test_example_dup//sub"},
+		{name: "go.work cannot be parsed", files: map[string]string{"go.work": "use (\n", "app/go.mod": needs}},
+		{name: "a longer module is replaced with a folder", files: map[string]string{"app/go.mod": needs + "require example.test/dup/sub v1.0.0\nreplace example.test/dup/sub => ../sub\n"}},
+		{name: "a longer module that nothing requires is replaced with a folder", files: map[string]string{"app/go.mod": needs + "replace example.test/dup/sub => ../sub\n"}, want: "@test_example_dup//sub"},
+		{name: "go.work replaces a longer module that nothing requires", files: map[string]string{"go.work": "go 1.26\n\nuse ./app\n\nreplace example.test/dup/sub => ./sub\n", "app/go.mod": needs}, want: "@test_example_dup//sub"},
+		{name: "another module of go.work replaces the module with a folder", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./svc\n)\n", "app/go.mod": needs, "svc/go.mod": "module example.test/svc\n\nreplace example.test/dup => ../dup\n"}},
+		{name: "another module of go.work replaces a longer module that it requires", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./svc\n)\n", "app/go.mod": needs, "svc/go.mod": "module example.test/svc\n\nrequire example.test/dup/sub v1.0.0\n\nreplace example.test/dup/sub => ../sub\n"}},
+		{name: "another module of go.work replaces a longer module that nothing requires", files: map[string]string{"go.work": "go 1.26\n\nuse (\n\t./app\n\t./svc\n)\n", "app/go.mod": needs, "svc/go.mod": "module example.test/svc\n\nreplace example.test/dup/sub => ../sub\n"}, want: "@test_example_dup//sub"},
+		{name: "a longer module is required indirectly", files: map[string]string{"app/go.mod": needs + "require example.test/dup/sub v1.0.0 // indirect\n"}},
+		{name: "the module itself is longer", files: map[string]string{"app/go.mod": strings.Replace(needs, "example.test/m", "example.test/dup/sub", 1)}},
+		{name: "a shorter module is replaced with a folder", files: map[string]string{"app/go.mod": needs + "require example.test v1.0.0\nreplace example.test => ../all\n"}, want: "@test_example_dup//sub"},
+		{name: "the target has one already", files: map[string]string{"app/go.mod": needs}, deps: []string{"//lib/one:dup"}, want: "//lib/one:dup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newLang()
+			index := resolverIndex(l,
+				indexEntry{"lib/one", "dup", "example.test/dup/sub"},
+				indexEntry{"lib/two", "dup", "example.test/dup/sub"},
+			)
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = t.TempDir()
+			fixture.WriteAll(t, cfg.RepoRoot, tc.files)
+			for _, rel := range []string{"", "app"} {
+				if errs := common.ConfigureExternal(cfg, rel, nil); len(errs) > 0 {
+					t.Fatal(errs)
+				}
+			}
+			app := rule.NewRule(LibraryKind, "app")
+			if len(tc.deps) > 0 {
+				app.SetAttr("deps", tc.deps)
+			}
+			l.Resolve(cfg, index, nil, app, common.WrapImportSet([]string{"example.test/dup/sub"}), label.New("", "app", "app"))
+			if got := strings.Join(app.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if failed := len(l.Errors()) > 0; failed != (tc.want == "") {
+				t.Errorf("errors = %v", l.Errors())
+			}
+		})
 	}
 }

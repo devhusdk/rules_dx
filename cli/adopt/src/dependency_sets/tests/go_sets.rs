@@ -1,7 +1,8 @@
+use super::resolve;
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
-    go_settings, resolve,
+    go_settings,
 };
 use dx_testing::cli::strings;
 use std::fs;

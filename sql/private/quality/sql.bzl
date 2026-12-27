@@ -3,7 +3,7 @@
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//sql/private:providers.bzl", "SQLFLUFF_DIALECTS", "SqlDialectInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "sqlfluff": {

@@ -1,6 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
@@ -31,6 +31,7 @@ cc_binary(
     local_defines = ['MENU_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/cpp_app/core:menu.csv)\\"'],
     deps = [
         ":report",
+        "//cc/tests/fixtures/cpp_app/core",
         "@rules_cc//cc/runfiles",
     ],
 )
@@ -46,6 +47,7 @@ cc_test(
     data = ["//cc/tests/fixtures/cpp_app/core:menu.csv"],
     deps = [
         ":report",
+        "//cc/tests/fixtures/cpp_app/core",
         "@googletest//:gtest_main",
     ],
 )
@@ -82,11 +84,7 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//tools/ci:__pkg__",
-    ],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

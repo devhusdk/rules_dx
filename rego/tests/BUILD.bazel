@@ -1,5 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:failure_test.bzl", "failure_test")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
@@ -33,15 +34,26 @@ transitive_context_test(
 )
 
 rego_library(
+    name = "exec_files",
+    testonly = True,
+    srcs = [
+        "fixtures/policy/empty/empty_test.rego",
+        "fixtures/policy/fail/fail_test.rego",
+    ],
+)
+
+rego_library(
     name = "bad_src",
     srcs = ["fixtures/policy/notes.txt"],
     tags = ["manual"],
 )
 
-failure_test(
-    name = "non_rego_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_src",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "non_rego_src_fails": (":bad_src", "notes.txt"),
+        "no_srcs_names_the_target": (":no_srcs", "//rego/tests:no_srcs: needs srcs."),
+    },
 )
 
 rego_exec(
@@ -49,12 +61,6 @@ rego_exec(
     testonly = True,
     srcs = [],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "no_srcs_names_the_target",
-    expected_failure_substring = "//rego/tests:no_srcs: needs srcs.",
-    target = ":no_srcs",
 )
 
 rego_test(
@@ -128,16 +134,21 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
+[check_results_tests(
+    name = owner + "_checks",
+    families = {
+        "format": ["rego"],
+        "lint": [
+            "rego",
+            "text",
+        ],
+        "typecheck": ["rego"],
+    },
+    owner = owner,
+) for owner in [
+    "app",
+    "pass_test",
+]]
 
 genrule(
     name = "generated_rego",
@@ -152,6 +163,7 @@ rego_library(
         "fixtures/policy/app/app.rego",
         ":generated_rego",
     ],
+    deps = [":lib"],
 )
 
 dx_direct_sources_test(
@@ -167,3 +179,25 @@ no_coverage_build_scripts_test(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["fixtures/policy/data.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

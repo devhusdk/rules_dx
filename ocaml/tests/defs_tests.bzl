@@ -3,7 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//cc/tests:resource_dir.bzl", "assert_resource_dir_declared")
+load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
+load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
@@ -25,6 +27,25 @@ _coverage_files_test = analysistest.make(
 def ocaml_coverage_files_test(name, target_under_test, source):
     """Asserts coverage lists the OCaml source and none of the bisect runtime sources."""
     _coverage_files_test(name = name, size = "small", target_under_test = target_under_test, source = source)
+
+def _coverage_checks_source_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    asserts.true(env, CompileCheckInfo in target, "no typecheck of the target under coverage")
+    instrumented = target[DefaultInfo].files.to_list()[0].root.path
+    read = [entry.cmt for entry in target[OCamlCmtInfo].owned] + (target[CompileCheckInfo].diagnostics if CompileCheckInfo in target else [])
+    asserts.equals(env, [], [f.path for f in read if f.root.path == instrumented], "a quality tool reads code that bisect_ppx rewrote")
+    return analysistest.end(env)
+
+_coverage_checks_source_test = analysistest.make(
+    _coverage_checks_source_impl,
+    config_settings = coverage_subject_settings(),
+    extra_target_under_test_aspects = [compile_check_aspect],
+)
+
+def ocaml_coverage_checks_source_test(name, target_under_test):
+    """Asserts the quality tools check a target's source as written, not as bisect_ppx rewrites it, in a build with coverage."""
+    _coverage_checks_source_test(name = name, size = "small", target_under_test = target_under_test)
 
 def _manifest_impl(ctx):
     env = analysistest.begin(ctx)
@@ -99,8 +120,8 @@ def _compile_runtime_libs_impl(ctx):
     compiles = [a for a in analysistest.target_actions(env) if a.mnemonic == "CompileOCamlModule"]
     asserts.true(env, len(compiles) > 0, "no CompileOCamlModule action")
     for action in compiles:
-        libs = [f.path for f in action.inputs.to_list() if "/lib/libzstd" in f.path]
-        asserts.true(env, len(libs) > 0, "%s does not stage lib/libzstd" % action.outputs.to_list()[0].short_path)
+        libs = [f.path for f in action.inputs.to_list() if "/lib/libzstd" in f.path or f.path.endswith("/bin/zstd.dll")]
+        asserts.true(env, len(libs) > 0, "%s does not stage the zstd library" % action.outputs.to_list()[0].short_path)
     return analysistest.end(env)
 
 _compile_runtime_libs_test = analysistest.make(_compile_runtime_libs_impl)
@@ -117,8 +138,8 @@ def _dune_runs_dx_impl(ctx):
     argv = dune[0].argv
     asserts.equals(env, "ocaml_dune", argv[0].rpartition("/")[2].partition(".")[0])
     asserts.equals(env, "ocaml_dune", argv[1])
-    links = [a for a in actions if a.outputs.to_list()[0].basename.startswith("conda-ocaml-")]
-    asserts.true(env, len(links) > 0, "no conda-ocaml-* symlink action")
+    links = [a for a in actions if a.outputs.to_list()[0].path.rpartition("/")[0].endswith("_cc")]
+    asserts.true(env, len(links) > 0, "no symlink action for the C tools dune calls")
     for action in links:
         inputs = [f.basename.partition(".")[0] for f in action.inputs.to_list()]
         asserts.equals(env, ["ocaml_dune"], inputs, action.outputs.to_list()[0].basename)

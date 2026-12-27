@@ -2,9 +2,11 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@bazel_tools//tools/res:win_res.bzl", "windows_resources")
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
 
 package(
@@ -14,46 +16,23 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 quality_family(
-    name = "cc_syntax_family",
-    disabled = [
-        "format",
-        "lint",
-    ],
-    family_id = "cc",
-    typecheck = ["clang_syntax"],
-)
-
-workspace_policy(
-    name = "cc_syntax_policy",
-    families = [":cc_syntax_family"],
-    visibility = [
-        "//core/quality/testdata:__pkg__",
-        "//core/quality/tests:__pkg__",
-    ],
-)
-
-quality_family(
-    name = "objc_family",
+    name = "objc_without_tidy_family",
     family_id = "objc",
-    format = ["clang_format"],
-    lint = ["clang_tidy"],
-    typecheck = ["clang_syntax"],
+    lint = ["typos"],
 )
 
 workspace_policy(
-    name = "objc_policy",
-    configs = [
-        "//core/quality/configs/clang_format:config",
-        "//core/quality/configs/clang_tidy:config",
+    name = "objc_without_tidy_policy",
+    configs = ["//core/quality/configs/clang_tidy:config"],
+    families = [
+        ":cc_tidy_family",
+        ":objc_without_tidy_family",
     ],
-    families = [":objc_family"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 dx_tool_config(
@@ -89,6 +68,11 @@ cc_library(
 )
 
 cc_library(
+    name = "textual_only",
+    hdrs = ["textual.inl"],
+)
+
+cc_library(
     name = "header_only",
     hdrs = [
         "dep.h",
@@ -96,6 +80,40 @@ cc_library(
     ],
     aspect_hints = [":tidy_config"],
     visibility = ["//core/quality/tests:__pkg__"],
+)
+
+cc_library(
+    name = "parse_headers_clean",
+    srcs = ["clean.c"],
+    hdrs = ["dep.h"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    features = ["parse_headers"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
+)
+
+cc_library(
+    name = "parse_headers_c_only",
+    srcs = ["c_only.c"],
+    hdrs = ["dep.h"],
+    aspect_hints = [":tidy_config"],
+    features = ["parse_headers"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
+)
+
+cc_library(
+    name = "parse_headers_dirty",
+    srcs = ["clean.c"],
+    hdrs = ["dirty_header.h"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    features = ["parse_headers"],
+    tags = ["manual"],
+    deps = [":dep"],
 )
 
 cc_library(
@@ -219,6 +237,19 @@ cc_library(
 )
 
 cc_library(
+    name = "dirty_cpp",
+    srcs = ["dirty.cc"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "tidy_dirty_cpp",
+    srcs = ["tidy_dirty.cc"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+)
+
+cc_library(
     name = "two_sources",
     srcs = [
         "clean.c",
@@ -262,6 +293,20 @@ cc_objc_library(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
+cc_objc_library(
+    name = "dirty_objcpp",
+    srcs = ["dirty.mm"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_objc_library(
+    name = "tidy_dirty_objcpp",
+    srcs = ["tidy_dirty.mm"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
 write_file(
     name = "resources_rc",
     out = "resources.rc",
@@ -295,4 +340,53 @@ consumer_cc_forward(
     tags = ["manual"],
     upstream = ":clean",
     visibility = ["//core/quality/tests:__pkg__"],
+)
+
+dx_cc_library(
+    name = "c_files",
+    srcs = ["c_only.c"],
+    aspect_hints = [":tidy_config"],
+)
+
+dx_cc_library(
+    name = "crt_files",
+    srcs = ["tidy_crt.c"],
+    aspect_hints = [":tidy_config"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+dx_cc_library(
+    name = "includes",
+    srcs = ["includes.cc"],
+    hdrs = ["includes.h"],
+    additional_compiler_inputs = ["tripled.inc"],
+    aspect_hints = [":tidy_config"],
+    textual_hdrs = ["doubled.inl"],
+)
+
+dx_cc_library(
+    name = "only_textual_hdrs",
+    aspect_hints = [":tidy_config"],
+    textual_hdrs = ["dep.h"],
+)
+
+dx_cc_library(
+    name = "textual_dirty",
+    tags = ["manual"],
+    textual_hdrs = ["textual_dirty.inl"],
+)
+
+check_target_result_test(
+    name = "textual_dirty_typos_test",
+    config = "default",
+    contains = [
+        "textual_dirty.inl",
+        "` should be `the`",
+    ],
+    target = ":textual_dirty.lint",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

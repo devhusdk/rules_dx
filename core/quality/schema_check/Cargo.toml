@@ -19,3 +19,7 @@ toml_parser = "1"
 [lib]
 name = "quality_schema_check"
 path = "src/lib.rs"
+
+[[bin]]
+name = "quality_schema_check"
+path = "src/main.rs"

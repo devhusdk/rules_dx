@@ -1,0 +1,1 @@
+apps/web/src/other.test.js gets no generated test: it imports "bun:test", and dx writes tests for jest, vitest and node:test; use one of those, or add "# gazelle:exclude other.test.js"

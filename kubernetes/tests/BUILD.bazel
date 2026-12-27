@@ -1,5 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:failure_test.bzl", "failure_test")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load(":defs_tests.bzl", "schemas_config_test")
@@ -7,7 +8,6 @@ load(":defs_tests.bzl", "schemas_config_test")
 kubernetes_library(
     name = "app",
     srcs = ["fixtures/manifests/app.yaml"],
-    tags = ["no-lint"],
 )
 
 dx_direct_sources_test(
@@ -36,18 +36,17 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_fails",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "bad_crd_name": "CRD schema 'badname.json' must be named <kind>_<version>.json",
-    "bad_version": "kubernetes_version '1.32' must look like X.Y.Z",
-    "duplicate_schema": "duplicate schema basename 'deployment-apps-v1.json'",
-    "multi_file_crd": "two_crd_schemas must be exactly one file, got 2",
-    "uppercase_crd": "CRD schema 'Widget_v1.json' must be lowercase",
-    "uppercase_schema": "schema 'Deployment-apps-v1.json' must be lowercase",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "bad_crd_name_fails": (":bad_crd_name", "CRD schema 'badname.json' must be named <kind>_<version>.json"),
+        "bad_version_fails": (":bad_version", "kubernetes_version '1.32' must look like X.Y.Z"),
+        "duplicate_schema_fails": (":duplicate_schema", "duplicate schema basename 'deployment-apps-v1.json'"),
+        "multi_file_crd_fails": (":multi_file_crd", "two_crd_schemas must be exactly one file, got 2"),
+        "uppercase_crd_fails": (":uppercase_crd", "CRD schema 'Widget_v1.json' must be lowercase"),
+        "uppercase_schema_fails": (":uppercase_schema", "schema 'Deployment-apps-v1.json' must be lowercase"),
+    },
+)
 
 kubernetes_schemas(
     name = "bad_crd_name",
@@ -95,14 +94,13 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["yaml"],
+        "typecheck": ["core"],
+    },
+    owner = "app",
 )
 
 kubernetes_schemas(
@@ -117,4 +115,63 @@ kubernetes_library(
     aspect_hints = [":dirty_schemas"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kubernetes_library(
+    name = "json_manifest",
+    srcs = ["fixtures/manifests/app.json"],
+    aspect_hints = [":dirty_schemas"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kubernetes_library(
+    name = "json_manifest_beside_yaml",
+    srcs = [
+        "fixtures/manifests/app.json",
+        "fixtures/manifests/dirty.yaml",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kubernetes_library(
+    name = "dirty_without_schemas",
+    srcs = ["fixtures/manifests/dirty.yaml"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["fixtures/manifests/dirty.yaml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "fixtures/dup/deployment-apps-v1.json",
+        "fixtures/schemas/badname.json",
+        "fixtures/schemas/deployment-apps-v1.json",
+        "fixtures/schemas/widget_v1.json",
+        "fixtures/uppercase/Deployment-apps-v1.json",
+        "fixtures/uppercase/Widget_v1.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_library")
+
+swift_library(
+    name = "Code",
+    srcs = [
+        "Kept/Kept.swift",
+        "One.swift",
+    ],
+    module_name = "Shared",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

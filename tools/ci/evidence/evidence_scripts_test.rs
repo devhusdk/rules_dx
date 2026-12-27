@@ -139,20 +139,15 @@ mod tests {
         assert_eq!(done.status.code(), Some(1i32));
     }
 
-    fn dispatch(harness: &Harness, body: &str, is_pr: &str) -> Output {
+    fn dispatch(harness: &Harness, body: &str) -> Output {
         harness.run(
             "DX_DISPATCH_SH",
             &[],
-            &[
-                ("DX_BODY", body),
-                ("DX_DEFAULT_BRANCH", "main"),
-                ("DX_IS_PR", is_pr),
-                ("DX_NUMBER", "7"),
-            ],
+            &[("DX_BODY", body), ("DX_NUMBER", "7"), ("DX_REF", "feature")],
         )
     }
 
-    const DISPATCHING: &str = "case \"$1 $2 $*\" in\n  'pr view '*) echo \"feature\" ;;\n  'run list '*first*) echo https://github.example/run/1 ;;\n  'run list '*) echo '[1,2]' ;;\nesac\n";
+    const DISPATCHING: &str = "case \"$1 $2 $*\" in\n  'run list '*first*) echo https://github.example/run/1 ;;\n  'run list '*) echo '[1,2]' ;;\nesac\n";
 
     fn dispatched(harness: &Harness) -> String {
         harness
@@ -163,13 +158,12 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_dispatches_its_first_line_on_the_pull_request_branch() {
+    fn a_review_dispatches_its_first_line_on_the_pull_request_branch() {
         let harness = Harness::new("gh", DISPATCHING);
         dx_test_scratch::write_file(harness.work(), "globbed", "");
         let done = dispatch(
             &harness,
             "/evidence platforms=[\"linux_x86_64\"] scope=//a/... * flags=--x --y\r\ntask=build",
-            "true",
         );
         dx_testing::assert_success(&done);
         let call = dispatched(&harness);
@@ -190,24 +184,20 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_on_an_issue_runs_on_the_default_branch() {
-        let harness = Harness::new("gh", DISPATCHING);
-        dx_testing::assert_success(&dispatch(&harness, "/evidence task=test", "false"));
-        assert!(
-            dispatched(&harness).starts_with("workflow run evidence.yml --ref main -f task=test ")
-        );
-    }
-
-    #[test]
-    fn a_comment_that_cannot_run_gets_a_reply_and_no_dispatch() {
+    fn a_command_that_cannot_run_gets_a_reply_that_says_why() {
         let cases = [
-            (PASS, "/evidence task=test", "true", "needs a pull request"),
-            (DISPATCHING, "/evidence task=test nope", "false", "'nope'"),
-            (DISPATCHING, "/evidence secret=x", "false", "'secret=x'"),
+            (DISPATCHING, "/evidence task=test nope", "'nope'", false),
+            (DISPATCHING, "/evidence secret=x", "'secret=x'", false),
+            (
+                "[ \"$1\" != workflow ]\n",
+                "/evidence task=test",
+                "could not dispatch",
+                true,
+            ),
         ];
-        for (answers, body, is_pr, says) in cases {
+        for (answers, body, says, tries) in cases {
             let harness = Harness::new("gh", answers);
-            let done = dispatch(&harness, body, is_pr);
+            let done = dispatch(&harness, body);
             assert_eq!(done.status.code(), Some(1i32), "{body}");
             let calls = harness.calls();
             assert!(
@@ -216,8 +206,9 @@ mod tests {
                     .is_some_and(|call| call.starts_with("issue comment 7") && call.contains(says)),
                 "{calls:?}"
             );
-            assert!(
-                !calls.iter().any(|call| call.starts_with("workflow run")),
+            assert_eq!(
+                calls.iter().any(|call| call.starts_with("workflow run")),
+                tries,
                 "{calls:?}"
             );
         }
@@ -244,7 +235,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 10] = [
+        let cases: [Case<'_>; 16] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -256,7 +247,6 @@ mod tests {
             ),
             (
                 &[
-                    ("DX_DISPLAYS", "xcb,wayland"),
                     ("DX_PLATFORMS", r#"[ "linux_x86_64", "windows_arm64" ]"#),
                     ("DX_RELOCATE", "true"),
                     ("DX_TASK", "build"),
@@ -278,6 +268,13 @@ mod tests {
             ),
             (&[("DX_TASK", "check")], ["//a:t", "check", "", "false"]),
             (
+                &[
+                    ("DX_SCOPE", "--coverage --no-coverage-min //..."),
+                    ("DX_TASK", "check"),
+                ],
+                ["--coverage --no-coverage-min //...", "check", "", "false"],
+            ),
+            (
                 &[("DX_SCOPE", "//a/b/... //c/..."), ("DX_TASK", "check_list")],
                 ["//a/b/... //c/...", "check_list", "", "false"],
             ),
@@ -285,14 +282,38 @@ mod tests {
                 &[("DX_SCOPE", "//..."), ("DX_TASK", "check_list")],
                 ["//...", "check_list", "", "false"],
             ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_10000")],
+                ["//...", "check_scale_10000", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_50000")],
+                ["//...", "check_scale_50000", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_go")],
+                ["//...", "check_scale_go", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_mixed")],
+                ["//...", "check_scale_mixed", "", "false"],
+            ),
+            (
+                &[
+                    ("DX_SCOPE", "//..."),
+                    ("DX_TASK", "check_scale_mixed_files"),
+                ],
+                ["//...", "check_scale_mixed_files", "", "false"],
+            ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
             let harness = Harness::new("bazel", PASS);
             dx_testing::assert_success(&validate(&harness, inputs));
+            let simulator = matches!(name, "test" | "coverage");
             assert_eq!(
                 harness.read("output"),
                 format!(
-                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator_runtime=\n"
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator={simulator}\nsimulator_runtime=\n"
                 )
             );
             assert!(harness.calls().is_empty(), "{inputs:?}");
@@ -300,17 +321,23 @@ mod tests {
     }
 
     #[test]
-    fn the_declared_simulator_runtime_is_a_step_output() {
-        let harness = Harness::new("bazel", PASS);
-        let flags = "--config=ci --//apple:simulator_runtime=18.5 --//cc:compiler=msvc";
-        dx_testing::assert_success(&validate(&harness, &[("DX_FLAGS", flags)]));
-        let outputs = harness.read("output");
-        assert!(outputs.ends_with("\nsimulator_runtime=18.5\n"), "{outputs}");
+    fn a_simulator_runtime_in_the_flags_is_the_one_that_boots() {
+        let flags = "--config=ci --//apple:simulator_runtime=17.5 --//cc:compiler=msvc";
+        for task in ["test", "build"] {
+            let harness = Harness::new("bazel", PASS);
+            let inputs = [("DX_FLAGS", flags), ("DX_TASK", task)];
+            dx_testing::assert_success(&validate(&harness, &inputs));
+            let outputs = harness.read("output");
+            assert!(
+                outputs.ends_with("\nsimulator=true\nsimulator_runtime=17.5\n"),
+                "{task}: {outputs}"
+            );
+        }
     }
 
     #[test]
     fn a_rejected_input_is_named_and_writes_no_step_output() {
-        let cases: [(&str, &[(&str, &str)]); 8] = [
+        let cases: [(&str, &[(&str, &str)]); 7] = [
             (
                 "DX_SCOPE",
                 &[
@@ -328,6 +355,7 @@ mod tests {
                     ("//a:b:c", "'//a:b:c'"),
                     ("//a:*b", "'//a:*b'"),
                     ("*", "'*'"),
+                    ("--coverage //...", "'--coverage'"),
                 ],
             ),
             (
@@ -369,9 +397,13 @@ mod tests {
             ),
             (
                 "DX_TASK",
-                &[("deploy", "'deploy'"), ("test\nflags=x", "task must be")],
+                &[
+                    ("deploy", "'deploy'"),
+                    ("check_scale_", "'check_scale_'"),
+                    ("check_scale_200", "'check_scale_200'"),
+                    ("test\nflags=x", "task must be"),
+                ],
             ),
-            ("DX_DISPLAYS", &[("mir", "'mir'")]),
             ("DX_RELOCATE", &[("yes", "'yes'")]),
             ("DX_WINDOWS_SYMLINKS", &[("OFF", "'OFF'")]),
         ];
@@ -380,11 +412,17 @@ mod tests {
                 assert_rejected(&[(name, value)], says);
             }
         }
-        for name in ["coverage", "build_scripts", "check", "check_list"] {
+        for name in [
+            "coverage",
+            "build_scripts",
+            "check",
+            "check_list",
+            "check_scale_10000",
+        ] {
             assert_rejected(
                 &[
                     ("DX_RELOCATE", "true"),
-                    ("DX_SCOPE", "//a/..."),
+                    ("DX_SCOPE", "//..."),
                     ("DX_TASK", name),
                 ],
                 "relocate supports test and build",
@@ -413,6 +451,28 @@ mod tests {
             ],
             "takes no flags",
         );
+    }
+
+    #[test]
+    fn a_check_scale_run_takes_the_whole_scope_no_flags_and_only_linux_x86_64() {
+        for (name, value, says) in [
+            ("DX_SCOPE", "//a/...", "'//a/...'"),
+            ("DX_SCOPE", "//... //a/...", "'//... //a/...'"),
+            ("DX_FLAGS", "--config=ci", "takes no flags"),
+            ("DX_PLATFORMS", r#"["windows_arm64"]"#, "'windows_arm64'"),
+            (
+                "DX_PLATFORMS",
+                r#"["linux_x86_64","windows_arm64"]"#,
+                "'linux_x86_64 windows_arm64'",
+            ),
+        ] {
+            for task in ["check_scale_10000", "check_scale_mixed"] {
+                assert_rejected(
+                    &[("DX_SCOPE", "//..."), ("DX_TASK", task), (name, value)],
+                    says,
+                );
+            }
+        }
     }
 
     fn assert_rejected(inputs: &[(&str, &str)], says: &str) {
@@ -513,20 +573,51 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_recording_fails_the_task_and_leaves_no_list() {
-        for (answers, exit) in [(RECORDS, 3i32), (PASS, 1i32)] {
-            let harness = Harness::new("bazel", answers);
-            let done = task(
+    fn a_check_scale_report_is_recorded_for_the_setup_in_the_task_name() {
+        for (name, setup) in [
+            ("check_scale_10000", "10000 go 8192 -- --nobuild"),
+            ("check_scale_50000", "50000 go 8192 -- --nobuild"),
+            ("check_scale_go", "200 go 8192"),
+            ("check_scale_mixed", "200 mixed 8192"),
+            ("check_scale_mixed_files", "200 mixed_files 8192"),
+        ] {
+            let harness = Harness::new("bazel", RECORDS);
+            dx_testing::assert_success(&task(
                 &harness,
-                &[
-                    ("DX_SCOPE", "//a/..."),
-                    ("DX_TASK", "check_list"),
-                    ("RECORD_EXIT", "3"),
-                ],
+                &[("DX_FLAGS", ""), ("DX_SCOPE", "//..."), ("DX_TASK", name)],
+            ));
+            let calls = harness.calls();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert!(
+                calls[0].ends_with(&format!("/check-scale.json {setup}")),
+                "{calls:?}"
             );
-            assert_eq!(done.status.code(), Some(exit), "{answers:?}");
-            assert!(harness.work().join("evidence/evidence.log").exists());
-            assert!(!harness.work().join("evidence/check-list.txt").exists());
+            assert!(!calls[0].contains("/evidence/"), "{calls:?}");
+            assert_eq!(harness.read("evidence/check-scale.json"), "scope\n");
+            assert_eq!(harness.read("evidence/evidence.log"), "recorded\n");
+        }
+    }
+
+    #[test]
+    fn a_failed_recording_fails_the_task_and_leaves_only_the_log() {
+        for name in ["check_list", "check_scale_10000"] {
+            for (answers, exit) in [(RECORDS, 3i32), (PASS, 1i32)] {
+                let harness = Harness::new("bazel", answers);
+                let done = task(
+                    &harness,
+                    &[
+                        ("DX_SCOPE", "//..."),
+                        ("DX_TASK", name),
+                        ("RECORD_EXIT", "3"),
+                    ],
+                );
+                assert_eq!(done.status.code(), Some(exit), "{name}: {answers:?}");
+                let left: Vec<_> = std::fs::read_dir(harness.work().join("evidence"))
+                    .expect("list the evidence")
+                    .map(|entry| entry.expect("an entry").file_name())
+                    .collect();
+                assert_eq!(left, ["evidence.log"], "{name}: {answers:?}");
+            }
         }
     }
 

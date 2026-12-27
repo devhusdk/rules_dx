@@ -15,11 +15,15 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("package_metadata", "0.0.15"),
     ("rules_cc", "0.2.31"),
     ("rules_cc_autoconf", "0.39.0"),
+    ("fmt", "12.2.0.bcr.1"),
     ("llvm", "0.8.28"),
+    ("make", "4.4.1.bcr.3"),
+    ("pkgconf", "3.0.10"),
     ("windows_support", "0.5.0"),
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.2"),
+    ("zlib", "1.4"),
     ("rules_go", "0.66.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
@@ -445,7 +449,7 @@ mod tests {
                 ".bazelrc",
                 "# c\ntry-import %workspace%/extra.bazelrc\nbuild --jobs=2\n",
             ),
-            ("extra.bazelrc", "\nbuild --verbose_failures\n"),
+            ("extra.bazelrc", "\ntest --test_verbose_timeout_warnings\n"),
         ]);
         let plan = preflight(dir.path());
         let found: Vec<_> = plan
@@ -466,11 +470,11 @@ mod tests {
             ("MODULE.bazel", "module(name = \"app\")\n"),
             (
                 ".bazelrc",
-                "# build --verbose_failures\nimport %workspace%/z.bazelrc\nimport %workspace%/a.bazelrc\nbuild --verbose_failures\n",
+                "# test --test_verbose_timeout_warnings\nimport %workspace%/z.bazelrc\nimport %workspace%/a.bazelrc\ntest --test_verbose_timeout_warnings\n",
             ),
             (
                 "a.bazelrc",
-                "import %workspace%/.bazelrc\nbuild --verbose_failures\n",
+                "import %workspace%/.bazelrc\ntest --test_verbose_timeout_warnings\n",
             ),
             (
                 "z.bazelrc",
@@ -491,7 +495,7 @@ mod tests {
         let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
         fs::write(
             dir.path().join(".bazelrc"),
-            b"# caf\xe9\nbuild --verbose_failures\n",
+            b"# caf\xe9\ntest --test_verbose_timeout_warnings\n",
         )
         .expect("bazelrc");
         let plan = preflight(dir.path());
@@ -578,7 +582,7 @@ mod tests {
                 "MODULE.bazel",
                 "bazel_dep(name = \"rules_rust\", version = \"0.1.0\")\n",
             ),
-            (".bazelrc", "build --verbose_failures\n"),
+            (".bazelrc", "test --test_verbose_timeout_warnings\n"),
             ("sub/x.txt", "x"),
         ]);
         let before = snapshot(dir.path());

@@ -1,13 +1,8 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-
-# gazelle:ignore
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kotlin_library(
     name = "impl",
@@ -27,7 +22,7 @@ dx_direct_sources_test(
 
 kotlin_library(
     name = "tests",
-    srcs = ["AllTests.kt"],
+    srcs = ["TestSuite.kt"],
     deps = [
         ":impl",
         "@maven//:junit_junit",
@@ -36,7 +31,7 @@ kotlin_library(
 
 kotlin_test(
     name = "AllTests",
-    test_class = "nosrcs.AllTests",
+    test_class = "nosrcs.TestSuite",
     runtime_deps = [":tests"],
 )
 
@@ -46,9 +41,18 @@ dx_direct_sources_test(
     target_under_test = ":AllTests",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+kotlin_test(
+    name = "test_suite",
+    srcs = ["TestSuite.kt"],
+    test_class = "nosrcs.TestSuite",
+    deps = [
+        ":impl",
+        "@maven//:junit_junit",
+    ],
 )

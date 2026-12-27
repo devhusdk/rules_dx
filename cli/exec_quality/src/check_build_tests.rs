@@ -1,9 +1,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_exec_core::common::read_output_events;
+use dx_lcov::SOURCES_ASPECT;
 use dx_output::OutputMode;
 use dx_plan::args::Command;
-use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
+use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -38,11 +39,13 @@ fn labels(targets: &[&str]) -> ResolvedScope {
     }
 }
 
-fn member(command: Command, aspects: &[&str], resolved: ResolvedScope) -> super::Member {
+fn member(command: Command, checks: &[(&str, &str)], resolved: ResolvedScope) -> super::Member {
     super::Member {
-        checks: BTreeMap::new(),
+        checks: checks
+            .iter()
+            .map(|(check, owner)| ((*check).to_owned(), (*owner).to_owned()))
+            .collect(),
         command,
-        aspects: aspects.iter().map(|name| (*name).to_owned()).collect(),
         resolved,
     }
 }
@@ -56,8 +59,8 @@ fn shared_build(
         bep: Rc::new(super::EventFile(PathBuf::new())),
         events: None,
         members: vec![
-            member(Command::Format, &["q:f.bzl%format", "q:f.bzl%both"], format),
-            member(Command::Lint, &["q:f.bzl%lint", "q:f.bzl%both"], lint),
+            member(Command::Format, &[("//a:x.format", "//a:x")], format),
+            member(Command::Lint, &[("//a:x.lint", "//a:x")], lint),
         ],
         bazel_options: Vec::new(),
         code: 1,
@@ -74,58 +77,59 @@ fn shared_build(
     }
 }
 
-fn failed_build(failing: Option<&[Option<&str>]>) -> super::SharedBuild {
-    let aspects: Option<Vec<(Option<&str>, Option<&str>)>> = failing.map(|failing| {
-        failing
-            .iter()
-            .map(|aspect| (Some("//a:x"), *aspect))
-            .collect()
-    });
-    shared_build([labels(&["//..."]), labels(&["//..."])], aspects.as_deref())
+fn codes(build: &super::SharedBuild) -> (i32, i32) {
+    (
+        build.phase_code(Command::Format),
+        build.phase_code(Command::Lint),
+    )
 }
 
+fn everywhere(failing: Option<&[(Option<&str>, Option<&str>)]>) -> super::SharedBuild {
+    shared_build([labels(&["//..."]), labels(&["//..."])], failing)
+}
+
+const FORMAT: (Option<&str>, Option<&str>) = (Some("//a:x.format"), None);
+
+const LINT: (Option<&str>, Option<&str>) = (Some("//a:x.lint"), None);
+
+const OWNER: (Option<&str>, Option<&str>) = (Some("//a:x"), None);
+
 #[test]
-fn a_failure_goes_to_every_phase_that_passed_its_aspect() {
-    let codes = |failing: Option<&[Option<&str>]>| {
-        let build = failed_build(failing);
+fn a_failed_check_fails_the_phase_that_selected_it() {
+    for (failing, want, case) in [
+        (Some(&[LINT][..]), (0i32, 1i32), "lint"),
         (
-            build.phase_code(Command::Format),
-            build.phase_code(Command::Lint),
-        )
-    };
-    assert_eq!(codes(Some(&[Some("q:f.bzl%lint")])), (0i32, 1i32));
-    assert_eq!(codes(Some(&[Some("q:f.bzl%format")])), (1i32, 0i32));
-    assert_eq!(
-        codes(Some(&[Some("q:f.bzl%both")])),
-        (1i32, 1i32),
-        "shared aspect"
-    );
-    assert_eq!(
-        codes(Some(&[Some("q:f.bzl%lint"), Some("q:f.bzl%format")])),
-        (1i32, 1i32),
-        "a foreign failure masks no own failure"
-    );
-    assert_eq!(codes(Some(&[None])), (1i32, 1i32), "target-level failure");
-    assert_eq!(
-        codes(Some(&[Some("q:f.bzl%other")])),
-        (1i32, 1i32),
-        "unknown aspect"
-    );
-    assert_eq!(codes(None), (1i32, 1i32), "unreadable events");
+            Some(&[(Some("@@//a:x.lint"), None)][..]),
+            (0i32, 1i32),
+            "a canonical label",
+        ),
+        (Some(&[FORMAT][..]), (1i32, 0i32), "format"),
+        (Some(&[LINT, FORMAT][..]), (1i32, 1i32), "both checks"),
+        (Some(&[OWNER][..]), (1i32, 1i32), "the checked target"),
+        (
+            Some(&[(Some("//other:t"), None)][..]),
+            (1i32, 1i32),
+            "a target no phase lists",
+        ),
+        (
+            Some(&[(Some("//a:x"), Some(SOURCES_ASPECT))][..]),
+            (0i32, 0i32),
+            "the coverage aspect",
+        ),
+        (Some(&[(None, None)][..]), (1i32, 1i32), "no label"),
+        (None, (1i32, 1i32), "unreadable events"),
+    ] {
+        assert_eq!(codes(&everywhere(failing)), want, "{case}");
+    }
 }
 
 #[test]
 fn a_test_that_does_not_build_fails_no_quality_phase() {
-    let codes = |aspect: Option<&str>| {
-        let mut build = failed_build(Some(&[aspect]));
+    for (failing, want) in [(OWNER, (0i32, 0i32)), (LINT, (0i32, 1i32))] {
+        let mut build = everywhere(Some(&[failing]));
         build.unbuilt_tests = ["//a:x".to_owned()].into();
-        (
-            build.phase_code(Command::Format),
-            build.phase_code(Command::Lint),
-        )
-    };
-    assert_eq!(codes(None), (0i32, 0i32));
-    assert_eq!(codes(Some("q:f.bzl%lint")), (0i32, 1i32));
+        assert_eq!(codes(&build), want, "{failing:?}");
+    }
 }
 
 #[test]
@@ -137,19 +141,20 @@ fn a_joined_build_passes_the_test_phase_only_what_its_tests_did() {
     let passed = summary(r#""testSummary": {"overallStatus": "PASSED"}"#);
     let failed = summary(r#""testSummary": {"overallStatus": "FAILED"}"#);
     let aborted = summary(r#""aborted": {"reason": "USER_INTERRUPTED"}"#);
-    let tests_code = |code: i32, failing: Option<&[Option<&str>]>, summaries: &[&String]| {
-        let lines: Vec<&str> = summaries.iter().map(|line| line.as_str()).collect();
-        std::fs::write(
-            &bep,
-            dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
-        )
-        .expect("bep");
-        let mut build = failed_build(failing);
-        build.code = code;
-        build.events = Some(Rc::new(read_output_events(&bep).expect("events")));
-        build.tests_code()
-    };
-    let lint = Some(&[Some("q:f.bzl%lint")][..]);
+    let tests_code =
+        |code: i32, failing: Option<&[(Option<&str>, Option<&str>)]>, summaries: &[&String]| {
+            let lines: Vec<&str> = summaries.iter().map(|line| line.as_str()).collect();
+            std::fs::write(
+                &bep,
+                dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
+            )
+            .expect("bep");
+            let mut build = everywhere(failing);
+            build.code = code;
+            build.events = Some(Rc::new(read_output_events(&bep).expect("events")));
+            build.tests_code()
+        };
+    let lint = Some(&[LINT][..]);
     for own in [0i32, 3, 4] {
         assert_eq!(
             tests_code(own, Some(&[]), &[&passed]),
@@ -170,7 +175,7 @@ fn a_joined_build_passes_the_test_phase_only_what_its_tests_did() {
         "a test without a result"
     );
     assert_eq!(
-        tests_code(1, Some(&[Some("q:f.bzl%lint"), None]), &[&failed]),
+        tests_code(1, Some(&[LINT, OWNER]), &[&failed]),
         1i32,
         "a target that does not build"
     );
@@ -179,92 +184,43 @@ fn a_joined_build_passes_the_test_phase_only_what_its_tests_did() {
 
 #[test]
 fn a_failure_goes_only_to_the_phases_that_own_its_target() {
-    let codes = |failing: &[(Option<&str>, Option<&str>)]| {
+    for (label, want) in [
+        ("//a:l", (0i32, 1i32)),
+        ("@@//a:l", (0i32, 1i32)),
+        ("//a:f", (1i32, 1i32)),
+        ("//other:t", (1i32, 1i32)),
+    ] {
         let build = shared_build(
             [labels(&["//a:f"]), labels(&["//a:f", "//a:l"])],
-            Some(failing),
+            Some(&[(Some(label), None)]),
         );
-        (
-            build.phase_code(Command::Format),
-            build.phase_code(Command::Lint),
-        )
-    };
-    assert_eq!(
-        codes(&[(Some("//a:l"), Some("q:f.bzl%format"))]),
-        (0i32, 0i32)
-    );
-    assert_eq!(
-        codes(&[(Some("//a:l"), Some("q:f.bzl%both"))]),
-        (0i32, 1i32)
-    );
-    assert_eq!(
-        codes(&[(Some("@@//a:l"), None)]),
-        (0i32, 1i32),
-        "target-level"
-    );
-    assert_eq!(
-        codes(&[(Some("//a:f"), None)]),
-        (1i32, 1i32),
-        "shared target"
-    );
-    assert_eq!(
-        codes(&[(Some("//a:f"), Some("q:f.bzl%lint"))]),
-        (0i32, 1i32)
-    );
-    assert_eq!(
-        codes(&[(None, Some("q:f.bzl%format"))]),
-        (1i32, 0i32),
-        "no label"
-    );
-    assert_eq!(
-        codes(&[(Some("//other:t"), None)]),
-        (1i32, 1i32),
-        "unlisted label"
-    );
+        assert_eq!(codes(&build), want, "{label}");
+    }
 }
 
 #[test]
-fn each_phase_leaves_out_the_targets_only_other_phases_selected() {
+fn each_phase_leaves_out_the_targets_and_checks_only_other_phases_selected() {
     let build = shared_build(
         [labels(&["//a:f", "//a:g"]), labels(&["//a:f", "//a:l"])],
         None,
     );
-    let format = build.foreign(Command::Format);
-    assert_eq!(format.labels, ["//a:l".to_owned()].into());
-    assert_eq!(format.aspects, ["q:f.bzl%lint".to_owned()].into());
-    let lint = build.foreign(Command::Lint);
-    assert_eq!(lint.labels, ["//a:g".to_owned()].into());
-    let same = shared_build([labels(&["//..."]), labels(&["//..."])], None);
-    assert!(same.foreign(Command::Format).labels.is_empty());
-}
-
-fn build_with_checks(failing: Option<&[(Option<&str>, Option<&str>)]>) -> super::SharedBuild {
-    let mut build = shared_build([labels(&["//..."]), labels(&["//..."])], failing);
-    for (member, check) in build.members.iter_mut().zip(["//a:x.format", "//a:x.lint"]) {
-        member.checks = BTreeMap::from([(check.to_owned(), "//a:x".to_owned())]);
-    }
-    build
+    let left_out = |command| build.foreign(command).labels;
+    assert_eq!(
+        left_out(Command::Format),
+        ["//a:l", "//a:x.lint"].map(str::to_owned).into()
+    );
+    assert_eq!(
+        left_out(Command::Lint),
+        ["//a:g", "//a:x.format"].map(str::to_owned).into()
+    );
 }
 
 #[test]
 fn each_phase_sees_its_own_checks_under_their_owner_and_no_other() {
-    let lint = build_with_checks(None).foreign(Command::Lint);
+    let lint = everywhere(None).foreign(Command::Lint);
     assert_eq!(lint.labels, ["//a:x.format".to_owned()].into());
     assert_eq!(lint.owner_of("@@//a:x.lint"), "//a:x");
     assert_eq!(lint.owner_of("//a:y"), "//a:y");
-}
-
-#[test]
-fn a_failed_check_target_fails_only_its_own_phase() {
-    let mut build = build_with_checks(Some(&[(Some("@@//a:x.lint"), None)]));
-    assert_eq!(build.phase_code(Command::Format), 0i32);
-    assert_eq!(build.phase_code(Command::Lint), 1i32);
-    let scratch = dx_test_scratch::tempdir("dx-joined-checks-");
-    let bep = scratch.path().join("events.bin");
-    let passed = r#"{"id": {"testSummary": {"label": "//a:t"}}, "testSummary": {"overallStatus": "PASSED"}}"#;
-    std::fs::write(&bep, dx_bep_testing::encode_stream(passed).expect("encode")).expect("bep");
-    build.events = Some(Rc::new(read_output_events(&bep).expect("events")));
-    assert_eq!(build.tests_code(), 0i32);
 }
 
 #[test]
@@ -365,7 +321,7 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
             &RuleQueries::answering(0),
         )
         .expect("first");
-    dx_test_scratch::write(root, "pkg/b.go", "").unwrap();
+    dx_test_scratch::write(root, "pkg/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(
         memo.marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
             .expect("again"),
@@ -453,6 +409,7 @@ impl QueryRunner for RuleQueries {
 fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
     let scratch = memo_workspace();
     let root = scratch.path();
+    dx_test_scratch::write(root, "pkg/b.rs", "").unwrap();
     let phases = [vec!["//pkg:a".to_owned()], vec!["//pkg:b".to_owned()]];
     let mut memo = super::ScopeMemo {
         ahead: phases.to_vec(),
@@ -471,39 +428,30 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
         .marks(&phases[1], &[], &SourceTree::changing(root), &NoQueries)
         .expect("the later phase is answered from the learned scopes");
     let elsewhere = memo_workspace();
+    dx_test_scratch::write(elsewhere.path(), "pkg/b.rs", "").unwrap();
+    let tree = SourceTree::changing(elsewhere.path());
+    let mut alone = super::ScopeMemo::default();
+    let fresh = alone
+        .marks(&phases[1], &[], &tree, &queries)
+        .expect("fresh");
+    let resolved = alone
+        .resolve(&phases[1], &[], &tree, &queries)
+        .expect("later scope");
+    let selected = later.select(&resolved, Command::Lint).expect("selected");
     assert_eq!(
-        super::ScopeMemo::default()
-            .marks(
-                &phases[1],
-                &[],
-                &SourceTree::changing(elsewhere.path()),
-                &queries
-            )
-            .expect("fresh"),
+        selected.unchecked,
+        BTreeSet::from(["//pkg:b".to_owned()]),
+        "a later phase names only its own targets"
+    );
+    assert_eq!(
+        fresh.select(&resolved, Command::Lint).expect("selected"),
+        selected
+    );
+    assert_eq!(
+        crate::Marked {
+            checks: later.checks.clone(),
+            ..fresh
+        },
         later
     );
-}
-
-#[test]
-fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fails_to_load() {
-    let scratch = memo_workspace();
-    let root = scratch.path();
-    dx_test_scratch::write(root, "pkg/a.go", "").unwrap();
-    let targets = vec!["//pkg:a".to_owned()];
-    for (code, walked) in [(0, false), (3, true)] {
-        let marks = crate::quality_marks(
-            &mut ScopedSources::default(),
-            &targets,
-            &[],
-            &SourceTree::changing(root),
-            &RuleQueries::answering(code),
-        )
-        .expect("marks");
-        assert!(marks.extensions.contains(".rs"), "{code}: {marks:?}");
-        assert_eq!(
-            marks.extensions.contains(".go"),
-            walked,
-            "{code}: {marks:?}"
-        );
-    }
 }

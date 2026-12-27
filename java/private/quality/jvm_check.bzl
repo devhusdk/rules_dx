@@ -5,8 +5,8 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
-load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
+load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
 visibility(["//android/...", "//java/...", "//kotlin/...", "//scala/..."])
@@ -64,7 +64,7 @@ def unused_deps_map(target, ctx, attrs, known):
         if JavaInfo not in dep:
             continue
         if JvmAndroidSdkInfo in dep:
-            known = known + [android_sdk_jars(dep)]
+            known = known + [dep[JvmAndroidSdkInfo].jars]
             continue
         line = '{"dep": %s, "jars": [%%s]}' % json.encode(str(dep.label)).replace("%", "%%")
         content.add_joined(dep[JavaInfo].compile_jars, map_each = _jar_json, join_with = ",", format_joined = line, omit_if_empty = True)
@@ -142,7 +142,7 @@ def _jvm_check_impl(target, ctx):
         return []
     info = target[JavaInfo].compilation_info
     (classes, processor_jars, processor_data) = _plugin_data(target, attrs)
-    classpath = depset(transitive = [_depset(info.compilation_classpath), android_sdk_jars(target)])
+    classpath = _depset(info.compilation_classpath)
     boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
     options += JAVAC_STRICT_FLAGS
@@ -159,14 +159,13 @@ def _jvm_check_impl(target, ctx):
         sources + srcjars + [error_prone_flags],
         transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
     ))
-    return [JavacCheckInfo(log = log, skipped = "", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
+    return [JavacCheckInfo(log = log, skipped = "", unused_deps = unused_deps_files(target, ctx, attrs, []))]
 
 jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
     doc = "Type-checks a Java target with javac and records the diagnostics.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("jvm"),
-    required_aspect_providers = [[JvmAndroidSdkInfo]],
+    propagation_predicate = language_helper_admits("jvm"),
     attrs = dict(_javac_check = helper_attr("javac_check"), _error_prone = helper_attr("error_prone"), _error_prone_dataflow = helper_attr("error_prone_dataflow"), _error_prone_config = attr.label(
         default = "//core/quality/configs/errorprone:config.flags",
         allow_single_file = True,

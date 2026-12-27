@@ -1,8 +1,12 @@
 """One clean and one dirty target for each rule that only lists files."""
 
-load("//core:defs.bzl", "go_module_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//api_spec:defs.bzl", "api_spec_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//php:defs.bzl", "php_library")
+load("//ruby:defs.bzl", "ruby_library")
+load("//sql:defs.bzl", "sql_library")
+load(":check_target_tests.bzl", "check_target_tests")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
@@ -27,6 +31,96 @@ failure_test(
     name = "go_module_misnamed_test",
     expected_failure_substring = "'generated.md' is not a go_module file name; accepted names: go.mod",
     target = ":go_module_misnamed",
+)
+
+css_library(
+    name = "css_clean",
+    srcs = [
+        "clean.css",
+        "clean.less",
+        "clean.scss",
+    ],
+)
+
+css_library(
+    name = "css_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.css"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_less_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.less"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_scss_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.scss"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_tailwind",
+    testonly = True,
+    srcs = ["tailwind.css"],
+)
+
+graphql_library(
+    name = "graphql_clean",
+    srcs = [
+        "clean.gql",
+        "clean.graphql",
+    ],
+)
+
+graphql_library(
+    name = "graphql_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.graphql"],
+    tags = ["manual"],
+)
+
+html_library(
+    name = "html_clean",
+    srcs = [
+        "clean.htm",
+        "clean.html",
+    ],
+)
+
+json_library(
+    name = "json_clean",
+    srcs = [
+        "clean.json",
+        "clean.json5",
+        "clean.jsonc",
+    ],
+)
+
+jupyter_library(
+    name = "jupyter_analysis",
+    srcs = ["//core/quality/testdata:jupyter/analysis.ipynb"],
+)
+
+jupyter_library(
+    name = "jupyter_type_clean",
+    srcs = ["//core/quality/testdata:jupyter/clean.ipynb"],
+)
+
+jupyter_library(
+    name = "jupyter_dirty",
+    srcs = ["//core/quality/testdata:jupyter/lint_dirty.ipynb"],
+    tags = ["manual"],
+)
+
+jupyter_library(
+    name = "jupyter_type_dirty",
+    srcs = ["//core/quality/testdata:jupyter/typecheck_dirty.ipynb"],
+    tags = ["manual"],
 )
 
 markdown_library(
@@ -84,6 +178,11 @@ shell_library(
 )
 
 shell_library(
+    name = "shell_escaped_dollar",
+    srcs = ["escaped_dollar.sh"],
+)
+
+shell_library(
     name = "shell_dirty",
     testonly = True,
     srcs = ["//tools/coverage/conformance:lint_dirty.sh"],
@@ -124,6 +223,13 @@ starlark_library(
 )
 
 starlark_library(
+    name = "starlark_unformatted",
+    testonly = True,
+    srcs = ["unformatted.bzl"],
+    tags = ["manual"],
+)
+
+starlark_library(
     name = "starlark_misnamed",
     srcs = [":generated_page"],
     tags = ["manual"],
@@ -146,6 +252,43 @@ text_library(
     tags = ["manual"],
 )
 
+api_spec_library(
+    name = "api_spec_misspelled",
+    testonly = True,
+    refs = ["misspelled_ref.json"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "json_misspelled",
+    testonly = True,
+    srcs = [
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
+    ],
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "workflow_misspelled",
+    testonly = True,
+    srcs = [".github/workflows/misspelled.yaml"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "json_suppressed",
+    srcs = ["suppressed.jsonc"],
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_marker",
+    srcs = ["marker.md"],
+    tags = ["manual"],
+)
+
 yaml_library(
     name = "workflows",
     srcs = [
@@ -153,16 +296,91 @@ yaml_library(
         "//.github:actions/setup-check/action.yml",
         "//.github:workflows/dx-update.yml",
     ],
+)
+
+php_library(
+    name = "php_misspelled",
+    testonly = True,
+    srcs = ["misspelled.php"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_misspelled",
+    testonly = True,
+    srcs = ["misspelled.rb"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_suppressed",
+    testonly = True,
+    srcs = ["suppressed.rb"],
+    tags = ["manual"],
+)
+
+sql_library(
+    name = "sql_misspelled",
+    testonly = True,
+    srcs = ["misspelled.sql"],
+    tags = ["manual"],
+)
+
+check_target_tests(name = "check_targets")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["check_target_tests.bzl"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        ".github/workflows/misspelled.yaml",
+        "lint_dirty.css",
+        "lint_dirty.graphql",
+        "lint_dirty.less",
+        "lint_dirty.scss",
+        "marker.md",
+        "misspelled.cue",
+        "misspelled.feature",
+        "misspelled.ipynb",
+        "misspelled.jinja",
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
+        "misspelled.jsonnet",
+        "misspelled.nix",
+        "misspelled.php",
+        "misspelled.pkl",
+        "misspelled.rb",
+        "misspelled.sql",
+        "misspelled.tex",
+        "misspelled.typ",
+        "misspelled.yaml",
+        "misspelled_ref.json",
+        "suppressed.jsonc",
+        "suppressed.rb",
+        "unformatted.bzl",
+        "unformatted.css",
+        "unformatted.cue",
+        "unformatted.feature",
+        "unformatted.md",
+        "unformatted.pkl",
+        "unformatted.xml",
+        "unformatted.yaml",
+    ],
     tags = [
-        "manual",
+        "negative-fixture",
         "no-format",
         "no-lint",
         "no-typecheck",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [".github/workflows/nested.yaml"],
 )

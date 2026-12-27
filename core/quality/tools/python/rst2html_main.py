@@ -5,12 +5,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 
-from tool_bootstrap import import_tool
+from tool_bootstrap import import_module
 
 
 def main() -> None:
     """Run docutils' HTML publisher over the command line arguments."""
-    publish_cmdline = import_tool("docutils.core", "publish_cmdline")
+    publish_cmdline = import_module("docutils.core").publish_cmdline
     publish_cmdline(writer="html", description="Converts reStructuredText to HTML.")
 
 

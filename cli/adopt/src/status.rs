@@ -7,16 +7,13 @@ use std::path::Path;
 
 use dx_error::docs_url;
 use dx_host_env::Arch;
-use dx_module_bazel::{LoadError, ModuleFile, Value, load_with_includes};
+use dx_module_bazel::{LoadError, ModuleFile, load_with_includes};
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_in;
 use dx_platforms::{HOST_PLATFORMS, UNSUPPORTED_HOSTS};
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
 use dx_process_core::host::host_arch;
 use dx_semver::Version;
-use dx_versions::{
-    RULES_RS_VERSION as CONSUMER_RULES_RS_VERSION, RUST_VERSION as CONSUMER_RUST_VERSION,
-};
 
 use super::preflight::preflight;
 use super::scaffold::is_older_dx_bazel_pin;
@@ -28,16 +25,23 @@ use crate::version::version_move_hint;
 
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
     LanguageToolchain {
+        language: "rust",
+        bzl_suffix: "//rust:extensions.bzl",
+        extension: "rust",
+        tag: "toolchain",
+        attribute: Some("version"),
+    },
+    LanguageToolchain {
         language: "python",
-        bzl_suffix: "@rules_python//python/extensions:python.bzl",
+        bzl_suffix: "//python:extensions.bzl",
         extension: "python",
         tag: "toolchain",
         attribute: Some("python_version"),
     },
     LanguageToolchain {
         language: "go",
-        bzl_suffix: "@rules_go//go:extensions.bzl",
-        extension: "go_sdk",
+        bzl_suffix: "//go:extensions.bzl",
+        extension: "go_toolchain",
         tag: "download",
         attribute: Some("version"),
     },
@@ -294,98 +298,19 @@ fn load_modules(root: &Path) -> Result<Vec<ModuleFile>, String> {
     })
 }
 
-fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
-    let binding =
-        module
-            .calls_named("use_extension")
-            .find_map(|call| match call.positional.as_slice() {
-                &[Value::Str(ref label), Value::Str(ref name), ..]
-                    if label.value == "@rules_rs//rs/toolchains:module_extension.bzl"
-                        && name.value == "toolchains" =>
-                {
-                    call.binding.clone()
-                }
-                _ => None,
-            });
-    let tag = binding.map(|bound| format!("{bound}.toolchain"));
-    let versions = module
-        .calls()
-        .iter()
-        .filter(|call| tag.as_deref() == Some(call.name.as_str()))
-        .filter_map(|call| call.str("version"))
-        .collect();
-    (tag.is_some(), versions)
-}
-
-fn toolchain_check(root: &Path) -> StatusCheck {
+fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     let hint = "bazel build //...";
     let modules = match load_modules(root) {
         Ok(modules) => modules,
-        Err(detail) => return check("toolchain", "warn", format!("unknown: {detail}"), hint),
+        Err(detail) => {
+            return vec![check(
+                "toolchain",
+                "warn",
+                format!("unknown: {detail}"),
+                hint,
+            )];
+        }
     };
-    let mut uses_extension = false;
-    let mut versions: Vec<&str> = Vec::new();
-    for module in &modules {
-        let (bound, declared) = rust_toolchain_versions(module);
-        uses_extension |= bound;
-        versions.extend(declared);
-    }
-    if !uses_extension {
-        return check(
-            "toolchain",
-            "ok",
-            "not applicable: MODULE.bazel declares no rust toolchain of its own".to_owned(),
-            hint,
-        );
-    }
-    if versions.is_empty() {
-        return check(
-            "toolchain",
-            "warn",
-            "unknown: MODULE.bazel declares no rust toolchain versions".to_owned(),
-            hint,
-        );
-    }
-    let dep_version = modules
-        .iter()
-        .find_map(|module| module.bazel_dep_version("rules_rs").ok());
-    let overridden = modules.iter().flat_map(ModuleFile::calls).any(|call| {
-        call.name.ends_with("_override") && call.str("module_name") == Some("rules_rs")
-    });
-    let rules_rs = match dep_version {
-        Some(version) if !overridden => version.value.clone(),
-        _ => return check(
-            "toolchain",
-            "warn",
-            "unknown: rules_rs version comes from an override or is not declared in MODULE.bazel"
-                .to_owned(),
-            hint,
-        ),
-    };
-    let declared = versions.join(", ");
-    if declared == CONSUMER_RUST_VERSION && rules_rs == CONSUMER_RULES_RS_VERSION {
-        return check(
-            "toolchain",
-            "ok",
-            format!("available: rust {declared} via rules_rs {rules_rs} declared in MODULE.bazel"),
-            hint,
-        );
-    }
-    check(
-        "toolchain",
-        "warn",
-        format!(
-            "unknown: MODULE.bazel declares rust {declared} via rules_rs {rules_rs}, dx tests rust {CONSUMER_RUST_VERSION} via rules_rs {CONSUMER_RULES_RS_VERSION}"
-        ),
-        hint,
-    )
-}
-
-fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
-    let Ok(modules) = load_modules(root) else {
-        return Vec::new();
-    };
-    let hint = "bazel build //...";
     let mut checks = Vec::new();
     for row in LANGUAGE_TOOLCHAINS {
         let mut used = false;
@@ -612,8 +537,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
 #[must_use]
 #[inline]
 pub fn observed_status_checks(root: &Path, tools: StatusCheck) -> Vec<StatusCheck> {
-    let mut checks = vec![toolchain_check(root)];
-    checks.extend(language_toolchain_checks(root));
+    let mut checks = language_toolchain_checks(root);
     checks.extend([
         bazel_check(root, var_os("PATH")),
         module_check(root),
@@ -632,18 +556,8 @@ mod tests {
     use std::env::join_paths;
     use std::fs;
 
-    use super::super::{MODULE_VERSION, StatusCheck};
-    use super::{init_plan_check, render_status_text, toolchain_check};
-
-    fn own_toolchain_setup() -> String {
-        format!(
-            "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rs\", version = \"{}\")\n\ntoolchains = use_extension(\"@rules_rs//rs/toolchains:module_extension.bzl\", \"toolchains\")\ntoolchains.toolchain(\n    name = \"my_rust_toolchains\",\n    edition = \"{}\",\n    version = \"{}\",\n)\nuse_repo(toolchains, \"my_rust_toolchains\")\n\nregister_toolchains(\"@my_rust_toolchains//...\")\n",
-            crate::DX_VERSION,
-            super::CONSUMER_RULES_RS_VERSION,
-            dx_versions::RUST_EDITION,
-            super::CONSUMER_RUST_VERSION,
-        )
-    }
+    use super::super::MODULE_VERSION;
+    use super::{StatusCheck, init_plan_check, language_toolchain_checks, render_status_text};
 
     fn older_dx_release() -> String {
         dx_preset::PRESET_BAZEL_PIN.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1")
@@ -705,21 +619,13 @@ mod tests {
 
     #[test]
     fn status_renders_text() {
-        let scratch = dx_test_scratch::tempdir("dx-status-render-");
-        let dir = scratch.path();
-        fs::write(dir.join("MODULE.bazel"), own_toolchain_setup()).expect("module");
         let checks = [
-            toolchain_check(dir),
+            super::check("bazel", "ok", "pinned".to_owned(), "dx status"),
             super::check("module", "warn", "a (b)".to_owned(), "dx init"),
         ];
-        let toolchain = &checks[0];
-        assert_eq!(toolchain.status, "ok", "{}", toolchain.detail);
         assert_eq!(
             render_status_text(&checks),
-            format!(
-                "toolchain: ok ({}) hint: {}\nmodule: warn (a (b)) hint: dx init",
-                toolchain.detail, toolchain.hint
-            )
+            "bazel: ok (pinned) hint: dx status\nmodule: warn (a (b)) hint: dx init"
         );
     }
 
@@ -730,16 +636,19 @@ mod tests {
         fs::write(
             dir.join("MODULE.bazel"),
             r#"
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.24.1")
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(version = "1.24.1")
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 node.toolchain(node_version = pinned)
+rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")
+rust.toolchain(version = "1.98.0")
+rust.toolchain(name = "nightly", version = "nightly/2026-12-01")
 "#,
         )
         .expect("module");
-        let checks = super::language_toolchain_checks(dir);
+        let checks = language_toolchain_checks(dir);
         let line = |name: &str| {
             checks
                 .iter()
@@ -754,6 +663,13 @@ node.toolchain(node_version = pinned)
             line("toolchain.go"),
             Some(("ok", "declared: go 1.24.1 in MODULE.bazel"))
         );
+        assert_eq!(
+            line("toolchain.rust"),
+            Some((
+                "ok",
+                "declared: rust 1.98.0, nightly/2026-12-01 in MODULE.bazel"
+            ))
+        );
         let node = line("toolchain.node").expect("node");
         assert_eq!(node.0, "warn");
         assert!(node.1.starts_with("unknown:"), "{}", node.1);
@@ -761,148 +677,60 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
-    fn toolchain_check_reports_an_unreadable_module() {
+    fn toolchain_checks_report_a_module_dx_cannot_load() {
         let scratch = dx_test_scratch::tempdir("dx-status-unreadable-");
         let dir = scratch.path();
-        fs::create_dir_all(dir.join("MODULE.bazel")).expect("module dir");
-        let check = toolchain_check(dir);
-        assert_eq!(check.status, "warn");
-        assert!(
-            check
-                .detail
-                .starts_with("unknown: cannot read MODULE.bazel:"),
-            "{}",
-            check.detail
-        );
-    }
-
-    #[test]
-    fn toolchain_check_reads_the_workspace_module() {
-        let scratch = dx_test_scratch::tempdir("dx-status-toolchain-");
-        let dir = scratch.path();
-        let run = |module: &str| {
-            fs::write(dir.join("MODULE.bazel"), module).expect("module");
-            toolchain_check(dir)
+        let module = dir.join("MODULE.bazel");
+        let only = || {
+            let checks = language_toolchain_checks(dir);
+            assert_eq!(checks.len(), 1, "{checks:?}");
+            let first = checks.into_iter().next().expect("check");
+            assert_eq!(
+                (first.name.as_str(), first.status.as_str()),
+                ("toolchain", "warn")
+            );
+            first.detail
         };
-        let missing = toolchain_check(dir);
-        assert_eq!(missing.status, "warn");
-        assert_eq!(missing.detail, "unknown: no MODULE.bazel in the workspace");
-        let broken = run("bazel_dep(");
-        assert_eq!(broken.status, "warn");
-        assert_eq!(broken.detail, "unknown: MODULE.bazel does not parse");
-        let java = run("bazel_dep(name = \"rules_java\", version = \"8.0.0\")\n");
-        assert_eq!(java.status, "ok", "{}", java.detail);
-        assert_eq!(
-            java.detail,
-            "not applicable: MODULE.bazel declares no rust toolchain of its own"
-        );
-        let legacy = run(
-            "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nmy.toolchain(versions = [\"1.80.0\"])\n",
-        );
-        assert_eq!(legacy.status, "ok", "{}", legacy.detail);
+        assert_eq!(only(), "unknown: no MODULE.bazel in the workspace");
+        fs::write(&module, "bazel_dep(").expect("module");
+        assert_eq!(only(), "unknown: MODULE.bazel does not parse");
+        fs::write(&module, "include(\"//:rust.MODULE.bazel\")\n").expect("module");
+        let unread = only();
         assert!(
-            legacy.detail.starts_with("not applicable:"),
-            "{}",
-            legacy.detail
+            unread.contains("cannot read included //:rust.MODULE.bazel"),
+            "{unread}"
         );
-        let setup = own_toolchain_setup();
-        let none = run(&setup.replace(
-            &format!("    version = \"{}\",\n", super::CONSUMER_RUST_VERSION),
-            "",
-        ));
-        assert_eq!(none.status, "warn");
-        assert!(none.detail.starts_with("unknown:"), "{}", none.detail);
-        let ok = run(&setup);
-        assert_eq!(ok.status, "ok", "{}", ok.detail);
-        assert_eq!(
-            ok.detail,
-            format!(
-                "available: rust {} via rules_rs {} declared in MODULE.bazel",
-                super::CONSUMER_RUST_VERSION,
-                super::CONSUMER_RULES_RS_VERSION
-            )
-        );
-        let renamed = run(&setup
-            .replace("toolchains = use_extension", "rs = use_extension")
-            .replace("toolchains.toolchain", "rs.toolchain")
-            .replace("use_repo(toolchains,", "use_repo(rs,"));
-        assert_eq!(renamed.status, "ok", "{}", renamed.detail);
-        let skew = run(&setup.replace(super::CONSUMER_RUST_VERSION, "9.9.9"));
-        assert_eq!(skew.status, "warn");
-        assert!(skew.detail.contains("9.9.9"), "{}", skew.detail);
+        fs::remove_file(&module).expect("remove module");
+        fs::create_dir_all(&module).expect("module dir");
+        let detail = only();
         assert!(
-            skew.detail.contains(super::CONSUMER_RUST_VERSION),
-            "{}",
-            skew.detail
+            detail.starts_with("unknown: cannot read MODULE.bazel:"),
+            "{detail}"
         );
-        let overridden = run(&format!(
-            "{setup}single_version_override(module_name = \"rules_rs\", version = \"0.2.6\")\n"
-        ));
-        assert_eq!(overridden.status, "warn");
-        assert!(
-            overridden.detail.contains("override"),
-            "{}",
-            overridden.detail
-        );
-        let no_dep = run(&setup.replace(
-            &format!(
-                "bazel_dep(name = \"rules_rs\", version = \"{}\")\n",
-                super::CONSUMER_RULES_RS_VERSION
-            ),
-            "",
-        ));
-        assert_eq!(no_dep.status, "warn");
+        scratch.close().expect("cleanup");
     }
 
     #[test]
     fn toolchain_checks_follow_includes() {
         let scratch = dx_test_scratch::tempdir("dx-status-includes-");
         let dir = scratch.path();
-        let setup = own_toolchain_setup();
-        let (head, rest) = setup
-            .split_once("toolchains = use_extension")
-            .expect("rust extension");
-        let (rust_body, tail) = rest
-            .split_once("\nregister_toolchains")
-            .expect("register_toolchains");
-        let rust_text = format!("toolchains = use_extension{rust_body}");
-        fs::write(dir.join("rust.MODULE.bazel"), &rust_text).expect("rust include");
         fs::create_dir_all(dir.join("bazel")).expect("dir");
         fs::write(
             dir.join("bazel/python.MODULE.bazel"),
-            "python = use_extension(\"@rules_python//python/extensions:python.bzl\", \"python\")\n\
+            "python = use_extension(\"@rules_dx//python:extensions.bzl\", \"python\")\n\
              python.toolchain(python_version = \"3.12\")\n",
         )
         .expect("python include");
-        let root = format!(
-            "{head}register_toolchains{tail}include(\"//:rust.MODULE.bazel\")\ninclude(\"//bazel:python.MODULE.bazel\")\n"
-        );
-        fs::write(dir.join("MODULE.bazel"), &root).expect("module");
-        let rust_check = toolchain_check(dir);
-        assert_eq!(rust_check.status, "ok", "{}", rust_check.detail);
-        let checks = super::language_toolchain_checks(dir);
-        let python = checks
-            .iter()
-            .find(|item| item.name == "toolchain.python")
-            .map(|item| (item.status.as_str(), item.detail.as_str()));
-        assert_eq!(
-            python,
-            Some(("ok", "declared: python 3.12 in MODULE.bazel"))
-        );
-        fs::remove_file(dir.join("rust.MODULE.bazel")).expect("remove include");
-        let unread = toolchain_check(dir);
-        assert_eq!(unread.status, "warn");
-        assert!(
-            unread
-                .detail
-                .contains("cannot read included //:rust.MODULE.bazel"),
-            "{}",
-            unread.detail
-        );
-        assert_eq!(
-            super::language_toolchain_checks(dir),
-            Vec::<StatusCheck>::new()
-        );
+        fs::write(
+            dir.join("MODULE.bazel"),
+            "include(\"//bazel:python.MODULE.bazel\")\n",
+        )
+        .expect("module");
+        let details: Vec<String> = language_toolchain_checks(dir)
+            .into_iter()
+            .map(|item| item.detail)
+            .collect();
+        assert_eq!(details, ["declared: python 3.12 in MODULE.bazel"]);
         scratch.close().expect("cleanup");
     }
 

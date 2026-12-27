@@ -1,6 +1,5 @@
 load("@rules_dx//asciidoc:defs.bzl", "asciidoc_library")
-load("@rules_dx//core:defs.bzl", "typst_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "typst_library")
 load("@rules_dx//rst:defs.bzl", "rst_library")
 
 _PUBLIC = ["//visibility:public"]
@@ -20,21 +19,39 @@ rst_library(
     name = "todo_rst",
     srcs = ["todo.rst"],
     aspect_hints = ["//core/quality/tests/fixtures/prose-docs:docs_vale"],
+    tags = ["manual"],
 )
 
 asciidoc_library(
     name = "todo_adoc",
     srcs = ["todo.adoc"],
     aspect_hints = ["//core/quality/tests/fixtures/prose-docs:docs_vale"],
+    tags = ["manual"],
 )
 
 typst_library(
     name = "messy",
     srcs = ["messy.typ"],
+    tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "messy.typ",
+        "todo.adoc",
+        "todo.rst",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

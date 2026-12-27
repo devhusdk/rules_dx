@@ -446,27 +446,37 @@ fn gallery_harness(name: &str) -> Harness {
     harness
 }
 
-#[test]
-fn a_lock_file_the_scope_uses_but_does_not_select_is_named_in_every_output() {
-    let harness = gallery_harness("used-not-selected");
+fn imported_gallery_harness(name: &str) -> Harness {
+    let harness = gallery_harness(name);
     let module = harness.workspace.join("MODULE.bazel");
     let mut text = std::fs::read_to_string(&module).expect("MODULE.bazel");
     text.push_str("use_repo(dub, \"dub_deps\")\nuse_repo(powershell, \"gallery\")\n");
     harness.write_source("MODULE.bazel", &text);
+    harness
+}
+
+#[test]
+fn a_lock_file_in_the_scope_that_no_target_uses_is_named_in_every_output() {
+    let harness = imported_gallery_harness("in-scope-not-used");
     let note = format!(
-        "not checked: dub, 1 package; used but not selected (add the set name as a scope): ps/{} (set gallery, used by //d:app)",
-        Ecosystem::PowerShell.lockfile()
+        "not checked: powershell, 1 package; dependency sets in the scope that none of its targets use (add the set name as a scope): {} (set dub_deps)",
+        Ecosystem::Dub
+            .lockfiles()
+            .iter()
+            .map(|lock| format!("d/{lock}"))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
-    assert_named_in_every_output(&harness, "//d:app", &GALLERY_USE, &note);
+    assert_named_in_every_output(&harness, &["//d/..."], &GALLERY_USE, &note);
 }
 
 #[test]
 fn a_scope_that_matches_no_target_is_named_in_every_output() {
     assert_named_in_every_output(
-        &gallery_harness("scope-without-target"),
-        "//d:gone",
+        &imported_gallery_harness("scope-without-target"),
+        &["//d:app", "//d:gone"],
         &GALLERY_USE,
-        "not checked: scopes that match no target: //d:gone; dub, 1 package",
+        "not checked: scopes that match no target: //d:gone; powershell, 1 package",
     );
 }
 
@@ -495,13 +505,13 @@ use_repo(go_deps, "com_github_rhysd_actionlint")
     write_advisory(&harness, "go", NO_ADVISORIES);
     assert_named_in_every_output(
         &harness,
-        "//g:app",
+        &["//g:app"],
         &Use {
             input: "@com_github_rhysd_actionlint//cmd/actionlint",
             mapping: r#"{"com_github_rhysd_actionlint": "gazelle++go_deps+com_github_rhysd_actionlint"}"#,
             target: "//g:app",
         },
-        "not checked: no dependency set: @com_github_rhysd_actionlint (used by //g:app)",
+        "not checked: targets that use no lock file of a dependency set: //g:app; no dependency set: @com_github_rhysd_actionlint (used by //g:app)",
     );
 }
 
@@ -517,14 +527,14 @@ const GALLERY_USE: Use = Use {
     target: "//d:app",
 };
 
-fn assert_named_in_every_output(harness: &Harness, scope: &str, used: &Use, note: &str) {
+fn assert_named_in_every_output(harness: &Harness, scopes: &[&str], used: &Use, note: &str) {
     let line = format!("audit security: no findings; {note}\n");
     let run = |options: &[&str]| {
         harness.query.script_stdout(used.mapping);
         harness
             .query
             .script_graph(&[graph_rule(used.target, &[used.input], &[])]);
-        let argv = [&["security", scope][..], options].concat();
+        let argv = [&["security"][..], scopes, options].concat();
         let (code, out, err) = run_with(&argv, &clean_runner(), harness);
         assert_eq!(code, 0i32, "{options:?}: {out}{err}");
         (out, err)

@@ -134,6 +134,10 @@ JAVAC_CASES = {
     ]),
     "error_prone_findings": _error_prone(_JAVA_FINDINGS, ["-Werror"]),
     "error_prone_off": _error_prone(_JAVA_STYLE, ["-Xep:MissingBraces:OFF", "-Werror"]),
+    "module": check_case({
+        "source=app/Use.java": "package app;\nclass Use { String f() { return demo.text.Shout.of(\"a\"); } }\n",
+        "source=module-info.java": "module app { requires demo.text; }\n",
+    }, ["classpath=$(execpath //java/tests/fixtures/modules/text/src/main/java)"]),
     "processor_option": check_case({"source=F.java": "class F { int f() { return 1; } }\n"}, [
         "processorpath=$(execpath :option_processor)",
         "processor=p.Proc",

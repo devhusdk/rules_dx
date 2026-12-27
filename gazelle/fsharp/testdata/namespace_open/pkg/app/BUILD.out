@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_test")
 
 fsharp_test(
     name = "price_test",
     srcs = ["PriceTest.fs"],
     deps = ["//pkg/core"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

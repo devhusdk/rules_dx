@@ -1,6 +1,6 @@
 namespace Fixtures.DotnetOwned;
 
-public class Dep
+public static class Dep
 {
-    public int One() => 1;
+    public static int One() => 1;
 }

@@ -1,3 +1,5 @@
+load("//core:defs.bzl", "starlark_library")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
 
 package(
@@ -7,10 +9,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 ocaml_module(
@@ -21,9 +20,26 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
+    tags = ["manual"],
 )
 
 ocaml_binary(
     name = "dirty_binary",
     main = "dirty.ml",
+    tags = ["manual"],
+)
+
+check_target_result_test(
+    name = "zanuda_check_target_test",
+    config = "default",
+    contains = [
+        "core/quality/testdata/zanuda_owned/dirty.ml",
+        "list_length_comparisons",
+    ],
+    target = ":dirty.lint",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

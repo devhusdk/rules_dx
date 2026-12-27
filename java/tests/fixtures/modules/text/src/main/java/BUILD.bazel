@@ -1,0 +1,34 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+write_file(
+    name = "marks",
+    out = "demo/text/Marks.java",
+    content = [
+        "package demo.text;",
+        "",
+        "final class Marks {",
+        "  static final String END = \"!\";",
+        "",
+        "  private Marks() {}",
+        "}",
+        "",
+    ],
+)
+
+java_library(
+    name = "java",
+    srcs = [
+        "demo/text/Shout.java",
+        "module-info.java",
+        ":marks",
+    ],
+    visibility = ["//java/tests:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -6,13 +6,18 @@ edition = "2024"
 
 [lib]
 name = "fortran_lock"
-path = "src/resolve.rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fortran_lock"
+path = "src/main.rs"
 
 [[test]]
 name = "resolve_test"
 path = "resolve_test.rs"
 
 [dependencies]
+serde_json = "1"
 toml = { version = "1", default-features = false, features = [
   "parse",
   "serde",

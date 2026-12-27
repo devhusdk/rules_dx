@@ -1,0 +1,75 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
+load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+
+package(default_testonly = True)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+)
+
+typescript_library(
+    name = "setup",
+    srcs = ["setup.ts"],
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+)
+
+typescript_library(
+    name = "vitest_config",
+    srcs = ["vitest.config.ts"],
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+    deps = [
+        ":setup",
+        "//:node_modules/@types/node",
+        "//:node_modules/vitest",
+    ],
+)
+
+typescript_test(
+    name = "greet_test",
+    srcs = ["greet.test.ts"],
+    config = ":vitest_config",
+    data = [
+        "__snapshots__/greet.test.ts.snap",
+        ":setup",
+    ],
+    runner = "vitest",
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+    deps = [
+        ":greet",
+        "//:node_modules/@types/node",
+        "//:node_modules/@vitest/coverage-v8",
+        "//:node_modules/vitest",
+    ],
+)
+
+dx_coverage_test(
+    name = "greet_coverage_test",
+    covered_source = "vitest/greet.ts",
+    subject = ":greet_test",
+)
+
+typescript_test(
+    name = "failing_subject_test",
+    srcs = ["failing.test.ts"],
+    runner = "vitest",
+    tags = ["manual"],
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/vitest",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "failing_test",
+    subject = ":failing_subject_test",
+    text = "expected 'got' to be 'want'",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

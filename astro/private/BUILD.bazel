@@ -1,27 +1,12 @@
-# gazelle:ignore
-load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//astro:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "jest_transform.mjs",
-])
-
-copy_to_bin(
+javascript_library(
     name = "jest_transform",
     srcs = ["jest_transform.mjs"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 filegroup(
@@ -31,3 +16,11 @@ filegroup(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+)

@@ -1,0 +1,51 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "main_bin",
+    data = [":main"],
+    main = "main.js",
+)
+
+javascript_library(
+    name = "quoted",
+    srcs = ["quoted.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "serve",
+    srcs = ["serve.js"],
+    visibility = ["//visibility:public"],
+    deps = [":settings"],
+)
+
+javascript_binary(
+    name = "serve_bin",
+    data = [":serve"],
+    main = "serve.js",
+)
+
+javascript_library(
+    name = "settings",
+    srcs = ["settings.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "shell",
+    srcs = ["shell.js"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,15 +1,13 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//android:defs.bzl", "android_apk")
 load("//cc:defs.bzl", "cc_library")
+load("//core:defs.bzl", "starlark_library", "xml_library")
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//android/tests:__pkg__",
-    ],
+    visibility = ["//android/tests:__pkg__"],
 )
 
 cc_library(
@@ -38,4 +36,16 @@ build_test(
         ":app_apk_unsigned_file",
         ":app_apk_aab_file",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["res/values/strings.xml"],
 )

@@ -99,8 +99,11 @@ How the lock picks versions:
   only `provide`.
 - It does not check requirements on or conflicts with `ext-*`.
 - `dx update <set>:<package>` resolves that one package again.
-- It records each package's archive sha256 and PSR-4 namespaces, and reuses
-  unchanged packages without downloading them.
+- It records each package's archive sha256 and PSR-4 namespaces. When packages
+  share a namespace, it lists the classes of each one instead, so an import
+  resolves to the right package.
+- It reuses unchanged packages without downloading them. It downloads a package
+  again when another one starts to share its namespace.
 
 The lock refuses:
 
@@ -137,8 +140,30 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
-- Each `*Test.php` under `tests/` or `test/` gets one `php_test`:
-  `GreeterTest.php` becomes `greeter_test`.
+- Any other folder gets its own library. When folders under a directory that
+  `autoload` or `autoload-dev` in `composer.json` names use each other in a
+  circle, that directory gets one library with all their files, and a test in
+  a subfolder is named after its folder too, such as `item_price_test`. A
+  subfolder with its own `BUILD` file keeps its own targets.
+- Each `*Test.php` outside `src/` gets one `php_test`:
+  `GreeterTest.php` becomes `greeter_test`. The file must declare a class
+  that is not abstract and extends another class. A `*Test.php` without one
+  is library code, unless a `php_test` already lists it. Under `src/` a
+  `*Test.php` is always library code.
+- All other `.php` files under `tests/` and `test/` go to one `testonly`
+  library, `<package>_test_support`. A file that a hand-written `php_test`
+  lists stays there. A test class that another test uses, such as one it
+  extends, is in this library and keeps its own `php_test`.
+- Files that `autoload-dev.files` in the nearest `composer.json` names go to
+  the `autoload_files` of that library, after the files you listed there. In
+  a test directory with its own `BUILD` file they go to the library of that
+  package. An entry whose file no longer exists is removed. Composer loads
+  these files in every test, so each `php_test` depends on the library that
+  has them.
+- A new library in another directory that `autoload-dev` names is also
+  `testonly`.
+- When `autoload-dev.files` names a file outside a test directory and the
+  package library uses a name from it, the new library is not `testonly`.
 
 A class is found by what a file declares, not by its path, to match the
 classmap autoload. The parser indexes every class, interface, trait and enum
@@ -149,31 +174,25 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test`.
+  `PHPUnit\` names need none in a `php_test` or in these test libraries.
 - A Composer package resolves through the lock. You need no directive.
+- A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
+  adds the Composer package that has the class. A string that names no locked
+  package, or a class of another target, adds nothing.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
   `autoload_files` stays out of `srcs`, and its declarations are indexed.
 
 ## Quality
 
-No tool checks PHP until you turn it on in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "php",
-    format = ["prettier"],
-    lint = ["phpcs", "typos"],
-    typecheck = ["phpstan"],
-)
-```
+These tools check PHP by default:
 
 | Tool | What it does | Override flag |
 | --- | --- | --- |
 | `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `phpcs` | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
+| `phpstan` | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `typos` | reports spelling mistakes | `--@rules_dx//config:tool_typos` |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:
@@ -185,6 +204,23 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:site
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each PHP target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
 On Linux, macOS and Windows, `dx coverage` runs `php_test` with PCOV and
@@ -195,14 +231,24 @@ release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_doc_shard` from `@rules_dx//php:defs.bzl` turns the public
-API of a `php_library` into a DocIr shard. The pinned phpDocumentor 3.10.0
-phar reads the library's own `srcs` on the pinned PHP.
+`dx docs` documents the public API of every `php_library`. The pinned
+phpDocumentor phar reads the library's own `srcs` on the pinned PHP.
 
 - Public classes, interfaces, traits, enums, functions, methods, properties
   and constants are documented.
 - `@internal` and `@ignore` elements are left out.
 - Platforms with no pinned PHP are skipped.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `php_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Platforms
 

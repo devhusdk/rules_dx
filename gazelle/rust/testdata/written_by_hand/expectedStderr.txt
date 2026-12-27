@@ -1,0 +1,1 @@
+script/build.rs is in cargo_build_script "script_build_script", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx

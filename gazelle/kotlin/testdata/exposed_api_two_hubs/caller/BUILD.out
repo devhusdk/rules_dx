@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 
 kotlin_library(
@@ -5,4 +6,10 @@ kotlin_library(
     srcs = ["Caller.kt"],
     visibility = ["//visibility:public"],
     deps = ["//lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

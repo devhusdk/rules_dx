@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//java/tests:jvm_compile_tests.bzl", "jvm_classpath_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -46,16 +46,21 @@ java_library(
     ],
 )
 
+filegroup(
+    name = "invoice_reader_source",
+    srcs = ["InvoiceReader.java"],
+)
+
 java_library(
     name = "without_gson",
     testonly = True,
     srcs = [
         "Invoice.java",
         "InvoiceException.java",
-        "InvoiceReader.java",
         "LineItem.java",
         "Totals.java",
         ":build_info",
+        ":invoice_reader_source",
     ],
     tags = ["manual"],
     deps = ["@maven//:com_google_guava_guava"],
@@ -117,9 +122,19 @@ java_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+json_library(
+    name = "json_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = [
+        "invoices.json",
+        "malformed/fractional.json",
+        "malformed/negative.json",
+        "malformed/not_array.json",
+        "malformed/wrong_type.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

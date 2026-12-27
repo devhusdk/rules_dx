@@ -27,15 +27,15 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
     "ios_sim_x86_64": Label("@apple_support//platforms:ios_x86_64"),
     "wasip1_wasm32": Label("@rules_rust//rust/platform:wasip1"),
     "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
+} | {
+    name + "_" + libc: Label("//tools/platforms:" + name + "_" + libc)
+    for name in HOST_PLATFORMS
+    for libc in PLATFORMS[name]["libc"]
 }
 
 PLATFORM_LABEL_PREFIXES = {
     str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
     for name, label in PLATFORM_LABELS.items()
-} | {
-    str(Label("//tools/platforms:" + name + "_" + libc)).partition("//")[2]: name + "_" + libc
-    for name in HOST_PLATFORMS
-    for libc in PLATFORMS[name]["libc"]
 }
 
 def platform_error(entry):
@@ -138,6 +138,8 @@ def moved_platform(attr, current):
         return []
     return [target]
 
+_IOS = Label("@platforms//os:ios")
+
 _WASM_PLATFORMS = {str(PLATFORM_LABELS[name]): name for name in ["wasip1_wasm32", "web_wasm32"]}
 
 def wasm_error(attr, moved):
@@ -187,13 +189,39 @@ def check_library_min_os(ctx):
     if not too_old:
         return
     os, _, current = too_old.partition(" ")
-    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_shared_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
+    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_objc_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
         current = current,
         label = ctx.label,
         os = os,
         suffix = LIBRARY_MIN_OS_SUFFIX,
         want = ctx.attr.min_os[os],
     ))
+
+def _current_os(settings):
+    """Returns the OS that settings, holding HOST_BUILD_SETTINGS, build for, or "" when rules_dx has no name for it."""
+    current = platform_os(settings[_PLATFORMS])
+    if not current and HOST in PLATFORMS and host_build(settings):
+        return PLATFORMS[HOST]["os"]
+    return current
+
+def checks_build_for_ios(host_os, current_os, owner_compatible_with):
+    """Whether a check builds its target for the iOS simulator: only on a Mac, which has the iOS SDK, in a build for macOS, which would leave an iOS-only target out."""
+    return host_os == "macos" and current_os == "macos" and _IOS in owner_compatible_with
+
+_CHECK_SETTINGS = [_PLATFORMS] + _MIN_OS_SETTINGS.values()
+
+def _check_platform_impl(settings, attr):
+    host_os = PLATFORMS[HOST]["os"] if HOST in PLATFORMS else ""
+    current_os = _current_os(settings)
+    if not checks_build_for_ios(host_os, current_os, attr.owner_compatible_with):
+        return {setting: settings[setting] for setting in _CHECK_SETTINGS}
+    return _with_platforms(min_os_settings(settings, {}, current_os, "ios"), [str(PLATFORM_LABELS["ios_sim_arm64"])])
+
+check_platform_transition = transition(
+    implementation = _check_platform_impl,
+    inputs = _CHECK_SETTINGS + [_HOST_PLATFORM],
+    outputs = _CHECK_SETTINGS,
+)
 
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
     """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
@@ -202,9 +230,7 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
         outputs = outputs + [too_old_build]
 
     def _impl(settings, attr, moved):
-        current_os = platform_os(settings[_PLATFORMS])
-        if not current_os and HOST in PLATFORMS and host_build(settings):
-            current_os = PLATFORMS[HOST]["os"]
+        current_os = _current_os(settings)
         target_os = platform_os(moved) if moved else current_os
         min_os = getattr(attr, "min_os", {})
         only_checks = library and not moved and not attr.sets_min_os

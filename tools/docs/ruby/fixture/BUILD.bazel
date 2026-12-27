@@ -1,8 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//ruby:defs.bzl", "ruby_library")
-load("//tools/docs/ruby:aspect.bzl", "ruby_docs_shard_files")
-load("//tools/docs/ruby:defs.bzl", "ruby_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -34,6 +32,7 @@ ruby_library(
         "changed/geometry.rb",
         "changed/geometry/shapes.rb",
     ],
+    docs_package = "geometry",
 )
 
 ruby_library(
@@ -42,35 +41,14 @@ ruby_library(
         "crlf/shapes.rb",
         "lib/geometry.rb",
     ],
+    docs_package = "geometry",
 )
 
 ruby_library(
     name = "geometry_ext",
     srcs = ["ext/square.rb"],
+    docs_deps = [":geometry"],
     deps = [":geometry"],
-)
-
-ruby_doc_shard(
-    name = "geometry_docs",
-    lib = ":geometry",
-)
-
-ruby_doc_shard(
-    name = "geometry_changed_docs",
-    lib = ":geometry_changed",
-    package = "geometry",
-)
-
-ruby_doc_shard(
-    name = "geometry_crlf_docs",
-    lib = ":geometry_crlf",
-    package = "geometry",
-)
-
-ruby_doc_shard(
-    name = "geometry_ext_docs",
-    lib = ":geometry_ext",
-    deps = [":geometry_docs"],
 )
 
 filegroup(
@@ -85,22 +63,21 @@ filegroup(
         "testdata/reopen/dep.rb",
         "testdata/reopen/own.rb",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-ruby_docs_shard_files(
-    name = "geometry_ext_aspect_shard",
-    testonly = True,
-    target = ":geometry_ext",
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 build_test(
     name = "aspect_shard_build_test",
     size = "small",
-    targets = [":geometry_ext_aspect_shard"],
+    targets = [":geometry_ext.docs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

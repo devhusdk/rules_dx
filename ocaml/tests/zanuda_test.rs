@@ -10,6 +10,14 @@ mod tests {
 
     const EXCLUDED: &[(&str, &str)] = &[
         (
+            "exc_failwith",
+            "flags ordinary code: failwith is the standard way to raise",
+        ),
+        (
+            "mutability_check",
+            "flags ordinary code: every ref, mutable field and Hashtbl",
+        ),
+        (
             "top_file_license",
             "ceremony: a license header on every file",
         ),

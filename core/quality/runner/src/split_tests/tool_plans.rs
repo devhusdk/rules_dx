@@ -1,7 +1,7 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
-    delegated_request, edited, joined, parsed, plan_fixture, planned_from, request_flags, run,
-    scratch_path, stable, tool_request, tool_staged_args,
+    Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, batched_request,
+    capture, check_argv, delegated_request, edited, parsed, plan, plan_fixture, planned_from,
+    request_flags, run, scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
@@ -10,7 +10,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
@@ -126,20 +126,43 @@ fn deadnix_plans_the_flags_its_bound_config_names() {
     );
 }
 
-fn zizmor_persona(config: &str) -> String {
+fn zizmor_plan(config: &str) -> Plan {
     let (_dir, root, request) = tool_request(&ZIZMOR, "lint", "name: ci\n");
     bind_config(&root, &request, ZIZMOR.id);
     fs::write(root.join("bound.cfg"), config).unwrap();
-    let (_plan, planned) = planned_from(&root, &request);
-    let argv = check_argv(&planned);
-    let flag = argv.iter().position(|arg| arg == "--persona").unwrap();
-    argv[flag + 1].clone()
+    planned_from(&root, &request).1
+}
+
+fn zizmor_argument(planned: &Plan, flag: &str) -> String {
+    let argv = check_argv(planned);
+    let at = argv.iter().position(|arg| arg == flag).unwrap();
+    argv[at + 1].clone()
 }
 
 #[test]
 fn zizmor_plans_the_persona_its_bound_config_names() {
-    assert_eq!(zizmor_persona("regular\n"), "regular");
-    assert_eq!(zizmor_persona("auditor\n"), "auditor");
+    for persona in ["regular", "auditor"] {
+        let planned = zizmor_plan(&format!("{persona}\n"));
+        assert_eq!(zizmor_argument(&planned, "--persona"), persona);
+    }
+}
+
+#[test]
+fn zizmor_turns_off_the_rules_its_bound_config_names_after_the_persona() {
+    for (config, want) in [
+        ("regular\n", json!({"rules": {}})),
+        (
+            "regular\nartipacked\nunpinned-uses\n",
+            json!({"rules": {"artipacked": {"disable": true}, "unpinned-uses": {"disable": true}}}),
+        ),
+    ] {
+        let planned = zizmor_plan(config);
+        let [(path, text)] = planned.stages[0].checks[0].command.make_files.as_slice() else {
+            panic!("one written config");
+        };
+        assert_eq!(*path, zizmor_argument(&planned, "--config"));
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(), want);
+    }
 }
 
 #[test]
@@ -368,6 +391,31 @@ fn the_planned_rubocop_crash_patterns_find_what_the_check_parser_finds() {
 }
 
 #[test]
+fn a_fix_leaves_out_the_files_the_tool_only_checks() {
+    let planned = |check_only: &[&str]| {
+        let (_dir, root, request) =
+            batched_request(&TYPOS, "lint", &[("a.md", "the\n"), ("b.php", "the\n")]);
+        edited(&request, |doc| {
+            doc["stages"][0]["check_only"] = json!(check_only);
+        });
+        let fix = planned_from(&root, &request).1.stages.remove(0).fix;
+        fix.map(|found| {
+            found
+                .groups
+                .into_iter()
+                .map(|group| (group.command == found.command, group.files))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(planned(&[]), Some(Vec::new()));
+    assert_eq!(
+        planned(&["b.php"]),
+        Some(vec![(true, vec!["a.md".to_owned()])])
+    );
+    assert_eq!(planned(&["a.md", "b.php"]), None);
+}
+
+#[test]
 fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
     let clean_notebook =
         "{\"cells\": [], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
@@ -497,8 +545,11 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     fs::write(&dep, "# typed: true\n").unwrap();
     let other = root.join("other.rb");
     fs::write(&other, "# typed: true\n").unwrap();
+    let gem = root.join("gem.rb");
+    fs::write(&gem, "# typed: true\n").unwrap();
     let list = format!(
-        "dx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb\t{}\ndx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        gem.to_str().unwrap(),
         other.to_str().unwrap(),
         other.to_str().unwrap(),
         dep.to_str().unwrap(),
@@ -517,6 +568,10 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     assert_eq!(
         staged,
         [
+            (
+                "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
+                gem.to_str().unwrap()
+            ),
             ("dx-sorbet/dep/b.rb", other.to_str().unwrap()),
             ("dx-sorbet/dep/a.rb", dep.to_str().unwrap()),
         ]
@@ -531,7 +586,7 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     let tail: Vec<&str> = args
         .iter()
         .rev()
-        .take(3)
+        .take(4)
         .rev()
         .map(String::as_str)
         .collect();
@@ -539,8 +594,9 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
         tail,
         [
             scratch_path(SCRATCH, "lib/a.rb"),
-            joined("dx-sorbet/dep/a.rb"),
-            joined("dx-sorbet/dep/b.rb"),
+            scratch_path(SCRATCH, "dx-sorbet/dep/a.rb"),
+            scratch_path(SCRATCH, "dx-sorbet/dep/b.rb"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/minitest-5.27.0"),
         ]
     );
     let mut replay = capture(vec![run(args, 0, Vec::new())]);
@@ -548,4 +604,70 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     replay.rounds = 1;
     let result = parsed(&fixture, &replay).unwrap();
     assert!(result.initial_diagnostics.is_empty(), "{result:?}");
+}
+
+fn sorbet_request_with(staged: &[&str]) -> Request {
+    let (dir, root, request) = tool_request(&SORBET, "typecheck", "# typed: true\n");
+    let list = staged
+        .iter()
+        .enumerate()
+        .map(|(index, rel)| {
+            let file = root.join(format!("staged_{index}.rb"));
+            fs::write(&file, "# typed: true\n").unwrap();
+            format!("{rel}\t{}\n", file.to_str().unwrap())
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    edited(&request, |doc| {
+        doc["tools"]["sorbet"]["dep_lists"] = json!(["list-0"]);
+        doc["lists"] = json!({"list-0": list});
+    });
+    (dir, root, request)
+}
+
+#[test]
+fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
+    let (fixture, _) = plan_fixture(sorbet_request_with(&[
+        "dx-sorbet/dep/sorbet/rbi/gems/devise@4.9.4.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/nokogiri@1.18.9.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.13.0.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/sorbet-static@0.6.13650.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/unbundled@1.0.0.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/widget@1.0.0-abc123def456.rbi",
+        "dx-sorbet/dep/lib/minitest.rbi",
+        "dx-sorbet/gem/devise-2fa-1.0/lib/devise_2fa.rb",
+        "dx-sorbet/gem/devise-4.9.4/lib/devise.rb",
+        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
+        "dx-sorbet/gem/nokogiri-1.18.9-x86_64-linux-gnu/lib/nokogiri.rb",
+        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
+        "dx-sorbet/gem/rspec-core-3.13.7/lib/rspec/core.rb",
+        "dx-sorbet/gem/sorbet-static-0.6.13650-universal-darwin-24/lib/sorbet.rb",
+        "dx-sorbet/gem/widget-abc123/lib/widget.rb",
+    ]));
+    let staged = scratch_path(SCRATCH, "dx-sorbet/gem");
+    let gems: Vec<String> = tool_staged_args(&fixture, &SORBET)
+        .into_iter()
+        .filter(|arg| arg.starts_with(&staged))
+        .collect();
+    assert_eq!(
+        gems,
+        [
+            scratch_path(SCRATCH, "dx-sorbet/gem/devise-2fa-1.0"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/minitest-5.27.0"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/rspec-core-3.13.7"),
+        ]
+    );
+}
+
+#[test]
+fn sorbet_refuses_a_tapioca_rbi_of_another_gem_version() {
+    let (_dir, root, request) = sorbet_request_with(&[
+        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.12.0.rbi",
+        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
+    ]);
+    let error = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
+    assert!(
+        error.contains("rspec@3.12.0.rbi describes rspec 3.12.0, but the bundle has rspec 3.13.0; run `tapioca gem rspec` again"),
+        "{error}"
+    );
 }

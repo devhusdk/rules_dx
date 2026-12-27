@@ -1,19 +1,15 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
-load("//typescript:defs.bzl", "typescript_test")
+load("//protobuf:defs.bzl", "protobuf_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_test")
 load("//typescript:proto.bzl", "typescript_proto_library")
 load(":commonjs_srcs.bzl", "commonjs_srcs")
 load(":proto_args_tests.bzl", "proto_args_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
-proto_library(
+protobuf_library(
     name = "user_proto",
     srcs = ["fixture/v1/user.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
@@ -29,7 +25,7 @@ typescript_proto_library(
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
-proto_library(
+protobuf_library(
     name = "order_proto",
     srcs = ["fixtures/v1/order.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
@@ -41,7 +37,7 @@ typescript_proto_library(
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
-proto_library(
+protobuf_library(
     name = "item_proto",
     srcs = ["stripped/fixtures/stripped/v1/item.proto"],
     strip_import_prefix = "stripped",
@@ -53,7 +49,7 @@ typescript_proto_library(
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
-proto_library(
+protobuf_library(
     name = "event_proto",
     srcs = ["fixture/v1/event.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
@@ -101,12 +97,15 @@ commonjs_srcs(
 javascript_test(
     name = "commonjs_test",
     srcs = ["commonjs_test.cjs"],
-    data = [":event_proto_commonjs"],
+    data = [
+        ":event_proto_commonjs",
+        "//:node_modules/@bufbuild/protobuf",
+    ],
     main = "commonjs_test.cjs",
     runner = "node",
 )
 
-proto_library(
+protobuf_library(
     name = "build_proto",
     srcs = ["fixture/v1/build.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
@@ -133,7 +132,7 @@ typescript_test(
     ],
 )
 
-proto_library(
+protobuf_library(
     name = "account_proto",
     srcs = ["fixture/v1/account.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
@@ -145,12 +144,17 @@ proto_args_tests(
     proto = ":event_proto",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "commonjs_srcs.bzl",
         "proto_args_tests.bzl",
     ],
-    tags = ["corpus"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

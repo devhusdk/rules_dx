@@ -1,12 +1,12 @@
 """Swift real quality aspects."""
 
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
-load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
-load("//swift/private:defs.bzl", "SWIFT_SOURCE_SPECS")
+load("//swift/private:source_specs.bzl", "SWIFT_SOURCE_SPECS")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "swift_format": {
@@ -38,7 +38,6 @@ SHARD_SPECS = {
     "real_swift_lint": {"capability": "lint", "requires": [swift_carried_tools_aspect]},
     "real_swift_typecheck": {
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
-        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }

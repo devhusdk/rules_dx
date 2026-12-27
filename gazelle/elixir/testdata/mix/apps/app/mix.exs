@@ -12,5 +12,6 @@ defmodule App.MixProject do
     ]
   end
 
-  def application, do: [mod: {App.Application, []}, extra_applications: [:logger]]
+  def application,
+    do: [mod: {App.Application, []}, extra_applications: [:logger]]
 end

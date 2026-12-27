@@ -32,8 +32,6 @@ pub enum AuditError {
     LockUnchecked { rel: String, detail: DxError },
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
     LockUnsupported { set: String, expected: &'static str },
-    #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
-    NoOwningSet { scope: String, sets: String },
     #[error("could not read {rel}: not valid UTF-8")]
     NotUtf8 { rel: String },
     #[error("could not read {rel}: {error}")]
@@ -79,7 +77,6 @@ impl AuditError {
             Self::Advisory(AdvisoryLoadError::OfflineRequired { .. }) => ErrorCode::OfflineRequired,
             Self::Advisory(AdvisoryLoadError::Read { .. })
             | Self::DependencySets(_)
-            | Self::NoOwningSet { .. }
             | Self::Read { .. }
             | Self::NotUtf8 { .. }
             | Self::LockMissing { .. }
@@ -153,8 +150,7 @@ impl From<&AuditError> for DxError {
             }
             AuditError::Advisory(ref error) => return Self::from(error),
             AuditError::DependencySets(ref error) => return Self::from(error),
-            AuditError::NoOwningSet { .. }
-            | AuditError::NotUtf8 { .. }
+            AuditError::NotUtf8 { .. }
             | AuditError::LockMissing { .. }
             | AuditError::LockParse { .. }
             | AuditError::LockStale { .. }

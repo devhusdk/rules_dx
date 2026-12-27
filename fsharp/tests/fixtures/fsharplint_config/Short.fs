@@ -3,4 +3,4 @@ module Short
 type ExampleInterface =
     abstract member Print: unit -> unit
 
-let Identity x = x
+let first (values: int list) = List.head values

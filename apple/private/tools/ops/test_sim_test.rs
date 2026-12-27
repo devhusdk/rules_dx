@@ -376,8 +376,8 @@ fn a_claim_fails_when_the_simulator_is_missing_or_cannot_be_cleaned() {
         "{}",
         failure.message
     );
-    let cache = dx_test_scratch::tempdir("claim_unclean");
     let refused = |apps, broken| {
+        let cache = dx_test_scratch::tempdir("claim_unclean");
         let fake = declared(cache.path(), apps, broken);
         claim(&tools(&fake), &runner(), Ok(opened(&fake))).unwrap_err()
     };

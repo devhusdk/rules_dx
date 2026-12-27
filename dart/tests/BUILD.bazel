@@ -1,25 +1,13 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
+load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//rust:defs.bzl", "rust_test")
 load(":launcher_config_tests.bzl", "launcher_config_tests")
 load(":quality_tests.bzl", "package_files_test")
 load(":summary_analyzer.bzl", "summary_analyzer_tool")
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "launcher_config_tests.bzl",
-        "quality_tests.bzl",
-        "summary_analyzer.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -102,12 +90,22 @@ test_suite(
         "//dart/tests/fixtures/negative:undeclared_dep_is_not_an_input_test",
         "//dart/tests/fixtures/runtime:greet_test",
         "//dart/tests/fixtures/runtime:launcher_test",
-        "//dart/tests/fixtures/sdk_selection:other_sdk_resolves_test",
-        "//dart/tests/fixtures/sdk_selection:other_sdk_unregistered_test",
+        "//dart/tests/fixtures/sdk_selection:undeclared_sdk_test",
         "//dart/tests/fixtures/tags:tags_test",
         "//dart/tests/fixtures/web:js_owns_main_test",
         "//dart/tests/fixtures/web:js_run_test",
         "//dart/tests/fixtures/web:wasm_owns_main_test",
         "//dart/tests/fixtures/web:wasm_run_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "launcher_config_tests.bzl",
+        "quality_tests.bzl",
+        "summary_analyzer.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

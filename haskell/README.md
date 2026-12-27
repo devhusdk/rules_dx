@@ -7,16 +7,17 @@ The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.ht
 
 ### Lock Hackage dependencies
 
-You need a directory with `.cabal` files and a `cabal.project` that sets
-`index-state:`. Then:
+You need a directory with `.cabal` files and a `cabal.project`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. For a `cabal.project` at the workspace root it
+   writes `cabal.project.freeze` and `cabal.lock.json`, and adds the lock to
+   `MODULE.bazel`. For one in another directory, first declare the lock:
 
    ```starlark
    cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
    cabal.lock(
        name = "hackage",
-       lock = "//:cabal.lock.json",
+       lock = "//api:cabal.lock.json",
    )
    use_repo(cabal, "hackage")
    ```
@@ -26,16 +27,20 @@ You need a directory with `.cabal` files and a `cabal.project` that sets
    Cabal compiles the packages with `-O1`. For tools that take longer to build
    than to run, set `unoptimized = True` on `cabal.lock`: a `fastbuild` build
    then compiles them with `-O0`.
-2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
-   `cabal.lock.json` beside `cabal.project`.
-3. Depend on `@hackage//:<package>` for a library, or on
+2. Import a module of the package and run `dx generate --apply`: it finds the
+   package in the lock and adds it to `deps`. By hand, depend on
+   `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
+
+dx chooses from the packages that Hackage had at the `index-state:` of
+`cabal.project`. Without that line it uses the `index-state:` of
+`cabal.project.freeze`, and for the first lock the newest one.
 
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.
 
 `cabal.lock.json` lists each package with its version, sdist sha256,
-`.cabal` revision and sha256, components and dependencies. A public
+`.cabal` revision and sha256, components, modules and dependencies. A public
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
 `<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
 
@@ -46,8 +51,33 @@ on every host. A package that only some platforms need lists them in
 of a package. If the packages cannot be resolved for a platform, `dx generate`
 prints the reason and the hub has no targets for that platform.
 
-rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
-lock is `stack.yaml.lock` tells you to resolve it first.
+### Import a Stack or cabal project
+
+`dx init --apply` writes `cabal.project` for a project that has a `stack.yaml`,
+a `package.yaml` or `.cabal` files and no `cabal.project` yet:
+
+- From `stack.yaml` it takes the folders, the snapshot, `extra-deps` and
+  `flags`. `cabal.project.freeze` then holds the versions that Stack chose.
+  When the snapshot is for another GHC series than the one rules_dx builds
+  with, a package that does not work with the new GHC gets another version.
+- For a `package.yaml` without a `.cabal` file it writes the `.cabal` file.
+- What it cannot move, such as the `nix` and `docker` settings of Stack, it
+  names on stderr.
+
+### Use the version of a package
+
+Cabal makes a module `Paths_<package>` for each package. When your code imports
+it, `dx generate --apply` adds this target beside the `.cabal` file:
+
+```starlark
+haskell_cabal_paths(
+    name = "app_paths",
+    src = "app.cabal",
+)
+```
+
+The module has `version`, read from the `.cabal` file. It has no functions for
+data files, such as `getDataFileName`.
 
 ### How Hackage packages build
 
@@ -58,20 +88,18 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 
 ## Quality
 
-Only `typos` checks Haskell by default. Turn on the Haskell tools in
-`MODULE.bazel`:
+| Check | Default tools |
+| --- | --- |
+| Format | `ormolu` |
+| Lint | `ast_grep`, `hlint`, `typos`, `weeder` |
+| Typecheck | `ghc` |
 
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "haskell",
-    format = ["+ormolu"],
-    lint = ["+hlint"],
-    typecheck = ["+ghc"],
-)
-```
+`ghc` typechecks with `ghc -fno-code`.
 
-`ormolu` formats, `hlint` lints and `ghc` typechecks with `ghc -fno-code`.
+`weeder` finds unused code inside one target. The exports of a library's modules
+count as used, except those in `hidden_modules`. In a binary or a test the
+exports of the main module count as used. `weeder` can't see uses inside a
+Template Haskell splice, so it can report code that only a splice uses.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
@@ -103,6 +131,23 @@ bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
 `read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and
 `genericIndex`, the unsafe and debug modules, and per-file `OPTIONS_GHC` flags.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:parser
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Haskell target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
 Haskell tests write LCOV under `bazel coverage` and `dx coverage`. The test
@@ -128,12 +173,22 @@ fuzz harness.
 installed.
 
 - `haddock --hoogle` from the pinned GHC writes the declarations and their
-  comments as Hoogle text.
-- `haskell_doc_shard` from `@rules_dx//haskell:defs.bzl` turns
-  that text into the API reference.
+  comments as Hoogle text. The API reference is made from that text.
 - Test and binary targets are skipped.
 - A library that needs GHCi libraries, such as Template Haskell with C
   dependencies, fails in haddock with haddock's own error.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `haskell_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Toolchain
 

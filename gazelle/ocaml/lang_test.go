@@ -2,6 +2,7 @@ package ocaml
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,8 +88,10 @@ func emptyNames(res language.GenerateResult) []string {
 }
 
 func TestGenerateSkipsSourcesClaimedByOtherKinds(t *testing.T) {
-	file := ocamlFile(t, `ocaml_binary(name = "fuzz_bin", main = "fuzz.ml")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"fuzz.ml", "lib.ml"}})
+	file := ocamlFile(t, `load("@rules_dx//ocaml:defs.bzl", "ocaml_binary")
+
+ocaml_binary(name = "fuzz_bin", main = "fuzz.ml")`)
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"fuzz.ml", "lib.ml"}})
 	if len(res.Gen) != 1 || res.Gen[0].Name() != "lib" {
 		t.Fatalf("gen = %v, want only lib", res.Gen)
 	}
@@ -100,7 +103,7 @@ ocaml_module(name = "made", src = "made.ml")
 ocaml_module(name = "ext", src = "@dep//:ext.ml")
 ocaml_module(name = "sub", src = "sub/x.ml")
 ocaml_module(name = "gone", src = "gone.ml")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "gone" {
 		t.Fatalf("stale = %v, want [gone]", got)
 	}
@@ -142,7 +145,7 @@ func TestGenerateTests(t *testing.T) {
 
 func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
 	file := ocamlFile(t, `ocaml_binary(name = "tool")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"tool.ml"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"tool.ml"}})
 	if len(res.Gen) != 0 {
 		t.Fatalf("gen = %v, want no module for tool.ml", res.Gen)
 	}
@@ -150,7 +153,7 @@ func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
 
 func TestDeletedDefaultMainIsStale(t *testing.T) {
 	file := ocamlFile(t, `ocaml_test(name = "a_test")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "a_test" {
 		t.Fatalf("stale = %v, want [a_test]", got)
 	}
@@ -180,12 +183,19 @@ ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
 		{"sibling before the stdlib", `ocaml_module(name = "queue", src = "greet.ml")
 `, "let x = Queue.y", `[":queue"]`},
 		{"stdlib", modules, "let x = Queue.create Greet.y", `[":greet"]`},
-		{"toolchain library", modules, "let x = Unix.time ()", `["@dx_ocaml_toolchains//:unix"]`},
+		{"toolchain library", modules, "let x = Unix.time ()", `["@rules_dx//ocaml:unix"]`},
 		{"own toolchain name", `ocaml_module(name = "str", src = "greet.ml")
 `, "let x = Str.y", `[":str"]`},
 		{"directive", "# gazelle:resolve ocaml Greet @opam//greet\n" + modules, "let x = Greet.y", `["@opam//greet"]`},
 		{"ignored", "# gazelle:dx_ignore_import ocaml Gone\n" + modules, "let x = Gone.y Greet.y", `[":greet"]`},
 		{"behind an open", modules, "open Greet\nlet x = Unknown.y", `[":greet"]`},
+		{"behind a written library", modules + `ocaml_library(name = "bundle", manifest = [":greet"])
+ocaml_test(name = "a_test", main = "a_test.ml", deps = [":bundle"])
+`, "let x = Greet.y", `[":bundle"]`},
+		{"behind another library", modules + `ocaml_module(name = "other", src = "other.ml")
+ocaml_library(name = "bundle", manifest = [":other"])
+ocaml_test(name = "a_test", main = "a_test.ml", deps = [":bundle"])
+`, "let x = Greet.y", `[":greet"]`},
 		{"unused written dep", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:unused"])
 `, "let x = Greet.y", `[":greet"]`},
 		{"written dep for a module behind an open", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:other"])
@@ -223,7 +233,7 @@ func TestUnknownModuleIsReported(t *testing.T) {
 
 func TestSignatureTargetsAreNeverStale(t *testing.T) {
 	file := ocamlFile(t, `ocaml_signature(name = "types", src = "types.mli")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"types.mli"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"types.mli"}})
 	if got := emptyNames(res); len(got) != 0 {
 		t.Fatalf("stale = %v, want none", got)
 	}
@@ -241,6 +251,73 @@ func TestSignatureLabels(t *testing.T) {
 				Write: map[string]string{"a.ml": "let x = 1\n"},
 				Want:  map[string]string{"a": ModuleKind, "a.sig": strings.TrimSuffix(`"`+tc.want+`"`, `""`)},
 			})
+		})
+	}
+}
+
+func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, taken, build, target, module string
+	}{
+		{"free", "greet.ml", "other", ``, "greet", ""},
+		{"module", "greet.ml", "greet", ``, "greet_ocaml", "greet"},
+		{"module again", "greet.ml", "greet", `ocaml_module(name = "greet_ocaml", src = "greet.ml", module_name = "greet")`, "greet_ocaml", ""},
+		{"module after the other target went", "greet.ml", "other", `ocaml_module(name = "greet_ocaml", src = "greet.ml", module_name = "greet")`, "greet_ocaml", ""},
+		{"test", "greet_test.ml", "greet_test", ``, "greet_test_ocaml", ""},
+		{"test again", "greet_test.ml", "greet_test", `ocaml_test(name = "greet_test_ocaml", main = "greet_test.ml")`, "greet_test_ocaml", ""},
+		{"test after the other target went", "greet_test.ml", "other", `ocaml_test(name = "greet_test_ocaml", main = "greet_test.ml")`, "greet_test_ocaml", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			res := lang.GenerateRules(language.GenerateArgs{
+				Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, tc.build), RegularFiles: []string{tc.file},
+				OtherGen: []*rule.Rule{rule.NewRule("cc_library", tc.taken)},
+			})
+			fixture.WantRefusals(t, lang, nil)
+			if len(res.Gen) != 1 || len(res.Empty) != 0 {
+				t.Fatalf("gen = %v, stale = %v, want one rule and none stale", res.Gen, emptyNames(res))
+			}
+			if got := res.Gen[0]; got.Name() != tc.target || got.AttrString("module_name") != tc.module {
+				t.Errorf("rule = %s with module_name %q, want %s with %q", got.Name(), got.AttrString("module_name"), tc.target, tc.module)
+			}
+		})
+	}
+}
+
+func TestImportsResolveThroughTheLock(t *testing.T) {
+	source := "let x = Astring.y Mirage_clock.y (Queue.create ()) (Unix.time ())"
+	for repo, apparentName := range fixture.RulesDxNames() {
+		fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+			ApparentName: apparentName,
+			Kind:         ModuleKind,
+			Lock:         common.LockName(ecosystem),
+			Content: `{"ecosystem": "opam", "packages": [
+				{"name": "astring", "provides": ["Astring"]},
+				{"name": "mirage-clock", "provides": ["Mirage_clock"]},
+				{"name": "queue", "provides": ["Queue"]}]}`,
+			Imports: common.WrapRefImportSet(ParseImplementation([]byte(source), Prelude{})),
+			Deps:    strings.ReplaceAll("@REPO//ocaml:unix,@opam//astring,@opam//mirage-clock", "REPO", repo),
+		})
+	}
+}
+
+func TestAWrittenLockedDepProvidesAStdlibName(t *testing.T) {
+	const build = `load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
+
+ocaml_test(
+    name = "a_test",
+    main = "a_test.ml",
+%s)
+`
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, deps := range []string{"", "    deps = [\"@opam//queue\"],\n"} {
+		content := fmt.Sprintf(build, deps)
+		fixture.RerunAt(t, NewLanguage, "", content, fixture.Step{
+			Write: map[string]string{
+				"a_test.ml":                "let x = Queue.create ()\n",
+				common.LockName(ecosystem): `{"ecosystem": "opam", "packages": [{"name": "queue", "provides": ["Queue"]}]}`,
+			},
+			Resolved: content,
 		})
 	}
 }

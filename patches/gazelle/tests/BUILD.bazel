@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":exec_go_tools_tests.bzl", "exec_go_tools_test")
 
 exec_go_tools_test(
@@ -7,12 +7,11 @@ exec_go_tools_test(
     target_under_test = "@dx_gazelle//:gazelle",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "exec_go_tools_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

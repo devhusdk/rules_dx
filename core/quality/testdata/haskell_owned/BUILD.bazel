@@ -1,5 +1,8 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
-load("//haskell:defs.bzl", "haskell_library")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_library")
 
 package(
     default_testonly = True,
@@ -13,7 +16,6 @@ package(
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/all_languages:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
@@ -36,32 +38,130 @@ haskell_library(
     name = "clean",
     srcs = ["Clean.hs"],
     ghcopts = ["-Wall"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "dirty",
     srcs = ["Dirty.hs"],
     ghcopts = ["-Wall"],
+    tags = ["manual"],
     warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "redundant",
     srcs = ["Redundant.hs"],
+    tags = ["manual"],
     warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "weeds",
-    srcs = ["Weeds.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    srcs = [
+        "Facade.hs",
+        "Weeds.hs",
+    ],
+    hidden_modules = ["Weeds"],
+    tags = ["manual"],
+    deps = ["//haskell/lib:base"],
+)
+
+write_file(
+    name = "generated_weeds_hs",
+    out = "GeneratedWeeds.hs",
+    content = [
+        "module GeneratedWeeds (idle) where",
+        "",
+        "idle :: Int",
+        "idle = 3",
+        "",
+    ],
+)
+
+haskell_library(
+    name = "generated_weeds",
+    srcs = [
+        "Weeds.hs",
+        ":generated_weeds_hs",
+    ],
+    hidden_modules = [
+        "GeneratedWeeds",
+        "Weeds",
+    ],
+    tags = ["manual"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "rooted",
-    srcs = ["Main.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    srcs = [
+        "Clean.hs",
+        "Main.hs",
+    ],
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_binary(
+    name = "weedy_binary",
+    srcs = [
+        "Main.hs",
+        "Weeds.hs",
+    ],
+    tags = ["manual"],
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_library(
+    name = "partial",
+    srcs = ["Partial.hs"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_library(
+    name = "unformatted",
+    srcs = ["Unformatted.hs"],
+    tags = ["manual"],
+    deps = ["//haskell/lib:base"],
+)
+
+check_target_result_test(
+    name = "hlint_check_target_test",
+    config = "default",
+    contains = [
+        "core/quality/testdata/haskell_owned/Partial.hs",
+        "Avoid restricted function",
+    ],
+    target = ":partial.lint",
+)
+
+check_target_result_test(
+    name = "ormolu_check_target_test",
+    config = "default",
+    contains = [
+        "core/quality/testdata/haskell_owned/Unformatted.hs",
+        "file is not formatted",
+    ],
+    target = ":unformatted.format",
+)
+
+check_target_result_test(
+    name = "weeder_check_target_test",
+    contains = ["unused is unused"],
+    target = ":weeds.lint",
+)
+
+check_target_result_test(
+    name = "weeder_binary_check_target_test",
+    contains = ["unused is unused"],
+    target = ":weedy_binary.lint",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

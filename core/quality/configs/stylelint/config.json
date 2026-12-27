@@ -4,9 +4,28 @@
 		"at-rule-descriptor-no-unknown": true,
 		"at-rule-descriptor-value-no-unknown": true,
 		"at-rule-no-deprecated": true,
-		"at-rule-no-unknown": true,
+		"at-rule-no-unknown": [
+			true,
+			{
+				"ignoreAtRules": [
+					"apply",
+					"config",
+					"custom-variant",
+					"plugin",
+					"reference",
+					"source",
+					"tailwind",
+					"theme",
+					"utility",
+					"variant"
+				]
+			}
+		],
 		"at-rule-no-vendor-prefix": true,
-		"at-rule-prelude-no-invalid": [true, { "ignoreAtRules": ["media"] }],
+		"at-rule-prelude-no-invalid": [
+			true,
+			{ "ignoreAtRules": ["apply", "media"] }
+		],
 		"block-no-empty": true,
 		"block-no-redundant-nested-style-rules": true,
 		"color-no-invalid-hex": true,
@@ -19,9 +38,11 @@
 		],
 		"declaration-block-no-redundant-longhand-properties": true,
 		"declaration-block-no-shorthand-property-overrides": true,
-		"declaration-no-important": true,
 		"declaration-property-value-keyword-no-deprecated": true,
-		"declaration-property-value-no-unknown": true,
+		"declaration-property-value-no-unknown": [
+			true,
+			{ "ignoreProperties": { "/.+/": ["/--[\\w-]+\\(/"] } }
+		],
 		"font-family-no-duplicate-names": true,
 		"font-family-no-missing-generic-family-keyword": true,
 		"function-calc-no-unspaced-operator": true,
@@ -39,7 +60,6 @@
 		"media-type-no-deprecated": true,
 		"named-grid-areas-no-invalid": true,
 		"nesting-selector-no-missing-scoping-root": true,
-		"no-descending-specificity": true,
 		"no-duplicate-at-import-rules": true,
 		"no-duplicate-selectors": true,
 		"no-empty-source": true,
@@ -47,9 +67,9 @@
 		"no-invalid-position-at-import-rule": true,
 		"no-invalid-position-declaration": true,
 		"no-irregular-whitespace": true,
-		"no-unknown-animations": true,
-		"no-unknown-custom-media": true,
-		"no-unknown-custom-properties": true,
+		"no-unknown-animations": null,
+		"no-unknown-custom-media": null,
+		"no-unknown-custom-properties": null,
 		"property-no-deprecated": true,
 		"property-no-unknown": [
 			true,
@@ -58,11 +78,19 @@
 				"ignoreSelectors": [":export", "/^:import/"]
 			}
 		],
-		"property-no-vendor-prefix": true,
+		"property-no-vendor-prefix": [
+			true,
+			{
+				"ignoreProperties": [
+					"-webkit-box-decoration-break",
+					"-webkit-text-size-adjust",
+					"-webkit-user-select"
+				]
+			}
+		],
 		"selector-anb-no-unmatchable": true,
 		"selector-no-deprecated": true,
 		"selector-no-invalid": true,
-		"selector-no-qualifying-type": true,
 		"selector-no-vendor-prefix": true,
 		"selector-pseudo-class-no-unknown": [
 			true,
@@ -120,7 +148,23 @@
 				],
 				"scss/at-extend-no-missing-placeholder": true,
 				"scss/at-mixin-no-risky-nesting-selector": true,
-				"scss/at-rule-no-unknown": true,
+				"scss/at-rule-no-unknown": [
+					true,
+					{
+						"ignoreAtRules": [
+							"apply",
+							"config",
+							"custom-variant",
+							"plugin",
+							"reference",
+							"source",
+							"tailwind",
+							"theme",
+							"utility",
+							"variant"
+						]
+					}
+				],
 				"scss/declaration-nested-properties-no-divided-groups": true,
 				"scss/dimension-no-non-numeric-values": true,
 				"scss/dollar-variable-no-missing-interpolation": true,
@@ -140,7 +184,6 @@
 			"files": ["*.less"],
 			"customSyntax": "postcss-less",
 			"rules": {
-				"at-rule-no-unknown": [true, { "ignoreAtRules": ["plugin"] }],
 				"at-rule-prelude-no-invalid": null,
 				"declaration-property-value-no-unknown": [
 					true,

@@ -1,6 +1,6 @@
-# gazelle:ignore
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//zig:defs.bzl", "zig_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 exports_files(
     [
@@ -20,10 +20,14 @@ zig_test(
     deps = ["@zig_zig.tests.fixtures.zig_deps//clap"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+dx_lock_check(
+    name = "zig_zig.tests.fixtures.zig_deps_lock_check",
+    ecosystem = "zig",
+    set = "zig_zig.tests.fixtures.zig_deps",
 )

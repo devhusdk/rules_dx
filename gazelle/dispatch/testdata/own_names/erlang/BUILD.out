@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+erlang_app(
+    name = "models",
+    srcs = ["src/model.erl"],
+)
+
+erlang_app(
+    name = "views",
+    srcs = ["src/view.erl"],
+    deps = [":models"],
+)
+
+erlang_test(
+    name = "suite",
+    size = "small",
+    srcs = ["test/view_tests.erl"],
+    app = ":views",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

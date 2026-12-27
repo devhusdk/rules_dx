@@ -8,6 +8,7 @@ mod tests;
 
 pub(super) use command::program;
 
+use crate::chosen::choose_beside_builtins;
 use crate::github::Forge;
 use crate::github::GitHub;
 use crate::github::OpenPr;
@@ -218,15 +219,18 @@ fn run(
     if invocation.targets.is_empty() {
         builtins.leave_modules();
     }
-    let only_builtins = !invocation.targets.is_empty() && selectors.is_empty();
-    let resolved = match load_resolved(workspace, &selectors, only_builtins) {
-        Ok(resolved) => resolved,
+    let chosen = match choose_beside_builtins(invocation, tree, query_runner, &selectors) {
+        Ok(chosen) => chosen,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_built(out, command_started("update", "default")) {
         return exit;
     }
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
+        return exit;
+    }
+    let resolved = &chosen.targets;
     let Collected {
         mut found,
         registries,
@@ -235,7 +239,7 @@ fn run(
     } = collect(
         workspace,
         &invocation.bazel_startup_options,
-        &resolved,
+        resolved,
         &builtins,
         false,
         fetch,
@@ -304,9 +308,9 @@ fn run(
         patches,
         report: &report,
     };
-    let plans = plan(&items, &package_set_names(&resolved, &builtins));
-    let locks = lock_paths(&resolved);
-    let full_sets = full_set_names(&resolved, &builtins);
+    let plans = plan(&items, &package_set_names(resolved, &builtins));
+    let locks = lock_paths(resolved);
+    let full_sets = full_set_names(resolved, &builtins);
     let scope = scope_of(full_sets, &found);
     let mut step = |words: &[String]| -> Result<(), DxError> {
         let inner = args::parse(words).map_err(|error| DxError::failure(format!("{error:?}")))?;
@@ -413,23 +417,6 @@ fn full_set_names(
         .map(|target| target.set.name.clone())
         .chain(builtins.full_sets())
         .collect()
-}
-
-fn load_resolved(
-    workspace: &Path,
-    selectors: &[String],
-    only_builtins: bool,
-) -> Result<Vec<dependency_sets::ResolvedTarget>, Failure> {
-    if only_builtins {
-        return Ok(Vec::new());
-    }
-    match dependency_sets::load(workspace) {
-        Ok(Some(registry)) => dependency_sets::resolve(&registry, selectors)
-            .map_err(|error| Failure::dependency_sets(&error)),
-        Ok(None) if selectors.is_empty() => Ok(Vec::new()),
-        Ok(None) => Err(super::update::no_sets(workspace)),
-        Err(error) => Err(Failure::dependency_sets(&error)),
-    }
 }
 
 fn cutoff_date(min_age: u32, audit_today: Option<&str>) -> Option<String> {

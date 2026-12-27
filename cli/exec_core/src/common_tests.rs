@@ -404,9 +404,9 @@ fn signalled_text() -> String {
     )
 }
 
-fn disk_runner(code: i32, free: Option<u64>) -> ProbeRunner {
+fn disk_runner(code: impl Into<Option<i32>>, free: Option<u64>) -> ProbeRunner {
     ProbeRunner {
-        code: Some(code),
+        code: code.into(),
         signal: None,
         spawn_error: false,
         seen: Rc::new(RefCell::new((Vec::new(), Vec::new()))),
@@ -605,6 +605,26 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
         .collect();
     assert_eq!(finished.len(), 1, "{out}");
     assert_eq!(finished[0]["exit_code"], 36i32);
+}
+
+#[test]
+fn a_crash_or_a_signal_on_a_nearly_full_disk_names_the_disk() {
+    for (code, exit, ended) in [
+        (Some(37i32), 37i32, "Bazel exited 37"),
+        (None, operational_code(), "A signal stopped Bazel"),
+    ] {
+        let runner = disk_runner(code, Some(1 << 20i32));
+        let (ran, _, err) = run_on_disk(&runner, OutputMode::Text { quiet: false });
+        assert_eq!(ran, Err(exit));
+        assert_eq!(
+            err,
+            format!(
+                "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
+                 dx: disk_full: {ended} with 1.0 MiB free at /ws; the disk is full\n{}\n",
+                ErrorCode::DiskFull.next()
+            )
+        );
+    }
 }
 
 #[test]

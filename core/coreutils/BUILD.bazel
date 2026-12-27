@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "COREUTILS_APPLETS", "applet_file_name", "coreutils_applet_probe", "coreutils_applets")
@@ -7,8 +8,6 @@ load(":defs.bzl", "COREUTILS_APPLETS", "applet_file_name", "coreutils_applet_pro
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "coreutils.build",
-    "defs.bzl",
     "pins.json",
 ])
 
@@ -55,13 +54,17 @@ starlark_test(
     mode = "unit",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -306,27 +306,23 @@ func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
 	}
 }
 
-func TestGenerateMixedPackagesFail(t *testing.T) {
-	regular := []string{"A.fs", "B.fs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Alpha\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "namespace Beta\n\ntype B = class end\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
-	got = fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Demo\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "module Helper\n\nlet b = 1\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Demo, global in one directory;")
+func TestGenerateMixedNamespaces(t *testing.T) {
+	for _, b := range []string{"namespace Beta\n\ntype B = class end\n", "module Helper\n\nlet b = 1\n"} {
+		fixture.Rerun(t, NewLanguage, "",
+			fixture.Step{Write: map[string]string{"A.fs": "namespace Alpha\n\ntype A = class end\n", "B.fs": b}, Want: map[string]string{
+				"demo": LibraryKind, "demo.srcs": `["A.fs","B.fs"]`,
+			}},
+		)
+	}
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.fs", "Helper.fsi", "Helper.fs", "DemoTest.fs", "notes.txt"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" {
-		t.Errorf("imports = %+v, want Demo+Helper identities", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" || imports[2].Imp != "DemoTest" {
+		t.Errorf("imports = %+v, want Demo+Helper+DemoTest identities", imports)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
 		t.Errorf("other-kind imports = %+v, want nil", got)
@@ -555,12 +551,12 @@ func generateWithBuild(t *testing.T, files map[string]string, regular []string, 
 	})
 }
 
-func TestGenerateSkipsExportedMain(t *testing.T) {
+func TestGenerateWritesABinaryForAnExportedMain(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/BenchMain.fs": "module Demo.BenchMain\n\n[<EntryPoint>]\nlet main _ = 0\n",
 	}, []string{"BenchMain.fs"}, "exports_files([\"BenchMain.fs\"])\n")
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules, want none for an exported main source", len(result.Gen))
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != "fsharp_binary" {
+		t.Errorf("generated %d rules, want a fsharp_binary", len(result.Gen))
 	}
 }
 
@@ -568,7 +564,7 @@ func TestGenerateSkipsSourceNamedByHandwrittenRule(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/Short.fs": "module Short\n\nlet Identity x = x\n",
 		"pkg/demo/Demo.fs":  "module Demo\n\nlet d = 1\n",
-	}, []string{"Demo.fs", "Short.fs"}, "[genrule(name = \"lint_\" + n, srcs = [\"Short.fs\"], outs = [n], cmd = \"\") for n in [\"a\"]]\n")
+	}, []string{"Demo.fs", "Short.fs"}, "load(\"@rules_dx//fsharp:defs.bzl\", \"fsharp_fuzz_test\")\n\n[fsharp_fuzz_test(name = \"lint_\" + n, srcs = [\"Short.fs\"]) for n in [\"a\"]]\n")
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}
@@ -598,7 +594,7 @@ func TestResolveLockedPackage(t *testing.T) {
 	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
 		Kind:    LibraryKind,
 		Lock:    common.LockName("nuget"),
-		Content: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}]}}`,
+		Content: `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`,
 		Imports: common.WrapImportSet([]string{"Newtonsoft.Json.Linq"}),
 		Deps:    "@nuget//newtonsoft.json",
 	})

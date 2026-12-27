@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+csharp_library(
+    name = "plain",
+    srcs = ["Parser.cs"],
+    internals_visible_to = ["parser_tests"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_test(
+    name = "parser_tests",
+    srcs = ["ParserTests.cs"],
+    runner = "xunit_v2",
+    deps = [
+        ":plain",
+        "//lib",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

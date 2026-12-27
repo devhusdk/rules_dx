@@ -1,12 +1,14 @@
 #[cfg(test)]
 #[path = "runner_tests.rs"]
 mod runner_tests;
+use alloc::sync::Arc;
 use core::fmt;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::fs::File;
-use std::io;
+use std::io::{self, IsTerminal as _, Write};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
@@ -26,6 +28,28 @@ pub enum InheritStdout {
     Always,
     AppOnly,
     Never,
+}
+
+#[derive(Clone, Default)]
+struct Held(Arc<Mutex<Vec<u8>>>);
+
+impl Held {
+    fn take(&self) -> Vec<u8> {
+        core::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Write for Held {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +104,32 @@ impl BinaryLauncher {
         Ok(self
             .stream(spec)?
             .unwrap_or_else(|| ChildStatus::signalled(None)))
+    }
+
+    fn run_held(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        shown: &mut dyn Write,
+    ) -> io::Result<ChildStatus> {
+        let stdout = Held::default();
+        let messages = Held::default();
+        let (kept, stderr) =
+            bazel_prints::print_filtered(argv.to_vec(), Box::new(messages.clone()));
+        let mut spec = stream_spec(&kept, cwd, env, false, false, Vec::new(), true);
+        spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
+        spec.stderr = StreamOutput::Forward(stderr);
+        let status = self
+            .stream(spec)?
+            .unwrap_or_else(|| ChildStatus::signalled(None));
+        if status.code == Some(0i32) {
+            bazel_prints::write_print_warnings(&messages.take(), shown)?;
+        } else {
+            shown.write_all(&stdout.take())?;
+            shown.write_all(&messages.take())?;
+        }
+        Ok(status)
     }
 
     #[inline]
@@ -151,6 +201,20 @@ impl Runner for BinaryLauncher {
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
         self.spawn_streamed(argv, cwd, env, true)
+    }
+
+    #[inline]
+    fn run_quietly(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        if io::stderr().is_terminal() {
+            self.run(argv, cwd, env)
+        } else {
+            self.run_held(argv, cwd, env, &mut stderr_tail::Tee)
+        }
     }
 
     #[inline]
@@ -277,6 +341,16 @@ impl Runner for Holding<'_> {
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
         self.inner.run_hermetic(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_quietly(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.inner.run_quietly(argv, cwd, env)
     }
 
     #[inline]

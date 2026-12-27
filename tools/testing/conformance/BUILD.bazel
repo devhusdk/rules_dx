@@ -1,14 +1,13 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_langs//:langs.bzl", "LANGS")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":build_tools.bzl", "build_tools_test", "tool_carrier")
-load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_langs", "suite_langs")
+load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues")
 load(":defs_tests.bzl", "conformance_defs_tests")
-
-package(default_visibility = ["//:__subpackages__"])
 
 platform_settings(
     name = "platform_settings",
@@ -95,8 +94,13 @@ conformance_defs_tests(
 dx_conformance_manifest(
     name = "manifest",
     testonly = True,
-    manifests = ["//%s/tests/conformance:manifest" % lang for lang in suite_langs()],
-    pending_langs = pending_langs(),
+    manifests = ["//%s/tests/conformance:manifest" % lang for lang in LANGS],
+)
+
+write_file(
+    name = "pending_issues",
+    out = "pending_issues.json",
+    content = [json.encode(pending_issues())],
 )
 
 rust_test(
@@ -105,8 +109,10 @@ rust_test(
     data = [
         "pending.bzl",
         ":manifest",
+        ":pending_issues",
     ],
     env = {
+        "DX_CONFORMANCE_ISSUES": "$(rlocationpath :pending_issues)",
         "DX_CONFORMANCE_MANIFEST": "$(rlocationpath :manifest)",
         "DX_CONFORMANCE_PENDING": "$(rlocationpath pending.bzl)",
     },
@@ -116,9 +122,11 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "build_tools.bzl",
         "defs.bzl",
@@ -128,13 +136,4 @@ real_source_target(
         "resolution.bzl",
         "staging.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(name = "module_srcs")
-
-write_source_files(
-    name = "update_quality",
-    files = {"quality.bzl": "//core/modules:generated/conformance_quality.bzl"},
-    visibility = ["//core/modules:__pkg__"],
 )

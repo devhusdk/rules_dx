@@ -1,9 +1,9 @@
-use crate::load_graph::build_files::build_file_labels;
+use crate::load_graph::build_files::{ForeignLabels, build_file_labels};
 use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 
 #[test]
-fn build_file_labels_keep_the_loads_of_other_repos() {
+fn build_file_labels_keep_the_labels_of_other_repos() {
     let scratch = dx_test_scratch::tempdir("dx-load-names-only-");
     let root = scratch.path();
     write(
@@ -15,16 +15,19 @@ fn build_file_labels_keep_the_loads_of_other_repos() {
     write(
         root,
         "app/BUILD.bazel",
-        "load(\"@alias//lib:defs.bzl\", \"x\")\nload(\"@demo//lib:defs.bzl\", \"w\")\nload(\"//lib:defs.bzl\", \"v\")\nload(\"@other//:defs.bzl\", \"y\")\n",
+        "load(\"@alias//lib:defs.bzl\", \"x\")\nload(\"@demo//lib:defs.bzl\", \"w\")\nload(\"//lib:defs.bzl\", \"v\")\nload(\"@other//:defs.bzl\", \"y\")\n\nx(deps = [\"@demo//lib\", \"//lib\", \"@third//:lib\"])\n",
     )
     .unwrap();
     write(root, "lib/BUILD", "load(\"@more//:defs.bzl\", \"z\")\n").unwrap();
     assert_eq!(
         build_file_labels(&crate::SourceTree::changing(root)).unwrap(),
-        BTreeSet::from([
-            "@more//:defs.bzl".to_owned(),
-            "@other//:defs.bzl".to_owned(),
-        ])
+        ForeignLabels {
+            loads: BTreeSet::from([
+                "@more//:defs.bzl".to_owned(),
+                "@other//:defs.bzl".to_owned(),
+            ]),
+            named: BTreeSet::from(["@third//:lib".to_owned()]),
+        }
     );
 }
 

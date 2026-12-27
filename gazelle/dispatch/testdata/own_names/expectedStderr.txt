@@ -1,0 +1,1 @@
+kotlin/Theirs.kt is in kt_jvm_library "theirs", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx

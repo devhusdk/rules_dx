@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "lua_library")
 
@@ -15,6 +16,7 @@ exports_files([
     "lua_LICENSE.txt",
     "luals.BUILD.bazel",
     "providers.bzl",
+    "source_specs.bzl",
 ])
 
 lua_library(
@@ -36,5 +38,22 @@ module_srcs(
         "luafilesystem.BUILD.bazel",
         "luals.BUILD.bazel",
         "penlight.BUILD.bazel",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "ldoc.BUILD.bazel",
+        "lua.bzl",
+        "luacov.BUILD.bazel",
+        "luacov_reporter_lcov.BUILD.bazel",
+        "luafilesystem.BUILD.bazel",
+        "luals.BUILD.bazel",
+        "penlight.BUILD.bazel",
+        "providers.bzl",
+        "source_specs.bzl",
     ],
 )

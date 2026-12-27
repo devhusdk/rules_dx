@@ -1,15 +1,22 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
+load("//core:defs.bzl", "go_module_library", "markdown_library", "starlark_library")
 
 exports_files([
     "go.mod",
     "go.sum",
 ])
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+go_module_library(
+    name = "go_module_files",
+    testonly = True,
+    srcs = ["go.mod"],
+)

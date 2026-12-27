@@ -1,19 +1,14 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    ["defs.bzl"],
-    visibility = VIS_TOOLS,
-)
 
 filegroup(
     name = "fixture_godoc_json",
     testonly = True,
-    srcs = ["//tools/docs/go/fixture:money_docs"],
+    srcs = ["//tools/docs/go/fixture:money.docs"],
     output_group = "godoc_json",
 )
 
@@ -22,17 +17,17 @@ rust_test(
     srcs = ["extract_test.rs"],
     data = [
         ":fixture_godoc_json",
-        "//tools/docs/go/fixture:money_changed_docs",
-        "//tools/docs/go/fixture:money_docs",
-        "//tools/docs/go/fixture:money_windows_docs",
+        "//tools/docs/go/fixture:money.docs",
+        "//tools/docs/go/fixture:money_changed.docs",
+        "//tools/docs/go/fixture:money_windows.docs",
         "@dx_prebuilt//:dx_godoc_json",
         "@dx_prebuilt//dx:go_extract",
     ],
     env = {
-        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/go/fixture:money_changed_docs)",
+        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/go/fixture:money_changed.docs)",
         "DX_FIXTURE_JSON": "$(rootpath :fixture_godoc_json)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/go/fixture:money_docs)",
-        "DX_FIXTURE_WINDOWS_SHARD": "$(rootpath //tools/docs/go/fixture:money_windows_docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/go/fixture:money.docs)",
+        "DX_FIXTURE_WINDOWS_SHARD": "$(rootpath //tools/docs/go/fixture:money_windows.docs)",
         "DX_GO_EXTRACT": "$(rootpath @dx_prebuilt//dx:go_extract)",
         "DX_GODOC_JSON": "$(rootpath @dx_prebuilt//:dx_godoc_json)",
     },
@@ -44,21 +39,24 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

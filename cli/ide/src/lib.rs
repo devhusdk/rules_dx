@@ -12,7 +12,8 @@ mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::EntryKind;
-use dx_error::DxError;
+use dx_atomic_fs::path_io::{if_exists, read_reason};
+use dx_error::{DxError, Location};
 use dx_path::state::{CONFIG, LOCAL_DIR};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -83,7 +84,10 @@ impl fmt::Debug for Ctx<'_> {
 #[derive(Clone, Copy, Debug)]
 pub enum Needs {
     Languages(&'static [&'static str]),
-    Tool(&'static str),
+    Tool {
+        id: &'static str,
+        languages: &'static [&'static str],
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -113,14 +117,15 @@ impl Plugin {
     fn dir(&self) -> String {
         match self.needs {
             Needs::Languages(_) => format!("{IDE_DIR}/{}", self.name),
-            Needs::Tool(tool) => format!("{LOCAL_DIR}/{CONFIG}/{tool}"),
+            Needs::Tool { id, .. } => format!("{LOCAL_DIR}/{CONFIG}/{id}"),
         }
     }
 
     fn is_needed(&self, languages: &BTreeSet<&str>, tools: &BTreeSet<String>) -> bool {
+        let any = |own: &[&str]| own.iter().any(|language| languages.contains(language));
         match self.needs {
-            Needs::Languages(own) => own.iter().any(|language| languages.contains(language)),
-            Needs::Tool(tool) => tools.contains(tool),
+            Needs::Languages(own) => any(own),
+            Needs::Tool { id, languages: own } => tools.contains(id) && any(own),
         }
     }
 }
@@ -196,7 +201,7 @@ fn refresh_with(
         .copied()
         .filter(|plugin| plugin.is_needed(languages, tools))
         .collect();
-    let digest = inputs_digest(workspace, &active);
+    let digest = inputs_digest(workspace, &active)?;
     let state_path = workspace.join(STATE_FILE);
     if let Some(old) = read_state(&state_path) {
         let settled = failed == Failed::Keep || (old.errors.is_empty() && old.missing.is_empty());
@@ -258,7 +263,7 @@ fn refresh_with(
     Ok(report)
 }
 
-fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
+fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> Result<String, DxError> {
     let mut bytes = Vec::new();
     let python_lock = python::lock_name();
     let python_active = active
@@ -271,14 +276,22 @@ fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
     for file in files {
         bytes.extend_from_slice(file.as_bytes());
         bytes.push(0);
-        bytes.extend(std::fs::read(workspace.join(file)).unwrap_or_default());
+        let path = workspace.join(file);
+        let content = if_exists(std::fs::read(&path)).map_err(|error| {
+            DxError::from_io(
+                format!("cannot read {file}: {}", read_reason(&path, &error)),
+                &error,
+            )
+            .with_location(Some(Location::new(file)))
+        })?;
+        bytes.extend(content.unwrap_or_default());
         bytes.push(0);
     }
     for plugin in active {
         bytes.extend_from_slice(plugin.name.as_bytes());
         bytes.push(0);
     }
-    dx_digest::sha256_hex(&bytes)
+    Ok(dx_digest::sha256_hex(&bytes))
 }
 
 fn read_state(path: &Path) -> Option<State> {
@@ -690,6 +703,25 @@ mod tests {
     }
 
     #[test]
+    fn an_input_it_cannot_read_stops_the_refresh() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-unreadable-");
+        let root = scratch.path();
+        std::fs::create_dir_all(root.join("MODULE.bazel")).expect("folder");
+        let runner = fake(root);
+        let error = refresh(root, &["typescript"], &runner).expect_err("unreadable input");
+        assert_eq!(
+            error.location().map(Location::file),
+            Some("MODULE.bazel"),
+            "{error}"
+        );
+        assert!(
+            error.message().contains("rename or remove the folder"),
+            "{error}"
+        );
+        assert_eq!(runner.calls.get(), 0);
+    }
+
+    #[test]
     fn a_failing_plugin_is_recorded_and_the_others_still_write() {
         let scratch = dx_test_scratch::tempdir("dx-ide-fail-");
         let root = scratch.path();
@@ -763,15 +795,20 @@ mod tests {
     }
 
     #[test]
-    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs() {
+    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs_on_a_language_it_lints() {
         let scratch = dx_test_scratch::tempdir("dx-ide-eslint-");
         let root = scratch.path();
         let modules = root.join("store").join(NODE_MODULES);
         let mut runner = fake(root);
         runner.lib = modules.join("eslint");
         std::fs::create_dir_all(&runner.lib).expect("package");
-        let with = |tools: &[&str]| refresh_after_build_with(root, &[], tools, &runner).0;
+        let with =
+            |tools: &[&str]| refresh_after_build_with(root, &["javascript"], tools, &runner).0;
         assert_eq!(with(&["biome"]).failed, []);
+        let (unlinted, announced) =
+            refresh_after_build_with(root, &["starlark"], &["eslint"], &runner);
+        assert_eq!(unlinted.failed, []);
+        assert_eq!(announced, Vec::<String>::new());
         assert_eq!(runner.calls.get(), 0);
         assert!(!root.join(".cache/dx/config").exists());
         assert_eq!(with(&["biome", "eslint"]).failed, []);
@@ -799,7 +836,8 @@ mod tests {
         let module = root.join(".cache/dx/ide/python/site-packages/requests/__init__.py");
         let package = root.join(".cache/dx/config/eslint/node_modules/eslint/package.json");
         let refreshed = |tools: &[&str]| {
-            let (report, announced) = refresh_after_build_with(root, &["python"], tools, &runner);
+            let (report, announced) =
+                refresh_after_build_with(root, &["javascript", "python"], tools, &runner);
             assert_eq!(report.failed, []);
             assert!(module.exists());
             announced

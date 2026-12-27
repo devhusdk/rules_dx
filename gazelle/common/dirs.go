@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 const dirCacheKey = "dx_dir_cache"
@@ -96,6 +97,20 @@ func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
 	return listing.entries, listing.err
 }
 
+func Folders(c *config.Config, rel string) []string {
+	entries, err := readDir(c, rel)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if _, dir, kindErr := pathKind(c, path.Join(rel, entry.Name())); kindErr == nil && dir {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
 func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); ok && rel != "" && !strings.Contains(rel, "..") {
 		parent, base := path.Split(rel)
@@ -111,11 +126,15 @@ func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
 			}
 		}
 	}
-	info, err := os.Stat(absPath(c, rel))
+	return statKind(absPath(c, rel))
+}
+
+func statKind(abs string) (exists, dir bool, err error) {
+	info, err := os.Stat(abs)
 	if err == nil {
 		return true, info.IsDir(), nil
 	}
-	if _, linkErr := os.Lstat(absPath(c, rel)); errors.Is(linkErr, fs.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
+	if _, linkErr := os.Lstat(abs); errors.Is(linkErr, fs.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
 		return false, false, nil
 	}
 	return false, false, err
@@ -128,13 +147,13 @@ func IsFile(c *config.Config, rel string) bool {
 
 var errDirectory = errors.New("is a directory")
 
-func hasManifest(c *config.Config, rel string) (bool, error) {
+func HasManifest(c *config.Config, rel string) (bool, error) {
 	exists, dir, err := pathKind(c, rel)
 	if dir {
 		err = errDirectory
 	}
 	if err != nil {
-		return false, &ManifestError{Path: rel, Err: pathCause(err)}
+		return false, &ManifestError{Path: rel, Err: err}
 	}
 	return exists, nil
 }
@@ -215,4 +234,16 @@ func walkDir(c *config.Config, rel string, d fs.DirEntry, fn fs.WalkDirFunc) err
 		}
 	}
 	return nil
+}
+
+func OwnsFile(args language.GenerateArgs, file string) bool {
+	if !IsFile(args.Config, path.Join(args.Rel, file)) {
+		return false
+	}
+	for dir := path.Dir(file); dir != "."; dir = path.Dir(dir) {
+		if dir == ".." || HasBuildFile(args.Config, path.Join(args.Rel, dir)) {
+			return false
+		}
+	}
+	return true
 }

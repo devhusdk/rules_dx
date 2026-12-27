@@ -6,9 +6,9 @@ TerraformProviderInfo = provider(
     doc = "One Terraform provider in unpacked filesystem-mirror layout.",
     fields = {
         "files": "depset of files of the provider tree.",
-        "mirror_root": "Path of the mirror root (the -plugin-dir value), relative to the execroot.",
+        "mirror_root": "Path of the mirror root (the -plugin-dir value), relative to the execroot, empty when the lock has no archive for the platform.",
         "source": "Provider source address, for example registry.terraform.io/hashicorp/null.",
-        "target": "Terraform target platform, for example linux_amd64.",
+        "target": "Terraform target platform, for example linux_amd64, empty when the lock has no archive for the platform.",
         "version": "Provider version.",
     },
 )

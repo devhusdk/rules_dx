@@ -1,93 +1,105 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "starlark_library", "toml_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
+load("//haskell:defs.bzl", "haskell_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 exports_files(
     [
         "mod_clean/go.mod",
         "mod_dirty/go.mod",
+        "unformatted.jinja",
+        "unformatted.tex",
+        "unformatted.toml",
     ],
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_clean",
-    typst_srcs = ["clean.typ"],
+    srcs = ["clean.typ"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_dirty",
-    typst_srcs = ["dirty.typ"],
+    srcs = ["dirty.typ"],
+    tags = ["manual"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_today",
-    typst_srcs = ["today.typ"],
+    srcs = ["today.typ"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_clean",
-    latex_srcs = ["clean.tex"],
+    srcs = ["clean.tex"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_dirty",
-    latex_srcs = ["dirty.tex"],
+    srcs = ["dirty.tex"],
+    tags = ["manual"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_unformatted",
-    latex_srcs = ["unformatted.tex"],
+    srcs = ["unformatted.tex"],
+    tags = ["manual"],
 )
 
-real_source_target(
+joined_sources(
     name = "haskell_clean",
-    haskell_srcs = ["Clean.hs"],
+    srcs = {"Clean.hs": "haskell"},
 )
 
-real_source_target(
+joined_sources(
     name = "haskell_dirty",
-    haskell_srcs = ["Dirty.hs"],
+    srcs = {"Dirty.hs": "haskell"},
+    tags = ["manual"],
 )
 
-real_source_target(
+joined_sources(
     name = "haskell_unformatted",
-    haskell_srcs = ["Unformatted.hs"],
+    srcs = {"Unformatted.hs": "haskell"},
+    tags = ["manual"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_clean",
-    html_template_srcs = ["clean.jinja"],
+    srcs = ["clean.jinja"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_dirty",
-    html_template_srcs = ["dirty.jinja"],
+    srcs = ["dirty.jinja"],
+    tags = ["manual"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_unformatted",
-    html_template_srcs = ["unformatted.jinja"],
+    srcs = ["unformatted.jinja"],
+    tags = ["manual"],
 )
 
-real_source_target(
+toml_library(
     name = "toml_clean",
-    toml_srcs = ["clean.toml"],
+    srcs = ["clean.toml"],
 )
 
-real_source_target(
+toml_library(
     name = "toml_dirty",
-    toml_srcs = ["dirty.toml"],
+    srcs = ["dirty.toml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
 )
 
 dx_tool_config(
@@ -96,67 +108,75 @@ dx_tool_config(
     tool = "typos",
 )
 
-real_source_target(
+toml_library(
     name = "toml_with_word_list",
-    aspect_hints = [":word_list"],
-    tags = ["manual"],
-    toml_srcs = [
+    srcs = [
         "spelling.toml",
         "word_list.toml",
     ],
+    aspect_hints = [":word_list"],
+    tags = ["manual"],
 )
 
-real_source_target(
+toml_library(
     name = "toml_unformatted",
+    srcs = ["unformatted.toml"],
     tags = ["manual"],
-    toml_srcs = ["unformatted.toml"],
 )
 
-real_source_target(
+go_module_library(
     name = "go_mod_clean",
-    go_module_srcs = ["mod_clean/go.mod"],
+    srcs = ["mod_clean/go.mod"],
 )
 
-real_source_target(
+go_module_library(
     name = "go_mod_unformatted",
-    go_module_srcs = ["mod_dirty/go.mod"],
+    srcs = ["mod_dirty/go.mod"],
     tags = ["manual"],
 )
 
-quality_family(
-    name = "tombi_family",
-    disabled = ["typecheck"],
-    family_id = "toml",
-    format = ["tombi"],
-    lint = ["tombi"],
+haskell_library(
+    name = "haskell_files",
+    testonly = True,
+    srcs = ["Clean.hs"],
+    deps = ["//haskell/lib:base"],
 )
 
-quality_family(
-    name = "typst_lint_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
-    family_id = "typst",
-    lint = ["tinymist"],
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )
 
-quality_family(
-    name = "terraform_trivy_family",
-    disabled = [
-        "format",
-        "typecheck",
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "dirty.jinja",
+        "dirty.tex",
+        "dirty.typ",
+        "mod_dirty/go.mod",
+        "unformatted.jinja",
+        "unformatted.tex",
+        "unformatted.toml",
     ],
-    family_id = "terraform",
-    lint = ["trivy_config"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
-workspace_policy(
-    name = "opt_in_policy",
-    extends = "//core/quality/testdata/steady_sources:policy",
-    families = [
-        ":terraform_trivy_family",
-        ":tombi_family",
-        ":typst_lint_family",
-    ],
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["spelling.toml"],
+)
+
+toml_library(
+    name = "word_list_file",
+    testonly = True,
+    srcs = ["word_list.toml"],
+    aspect_hints = [":word_list"],
 )

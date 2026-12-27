@@ -1,5 +1,5 @@
-load("@rules_go//go:def.bzl", "go_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -7,7 +7,10 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "stdlibcheck",
     testonly = True,
-    srcs = ["stdlibcheck.go"],
+    srcs = [
+        "classfile.go",
+        "stdlibcheck.go",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/java/stdlibcheck",
     visibility = [
         "//gazelle/kotlin:__pkg__",
@@ -19,11 +22,9 @@ go_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

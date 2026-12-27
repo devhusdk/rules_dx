@@ -1,9 +1,5 @@
+load("//core:defs.bzl", "starlark_library")
 load("//helm:defs.bzl", "helm_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 helm_library(
     name = "clean_helm",
@@ -14,4 +10,10 @@ helm_library(
     ],
     aspect_hints = ["//core/quality/tests/fixtures/consumer_policy:kubernetes_schemas"],
     visibility = ["//core/quality/tests/all_languages:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

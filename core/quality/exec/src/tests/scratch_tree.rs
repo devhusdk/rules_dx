@@ -4,7 +4,11 @@ use crate::scratch::Scratch;
 use core::iter;
 use std::fs;
 use std::io::ErrorKind;
+#[cfg(windows)]
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::process::{Command, Stdio};
 
 #[test]
 fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
@@ -60,6 +64,32 @@ fn scratch_copy_places_a_writable_file_and_rejects_escapes() {
 }
 
 #[test]
+fn a_linked_folder_leads_to_the_real_one_and_outlives_the_scratch() {
+    let root = temp("package_link");
+    let package = root.join("store").join("app");
+    fs::create_dir_all(&package).expect("package");
+    fs::write(package.join("index.js"), "kept").expect("package file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    scratch
+        .link("web/node_modules/app", &package)
+        .expect("link");
+    let linked = scratch.root().join("web/node_modules/app");
+    assert_eq!(
+        linked.canonicalize().expect("linked"),
+        package.canonicalize().expect("package")
+    );
+    assert_eq!(
+        scratch.link("../app", &package).expect_err("escape").kind(),
+        ErrorKind::InvalidInput
+    );
+    scratch.close().expect("close");
+    assert_eq!(
+        fs::read_to_string(package.join("index.js")).expect("package file"),
+        "kept"
+    );
+}
+
+#[test]
 fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
     let root = temp("names");
     let canonical = root.canonicalize().expect("canonical parent");
@@ -102,6 +132,89 @@ fn scratch_close_removes_the_tree_and_surfaces_errors() {
     fs::remove_dir_all(missing.root()).expect("pre-remove");
     let err = missing.close().unwrap_err();
     assert_eq!(err.kind(), ErrorKind::NotFound);
+}
+
+// Why: a virus scanner or another service can be listed next to the holder.
+#[cfg(windows)]
+fn names_the_holder(message: &str, path: &Path, pid: u32) -> bool {
+    let start = format!("{} is in use by ", path.display());
+    let holder = format!("holder.exe (pid {pid})");
+    message
+        .split("; ")
+        .filter_map(|cause| cause.strip_prefix(&start))
+        .any(|users| users.split(", ").any(|user| user == holder))
+}
+
+#[cfg(windows)]
+#[test]
+fn scratch_close_names_the_file_and_the_process_that_holds_it() {
+    let root = temp("held");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let program = scratch
+        .copy("sub/holder.exe", &dx_testing::process_probe())
+        .expect("copy the probe");
+    let mut holder = Command::new(&program)
+        .arg("--hold")
+        .spawn()
+        .expect("holder");
+    let message = scratch.close().expect_err("a program runs").to_string();
+    holder.kill().expect("kill");
+    let _status = holder.wait().expect("wait");
+    assert!(
+        names_the_holder(&message, &program, holder.id()),
+        "{message}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn scratch_close_names_the_process_that_works_in_an_empty_directory() {
+    let root = temp("cwd");
+    let program = root.join("holder.exe");
+    let probe = fs::read(dx_testing::process_probe()).expect("probe");
+    fs::write(&program, probe).expect("copy the probe");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let busy = scratch.root().join("busy");
+    fs::create_dir_all(&busy).expect("busy");
+    let mut holder = Command::new(&program)
+        .args(["--stdout-text=r", "--hold"])
+        .current_dir(&busy)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("holder");
+    let mut ready = [0u8];
+    holder
+        .stdout
+        .as_mut()
+        .expect("stdout")
+        .read_exact(&mut ready)
+        .expect("the holder runs");
+    let message = scratch
+        .close()
+        .expect_err("a directory is in use")
+        .to_string();
+    holder.kill().expect("kill");
+    let _status = holder.wait().expect("wait");
+    assert!(names_the_holder(&message, &busy, holder.id()), "{message}");
+}
+
+#[cfg(unix)]
+#[test]
+fn scratch_close_names_what_it_cannot_remove() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = temp("stuck");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    dx_test_scratch::obey_permissions();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).expect("lock the parent");
+    let err = scratch.close().expect_err("the parent is read-only");
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("unlock the parent");
+    assert_eq!(err.kind(), ErrorKind::PermissionDenied);
+    let message = err.to_string();
+    assert!(
+        message.contains(&format!("still there: {} (1 of 1)", tree.display())),
+        "{message}"
+    );
 }
 
 #[cfg(unix)]

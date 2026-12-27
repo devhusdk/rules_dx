@@ -2,7 +2,7 @@ use super::{MODULE, expand, hub_block, new_text, plan, planned};
 #[cfg(unix)]
 use crate::AdoptError;
 use crate::lock_hubs::lookup::hub_of;
-use crate::lock_hubs::planner::LOCK_TAG_ECOSYSTEMS;
+use crate::lock_hubs::planner::lock_tag_ecosystems;
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
 use dx_test_scratch::{tempdir, write};
@@ -103,7 +103,7 @@ fn a_wired_lock_tag_ecosystem_is_left_alone() {
 }
 
 #[test]
-fn fixture_testdata_and_example_locks_are_ignored() {
+fn fixture_and_testdata_locks_are_ignored() {
     let hubs = plan(&[
         (expand("a/testdata/<uv:lock>"), ""),
         (expand("a/testdata/<uv:manifest>"), ""),
@@ -112,18 +112,13 @@ fn fixture_testdata_and_example_locks_are_ignored() {
             expand("fixtures/x/<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         ),
-        (expand("examples/app/<npm:lock>"), ""),
-        (
-            expand("examples/app/<npm:manifest>"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        ),
     ]);
     assert_eq!(hubs, LockHubs::default());
 }
 
 #[test]
 fn lock_tag_ecosystems_get_a_hub_each() {
-    for ecosystem in LOCK_TAG_ECOSYSTEMS {
+    for ecosystem in lock_tag_ecosystems() {
         let eco = hub_of(ecosystem).expect("hub");
         let lock = eco.lock.as_deref().expect("lock").replace('*', "app");
         let manifest = eco.manifest.replace('*', "app");

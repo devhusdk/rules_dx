@@ -16,3 +16,7 @@ unicode-properties = { version = "0.1.4", default-features = false, features = [
 [lib]
 name = "quality_markdown"
 path = "src/lib.rs"
+
+[[bin]]
+name = "quality_markdown"
+path = "src/main.rs"

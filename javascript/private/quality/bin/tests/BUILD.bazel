@@ -1,0 +1,41 @@
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_binary")
+
+package(default_visibility = ["//visibility:private"])
+
+PROGRAMS = [
+    "//javascript/private/quality/bin:asciidoctor.mjs",
+    "//javascript/private/quality/bin:astro_component_meta.mjs",
+    "//javascript/private/quality/bin:astro_tsc.mjs",
+    "//javascript/private/quality/bin:component_meta_common.mjs",
+    "//javascript/private/quality/bin:eslint.mjs",
+    "//javascript/private/quality/bin:eslint_hooks.mjs",
+    "//javascript/private/quality/bin:eslint_rules.mjs",
+    "//javascript/private/quality/bin:graphql_eslint.mjs",
+    "//javascript/private/quality/bin:mdx_component_meta.mjs",
+    "//javascript/private/quality/bin:mdx_tsc.mjs",
+    "//javascript/private/quality/bin:openapi_ts_client.mjs",
+    "//javascript/private/quality/bin:prettier.mjs",
+    "//javascript/private/quality/bin:remark.mjs",
+    "//javascript/private/quality/bin:stylelint.mjs",
+    "//javascript/private/quality/bin:svelte_component_meta.mjs",
+    "//javascript/private/quality/bin:svelte_tsc.mjs",
+    "//javascript/private/quality/bin:tsc_common.mjs",
+    "//javascript/private/quality/bin:typedoc.mjs",
+    "//javascript/private/quality/bin:vue_component_meta.mjs",
+    "//javascript/private/quality/bin:vue_tsc.mjs",
+    "//typescript/private/quality:tsc_gate.mjs",
+]
+
+# Why: this holds only the check targets of the files. In their own package, every formatter and linter there would load the JavaScript rules, and with them the Rust rules.
+javascript_binary(
+    name = "programs",
+    srcs = PROGRAMS,
+    main = "//javascript/private/quality/bin:eslint.mjs",
+    no_copy_to_bin = PROGRAMS,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

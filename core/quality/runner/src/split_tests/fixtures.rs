@@ -153,10 +153,6 @@ pub(super) fn slashed(text: &str) -> String {
     text.replace(MAIN_SEPARATOR, "/")
 }
 
-pub(super) fn joined(rel: &str) -> String {
-    Path::new(SCRATCH).join(rel).to_str().unwrap().to_owned()
-}
-
 pub(super) fn check_argv(planned: &Plan) -> Vec<String> {
     planned.stages[0]
         .checks
@@ -253,6 +249,15 @@ pub(super) fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
                 arg.clone()
             }
         })
+        .collect()
+}
+
+pub(super) fn named_without_a_run(fixture: &Fixture) -> Vec<(String, String, Severity)> {
+    parsed(fixture, &stable(Vec::new()))
+        .unwrap()
+        .initial_diagnostics
+        .iter()
+        .map(|found| (found.path.clone(), found.rule_id.clone(), found.severity()))
         .collect()
 }
 

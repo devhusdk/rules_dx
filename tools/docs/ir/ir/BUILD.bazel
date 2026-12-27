@@ -1,7 +1,6 @@
 load("@dx_crates//documentation_ir:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/docs/rust:aspect.bzl", "rust_docs_shard_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -43,24 +42,12 @@ rust_test(
     ],
 )
 
-rust_docs_shard_files(
-    name = "docs_fixture_shard",
-    testonly = True,
-    target = "//tools/docs/rust/fixture:docs_fixture",
-)
-
-rust_docs_shard_files(
-    name = "docs_fixture_changed_shard",
-    testonly = True,
-    target = "//tools/docs/rust/fixture:docs_fixture_changed",
-)
-
 rust_test(
     name = "site_shard_test",
     srcs = ["site_shard_test.rs"],
     data = [
-        ":docs_fixture_changed_shard",
-        ":docs_fixture_shard",
+        "//tools/docs/rust/fixture:docs_fixture.docs",
+        "//tools/docs/rust/fixture:docs_fixture_changed.docs",
     ],
     deps = [
         ":documentation_ir",
@@ -71,18 +58,19 @@ rust_test(
 
 exports_files(
     [
-        "Cargo.toml",
         "src/lib.rs",
-        "src/tool.rs",
     ],
     visibility = VIS_TOOLS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

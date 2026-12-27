@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "html_library", "html_template_library", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = ["near.txt"],
+    visibility = ["//visibility:public"],
+)
+
+html_template_library(
+    name = "html_template_files",
+    srcs = ["mail.html"],
+    visibility = ["//visibility:public"],
+)

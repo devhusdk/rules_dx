@@ -39,15 +39,18 @@ type LocalName struct {
 }
 
 type FileFacts struct {
+	Binaries     []string
 	Modules      []ModuleDecl
 	Uses         []UseDecl
 	Externs      []ExternCrate
 	Locals       []LocalName
+	Macros       []string
 	PathRefs     []UseDecl
 	Includes     []IncludeRef
 	HasTests     bool
 	HasExpansion bool
 	InnerCfgTest bool
+	TestFeature  bool
 	CfgTest      bool
 	TestOnly     bool
 	Parent       string
@@ -79,11 +82,21 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	if checkErr := w.checkSyntax(); checkErr != nil {
 		return nil, checkErr
 	}
-	facts := &FileFacts{}
+	facts := &FileFacts{Binaries: namedBinaries(content)}
 	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
 		return nil, itemsErr
 	}
 	return facts, nil
+}
+
+var namedBinary = regexp.MustCompile(`"CARGO_BIN_EXE_([^"]+)"|\bcargo_bin\w*!?\s*\(\s*"([^"]+)"`)
+
+func namedBinaries(content []byte) []string {
+	var names []string
+	for _, match := range namedBinary.FindAllSubmatch(content, -1) {
+		names = append(names, string(match[1])+string(match[2]))
+	}
+	return names
 }
 
 type walker struct {
@@ -216,6 +229,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
 			}
+			if parent.n == w.tree.root.n && enablesTestCrate(child.attribute()) {
+				facts.TestFeature = true
+			}
 			w.attributeIncludes(child.attribute(), testScope, facts)
 			continue
 		}
@@ -231,7 +247,11 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			w.attributeIncludes(a.attribute(), itemTest, facts)
 		}
 		switch child.kind() {
-		case "token_tree", "macro_definition":
+		case "token_tree":
+		case "macro_definition":
+			if name := child.field("name"); name.valid() {
+				facts.Macros = append(facts.Macros, name.text())
+			}
 		case "macro_invocation":
 			if m := child.field("macro"); isScopedPath(m) {
 				w.pathRef(m, itemTest, facts)
@@ -469,6 +489,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Uses = append(facts.Uses, sub.Uses...)
 	facts.Externs = append(facts.Externs, sub.Externs...)
 	facts.Locals = append(facts.Locals, sub.Locals...)
+	facts.Macros = append(facts.Macros, sub.Macros...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
 	facts.HasTests = facts.HasTests || sub.HasTests
@@ -566,7 +587,7 @@ func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
 	if isTestAttr(attr) || isTestMacro(attr) || isCfgTestAttr(attr) {
 		return true, nil
 	}
-	if mentionsTest(attr) {
+	if !isCfgAttr(attr) && mentionsTest(attr) {
 		line, col := item.position()
 		return false, &AmbiguousError{
 			What: what, Attr: "#[" + strings.TrimSpace(attr.text()) + "]",
@@ -628,40 +649,75 @@ func isTestMacro(attr syntaxNode) bool {
 	return len(kids) > 0 && isScopedPath(kids[0]) && kids[0].field("name").text() == "test"
 }
 
-func isCfgTestAttr(attr syntaxNode) bool {
-	if !attr.valid() {
-		return false
-	}
-	toks := attr.tokens()
-	if len(toks) == 4 && toks[0] == "cfg" && toks[1] == "(" && toks[2] == "test" && toks[3] == ")" {
-		return true
-	}
-	return cfgAllRequiresTest(toks)
+// enablesTestCrate reports #![feature(test)], which gives the crate the compiler's own test crate.
+func enablesTestCrate(attr syntaxNode) bool {
+	return attr.valid() && attr.firstToken() == "feature" && slices.Contains(attr.tokens()[1:], testCrate)
 }
 
-func cfgAllRequiresTest(toks []string) bool {
-	if len(toks) < 6 || toks[0] != "cfg" || toks[1] != "(" || toks[2] != "all" || toks[3] != "(" || toks[len(toks)-1] != ")" {
+func isCfgAttr(attr syntaxNode) bool {
+	return attr.valid() && attr.firstToken() == "cfg"
+}
+
+func isCfgTestAttr(attr syntaxNode) bool {
+	if !isCfgAttr(attr) {
 		return false
 	}
-	depth := 0
-	found := false
-	for i := 4; i < len(toks)-2; i++ {
-		switch toks[i] {
-		case "(":
-			depth++
-		case ")":
-			depth--
-			if depth < 0 {
-				return false
-			}
-		case "test":
-			prev, next := toks[i-1], toks[i+1]
-			if depth == 0 && (prev == "(" || prev == ",") && (next == "," || next == ")") {
-				found = true
-			}
+	kids := attr.children()
+	args := kids[len(kids)-1]
+	without, with := cfgPredicates(args, false), cfgPredicates(args, true)
+	return len(with) == 1 && !without[0].canHold && with[0].canHold
+}
+
+type cfgOutcome struct{ canHold, canFail bool }
+
+func cfgPredicates(args syntaxNode, test bool) []cfgOutcome {
+	var out []cfgOutcome
+	var predicate []syntaxNode
+	flush := func() {
+		if len(predicate) > 0 {
+			out = append(out, cfgPredicate(predicate, test))
+		}
+		predicate = nil
+	}
+	for _, c := range args.children() {
+		switch {
+		case c.isExtra():
+		case c.kind() == "(" || c.kind() == ")" || c.kind() == ",":
+			flush()
+		default:
+			predicate = append(predicate, c)
 		}
 	}
-	return found && depth == 0 && toks[len(toks)-2] == ")"
+	flush()
+	return out
+}
+
+func cfgPredicate(predicate []syntaxNode, test bool) cfgOutcome {
+	unknown := cfgOutcome{canHold: true, canFail: true}
+	name := predicate[0].text()
+	if len(predicate) == 1 {
+		if name == "test" {
+			return cfgOutcome{canHold: test, canFail: !test}
+		}
+		return unknown
+	}
+	if len(predicate) != 2 || predicate[1].kind() != "token_tree" {
+		return unknown
+	}
+	operands := cfgPredicates(predicate[1], test)
+	canHold := func(o cfgOutcome) bool { return o.canHold }
+	canFail := func(o cfgOutcome) bool { return o.canFail }
+	cannotHold := func(o cfgOutcome) bool { return !o.canHold }
+	cannotFail := func(o cfgOutcome) bool { return !o.canFail }
+	switch {
+	case name == "all":
+		return cfgOutcome{canHold: !slices.ContainsFunc(operands, cannotHold), canFail: slices.ContainsFunc(operands, canFail)}
+	case name == "any":
+		return cfgOutcome{canHold: slices.ContainsFunc(operands, canHold), canFail: !slices.ContainsFunc(operands, cannotFail)}
+	case name == "not" && len(operands) == 1:
+		return cfgOutcome{canHold: operands[0].canFail, canFail: operands[0].canHold}
+	}
+	return unknown
 }
 
 func mentionsTest(attr syntaxNode) bool {

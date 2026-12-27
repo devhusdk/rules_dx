@@ -2,6 +2,7 @@ package common
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,6 +18,12 @@ import (
 )
 
 const computedKey = "dx_computed_attrs"
+
+const (
+	dependedKey = "dx_depended_labels"
+	packageKey  = "dx_package_labels"
+	settledKey  = "dx_settled_imports"
+)
 
 var globs sync.Map
 
@@ -136,14 +143,32 @@ func matchesAny(patterns []string, name string) bool {
 	return slices.ContainsFunc(patterns, func(pattern string) bool { return MatchGlob(pattern, name) })
 }
 
+type globKey struct {
+	call                  *build.CallExpr
+	dir, include, exclude string
+}
+
 func globSources(file *rule.File, call *build.CallExpr) []string {
+	return globFiles(file, call, parseGlob(call))
+}
+
+func globFiles(file *rule.File, call *build.CallExpr, g globCall) []string {
 	if file == nil || file.Path == "" {
 		return nil
 	}
-	if found, ok := globs.Load(call); ok {
+	key := globKey{call, filepath.Dir(file.Path), strings.Join(g.include, "\x00"), strings.Join(g.exclude, "\x00")}
+	if found, ok := globs.Load(key); ok {
 		return MustAs[[]string](found)
 	}
-	g := parseGlob(call)
+	out := walkGlob(file, g)
+	globs.Store(key, out)
+	return out
+}
+
+func walkGlob(file *rule.File, g globCall) []string {
+	if file == nil || file.Path == "" {
+		return nil
+	}
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
@@ -163,7 +188,6 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 	if err != nil {
 		FailRead(Errors.failFor("glob"), "glob", file.Pkg, strings.Join(g.include, ", "), err)
 	}
-	globs.Store(call, out)
 	return out
 }
 
@@ -389,6 +413,44 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 		if deps, ok := r.Attr("deps").(*build.ListExpr); ok {
 			r.SetAttr("deps", listMerger{from: label.New(args.Config.RepoName, args.Rel, r.Name()), generated: deps})
 		}
+	}
+}
+
+type dependedValues map[string]map[label.Label]string
+
+func dependedIn(r *rule.Rule, attr string) map[label.Label]string {
+	return As[dependedValues](r.PrivateAttr(dependedKey))[attr]
+}
+
+func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	entries := NewEntries(args, kinds)
+	labels := func(r *rule.Rule, kind string) dependedValues {
+		from := label.New(args.Config.RepoName, args.Rel, r.Name())
+		found := make(dependedValues)
+		for attr := range kinds[kind].ResolveAttrs {
+			found[attr] = make(map[label.Label]string)
+			for _, dep := range ExprSources(args.File, r.Attr(attr)) {
+				if !entries.Gone(dep) {
+					found[attr][CanonicalLabel(from, dep)] = dep
+				}
+			}
+		}
+		return found
+	}
+	for r, old := range regenerated(args.File, gen) {
+		r.SetPrivateAttr(dependedKey, labels(old, r.Kind()))
+	}
+	if args.File == nil {
+		return
+	}
+	used := make(map[label.Label]string)
+	for _, old := range args.File.Rules {
+		for _, deps := range labels(old, old.Kind()) {
+			maps.Copy(used, deps)
+		}
+	}
+	for _, r := range gen {
+		r.SetPrivateAttr(packageKey, slices.Collect(maps.Keys(used)))
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
@@ -20,11 +22,15 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 				t.Fatal(errs)
 			}
+			hub, below := "@"+e.Hub+"//", "@"+e.Hub+"//alpha"
+			if e.Ecosystem == "cabal" || e.Ecosystem == "terraform" {
+				hub, below = "@"+e.Hub+"//:", ""
+			}
 			for imp, want := range map[string]string{
-				"alpha":           "@" + e.Hub + "//alpha",
-				"alpha/util":      "@" + e.Hub + "//alpha",
-				"alpha/util/deep": "@" + e.Hub + "//alpha-extra",
-				"alpha/util/x":    "@" + e.Hub + "//alpha",
+				"alpha":           hub + "alpha",
+				"alpha/util":      hub + "alpha",
+				"alpha/util/deep": hub + "alpha-extra",
+				"alpha/util/x":    below,
 			} {
 				got, _ := ExternalLabels(cfg, e.Ecosystem, imp)
 				if labelStrings(got) != want {
@@ -39,7 +45,7 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 				t.Fatal(errs)
 			}
 			got, _ = ExternalLabels(cfg, e.Ecosystem, "beta")
-			if want := "@" + e.Hub + "_sub//beta"; labelStrings(got) != want {
+			if want := strings.Replace(hub, "//", "_sub//", 1) + "beta"; labelStrings(got) != want {
 				t.Errorf("beta = %q, want %q", labelStrings(got), want)
 			}
 		})
@@ -63,17 +69,25 @@ func TestIsLockFile(t *testing.T) {
 	}
 }
 
-func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
+func TestLockLookupTrimsNamespaces(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
-		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message"]},
-		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message"]}]}`)
+		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message\\RequestFactoryInterface", "Tied"]},
+		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message\\RequestInterface", "Tied"]},
+		{"name": "slim/psr7", "provides": ["Slim\\Psr7"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	got, _ := ExternalLabels(cfg, "composer", `Psr\Http\Message\RequestInterface`)
-	if want := "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message"; labelStrings(got) != want {
-		t.Errorf("RequestInterface = %q, want %q", labelStrings(got), want)
+	for name, want := range map[string]string{
+		`Psr\Http\Message\RequestFactoryInterface`: "@composer//psr/http-factory",
+		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message",
+		`Psr\Http\Message\Missing`:                 "",
+		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7",
+		`Tied\Name`:                                "@composer//psr/http-factory,@composer//psr/http-message",
+	} {
+		if got, _ := ExternalLabels(cfg, "composer", name); labelStrings(got) != want {
+			t.Errorf("%s = %q, want %q", name, labelStrings(got), want)
+		}
 	}
 }
 
@@ -100,6 +114,52 @@ func TestLockLookupDubModules(t *testing.T) {
 	}
 }
 
+func TestLockLookupNugetNamespaces(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
+		{"name": "Azure.Core", "provides": ["Azure.Core"]},
+		{"name": "FSharp.Core", "provides": ["FSharp.Core"]},
+		{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]},
+		{"name": "NUnit", "provides": ["nunit.framework"]},
+		{"name": "Polly.v8", "provides": []},
+		{"name": "xunit", "provides": []},
+		{"name": "xunit.v3", "provides": []},
+		{"name": "xunit.runner", "provides": ["Xunit", "xunit.runner"]}]}`)
+	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	legacy := cfg.Clone()
+	if errs := ConfigureExternal(legacy, "legacy", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	below := legacy.Clone()
+	if errs := ConfigureExternal(below, "legacy/app", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct {
+		name, namespace, want string
+		cfg                   *config.Config
+	}{
+		{"exact", "Azure.Core", "@nuget//azure.core", cfg},
+		{"namespace below the package", "Newtonsoft.Json.Linq", "@nuget//newtonsoft.json", cfg},
+		{"assembly named unlike its package", "NUnit.Framework.Constraints", "@nuget//nunit", cfg},
+		{"F# core module", "Microsoft.FSharp.Reflection", "@nuget//fsharp.core", cfg},
+		{"F# core without its package", "Microsoft.FSharp.Reflection", "", legacy},
+		{"package name before an assembly", "Xunit", "@nuget//xunit", cfg},
+		{"package named after its major version", "Polly.Retry", "@nuget//polly.v8", cfg},
+		{"namespace above every package", "Azure", "", cfg},
+		{"second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", legacy},
+		{"directory below the second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", below},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, _ := ExternalLabels(tc.cfg, "nuget", tc.namespace); labelStrings(got) != tc.want {
+				t.Errorf("%s = %q, want %q", tc.namespace, labelStrings(got), tc.want)
+			}
+		})
+	}
+}
+
 func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 	for _, e := range lockRegistry {
 		t.Run(e.Ecosystem, func(t *testing.T) {
@@ -123,9 +183,9 @@ func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 	for eco, tc := range map[string]struct{ lockText, imp, want string }{
 		"dub":   {`{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`, "silly", "@dub_tests.fixtures.my-app//silly"},
-		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason"}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
+		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason", "provides": ["Jason"]}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
 		"julia": {`{"Example": {}}`, "Example", "@julia_tests.fixtures.my-app//:Example"},
-		"nuget": {`{"ecosystem": "nuget", "groups": {"docs": [{"name": "Docfx.Common"}]}}`, "Docfx.Common", "@nuget_tests.fixtures.my-app.docs//docfx.common"},
+		"nuget": {`{"ecosystem": "nuget", "packages": [{"name": "Docfx.Common", "provides": ["Docfx.Common"]}]}`, "Docfx.Common", "@nuget_tests.fixtures.my-app//docfx.common"},
 	} {
 		t.Run(eco, func(t *testing.T) {
 			cfg, root := externalConfig(t)
@@ -143,7 +203,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
 			}
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
-			if hint := ExternalElsewhere(cfg, eco, eco, tc.imp); !strings.Contains(hint, directive) {
+			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
 			}
 		})

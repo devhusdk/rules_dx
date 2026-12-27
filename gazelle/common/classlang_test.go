@@ -52,7 +52,7 @@ func clsSpec() ClassLangSpec {
 		DefsPackage:    "cls:defs.bzl",
 		UnresolvedHint: "add a local cls_library",
 		Exts:           []string{".cls"},
-		TestSuffixes:   []string{"Test"},
+		TestNames:      TestNames{Suffixes: []string{"Test"}},
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          clsParse,
@@ -133,7 +133,7 @@ func TestClassLangGenerateSkipsTestSources(t *testing.T) {
 	if got, _ := UnwrapImportSet(result.Imports[0]); !reflect.DeepEqual(got, []string{"other.Thing"}) {
 		t.Fatalf("imports = %v", got)
 	}
-	if got := clsImports(t, l, files); !reflect.DeepEqual(got, []string{"Demo", "demo", "demo.Demo"}) {
+	if got := clsImports(t, l, files); !reflect.DeepEqual(got, []string{"Demo", "demo", "demo.Demo", "DemoTest", "demo.DemoTest"}) {
 		t.Fatalf("index = %v", got)
 	}
 }
@@ -323,7 +323,9 @@ func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
 	root := t.TempDir()
 	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
 	dotFile(t, root, "pkg/demo/Harness.cls", "package demo\nmain()\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`load("@rules_dx//cls:defs.bzl", "cls_fuzz_test")
+
+cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

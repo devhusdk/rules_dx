@@ -1,11 +1,9 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 lua_library(
     name = "conformance",
@@ -88,7 +86,7 @@ dx_conformance_suite(
         "given_toolchains": ["lua"],
         "targets": [
             ":syntax_check",
-            "//tools/docs/lua/fixture:shapes_docs",
+            "//tools/docs/lua/fixture:shapes.docs",
         ],
     },
     lang = "lua",
@@ -124,9 +122,46 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["lua"],
+            "lint": [
+                "lua",
+                "text",
+            ],
+            "typecheck": ["lua"],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["lua"],
+    owner = "conformance",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "lua",
+    line = 3,
+    rule = "luals/redundant-parameter",
+    source = "lib/lock_type_dirty.lua",
+    target = ":lock_type_dirty.typecheck",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["luarocks.stale.lock.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,3 +1,9 @@
+# Consistency.UnusedVariableNames: project input, most code uses both _ and _name
+# Design.AliasUsage: if_nested_deeper_than 2 is what the config that Credo generates sets
+# Readability.ImplTrue: project input, most code writes @impl true
+# Readability.Specs: project input, most code has no @spec on every public function
+# Refactor.IoPuts: project input, a script prints its result with IO.puts
+# Warning.LeakyEnvironment: project input, most System.cmd calls run a program that needs the environment
 %{
   configs: [
     %{
@@ -8,7 +14,6 @@
         enabled: [
           {Credo.Check.Consistency.ExceptionNames, []},
           {Credo.Check.Consistency.ParameterPatternMatching, []},
-          {Credo.Check.Consistency.UnusedVariableNames, []},
           {Credo.Check.Warning.ApplicationConfigInModuleAttribute, []},
           {Credo.Check.Warning.BoolOperationOnSameValues, []},
           {Credo.Check.Warning.Dbg, []},
@@ -16,7 +21,6 @@
           {Credo.Check.Warning.IExPry, []},
           {Credo.Check.Warning.IoInspect, []},
           {Credo.Check.Warning.LazyLogging, []},
-          {Credo.Check.Warning.LeakyEnvironment, []},
           {Credo.Check.Warning.MapGetUnsafePass, []},
           {Credo.Check.Warning.MissedMetadataKeyInLoggerConfig, []},
           {Credo.Check.Warning.MixEnv, []},
@@ -48,7 +52,6 @@
           {Credo.Check.Refactor.FilterFilter, []},
           {Credo.Check.Refactor.FilterReject, []},
           {Credo.Check.Refactor.FunctionArity, []},
-          {Credo.Check.Refactor.IoPuts, []},
           {Credo.Check.Refactor.LongQuoteBlocks, []},
           {Credo.Check.Refactor.MapInto, []},
           {Credo.Check.Refactor.MapJoin, []},
@@ -68,7 +71,6 @@
           {Credo.Check.Refactor.WithClauses, []},
           {Credo.Check.Readability.AliasOrder, []},
           {Credo.Check.Readability.FunctionNames, []},
-          {Credo.Check.Readability.ImplTrue, []},
           {Credo.Check.Readability.LargeNumbers, []},
           {Credo.Check.Readability.ModuleAttributeNames, []},
           {Credo.Check.Readability.ModuleDoc, []},
@@ -80,13 +82,12 @@
           {Credo.Check.Readability.PredicateFunctionNames, []},
           {Credo.Check.Readability.PreferImplicitTry, []},
           {Credo.Check.Readability.PreferUnquotedAtoms, []},
-          {Credo.Check.Readability.Specs, []},
           {Credo.Check.Readability.StringSigils, []},
           {Credo.Check.Readability.UnnecessaryAliasExpansion, []},
           {Credo.Check.Readability.VariableNames, []},
           {Credo.Check.Readability.WithCustomTaggedTuple, []},
           {Credo.Check.Readability.WithSingleClause, []},
-          {Credo.Check.Design.AliasUsage, []},
+          {Credo.Check.Design.AliasUsage, [if_nested_deeper_than: 2]},
           {Credo.Check.Design.SkipTestWithoutComment, []},
           {Credo.Check.Design.TagFIXME, []},
           {Credo.Check.Design.TagTODO, []}

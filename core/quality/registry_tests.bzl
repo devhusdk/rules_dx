@@ -1,9 +1,9 @@
 """Unit tests for the single-sourced registry."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
-load(":curated_defaults.bzl", "CURATED_DEFAULTS")
-load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "taxonomy_schema_error")
+load(":adapters.bzl", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
+load(":suppression_markers.bzl", "unguarded_classes")
+load(":taxonomy.bzl", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "taxonomy_schema_error")
 
 visibility(["//core/quality/tests"])
 
@@ -36,23 +36,17 @@ def registry_unit_tests(name):
                 [["qml"], True, False],
             ),
             expect_equal("taxonomy schema validates", taxonomy_schema_error(), ""),
+            expect_equal(
+                "ast_grep checks every class whose tools have markers, except notebooks: their markers sit inside JSON strings",
+                unguarded_classes(),
+                ["jupyter"],
+            ),
+            expect_equal(
+                "a class that only a tool with markers checks is reported",
+                unguarded_classes([struct(adapters = {"lint": ["shell"], "typecheck": ["lua"]})], ["lua"]),
+                ["shell"],
+            ),
             expect_equal("adapter registry schema validates", adapter_registry_schema_error(), ""),
-            expect_equal(
-                "every curated family is in the taxonomy",
-                [family for family in CURATED_DEFAULTS if family not in TAXONOMY],
-                [],
-            ),
-            expect_equal(
-                "every curated tool has an adapter for a class of its family",
-                [
-                    family + " " + capability + " " + tool
-                    for family, capabilities in CURATED_DEFAULTS.items()
-                    for capability, tools in capabilities.items()
-                    for tool in tools
-                    if not [class_id for class_id in REAL_ADAPTERS.get(tool, {}).get(capability, []) if CLASS_TO_FAMILY[class_id] == family]
-                ],
-                [],
-            ),
             expect_equal(
                 "a family supports the tools with an adapter for one of its classes",
                 family_tools(

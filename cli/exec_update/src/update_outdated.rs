@@ -1,21 +1,20 @@
+use super::chosen::choose_beside_builtins;
 use super::dep_edit::configured_kind;
-use super::update_unused::{self, Missing, Unused};
+use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
-use dx_adopt::includes::included_modules;
-use dx_atomic_fs::path_io::if_exists;
+use dx_adopt::includes::included_module_files;
+use dx_atomic_fs::path_io::{if_exists, list_reason, read_reason};
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_audit::package_origins;
-use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
-};
+use dx_exec_core::common::{Env, check_stdout_write, emit_built, operational, report_dx_error};
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_lockfiles::opam::LOCKED_SUFFIX;
 use dx_module_bazel::{ModuleError, ModuleFile, workspace_label};
@@ -25,12 +24,15 @@ use dx_output::{
 };
 use dx_path_resolve::workspace;
 use dx_plan::args::{Invocation, is_version};
+use dx_plan::resolve::QueryRunner;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
+use dx_process_core::interrupted;
 use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
+use dx_update::discover::ParseFault;
 use dx_update::discover::{
     Candidate, Fetch, Findings, Origins, Registry, Scope, bcr, cabal, cargo, composer, containers,
     cpan, dub, github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby,
@@ -278,6 +280,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     let Env {
         workspace,
         query_runner,
+        tree,
         out,
         err,
         ..
@@ -292,25 +295,16 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         );
     }
     let (builtins, selectors) = split_builtin(&invocation.targets);
-    let only_builtins = !invocation.targets.is_empty() && selectors.is_empty();
-    let resolved = if only_builtins {
-        Vec::new()
-    } else {
-        match dependency_sets::load(workspace) {
-            Ok(Some(registry)) => match dependency_sets::resolve(&registry, &selectors) {
-                Ok(resolved) => resolved,
-                Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
-            },
-            Ok(None) if selectors.is_empty() => Vec::new(),
-            Ok(None) => {
-                let failure = super::update::no_sets(workspace);
-                return report_failure(invocation.output, out, err, &failure);
-            }
-            Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
-        }
+    let chosen = match choose_beside_builtins(invocation, tree, query_runner, &selectors) {
+        Ok(chosen) => chosen,
+        Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
+    let resolved = &chosen.targets;
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_built(out, command_started("update", COMMAND_MODE)) {
+        return exit;
+    }
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return exit;
     }
     let Collected {
@@ -321,57 +315,69 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     } = collect(
         workspace,
         &invocation.bazel_startup_options,
-        &resolved,
+        resolved,
         &builtins,
         false,
         fetch,
     );
-    let unused = match update_unused::find(
-        workspace,
-        &resolved,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(found_inner) => found_inner,
-        Err(error) => {
-            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
-        }
-    };
-    let missing = match update_unused::find_missing(
-        workspace,
-        &resolved,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(found_next) => found_next,
-        Err(error) => {
-            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
-        }
-    };
+    let startup = &invocation.bazel_startup_options;
+    let compared = Compared::read(workspace, resolved, query_runner, startup);
+    if let Some(ref error) = compared.unread
+        && interrupted().is_some()
+    {
+        return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, error);
+    }
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)
-            && !(unused.is_empty() && missing.is_empty());
+            && !(compared.unused.unused.is_empty() && compared.missing.is_empty());
+    let unread_exit = compared
+        .unread
+        .as_ref()
+        .map_or(dx_error::EXIT_SUCCESS, DxError::exit_code);
     let exit = if found.io_failed {
         dx_error::EXIT_INFRA
     } else {
-        i32::from(!found.errors.is_empty() || findings_fail)
+        unread_exit.max(i32::from(!found.errors.is_empty() || findings_fail))
     };
     if let Err(code) = if json {
-        emit_json(
-            out,
-            &found,
-            &unsupported,
-            &ecosystems,
-            (&unused, &missing),
-            exit,
-        )
+        emit_json(out, &found, &unsupported, &ecosystems, &compared, exit)
     } else {
-        emit_text(out, &found, &unsupported, &ecosystems, (&unused, &missing))
+        emit_text(out, &found, &unsupported, &ecosystems, &compared)
     } {
         return code;
     }
     report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
+    if let Some(ref error) = compared.unread {
+        report_problems(err, ErrorCode::UpdateFailed, &[error.message().to_owned()]);
+    }
     exit
+}
+
+#[derive(Default)]
+struct Compared {
+    missing: Vec<Missing>,
+    unread: Option<DxError>,
+    unused: DepFindings,
+}
+
+impl Compared {
+    fn read(
+        workspace: &Path,
+        resolved: &[dependency_sets::ResolvedTarget],
+        query: &dyn QueryRunner,
+        startup: &[String],
+    ) -> Self {
+        let mut compared = Self::default();
+        let read = update_unused::find(workspace, resolved, query, startup).and_then(|unused| {
+            compared.unused = unused;
+            update_unused::find_missing(workspace, resolved, query, startup)
+        });
+        match read {
+            Ok(missing) => compared.missing = missing,
+            Err(error) => compared.unread = Some(error),
+        }
+        compared
+    }
 }
 
 pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[LookupError]) {
@@ -393,7 +399,7 @@ fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String
     Ok(argv)
 }
 
-fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
+pub(super) fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
@@ -571,7 +577,15 @@ fn read_failure(
     dependency_sets::check_files(workspace, set, false)
         .and_then(|()| dependency_sets::check_backend_settings(workspace, set))
         .err()
-        .filter(|error| error.is_read() || set.ecosystem == Ecosystem::Go)
+        .filter(|error| match *error {
+            DependencySetsError::OutsideWorkspace { .. } | DependencySetsError::Read { .. } => true,
+            DependencySetsError::MissingFile { .. } if set.manifests.is_empty() => true,
+            DependencySetsError::MissingPinnedLock { .. } => matches!(
+                set.ecosystem,
+                Ecosystem::Go | Ecosystem::LuaRocks | Ecosystem::Opam
+            ),
+            _ => set.ecosystem == Ecosystem::Go,
+        })
 }
 
 fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
@@ -587,10 +601,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
     match target.set.ecosystem {
         Ecosystem::Cargo => {
             let _unused2 = acc.registries.insert(name.to_owned(), Registry::Crates);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                cargo::manifest,
+            );
             acc.found.merge(cargo::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 cargo::DEFAULT_BASE,
@@ -600,10 +620,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Go => {
             let _unused3 = acc.registries.insert(name.to_owned(), Registry::Go);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                go::manifest,
+            );
             acc.found.merge(go::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 go::DEFAULT_BASE,
@@ -612,10 +638,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Nuget => {
             let _unused4 = acc.registries.insert(name.to_owned(), Registry::Nuget);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let props = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::packages_props::parse,
+            );
             acc.found.merge(nuget::outdated(
                 name,
-                &texts,
+                &props,
                 cx.scope(),
                 prereleases,
                 nuget::DEFAULT_BASE,
@@ -629,7 +661,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::gemfile::gems,
+                |text| dx_gemfile::parse(text).map(|contents| contents.gems),
             );
             acc.found.merge(ruby::outdated(
                 name,
@@ -647,7 +679,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::cpanfile::requirements,
+                |text| dx_cpanfile::parse(text).map(|contents| contents.modules),
             );
             acc.found.merge(cpan::outdated(
                 name,
@@ -660,10 +692,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Npm => {
             let _unused7 = acc.registries.insert(name.to_owned(), Registry::Npm);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                npm::manifest,
+            );
             acc.found.merge(npm::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 npm::DEFAULT_BASE,
@@ -672,10 +710,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Uv => {
             let _unused8 = acc.registries.insert(name.to_owned(), Registry::Pypi);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                pypi::manifest,
+            );
             acc.found.merge(pypi::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 pypi::DEFAULT_BASE,
@@ -711,55 +755,33 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused10 = acc.registries.insert(name.to_owned(), Registry::Maven);
-    let resolved: BTreeMap<String, String> =
-        read_texts(workspace, name, &target.set.locks, &mut acc.reads)
-            .iter()
-            .filter_map(|text| locks::parse_maven_install(text).ok())
-            .flatten()
-            .map(|package| (package.name, package.version))
-            .collect();
-    for manifest in &target.set.manifests {
-        let catalog = Path::new(manifest)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
-        let parsed = if catalog {
-            fs::read_to_string(workspace.join(manifest))
-                .map_err(|error| {
-                    DxError::from_io(error.to_string(), &error)
-                        .with_location(Some(Location::new(manifest.as_str())))
-                })
-                .map(|text| {
-                    maven::outdated_catalog(
-                        name,
-                        &text,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    )
-                })
-        } else {
-            module_files(workspace).map(|modules| {
-                let mut found = Findings::default();
-                for module in modules.iter().take(1) {
-                    found.merge(maven::outdated(
-                        name,
-                        module,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    ));
-                }
-                found
-            })
-        };
-        match parsed {
-            Ok(findings) => acc.found.merge(findings),
-            Err(error) => acc.found.fail(name, manifest, &error),
-        }
+    let resolved: BTreeMap<String, String> = read_files(
+        workspace,
+        name,
+        &target.set.locks,
+        &mut acc.reads,
+        locks::parse_maven_install,
+    )
+    .into_iter()
+    .flatten()
+    .map(|package| (package.name, package.version))
+    .collect();
+    for coordinates in read_files(
+        workspace,
+        name,
+        &target.set.manifests,
+        &mut acc.reads,
+        maven::catalog_coordinates,
+    ) {
+        acc.found.merge(maven::outdated_coordinates(
+            name,
+            &coordinates,
+            &resolved,
+            cx.scope(),
+            prereleases,
+            maven::DEFAULT_BASE,
+            fetch,
+        ));
     }
 }
 
@@ -831,11 +853,6 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(Ecosystem::Cabal.lockfile()))
         .cloned()
         .collect();
-    if freezes.is_empty() {
-        acc.reads
-            .errors
-            .extend(stack_lock_errors(name, &target.set.locks));
-    }
     acc.found.merge(cabal::outdated(
         name,
         &read_files(
@@ -1132,7 +1149,7 @@ fn read_texts(
             .and_then(dx_conflict::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(error) => reads.fail(set, manifest, &unreadable(manifest, &error)),
+            Err(error) => reads.fail(set, manifest, &unreadable(workspace, manifest, &error)),
         }
     }
     texts
@@ -1151,45 +1168,58 @@ fn hub_pins(
         .collect()
 }
 
-fn read_files<T>(
+fn read_files<T, E: Into<ParseFault>>(
     workspace: &Path,
     set: &str,
     files: &[String],
     reads: &mut Findings,
-    parse: fn(&str) -> Result<T, dx_lockfiles::Error>,
+    parse: fn(&str) -> Result<T, E>,
 ) -> Vec<T> {
     let mut parsed = Vec::new();
     for file in files {
         for text in read_texts(workspace, set, slice::from_ref(file), reads) {
             match parse(&text) {
                 Ok(value) => parsed.push(value),
-                Err(error) => reads.fail(
-                    set,
-                    file,
-                    &DxError::failure(format!("cannot read {file}: {error}"))
-                        .with_location(Some(Location::new(file.as_str()).with_line(error.line()))),
-                ),
+                Err(error) => {
+                    let ParseFault { line, message } = error.into();
+                    reads.fail(
+                        set,
+                        file,
+                        &DxError::failure(format!("cannot read {file}: {message}"))
+                            .with_location(Some(Location::new(file.as_str()).with_line(line))),
+                    );
+                }
             }
         }
     }
     parsed
 }
 
-fn unreadable(path: &str, error: &io::Error) -> DxError {
-    DxError::from_io(format!("cannot read {path}: {error}"), error)
+fn unreadable(workspace: &Path, path: &str, error: &io::Error) -> DxError {
+    read_fault(path, &read_reason(&workspace.join(path), error), error)
+}
+
+fn read_fault(path: &str, reason: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("cannot read {path}: {reason}"), error)
         .with_location(Some(Location::new(path)))
 }
 
-fn invalid_module(path: &str, error: &ModuleError) -> DxError {
+pub(crate) fn invalid_module(path: &str, error: &ModuleError) -> DxError {
     DxError::failure(error.to_string())
         .with_location(Some(Location::new(path).with_line(error.line())))
 }
 
-fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings) -> Option<T> {
+fn optional<T>(
+    set: &str,
+    path: &str,
+    read: io::Result<T>,
+    reads: &mut Findings,
+    fault: impl Fn(&io::Error) -> DxError,
+) -> Option<T> {
     match if_exists(read) {
         Ok(value) => value,
         Err(error) => {
-            reads.fail(set, path, &unreadable(path, &error));
+            reads.fail(set, path, &fault(&error));
             None
         }
     }
@@ -1203,8 +1233,15 @@ fn root_module(workspace: &Path) -> Result<String, DxError> {
 }
 
 pub(crate) fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+    Ok(named_module_files(workspace)?
+        .into_iter()
+        .map(|(_, module)| module)
+        .collect())
+}
+
+pub(crate) fn named_module_files(workspace: &Path) -> Result<Vec<(String, ModuleFile)>, DxError> {
     let text = root_module(workspace)?;
-    included_modules(workspace, &text)
+    included_module_files(workspace, &text)
         .map_err(|error| DxError::from(&DependencySetsError::from(error)))
 }
 
@@ -1218,11 +1255,14 @@ fn run_builtins(
     if let Some(ref only) = builtins.actions {
         let set = github::ACTIONS_SET;
         let listed = gha::list_workflows(workspace);
-        let paths = optional(set, gha::WORKFLOW_DIR, listed, found);
+        let paths = optional(set, gha::WORKFLOW_DIR, listed, found, |error| {
+            read_fault(gha::WORKFLOW_DIR, &list_reason(error), error)
+        });
         let mut flows = Vec::new();
         for path in paths.unwrap_or_default() {
             let read = dx_conflict::read_to_string(workspace.join(&path));
-            if let Some(text) = optional(set, &path, read, found) {
+            let fault = |error: &io::Error| unreadable(workspace, &path, error);
+            if let Some(text) = optional(set, &path, read, found, fault) {
                 flows.push((path, text));
             }
         }
@@ -1271,7 +1311,7 @@ fn run_builtins(
                     ruby::DEFAULT_BASE,
                     fetch,
                 )),
-                Err(error) => found.fail(pins::SET, &path, &unreadable(&path, &error)),
+                Err(error) => found.fail(pins::SET, &path, &unreadable(workspace, &path, &error)),
             }
         }
     }
@@ -1281,7 +1321,8 @@ fn run_builtins(
     if builtins.bazelversion {
         let path = ".bazelversion";
         let read = fs::read_to_string(workspace.join(path));
-        if let Some(text) = optional("bazel", path, read, found) {
+        let fault = |error: &io::Error| unreadable(workspace, path, error);
+        if let Some(text) = optional("bazel", path, read, found, fault) {
             found.merge(github::bazelversion(&text, github::DEFAULT_BASE, fetch));
         }
     }
@@ -1291,7 +1332,7 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     let mut fail = |error: &DxError| found.fail("bcr", "newest", error);
     let text = match fs::read_to_string(workspace.join(MODULE_BAZEL)) {
         Ok(text) => text,
-        Err(error) => return fail(&unreadable(MODULE_BAZEL, &error)),
+        Err(error) => return fail(&unreadable(workspace, MODULE_BAZEL, &error)),
     };
     let module = match ModuleFile::parse(&text) {
         Ok(module) => module,
@@ -1366,7 +1407,7 @@ fn emit_json(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&[Unused], &[Missing]),
+    compared: &Compared,
     exit: i32,
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
@@ -1417,8 +1458,14 @@ fn emit_json(
             ),
         )?;
     }
-    update_unused::emit_json(out, unused)?;
-    update_unused::emit_missing_json(out, missing)?;
+    if let Some(ref error) = compared.unread {
+        emit_built(
+            out,
+            located_event(ErrorCode::UpdateFailed, error.message(), error.location()),
+        )?;
+    }
+    update_unused::emit_json(out, &compared.unused)?;
+    update_unused::emit_missing_json(out, &compared.missing)?;
     emit_built(
         out,
         Ok(command_finished(
@@ -1453,7 +1500,7 @@ fn emit_text(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&[Unused], &[Missing]),
+    compared: &Compared,
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
         let published = candidate
@@ -1488,15 +1535,16 @@ fn emit_text(
             overridden_message(over)
         ))?;
     }
-    if found.candidates.is_empty()
+    if compared.unread.is_none()
+        && found.candidates.is_empty()
         && found.errors.is_empty()
         && found.unknown.is_empty()
         && found.overridden.is_empty()
     {
         check_stdout_write(writeln!(out, "nothing is outdated"))?;
     }
-    update_unused::emit_text(out, unused)?;
-    update_unused::emit_missing_text(out, missing)
+    update_unused::emit_text(out, &compared.unused)?;
+    update_unused::emit_missing_text(out, &compared.missing)
 }
 
 fn http_error(error: dx_http::Error) -> DxError {
@@ -1511,22 +1559,6 @@ fn http_error(error: dx_http::Error) -> DxError {
     }
 }
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
-    locks
-        .iter()
-        .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError {
-            location: Some(Location::new(lock.as_str())),
-            set: set.to_owned(),
-            package: lock.clone(),
-            reason: format!(
-                "dx does not run stack; pin the {lock} versions in the project file and run the cabal lock step to write {}",
-                Ecosystem::Cabal.lockfile()
-            ),
-        })
-        .collect()
-}
-
 fn outdated_hint(ecosystem: Ecosystem) -> String {
     format!(
         "edit the dependencies in {}, then run dx update",
@@ -1538,7 +1570,8 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 pub(crate) mod tests {
     use super::*;
     use crate::test_env::{
-        Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+        Content, ExitZero, GraphRules, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS,
+        dispatch,
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
@@ -1590,22 +1623,6 @@ pub(crate) mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         url
-    }
-
-    #[test]
-    fn stack_lock_without_freeze_is_refused() {
-        let locks = vec![
-            "app/stack.yaml.lock".to_owned(),
-            Ecosystem::Cabal.lockfile().to_owned(),
-        ];
-        let errors = stack_lock_errors("hackage", &locks);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].package, "app/stack.yaml.lock");
-        assert_eq!(
-            errors[0].location,
-            Some(Location::new("app/stack.yaml.lock"))
-        );
-        assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
     #[test]
@@ -1887,15 +1904,15 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
-                "https://own.example.com/v3/index.json",
+                "https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg",
                 vec![
                     (
-                        "paket.dependencies",
-                        "source https://api.nuget.org/v3/index.json\nnuget Open 1.0.0\nnuget Hidden 1.0.0\n",
+                        "Directory.Packages.props",
+                        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Open\" Version=\"1.0.0\" />\n    <PackageVersion Include=\"Hidden\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n",
                     ),
                     (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    open (1.0.0)\n  remote: https://own.example.com/v3/index.json\n    hidden (1.0.0)\n",
+                        "nuget.lock.json",
+                        r#"{"packages": [{"name": "Open", "version": "1.0.0", "archives": [{"urls": ["https://api.nuget.org/v3-flatcontainer/open/1.0.0/open.1.0.0.nupkg"]}]}, {"name": "Hidden", "version": "1.0.0", "archives": [{"urls": ["https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg"]}]}]}"#,
                     ),
                 ],
             ),
@@ -2294,7 +2311,7 @@ pub(crate) mod tests {
             &collected.found,
             &[],
             &BTreeMap::new(),
-            (&[], &[]),
+            &Compared::default(),
             1,
         )
         .expect("json");
@@ -2434,12 +2451,12 @@ pub(crate) mod tests {
             ),
             Ecosystem::Maven => (
                 "junit:junit",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                "[libraries]\njunit = \"junit:junit:OLD\"\n",
                 &["1.0.0", "4.13.2"],
             ),
             Ecosystem::Nuget => (
                 "Serilog",
-                "source https://api.nuget.org/v3/index.json\nnuget Serilog OLD\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Serilog\" Version=\"OLD\" />\n  </ItemGroup>\n</Project>\n",
                 &["1.0.0", "4.0.0.1"],
             ),
             Ecosystem::Go => (
@@ -2464,7 +2481,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Hex => (
                 "jason",
-                "defp deps do\n  [\n    {:jason, \"~> OLD\"}\n  ]\nend\n",
+                "defmodule App.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:jason, \"~> OLD\"}\n    ]\n  end\nend\n",
                 &["1.0.0", "1.4.4"],
             ),
             Ecosystem::Composer => (
@@ -2479,7 +2496,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::SwiftPm => (
                 "github.com/apple/swift-log",
-                "dependencies: [\n    .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n]\n",
+                "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    dependencies: [\n        .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n    ]\n)\n",
                 &["1.0.0", "1.6.1"],
             ),
             Ecosystem::Cabal => (
@@ -2649,7 +2666,7 @@ pub(crate) mod tests {
             &Findings::default(),
             &[],
             &BTreeMap::new(),
-            (&[], &[]),
+            &Compared::default(),
         )
         .expect("text");
         assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
@@ -2672,7 +2689,7 @@ pub(crate) mod tests {
             &found,
             &["gradle".into()],
             &BTreeMap::new(),
-            (&[], &[]),
+            &Compared::default(),
         )
         .expect("text");
         let text = String::from_utf8_lossy(&out_inner);
@@ -2953,7 +2970,14 @@ pub(crate) mod tests {
             ..Findings::default()
         };
         let mut out = Vec::new();
-        emit_text(&mut out, &found, &[], &BTreeMap::new(), (&[], &[])).expect("text");
+        emit_text(
+            &mut out,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            &Compared::default(),
+        )
+        .expect("text");
         assert_eq!(
             String::from_utf8_lossy(&out),
             "github-actions:o/r: unknown (no GitHub release)\n"
@@ -2972,13 +2996,28 @@ pub(crate) mod tests {
             ..Findings::default()
         };
         let mut out = Vec::new();
-        emit_text(&mut out, &found, &[], &BTreeMap::new(), (&[], &[])).expect("text");
+        emit_text(
+            &mut out,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            &Compared::default(),
+        )
+        .expect("text");
         assert_eq!(
             String::from_utf8_lossy(&out),
             "maven:com.google.guava:guava: overridden (com.google.guava:guava asks for 33.4.0-jre, but the lock resolved 33.6.0-android)\n"
         );
         let mut out_next = Vec::new();
-        emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
+        emit_json(
+            &mut out_next,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            &Compared::default(),
+            0,
+        )
+        .expect("json");
         let json = String::from_utf8_lossy(&out_next);
         assert!(
             json.contains(NoticeCode::UpdateOutdatedOverridden.name()),
@@ -2997,6 +3036,112 @@ pub(crate) mod tests {
             &DirFetch(test.temp.clone()),
         );
         (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn a_scope_looks_up_only_the_sets_its_targets_use() {
+        let test = TestEnv::new("outdated-scope");
+        test.cargo_set(
+            &Content::Bytes(
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\n",
+            ),
+            "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+        );
+        dx_test_scratch::write_file(
+            &test.temp,
+            "index.crates.io/se/rd/serde",
+            "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
+        );
+        let graph = GraphRules {
+            hub: "",
+            rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
+        };
+        for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
+            let invocation =
+                args::parse(&cli::strings(&["update", "--outdated", scope])).expect("parse");
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let env = Env {
+                query_runner: &graph,
+                ..test.env(&ExitZero, &mut out, &mut err)
+            };
+            let _code = run(&invocation, env, &DirFetch(test.temp.clone()));
+            let stdout = String::from_utf8_lossy(&out);
+            let context = format!("{scope}: {stdout}{}", String::from_utf8_lossy(&err));
+            assert_eq!(stdout.contains("dx_crates:serde"), is_used, "{context}");
+            assert_eq!(
+                stdout.contains("use no lock file of a dependency set: //docs:site"),
+                !is_used,
+                "{context}"
+            );
+        }
+    }
+
+    #[test]
+    fn outdated_reports_what_it_found_when_the_graph_cannot_be_read() {
+        let test = TestEnv::new("outdated-graph");
+        test.cargo_set(
+            &Content::Bytes(
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\ngone = \"1\"\n",
+            ),
+            &["gone", "serde"]
+                .map(|name| {
+                    format!(
+                        "[[package]]\nname = \"{name}\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+                    )
+                })
+                .concat(),
+        );
+        dx_test_scratch::write_file(
+            &test.temp,
+            "index.crates.io/se/rd/serde",
+            "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
+        );
+        for output in ["json", "text"] {
+            let invocation = args::parse(&cli::strings(&[
+                "update",
+                "--outdated",
+                &format!("--output={output}"),
+            ]))
+            .expect("parse");
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let env = Env {
+                query_runner: &NoBazel,
+                ..test.env(&ExitZero, &mut out, &mut err)
+            };
+            let code = run(&invocation, env, &DirFetch(test.temp.clone()));
+            let stdout = String::from_utf8_lossy(&out);
+            let stderr = String::from_utf8_lossy(&err);
+            assert_eq!(code, dx_error::EXIT_FAILURE, "{stdout}{stderr}");
+            assert!(stdout.contains("2.0.0"), "{stdout}{stderr}");
+            assert!(stderr.contains("dx_crates:gone"), "{stderr}");
+            assert!(stderr.contains("cannot read the build graph"), "{stderr}");
+            if output == "text" {
+                continue;
+            }
+            let events: Vec<serde_json::Value> = stdout
+                .lines()
+                .map(|line| serde_json::from_str(line).expect("event"))
+                .collect();
+            let codes: Vec<&str> = events
+                .iter()
+                .filter_map(|event| event["code"].as_str())
+                .collect();
+            assert_eq!(
+                codes,
+                [
+                    NoticeCode::UpdateOutdated.name(),
+                    ErrorCode::UpdateOutdatedLookupFailed.name(),
+                    ErrorCode::UpdateFailed.name(),
+                ],
+                "{stdout}"
+            );
+            let finished: Vec<_> = events
+                .iter()
+                .filter(|event| event["event"] == "command_finished")
+                .map(|event| event["exit_code"].as_i64())
+                .collect();
+            assert_eq!(finished, [Some(code.into())], "{stdout}");
+        }
     }
 
     #[test]
@@ -3043,10 +3188,486 @@ pub(crate) mod tests {
                 .lines()
                 .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("event"))
                 .filter(|event| event["event"] == "error")
-                .map(|event| (event["path"].clone(), event["line"].clone()))
+                .map(|event| ["code", "path", "line"].map(|key| event[key].clone()))
                 .collect();
-            assert_eq!(places, [(lock.into(), 3i32.into())], "{out}");
+            let want: [[serde_json::Value; 3]; 2] = [
+                ErrorCode::UpdateOutdatedLookupFailed,
+                ErrorCode::UpdateFailed,
+            ]
+            .map(|expected| [expected.name().into(), lock.into(), 3i32.into()]);
+            assert_eq!(places, want, "{out}");
         }
+    }
+
+    const NOT_UTF8: &[u8] = b"\xff\xfe\xe9";
+
+    struct BrokenCase {
+        broken: &'static [(&'static str, &'static str)],
+        files: &'static [(&'static str, &'static str)],
+        module: &'static str,
+        unread: &'static [(&'static str, &'static str)],
+    }
+
+    const COPY: &str = "dx writes it from the package manager's own lock, which is read";
+
+    fn broken_case(ecosystem: Ecosystem) -> Option<BrokenCase> {
+        match ecosystem {
+            Ecosystem::Cabal => Some(BrokenCase {
+                unread: &[("cabal.lock.json", COPY)],
+                module: "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"deps\", lock = \"//app:cabal.lock.json\")\n",
+                files: &[
+                    ("cabal.project", "packages: .\n"),
+                    ("cabal.lock.json", "{\"packages\": []}"),
+                    ("cabal.project.freeze", "constraints: any.a ==1\n"),
+                    ("a.cabal", "name: a\n"),
+                ],
+                broken: &[
+                    (
+                        "cabal.project.freeze",
+                        "constraints: any.a ==1,\nany.b ==1\n",
+                    ),
+                    ("a.cabal", "name: a\nlibrary\n  build-depends: a ? b\n"),
+                ],
+            }),
+            Ecosystem::Cargo => Some(BrokenCase {
+                unread: &[],
+                module: "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"deps\", cargo_lock = \"//app:Cargo.lock\", cargo_toml = \"//app:Cargo.toml\")\n",
+                files: &[
+                    (
+                        "Cargo.lock",
+                        "version = 4\n[[package]]\nname = \"x\"\nversion = \"1.0.0\"\n",
+                    ),
+                    ("Cargo.toml", "[package]\nname = \"x\"\n"),
+                ],
+                broken: &[("Cargo.lock", "[[package\n"), ("Cargo.toml", "[package\n")],
+            }),
+            Ecosystem::Composer => Some(BrokenCase {
+                unread: &[],
+                module: "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"deps\", lock = \"//app:composer.lock.json\")\n",
+                files: &[
+                    ("composer.lock.json", "{\"packages\": []}"),
+                    ("composer.lock", "{\"packages\": []}"),
+                    ("composer.json", "{}"),
+                ],
+                broken: &[
+                    ("composer.lock", "{\n  \"packages\": [\n"),
+                    ("composer.json", "{\n  \"packages\": [\n"),
+                ],
+            }),
+            Ecosystem::Cpan => Some(BrokenCase {
+                unread: &[("cpan.lock.json", COPY)],
+                module: "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"deps\", lock = \"//app:cpan.lock.json\")\n",
+                files: &[
+                    ("cpan.lock.json", "{\"packages\": []}"),
+                    (
+                        "cpanfile.snapshot",
+                        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+                    ),
+                    ("cpanfile", ""),
+                ],
+                broken: &[
+                    ("cpanfile.snapshot", "DISTRIBUTIONS\n"),
+                    ("cpanfile", "requires 'B;\n"),
+                ],
+            }),
+            Ecosystem::Dub => Some(BrokenCase {
+                unread: &[("dub.lock.json", COPY)],
+                module: "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"deps\", lock = \"//app:dub.lock.json\")\n",
+                files: &[
+                    ("dub.lock.json", "{\"packages\": []}"),
+                    ("dub.selections.json", "{\"versions\": {}}"),
+                    ("dub.json", "{}"),
+                ],
+                broken: &[
+                    ("dub.selections.json", "{\n  \"packages\": [\n"),
+                    ("dub.json", "{\n  \"packages\": [\n"),
+                ],
+            }),
+            Ecosystem::Go => Some(BrokenCase {
+                unread: &[("go.sum", "it holds hashes; go.mod names the versions")],
+                module: "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//app:go.mod\")\n",
+                files: &[("go.sum", ""), ("go.mod", "module m\n")],
+                broken: &[("go.mod", "module m\nrequire (\n")],
+            }),
+            Ecosystem::Hex => Some(BrokenCase {
+                unread: &[("mix.lock", "hex.lock.json names the same versions")],
+                module: "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//app:hex.lock.json\")\n",
+                files: &[
+                    ("mix.lock", "%{}\n"),
+                    ("hex.lock.json", "{\"packages\": []}"),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :a, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    []\n  end\nend\n",
+                    ),
+                ],
+                broken: &[
+                    ("hex.lock.json", "{\n  \"packages\": [\n"),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  defp deps do\n    [\n",
+                    ),
+                ],
+            }),
+            Ecosystem::Julia => Some(BrokenCase {
+                unread: &[],
+                module: "pkg = use_extension(\"@rules_julia//julia/pkg:extensions.bzl\", \"pkg\")\npkg.from_manifest(name = \"deps\", lockfile = \"//app:Manifest.bazel.json\")\n",
+                files: &[
+                    ("Manifest.bazel.json", "{}"),
+                    ("Manifest.toml", "manifest_format = \"2.1\"\n[deps]\n"),
+                    ("Project.toml", "[deps]\n"),
+                ],
+                broken: &[("Manifest.toml", "[deps\n"), ("Project.toml", "[deps\n")],
+            }),
+            Ecosystem::LuaRocks => Some(BrokenCase {
+                unread: &[],
+                module: "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"deps\", lock = \"//app:luarocks.lock.json\")\n",
+                files: &[
+                    ("luarocks.lock.json", "{\"packages\": []}"),
+                    ("a-1-1.rockspec", "package = \"a\"\n"),
+                ],
+                broken: &[
+                    ("luarocks.lock.json", "{\n  \"packages\": [\n"),
+                    (
+                        "a-1-1.rockspec",
+                        "<<<<<<< HEAD\npackage = \"a\"\n=======\npackage = \"b\"\n>>>>>>> branch\n",
+                    ),
+                ],
+            }),
+            Ecosystem::Maven => Some(BrokenCase {
+                unread: &[],
+                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:gradle/libs.versions.toml\")\n",
+                files: &[
+                    ("maven_install.json", "{\"artifacts\": {}}"),
+                    ("gradle/libs.versions.toml", "[libraries]\n"),
+                ],
+                broken: &[
+                    ("maven_install.json", "{\n  \"packages\": [\n"),
+                    ("gradle/libs.versions.toml", "[libraries\n"),
+                ],
+            }),
+            Ecosystem::Npm => Some(BrokenCase {
+                unread: &[],
+                module: "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"deps\", pnpm_lock = \"//app:pnpm-lock.yaml\")\n",
+                files: &[
+                    ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+                    ("package.json", "{}"),
+                ],
+                broken: &[
+                    ("pnpm-lock.yaml", "lockfileVersion: [\n"),
+                    ("package.json", "{\n  \"packages\": [\n"),
+                ],
+            }),
+            Ecosystem::Nuget => Some(BrokenCase {
+                unread: &[],
+                module: "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"deps\", lock = \"//app:nuget.lock.json\")\n",
+                files: &[
+                    ("nuget.lock.json", "{\"packages\": []}"),
+                    ("Directory.Packages.props", "<Project></Project>\n"),
+                ],
+                broken: &[
+                    ("nuget.lock.json", "{\n  \"packages\": [\n"),
+                    ("Directory.Packages.props", "<<<<<<< HEAD\n"),
+                ],
+            }),
+            Ecosystem::Opam => Some(BrokenCase {
+                unread: &[("opam.lock.json", COPY)],
+                module: "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"deps\", lock = \"//app:opam.lock.json\")\n",
+                files: &[
+                    ("opam.lock.json", "{\"packages\": []}"),
+                    ("a.opam.locked", "depends: []\n"),
+                    ("a.opam", "depends: []\n"),
+                ],
+                broken: &[
+                    ("a.opam.locked", "depends: [\n"),
+                    ("a.opam", "depends: [\n"),
+                ],
+            }),
+            Ecosystem::Pub => Some(BrokenCase {
+                unread: &[],
+                module: "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"deps\", lock = \"//app:pubspec.lock\")\n",
+                files: &[
+                    ("pubspec.lock", "packages: {}\n"),
+                    ("pubspec.yaml", "name: a\n"),
+                ],
+                broken: &[
+                    ("pubspec.lock", "packages: [\n"),
+                    ("pubspec.yaml", "name: [\n"),
+                ],
+            }),
+            Ecosystem::Ruby => Some(BrokenCase {
+                unread: &[],
+                module: "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"deps\", lock = \"//app:ruby.lock.json\")\n",
+                files: &[
+                    ("ruby.lock.json", "{\"packages\": []}"),
+                    ("Gemfile.lock", "GEM\n  specs:\n"),
+                    ("Gemfile", ""),
+                ],
+                broken: &[
+                    ("Gemfile.lock", "GEM\n  specs:\n    a (\n"),
+                    ("Gemfile", "gem \"a\n"),
+                ],
+            }),
+            Ecosystem::SwiftPm => Some(BrokenCase {
+                unread: &[("swiftpm.lock.json", COPY)],
+                module: "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"deps\", lock = \"//app:swiftpm.lock.json\")\n",
+                files: &[
+                    ("swiftpm.lock.json", "{\"packages\": []}"),
+                    ("Package.resolved", "{\"pins\": [], \"version\": 3}"),
+                    (
+                        "Package.swift",
+                        "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"a\",\n    dependencies: []\n)\n",
+                    ),
+                ],
+                broken: &[
+                    ("Package.resolved", "{\n  \"packages\": [\n"),
+                    (
+                        "Package.swift",
+                        "let package = Package(\n    dependencies: [\n",
+                    ),
+                ],
+            }),
+            Ecosystem::Uv => Some(BrokenCase {
+                unread: &[],
+                module: "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"deps\", lock = \"//app:uv.lock\", pyproject = \"//app:pyproject.toml\")\n",
+                files: &[
+                    (
+                        "uv.lock",
+                        "version = 1\n[[package]]\nname = \"a\"\nversion = \"1\"\nsource = { virtual = \".\" }\n",
+                    ),
+                    ("pyproject.toml", "[project]\nname = \"a\"\n"),
+                ],
+                broken: &[("uv.lock", "[[package\n"), ("pyproject.toml", "[project\n")],
+            }),
+            Ecosystem::Ansible => Some(BrokenCase {
+                unread: &[],
+                module: "ansible = use_extension(\"@rules_dx//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"deps\", lock = \"//app:ansible.lock.json\")\n",
+                files: &[
+                    ("ansible.lock.json", "{\"packages\": []}"),
+                    ("requirements.yml", "collections: []\n"),
+                ],
+                broken: &[
+                    ("ansible.lock.json", "{\n"),
+                    ("requirements.yml", "collections: [\n"),
+                ],
+            }),
+            Ecosystem::Bicep => Some(BrokenCase {
+                unread: &[
+                    ("bicep.lock.json", "--outdated does not cover Bicep"),
+                    ("main.bicep", "--outdated does not cover Bicep"),
+                ],
+                module: "bicep = use_extension(\"@rules_dx//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"deps\", lock = \"//app:bicep.lock.json\")\n",
+                files: &[
+                    ("bicep.lock.json", "{\"packages\": []}"),
+                    ("main.bicep", ""),
+                ],
+                broken: &[],
+            }),
+            Ecosystem::Fpm => Some(BrokenCase {
+                unread: &[],
+                module: "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"deps\", lock = \"//app:fpm.lock.json\")\n",
+                files: &[
+                    ("fpm.lock.json", "{\"packages\": []}"),
+                    ("fpm.toml", "name = \"a\"\n"),
+                ],
+                broken: &[("fpm.lock.json", "{\n"), ("fpm.toml", "[dependencies\n")],
+            }),
+            Ecosystem::PowerShell => Some(BrokenCase {
+                unread: &[],
+                module: "powershell = use_extension(\"@rules_dx//powershell:extensions.bzl\", \"powershell\")\npowershell.lock(name = \"deps\", lock = \"//app:powershell.lock.json\")\n",
+                files: &[
+                    ("powershell.lock.json", "{\"packages\": []}"),
+                    ("PSGallery.requirements.psd1", "@{}\n"),
+                ],
+                broken: &[
+                    ("powershell.lock.json", "{\n"),
+                    ("PSGallery.requirements.psd1", "@{\n"),
+                ],
+            }),
+            Ecosystem::Zig => Some(BrokenCase {
+                unread: &[],
+                module: "zig = use_extension(\"@rules_dx//zig:extensions.bzl\", \"zig\")\nzig.lock(name = \"deps\", lock = \"//app:zig.lock.json\")\n",
+                files: &[
+                    ("zig.lock.json", "{\"packages\": []}"),
+                    ("build.zig.zon", ".{}\n"),
+                ],
+                broken: &[("zig.lock.json", "{\n"), ("build.zig.zon", ".{\n")],
+            }),
+            Ecosystem::Bazel => None,
+        }
+    }
+
+    fn errors_at(out: &str, path: &str) -> usize {
+        out.lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("JSON"))
+            .filter(|event| event["event"] == "error" && event["path"] == path)
+            .count()
+    }
+
+    fn write_case(test: &TestEnv, case: &BrokenCase) {
+        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+        for &(name, text) in case.files {
+            dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
+        }
+    }
+
+    #[test]
+    fn a_broken_file_of_every_ecosystem_is_named_and_exits_1() {
+        let mut wrong = Vec::new();
+        for ecosystem in Ecosystem::ALL {
+            let test = TestEnv::new("outdated-broken");
+            let Some(case) = broken_case(ecosystem) else {
+                assert_eq!(ecosystem, Ecosystem::Bazel);
+                dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, "module(\n");
+                let (code, out) = outdated_json(&test);
+                assert_eq!(code, dx_error::EXIT_USAGE, "{out}");
+                assert_ne!(errors_at(&out, MODULE_BAZEL), 0, "{out}");
+                continue;
+            };
+            write_case(&test, &case);
+            let (_, healthy) = outdated_json(&test);
+            for &(name, broken) in case.broken {
+                let path = format!("app/{name}");
+                let valid = case.files.iter().find(|file| file.0 == name).expect(name).1;
+                assert_eq!(errors_at(&healthy, &path), 0, "{ecosystem:?} {healthy}");
+                dx_test_scratch::write_file(&test.workspace, &path, broken);
+                let (code, out) = outdated_json(&test);
+                dx_test_scratch::write_file(&test.workspace, &path, valid);
+                if code != 1 || errors_at(&out, &path) == 0 {
+                    wrong.push(format!("{path} exits {code}: {out}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn an_unreadable_file_of_every_ecosystem_is_named_unless_a_reason_says_it_is_not_read() {
+        let mut wrong = Vec::new();
+        for ecosystem in Ecosystem::ALL {
+            let Some(case) = broken_case(ecosystem) else {
+                continue;
+            };
+            let test = TestEnv::new("outdated-unreadable");
+            write_case(&test, &case);
+            let healthy = outdated_json(&test);
+            for &(name, valid) in case.files {
+                let path = format!("app/{name}");
+                fs::write(test.workspace.join(&path), NOT_UTF8).expect(name);
+                let (code, out) = outdated_json(&test);
+                dx_test_scratch::write_file(&test.workspace, &path, valid);
+                if let Some(&(_, reason)) = case.unread.iter().find(|file| file.0 == name) {
+                    if (code, &out) != (healthy.0, &healthy.1) {
+                        wrong.push(format!("{path} is read, but {reason:?}: {out}"));
+                    }
+                } else if code != 1 || errors_at(&out, &path) == 0 {
+                    wrong.push(format!("{path} exits {code}: {out}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_set_without_a_file_the_lookup_needs_fails_instead_of_being_skipped() {
+        let luarocks = broken_case(Ecosystem::LuaRocks).expect("covered");
+        let opam = broken_case(Ecosystem::Opam).expect("covered");
+        let bicep = "bicep = use_extension(\"@rules_dx//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"deps\", lock = \"//app:bicep.lock.json\")\n";
+        let misnamed = luarocks.module.replace("luarocks.lock.json", "rocks.json");
+        let cases: [(&str, &[&str], &str); 5] = [
+            (
+                luarocks.module,
+                &["luarocks.lock.json"],
+                "is missing app/*.rockspec",
+            ),
+            (
+                opam.module,
+                &["opam.lock.json", "a.opam.locked"],
+                "is missing app/*.opam",
+            ),
+            (bicep, &["bicep.lock.json"], "is missing app/*.bicep"),
+            (
+                opam.module,
+                &["opam.lock.json", "a.opam"],
+                "must declare app/a.opam.locked",
+            ),
+            (
+                &misnamed,
+                &["rocks.json", "a-1-1.rockspec"],
+                "must declare app/luarocks.lock.json",
+            ),
+        ];
+        for (module, files, want) in cases {
+            let test = TestEnv::new("outdated-lacking");
+            dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, module);
+            for name in files {
+                let content = if name.contains(".opam") {
+                    "depends: []\n"
+                } else {
+                    "{\"packages\": []}"
+                };
+                dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), content);
+            }
+            assert_lookup_fails(&test, want);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manifest_that_links_out_of_the_workspace_fails_the_lookup_of_every_ecosystem() {
+        for ecosystem in Ecosystem::ALL {
+            let Some(case) = broken_case(ecosystem) else {
+                continue;
+            };
+            let test = TestEnv::new("outdated-outside");
+            write_case(&test, &case);
+            let registry = dependency_sets::load(&test.workspace)
+                .expect("loads")
+                .expect("hubs");
+            let manifest = &registry.sets[0].manifests[0];
+            let path = test.workspace.join(manifest);
+            let outside = test.temp.join("outside");
+            fs::rename(&path, &outside).expect("move");
+            std::os::unix::fs::symlink(&outside, &path).expect("link");
+            assert_lookup_fails(&test, &format!("path {manifest} leaves the workspace"));
+        }
+    }
+
+    fn assert_lookup_fails(test: &TestEnv, want: &str) {
+        let (code, out) = outdated_json(test);
+        let named = out
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("JSON"))
+            .any(|event| {
+                event["code"] == ErrorCode::UpdateOutdatedLookupFailed.name()
+                    && event["message"]
+                        .as_str()
+                        .is_some_and(|message| message.contains(want))
+            });
+        assert_eq!(
+            (code, named),
+            (dx_error::EXIT_FAILURE, true),
+            "{want}: {out}"
+        );
+    }
+
+    #[test]
+    fn a_broken_maven_lock_is_named_beside_a_broken_catalog() {
+        let case = broken_case(Ecosystem::Maven).expect("covered");
+        let test = TestEnv::new("outdated-broken-maven");
+        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+        for &(name, text) in case.broken {
+            dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
+        }
+        let (code, out) = outdated_json(&test);
+        let named = case
+            .broken
+            .iter()
+            .map(|file| errors_at(&out, &format!("app/{}", file.0)) > 0);
+        assert_eq!(
+            (code, named.collect::<Vec<_>>()),
+            (1, vec![true, true]),
+            "{out}"
+        );
     }
 
     #[test]
@@ -3217,51 +3838,42 @@ pub(crate) mod tests {
 
     #[test]
     fn outdated_reads_only_the_hub_lock_of_a_hex_set() {
-        for (manifest, state, text) in [
-            (
-                "app/mix.exs",
-                "app/mix.lock",
-                "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
-            ),
-            (
-                "app/rebar.config",
-                "app/rebar.lock",
-                "{\"1.2.0\",\n[{<<\"jason\">>,{pkg,<<\"jason\">>,<<\"1.4.0\">>},0}]}.\n",
-            ),
-        ] {
-            let dir = dx_test_scratch::tempdir("dx-exec-update-");
-            let hub = "app/hex.lock.json";
-            dx_test_scratch::write_file(dir.path(), manifest, "");
-            dx_test_scratch::write_file(dir.path(), state, text);
-            dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
-            let target = dependency_sets::ResolvedTarget {
-                set: dependency_sets::ResolvedSet {
-                    name: "deps".into(),
-                    ecosystem: Ecosystem::Hex,
-                    dir: "app".into(),
-                    manifests: vec![manifest.to_owned()],
-                    locks: vec![state.to_owned(), hub.to_owned()],
-                    repository: None,
-                    unread: None,
-                },
-                request: Selection::Full,
-            };
-            let collected = collect(
-                dir.path(),
-                &[],
-                &[target],
-                &Builtins::default(),
-                false,
-                &DirFetch(dir.path().to_owned()),
-            );
-            let errors: Vec<_> = collected
-                .found
-                .errors
-                .into_iter()
-                .map(|error| (error.package, error.location))
-                .collect();
-            assert_eq!(errors, [], "{state}");
-        }
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let hub = "app/hex.lock.json";
+        dx_test_scratch::write_file(dir.path(), "app/mix.exs", "");
+        dx_test_scratch::write_file(
+            dir.path(),
+            "app/mix.lock",
+            "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
+        );
+        dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem: Ecosystem::Hex,
+                dir: "app".into(),
+                manifests: vec!["app/mix.exs".to_owned()],
+                locks: vec!["app/mix.lock".to_owned(), hub.to_owned()],
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<_> = collected
+            .found
+            .errors
+            .into_iter()
+            .map(|error| (error.package, error.location))
+            .collect();
+        assert_eq!(errors, []);
     }
 
     #[test]

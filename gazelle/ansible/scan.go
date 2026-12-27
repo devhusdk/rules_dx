@@ -1,6 +1,7 @@
 package ansible
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"go.yaml.in/yaml/v3"
 )
@@ -60,27 +62,32 @@ type expressionVisit struct {
 
 type scanner struct {
 	args        language.GenerateArgs
+	kinds       map[string]rule.KindInfo
 	rep         common.Reporter
 	listed      map[string]bool
 	srcs        map[string]bool
 	refs        map[string]common.ImportRef
 	hints       map[string]string
-	files       map[fileVisit]bool
+	files       map[fileVisit]scope
 	nodes       map[nodeVisit]bool
 	expressions map[expressionVisit]bool
 	broken      map[string]bool
 	failed      bool
+	partial     bool
 }
 
-func newScanner(args language.GenerateArgs, rep common.Reporter, listed map[string]bool) *scanner {
+func newScanner(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *scanner {
 	return &scanner{
-		args:        args,
-		rep:         rep,
-		listed:      listed,
+		args:  args,
+		kinds: kinds,
+		rep:   rep,
+		listed: common.FileOwners(args, kinds).Where(func(o common.Owner) bool {
+			return o.Ours() && o.Kind == LibraryKind && o.Name != targetName && o.Attr == "srcs"
+		}),
 		srcs:        map[string]bool{},
 		refs:        map[string]common.ImportRef{},
 		hints:       map[string]string{},
-		files:       map[fileVisit]bool{},
+		files:       map[fileVisit]scope{},
 		nodes:       map[nodeVisit]bool{},
 		expressions: map[expressionVisit]bool{},
 		broken:      map[string]bool{},
@@ -218,6 +225,25 @@ func (s *scanner) discover() {
 	}
 }
 
+func (s *scanner) followListed() {
+	from := newScanner(s.args, s.kinds, s.rep)
+	from.listed = nil
+	for _, name := range slices.Sorted(maps.Keys(s.listed)) {
+		if file := path.Join(s.args.Rel, name); !common.Excluded(s.args.Config, file) {
+			from.start(file)
+		}
+	}
+	s.failed = s.failed || from.failed
+	visits := slices.SortedFunc(maps.Keys(from.files), func(a, b fileVisit) int {
+		return cmp.Or(cmp.Compare(a.file, b.file), cmp.Compare(a.kind, b.kind), cmp.Compare(a.scope, b.scope))
+	})
+	for _, visit := range visits {
+		if s.owns(visit.file) {
+			s.read(visit.file, visit.kind, from.files[visit])
+		}
+	}
+}
+
 func (s *scanner) playbooks() []string {
 	if slices.Contains(strings.Split(s.args.Rel, "/"), templatesDir) {
 		return nil
@@ -235,7 +261,7 @@ func (s *scanner) playbooks() []string {
 			s.unreadable(path.Join(s.args.Rel, name), err)
 		}
 	}
-	return out
+	return common.Placeable(s.args, s.kinds, out)
 }
 
 func (s *scanner) lists(name string) bool {
@@ -328,10 +354,10 @@ func (s *scanner) owns(file string) bool {
 func (s *scanner) read(file string, kind fileKind, sc scope) {
 	sc.file = file
 	visit := fileVisit{file, kind, sc.key()}
-	if s.files[visit] {
+	if _, seen := s.files[visit]; seen {
 		return
 	}
-	s.files[visit] = true
+	s.files[visit] = sc
 	c := s.args.Config
 	content, err := common.ReadOptional(repoPath(c, file))
 	if err != nil {
@@ -339,6 +365,7 @@ func (s *scanner) read(file string, kind fileKind, sc scope) {
 		return
 	}
 	if content == nil || isVaulted(content) {
+		s.partial = true
 		return
 	}
 	if s.owns(file) {
@@ -474,9 +501,12 @@ func (s *scanner) playbook(doc *yaml.Node, sc scope) {
 }
 
 func (s *scanner) importPlaybook(name string, sc scope) {
-	if isYAML(name) {
+	switch {
+	case isYAML(name):
 		s.include(name, "playbooks", playbookFile, sc)
-	} else {
+	case isTemplated(name):
+		s.partial = true
+	default:
 		s.plugin(name)
 	}
 }
@@ -539,6 +569,7 @@ func (s *scanner) module(name string, params map[string]string, sc scope) {
 		s.collection(collection)
 		return
 	}
+	s.partial = s.partial || isTemplated(name)
 	base := withoutBuiltin(name)
 	switch base {
 	case "include_tasks", "import_tasks", "include":
@@ -593,6 +624,7 @@ func (s *scanner) shortModule(name string, sc scope) {
 
 func (s *scanner) find(name, sub string, sc scope, matches func(file string) bool) string {
 	if name == "" || isTemplated(name) || path.IsAbs(name) {
+		s.partial = s.partial || name != ""
 		return ""
 	}
 	dirs := []string{path.Dir(sc.file)}
@@ -604,6 +636,7 @@ func (s *scanner) find(name, sub string, sc scope, matches func(file string) boo
 			return file
 		}
 	}
+	s.partial = true
 	return ""
 }
 
@@ -645,6 +678,7 @@ func (s *scanner) role(n *yaml.Node, sc scope) {
 
 func (s *scanner) namedRole(name, src string, sc scope) {
 	if name == "" || isTemplated(name) || strings.Contains(name, ":") {
+		s.partial = s.partial || isTemplated(name)
 		return
 	}
 	if collection := collectionOf(name); collection != "" {

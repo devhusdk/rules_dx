@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library")
+
+flatbuffers_cc_library(
+    name = "group_cc",
+    deps = ["//fbs/api"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

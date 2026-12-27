@@ -71,6 +71,7 @@ use report::{
 struct Ctx<'input> {
     bazel_code: i32,
     bep: &'input Path,
+    excluded: &'input [String],
     invocation: &'input Invocation,
     joined: Option<&'input Foreign>,
     query_runner: &'input dyn QueryRunner,
@@ -95,6 +96,7 @@ struct Gathered {
     detail: String,
     empty_coverage: usize,
     events: TestEvents,
+    explained: bool,
     lcov_documents: Vec<String>,
     no_collector: Vec<(String, String)>,
     reported: Vec<TestOutcome>,
@@ -138,6 +140,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         err,
         verb,
         bep,
+        excluded,
         planned_reports,
         failure_reports,
         results_reports,
@@ -154,6 +157,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let ctx = Ctx {
         bazel_code,
         bep,
+        excluded,
         invocation,
         joined,
         query_runner,
@@ -211,6 +215,7 @@ fn gather(
         query_runner,
         whole_repo,
         joined,
+        excluded,
         ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
@@ -218,7 +223,7 @@ fn gather(
         && read.is_ok()
         && (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED)
     {
-        collect_sources(bep, workspace)
+        collect_sources(bep, workspace, excluded)
     } else {
         Sources::default()
     };
@@ -263,6 +268,7 @@ fn gather(
         gap,
         no_collector,
         empty_coverage,
+        follow_on,
     } = if verb == WorkflowVerb::Test {
         collect_test_xml(&events, &summaries, &reader, evidence, err)
     } else {
@@ -280,6 +286,7 @@ fn gather(
         detail,
         empty_coverage,
         events,
+        explained: failure_count > 0 && follow_on,
         lcov_documents,
         no_collector,
         reported,
@@ -316,6 +323,7 @@ fn emit_phase(
         empty_coverage,
         complete,
         detail,
+        explained,
     } = gathered;
     let complete_outcome = *complete;
     let counts = emit_outcomes(
@@ -361,7 +369,7 @@ fn emit_phase(
     });
     let sources_document = account
         .as_ref()
-        .map(|account| sources_report(sources, account));
+        .map(|account| sources_report(sources, account, invocation.coverage_minimums.min));
     let planned = PlannedRun {
         verb,
         suites,
@@ -374,8 +382,10 @@ fn emit_phase(
         Ok(ok) => reports_ok = ok,
         Err(exit) => return Err(kept_child(err, bazel_code, exit)),
     }
-    announce_incomplete(invocation.output, out, err, detail)
-        .map_err(|exit| kept_child(err, bazel_code, exit))?;
+    if !*explained {
+        announce_incomplete(invocation.output, out, err, detail)
+            .map_err(|exit| kept_child(err, bazel_code, exit))?;
+    }
     announce_empty_coverage(invocation.output, out, err, *empty_coverage)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let strict = dx_output::meets_threshold(Severity::Warning, invocation.fail_on);
@@ -593,29 +603,21 @@ fn coverage_gates(
         lcov_documents,
     } = *inputs;
     let coverage = verb == WorkflowVerb::Coverage;
+    let enforced = invocation
+        .coverage_minimums
+        .min
+        .filter(|_| !invocation.no_coverage_min);
     let threshold_ok = if coverage {
-        coverage_threshold(
-            invocation.coverage_minimums.min,
-            account,
-            sources,
-            invocation.output,
-            out,
-            err,
-        )?
+        coverage_threshold(enforced, account, sources, invocation.output, out, err)?
     } else {
         true
     };
     if coverage && let Some(account) = account {
-        coverage_summary(
-            account,
-            invocation.coverage_minimums.min.is_none(),
-            invocation.output,
-            err,
-        );
+        coverage_summary(account, enforced.is_none(), invocation.output, err);
     }
     let sources_ok = match account {
         Some(account) => {
-            let enforce = invocation.coverage_minimums.min.is_some();
+            let enforce = enforced.is_some();
             coverage_sources(sources, account, invocation.output, enforce, out, err)? || !enforce
         }
         None => true,
@@ -677,7 +679,7 @@ fn emit_exit_events(
             bazel_exit_event(
                 bazel_failure_code(bazel_code),
                 &format!(
-                    "Bazel {} failed with exit {bazel_code} (see stderr diagnostics; run `dx status` for toolchain/pin)",
+                    "Bazel {} failed with exit {bazel_code} (see stderr diagnostics)",
                     invocation.command.name(),
                 ),
                 bazel_code,

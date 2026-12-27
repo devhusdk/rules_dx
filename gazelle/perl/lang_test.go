@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,12 +72,113 @@ func TestGenerateNestedPackageOwnsItsModules(t *testing.T) {
 	}
 }
 
-func TestGenerateNeverEmitsBinaries(t *testing.T) {
-	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
-		"pkg/tool/run.pl": "use strict;\n",
-	}, []string{"run.pl"})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules for a script-only directory, want none", len(result.Gen))
+func TestRunsAgainAfterProgramsChange(t *testing.T) {
+	type files = map[string]string
+	const perl, shell = "#!/usr/bin/env perl\nprint 1;\n", "#!/bin/sh\necho 1\n"
+	binary := func(name, attrs string) string { return "perl_binary(\n    name = \"" + name + "\",\n" + attrs + ")\n" }
+	for _, tc := range []struct {
+		name, rel, build string
+		steps            []fixture.Step
+	}{
+		{
+			name: "a written binary named after its folder stays beside tests", rel: "demo",
+			build: binary("demo", "    srcs = [\"run.pl\"],\n"),
+			steps: []fixture.Step{{Write: files{"run.pl": "print 1;\n", "t/x.t": "1;\n"}, Want: files{"demo.srcs": `["run.pl"]`, "run_bin": ""}}},
+		},
+		{
+			name: "a file that turns into a shell script keeps its binary until it goes", rel: "bin",
+			steps: []fixture.Step{
+				{Write: files{"tool": perl}, Want: files{"tool_bin.srcs": `["tool"]`}},
+				{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}},
+				{Remove: []string{"tool"}, Want: files{"tool_bin": ""}},
+			},
+		},
+		{
+			name: "a written binary of a shell script stays", rel: "bin",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}}},
+		},
+		{
+			name: "a written binary of a script without an interpreter line stays", rel: "script",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n    deps = [\"//lib:demo\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": "print 1;\n"}, Want: files{"tool_bin.srcs": `["tool"]`, "tool_bin.deps": `["//lib:demo"]`}}},
+		},
+		{
+			name: "a changed binary outlives a file that turns into a shell script", rel: "bin",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n    args = [\"--fast\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}}},
+		},
+		{
+			name: "another program takes the name of a program that goes", rel: "bin",
+			steps: []fixture.Step{
+				{Write: files{"app": perl}, Want: files{"app_bin.srcs": `["app"]`}},
+				{Write: files{"app": shell, "app.pl": perl}, Want: files{"app_bin.srcs": `["app"]`}},
+				{Remove: []string{"app"}, Want: files{"app_bin.srcs": `["app.pl"]`}},
+			},
+		},
+		{
+			name: "a renamed binary stays until its program goes", rel: "demo",
+			steps: []fixture.Step{
+				{Write: files{"serve.pl": perl}, Want: files{"serve_bin.srcs": `["serve.pl"]`}},
+				{Replace: "serve_bin", New: "server", Want: files{"server.srcs": `["serve.pl"]`, "serve_bin": ""}},
+				{Remove: []string{"serve.pl"}, Want: files{"server": ""}},
+			},
+		},
+		{
+			name: "a changed binary with other sources outlives its main file", rel: "demo",
+			build: binary("srv", "    srcs = [\n        \"srv.pl\",\n        \"helper.pl\",\n    ],\n    args = [\"--port=1\"],\n    main = \"srv.pl\",\n"),
+			steps: []fixture.Step{
+				{Write: files{"srv.pl": perl, "helper.pl": perl}, Want: files{"srv.main": `"srv.pl"`, "srv_bin": "", "helper_bin": ""}},
+				{
+					Remove: []string{"srv.pl"}, Want: files{"srv.main": `"srv.pl"`, "srv.args": `["--port=1"]`},
+					Broken: []string{"perl_binary \"srv\" in demo/BUILD.bazel is broken: main file demo/srv.pl does not exist; fix or delete the target"},
+				},
+			},
+		},
+		{
+			name: "a deleted binary names the deps that no program has", rel: "demo",
+			build: binary("server", "    srcs = [\"srv.pl\"],\n    deps = [\"//lib:cfg\"],\n"),
+			steps: []fixture.Step{
+				{Write: files{"srv.pl": perl}, Want: files{"server.deps": `["//lib:cfg"]`, "srv_bin": ""}},
+				{
+					Write: files{"web.pl": perl}, Remove: []string{"srv.pl"}, Want: files{"server": "", "web_bin.srcs": `["web.pl"]`},
+					Lost: []string{"perl_binary \"server\" is deleted from demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "a binary for a script in another folder stays", rel: "demo",
+			build: binary("tool_bin", "    srcs = [\"bin/tool\"],\n"),
+			steps: []fixture.Step{{Write: files{"bin/tool": perl}, Want: files{"tool_bin.srcs": `["bin/tool"]`}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestGenerateReportsABinaryWithTheNameOfTheLibrary(t *testing.T) {
+	l := common.MustAs[*perlLang](NewLanguage())
+	l.Before(context.Background())
+	args := fixture.Args(t, "demo", map[string]string{"demo/Demo.pm": "1;\n", "demo/run.pl": "print 1;\n"}, []string{"Demo.pm", "run.pl"})
+	file, err := rule.LoadData("BUILD.bazel", "demo", []byte("perl_binary(\n    name = \"demo\",\n    srcs = [\"run.pl\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	result := l.GenerateRules(args)
+	written := len(result.Gen) == 1 && result.Gen[0].Kind() == BinaryKind && slices.Equal(result.Gen[0].AttrStrings("srcs"), []string{"run.pl"})
+	if !written || len(result.Empty) != 0 || !l.Failed() {
+		t.Errorf("gen = %d empty = %d failed = %v, want a failure and only the binary as written", len(result.Gen), len(result.Empty), l.Failed())
+	}
+}
+
+func TestGenerateReportsScriptsThatCannotBeRead(t *testing.T) {
+	l := common.MustAs[*perlLang](NewLanguage())
+	l.Before(context.Background())
+	root := t.TempDir()
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "bin"), Rel: "bin", RegularFiles: []string{"app"}})
+	if len(result.Gen) != 0 || !l.Failed() {
+		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
 	}
 }
 
@@ -124,34 +226,36 @@ func TestResolveReportsCPANImportWithHint(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
+func TestGenerateSkipsFilesNamedLikeSourceTrees(t *testing.T) {
 	cases := map[string]map[string]string{
 		"lib": {"lib": "not a directory\n", "t/a.t": "1;\n"},
 		"t":   {"lib/Foo/Bar.pm": "1;\n", "t": "not a directory\n"},
 	}
-	for blocked, files := range cases {
+	for name, files := range cases {
 		l := common.MustAs[*perlLang](NewLanguage())
 		l.Before(context.Background())
 		root := t.TempDir()
 		fixture.WriteAll(t, root, files)
 		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
-		if len(result.Gen) != 0 || !l.Failed() {
-			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", blocked, len(result.Gen), l.Failed())
+		if len(result.Gen) != 1 || l.Failed() {
+			t.Errorf("%s: gen = %d errors = %v, want one rule", name, len(result.Gen), l.Errors())
 		}
 	}
 }
 
-func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
-	l := common.MustAs[*perlLang](NewLanguage())
-	l.Before(context.Background())
-	root := t.TempDir()
-	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
+func TestGenerateReportsDirectoriesThatFailToRead(t *testing.T) {
 	real := dirFS
-	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "lib/Foo") }
 	t.Cleanup(func() { dirFS = real })
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
-	if len(result.Gen) != 0 || !l.Failed() {
-		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
+	for _, locked := range []string{"lib", "lib/Foo", "t"} {
+		l := common.MustAs[*perlLang](NewLanguage())
+		l.Before(context.Background())
+		root := t.TempDir()
+		fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n", "t/a.t": "1;\n"})
+		dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), locked) }
+		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
+		if len(result.Gen) != 0 || !l.Failed() {
+			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", locked, len(result.Gen), l.Failed())
+		}
 	}
 }
 
@@ -221,5 +325,107 @@ func TestGenerateFollowsSymlinkedLibDirectoriesOnce(t *testing.T) {
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "lib/Acme/Widget.pm,lib/Top.pm" {
 		t.Errorf("library srcs = %q, want lib/Acme/Widget.pm,lib/Top.pm", got)
+	}
+}
+
+func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
+	type files = map[string]string
+	library := func(attrs string) string {
+		return "perl_library(\n    name = \"demo\",\n    srcs = [\"lib/Demo.pm\"],\n" + attrs + ")\n"
+	}
+	for _, tc := range []struct {
+		name, rel, build string
+		steps            []fixture.Step
+	}{
+		{
+			name: "files below lib come and go", rel: "demo",
+			steps: []fixture.Step{
+				{
+					Write: files{"lib/Demo.pm": "1;\n", "lib/Demo/words.txt": "a\n", "lib/unicore/Name.pl": "1;\n", "lib/.hidden": "", "lib/.cache/a": "", "notes.txt": "", "share/a.txt": ""},
+					Want:  files{"demo.srcs": `["lib/Demo.pm"]`, "demo.data": `["lib/Demo/words.txt","lib/unicore/Name.pl"]`},
+				},
+				{Write: files{"lib/Demo/more.txt": ""}, Remove: []string{"lib/Demo/words.txt"}, Want: files{"demo.data": `["lib/Demo/more.txt","lib/unicore/Name.pl"]`}},
+				{Remove: []string{"lib/Demo.pm"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "written entries stay", rel: "demo",
+			build: library("    data = [\n        \"share/a.txt\",\n        \"//other:files\",\n    ],\n"),
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "lib/b.txt": "", "share/a.txt": ""},
+				Want:  files{"demo.data": `["lib/b.txt","share/a.txt","//other:files"]`},
+			}},
+		},
+		{
+			name: "a written glob stays", rel: "demo",
+			build: library("    data = glob([\"lib/**/*.txt\"]),\n"),
+			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/b.txt": ""}, Want: files{"demo.data": `glob(["lib/**/*.txt"])`}}},
+		},
+		{
+			name: "files of a filegroup or another library stay out", rel: "demo",
+			build: "filegroup(\n    name = \"words\",\n    srcs = [\"lib/words.txt\"],\n)\n\nperl_library(\n    name = \"extra\",\n    srcs = [\"lib/Extra.pm\"],\n    data = [\"lib/extra.txt\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "lib/Extra.pm": "1;\n", "lib/words.txt": "", "lib/extra.txt": "", "lib/own.txt": ""},
+				Want:  files{"demo.data": `["lib/own.txt"]`, "extra.data": `["lib/extra.txt"]`},
+			}},
+		},
+		{
+			name: "files of a test stay in the library too", rel: "demo",
+			build: "perl_test(\n    name = \"a_test\",\n    srcs = [\"t/a.t\"],\n    data = [\"lib/words.txt\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/words.txt": "", "t/a.t": "1;\n"}, Want: files{"demo.data": `["lib/words.txt"]`}}},
+		},
+		{
+			name: "files leave when their folder becomes a package", rel: "demo",
+			steps: []fixture.Step{
+				{Write: files{"lib/Demo.pm": "1;\n", "lib/res/a.txt": "", "lib/b.txt": ""}, Want: files{"demo.data": `["lib/b.txt","lib/res/a.txt"]`}},
+				{Write: files{"lib/res/BUILD.bazel": ""}, Want: files{"demo.data": `["lib/b.txt"]`}},
+			},
+		},
+		{
+			name: "ignored files stay out", rel: "demo",
+			steps: []fixture.Step{{Write: files{".gitignore": "*.so\n", "lib/Demo.pm": "1;\n", "lib/auto/demo.so": ""}, Want: files{"demo.srcs": `["lib/Demo.pm"]`, "demo.data": ""}}},
+		},
+		{
+			name: "a package below lib lists its own files", rel: "lib/demo",
+			steps: []fixture.Step{{
+				Write: files{"Demo.pm": "1;\n", "words.txt": "", "res/a.txt": "", "run.pl": "1;\n"},
+				Want:  files{"demo.srcs": `["Demo.pm"]`, "demo.data": `["res/a.txt","words.txt"]`, "run_bin.srcs": `["run.pl"]`},
+			}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestLibraryLeavesOutFilesBazelCannotName(t *testing.T) {
+	common.TakeSkippedFiles()
+	result := fixture.GenerateAt(t, NewLanguage(), "lib/demo", map[string]string{"lib/demo/BUILD.bazel": "", "lib/demo/Demo.pm": "1;\n", "lib/demo/@a.txt": "", "lib/demo/ok.txt": ""}, []string{"@a.txt", "Demo.pm", "ok.txt"})
+	if got := result.Gen[0].AttrStrings("data"); !slices.Equal(got, []string{"ok.txt"}) {
+		t.Errorf("data = %q, want only ok.txt", got)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "lib/demo/@a.txt" {
+		t.Errorf("notices = %v, want one for lib/demo/@a.txt", notices)
+	}
+}
+
+func TestResolveMapsRunfilesModule(t *testing.T) {
+	for repo, apparentName := range fixture.RulesDxNames() {
+		for _, tc := range []struct{ directives, want string }{
+			{"", "@" + repo + "//perl:runfiles"},
+			{"# gazelle:resolve perl Runfiles //own:runfiles\n", "//own:runfiles"},
+		} {
+			lang := common.MustAs[*perlLang](NewLanguage())
+			cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, tc.directives).Directives)
+			cfg.ModuleToApparentName = apparentName
+			lang.Configure(cfg, "app", nil)
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+			index.Finish()
+			r := rule.NewRule(TestKind, "app")
+			lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"Runfiles"}), label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want || lang.Failed() {
+				t.Errorf("%q: deps = %s (failed=%v), want %s", tc.directives, got, lang.Failed(), tc.want)
+			}
+		}
 	}
 }

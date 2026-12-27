@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//dx:generate.bzl", "GENERATE_EXCLUDES", "gazelle_args")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+rust_binary(
+    name = "call_count",
+    srcs = [
+        "src/calls.rs",
+        "src/count.rs",
+        "src/main.rs",
+    ],
+    args = ["$(rootpath //gazelle/dispatch:partial_gazelle)"] + gazelle_args(None, GENERATE_EXCLUDES),
+    crate_root = "src/main.rs",
+    data = ["//gazelle/dispatch:partial_gazelle"],
+    deps = [
+        "//cli/process_core:dx_process_core",
+        "@dx_crates//serde_json",
+        "@dx_crates//starlark_syntax",
+        "@dx_crates//tempfile",
+    ],
+)
+
+rust_test(
+    name = "call_count_test",
+    crate = ":call_count",
+    data = ["//gazelle/dispatch:partial_gazelle"],
+    env = {"PARTIAL_GAZELLE": "$(rootpath //gazelle/dispatch:partial_gazelle)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

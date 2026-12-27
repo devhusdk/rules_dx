@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "tool",
+    srcs = ["tool.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "tool_bin",
+    srcs = ["tool_bin.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

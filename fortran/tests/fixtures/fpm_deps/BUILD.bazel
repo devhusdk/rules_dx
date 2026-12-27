@@ -1,5 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 
 exports_files(
     [
@@ -13,16 +13,20 @@ exports_files(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["fpm.toml"],
-)
-
 dx_lock_check(
     name = "fpm_fortran.tests.fixtures.fpm_deps_lock_check",
     ecosystem = "fpm",
     set = "fpm_fortran.tests.fixtures.fpm_deps",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["fpm.toml"],
+    visibility = ["//visibility:public"],
 )

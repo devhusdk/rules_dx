@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
 
 swift_library(
@@ -10,4 +11,10 @@ swift_binary(
     name = "app_bin",
     srcs = ["app.swift"],
     deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

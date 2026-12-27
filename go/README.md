@@ -16,6 +16,9 @@ go = use_extension("@rules_dx//go:extensions.bzl", "go")
 go.from_file(go_mod = "//:go.mod")
 ```
 
+If you copy these lines by hand, also run `bazel mod tidy`, which adds the
+`use_repo` for your modules.
+
 An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
@@ -33,23 +36,40 @@ that matches nothing, an empty shard or a skipped test does not.
 | Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype` |
 
+`errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
+`go.mod`, so they ask for no feature that is newer than that version. Without a
+`go.mod` they follow the Go SDK.
+
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Go target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `go_fuzz_test` and `go_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Toolchain
 
 ### Go SDK
 
-rules_dx registers no Go SDK. To pick the Go version, download one in your
+rules_dx fetches its own Go. To pick another version, name it in your
 `MODULE.bazel`:
 
-```python
-bazel_dep(name = "rules_go", version = "<version>")
-
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.27.5")
+```starlark
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(version = "1.27.4")
 ```
 
-Without it, Bazel uses the Go version that rules_dx pins.
 Building Gazelle from source needs Go 1.27 or later.
 
 ### cgo
@@ -63,6 +83,17 @@ lists the other platforms where cgo does not build, and why.
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
 runs anything, so a package never builds without cgo by mistake.
+
+On Windows the toolchains of rules_dx use the MSVC ABI, so `cgo = True` works
+there only with a gcc or clang toolchain with the GNU ABI that you register.
+
+In a repository without C or C++ files, Bazel uses no C++ toolchain, and
+`cgo = True` fails at analysis. To use it on Linux and macOS, or with your own
+toolchain on Windows, add this line to `MODULE.bazel` and run `dx init --apply`:
+
+```starlark
+dx.tools(language = "cc")
+```
 
 With `cgo = True`, a warning in the C or C++ sources of the target fails the
 build. Set `warnings_as_errors = False` on the target to allow warnings. For the
@@ -124,11 +155,12 @@ each. It measures no coverage.
 SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
 
 ```starlark
-go_sdk.download(
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(
     name = "go_sdk",
     version = "1.27.4",
 )
-use_repo(go_sdk, "go_sdk")
+use_repo(go_toolchain, "go_sdk")
 ```
 
 The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a

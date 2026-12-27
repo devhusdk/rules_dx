@@ -1,12 +1,11 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//d:defs.bzl", "d_fuzz_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 d_fuzz_test(
     name = "parse_fuzz",
@@ -52,4 +51,22 @@ dx_runner_attr_test(
         "$(rootpath :parse_fuzz)",
     ]},
     runner = "parse_fuzz_run",
+)
+
+check_results_tests(
+    name = "parse_fuzz_bin_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "d",
+            "text",
+        ],
+        "typecheck": ["d"],
+    },
+    owner = "parse_fuzz_bin",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

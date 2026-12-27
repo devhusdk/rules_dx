@@ -1,11 +1,14 @@
 extern crate alloc;
 
+pub mod book;
+
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;
 use alloc::collections::BTreeSet;
 use core::time::Duration;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf, StripPrefixError};
@@ -48,50 +51,59 @@ pub enum ArgsError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BuildError {
-    #[error("docs_site: cannot alias '{}': {source}", .target.display())]
+    #[error("cannot alias '{}': {source}", .target.display())]
     Alias { target: PathBuf, source: io::Error },
-    #[error("docs_site: route '{route}' has an empty or relative segment")]
+    #[error("the book has its own page '{route}', where the API reference goes")]
+    ApiCollision { route: String },
+    #[error("route '{route}' has an empty or relative segment")]
     BadSegment { route: String },
-    #[error("docs_site: route '{route}' is declared twice")]
+    #[error("cannot read '{}': {source}", .path.display())]
+    BookToml {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    #[error("route '{route}' is declared twice")]
     DuplicateRoute { route: String },
-    #[error("docs_site: API tree '{}' holds no page", .tree.display())]
+    #[error("API tree '{}' holds no page", .tree.display())]
     EmptyApiTree { tree: PathBuf },
-    #[error("docs_site: page manifest '{path}' holds no page")]
+    #[error("page manifest '{path}' holds no page")]
     EmptyManifest { path: String },
-    #[error("docs_site: a source route is empty")]
+    #[error("a source route is empty")]
     EmptyRoute,
-    #[error("docs_site: {0}")]
+    #[error("{0}")]
     Io(#[from] PathIoError),
-    #[error("docs_site: page line needs a route and a path: {line}")]
+    #[error("page line needs a route and a path: {line}")]
     ManifestLine { line: String },
-    #[error("docs_site: page line for route '{route}' names no path")]
+    #[error("page line for route '{route}' names no path")]
     ManifestPath { route: String },
     #[error("mdbook {mdbook} {}", exit_text(*.code))]
     MdbookExit { code: Option<i32>, mdbook: String },
     #[error("mdbook reported {line}")]
     MdbookReported { line: String },
-    #[error("docs_site: mdbook rendered no '{}' for route '{route}'", .index.display())]
+    #[error("mdbook rendered no index.html")]
+    NoIndex,
+    #[error("mdbook rendered no '{}' for route '{route}'", .index.display())]
     NoRenderedIndex { index: PathBuf, route: String },
-    #[error("docs_site: route '{route}' names no source page")]
+    #[error("route '{route}' names no source page")]
     NoSource { route: String },
-    #[error("docs_site: route '{route}' is not a relative clean path")]
+    #[error("route '{route}' is not a relative clean path")]
     NotClean { route: String },
-    #[error("docs_site: route '{route}' is not a Markdown page")]
+    #[error("route '{route}' is not a Markdown page")]
     NotMarkdown { route: String },
-    #[error("docs_site: '{}' is outside the API tree: {source}", .path.display())]
+    #[error("'{}' is outside the API tree: {source}", .path.display())]
     OutsideApiTree {
         path: PathBuf,
         source: StripPrefixError,
     },
     #[error("cannot run mdbook '{mdbook}': {source}")]
     RunMdbook { mdbook: String, source: RunError },
-    #[error("docs_site: cannot stage '{}' as '{}': {source}", .from.display(), .to.display())]
+    #[error("cannot stage '{}' as '{}': {source}", .from.display(), .to.display())]
     Stage {
         from: PathBuf,
         to: PathBuf,
         source: io::Error,
     },
-    #[error("docs_site: cannot create a staging directory: {0}")]
+    #[error("cannot create a staging directory: {0}")]
     Staging(#[source] io::Error),
 }
 
@@ -302,17 +314,30 @@ pub fn run(options: &Options) -> Result<(), BuildError> {
     if let Some(parent) = out.parent() {
         path_io::create_dir_all(parent)?;
     }
-    let build = run_captured(
-        Command::new(&options.mdbook)
+    let built = run_mdbook(Path::new(&options.mdbook), &book, &out, &[]);
+    drop(scratch);
+    built?;
+    write_aliases(&pages, &out)
+}
+
+fn run_mdbook(
+    mdbook: &Path,
+    book: &Path,
+    out: &Path,
+    settings: &[(&str, &OsStr)],
+) -> Result<(), BuildError> {
+    let name = || mdbook.to_string_lossy().into_owned();
+    let output = run_captured(
+        Command::new(mdbook)
             .arg("build")
             .arg("--dest-dir")
-            .arg(&out)
-            .arg(&book),
+            .arg(out)
+            .arg(book)
+            .envs(settings.iter().copied()),
         MDBOOK_TIMEOUT,
-    );
-    drop(scratch);
-    let output = build.map_err(|source| BuildError::RunMdbook {
-        mdbook: options.mdbook.clone(),
+    )
+    .map_err(|source| BuildError::RunMdbook {
+        mdbook: name(),
         source,
     })?;
     let log = format!(
@@ -321,13 +346,14 @@ pub fn run(options: &Options) -> Result<(), BuildError> {
         String::from_utf8_lossy(&output.stderr)
     );
     check_log(&log)?;
-    if !output.success() {
-        return Err(BuildError::MdbookExit {
+    if output.success() {
+        Ok(())
+    } else {
+        Err(BuildError::MdbookExit {
             code: output.code,
-            mdbook: options.mdbook.clone(),
-        });
+            mdbook: name(),
+        })
     }
-    write_aliases(&pages, &out)
 }
 
 fn stage(book: &Path, options: &Options, pages: &[Page]) -> Result<(), BuildError> {

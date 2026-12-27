@@ -1,11 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//asciidoc:defs.bzl", "asciidoc_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 asciidoc_library(
     name = "conformance",
@@ -15,6 +12,12 @@ asciidoc_library(
 asciidoc_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.adoc"],
+    tags = ["manual"],
+)
+
+asciidoc_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.adoc"],
     tags = ["manual"],
 )
 
@@ -50,9 +53,34 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+dx_lint_error_test(
+    name = "check_target_asciidoctor_error_test",
+    lang = "asciidoc",
+    line = 9,
+    rule = "asciidoctor/lint",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_lychee_error_test",
+    lang = "asciidoc",
+    line = 5,
+    rule = "broken-link",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "asciidoc",
+    line = 3,
+    rule = "",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

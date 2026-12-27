@@ -1,6 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 load("//zig:defs.bzl", "zig_test")
 
@@ -8,7 +6,7 @@ package(default_testonly = True)
 
 zig_test(
     name = "failing_subject_test",
-    main = "failing_test.zig",
+    main = "fail_test.zig",
     tags = ["manual"],
 )
 
@@ -20,7 +18,7 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "leaking_subject_test",
-    main = "leaking_test.zig",
+    main = "leak_test.zig",
     tags = ["manual"],
 )
 
@@ -32,7 +30,7 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "logging_subject_test",
-    main = "logging_test.zig",
+    main = "log_test.zig",
     tags = ["manual"],
 )
 
@@ -44,10 +42,12 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "fuzzing_test",
+    main = "fuzzing_test.zig",
 )
 
 zig_test(
     name = "skipped_test",
+    main = "skipped_test.zig",
 )
 
 zig_test(
@@ -60,9 +60,9 @@ zig_test(
     name = "warning_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

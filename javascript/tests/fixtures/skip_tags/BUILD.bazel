@@ -1,26 +1,32 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:tag_probe.bzl", "tag_subject")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "tagged_bin",
-    data = ["shared.js"],
+    data = [
+        "shared.js",
+        ":shared",
+    ],
     main = "main.js",
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 javascript_test(
     name = "plain_test",
     srcs = ["plain_test.js"],
-    data = ["shared.js"],
+    data = [
+        "shared.js",
+        ":shared",
+    ],
     main = "plain_test.js",
     runner = "node",
 )
@@ -39,7 +45,10 @@ typescript_test(
     declaration_srcs = ["shared.d.ts"],
     main = "user.js",
     runner = "node",
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
     tsconfig = "tsconfig.json",
 )
 
@@ -67,18 +76,34 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //javascript/tests/fixtures/skip_tags:tags_subject
-field tagged_bin=no-typecheck
-field tagged_bin_upstream=dx:no-typecheck,manual
-field tagged_ts_test_ts_upstream=dx:no-typecheck,manual
-field tagged_ts_test_upstream=dx:no-typecheck,manual
+field tagged_bin=dx-has-checks,negative-fixture,no-typecheck
+field tagged_bin_upstream=dx:no-typecheck,manual,negative-fixture
+field tagged_ts_test_ts_upstream=dx:no-typecheck,manual,negative-fixture
+field tagged_ts_test_upstream=dx:no-typecheck,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    deps = [":shared"],
+)
+
+javascript_library(
+    name = "shared",
+    srcs = ["shared.js"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

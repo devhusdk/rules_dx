@@ -1,26 +1,15 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
-load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_go//go:def.bzl", upstream_go_library = "go_library")
+load("//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_os", "on_windows", "only_on", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
 load(":toolchain_test.bzl", "cgo_toolchain_tests")
 load(":unsupported_tests.bzl", "cgo_unsupported_toolchain_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
-
-exports_files(
-    [
-        "toolchain_test.bzl",
-        "unsupported_tests.bzl",
-    ],
-    visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _UNIX = only_on([
     "@platforms//os:linux",
@@ -171,11 +160,12 @@ cc_toolchain_test(
     test = ":cgo_race_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
+        "toolchain_test.bzl",
+        "unsupported_tests.bzl",
     ],
-    tags = ["corpus"],
 )

@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+load("@rules_dx//vue:defs.bzl", "vue_library")
+
+javascript_test(
+    name = "card_test",
+    srcs = ["card.test.js"],
+    data = [":Card"],
+    main = "card.test.js",
+    runner = "node",
+)
+
+javascript_library(
+    name = "shell",
+    srcs = ["shell.js"],
+    visibility = ["//visibility:public"],
+    deps = [":Card"],
+)
+
+typescript_library(
+    name = "page",
+    srcs = ["page.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [":Card"],
+)
+
+vue_library(
+    name = "Card",
+    srcs = ["Card.vue"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:nested_sources.bzl", "nested_sources")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 
@@ -15,7 +15,6 @@ nested_sources(
         "//core/quality/configs/vale:styles/Dx/Filler.yml",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
         "//core/quality/configs/vale:styles/Dx/Placeholders.yml",
-        "//javascript/private/quality/bin:eslint_packages.json",
     ],
     module_srcs = [
         "//config:module_srcs",
@@ -31,8 +30,8 @@ nested_bazel_test(
     deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

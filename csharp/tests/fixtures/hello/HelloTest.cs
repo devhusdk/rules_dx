@@ -5,7 +5,7 @@ using System;
 
 public static class HelloTestMain
 {
-    public static int Main(string[] args)
+    public static int Main()
     {
         var got = Hello.Greeter.Greet("world");
         if (got != "hello world")

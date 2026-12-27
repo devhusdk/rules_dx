@@ -1,6 +1,7 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_library")
-load("//tools/docs/python:defs.bzl", "python_doc_shard", "python_docs")
 load("//tools/docs/python:min_os_tests.bzl", "python_docs_min_os_test")
+load("//tools/docs/site:site.bzl", "docs_site")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -8,11 +9,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = VIS_TOOLS + ["//:__pkg__"],
 )
 
 exports_files(
@@ -34,16 +30,6 @@ python_library(
         "src/mylib/shapes.py",
     ],
     imports = ["src"],
-    tags = [
-        "no-format",
-        "no-lint",
-    ],
-)
-
-python_doc_shard(
-    name = "mylib_docs",
-    lib = ":mylib",
-    package = "mylib",
 )
 
 no_build_paths_test(
@@ -51,34 +37,33 @@ no_build_paths_test(
     size = "small",
     output_groups = ["griffe_json"],
     target_compatible_with = LINUX_X86_64,
-    targets = [":mylib_docs"],
+    targets = [":mylib.docs"],
 )
 
 python_library(
     name = "npylib",
     srcs = ["src/npylib/__init__.py"],
+    docs_style = "numpy",
     imports = ["src"],
     tags = [
-        "no-format",
+        "negative-fixture",
         "no-lint",
     ],
 )
 
-python_doc_shard(
-    name = "npylib_docs",
-    docstyle = "numpy",
-    lib = ":npylib",
-    package = "npylib",
-)
-
-python_docs(
+docs_site(
     name = "npylib_site",
     book_toml = "book.toml",
-    docstyle = "numpy",
-    lib = ":npylib",
-    package = "npylib",
+    libraries = [":npylib.docs"],
     prose = ["guide.md"],
     source_url = "https://example.invalid/npylib/blob/main/",
+)
+
+python_library(
+    name = "one_file",
+    srcs = ["src/onefile.py"],
+    docs_package = "onefile",
+    imports = ["src"],
 )
 
 python_library(
@@ -86,14 +71,25 @@ python_library(
     srcs = ["src/newlib/__init__.py"],
     imports = ["src"],
     min_os = {"ios": "99.0"},
-    tags = [
-        "no-format",
-        "no-lint",
-    ],
 )
 
 python_docs_min_os_test(
     name = "newlib_min_os_docs_test",
     size = "small",
     target_under_test = ":newlib_min_os",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["guide.md"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["book.toml"],
 )

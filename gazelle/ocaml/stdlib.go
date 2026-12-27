@@ -3,6 +3,10 @@ package ocaml
 import (
 	_ "embed"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed stdlib_modules.txt
@@ -30,10 +34,18 @@ func inCompiler(module string) bool {
 	return library || IsStdLib(module)
 }
 
+func wellKnown(c *config.Config) map[string]string {
+	labels := make(map[string]string, len(toolchainLibraries))
+	for module, name := range toolchainLibraries {
+		labels[module] = common.RulesDxLabel(c, "ocaml", name).String()
+	}
+	return labels
+}
+
 var toolchainLibraries = map[string]string{
-	"Event":      "@dx_ocaml_toolchains//:threads",
-	"Str":        "@dx_ocaml_toolchains//:str",
-	"Thread":     "@dx_ocaml_toolchains//:threads",
-	"Unix":       "@dx_ocaml_toolchains//:unix",
-	"UnixLabels": "@dx_ocaml_toolchains//:unix",
+	"Event":      "threads",
+	"Str":        "str",
+	"Thread":     "threads",
+	"Unix":       "unix",
+	"UnixLabels": "unix",
 }

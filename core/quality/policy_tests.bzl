@@ -1,7 +1,7 @@
 """Unit and analysis tests for workspace policy."""
 
 load("//core/quality/private:generated_policy.bzl", "generated_families_error")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":policy.bzl", "merge_configs", "merge_policy")
 
@@ -125,7 +125,6 @@ def policy_analysis_tests(name):
 _PROFILE_CONFIG_FIELDS = {
     "config." + tool_id: "shipped:" + directory
     for tool_id, directory in base_dirs().items()
-    if tool_id not in CONFIG_REQUIRED_TOOLS
 } | {"config.ruff": "shipped:rustfmt"}
 
 EXPECTED_PROFILE_OBSERVATIONS = "\n".join(

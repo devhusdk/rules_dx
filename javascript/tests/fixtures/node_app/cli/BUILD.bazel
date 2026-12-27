@@ -1,16 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_binary")
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library")
 load("//rust:defs.bzl", "rust_test")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
-
-exports_files(
-    [
-        "tsconfig.json",
-    ],
-    visibility = ["//visibility:public"],
-)
 
 typescript_library(
     name = "cli",
@@ -64,12 +57,29 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    javascript_srcs = ["jest.config.cjs"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//tools/ci:__pkg__",
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "main",
+    testonly = True,
+    srcs = ["main.js"],
+    deps = [
+        ":cli",
+        "//javascript/tests/fixtures/node_app:node_modules/semver",
     ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

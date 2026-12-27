@@ -1,7 +1,6 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library")
-load("//tools/docs/components:defs.bzl", "mdx_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -9,29 +8,18 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-mdx_doc_shard(
-    name = "ui_docs",
-    srcs = glob(["src/*.mdx"]) + ["side_effect.mjs"],
-    entry_points = [
-        "src/Intro.mdx",
-        "src/Outro.mdx",
-    ],
-    package = "ui",
-    tsconfig = "tsconfig.json",
-)
-
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )
 
-js_library(
+javascript_library(
     name = "side_effect",
     srcs = ["side_effect.mjs"],
 )
 
 mdx_library(
-    name = "ui_library",
+    name = "ui",
     testonly = True,
     srcs = glob(["src/*.mdx"]),
     types = ["node_fs.d.ts"],
@@ -52,8 +40,7 @@ filegroup(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

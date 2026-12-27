@@ -1,15 +1,15 @@
 """Qt C++ and QML rules over rules_cc and the pinned Qt code generators."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
+    "dx_declare_checked",
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
@@ -30,6 +30,7 @@ load(
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
+load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
@@ -47,18 +48,12 @@ qt_bundle = _qt_bundle
 QT_BUNDLE_RUNPATH = "-Wl,--disable-new-dtags,-rpath,$$ORIGIN/resources/lib"
 QT_BUNDLE_MACOS_RUNPATH = "-Wl,-rpath,@executable_path/resources/lib"
 
-QT_SOURCE_SPECS = [
-    ("c", ["c", "h"]),
-    ("cpp", ["cc", "cpp", "cxx", "hh", "hpp", "hxx"]),
-    ("qml", ["qml"]),
-]
-
 _CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 
 _QML_MODULES = ["qml", "quick", "quick_test"]
 
 def _quality_files(ctx):
-    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.qml_srcs
+    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.textual_hdrs + ctx.files.additional_compiler_inputs + ctx.files.qml_srcs
 
 def _qt_library_forward_impl(ctx):
     upstream = ctx.attr.upstream
@@ -75,11 +70,13 @@ def _qt_library_forward_impl(ctx):
     ]
 
 _SOURCE_ATTRS = {
+    "additional_compiler_inputs": attr.label_list(allow_files = True, doc = "Owned files the compile actions read."),
     "deps": attr.label_list(doc = "Dependencies the QML import context walks."),
     "hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers."),
     "moc_hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers moc reads."),
     "qml_srcs": attr.label_list(allow_files = QT_QML_SRCS, doc = "Owned QML sources."),
     "srcs": attr.label_list(allow_files = _CC_SRCS + QT_CC_HDRS, doc = "Owned C++ sources."),
+    "textual_hdrs": attr.label_list(allow_files = True, doc = "Owned files that other sources include as text."),
 }
 
 _qt_library_forward = rule(
@@ -164,7 +161,7 @@ def _qt_executable_forward_impl(ctx):
     extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
-        toolchain = find_cc_toolchain(ctx, mandatory = False)
+        toolchain = dx_optional_cc_toolchain(ctx)
         compiler = toolchain.compiler if toolchain else ""
         reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
         if reason:
@@ -356,11 +353,15 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         visibility = ["//visibility:private"],
         **dx_without_platform_kwargs(kwargs),
     )
-    _qt_library_forward(
+    dx_declare_checked(
+        _qt_library_forward,
         name = name,
+        checks = qt_library_checks(qml_srcs),
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],
+        textual_hdrs = kwargs.get("textual_hdrs") if owned else [],
+        additional_compiler_inputs = kwargs.get("additional_compiler_inputs") if owned else [],
         qml_srcs = qml_srcs,
         deps = deps,
         generated = ":" + name + "_qt",
@@ -474,6 +475,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         extra_forward_kwargs = {
             "hdrs": hdrs,
             "moc_hdrs": moc_hdrs,
+            "additional_compiler_inputs": kwargs.get("additional_compiler_inputs"),
             "deps": deps,
             "fonts": qt + "//:fonts",
             "platform_plugins": qt + "//:platforms",
@@ -482,6 +484,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platforms": platforms,
         },
         quality_srcs = srcs,
+        checks = QT_CHECKS,
         **kwargs,
     )
 

@@ -1,7 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
-
-package(default_visibility = ["//:__subpackages__"])
 
 java_test(
     name = "pure_test",
@@ -16,9 +14,7 @@ java_library(
     srcs = ["Pure.java"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

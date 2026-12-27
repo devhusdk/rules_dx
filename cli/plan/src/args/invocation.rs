@@ -28,14 +28,11 @@ pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
 #[must_use]
 #[inline]
 pub fn stamp_options(options: &[String]) -> Vec<String> {
-    let remembered = dx_path::state::quality_set_option("");
     options
         .iter()
         .filter(|option| {
             let option = option.as_str();
-            !AGENT_QUIET_FLAGS.contains(&option)
-                && !DISCARD_ANALYSIS_FLAGS.contains(&option)
-                && !option.starts_with(&remembered)
+            !AGENT_QUIET_FLAGS.contains(&option) && !DISCARD_ANALYSIS_FLAGS.contains(&option)
         })
         .cloned()
         .collect()
@@ -102,6 +99,8 @@ pub struct GenerateRequest {
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
     pub common: CommonOptions,
+    pub drop_deps: bool,
+    pub list_unresolved: bool,
     pub mode: OperationMode,
     pub targets: Vec<String>,
     pub workspace: Option<String>,
@@ -114,12 +113,11 @@ pub struct UmbrellaRequest {
     pub bazel_startup_options: Vec<String>,
     pub command: Command,
     pub common: CommonOptions,
-    pub coverage: Option<Box<Invocation>>,
     pub fail_on: Threshold,
     pub generate_bazel_options: Vec<String>,
     pub mode: OperationMode,
     pub targets: Vec<String>,
-    pub test: Option<Box<Invocation>>,
+    pub tests: Option<Box<Invocation>>,
     pub unsafe_fixes: bool,
     pub workspace: Option<String>,
 }
@@ -214,6 +212,8 @@ impl UmbrellaRequest {
         reports: Vec<ReportRequest>,
     ) -> GenerateRequest {
         GenerateRequest {
+            drop_deps: self.command == Command::Check && mode == OperationMode::Apply,
+            list_unresolved: false,
             mode,
             targets: self.targets.clone(),
             bazel_options: self.generate_bazel_options.clone(),
@@ -297,6 +297,7 @@ impl UmbrellaRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invocation {
+    pub all: bool,
     pub accept: Vec<String>,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
@@ -330,6 +331,8 @@ pub struct Invocation {
     pub fail_on: Threshold,
     pub files: bool,
     pub force: bool,
+    pub folder: String,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -337,6 +340,7 @@ pub struct Invocation {
     pub max_findings: Option<u32>,
     pub max_prs: Option<u16>,
     pub min_age: Option<u32>,
+    pub no_coverage_min: bool,
     pub no_generate: bool,
     pub offline: bool,
     pub online: bool,
@@ -367,6 +371,15 @@ pub struct Invocation {
     pub verbose: bool,
     pub verify: Option<String>,
     pub workspace: Option<String>,
+}
+
+#[must_use]
+#[inline]
+pub fn every_test_covered(options: &[String]) -> Vec<String> {
+    let mut covered = vec!["--test_tag_filters=".to_owned()];
+    covered.extend_from_slice(options);
+    covered.push("--allow_analysis_cache_discard".to_owned());
+    covered
 }
 
 impl Invocation {
@@ -448,41 +461,12 @@ impl Invocation {
         }
     }
 
-    fn coverage_reports(&self) -> Vec<ReportRequest> {
+    fn reports_in(&self, formats: &[&str]) -> Vec<ReportRequest> {
         self.reports
             .iter()
-            .filter(|report| matches!(report.format.as_str(), "lcov" | "sources"))
-            .cloned()
-            .chain(self.results_reports(".coverage"))
-            .collect()
-    }
-
-    fn test_reports(&self) -> Vec<ReportRequest> {
-        self.reports
-            .iter()
-            .filter(|report| report.format == "results")
+            .filter(|report| formats.contains(&report.format.as_str()))
             .cloned()
             .collect()
-    }
-
-    fn results_reports(&self, infix: &str) -> impl Iterator<Item = ReportRequest> {
-        self.reports
-            .iter()
-            .filter(|report| report.format == "results")
-            .map(move |report| {
-                let path = Path::new(&report.destination);
-                let stem = path
-                    .file_stem()
-                    .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-                let name = path.extension().map_or_else(
-                    || format!("{stem}{infix}"),
-                    |extension| format!("{stem}{infix}.{}", extension.to_string_lossy()),
-                );
-                ReportRequest {
-                    format: report.format.clone(),
-                    destination: path.with_file_name(name).to_string_lossy().into_owned(),
-                }
-            })
     }
 
     #[inline]
@@ -516,14 +500,31 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        Ok(GenerateRequest {
+        Ok(self.own_generate_request(false))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn init_generate_request(&self) -> GenerateRequest {
+        Self {
+            command: Command::Generate,
+            targets: Vec::new(),
+            ..self.clone()
+        }
+        .own_generate_request(true)
+    }
+
+    fn own_generate_request(&self, list_unresolved: bool) -> GenerateRequest {
+        GenerateRequest {
+            drop_deps: false,
+            list_unresolved,
             mode: self.operation(),
             targets: self.targets.clone(),
             bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),
-        })
+        }
     }
 
     #[must_use]
@@ -582,29 +583,24 @@ impl Invocation {
         self.targets.iter().all(|scope| scope == "//...")
     }
 
-    fn test_phase(
-        &self,
-        command: Command,
-        reports: Vec<ReportRequest>,
-        bazel_options: Vec<String>,
-    ) -> Box<Self> {
+    fn whole_repo_tests(&self) -> Self {
         let mut phase = self.clone();
-        phase.command = command;
         phase.apply = false;
-        phase.reports = reports;
         phase.include_edits = false;
         phase.max_findings = None;
         phase.unsafe_fixes = false;
         phase.coverage = false;
         phase.targets = vec!["//...".to_owned()];
-        phase.bazel_options = bazel_options;
-        Box::new(phase)
-    }
-
-    fn coverage_options(&self) -> Vec<String> {
-        let mut options = super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS);
-        options.push("--allow_analysis_cache_discard".to_owned());
-        options
+        if self.coverage {
+            phase.command = Command::Coverage;
+            phase.reports = self.reports_in(&["lcov", "sources", "results"]);
+            phase.bazel_options = every_test_covered(&self.bazel_options);
+            phase.fail_on = Threshold::Error;
+        } else {
+            phase.command = Command::Test;
+            phase.reports = self.reports_in(&["results"]);
+        }
+        phase
     }
 
     #[inline]
@@ -615,39 +611,14 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        let test_options = if self.coverage {
-            super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS)
-        } else {
-            None
-        };
-        let (test, coverage) = if self.applies() || !self.whole_repo() {
-            (None, None)
-        } else if let Some(test_options) = test_options {
-            (
-                Some(self.test_phase(Command::Test, self.test_reports(), test_options)),
-                Some(self.test_phase(
-                    Command::Coverage,
-                    self.coverage_reports(),
-                    self.coverage_options(),
-                )),
-            )
-        } else {
-            (
-                Some(self.test_phase(
-                    Command::Test,
-                    self.test_reports(),
-                    self.bazel_options.clone(),
-                )),
-                None,
-            )
-        };
+        let tests =
+            (!self.applies() && self.whole_repo()).then(|| Box::new(self.whole_repo_tests()));
         Ok(UmbrellaRequest {
             command: self.command,
             mode: self.operation(),
             apply: self.apply,
             targets: self.targets.clone(),
-            test,
-            coverage,
+            tests,
             bazel_options: self.quiet_bazel_options(),
             generate_bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
@@ -712,6 +683,16 @@ pub fn apply_here(
     workspace: &Path,
     cwd: &Path,
 ) -> Result<Invocation, dx_error::DxError> {
+    if invocation.command == Command::Add {
+        let folder = here_scope(workspace, cwd)
+            .ok()
+            .filter(|dir| dir != "//...")
+            .unwrap_or_default();
+        return Ok(Invocation {
+            folder,
+            ..invocation.clone()
+        });
+    }
     if !invocation.here {
         return Ok(invocation.clone());
     }
@@ -781,9 +762,8 @@ pub fn is_version(word: &str) -> bool {
 mod tests {
     use super::*;
     use crate::args;
-    use crate::args::COVERAGE_EXCLUDED_TAGS;
+    use dx_testing::cli::strings;
     use std::fs;
-    use std::path::PathBuf;
 
     #[test]
     fn update_heads_carry_startup_and_the_default_build_mode() {
@@ -844,6 +824,7 @@ mod tests {
             app_args: Vec::new(),
             agents: Vec::new(),
             ci: None,
+            no_coverage_min: false,
             no_generate: false,
             accept_license: Vec::new(),
             to: None,
@@ -874,9 +855,12 @@ mod tests {
             bundle: None,
             create: None,
             force: false,
+            folder: String::new(),
+            group: None,
             disk: false,
             bases: false,
             download_age: None,
+            all: false,
             capabilities: false,
             files: false,
             timings: false,
@@ -907,106 +891,76 @@ mod tests {
     }
 
     #[test]
-    fn results_report_goes_to_both_test_phases_under_distinct_paths() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.coverage = true;
-        check.reports = vec![ReportRequest {
-            format: "results".to_owned(),
-            destination: "out/timings.json".to_owned(),
-        }];
-        let request = check.umbrella_request().expect("umbrella");
-        let destinations = |phase: &Invocation| {
-            phase
+    fn full_repo_check_runs_the_tests_in_one_phase_unless_applying() {
+        for (coverage, command) in [(false, Command::Test), (true, Command::Coverage)] {
+            for scope in [&[][..], &["//..."], &["//...", "//..."]] {
+                let mut check = invocation_for(Command::Check, scope);
+                check.coverage = coverage;
+                let request = check.umbrella_request().expect("umbrella");
+                let tests = request.tests.expect("test phase");
+                assert_eq!(tests.command, command, "{scope:?}");
+                assert_eq!(tests.targets, ["//..."], "{scope:?}");
+
+                check.apply = true;
+                let fix = check.umbrella_request().expect("umbrella");
+                assert!(fix.tests.is_none(), "{scope:?}");
+            }
+            for scope in [&["//a/..."][..], &["//...", "//a:x"]] {
+                let mut check = invocation_for(Command::Check, scope);
+                check.coverage = coverage;
+                let narrowed = check.umbrella_request().expect("umbrella");
+                assert!(narrowed.tests.is_none(), "{scope:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn full_repo_tests_take_the_reports_and_options_of_their_command() {
+        let user = strings(&["--test_tag_filters=-audit", "--jobs=4"]);
+        let covered = [
+            strings(&["--test_tag_filters="]),
+            user.clone(),
+            strings(&["--allow_analysis_cache_discard"]),
+        ]
+        .concat();
+        for (coverage, formats, options, fail_on) in [
+            (false, &["results"][..], user.clone(), Threshold::Warning),
+            (
+                true,
+                &["results", "lcov", "sources"],
+                covered,
+                Threshold::Error,
+            ),
+        ] {
+            let mut check = invocation_for(Command::Check, &["//..."]);
+            check.coverage = coverage;
+            check.bazel_options.clone_from(&user);
+            check.reports = ["results", "sarif", "lcov", "sources"]
+                .map(|format| ReportRequest {
+                    format: format.to_owned(),
+                    destination: format!("out/{format}"),
+                })
+                .into();
+            let request = check.umbrella_request().expect("umbrella");
+            let tests = request.tests.expect("test phase");
+            let reports: Vec<(&str, &str)> = tests
                 .reports
                 .iter()
-                .map(|report| PathBuf::from(&report.destination))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            destinations(&request.test.expect("test phase")),
-            [Path::new("out/timings.json")]
-        );
-        assert_eq!(
-            destinations(&request.coverage.expect("coverage phase")),
-            [Path::new("out/timings.coverage.json")]
-        );
-    }
-
-    #[test]
-    fn full_repo_check_tests_everything_unless_applying() {
-        for scope in [&[][..], &["//..."], &["//...", "//..."]] {
-            let mut check = invocation_for(Command::Check, scope);
-            let request = check.umbrella_request().expect("umbrella");
-            let test = request.test.expect("test phase");
-            assert_eq!(test.command, Command::Test, "{scope:?}");
-            assert_eq!(test.targets, ["//..."], "{scope:?}");
-            assert!(request.coverage.is_none(), "{scope:?}");
-
-            check.coverage = true;
-            let covered = check.umbrella_request().expect("umbrella");
-            assert!(covered.test.is_some(), "{scope:?}");
-            let coverage = covered.coverage.expect("coverage phase");
-            assert_eq!(coverage.targets, ["//..."], "{scope:?}");
-
-            check.coverage = false;
-            check.apply = true;
-            let fix = check.umbrella_request().expect("umbrella");
-            assert!(fix.test.is_none(), "{scope:?}");
+                .map(|report| (report.format.as_str(), report.destination.as_str()))
+                .collect();
+            let destinations: Vec<String> = formats
+                .iter()
+                .map(|format| format!("out/{format}"))
+                .collect();
+            let expected: Vec<(&str, &str)> = formats
+                .iter()
+                .copied()
+                .zip(destinations.iter().map(String::as_str))
+                .collect();
+            assert_eq!(reports, expected);
+            assert_eq!(tests.bazel_options, options);
+            assert_eq!(tests.fail_on, fail_on);
         }
-        for scope in [&["//a/..."][..], &["//...", "//a:x"]] {
-            let narrowed = invocation_for(Command::Check, scope)
-                .umbrella_request()
-                .expect("umbrella");
-            assert!(narrowed.test.is_none(), "{scope:?}");
-        }
-    }
-
-    #[test]
-    fn full_repo_coverage_splits_the_tests_by_their_coverage_tags() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.coverage = true;
-        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
-        check.reports = vec![ReportRequest {
-            format: "lcov".to_owned(),
-            destination: "lcov.dat".to_owned(),
-        }];
-        let request = check.umbrella_request().expect("umbrella");
-        let coverage = request.coverage.expect("coverage phase");
-        assert_eq!(coverage.command, Command::Coverage);
-        assert_eq!(coverage.targets, ["//..."]);
-        assert_eq!(coverage.reports, check.reports);
-        assert_eq!(
-            coverage.bazel_options,
-            [
-                format!(
-                    "--test_tag_filters=-audit,-{}",
-                    COVERAGE_EXCLUDED_TAGS.join(",-")
-                ),
-                "--allow_analysis_cache_discard".to_owned(),
-            ]
-        );
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//..."]);
-        assert_eq!(test.reports, []);
-        assert_eq!(
-            test.bazel_options,
-            [format!(
-                "--test_tag_filters={},-audit",
-                COVERAGE_EXCLUDED_TAGS.join(",")
-            )]
-        );
-    }
-
-    #[test]
-    fn full_repo_coverage_runs_each_test_once_under_a_user_include_filter() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.coverage = true;
-        check.bazel_options = vec!["--test_tag_filters=foo".to_owned()];
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.bazel_options, check.bazel_options);
-        assert!(request.coverage.is_none());
     }
 
     #[test]
@@ -1387,9 +1341,7 @@ mod tests {
 
     #[test]
     fn stamp_options_leave_the_callers_options() {
-        let remembered = dx_path::state::quality_set_option("rust");
         let mut session = agent(&["build", "--output=json", "--", "--jobs=4"]);
-        session.bazel_options.insert(0, remembered);
         session.discard_analysis_state();
         assert_eq!(
             stamp_options(&session.quiet_bazel_options()),

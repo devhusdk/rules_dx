@@ -1,4 +1,4 @@
-"""Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
+"""The rules that run the format and lint aspects of each language on a fixture."""
 
 load("//ansible/private/quality:ansible.bzl", "real_ansible_format_aspect", "real_ansible_lint_aspect")
 load("//avro/private/quality:avro.bzl", "real_avro_lint_aspect")
@@ -18,8 +18,8 @@ load("//flatbuffers/private/quality:flatbuffers.bzl", "real_flatbuffers_lint_asp
 load("//fortran/private/quality:fortran.bzl", "real_fortran_lint_aspect")
 load("//go/private/quality:go.bzl", "real_go_format_aspect", "real_go_lint_aspect")
 load("//haskell/private/quality:haskell.bzl", "real_haskell_format_aspect", "real_haskell_lint_aspect")
-load("//java/private/quality:jvm.bzl", "real_jvm_format_aspect", "real_jvm_lint_aspect", "real_pkl_lint_aspect")
-load("//javascript/private/quality:js.bzl", "real_js_eslint_lint_aspect", "real_js_gplint_lint_aspect", "real_js_graphql_eslint_lint_aspect", "real_js_prettier_format_aspect", "real_js_redocly_lint_aspect", "real_js_remark_format_aspect", "real_js_stylelint_lint_aspect")
+load("//java/private/quality:jvm.bzl", "real_jvm_format_aspect", "real_jvm_lint_aspect")
+load("//javascript/private/quality:js.bzl", "real_js_eslint_lint_aspect", "real_js_graphql_eslint_lint_aspect", "real_js_prettier_format_aspect", "real_js_redocly_lint_aspect", "real_js_remark_format_aspect", "real_js_stylelint_lint_aspect")
 load("//julia/private/quality:julia.bzl", "real_julia_format_aspect", "real_julia_lint_aspect")
 load("//kotlin/private/quality:kotlin.bzl", "real_kotlin_format_aspect", "real_kotlin_lint_aspect")
 load("//kubernetes/private/quality:kubernetes.bzl", "real_kubernetes_lint_aspect")
@@ -42,150 +42,303 @@ load("//zig/private/quality:zig.bzl", "real_zig_format_aspect", "real_zig_lint_a
 
 visibility(["//..."])
 
-ansible_format_subject = config_subject_rule([real_ansible_format_aspect])
+QUALITY_ASPECTS = {
+    "ansible": {
+        "format": [real_ansible_format_aspect],
+        "lint": [real_ansible_lint_aspect],
+    },
+    "avro": {
+        "lint": [real_avro_lint_aspect],
+    },
+    "bicep": {
+        "format": [real_bicep_format_aspect],
+        "lint": [real_bicep_lint_aspect],
+    },
+    "capnproto": {
+        "lint": [real_capnp_lint_aspect],
+    },
+    "cc": {
+        "format": [real_cc_format_aspect],
+        "lint": [real_cc_lint_aspect],
+    },
+    "cloudformation": {
+        "lint": [real_cloudformation_lint_aspect],
+    },
+    "cmake": {
+        "format": [real_cmake_format_aspect],
+        "lint": [real_cmake_lint_aspect],
+    },
+    "d": {
+        "lint": [real_d_lint_aspect],
+    },
+    "dart": {
+        "format": [real_dart_format_aspect],
+        "lint": [real_dart_lint_aspect],
+    },
+    "dockerfile": {
+        "lint": [real_dockerfile_lint_aspect],
+    },
+    "dotnet": {
+        "format": [real_dotnet_format_aspect],
+        "lint": [real_dotnet_lint_aspect],
+    },
+    "elixir": {
+        "format": [real_elixir_format_aspect],
+        "lint": [real_elixir_lint_aspect],
+    },
+    "erlang": {
+        "format": [real_erlang_format_aspect],
+        "lint": [real_erlang_lint_aspect],
+    },
+    "flatbuffers": {
+        "lint": [real_flatbuffers_lint_aspect],
+    },
+    "fortran": {
+        "lint": [real_fortran_lint_aspect],
+    },
+    "go": {
+        "format": [real_go_format_aspect],
+        "lint": [real_go_lint_aspect],
+    },
+    "haskell": {
+        "format": [real_haskell_format_aspect],
+        "lint": [real_haskell_lint_aspect],
+    },
+    "java": {
+        "format": [real_jvm_format_aspect],
+        "lint": [real_jvm_lint_aspect],
+    },
+    "javascript": {
+        "format": [
+            real_js_prettier_format_aspect,
+            real_js_remark_format_aspect,
+        ],
+        "lint": [
+            real_js_eslint_lint_aspect,
+            real_js_graphql_eslint_lint_aspect,
+            real_js_redocly_lint_aspect,
+            real_js_stylelint_lint_aspect,
+        ],
+    },
+    "julia": {
+        "format": [real_julia_format_aspect],
+        "lint": [real_julia_lint_aspect],
+    },
+    "kotlin": {
+        "format": [real_kotlin_format_aspect],
+        "lint": [real_kotlin_lint_aspect],
+    },
+    "kubernetes": {
+        "lint": [real_kubernetes_lint_aspect],
+    },
+    "lua": {
+        "format": [real_lua_format_aspect],
+        "lint": [real_lua_lint_aspect],
+    },
+    "make": {
+        "format": [real_make_format_aspect],
+        "lint": [real_make_lint_aspect],
+    },
+    "ocaml": {
+        "format": [real_ocaml_format_aspect],
+        "lint": [real_ocaml_lint_aspect],
+    },
+    "perl": {
+        "format": [real_perl_format_aspect],
+        "lint": [real_perl_lint_aspect],
+    },
+    "php": {
+        "lint": [real_php_lint_aspect],
+    },
+    "powershell": {
+        "format": [real_powershell_format_aspect],
+        "lint": [real_powershell_lint_aspect],
+    },
+    "protobuf": {
+        "format": [real_protobuf_format_aspect],
+        "lint": [real_protobuf_lint_aspect],
+    },
+    "python": {
+        "format": [real_python_format_aspect],
+        "lint": [real_python_lint_aspect],
+    },
+    "rego": {
+        "format": [real_rego_format_aspect],
+        "lint": [real_rego_lint_aspect],
+    },
+    "ruby": {
+        "format": [real_ruby_format_aspect],
+        "lint": [real_ruby_lint_aspect],
+    },
+    "rust": {
+        "format": [real_rust_format_aspect],
+        "lint": [real_rust_lint_aspect],
+    },
+    "scala": {
+        "format": [real_scala_format_aspect],
+        "lint": [real_scala_lint_aspect],
+    },
+    "sql": {
+        "format": [real_sql_format_aspect],
+        "lint": [real_sql_lint_aspect],
+    },
+    "swift": {
+        "format": [real_swift_format_aspect],
+        "lint": [real_swift_lint_aspect],
+    },
+    "terraform": {
+        "format": [real_terraform_format_aspect],
+        "lint": [real_terraform_lint_aspect],
+    },
+    "thrift": {
+        "lint": [real_thrift_lint_aspect],
+    },
+    "zig": {
+        "format": [real_zig_format_aspect],
+        "lint": [real_zig_lint_aspect],
+    },
+}
 
-ansible_lint_subject = config_subject_rule([real_ansible_lint_aspect])
+ansible_format_subject = config_subject_rule(QUALITY_ASPECTS["ansible"]["format"])
 
-api_spec_format_subject = config_subject_rule([real_protobuf_format_aspect])
+ansible_lint_subject = config_subject_rule(QUALITY_ASPECTS["ansible"]["lint"])
 
-api_spec_lint_subject = config_subject_rule([real_protobuf_lint_aspect])
+avro_lint_subject = config_subject_rule(QUALITY_ASPECTS["avro"]["lint"])
 
-avro_lint_subject = config_subject_rule([real_avro_lint_aspect])
+bicep_format_subject = config_subject_rule(QUALITY_ASPECTS["bicep"]["format"])
 
-bicep_format_subject = config_subject_rule([real_bicep_format_aspect])
+bicep_lint_subject = config_subject_rule(QUALITY_ASPECTS["bicep"]["lint"])
 
-bicep_lint_subject = config_subject_rule([real_bicep_lint_aspect])
+capnproto_lint_subject = config_subject_rule(QUALITY_ASPECTS["capnproto"]["lint"])
 
-capnproto_lint_subject = config_subject_rule([real_capnp_lint_aspect])
+cc_format_subject = config_subject_rule(QUALITY_ASPECTS["cc"]["format"])
 
-cc_format_subject = config_subject_rule([real_cc_format_aspect])
+cc_lint_subject = config_subject_rule(QUALITY_ASPECTS["cc"]["lint"])
 
-cc_lint_subject = config_subject_rule([real_cc_lint_aspect])
+cloudformation_lint_subject = config_subject_rule(QUALITY_ASPECTS["cloudformation"]["lint"])
 
-cloudformation_lint_subject = config_subject_rule([real_cloudformation_lint_aspect])
+cmake_format_subject = config_subject_rule(QUALITY_ASPECTS["cmake"]["format"])
 
-cmake_format_subject = config_subject_rule([real_cmake_format_aspect])
+cmake_lint_subject = config_subject_rule(QUALITY_ASPECTS["cmake"]["lint"])
 
-cmake_lint_subject = config_subject_rule([real_cmake_lint_aspect])
+d_lint_subject = config_subject_rule(QUALITY_ASPECTS["d"]["lint"])
 
-d_lint_subject = config_subject_rule([real_d_lint_aspect])
+dart_format_subject = config_subject_rule(QUALITY_ASPECTS["dart"]["format"])
 
-dart_format_subject = config_subject_rule([real_dart_format_aspect])
+dart_lint_subject = config_subject_rule(QUALITY_ASPECTS["dart"]["lint"])
 
-dart_lint_subject = config_subject_rule([real_dart_lint_aspect])
+dockerfile_lint_subject = config_subject_rule(QUALITY_ASPECTS["dockerfile"]["lint"])
 
-dockerfile_lint_subject = config_subject_rule([real_dockerfile_lint_aspect])
+dotnet_format_subject = config_subject_rule(QUALITY_ASPECTS["dotnet"]["format"])
 
-dotnet_format_subject = config_subject_rule([real_dotnet_format_aspect])
+dotnet_lint_subject = config_subject_rule(QUALITY_ASPECTS["dotnet"]["lint"])
 
-dotnet_lint_subject = config_subject_rule([real_dotnet_lint_aspect])
+elixir_format_subject = config_subject_rule(QUALITY_ASPECTS["elixir"]["format"])
 
-elixir_format_subject = config_subject_rule([real_elixir_format_aspect])
+elixir_lint_subject = config_subject_rule(QUALITY_ASPECTS["elixir"]["lint"])
 
-elixir_lint_subject = config_subject_rule([real_elixir_lint_aspect])
+erlang_format_subject = config_subject_rule(QUALITY_ASPECTS["erlang"]["format"])
 
-erlang_format_subject = config_subject_rule([real_erlang_format_aspect])
+erlang_lint_subject = config_subject_rule(QUALITY_ASPECTS["erlang"]["lint"])
 
-erlang_lint_subject = config_subject_rule([real_erlang_lint_aspect])
+flatbuffers_lint_subject = config_subject_rule(QUALITY_ASPECTS["flatbuffers"]["lint"])
 
-flatbuffers_lint_subject = config_subject_rule([real_flatbuffers_lint_aspect])
+fortran_lint_subject = config_subject_rule(QUALITY_ASPECTS["fortran"]["lint"])
 
-fortran_lint_subject = config_subject_rule([real_fortran_lint_aspect])
+go_format_subject = config_subject_rule(QUALITY_ASPECTS["go"]["format"])
 
-go_format_subject = config_subject_rule([real_go_format_aspect])
+go_lint_subject = config_subject_rule(QUALITY_ASPECTS["go"]["lint"])
 
-go_lint_subject = config_subject_rule([real_go_lint_aspect])
+haskell_format_subject = config_subject_rule(QUALITY_ASPECTS["haskell"]["format"])
 
-haskell_format_subject = config_subject_rule([real_haskell_format_aspect])
+haskell_lint_subject = config_subject_rule(QUALITY_ASPECTS["haskell"]["lint"])
 
-haskell_lint_subject = config_subject_rule([real_haskell_lint_aspect])
+java_format_subject = config_subject_rule(QUALITY_ASPECTS["java"]["format"])
 
-java_format_subject = config_subject_rule([real_jvm_format_aspect])
+java_lint_subject = config_subject_rule(QUALITY_ASPECTS["java"]["lint"])
 
-java_lint_subject = config_subject_rule([real_jvm_lint_aspect, real_pkl_lint_aspect])
+javascript_format_subject = config_subject_rule(QUALITY_ASPECTS["javascript"]["format"])
 
-javascript_format_subject = config_subject_rule([real_js_prettier_format_aspect, real_js_remark_format_aspect])
+javascript_lint_subject = config_subject_rule(QUALITY_ASPECTS["javascript"]["lint"])
 
-javascript_lint_subject = config_subject_rule([real_js_eslint_lint_aspect, real_js_gplint_lint_aspect, real_js_graphql_eslint_lint_aspect, real_js_redocly_lint_aspect, real_js_stylelint_lint_aspect])
+julia_format_subject = config_subject_rule(QUALITY_ASPECTS["julia"]["format"])
 
-julia_format_subject = config_subject_rule([real_julia_format_aspect])
+julia_lint_subject = config_subject_rule(QUALITY_ASPECTS["julia"]["lint"])
 
-julia_lint_subject = config_subject_rule([real_julia_lint_aspect])
+kotlin_format_subject = config_subject_rule(QUALITY_ASPECTS["kotlin"]["format"])
 
-kotlin_format_subject = config_subject_rule([real_kotlin_format_aspect])
+kotlin_lint_subject = config_subject_rule(QUALITY_ASPECTS["kotlin"]["lint"])
 
-kotlin_lint_subject = config_subject_rule([real_kotlin_lint_aspect])
+kubernetes_lint_subject = config_subject_rule(QUALITY_ASPECTS["kubernetes"]["lint"])
 
-kubernetes_lint_subject = config_subject_rule([real_kubernetes_lint_aspect])
+lua_format_subject = config_subject_rule(QUALITY_ASPECTS["lua"]["format"])
 
-lua_format_subject = config_subject_rule([real_lua_format_aspect])
+lua_lint_subject = config_subject_rule(QUALITY_ASPECTS["lua"]["lint"])
 
-lua_lint_subject = config_subject_rule([real_lua_lint_aspect])
+make_format_subject = config_subject_rule(QUALITY_ASPECTS["make"]["format"])
 
-make_format_subject = config_subject_rule([real_make_format_aspect])
+make_lint_subject = config_subject_rule(QUALITY_ASPECTS["make"]["lint"])
 
-make_lint_subject = config_subject_rule([real_make_lint_aspect])
+ocaml_format_subject = config_subject_rule(QUALITY_ASPECTS["ocaml"]["format"])
 
-ocaml_format_subject = config_subject_rule([real_ocaml_format_aspect])
+ocaml_lint_subject = config_subject_rule(QUALITY_ASPECTS["ocaml"]["lint"])
 
-ocaml_lint_subject = config_subject_rule([real_ocaml_lint_aspect])
+perl_format_subject = config_subject_rule(QUALITY_ASPECTS["perl"]["format"])
 
-perl_format_subject = config_subject_rule([real_perl_format_aspect])
+perl_lint_subject = config_subject_rule(QUALITY_ASPECTS["perl"]["lint"])
 
-perl_lint_subject = config_subject_rule([real_perl_lint_aspect])
+php_lint_subject = config_subject_rule(QUALITY_ASPECTS["php"]["lint"])
 
-php_lint_subject = config_subject_rule([real_php_lint_aspect])
+powershell_format_subject = config_subject_rule(QUALITY_ASPECTS["powershell"]["format"])
 
-powershell_format_subject = config_subject_rule([real_powershell_format_aspect])
+powershell_lint_subject = config_subject_rule(QUALITY_ASPECTS["powershell"]["lint"])
 
-powershell_lint_subject = config_subject_rule([real_powershell_lint_aspect])
+protobuf_format_subject = config_subject_rule(QUALITY_ASPECTS["protobuf"]["format"])
 
-python_format_subject = config_subject_rule([real_python_format_aspect])
+protobuf_lint_subject = config_subject_rule(QUALITY_ASPECTS["protobuf"]["lint"])
 
-python_lint_subject = config_subject_rule([real_python_lint_aspect])
+python_format_subject = config_subject_rule(QUALITY_ASPECTS["python"]["format"])
 
-rego_format_subject = config_subject_rule([real_rego_format_aspect])
+python_lint_subject = config_subject_rule(QUALITY_ASPECTS["python"]["lint"])
 
-rego_lint_subject = config_subject_rule([real_rego_lint_aspect])
+rego_format_subject = config_subject_rule(QUALITY_ASPECTS["rego"]["format"])
 
-ruby_format_subject = config_subject_rule([real_ruby_format_aspect])
+rego_lint_subject = config_subject_rule(QUALITY_ASPECTS["rego"]["lint"])
 
-ruby_lint_subject = config_subject_rule([real_ruby_lint_aspect])
+ruby_format_subject = config_subject_rule(QUALITY_ASPECTS["ruby"]["format"])
 
-rust_format_subject = config_subject_rule([real_rust_format_aspect])
+ruby_lint_subject = config_subject_rule(QUALITY_ASPECTS["ruby"]["lint"])
 
-rust_lint_subject = config_subject_rule([real_rust_lint_aspect])
+rust_format_subject = config_subject_rule(QUALITY_ASPECTS["rust"]["format"])
 
-scala_format_subject = config_subject_rule([real_scala_format_aspect])
+rust_lint_subject = config_subject_rule(QUALITY_ASPECTS["rust"]["lint"])
 
-scala_lint_subject = config_subject_rule([real_scala_lint_aspect])
+scala_format_subject = config_subject_rule(QUALITY_ASPECTS["scala"]["format"])
 
-sql_format_subject = config_subject_rule([real_sql_format_aspect])
+scala_lint_subject = config_subject_rule(QUALITY_ASPECTS["scala"]["lint"])
 
-sql_lint_subject = config_subject_rule([real_sql_lint_aspect])
+sql_format_subject = config_subject_rule(QUALITY_ASPECTS["sql"]["format"])
 
-swift_format_subject = config_subject_rule([real_swift_format_aspect])
+sql_lint_subject = config_subject_rule(QUALITY_ASPECTS["sql"]["lint"])
 
-swift_lint_subject = config_subject_rule([real_swift_lint_aspect])
+swift_format_subject = config_subject_rule(QUALITY_ASPECTS["swift"]["format"])
 
-terraform_format_subject = config_subject_rule([real_terraform_format_aspect])
+swift_lint_subject = config_subject_rule(QUALITY_ASPECTS["swift"]["lint"])
 
-terraform_lint_subject = config_subject_rule([real_terraform_lint_aspect])
+terraform_format_subject = config_subject_rule(QUALITY_ASPECTS["terraform"]["format"])
 
-thrift_lint_subject = config_subject_rule([real_thrift_lint_aspect])
+terraform_lint_subject = config_subject_rule(QUALITY_ASPECTS["terraform"]["lint"])
 
-zig_format_subject = config_subject_rule([real_zig_format_aspect])
+thrift_lint_subject = config_subject_rule(QUALITY_ASPECTS["thrift"]["lint"])
 
-zig_lint_subject = config_subject_rule([real_zig_lint_aspect])
+zig_format_subject = config_subject_rule(QUALITY_ASPECTS["zig"]["format"])
+
+zig_lint_subject = config_subject_rule(QUALITY_ASPECTS["zig"]["lint"])
 
 QUALITY_SUBJECTS = {
     "ansible": {
         "format": ansible_format_subject,
         "lint": ansible_lint_subject,
-    },
-    "api_spec": {
-        "format": api_spec_format_subject,
-        "lint": api_spec_lint_subject,
     },
     "avro": {
         "lint": avro_lint_subject,
@@ -285,6 +438,10 @@ QUALITY_SUBJECTS = {
     "powershell": {
         "format": powershell_format_subject,
         "lint": powershell_lint_subject,
+    },
+    "protobuf": {
+        "format": protobuf_format_subject,
+        "lint": protobuf_lint_subject,
     },
     "python": {
         "format": python_format_subject,

@@ -400,6 +400,20 @@ fn an_attribute_only_one_of_two_upstream_rules_takes_says_so() {
 }
 
 #[test]
+fn an_upstream_rule_with_two_load_labels_is_named_once() {
+    let mut twice = upstream();
+    twice.mapping = mapping(&[
+        ("@rules_c//c:cc_test.bzl", "cc_test", "c_test"),
+        ("@rules_c//c:defs.bzl", "cc_test", "c_test"),
+    ]);
+    let page = joined(&twice).expect("page");
+    assert!(
+        page.contains("`c_test` passes these on to `cc_test` in `@rules_c//c:cc_test.bzl`. "),
+        "{page}"
+    );
+}
+
+#[test]
 fn stale_upstream_names_are_refused() {
     let stale = |change: fn(&mut Upstream)| {
         let mut changed = upstream();

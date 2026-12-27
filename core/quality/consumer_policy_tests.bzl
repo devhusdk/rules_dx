@@ -52,8 +52,6 @@ def _consumer_policy_impl(ctx):
     results = sorted(results)
     exec_os = ctx.attr.exec_os[ExecOsInfo]
     skipped = ctx.attr.windows_exec_skipped if exec_os.windows else []
-    if exec_os.windows_arm64:
-        skipped = skipped + ctx.attr.windows_arm64_exec_skipped
     if exec_os.macos_x86_64:
         skipped = skipped + ctx.attr.macos_x86_64_exec_skipped
     expected = [name for name in ctx.attr.expected_dx_results if name not in skipped]
@@ -91,9 +89,6 @@ _consumer_policy_test = rule(
             "windows_exec_skipped": attr.string_list(
                 doc = "Expected results a Windows execution platform reports as skipped instead.",
             ),
-            "windows_arm64_exec_skipped": attr.string_list(
-                doc = "Further expected results a Windows arm64 execution platform reports as skipped because a tool has no windows_arm64 build.",
-            ),
             "macos_x86_64_exec_skipped": attr.string_list(
                 doc = "Further expected results a macOS x86_64 execution platform reports as skipped because a tool has no macos_x86_64 build.",
             ),
@@ -109,13 +104,9 @@ _consumer_policy_test = rule(
     ),
 )
 
-def _result_keys(expected_dx_results, absent_keys):
-    """Returns the sorted aspect keys named by expected results plus the keys that must stay absent."""
+def _result_keys(expected_dx_results):
+    """Returns the sorted aspect keys named by expected results."""
     keys = {}
-    for key in absent_keys:
-        if key not in _ASPECTS_BY_RESULT:
-            fail("no real aspect for absent key " + key)
-        keys[key] = True
     for result in expected_dx_results:
         key = result.rsplit("-real-", 1)[1].removesuffix(".pb")
         if key not in _ASPECTS_BY_RESULT:
@@ -187,7 +178,7 @@ _SHARED_SETTINGS = {
 }
 
 def _config_is_source_impl(env, target):
-    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename == "biome.json"]
+    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename in ["biome.json", "config.json"]]
     asserts.equals(env, ["core/quality/tests/fixtures/consumer_policy/checked_config/biome.json"], staged)
 
 _config_is_source_test = target_test(
@@ -299,17 +290,15 @@ def consumer_policy_tests(name, cases, **kwargs):
     _exec_os(name = exec_os, testonly = True)
     for case in cases:
         skipped = case.get("windows_exec_skipped", [])
-        arm64_skipped = case.get("windows_arm64_exec_skipped", [])
         macos_skipped = case.get("macos_x86_64_exec_skipped", [])
-        unexpected = [result for result in skipped + arm64_skipped + macos_skipped if result not in case["expected_dx_results"]]
+        unexpected = [result for result in skipped + macos_skipped if result not in case["expected_dx_results"]]
         if unexpected:
             fail("%s: case %s skips %s on some execution platform, which are not in its expected_dx_results" % (name, case["case"], unexpected))
-        subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"], case.get("absent_keys", []))}
+        subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"])}
         _consumer_policy_test(
             name = name + "_" + case["case"] + "_test",
             expected_dx_results = case["expected_dx_results"],
             windows_exec_skipped = skipped,
-            windows_arm64_exec_skipped = arm64_skipped,
             macos_x86_64_exec_skipped = macos_skipped,
             config = case["config"],
             exec_os = ":" + exec_os,

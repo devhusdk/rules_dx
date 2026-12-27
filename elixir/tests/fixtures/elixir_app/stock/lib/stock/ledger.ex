@@ -7,7 +7,8 @@ defmodule Stock.Ledger do
 
   @default_max_units 1000
 
-  def start_link(_opts), do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
+  def start_link(_opts),
+    do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
 
   @doc """
   Returns the per-item limit from the `:stock` application environment.
@@ -22,7 +23,8 @@ defmodule Stock.Ledger do
   @doc """
   Removes units of one item, refusing to go below zero.
   """
-  def take(%Catalog.Item{} = item), do: GenServer.call(__MODULE__, {:take, item})
+  def take(%Catalog.Item{} = item),
+    do: GenServer.call(__MODULE__, {:take, item})
 
   @doc """
   Returns the units held for one item name.

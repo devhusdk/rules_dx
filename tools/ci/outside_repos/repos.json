@@ -1,127 +1,258 @@
 [
-  {
-    "url": "https://github.com/antirez/kilo",
-    "commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
-    "languages": ["cc", "make"]
-  },
-  {
-    "url": "https://github.com/apple/swift-argument-parser",
-    "commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
-    "languages": ["swift"]
-  },
-  {
-    "url": "https://github.com/axios/axios",
-    "commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
-    "languages": ["javascript", "typescript"]
-  },
-  {
-    "url": "https://github.com/elixir-plug/plug",
-    "commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
-    "languages": ["elixir"]
-  },
-  {
-    "url": "https://github.com/felangel/equatable",
-    "commit": "832990678125b10103b26500ce8ce7188d775925",
-    "languages": ["dart"]
-  },
-  {
-    "url": "https://github.com/google/gson",
-    "commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
-    "languages": ["java"]
-  },
-  {
-    "url": "https://github.com/GoogleCloudPlatform/microservices-demo",
-    "commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
-    "languages": ["csharp", "dockerfile", "go", "helm", "java", "javascript", "kubernetes", "python", "terraform"]
-  },
-  {
-    "url": "https://github.com/Hejsil/zig-clap",
-    "commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
-    "languages": ["zig"]
-  },
-  {
-    "url": "https://github.com/huggingface/tokenizers",
-    "commit": "4237463b697d294d7dccabf58f8c52ef3e0896a5",
-    "languages": ["javascript", "python", "rust", "typescript"]
-  },
-  {
-    "url": "https://github.com/jaspervdj/patat",
-    "commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
-    "languages": ["haskell"]
-  },
-  {
-    "url": "https://github.com/JuliaLang/Example.jl",
-    "commit": "82d1224c32990c0105898fa44009864f5648e98d",
-    "languages": ["julia"]
-  },
-  {
-    "url": "https://github.com/kikito/middleclass",
-    "commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
-    "languages": ["lua"]
-  },
-  {
-    "url": "https://github.com/mirage/alcotest",
-    "commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
-    "languages": ["ocaml"]
-  },
-  {
-    "url": "https://github.com/mojolicious/mojo",
-    "commit": "ab41dfb71c97b9157b86060c85cd7f04d109125e",
-    "languages": ["perl"]
-  },
-  {
-    "url": "https://github.com/ninenines/cowboy",
-    "commit": "58363252df392d3b24fd680c01fd2994828a599f",
-    "languages": ["erlang"]
-  },
-  {
-    "url": "https://github.com/pallets/flask",
-    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
-    "languages": ["python"]
-  },
-  {
-    "url": "https://github.com/satnaing/astro-paper",
-    "commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
-    "languages": ["astro", "mdx", "typescript"]
-  },
-  {
-    "url": "https://github.com/scopt/scopt",
-    "commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
-    "languages": ["scala"]
-  },
-  {
-    "url": "https://github.com/sharkdp/fd",
-    "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
-    "languages": ["rust"]
-  },
-  {
-    "url": "https://github.com/sinatra/sinatra",
-    "commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
-    "languages": ["ruby"]
-  },
-  {
-    "url": "https://github.com/slimphp/Slim",
-    "commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
-    "languages": ["php"]
-  },
-  {
-    "url": "https://github.com/spf13/cobra",
-    "commit": "7e347144575b042e329f09a3d14110197f6d293a",
-    "languages": ["go"]
-  },
-  {
-    "url": "https://github.com/square/okio",
-    "commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
-    "languages": ["java", "kotlin"]
-  },
-  {
-    "url": "https://github.com/sveltejs/realworld",
-    "commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
-    "languages": ["javascript", "svelte"]
-  },
-  {
-    "url": "https://github.com/vuejs/create-vue",
-    "commit": "857c0d15b0ad76a662cd5105e87742494f106735",
-    "languages": ["typescript", "vue"]
-  }
+	{
+		"url": "https://github.com/antirez/kilo",
+		"commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
+		"languages": ["cc", "make"],
+		"expect_findings": {
+			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
+			"reason": "problems in kilo.c and the Makefile"
+		}
+	},
+	{
+		"url": "https://github.com/apple/swift-argument-parser",
+		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
+		"languages": ["swift"]
+	},
+	{
+		"url": "https://github.com/axios/axios",
+		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
+		"languages": ["javascript", "typescript"],
+		"user_steps": [
+			{
+				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript axios",
+				"reason": "the CI of axios installs the packed axios into tests/module/cjs, and its package.json does not declare it"
+			},
+			{
+				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript axios",
+				"reason": "the CI of axios installs the packed axios into tests/module/esm, and its package.json does not declare it"
+			},
+			{
+				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
+				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
+			}
+		]
+	},
+	{
+		"url": "https://github.com/elixir-plug/plug",
+		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
+		"languages": ["elixir"]
+	},
+	{
+		"url": "https://github.com/felangel/equatable",
+		"commit": "832990678125b10103b26500ce8ce7188d775925",
+		"languages": ["dart"],
+		"expect_findings": {
+			"tools": ["dart", "lychee", "markdown_check", "yamllint", "zizmor"],
+			"reason": "problems in the workflow, the issue and pull request templates, the documents and the tests"
+		}
+	},
+	{
+		"url": "https://github.com/google/gson",
+		"commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+		"languages": ["java"]
+	},
+	{
+		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
+		"commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
+		"languages": [
+			"csharp",
+			"dockerfile",
+			"go",
+			"helm",
+			"java",
+			"javascript",
+			"kubernetes",
+			"python",
+			"terraform"
+		]
+	},
+	{
+		"url": "https://github.com/Hejsil/zig-clap",
+		"commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
+		"languages": ["zig"],
+		"expect_findings": {
+			"tools": ["markdown_check", "typos", "zig_ast_check", "zizmor"],
+			"reason": "problems in the workflows, README.md and a comment in clap/streaming.zig, and casts without a SAFETY comment, catch unreachable and std.debug.print in the Zig files"
+		}
+	},
+	{
+		"url": "https://github.com/huggingface/tokenizers",
+		"commit": "4237463b697d294d7dccabf58f8c52ef3e0896a5",
+		"languages": ["javascript", "python", "rust", "typescript"],
+		"user_steps": [
+			{
+				"path": "bindings/wasm/js/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript bindings/wasm/js/tokenizers_wasm",
+				"reason": "wasm-pack writes tokenizers_wasm when it builds the bindings, so the file is not in the repository"
+			}
+		]
+	},
+	{
+		"url": "https://github.com/jaspervdj/patat",
+		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
+		"languages": ["haskell"]
+	},
+	{
+		"url": "https://github.com/JuliaLang/Example.jl",
+		"commit": "82d1224c32990c0105898fa44009864f5648e98d",
+		"languages": ["julia"],
+		"expect_findings": {
+			"tools": ["julialint", "markdown_check", "yamllint", "zizmor"],
+			"reason": "problems in the workflows, the issue templates and the tests"
+		}
+	},
+	{
+		"url": "https://github.com/kikito/middleclass",
+		"commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
+		"languages": ["lua"]
+	},
+	{
+		"url": "https://github.com/mirage/alcotest",
+		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
+		"languages": ["ocaml"]
+	},
+	{
+		"url": "https://github.com/mojolicious/mojo",
+		"commit": "ab41dfb71c97b9157b86060c85cd7f04d109125e",
+		"languages": ["perl"],
+		"user_steps": [
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import perl EV",
+				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"biome",
+				"eslint",
+				"markdown_check",
+				"perlcritic",
+				"stylelint",
+				"typos",
+				"yamlfmt",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "two templates in t/mojolicious are not valid JSON and YAML, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+		}
+	},
+	{
+		"url": "https://github.com/ninenines/cowboy",
+		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
+		"languages": ["erlang"]
+	},
+	{
+		"url": "https://github.com/pallets/flask",
+		"commit": "49943b5a94413a530761350f04e896f76e8d620e",
+		"languages": ["python"],
+		"user_steps": [
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_module_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_package_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python installed_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python namespace",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			}
+		]
+	},
+	{
+		"url": "https://github.com/satnaing/astro-paper",
+		"commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
+		"languages": ["astro", "mdx", "typescript"]
+	},
+	{
+		"url": "https://github.com/scopt/scopt",
+		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
+		"languages": ["scala"]
+	},
+	{
+		"url": "https://github.com/sharkdp/fd",
+		"commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+		"languages": ["rust"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"clippy",
+				"markdown_check",
+				"shellcheck",
+				"typos",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Rust code, the workflow, the issue template, the shell scripts, the Makefile and the documents"
+		}
+	},
+	{
+		"url": "https://github.com/sinatra/sinatra",
+		"commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
+		"languages": ["ruby"]
+	},
+	{
+		"url": "https://github.com/slimphp/Slim",
+		"commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
+		"languages": ["php"]
+	},
+	{
+		"url": "https://github.com/spf13/cobra",
+		"commit": "7e347144575b042e329f09a3d14110197f6d293a",
+		"languages": ["go"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"errcheck",
+				"govet",
+				"markdown_check",
+				"staticcheck",
+				"typos",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Go code, the workflows, the YAML files, the Makefile and the documents"
+		}
+	},
+	{
+		"url": "https://github.com/square/okio",
+		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
+		"languages": ["java", "kotlin"]
+	},
+	{
+		"url": "https://github.com/sveltejs/realworld",
+		"commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
+		"languages": ["javascript", "svelte"]
+	},
+	{
+		"url": "https://github.com/vuejs/create-vue",
+		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
+		"languages": ["typescript", "vue"]
+	}
 ]

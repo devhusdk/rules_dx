@@ -10,6 +10,8 @@ path = "src/lib.rs"
 
 [dependencies]
 cargo-lock = "11"
+nodejs-semver = "7"
+quick-xml = "0.41"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 toml = { version = "1", default-features = false, features = [

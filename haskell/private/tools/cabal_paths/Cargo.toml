@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "haskell_cabal_paths"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "haskell_cabal_paths"
+path = "src/lib.rs"
+
+[[bin]]
+name = "haskell_cabal_paths"
+path = "src/main.rs"

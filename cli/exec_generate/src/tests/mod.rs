@@ -20,6 +20,13 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
 
+fn proxy() -> (String, String) {
+    (
+        "HTTPS_PROXY".to_owned(),
+        "http://proxy.invalid:3128".to_owned(),
+    )
+}
+
 struct ModuleAtRefresh<'a> {
     inner: FakeRunner,
     seen: RefCell<Vec<BTreeSet<String>>>,
@@ -44,9 +51,9 @@ impl dx_process::Runner for ModuleAtRefresh<'_> {
         if argv.iter().any(|arg| arg == "deps")
             && argv.iter().any(|arg| arg == "--lockfile_mode=update")
         {
-            self.seen
-                .borrow_mut()
-                .push(dx_adopt::module_deps(self.workspace));
+            let deps = dx_adopt::module_deps(self.workspace)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            self.seen.borrow_mut().push(deps);
         }
         self.inner.run(argv, cwd, env)
     }
@@ -103,3 +110,4 @@ mod host_inputs;
 mod lock_resolvers;
 mod lock_wiring;
 mod targets;
+mod wheel_imports;

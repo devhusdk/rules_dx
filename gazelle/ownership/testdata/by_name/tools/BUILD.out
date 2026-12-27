@@ -1,4 +1,5 @@
 load("@rules_dx//cmake:defs.bzl", "cmake_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cmake_library(
     name = "cmake",
@@ -6,5 +7,11 @@ cmake_library(
         "CMakeLists.txt",
         "helpers.cmake",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

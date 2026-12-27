@@ -8,6 +8,7 @@ mod explicit_steps;
 mod helm;
 mod jvm;
 mod kubeconform;
+mod lychee;
 mod native;
 mod python;
 mod read_sources;
@@ -41,6 +42,7 @@ use quality_request::request::PathTool;
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
+pub(crate) use helm::is_library;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 #[cfg(test)]
 pub(crate) use split::upstream_only_tools;
@@ -53,6 +55,7 @@ const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
+const ZANUDA_OPT_IN: &[&str] = &["exc_failwith", "mutability_check"];
 const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
 
 #[derive(Clone)]
@@ -135,12 +138,6 @@ fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     };
     let reports = |name: &str| text.lines().map(str::trim).any(|line| line == name);
     Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
-}
-
-fn lychee_online(tool: &RealTool) -> bool {
-    tool.extra_env
-        .iter()
-        .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1")
 }
 
 fn yamlfmt_document_start(tool: &RealTool) -> bool {

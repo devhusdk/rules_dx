@@ -1,9 +1,10 @@
-name: assert-no-secret
+---
 description: Fail when a file or directory about to be uploaded holds the BuildBuddy API key or REMOTE_CACHE_HEADER value.
 inputs:
   path:
     description: File or directory to scan.
     required: true
+name: assert-no-secret
 runs:
-  using: node24
   main: scan.cjs
+  using: node24

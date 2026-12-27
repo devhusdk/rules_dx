@@ -28,7 +28,7 @@ LOAD = re.compile(
 LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
 ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
-EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
+EXTENSIONS = "extensions.bzl"
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
@@ -126,49 +126,10 @@ def facts() -> dict[str, Row]:
     }
 
 
-def shard_bzl(root: Path, shard: str) -> str:
-    """Return the path of the bzl file under tools/docs that defines shard."""
-    pattern = re.compile(
-        rf"^({re.escape(shard)}\s*=|def {re.escape(shard)}\()", re.MULTILINE
-    )
-    base = root / "tools/docs"
-    for name in sorted(child.name for child in base.iterdir()):
-        for bzl in ("defs.bzl", f"{name}.bzl", "site.bzl"):
-            path = f"tools/docs/{name}/{bzl}"
-            text = read(root, path)
-            if text is not None and pattern.search(text):
-                return path
-    msg = f"languages: no bzl defines {shard}"
-    raise SystemExit(msg)
-
-
-CORE_DEFS = "core/defs.bzl"
-
-
-def core_exports(root: Path, name: str) -> bool:
-    """Return True when core/defs.bzl, the file for non-language rules, has name."""
-    text = read(root, CORE_DEFS) or ""
-    return (
-        re.search(rf"^{re.escape(name)} = _{re.escape(name)}$", text, re.MULTILINE)
-        is not None
-    )
-
-
-def shard_owner(root: Path, shard: str) -> tuple[str | None, str]:
-    """Return the first language that exports shard, if any, and the defining file."""
-    for lang in languages(root):
-        bzl = entry_points(root, lang).get(shard)
-        if bzl is not None:
-            return lang, bzl
-    return None, shard_bzl(root, shard)
-
-
 def entry_points(root: Path, lang: str) -> dict[str, str]:
     """Return the rules and macros a language exports, each with its .bzl file."""
     files = sorted(
-        path.name
-        for path in (root / lang).glob("*.bzl")
-        if not path.name.endswith(EXTENSION_FILES)
+        path.name for path in (root / lang).glob("*.bzl") if path.name != EXTENSIONS
     )
     return {
         name: f"{lang}/{bzl}"
@@ -525,34 +486,26 @@ def with_readme(out: list[str], extra: dict[str, str], heading: str) -> list[str
 
 
 def api_docs(
-    root: Path,
     lang: str,
     rows: Mapping[str, Row],
     extra: dict[str, str],
 ) -> list[str]:
     """Return the API docs section of a language page."""
     row = rows.get(lang)
-    if row is None or row.get("doc_shard") is None:
+    if row is None or row.get("doc") is None:
         return []
     out = ["## API docs\n"]
-    shard = row["doc_shard"]
-    if shard is None or shard == "":
+    if row["doc"] == "":
         out.append("There is no API doc tool for this language yet.\n")
         return with_readme(out, extra, "API docs")
-    owner, source = shard_owner(root, shard)
-    path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
         f"`dx docs` builds the API docs with `{row['doc']}`; "
         "see [docs](../cli/commands/docs.md).\n"
     )
-    out.append("To declare a docs target yourself, load the rule behind it:\n")
-    directory, filename = os.path.split(path)
     out.append(
-        f'```python\nload("@rules_dx//{directory}:{filename}", "{shard}")\n```\n'
+        "Every library also has a `<name>.docs` target, and its `docs_*`"
+        " attributes set the options.\n"
     )
-    if owner != lang:
-        out.append(f"### `{shard}`\n")
-        out.extend(render(shard, describe(root, source, shard)))
     return with_readme(out, extra, "API docs")
 
 
@@ -627,7 +580,7 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
     out.extend(quick_start(root, lang, title))
     extra = readme_sections(root, lang)
     platforms = extra.pop("Platforms", "")
-    api = api_docs(root, lang, rows, extra)
+    api = api_docs(lang, rows, extra)
     for heading, body in extra.items():
         out.append(f"## {heading}\n")
         if body:

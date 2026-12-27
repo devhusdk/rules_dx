@@ -1,10 +1,10 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//core:platform_key.bzl", "on_aarch64")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "SOURCE_COMPATIBLE_WITH", "julia_runtime_files", "julia_shipped_libs", "julia_source_toolchain")
@@ -184,13 +184,12 @@ cc_toolchain_files(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

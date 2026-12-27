@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode};
 use support_matrix as _;
 use yaml_serde as _;
 
+use dx_atomic_fs::json::render_formatted;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{RunError, run_captured};
 use serde_json::Value;
@@ -116,15 +117,17 @@ fn label_of(rule: &Value) -> String {
         .to_owned()
 }
 
-// Why: a wrapper macro passes its tags on to a private target that it marks manual and names after
-// the public one. generator_name cannot tell them apart: a suite macro gives all its tests one
-// name, and a list comprehension gives each rule its own.
+// Why: a wrapper macro passes its tags on to its private targets. It marks some dx-public-<name>, and
+// others only manual, named after the public one. generator_name cannot tell those apart: a suite
+// macro gives all its tests one name, and a list comprehension gives each rule its own.
 fn is_private(rule: &Value, tagged: &BTreeSet<String>) -> bool {
     let label = label_of(rule);
-    strings(rule, "tags").iter().any(|tag| tag == "manual")
-        && tagged
-            .iter()
-            .any(|public| *public != label && label.starts_with(public.as_str()))
+    let tags = strings(rule, "tags");
+    tags.iter().any(|tag| tag.starts_with("dx-public-"))
+        || (tags.iter().any(|tag| tag == "manual")
+            && tagged
+                .iter()
+                .any(|public| *public != label && label.starts_with(public.as_str())))
 }
 
 fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<String>> {
@@ -148,12 +151,11 @@ fn write_json(
     path: &str,
     value: &impl serde::Serialize,
 ) -> Result<(), RowTestsError> {
-    let mut text =
-        serde_json::to_string_pretty(value).map_err(|source| RowTestsError::Serialize {
-            path: path.to_owned(),
-            source,
-        })?;
-    text.push('\n');
+    let value = serde_json::to_value(value).map_err(|source| RowTestsError::Serialize {
+        path: path.to_owned(),
+        source,
+    })?;
+    let text = render_formatted(&value);
     path_io::write_scratch(&workspace.join(path), text.as_bytes()).map_err(RowTestsError::Write)
 }
 

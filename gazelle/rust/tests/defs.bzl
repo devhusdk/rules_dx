@@ -32,10 +32,11 @@ def _built_crates_impl(ctx):
             "built_root": crate.root.short_path.removeprefix(ctx.label.package + "/"),
         })
     ctx.actions.write(ctx.outputs.out, json.encode_indent(built) + "\n")
+    return [coverage_common.instrumented_files_info(ctx, dependency_attributes = [])]
 
 _built_crates = rule(
     implementation = _built_crates_impl,
-    doc = "Writes the attributes of every crate with the crate name and root it is compiled with.",
+    doc = "Writes the attributes of every crate with the crate name and root it is compiled with. Coverage adds no files of the crates, because empty sources do not compile.",
     attrs = {
         "crates": attr.label_keyed_string_dict(
             doc = "The compiled targets, each with its written attributes as JSON.",

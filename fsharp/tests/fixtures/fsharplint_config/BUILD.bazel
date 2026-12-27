@@ -1,18 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "except_on")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
+package(default_testonly = True)
 
 [
     genrule(
@@ -20,7 +10,7 @@ real_source_target(
         testonly = True,
         srcs = ["Short.fs"] + configs,
         outs = ["lint_" + name + ".jsonl"],
-        cmd = "$(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) %s --compile $$PWD/$(execpath Short.fs) $$PWD/$(execpath Short.fs) > $@ || test $$? -le 1" % (
+        cmd = "$(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) --assembly Short %s --compile $$PWD/$(execpath Short.fs) $$PWD/$(execpath Short.fs) > $@ || test $$? -le 1" % (
             "--config $$PWD/$(execpath %s)" % configs[0] if configs else ""
         ),
         tools = ["@rules_dx//dotnet/private/quality/tools/fsharplint:runner"],
@@ -48,4 +38,21 @@ rust_test(
         "@dx_crates//serde_json",
         "@rules_dx//tools/testing:dx_testing",
     ],
+)
+
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["Short.fs"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,1 +1,5 @@
-{"type": "object", "properties": {"a": {"$ref": "#/definitions/count"}}, "definitions": {"count": {"type": "integer"}}}
+{
+	"type": "object",
+	"properties": { "a": { "$ref": "#/definitions/count" } },
+	"definitions": { "count": { "type": "integer" } }
+}

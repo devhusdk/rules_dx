@@ -31,6 +31,7 @@ fn pkg_harness(name: &str) -> Harness {
 #[test]
 fn check_loads_the_rule_graph_once_across_phases() {
     let harness = pkg_harness("umbrella-graph-once-check");
+    harness.query.stand_checks(&["//pkg:extra", "//pkg:lib"]);
     harness.query.script_graph(&[
         graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
         graph_rule("//pkg:extra", &["//pkg:a.py"], &[]),

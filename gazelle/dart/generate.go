@@ -1,6 +1,7 @@
 package dart
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -13,6 +14,11 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+const (
+	appKind         = "flutter_app"
+	applicationMain = "lib/main.dart"
 )
 
 var pubManifestFile = common.ManifestName("pub")
@@ -62,13 +68,16 @@ type entry struct {
 	name    string
 	main    string
 	srcs    []string
-	imports []string
+	imports []common.ImportRef
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	fail := func(format string, a ...any) {
 		rep.Fail(common.InPackage(args.Rel), "dart: "+args.Rel+": "+format, a...)
 	}
+	adopt := newAdopter(args, kinds)
+	owners := adopt.owners
+	rep.Adopt(adopt.adoption(rep))
 	hasPubspec := false
 	for _, f := range args.RegularFiles {
 		if f == pubManifestFile {
@@ -76,6 +85,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !hasPubspec {
+		adopt.join("")
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
@@ -88,6 +98,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
+	adopt.join(spec.Name)
 	var lib, bin, test []string
 	for _, group := range []struct {
 		root string
@@ -98,7 +109,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			fail("%v", dartErr)
 			return language.GenerateResult{}
 		}
-		*group.out = files
+		*group.out = common.Placeable(args, kinds, files)
 	}
 	onDisk := map[string]bool{}
 	for _, list := range [][]string{lib, bin, test} {
@@ -116,14 +127,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		libFiles[f] = true
 	}
 
-	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
-		seenPkg := map[string]bool{}
-		addPkg := func(name string) {
-			if !seenPkg[name] {
-				seenPkg[name] = true
-				pkgs = append(pkgs, name)
-			}
-		}
+	libKind, testKind := LibraryKind, TestKind
+	if spec.Flutter {
+		libKind, testKind = FlutterLibraryKind, FlutterTestKind
+		bin = nil
+	}
+	scan := func(files []string, isLib, isTest bool) (refs []common.ImportRef, extra []string) {
 		ships := make(map[string]bool, len(files))
 		for _, f := range files {
 			ships[f] = true
@@ -152,8 +161,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						continue
 					}
 					if name == spec.Name {
-						if !isLib {
-							addPkg(name)
+						if public := path.Join(libDir, strings.TrimPrefix(d.URI, packageScheme+name+"/")); !isLib || libFiles[public] && !ships[public] {
+							refs = append(refs, common.ImportRef{Spec: d.URI, Root: name})
 						}
 						continue
 					}
@@ -165,7 +174,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						fail("%s imports package:%s, which %s does not declare; add it to %s", file, name, pubManifestFile, where)
 						continue
 					}
-					addPkg(name)
+					refs = append(refs, common.ImportRef{Spec: d.URI, Root: name})
 				case strings.Contains(d.URI, ":"):
 					fail("%s: unsupported URI %q; only dart:, package: and relative URIs are supported", file, d.URI)
 				default:
@@ -174,8 +183,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case strings.HasPrefix(target, "../") || target == "..":
 						fail("%s: %s %q leaves the package", file, d.Kind, d.URI)
 					case ships[target]:
-					case !isLib && libFiles[target]:
-						addPkg(spec.Name)
+					case libFiles[target] || adopt.inOwnLibrary(target):
+						refs = append(refs, common.ImportRef{Spec: path.Join(args.Rel, target), Root: spec.Name})
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
 						extra = append(extra, target)
@@ -195,52 +204,41 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				}
 			}
 		}
-		sort.Strings(pkgs)
 		sort.Strings(extra)
-		return pkgs, extra
+		return refs, extra
 	}
 
-	libKind, testKind := LibraryKind, TestKind
-	if spec.Flutter {
-		libKind, testKind = FlutterLibraryKind, FlutterTestKind
-		bin = nil
-	}
 	var entries []*entry
 	if len(lib) > 0 {
-		pkgs, gen := scan(lib, true, false)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(lib, gen), imports: pkgs})
+		srcs := leftForLibrary(owners, lib, spec.Name)
+		refs, gen := scan(srcs, true, false)
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, leftForLibrary(owners, gen, spec.Name)), imports: refs})
 	}
-	var binSrcs, testSrcs []string
-	for _, f := range bin {
-		if path.Dir(f) != "bin" {
-			binSrcs = append(binSrcs, f)
-		}
-	}
-	for _, f := range test {
-		if !isTestFile(f) {
-			testSrcs = append(testSrcs, f)
-		}
-	}
+	handNamed := handNamedMains(args)
 	for _, f := range bin {
 		if path.Dir(f) != "bin" {
 			continue
 		}
 		name := strings.TrimSuffix(path.Base(f), ".dart")
 		if len(lib) > 0 && name == spec.Name {
-			name += "_bin"
+			name += binarySuffix
 		}
-		files := append([]string{f}, binSrcs...)
-		pkgs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: pkgs})
+		if handNamed[f] || owners.Unread(BinaryKind, name) {
+			continue
+		}
+		refs, reached := scan([]string{f}, false, false)
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
 			continue
 		}
 		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(f, "test/"), ".dart"), "/", "_")
-		files := append([]string{f}, testSrcs...)
-		pkgs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: pkgs})
+		if handNamed[f] || owners.Unread(testKind, name) {
+			continue
+		}
+		refs, reached := scan([]string{f}, false, true)
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -256,12 +254,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		claims = append(claims, claim)
 	}
-	handwritten := map[string]bool{}
-	if len(lib) > 0 {
-		handwritten[handwrittenLibrary(args.File, entries[0])] = true
-	}
 	owns := func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
+		return r.Kind() != MetadataKind && (r.Name() == spec.Name || generatedProgram(args, r) || !hasSource(args, r))
 	}
 	left := common.WithoutStale(args, kinds, owns)
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
@@ -269,30 +263,90 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
+	declared := false
 	for _, e := range entries {
 		if yielded[e] {
 			continue
 		}
-		if e.kind == libKind {
+		emptyLibrary := e.kind == libKind && len(e.srcs) == 0
+		if emptyLibrary && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
+			continue
+		}
+		inPackage := e.kind == libKind || e.kind == FlutterTestKind && !namesApp(args.File, e.name)
+		if inPackage && !declared {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if handwrittenLibrary(args.File, e) != "" {
-				continue
-			}
+			declared = true
+		}
+		if emptyLibrary {
+			continue
 		}
 		r := rule.NewRule(e.kind, e.name)
-		if e.kind == libKind {
+		if inPackage {
 			r.SetAttr("package", ":"+MetadataName)
-		} else {
+		}
+		if e.kind != libKind {
 			r.SetAttr("main", e.main)
 		}
 		if len(e.srcs) > 0 {
 			r.SetAttr("srcs", e.srcs)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
+		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
+	if spec.Flutter && libFiles[applicationMain] && !hasApp(args.File) {
+		common.NoticeSkippedFile(path.Join(args.Rel, applicationMain), "is in no "+appKind+", and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it")
+	}
+	noticeUnreached(left, kinds, entries, yielded, adopt.refused, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] || handNamed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
+}
+
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, refused map[string]string, files []string) {
+	placed := make(map[string]bool)
+	stranded := make(map[string]string)
+	for _, e := range entries {
+		placed[e.main] = true
+		if yielded[e] {
+			for _, src := range e.srcs {
+				stranded[src] = e.main
+			}
+			continue
+		}
+		for _, src := range e.srcs {
+			placed[src] = true
+		}
+	}
+	rewritten := func(o common.Owner) bool {
+		r := common.ExistingRule(args.File, o.Kind, o.Name)
+		if r == nil {
+			return o.Ours()
+		}
+		return !r.ShouldKeep() && slices.ContainsFunc(entries, func(e *entry) bool {
+			return !yielded[e] && e.main != "" && e.kind == o.Kind && slices.Contains(common.LocalSources(args.File, r, "main"), e.main)
+		})
+	}
+	owners := common.FileOwners(args, kinds)
+	for _, file := range files {
+		if placed[file] || slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return !rewritten(o) }) {
+			continue
+		}
+		cause := "no program, test or library of this package imports it; import it or delete it"
+		if target := refused[file]; target != "" {
+			cause = target + " needs it, and dx leaves the srcs of that target as written; add it there"
+		} else if program := stranded[file]; program != "" {
+			cause = fmt.Sprintf("only %s imports it, and that gets no target", program)
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
+	}
+}
+
+func hasApp(file *rule.File) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool { return r.Kind() == appKind })
+}
+
+func namesApp(file *rule.File, name string) bool {
+	existing := common.ExistingRule(file, FlutterTestKind, name)
+	return existing != nil && existing.Attr("app") != nil
 }
 
 func newMetadata(name string) *rule.Rule {
@@ -307,19 +361,4 @@ func writtenMetadata(file *rule.File) []*rule.Rule {
 		return nil
 	}
 	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
-}
-
-func handwrittenLibrary(file *rule.File, e *entry) string {
-	if file == nil {
-		return ""
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != e.kind || r.Name() == e.name {
-			continue
-		}
-		if slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
-			return r.Name()
-		}
-	}
-	return ""
 }

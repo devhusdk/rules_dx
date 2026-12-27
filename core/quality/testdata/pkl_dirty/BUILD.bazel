@@ -1,21 +1,69 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "pkl_library", "starlark_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+pkl_library(
     name = "mismatch",
-    pkl_srcs = ["mismatch.pkl"],
+    srcs = ["mismatch.pkl"],
+    tags = ["manual"],
 )
 
-real_source_target(
+pkl_library(
+    name = "remote",
+    srcs = ["remote.pkl"],
+    tags = ["manual"],
+)
+
+pkl_library(
+    name = "remote_dep",
+    srcs = ["remote_dep.pkl"],
+    tags = ["manual"],
+    deps = [":remote"],
+)
+
+pkl_library(
+    name = "template",
+    srcs = ["template.pkl"],
+)
+
+pkl_library(
+    name = "unset",
+    srcs = ["unset.pkl"],
+    tags = ["manual"],
+    deps = [":template"],
+)
+
+pkl_library(
     name = "unused",
-    pkl_srcs = ["unused.pkl"],
+    srcs = ["unused.pkl"],
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "mismatch.pkl",
+        "remote.pkl",
+        "remote_dep.pkl",
+        "unset.pkl",
+        "unused.pkl",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

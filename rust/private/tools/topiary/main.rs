@@ -229,6 +229,13 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join(name);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     #[test]
     fn clean_input_is_unchanged() {
@@ -288,8 +295,7 @@ mod tests {
             ("broken", "a.ml", "let = =\n", true, 2, "let = =\n"),
             ("not OCaml", "a.mll", DIRTY, true, 2, DIRTY),
         ] {
-            let scratch = dx_test_scratch::tempdir("topiary");
-            let path = scratch.path().join(name);
+            let path = scratch_dir(case).join(name);
             fs::write(&path, source).unwrap();
             let args = Args {
                 files: vec![path.to_string_lossy().into_owned()],
@@ -303,11 +309,11 @@ mod tests {
 
     #[test]
     fn a_missing_file_fails_and_the_next_one_is_still_written() {
-        let scratch = dx_test_scratch::tempdir("topiary_missing");
-        let next = scratch.path().join("b.ml");
+        let scratch = scratch_dir("missing file");
+        let next = scratch.join("b.ml");
         fs::write(&next, "let   x=1\n").unwrap();
         let args = Args {
-            files: [scratch.path().join("a.ml"), next.clone()]
+            files: [scratch.join("a.ml"), next.clone()]
                 .map(|path| path.to_string_lossy().into_owned())
                 .to_vec(),
             language: None,

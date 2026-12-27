@@ -1,5 +1,5 @@
 load("@dx_crates//cli_entrypoint_tests:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":target_dx_tests.bzl", "target_dx_tests")
@@ -135,26 +135,20 @@ target_dx_tests(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "repos.bzl",
         "target_dx_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_rust",
-    rust_srcs = [
-        "completion_test.rs",
-        "entrypoint_test.rs",
-    ],
-    tags = ["corpus"],
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

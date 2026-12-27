@@ -2,6 +2,7 @@ package powershell
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -153,7 +154,7 @@ powershell_binary(name = "greet", srcs = ["Hello.ps1"], deps = [":greet_lib"])
 	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
-	if got, want := names(result), "powershell_library:greet_lib:Greet.psd1+Greet.psm1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
+	if got, want := names(result), "powershell_test:greet_test:Greet.Tests.ps1,powershell_library:greet_lib:Greet.psd1+Greet.psm1"; got != want {
 		t.Errorf("generated %s, want %s", got, want)
 	}
 	if len(result.Empty) != 0 {
@@ -167,8 +168,8 @@ func TestGenerateWithoutSourcesRemovesOnlyOwnedRules(t *testing.T) {
 powershell_test(name = "pack_test", srcs = ["pack_test.ps1"])
 `)
 	result := generateArgs(t, NewLanguage(), "pkg/greet", file, map[string]string{"pack_test.ps1": ""})
-	if len(result.Gen) != 0 || len(result.Empty) != 1 || result.Empty[0].Name() != "greet" {
-		t.Fatalf("gen = %v, empty = %v; want only greet removed", result.Gen, result.Empty)
+	if got := names(result); got != "powershell_test:pack_test:pack_test.ps1" || len(result.Empty) != 1 || result.Empty[0].Name() != "greet" {
+		t.Fatalf("rules = %s, empty = %v; want pack_test as written and only greet removed", got, result.Empty)
 	}
 }
 
@@ -244,5 +245,24 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 		if got, want := strings.Join(r.AttrStrings("deps"), ","), "@"+repo+"//powershell:runfiles"; got != want || lang.Failed() {
 			t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
 		}
+	}
+}
+
+func TestResolveMapsLockedModulesToTheHub(t *testing.T) {
+	lang := common.MustAs[*pwshLang](NewLanguage())
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = t.TempDir()
+	lock := `{"ecosystem": "powershell", "packages": [{"name": "powershell-yaml", "provides": ["powershell-yaml"]}]}`
+	if err := os.WriteFile(filepath.Join(cfg.RepoRoot, "powershell.lock.json"), []byte(lock), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lang.Configure(cfg, "", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+
+	r := rule.NewRule(LibraryKind, "app")
+	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"powershell-yaml"}), label.New("", "app", "app"))
+	if got, want := strings.Join(r.AttrStrings("deps"), ","), "@psgallery//powershell-yaml"; got != want || lang.Failed() {
+		t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
 	}
 }

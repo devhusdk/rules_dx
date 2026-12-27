@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//julia:defs.bzl", "julia_binary")
 
 package(
@@ -7,14 +7,12 @@ package(
 )
 
 julia_binary(
-    name = "lock_hello",
+    name = "lock_hello_bin",
     srcs = ["lock_hello.jl"],
     deps = ["@julia_app_deps//:OrderedCollections"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

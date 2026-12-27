@@ -1,19 +1,11 @@
-# gazelle:ignore
-
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
     "//:__pkg__",
     "//javascript:__subpackages__",
-])
-
-exports_files([
-    "defs.bzl",
-    "vite_tool.mjs",
-    "web.bzl",
 ])
 
 javascript_library(
@@ -26,6 +18,11 @@ javascript_library(
     srcs = ["fuzz_driver.cjs"],
 )
 
+javascript_library(
+    name = "vitest_driver",
+    srcs = ["vitest_driver.mjs"],
+)
+
 copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
@@ -35,9 +32,20 @@ copy_to_bin(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = glob(["*.bzl"]) + [
+        "BUILD.bazel",
+        "bench_driver.mjs",
+        "fuzz_driver.cjs",
+        "vite_tool.mjs",
+        "vitest_driver.mjs",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "dev_hub.bzl",
@@ -46,15 +54,9 @@ real_source_target(
         "source_specs.bzl",
         "web.bzl",
     ],
-    tags = ["corpus"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = glob(["*.bzl"]) + [
-        "BUILD.bazel",
-        "bench_driver.mjs",
-        "fuzz_driver.cjs",
-        "vite_tool.mjs",
-    ],
+javascript_library(
+    name = "vite_tool",
+    srcs = ["vite_tool.mjs"],
 )

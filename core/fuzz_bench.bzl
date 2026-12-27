@@ -2,7 +2,7 @@
 
 load("//core:wrapper.bzl", "dx_testonly_rejection", "dx_upstream_tags")
 
-visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
+visibility(["//apple/...", "//cc/...", "//core/...", "//csharp/...", "//cuda/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
 DEFAULT_SIZE = "small"
 

@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -32,19 +32,18 @@ beam_docs_skip_without_beam_test(
     target_under_test = ":not_beam",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "aspect.bzl",
         "path_tests.bzl",
         "scope_tests.bzl",
         "shard.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
 )

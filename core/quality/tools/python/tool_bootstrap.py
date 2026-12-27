@@ -1,5 +1,6 @@
 """Shared import bootstrap for the pinned Python quality tools."""
 
+import importlib
 import os
 import pathlib
 import sys
@@ -100,25 +101,23 @@ def site_packages() -> list[pathlib.Path]:
     return sites
 
 
-def import_tool(module: str, attribute: str) -> Dynamic:
-    """Import one attribute, wiring the pinned wheels in only when required.
+def import_module(module: str) -> Dynamic:
+    """Import a module, wiring the pinned wheels in only when required.
 
     Parameters
     ----------
     module : str
         Dotted module name.
-    attribute : str
-        Attribute to fetch from the module.
 
     Returns
     -------
     Dynamic
-        The requested attribute, which the pinned wheels leave untyped.
+        The module, which the pinned wheels leave untyped.
 
     """
     try:
-        return getattr(__import__(module, fromlist=[attribute]), attribute)
+        return importlib.import_module(module)
     except ModuleNotFoundError:
         for site in reversed(site_packages()):
             sys.path.insert(0, str(site))
-        return getattr(__import__(module, fromlist=[attribute]), attribute)
+        return importlib.import_module(module)

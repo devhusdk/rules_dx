@@ -1,10 +1,10 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
-    parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited,
+    named_without_a_run, parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
-use quality_result::proto::QualityResult;
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -197,8 +197,9 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
     let check = check_argv(&planned).join(" ");
     let fix = stage.fix.as_ref().expect("scalafix plans a fixer");
     let fixer = fix.command.argv.join(" ");
-    assert!(check.contains("dx-scalafix/owned/a.jar"), "{check}");
-    assert!(fixer.contains("dx-scalafix/owned/a.jar"), "{fixer}");
+    let staged = scratch_path(SCRATCH, "dx-scalafix/owned/a.jar");
+    assert!(check.contains(&staged), "{check}");
+    assert!(fixer.contains(&staged), "{fixer}");
     assert!(
         !fix.command.make_extracts.is_empty(),
         "the fixer extracts the semanticdb it reads"
@@ -243,7 +244,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
         assert!(scan.results.crash(1i32, &[b""], &[]).is_some(), "{steps:?}");
         let kept = StdoutTo {
             arm_template: true,
-            path: format!("{SCRATCH}/{template}"),
+            path: scratch_path(SCRATCH, &template),
         };
         assert_eq!(build.stdout_to, Some(kept));
         assert_eq!(
@@ -299,7 +300,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
 }
 
 #[test]
-fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_shell() {
+fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell() {
     for (id, capability) in [("shellcheck", "lint"), ("shfmt", "format")] {
         let shell = Tool {
             class: "shell",
@@ -329,12 +330,55 @@ fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_sh
         let empty = Plan::from_json(&fs::read(&binary.plan).unwrap()).unwrap();
         assert!(empty.stages[0].checks.is_empty(), "{id}: {empty:?}");
         assert!(empty.stages[0].files.is_empty(), "{id}: {empty:?}");
-        let mut none = capture(Vec::new());
-        none.convergence = Convergence::Stable;
-        none.rounds = 1;
-        let result = parsed(&binary, &none).unwrap();
-        assert!(result.initial_diagnostics.is_empty(), "{id}: {result:?}");
+        assert_eq!(
+            named_without_a_run(&binary),
+            [(
+                "bin/elf".to_owned(),
+                "not-a-shell-script".to_owned(),
+                Severity::Info
+            )],
+            "{id}"
+        );
     }
+}
+
+#[test]
+fn shfmt_does_not_run_on_a_script_with_a_key_it_would_change() {
+    let files = [
+        ("a.sh", "echo a\n"),
+        ("keys.sh", "declare -A given\necho ${given[match-head]}\n"),
+        (
+            "quoted.sh",
+            "declare -A given\necho ${given[\"match-head\"]}\n",
+        ),
+    ];
+    for (id, capability, run) in [
+        ("shellcheck", "lint", &["a.sh", "keys.sh", "quoted.sh"][..]),
+        ("shfmt", "format", &["a.sh", "quoted.sh"][..]),
+    ] {
+        let shell = Tool {
+            class: "shell",
+            file: "a.sh",
+            id,
+        };
+        let mixed = batched_fixture(&shell, capability, &files);
+        let plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+        assert_eq!(plan.stages[0].files, run, "{id}: {:?}", plan.stages[0]);
+    }
+    let shfmt = Tool {
+        class: "shell",
+        file: "a.sh",
+        id: "shfmt",
+    };
+    let alone = batched_fixture(&shfmt, "format", &files[1..2]);
+    assert_eq!(
+        named_without_a_run(&alone),
+        [(
+            "keys.sh".to_owned(),
+            "unquoted-array-key".to_owned(),
+            Severity::Error
+        )]
+    );
 }
 
 #[test]
@@ -477,7 +521,10 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     let (plan_path, planned) = planned_from(&root, &request);
     let command = &planned.stages[0].checks[0].command;
     assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
-    assert_eq!(command.make_dirs, vec![joined(".dx-pkl-lsp/home")]);
+    assert_eq!(
+        command.make_dirs,
+        vec![scratch_path(SCRATCH, ".dx-pkl-lsp/home")]
+    );
     let java = Path::new(EXECROOT)
         .join("external/java/java")
         .to_str()
@@ -487,7 +534,7 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(
         command.argv[6],
-        format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
+        format!("-Duser.home={}", scratch_path(SCRATCH, ".dx-pkl-lsp/home"))
     );
     let fixture = Fixture {
         _dir: dir,
@@ -545,8 +592,12 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     let argv = check_argv(&planned);
     let source = scratch_path(SCRATCH, "src/a.fs");
     let wanted = [
+        ("--assembly", "a_test".to_owned()),
         ("--compile", source.clone()),
-        ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
+        (
+            "--ref",
+            scratch_path(SCRATCH, "dx-fsharplint/ref/0-lib.dll"),
+        ),
         ("--define", "DEBUG".to_owned()),
         ("--langversion", "8.0".to_owned()),
     ];

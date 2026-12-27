@@ -72,6 +72,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	}
 }
 
+func TestSourceOfAnotherLanguageGetsNoLibrary(t *testing.T) {
+	const zig = "load(\"@rules_dx//zig:defs.bzl\", \"zig_binary\")\n\nzig_binary(\n    name = \"tool\",\n    copts = [\"-DFACTOR=2\"],\n    csrcs = [\"twice.c\"],\n    main = \"tool.zig\",\n)\n"
+	fixture.Rerun(t, NewLanguage, zig,
+		fixture.Step{Write: map[string]string{"tool.zig": "", "twice.c": "int twice(int v) { return FACTOR * v; }\n"}, Want: map[string]string{"demo": ""}},
+		fixture.Step{Write: map[string]string{"other.c": "int other(void) { return 0; }\n"}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["other.c"]`}},
+	)
+}
+
 func TestGenerateHeaderOnly(t *testing.T) {
 	regular := []string{"helper.h"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -96,7 +104,7 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 		fixture.Step{Write: map[string]string{"tool.cc": main}, Want: map[string]string{"tool": BinaryKind, "tool.deps": `[":demo"]`, "demo_bin": BinaryKind}},
 		fixture.Step{Replace: `srcs = ["tool.cc"],`, New: `srcs = ["tool.cc"], copts = ["-DTOOL"],`, Want: map[string]string{"tool.copts": `["-DTOOL"]`, "tool.deps": `[":demo"]`}},
 		fixture.Step{Remove: []string{"lib.cc"}, Want: map[string]string{"demo": "", "demo_bin.deps": "", "tool.deps": ""}},
-		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}},
+		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}, Broken: []string{"cc_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.cc does not exist; fix or delete the target"}},
 	)
 }
 
@@ -128,25 +136,25 @@ func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "", first,
 				fixture.Step{Replace: `"-llog"`, New: `"-llog", "-lm"`},
 				fixture.Step{Write: library.Write, Want: map[string]string{"tool.deps": ""}},
-				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}},
+				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}, Broken: []string{"cc_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.cc does not exist; fix or delete the target"}},
 			)
 		})
 	}
 }
 
-func TestImportsIndexNonTestHeaders(t *testing.T) {
+func TestImportsIndexListedHeaders(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"demo.cc", "helper.cc", "demo_test.cc", "notes.txt"})
 	lib.SetAttr("hdrs", []string{"demo.h", "helper.h", "demo_test.h"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "demo.h" || imports[1].Imp != "helper.h" {
-		t.Errorf("imports = %+v, want demo.h+helper.h", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "demo.h" || imports[1].Imp != "helper.h" || imports[2].Imp != "demo_test.h" {
+		t.Errorf("imports = %+v, want demo.h+helper.h+demo_test.h", imports)
 	}
-	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("pkg/BUILD.bazel", "pkg"))); got != "pkg/demo.h,demo.h,pkg/helper.h,helper.h" {
+	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("pkg/BUILD.bazel", "pkg"))); got != "pkg/demo.h,demo.h,pkg/helper.h,helper.h,pkg/demo_test.h,demo_test.h" {
 		t.Errorf("package imports = %s, want path and basename ids", got)
 	}
-	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("BUILD.bazel", ""))); got != "demo.h,helper.h" {
+	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("BUILD.bazel", ""))); got != "demo.h,helper.h,demo_test.h" {
 		t.Errorf("root imports = %s, want one id per header", got)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
@@ -201,6 +209,16 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 
 func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
+}
+
+func createdBeside(t *testing.T, build string, files map[string]string) (created, removed []*rule.Rule) {
+	t.Helper()
+	lang, res := cudaFixture(t, build, nil, files)
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture.Created(t, lang, file, res), res.Empty
 }
 
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
@@ -268,7 +286,7 @@ func TestCudaGenerateMain(t *testing.T) {
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{Write: map[string]string{"app.cu": main, "k.cu": "\n"}, Want: map[string]string{"demo_cuda.srcs": `["k.cu"]`, "app": CudaBinaryKind, "app.srcs": `["app.cu"]`, "app.gpu_archs": `["sm_89"]`, "app.deps": `[":demo_cuda"]`}},
 		fixture.Step{Replace: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_89\"]", New: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_120\"]", Write: map[string]string{"demo.cu": main}, Want: map[string]string{"demo_bin.srcs": `["demo.cu"]`, "app.gpu_archs": `["sm_120"]`, "demo": ""}},
-		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}},
+		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}, Broken: []string{"cuda_binary \"app\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/app.cu does not exist; fix or delete the target"}},
 	)
 }
 
@@ -278,16 +296,16 @@ func TestCudaBinaryNameClashRefuses(t *testing.T) {
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", nil, map[string]string{"k.cu": "\n", "k.cuh": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 0 {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", map[string]string{"k.cu": "\n", "k.cuh": "\n"})
+	if len(created) != 0 || len(removed) != 0 {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 
 func TestCudaStaleOwnedTargetIsEmptied(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 1 || res.Empty[0].Name() != "demo_cuda" {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", map[string]string{"h.cu": "\n"})
+	if len(created) != 0 || len(removed) != 1 || removed[0].Name() != "demo_cuda" {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 
@@ -529,22 +547,99 @@ func TestQtModules(t *testing.T) {
 	}
 }
 
-func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/probe_nif.c", "int x;\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
-		[]byte("erlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
-	if err != nil {
-		t.Fatal(err)
+func TestSourceOfAnotherRuleNotClaimed(t *testing.T) {
+	for _, tc := range []struct{ file, kind, src string }{
+		{"@rules_dx//erlang:defs.bzl", "erlang_nif", "probe_nif.c"},
+		{"@rules_dx//python:defs.bzl", "python_extension", "fast.cc"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "int x;\n")
+			f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
+				[]byte("load(\""+tc.file+"\", \""+tc.kind+"\")\n\n"+tc.kind+"(name = \"native\", srcs = [\""+tc.src+"\"])\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := NewLanguage().GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				File:         f,
+				RegularFiles: []string{tc.src},
+			})
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %d rules, want none for a source %s lists", len(result.Gen), tc.kind)
+			}
+		})
 	}
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		File:         f,
-		RegularFiles: []string{"probe_nif.c"},
-	})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules, want none for a source erlang_nif lists", len(result.Gen))
+}
+
+func TestWrittenDepsNobodyCanReadProvideHeaders(t *testing.T) {
+	const load = `load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+
+`
+	const cmake = `filegroup(
+    name = "sources",
+    srcs = ["project/include/greet.h"],
+)
+
+cmake_library(
+    name = "greet",
+    lib_source = ":sources",
+)
+
+cc_library(
+    name = "same_header",
+    hdrs = ["project/include/greet.h"],
+)
+
+`
+	const generated = `genrule(
+    name = "config_h",
+    outs = ["config.h"],
+    cmd = "touch $@",
+)
+
+cc_library(
+    name = "demo",
+    srcs = ["demo.cc"],
+    hdrs = [":config_h"],
+    visibility = ["//visibility:public"],
+)
+
+`
+	test := func(deps string) string {
+		return "cc_test(\n    name = \"demo_test\",\n    srcs = [\"demo_test.cc\"],\n" + deps + ")\n"
+	}
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct {
+		name, build, source, deps, want string
+		files                           map[string]string
+	}{
+		{
+			name: "quoted include of another repository", source: "#include \"cJSON.h\"\n",
+			deps: "    deps = [\"@json//:cjson\"],\n", want: "    deps = [\"@json//:cjson\"],\n",
+		},
+		{
+			name: "system include of another repository", source: "#include <gtest/gtest.h>\n",
+			deps: "    deps = [\"@googletest//:gtest_main\"],\n", want: "    deps = [\"@googletest//:gtest_main\"],\n",
+		},
+		{
+			name: "header of a CMake project", build: cmake, source: "#include \"greet.h\"\n",
+			deps: "    deps = [\":greet\"],\n", want: "    deps = [\":greet\"],\n",
+			files: map[string]string{"project/include/greet.h": ""},
+		},
+		{
+			name: "header a rule of the package writes", build: generated, source: "#include \"pkg/demo/config.h\"\n",
+			want:  "    deps = [\":demo\"],\n",
+			files: map[string]string{"demo.cc": "#include \"pkg/demo/config.h\"\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"demo_test.cc": tc.source}
+			maps.Copy(files, tc.files)
+			fixture.Rerun(t, NewLanguage, load+tc.build+test(tc.deps), fixture.Step{Write: files, Resolved: load + tc.build + test(tc.want)})
+		})
 	}
 }

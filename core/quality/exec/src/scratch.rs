@@ -1,15 +1,12 @@
-use core::time::Duration;
 use dx_tool_sys::fs::{create_unique_dir, make_writable, remove_tree};
 use std::env;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::thread;
 
 const PREFIX: &str = "dx-scratch-";
 pub const SHORT_PREFIX: &str = "dxtmp-";
-const REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
-const ERROR_SHARING_VIOLATION: i32 = 32;
+const NAMED_BLOCKERS: usize = 5;
 
 #[derive(Debug)]
 pub struct ShortTmp(PathBuf);
@@ -22,20 +19,14 @@ pub struct Scratch {
 impl Scratch {
     #[inline]
     pub fn close(self) -> io::Result<()> {
-        let mut outcome = fs::remove_dir_all(&self.root);
-        for delay in REMOVE_BACKOFF_MS {
-            match outcome {
-                Err(ref err) if held(err) => {}
-                Ok(()) | Err(_) => return outcome,
+        let removed = match fs::remove_dir_all(&self.root) {
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
+                make_writable(&self.root);
+                fs::remove_dir_all(&self.root)
             }
-            make_writable(&self.root);
-            outcome = fs::remove_dir_all(&self.root);
-            if outcome.is_ok() {
-                return outcome;
-            }
-            thread::sleep(Duration::from_millis(delay));
-        }
-        outcome
+            first => first,
+        };
+        removed.map_err(|err| unremoved(&self.root, &err))
     }
 
     #[inline]
@@ -52,6 +43,11 @@ impl Scratch {
         Ok(Self {
             root: canonical_root(&dir)?,
         })
+    }
+
+    #[inline]
+    pub fn link(&self, rel: &str, folder: &Path) -> io::Result<()> {
+        dx_os_sys_core::fs::link_dir(&std::path::absolute(folder)?, &self.place(rel)?)
     }
 
     fn place(&self, rel: &str) -> io::Result<PathBuf> {
@@ -182,9 +178,75 @@ impl Drop for ShortTmp {
     }
 }
 
-fn held(err: &io::Error) -> bool {
-    err.kind() == io::ErrorKind::PermissionDenied
-        || (cfg!(windows) && err.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+fn unremoved(root: &Path, error: &io::Error) -> io::Error {
+    let mut left = Vec::new();
+    leftovers(root, &mut left);
+    let mut causes: Vec<String> = left
+        .iter()
+        .filter_map(|path| blocker(path))
+        .take(NAMED_BLOCKERS)
+        .collect();
+    if causes.is_empty()
+        && let Some(first) = left.first()
+    {
+        let unnamed = if cfg!(windows) {
+            ", and Windows names no other process for any of them"
+        } else {
+            ""
+        };
+        causes.push(format!(
+            "still there: {} (1 of {}){unnamed}",
+            first.display(),
+            left.len()
+        ));
+    }
+    causes.insert(0, format!("remove {}: {error}", root.display()));
+    io::Error::new(error.kind(), causes.join("; "))
+}
+
+fn leftovers(path: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if metadata.is_dir() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            leftovers(&entry.path(), found);
+        }
+    }
+    found.push(path.to_owned());
+}
+
+#[cfg(windows)]
+fn blocker(path: &Path) -> Option<String> {
+    use dx_tool_sys::win32::{other_file_users, processes};
+    let users = match other_file_users(path) {
+        Ok(users) => users,
+        Err(err) => return Some(format!("{} has unknown users: {err}", path.display())),
+    };
+    if users.is_empty() {
+        return None;
+    }
+    let running = processes().unwrap_or_default();
+    let named: Vec<String> = users
+        .iter()
+        .map(|pid| {
+            let exe = running
+                .iter()
+                .find(|entry| entry.pid == *pid)
+                .map_or("unknown", |entry| entry.exe.as_str());
+            format!("{exe} (pid {pid})")
+        })
+        .collect();
+    Some(format!(
+        "{} is in use by {}",
+        path.display(),
+        named.join(", ")
+    ))
+}
+
+#[cfg(not(windows))]
+const fn blocker(_path: &Path) -> Option<String> {
+    None
 }
 
 #[cfg(windows)]

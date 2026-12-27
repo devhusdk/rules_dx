@@ -1,8 +1,9 @@
 use dx_error::stdio::counted;
 use dx_process_core::capture::git_ignores_none;
 use generation_result::proto::{
-    AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
-    Modification, NameTaken, Scope, UnusedDirective, WriteOutcome, file_result,
+    AncestorOwned, BuildNotice, Edit, FileResult, Fix, GenerationError, GenerationManifest,
+    IgnoredImport, Mode, Modification, NameTaken, Scope, UncheckedFile, UncheckedReason,
+    UnusedDirective, WriteOutcome, file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -101,6 +102,16 @@ struct IntendedFix {
     file: String,
 }
 
+impl From<IntendedFix> for Fix {
+    #[inline]
+    fn from(fix: IntendedFix) -> Self {
+        Self {
+            file: fix.file,
+            directive: fix.directive,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IntendedIgnored {
@@ -123,6 +134,14 @@ struct IntendedPayload {
     files: Vec<IntendedFile>,
     #[serde(default)]
     ignored_imports: Vec<IntendedIgnored>,
+    #[serde(default)]
+    lost_deps: Vec<IntendedBuildNotice>,
+    #[serde(default)]
+    dep_notices: Vec<IntendedBuildNotice>,
+    #[serde(default)]
+    skipped_files: Vec<IntendedBuildNotice>,
+    #[serde(default)]
+    missing_mains: Vec<IntendedBuildNotice>,
     mode: String,
     #[serde(default)]
     names_taken: Vec<IntendedNameTaken>,
@@ -130,7 +149,29 @@ struct IntendedPayload {
     #[serde(default)]
     scopes: Vec<IntendedScope>,
     #[serde(default)]
+    unchecked_files: Vec<IntendedUncheckedFile>,
+    #[serde(default)]
     unused_directives: Vec<IntendedUnusedDirective>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedBuildNotice {
+    #[serde(default)]
+    fix: Option<IntendedFix>,
+    message: String,
+    path: String,
+}
+
+impl From<IntendedBuildNotice> for BuildNotice {
+    #[inline]
+    fn from(item: IntendedBuildNotice) -> Self {
+        Self {
+            path: item.path,
+            message: item.message,
+            fix: item.fix.map(Into::into),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -159,7 +200,43 @@ struct IntendedScope {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct IntendedUncheckedFile {
+    path: String,
+    reason: IntendedUncheckedReason,
+    rule: String,
+}
+
+impl From<IntendedUncheckedFile> for UncheckedFile {
+    #[inline]
+    fn from(item: IntendedUncheckedFile) -> Self {
+        Self {
+            path: item.path,
+            reason: match item.reason {
+                IntendedUncheckedReason::ForeignSchema => UncheckedReason::ForeignSchema,
+                IntendedUncheckedReason::ThirdParty => UncheckedReason::ThirdParty,
+                IntendedUncheckedReason::Unreadable => UncheckedReason::Unreadable,
+                IntendedUncheckedReason::UnreadableTarget => UncheckedReason::UnreadableTarget,
+            }
+            .into(),
+            rule: item.rule,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum IntendedUncheckedReason {
+    ForeignSchema,
+    ThirdParty,
+    Unreadable,
+    UnreadableTarget,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct IntendedUnusedDirective {
+    #[serde(default)]
+    affects_targets: bool,
     #[serde(default)]
     depends_on_path: Option<String>,
     directive: String,
@@ -385,6 +462,16 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         })
         .collect();
 
+    let missing_mains = payload.missing_mains.into_iter().map(Into::into).collect();
+    let lost_deps = payload.lost_deps.into_iter().map(Into::into).collect();
+    let dep_notices = payload.dep_notices.into_iter().map(Into::into).collect();
+    let skipped_files = payload.skipped_files.into_iter().map(Into::into).collect();
+    let unchecked_files = payload
+        .unchecked_files
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
     let unused_directives = payload
         .unused_directives
         .into_iter()
@@ -394,6 +481,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
             line: item.line,
             directive: item.directive,
             depends_on_files: item.depends_on_path.is_some(),
+            affects_targets: item.affects_targets,
         })
         .collect();
 
@@ -406,10 +494,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
             message: error.message,
             kind: error.kind,
             import: error.import,
-            fix: error.fix.map(|fix| Fix {
-                file: fix.file,
-                directive: fix.directive,
-            }),
+            fix: error.fix.map(Into::into),
         })
         .collect();
     errors.sort_by(|left, right| {
@@ -436,7 +521,12 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         errors,
         ancestor_owned,
         names_taken,
+        missing_mains,
+        lost_deps,
+        dep_notices,
+        skipped_files,
         unused_directives,
+        unchecked_files,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;
     Ok(Finalized { gazelle, manifest })
@@ -854,6 +944,21 @@ mod tests {
                 .iter()
                 .any(|ignored| ignored.scope_index > 0u32)
         );
+        let fixes: Vec<_> = manifest
+            .dep_notices
+            .into_iter()
+            .map(|notice| notice.fix)
+            .collect();
+        assert_eq!(
+            fixes,
+            [
+                Some(Fix {
+                    file: "a/pkg/BUILD.bazel".to_owned(),
+                    directive: "# gazelle:dx_ignore_import dot gone".to_owned(),
+                }),
+                None,
+            ]
+        );
         assert_eq!(
             manifest.unused_directives,
             [UnusedDirective {
@@ -861,6 +966,15 @@ mod tests {
                 line: 3,
                 directive: "# gazelle:exclude gone".to_owned(),
                 depends_on_files: true,
+                affects_targets: false,
+            }]
+        );
+        assert_eq!(
+            manifest.unchecked_files,
+            [UncheckedFile {
+                path: "a/pkg/main.dot".to_owned(),
+                reason: UncheckedReason::ThirdParty.into(),
+                rule: "dot_binary \"theirs\"".to_owned(),
             }]
         );
     }

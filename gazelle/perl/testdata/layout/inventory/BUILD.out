@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 
 perl_library(
@@ -6,6 +7,10 @@ perl_library(
         "Inventory.pm",
         "lib/Inventory/Item.pm",
         "lib/Inventory/Ledger.pm",
+    ],
+    data = [
+        "lib/Inventory/resources/page.css",
+        "lib/Inventory/resources/units.txt",
     ],
     visibility = ["//visibility:public"],
 )
@@ -20,4 +25,16 @@ perl_test(
     name = "ledger_test",
     srcs = ["t/ledger.t"],
     deps = [":inventory"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["lib/Inventory/resources/page.css"],
+    visibility = ["//visibility:public"],
 )

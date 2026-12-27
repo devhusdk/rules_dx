@@ -1,6 +1,7 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 asciidoc_library(
@@ -32,11 +33,23 @@ failure_test(
     target = ":bad_extension",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "asciidoctor",
+            "core",
+            "text",
+            "vale",
+        ],
+        "typecheck": [],
+    },
+    owner = "docs",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

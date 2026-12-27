@@ -1,25 +1,47 @@
+use super::folders::{folders_with, takes_folder};
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{
-    Excludes, dir_label, in_dir, npm_hub_name, root_label, root_match, skipped_dir,
+    Excludes, dir_label, hub_name, identifier, in_dir, joined, root_label, root_match,
 };
+use super::resolvers::sets_refused;
 use super::tags::{string, tag};
-use super::unlocked::{declares_dependency, package_json};
+use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
+use crate::cargo_paths::{cargo_workspace_above, is_vendored};
+use crate::dependency_sets::flutter_pubspec;
 use crate::includes::module_include;
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
+use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
+use crate::preset::own_rc_lines;
 use crate::source_tree::{Listing, SourceTree};
+use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files};
+use dx_module_bazel::{
+    Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RepoImport, Value, respell_rules_dx,
+    rules_dx_repo_of_files,
+};
 use dx_platforms::RUST_TRIPLES;
-use std::fs;
+use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
-pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
-    "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
-];
+const FLUTTER_EXTENSION: &str = "@rules_dx//flutter:extensions.bzl";
+const GO_WORK: &str = "go.work";
+const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
+const NPMRC: &str = ".npmrc";
+
+pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
+    dx_families::hubs()
+        .iter()
+        .filter(|hub| hub.tag.as_deref() == Some("lock"))
+        .map(|hub| hub.ecosystem.as_str())
+}
+
+struct GoFolder {
+    binding: Option<String>,
+    manifest: String,
+}
 
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
@@ -35,29 +57,32 @@ impl Planner<'_> {
     fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
         let extension = respell_rules_dx(&self.repo, &eco.extension);
-        let binding =
-            if let Some(first) = file.extension_bindings(&extension, &eco.ecosystem).first() {
-                first.0.to_owned()
+        let binding = if let Some(shared) = file
+            .extension_bindings(&extension, &eco.ecosystem)
+            .iter()
+            .find(|bound| !file.is_isolated(bound.0, bound.1))
+        {
+            shared.0.to_owned()
+        } else {
+            let taken: Vec<&str> = file
+                .calls_named("use_extension")
+                .filter_map(|call| call.binding.as_deref())
+                .collect();
+            if taken.contains(&eco.ecosystem.as_str()) {
+                (1u32..=u32::MAX)
+                    .map(|number| match number {
+                        1 => format!("dx_{}", eco.ecosystem),
+                        other => format!("dx_{}_{other}", eco.ecosystem),
+                    })
+                    .find(|name| !taken.contains(&name.as_str()))
+                    .unwrap_or_default()
             } else {
-                let taken: Vec<&str> = file
-                    .calls_named("use_extension")
-                    .filter_map(|call| call.binding.as_deref())
-                    .collect();
-                if taken.contains(&eco.ecosystem.as_str()) {
-                    (1u32..=u32::MAX)
-                        .map(|number| match number {
-                            1 => format!("dx_{}", eco.ecosystem),
-                            other => format!("dx_{}_{other}", eco.ecosystem),
-                        })
-                        .find(|name| !taken.contains(&name.as_str()))
-                        .unwrap_or_default()
-                } else {
-                    eco.ecosystem.clone()
-                }
-            };
-        let imported = file.use_repos(&binding);
+                eco.ecosystem.clone()
+            }
+        };
+        let imported = file.repo_imports(&binding);
         if let Some(hub) = hubs.iter().find(|hub| {
-            !imported.iter().any(|entry| entry.0 == **hub)
+            !imported.iter().any(|entry| entry.repo == **hub)
                 && self.files.iter().any(|module| module.defines_repo(hub))
         }) {
             self.notes.push(format!(
@@ -66,58 +91,71 @@ impl Planner<'_> {
             ));
             return Ok(());
         }
+        let used = ExtensionUse {
+            binding: &binding,
+            bzl: &extension,
+            isolate: false,
+            name: &eco.ecosystem,
+        };
+        let repos: Vec<RepoImport> = hubs.iter().map(|hub| RepoImport::unrenamed(hub)).collect();
         self.text = file
-            .insert_extension_block(&binding, &extension, &eco.ecosystem, tags, hubs)
+            .insert_extension_block(used, tags, &repos)
             .map_err(refuse)?;
         Ok(())
     }
 
     fn cargo(&mut self) -> Result<(), AdoptError> {
-        self.report_extra_cargo_locks()?;
-        if !self.exists(lock_of("cargo")?) || !self.exists(manifest_of("cargo")?) {
+        let (cargo, lock_name) = (hub_of("cargo")?, lock_of("cargo")?);
+        let manifest = manifest_of("cargo")?;
+        let dirs = self.lock_dirs(lock_name, manifest)?;
+        if dirs.is_empty() {
             return Ok(());
         }
-        let cargo = hub_of("cargo")?;
-        let lock = root_label(lock_of("cargo")?);
-        let mut covered = false;
+        let mut wired: Vec<String> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
         for file in self.files {
             let Ok(hubs) = file.cargo_hubs() else {
                 self.notes.push(format!(
-                    "a crate.from_cargo has computed arguments; {} not wired",
-                    lock_of("cargo")?
+                    "a crate.from_cargo has computed arguments; {lock_name} not wired"
                 ));
                 return Ok(());
             };
-            for hub in hubs {
-                covered |= hub.cargo_lock == Some(lock.as_str());
-                if hub.name == cargo.hub && hub.cargo_lock != Some(lock.as_str()) {
-                    self.notes.push(format!(
-                        "crate.from_cargo \"{}\" reads another lock; {} not wired",
-                        hub.name,
-                        lock_of("cargo")?
-                    ));
-                    return Ok(());
-                }
-            }
+            names.extend(hubs.iter().map(|hub| hub.name.to_owned()));
+            wired.extend(
+                hubs.iter()
+                    .filter_map(|hub| dx_module_bazel::label_path(hub.cargo_lock?).ok()),
+            );
         }
-        if covered {
+        let mut tags = Vec::new();
+        let mut hubs: Vec<String> = Vec::new();
+        for dir in dirs {
+            let lock = in_dir(&dir, lock_name);
+            if wired.contains(&lock) || !self.takes_cargo_lock(&dir, &lock, &names)? {
+                continue;
+            }
+            let hub = self.free_hub_name(&cargo.hub, &dir, &names);
+            tags.push(tag(
+                "from_cargo",
+                vec![
+                    ("name", string(&hub)),
+                    ("cargo_lock", string(&dir_label(&dir, lock_name))),
+                    ("cargo_toml", string(&dir_label(&dir, manifest))),
+                    ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+                    ("incompatible_no_root_crate_data", Arg::Bool(true)),
+                    (
+                        "platform_triples",
+                        Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
+                    ),
+                ],
+            ));
+            names.push(hub.clone());
+            hubs.push(hub);
+        }
+        if tags.is_empty() {
             return Ok(());
         }
-        let tags = vec![tag(
-            "from_cargo",
-            vec![
-                ("name", string(&cargo.hub)),
-                ("cargo_lock", string(&lock)),
-                ("cargo_toml", string(&root_label(manifest_of("cargo")?))),
-                ("incompatible_no_root_alias_targets", Arg::Bool(true)),
-                ("incompatible_no_root_crate_data", Arg::Bool(true)),
-                (
-                    "platform_triples",
-                    Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
-                ),
-            ],
-        )];
-        self.add(cargo, &tags, &[cargo.hub.as_str()])
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(cargo, &tags, &hub_names)
     }
 
     fn declares_pnpm_builds(&self, manifest: &str) -> Result<bool, AdoptError> {
@@ -135,33 +173,197 @@ impl Planner<'_> {
         self.root.join(rel).is_file()
     }
 
+    fn file_label(&self, rel: &str) -> String {
+        rel.rsplit_once('/')
+            .filter(|(folder, _)| {
+                ["BUILD.bazel", "BUILD"]
+                    .iter()
+                    .any(|build| self.exists(&format!("{folder}/{build}")))
+            })
+            .map_or_else(
+                || root_label(rel),
+                |(folder, name)| format!("//{folder}:{name}"),
+            )
+    }
+
+    fn free_hub_name(&self, hub: &str, dir: &str, names: &[String]) -> String {
+        hub_name(hub, dir, &|name| {
+            names.iter().any(|used| used == name)
+                || !dir.is_empty() && self.files.iter().any(|file| file.defines_repo(name))
+        })
+    }
+
     fn go(&mut self) -> Result<(), AdoptError> {
         let go = hub_of("go")?;
-        if !self.exists(&go.manifest) || !self.go_requires_modules(&go.manifest) {
+        let root = match read_listed(self.root, &go.manifest)? {
+            Some(text) => {
+                let parsed = dx_gomod::parse_mod(&text).map_err(parse_error(&go.manifest, None))?;
+                !parsed.require.is_empty()
+            }
+            None => false,
+        };
+        let folders = self.go_folders(&go.manifest)?;
+        let Some(first) = root
+            .then_some("")
+            .or_else(|| folders.first().map(String::as_str))
+        else {
             return Ok(());
-        }
-        let manifest = root_label(&go.manifest);
-        for file in self.files {
+        };
+        let mut wired: Vec<GoFolder> = Vec::new();
+        for (index, file) in self.files.iter().enumerate() {
             let Ok(named) = file.go_deps_files() else {
                 self.notes.push(format!(
                     "a go_deps.from_file has computed arguments; {} not wired",
-                    go.manifest
+                    in_dir(first, &go.manifest)
                 ));
                 return Ok(());
             };
-            if named.iter().any(|entry| entry.go_mod == manifest) {
-                return Ok(());
+            wired.extend(named.iter().filter_map(|entry| {
+                Some(GoFolder {
+                    binding: entry.isolated.filter(|_| index == 0).map(str::to_owned),
+                    manifest: dx_module_bazel::label_path(entry.go_mod).ok()?,
+                })
+            }));
+        }
+        if root
+            && !wired.iter().any(|entry| entry.manifest == go.manifest)
+            && self.has_go_sum("", &go.manifest)?
+        {
+            let manifest = root_label(&go.manifest);
+            self.add(
+                go,
+                &[tag("from_file", vec![("go_mod", string(&manifest))])],
+                &[],
+            )?;
+        }
+        for dir in folders {
+            let manifest = in_dir(&dir, &go.manifest);
+            match wired.iter().find(|entry| entry.manifest == manifest) {
+                Some(entry) => {
+                    if let Some(binding) = entry.binding.as_deref() {
+                        self.go_folder(go, &dir, &manifest, Some(binding))?;
+                    }
+                }
+                None if self.takes_go_folder(&dir, &manifest)? => {
+                    self.go_folder(go, &dir, &manifest, None)?;
+                }
+                None => {}
             }
         }
-        let tags = vec![tag("from_file", vec![("go_mod", string(&manifest))])];
-        self.add(go, &tags, &[])
+        Ok(())
     }
 
-    fn go_requires_modules(&self, rel: &str) -> bool {
-        fs::read_to_string(self.root.join(rel))
-            .ok()
-            .and_then(|text| dx_gomod::parse_mod(&text).ok())
-            .is_none_or(|parsed| !parsed.require.is_empty())
+    fn go_folder(
+        &mut self,
+        go: &Hub,
+        dir: &str,
+        manifest: &str,
+        wired: Option<&str>,
+    ) -> Result<(), AdoptError> {
+        let Some(text) = read_listed(self.root, manifest)? else {
+            return Ok(());
+        };
+        let parsed = match dx_gomod::parse_mod(&text) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                self.notes.push(format!("{manifest}: {error}; not wired"));
+                return Ok(());
+            }
+        };
+        let file = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let renamed = file.go_deps_repo_names().map_err(refuse)?;
+        let repos: BTreeSet<String> = parsed
+            .direct_modules()
+            .filter(|module| *module != parsed.module)
+            .map(|module| {
+                renamed
+                    .iter()
+                    .find(|entry| {
+                        wired.is_some() && entry.isolated == wired && entry.path == module
+                    })
+                    .map_or_else(
+                        || dx_gomod::repository_name(module),
+                        |entry| entry.name.to_owned(),
+                    )
+            })
+            .collect();
+        if repos.is_empty() {
+            return Ok(());
+        }
+        let folder = identifier(dir);
+        let binding = wired.map_or_else(
+            || {
+                hub_name(&go.ecosystem, &folder, &|name| {
+                    self.files
+                        .iter()
+                        .copied()
+                        .chain([&file])
+                        .flat_map(|module| module.calls_named("use_extension"))
+                        .any(|call| call.binding.as_deref() == Some(name))
+                })
+            },
+            str::to_owned,
+        );
+        let imports: Vec<RepoImport> = repos
+            .into_iter()
+            .map(|repo| RepoImport {
+                alias: hub_name(&identifier(&repo), &folder, &|name| {
+                    self.files
+                        .iter()
+                        .copied()
+                        .chain([&file])
+                        .any(|module| module.defines_repo(name))
+                }),
+                repo,
+            })
+            .collect();
+        let imported = file.repo_imports(&binding);
+        if wired.is_some()
+            && imports
+                .iter()
+                .all(|import| imported.iter().any(|entry| entry.repo == import.repo))
+        {
+            return Ok(());
+        }
+        let tags = match wired {
+            Some(_) => Vec::new(),
+            None => vec![tag(
+                "from_file",
+                vec![("go_mod", string(&dir_label(dir, &go.manifest)))],
+            )],
+        };
+        let used = ExtensionUse {
+            binding: &binding,
+            bzl: &respell_rules_dx(&self.repo, &go.extension),
+            isolate: true,
+            name: &go.ecosystem,
+        };
+        self.text = file
+            .insert_extension_block(used, &tags, &imports)
+            .map_err(refuse)?;
+        Ok(())
+    }
+
+    fn go_folders(&self, manifest: &str) -> Result<Vec<String>, AdoptError> {
+        let listing = self.listing()?;
+        let mut used: BTreeSet<&str> = BTreeSet::new();
+        let code = listing
+            .files
+            .iter()
+            .filter(|file| Path::new(file).extension().is_some_and(|ext| ext == "go"));
+        for file in code {
+            let mut path = file.as_str();
+            while let Some((parent, _)) = path.rsplit_once('/') {
+                if listing.has(&in_dir(parent, manifest)) {
+                    let _new = used.insert(parent);
+                    break;
+                }
+                path = parent;
+            }
+        }
+        let mut dirs = self.lock_dirs(manifest, manifest)?;
+        dirs.retain(|dir| used.contains(dir.as_str()));
+        Ok(dirs)
     }
 
     fn listing(&self) -> Result<Arc<Listing>, AdoptError> {
@@ -176,25 +378,7 @@ impl Planner<'_> {
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
-        let listing = self.listing()?;
-        let mut candidates: Vec<&str> = listing
-            .files
-            .iter()
-            .filter_map(|file| {
-                let (dir, name) = file.rsplit_once('/')?;
-                (name == lock).then_some(dir)
-            })
-            .collect();
-        candidates.insert(0, "");
-        let mut excludes = Excludes::new(self.root);
-        let mut found: Vec<String> = Vec::new();
-        for dir in candidates {
-            if self.exists(&in_dir(dir, lock)) && self.takes(dir, manifest, &mut excludes)? {
-                found.push(dir.to_owned());
-            }
-        }
-        found.sort();
-        Ok(found)
+        folders_with(self.root, &*self.listing()?, lock, manifest)
     }
 
     fn lock_tag(&mut self, ecosystem: &str) -> Result<(), AdoptError> {
@@ -209,12 +393,18 @@ impl Planner<'_> {
         {
             return Ok(());
         }
-        let Some(lock) = self.root_file(lock_pattern)? else {
-            return Ok(());
-        };
         if self.root_file(&eco.manifest)?.is_none() {
             return Ok(());
         }
+        let Some(lock) = self.root_file(lock_pattern)? else {
+            if ecosystem == "hex"
+                && let Some(reason) = unsupported_mix_lock(self.root)?
+            {
+                self.notes
+                    .push(format!("{lock_pattern} not created: {reason}"));
+            }
+            return Ok(());
+        };
         let tags = vec![tag(
             tag_name,
             vec![
@@ -246,7 +436,10 @@ impl Planner<'_> {
                 tag_name,
                 vec![
                     ("name", string(&maven.hub)),
-                    ("libs_versions_toml", string(&root_label(&maven.manifest))),
+                    (
+                        "libs_versions_toml",
+                        string(&self.file_label(&maven.manifest)),
+                    ),
                 ],
             ),
             tag(
@@ -263,9 +456,19 @@ impl Planner<'_> {
     fn npm(&mut self) -> Result<(), AdoptError> {
         let npm = hub_of("npm")?;
         let npm_manifest = manifest_of("npm")?;
-        let wired = self.wired_pnpm_locks();
+        let lock_dirs = self.lock_dirs(lock_of("npm")?, npm_manifest)?;
+        if lock_dirs.is_empty() {
+            return Ok(());
+        }
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            self.notes.push(format!(
+                "an npm.npm_translate_lock has computed arguments; cannot tell whether {} is wired",
+                lock_of("npm")?
+            ));
+            return Ok(());
+        };
         let mut dirs: Vec<String> = Vec::new();
-        for dir in self.lock_dirs(lock_of("npm")?, npm_manifest)? {
+        for dir in lock_dirs {
             let lock = in_dir(&dir, lock_of("npm")?);
             if wired.contains(&lock) {
                 continue;
@@ -279,28 +482,28 @@ impl Planner<'_> {
         if dirs.is_empty() {
             return Ok(());
         }
-        let mut existing: Vec<&str> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
         for file in self.files {
-            let Ok(locks) = file.npm_translate_locks() else {
-                self.notes.push(format!(
-                    "an npm.npm_translate_lock has computed arguments; {} not wired",
-                    lock_of("npm")?
-                ));
-                return Ok(());
-            };
-            existing.extend(locks.iter().map(|lock| lock.name));
+            let locks = file.npm_translate_locks().map_err(refuse)?;
+            names.extend(locks.iter().map(|lock| lock.name.to_owned()));
         }
         let mut tags = Vec::new();
         let mut hubs: Vec<String> = Vec::new();
         for dir in dirs {
             let lock = dir_label(&dir, lock_of("npm")?);
-            let hub = npm_hub_name(npm, &dir, &|name| {
-                existing.contains(&name) || hubs.iter().any(|planned| planned == name)
-            });
-            tags.push(tag(
-                "npm_translate_lock",
-                vec![("name", string(&hub)), ("pnpm_lock", string(&lock))],
-            ));
+            let hub = self.free_hub_name(&npm.hub, &dir, &names);
+            let mut attributes = vec![("name", string(&hub)), ("pnpm_lock", string(&lock))];
+            let npmrc = in_dir(&dir, NPMRC);
+            if self.exists(&npmrc) {
+                attributes.push(("npmrc", string(&dir_label(&dir, NPMRC))));
+                if git_ignores(self.root, Path::new(&npmrc)) {
+                    self.notes.push(format!(
+                        "{npmrc} is git-ignored, but {MODULE_FILE} has to name it; {hub} fails in a clone or CI without that file. Commit it without tokens, or create it there before Bazel runs"
+                    ));
+                }
+            }
+            tags.push(tag("npm_translate_lock", attributes));
+            names.push(hub.clone());
             hubs.push(hub);
         }
         if tags.is_empty() {
@@ -312,7 +515,10 @@ impl Planner<'_> {
 
     fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
         let mut paths: Vec<String> = Vec::new();
-        for path in self.wired_pnpm_locks() {
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            return Ok(paths);
+        };
+        for path in wired {
             let beside = |name: &str| match path.rsplit_once('/') {
                 Some((dir, _)) => format!("{dir}/{name}"),
                 None => name.to_owned(),
@@ -336,9 +542,9 @@ impl Planner<'_> {
             return Ok(());
         };
         let wired = self.files.iter().any(|file| {
-            !file
-                .hub_bindings(&pubs.extension, &pubs.ecosystem)
-                .is_empty()
+            [pubs.extension.as_str(), FLUTTER_EXTENSION]
+                .iter()
+                .any(|extension| !file.hub_bindings(extension, &pubs.ecosystem).is_empty())
         });
         if wired {
             return Ok(());
@@ -356,39 +562,44 @@ impl Planner<'_> {
                 ("lock", string(&dir_label(dir, lock_of("pub")?))),
             ],
         )];
-        self.add(pubs, &tags, &[pubs.hub.as_str()])
-    }
-
-    fn report_extra_cargo_locks(&mut self) -> Result<(), AdoptError> {
-        for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?)? {
-            let label = dir_label(&dir, lock_of("cargo")?);
-            let named = self.files.iter().any(|file| {
-                file.cargo_hubs().is_ok_and(|hubs| {
-                    hubs.iter()
-                        .any(|hub| hub.cargo_lock == Some(label.as_str()))
-                })
-            });
-            if !dir.is_empty() && !named {
-                self.notes.push(format!(
-                    "{dir}/{} is not wired; add a crate.from_cargo for it",
-                    lock_of("cargo")?
-                ));
-            }
+        let is_flutter = flutter_pubspec(self.root, &in_dir(dir, &pubs.manifest))
+            .map_err(|error| sets_refused(&error))?;
+        let mut hub = pubs.clone();
+        if is_flutter {
+            FLUTTER_EXTENSION.clone_into(&mut hub.extension);
         }
-        Ok(())
+        self.add(&hub, &tags, &[hub.hub.as_str()])
     }
 
     fn report_missing_locks(&mut self) {
         let mut labels: Vec<String> = Vec::new();
         for file in self.files {
-            for hub in file.cargo_hubs().unwrap_or_default() {
-                labels.extend(hub.cargo_lock.map(str::to_owned));
-            }
-            for project in file.uv_projects().unwrap_or_default() {
-                labels.push(project.lock.to_owned());
-            }
-            for lock in file.npm_translate_locks().unwrap_or_default() {
-                labels.extend(lock.pnpm_lock.map(str::to_owned));
+            let named = [
+                file.cargo_hubs().map(|hubs| {
+                    hubs.iter()
+                        .filter_map(|hub| hub.cargo_lock.map(str::to_owned))
+                        .collect()
+                }),
+                file.uv_projects().map(|projects| {
+                    projects
+                        .iter()
+                        .map(|project| project.lock.to_owned())
+                        .collect()
+                }),
+                file.npm_translate_locks().map(|locks| {
+                    locks
+                        .iter()
+                        .filter_map(|lock| lock.pnpm_lock.map(str::to_owned))
+                        .collect::<Vec<_>>()
+                }),
+            ];
+            for found in named {
+                match found {
+                    Ok(found) => labels.extend(found),
+                    Err(error) => self
+                        .notes
+                        .push(format!("{error}; cannot check that its lock exists")),
+                }
             }
         }
         for label in labels {
@@ -402,22 +613,111 @@ impl Planner<'_> {
     }
 
     fn root_file(&self, pattern: &str) -> Result<Option<String>, AdoptError> {
-        root_match(self.root, pattern).map_err(read_error(pattern))
+        root_match(self.root, pattern).map_err(read_error(self.root, pattern))
     }
 
-    fn takes(
-        &self,
+    fn takes_cargo_lock(
+        &mut self,
         dir: &str,
-        manifest: &str,
-        excludes: &mut Excludes<'_>,
+        lock: &str,
+        names: &[String],
     ) -> Result<bool, AdoptError> {
-        let rel = in_dir(dir, manifest);
-        let listing = self.listing()?;
-        let is_listed = dir.is_empty()
-            || (listing.has(&rel)
-                && !dir.split('/').any(skipped_dir)
-                && !listing.in_nested_module(&rel));
-        Ok(is_listed && self.exists(&rel) && !excludes.covers(dir)?)
+        if dir.is_empty() {
+            let hub = &hub_of("cargo")?.hub;
+            if names.contains(hub) {
+                self.notes.push(format!(
+                    "crate.from_cargo \"{hub}\" reads another lock; {lock} not wired"
+                ));
+                return Ok(false);
+            }
+            return Ok(true);
+        }
+        if is_vendored(self.root, dir) {
+            return Ok(false);
+        }
+        match cargo_workspace_above(self.root, dir) {
+            Ok(None) => Ok(true),
+            Ok(Some(workspace)) => {
+                self.notes.push(format!(
+                    "{lock} not wired: Cargo does not read it, because the workspace of {workspace} covers its folder. Delete {lock}, or add the folder to `exclude` in {workspace}"
+                ));
+                Ok(false)
+            }
+            Err(error) => {
+                self.notes.push(format!("{error}; {lock} not wired"));
+                Ok(false)
+            }
+        }
+    }
+
+    fn takes_go_folder(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+        if let Some(work) = self.go_work_of(dir) {
+            match work {
+                Ok(work) if self.names_file(&work) => {}
+                Ok(work) => self.notes.push(format!(
+                    "{manifest} not wired: {work} uses it, and dx does not wire a Go workspace. Add a `go.from_file` with `go_work` to {MODULE_FILE}"
+                )),
+                Err(error) => self.notes.push(format!("{error}; {manifest} not wired")),
+            }
+            return Ok(false);
+        }
+        if !self.has_go_sum(dir, manifest)? {
+            return Ok(false);
+        }
+        let lines = own_rc_lines(self.root).map_err(|unread| AdoptError::ReadFile {
+            detail: unread.error.to_string(),
+            path: unread.rel,
+        })?;
+        if !dx_rc::any_unscoped_line_sets(&lines, &[ISOLATED_USES]) {
+            self.notes.push(format!(
+                "{manifest} not wired: no .bazelrc line sets {ISOLATED_USES}, which a second {} needs. Run `dx init --apply` to import the dx preset, then `dx generate --apply`",
+                manifest_of("go")?
+            ));
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+        let sum = in_dir(dir, lock_of("go")?);
+        let found = self.exists(&sum);
+        if !found {
+            let folder = if dir.is_empty() {
+                String::new()
+            } else {
+                format!(" in {dir}")
+            };
+            self.notes.push(format!(
+                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder}, then `dx generate --apply`"
+            ));
+        }
+        Ok(found)
+    }
+
+    fn go_work_of(&self, dir: &str) -> Option<Result<String, AdoptError>> {
+        let work = Path::new(dir)
+            .ancestors()
+            .map(|above| in_dir(&above.to_string_lossy(), GO_WORK))
+            .find(|work| self.exists(work))?;
+        let folder = work.strip_suffix(GO_WORK).unwrap_or_default();
+        let listed = read_listed(self.root, &work).and_then(|text| {
+            dx_gomod::parse_work(&text.unwrap_or_default()).map_err(parse_error(&work, None))
+        });
+        match listed {
+            Ok(used) => used
+                .iter()
+                .any(|entry| joined(folder, entry).as_deref() == Some(dir))
+                .then_some(Ok(work)),
+            Err(error) => Some(Err(error)),
+        }
+    }
+
+    fn names_file(&self, path: &str) -> bool {
+        let own = self.files.iter().find_map(|file| file.own_repo_name());
+        self.files.iter().any(|file| {
+            file.main_repo_files(own, &|named| self.exists(named))
+                .contains(path)
+        })
     }
 
     fn uv(&mut self) -> Result<(), AdoptError> {
@@ -426,12 +726,9 @@ impl Planner<'_> {
         if dirs.is_empty() {
             return Ok(());
         }
-        let mut named: Vec<String> = Vec::new();
-        let mut declared = false;
+        let mut wired: Vec<String> = Vec::new();
+        let mut declared: Vec<String> = Vec::new();
         for file in self.files {
-            if binds_name(file, uv) {
-                return Ok(());
-            }
             let Ok(projects) = file.uv_projects() else {
                 self.notes.push(format!(
                     "a uv.project has computed arguments; {} not wired",
@@ -439,41 +736,59 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             };
-            named.extend(projects.iter().map(|project| project.lock.to_owned()));
-            declared |= file
-                .calls_named("uv.declare_hub")
-                .any(|call| call.str("hub_name") == Some(uv.hub.as_str()));
+            wired.extend(
+                projects
+                    .iter()
+                    .filter_map(|project| dx_module_bazel::label_path(project.lock).ok()),
+            );
+            declared.extend(
+                file.calls_named("uv.declare_hub")
+                    .filter_map(|call| call.str("hub_name").map(str::to_owned)),
+            );
         }
+        let binds_root = self.files.iter().any(|file| binds_name(file, uv));
         let mut tags = Vec::new();
+        let mut hubs: Vec<String> = Vec::new();
         for dir in dirs {
-            let lock = dir_label(&dir, lock_of("uv")?);
-            if named.contains(&lock) {
+            if wired.contains(&in_dir(&dir, lock_of("uv")?)) || dir.is_empty() && binds_root {
                 continue;
+            }
+            let hub = if dir.is_empty() {
+                uv.hub.clone()
+            } else {
+                self.free_hub_name(&uv.hub, &dir, &declared)
+            };
+            if !declared.contains(&hub) {
+                tags.push(tag("declare_hub", vec![("hub_name", string(&hub))]));
+                declared.push(hub.clone());
             }
             tags.push(tag(
                 "project",
                 vec![
-                    ("hub_name", string(&uv.hub)),
+                    ("hub_name", string(&hub)),
                     ("pyproject", string(&dir_label(&dir, manifest_of("uv")?))),
-                    ("lock", string(&lock)),
+                    ("lock", string(&dir_label(&dir, lock_of("uv")?))),
                 ],
             ));
+            hubs.push(hub);
         }
         if tags.is_empty() {
             return Ok(());
         }
-        if !declared {
-            tags.insert(0, tag("declare_hub", vec![("hub_name", string(&uv.hub))]));
-        }
-        self.add(uv, &tags, &[uv.hub.as_str()])
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(uv, &tags, &hub_names)
     }
 
-    fn wired_pnpm_locks(&self) -> Vec<String> {
-        self.files
-            .iter()
-            .flat_map(|file| file.npm_translate_locks().unwrap_or_default())
-            .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok())
-            .collect()
+    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
+        let mut wired = Vec::new();
+        for file in self.files {
+            wired.extend(
+                file.npm_translate_locks()?
+                    .into_iter()
+                    .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
+            );
+        }
+        Ok(wired)
     }
 }
 
@@ -511,7 +826,7 @@ pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs
         plan.pub_()?;
         plan.go()?;
         plan.maven()?;
-        for ecosystem in LOCK_TAG_ECOSYSTEMS {
+        for ecosystem in lock_tag_ecosystems() {
             plan.lock_tag(ecosystem)?;
         }
         Ok(())
@@ -538,8 +853,13 @@ pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError
     let manifest = manifest_of("npm")?;
     let mut is_wired = false;
     drop(plan_with(tree, |plan| {
-        is_wired = plan.takes(dir, manifest, &mut Excludes::new(plan.root))?
-            && declares_dependency(plan.root, &in_dir(dir, manifest))?;
+        is_wired = takes_folder(
+            plan.root,
+            &*plan.listing()?,
+            dir,
+            manifest,
+            &mut Excludes::new(plan.root),
+        )? && declares_dependency(plan.root, &in_dir(dir, manifest))?;
         Ok(())
     })?);
     Ok(is_wired)

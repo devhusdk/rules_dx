@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_library(
+    name = "built",
+    srcs = ["built.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "stock",
+    srcs = ["stock.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "stock_bin",
+    data = [":stock"],
+    main = "stock.js",
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -197,6 +197,8 @@ pub enum SbomError {
     },
     #[error("{0}")]
     Io(#[from] PathIoError),
+    #[error("SBOM file list {listing} must give a name line and a path line for each file")]
+    Listing { listing: String },
     #[error("{0}")]
     Lock(#[source] DxError),
     #[error("unknown lock kind '{kind}': want npm, go, maven or pip")]
@@ -288,6 +290,77 @@ where
     dx_fingerprint::to_json_ascii_pretty(&value)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SbomFile {
+    pub digest: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SbomSubject {
+    Artifact(SbomFile),
+    Deploy(Vec<SbomFile>),
+}
+
+const DEPLOY_COMMENT: &str = "Lists the Rust crates the files depend on and the packages of the lock files the SBOM was given. It does not list other dependencies.";
+
+struct Described {
+    base: String,
+    checksums: Vec<SpdxChecksum>,
+    comment: String,
+    digest: String,
+    files: Vec<spdx::SpdxFile>,
+    purl_version: String,
+}
+
+fn sha256_checksum(digest: &str) -> SpdxChecksum {
+    SpdxChecksum {
+        algorithm: spdx::SHA256.to_owned(),
+        value: digest.to_owned(),
+    }
+}
+
+fn describe(subject: &SbomSubject, package: &str) -> Described {
+    let (files, comment) = match subject {
+        SbomSubject::Artifact(file) => (core::slice::from_ref(file), String::new()),
+        SbomSubject::Deploy(files) => (files.as_slice(), DEPLOY_COMMENT.to_owned()),
+    };
+    if let [file] = files {
+        return Described {
+            base: file.name.clone(),
+            checksums: vec![sha256_checksum(&file.digest)],
+            comment,
+            digest: file.digest.clone(),
+            files: vec![spdx::SpdxFile {
+                id: "SPDXRef-File".to_owned(),
+                name: file.name.clone(),
+                checksums: vec![sha256_checksum(&file.digest)],
+            }],
+            purl_version: format!("@{}", file.digest),
+        };
+    }
+    let listing: String = files
+        .iter()
+        .flat_map(|file| [file.digest.as_str(), "  ", file.name.as_str(), "\n"])
+        .collect();
+    Described {
+        base: package.to_owned(),
+        checksums: Vec::new(),
+        comment,
+        digest: dx_digest::sha256_hex(listing.as_bytes()),
+        files: files
+            .iter()
+            .zip(1u32..)
+            .map(|(file, index)| spdx::SpdxFile {
+                id: format!("SPDXRef-File-{index}"),
+                name: file.name.clone(),
+                checksums: vec![sha256_checksum(&file.digest)],
+            })
+            .collect(),
+        purl_version: String::new(),
+    }
+}
+
 #[inline]
 pub fn render_spdx(
     base: &str,
@@ -306,47 +379,58 @@ pub fn render_spdx_with_crates(
     supplier: &str,
     crates: &[SbomEntry],
 ) -> Result<String, SbomError> {
-    render_spdx_full(base, digest, package, supplier, crates, &[])
+    let subject = SbomSubject::Artifact(SbomFile {
+        digest: digest.to_owned(),
+        name: base.to_owned(),
+    });
+    render_spdx_full(&subject, package, supplier, crates, &[])
 }
 
 #[inline]
 pub fn render_spdx_full(
-    base: &str,
-    digest: &str,
+    subject: &SbomSubject,
     package: &str,
     supplier: &str,
     crates: &[SbomEntry],
     runtimes: &[runtimes::RuntimeRecord],
 ) -> Result<String, SbomError> {
+    let described = describe(subject, package);
     let mut document = spdx::Document::new(
-        &format!("{package}-{base}"),
-        &format!("{RELEASE_REPOSITORY}/releases/{base}-{digest}"),
+        &format!("{package}-{}", described.base),
+        &format!(
+            "{RELEASE_REPOSITORY}/releases/{}-{}",
+            described.base, described.digest
+        ),
         &["Tool: rules_dx-sbom-1.0"],
     );
-    let checksum = SpdxChecksum {
-        algorithm: spdx::SHA256.to_owned(),
-        value: digest.to_owned(),
-    };
-    document.files = vec![spdx::SpdxFile {
-        id: "SPDXRef-File".to_owned(),
-        name: base.to_owned(),
-        checksums: vec![checksum.clone()],
-    }];
+    document.files = described.files;
     document.packages = vec![spdx::SpdxPackage {
         id: "SPDXRef-Package".to_owned(),
         name: package.to_owned(),
-        supplier: format!("Organization: {supplier}"),
+        comment: described.comment,
+        supplier: if supplier == spdx::NOASSERTION {
+            supplier.to_owned()
+        } else {
+            format!("Organization: {supplier}")
+        },
         download_location: spdx::NOASSERTION.to_owned(),
         files_analyzed: Some(false),
-        checksums: vec![checksum],
+        checksums: described.checksums,
         external_refs: vec![spdx::SpdxExternalRef {
             category: "PACKAGE-MANAGER".to_owned(),
             ref_type: "purl".to_owned(),
-            locator: format!("pkg:generic/{package}@{digest}"),
+            locator: format!("pkg:generic/{package}{}", described.purl_version),
         }],
         ..spdx::SpdxPackage::default()
     }];
     document.relationships = vec![spdx::describes("SPDXRef-Package")];
+    if let SbomSubject::Deploy(_) = subject {
+        for file in &document.files {
+            document
+                .relationships
+                .push(spdx::contains("SPDXRef-Package", &file.id));
+        }
+    }
     let mut sorted: Vec<&SbomEntry> = crates.iter().collect();
     sorted.sort_by(|item, right| {
         (&item.package, &item.version).cmp(&(&right.package, &right.version))
@@ -573,6 +657,37 @@ fn sri_checksums(integrity: &str) -> Option<Vec<SpdxChecksum>> {
         .collect()
 }
 
+fn read_subject(src: &Path) -> Result<SbomSubject, SbomError> {
+    let Some(listing) = src.to_str().and_then(|text| text.strip_prefix('@')) else {
+        return Ok(SbomSubject::Artifact(SbomFile {
+            digest: sha256_of(src)?,
+            name: basename(src)?,
+        }));
+    };
+    let text = path_io::read_to_string(Path::new(listing))?;
+    let lines: Vec<&str> = text.lines().collect();
+    let (pairs, rest) = lines.as_chunks::<2>();
+    if pairs.is_empty() || !rest.is_empty() {
+        return Err(SbomError::Listing {
+            listing: listing.to_owned(),
+        });
+    }
+    pairs
+        .iter()
+        .map(|&[name, path]| {
+            Ok(SbomFile {
+                digest: sha256_of(Path::new(path))?,
+                name: if pairs.len() == 1 {
+                    basename(Path::new(name))?
+                } else {
+                    name.to_owned()
+                },
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(SbomSubject::Deploy)
+}
+
 #[inline]
 pub fn write_spdx_locked(
     src: &Path,
@@ -583,8 +698,7 @@ pub fn write_spdx_locked(
     runtimes: Option<&Path>,
     locks: &[(String, PathBuf)],
 ) -> Result<(), SbomError> {
-    let digest = sha256_of(src)?;
-    let base = basename(src)?;
+    let subject = read_subject(src)?;
     let mut crates: Vec<SbomEntry> = match inventory {
         Some(path) => parse_notice_manifest(&path_io::read_to_string(path)?)
             .map_err(SbomError::Manifest)?
@@ -601,7 +715,7 @@ pub fn write_spdx_locked(
         Some(path) => runtimes::read_records(path).map_err(SbomError::Runtimes)?,
         None => Vec::new(),
     };
-    let text = render_spdx_full(&base, &digest, package, supplier, &crates, &records)?;
+    let text = render_spdx_full(&subject, package, supplier, &crates, &records)?;
     path_io::write_scratch(dst, text.as_bytes())?;
     Ok(())
 }

@@ -3,9 +3,27 @@
 This directory helps you build, run and test Scala code with rules_dx.
 The [Scala page](https://devhusdk.github.io/rules_dx/docs/languages/scala.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `scala_library`, `scala_binary` and `scala_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `scala_fuzz_test` and `scala_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
@@ -47,7 +65,7 @@ or an ignored test, does not. The same holds for a `main_class` of
 | Check | Default tools |
 | --- | --- |
 | Format | `scalafmt` |
-| Lint | `scalafix`, `typos` |
+| Lint | `ast_grep`, `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a
@@ -55,14 +73,23 @@ Scala target, and prints a note that names them. To check them, move them to a
 `java_library`.
 
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
-at the workspace root. See the
+at the workspace root. The dialect is your `runner.dialect`; if you set none, it
+follows the Scala version and the option `-Xsource:3` of the target. The copy
+that `dx config override scalafmt` makes sets `scala213`, so for Scala 3 change it
+there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
+
+`scalafix` gets the Scala version and the `-Xsource:3` option of the target too.
+Its rule `ExplicitResultTypes` does not work on Scala 3, so the shipped config
+leaves it out there. With the rule in your own config, `dx lint` fails on a
+Scala 3 target: take the rule out, or give the Scala 3 targets a
+`dx_tool_config` without it in `aspect_hints`.
 
 ### Shipped config
 
 | `scalac` | `scalafix` | `wartremover` |
 | --- | --- | --- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes` (Scala 2 only), `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
 `SynchronizedValueBasedClasses` wart, so it is not checked there.
@@ -107,8 +134,8 @@ constructor, not as an `object`.
 ## API docs
 
 `dx docs` documents Scala 2.13 libraries only. On any other Scala version,
-`dx docs` skips your Scala libraries, and `scala_doc_shard` fails with
-`only Scala 2.13 is supported`.
+`dx docs` skips your Scala libraries, and `bazel build //path:name.docs` builds
+nothing.
 
 ## Toolchain
 
@@ -123,7 +150,6 @@ scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
-use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
@@ -150,7 +176,7 @@ scala_library(
 To build everything in one command with another version, pass the flag:
 
 ```sh
-bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+bazel build --@rules_dx//scala:scala_version=2.12.21 //...
 ```
 
 ## Platforms

@@ -4,7 +4,8 @@
 		"py_binary": ["py_library_rule"],
 		"py_library": ["py_library_rule"],
 		"py_pytest_test": ["py_test", "py_library_rule"],
-		"py_test": ["py_library_rule"]
+		"py_test": ["py_library_rule"],
+		"py_unittest_test": ["py_test", "py_library_rule"]
 	},
 	"internal": {
 		"ios_unit_test": ["platform_type"],
@@ -66,6 +67,9 @@
 		},
 		"//kotlin:defs.bzl": {
 			"kt_android_library": "kotlin_library"
+		},
+		"//rust:defs.bzl": {
+			"rust_test_suite": "rust_test"
 		}
 	},
 	"overrides": {
@@ -216,7 +220,7 @@
 			},
 			{
 				"attribute": "chdir",
-				"note": "With the jest runner, the default is the package of `package_json`.",
+				"note": "With the jest and vitest runners, the default is the package of `package_json`.",
 				"rules": ["javascript_test"]
 			},
 			{
@@ -228,7 +232,7 @@
 		"//typescript:defs.bzl": [
 			{
 				"attribute": "chdir",
-				"note": "With the jest runner, the default is the package of `package_json`.",
+				"note": "With the jest and vitest runners, the default is the package of `package_json`.",
 				"rules": ["typescript_test"]
 			},
 			{

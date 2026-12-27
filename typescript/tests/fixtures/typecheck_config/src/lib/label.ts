@@ -1,1 +1,1 @@
-export const label: string = "a";
+export const label = "a";

@@ -1,5 +1,5 @@
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
@@ -27,15 +27,15 @@ alias(
 dx_diagnostics_test(
     name = "diagnostics_test",
     data = [
-        "clean.ts",
-        "isolated_declarations.ts",
-        "lint.js",
-        "lint.ts",
-        "missing_dep.ts",
-        "spaces/biome.json",
-        "syntax_error.ts",
-        "type_error.ts",
-        "unformatted.ts",
+        "spaces.json",
+        "testdata/clean.ts",
+        "testdata/isolated_declarations.ts",
+        "testdata/lint.js",
+        "testdata/lint.ts",
+        "testdata/missing_dep.ts",
+        "testdata/syntax_error.ts",
+        "testdata/type_error.ts",
+        "testdata/unformatted.ts",
         ":biome",
         "//core/quality/configs/biome:config.json",
         "//core/quality/testdata:biome_cfg/biome.json",
@@ -43,27 +43,29 @@ dx_diagnostics_test(
     ],
     env = {
         "DX_BIOME": "$(rootpath :biome)",
-        "DX_CLEAN": "$(rootpath clean.ts)",
+        "DX_CLEAN": "$(rootpath testdata/clean.ts)",
         "DX_CONFIG": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
         "DX_CONFIG_BASE": "$(rootpath //core/quality/configs/biome:config.json)",
-        "DX_OTHER_CONFIG": "$(rootpath spaces/biome.json)",
-        "DX_FORMAT": "$(rootpath unformatted.ts)",
-        "DX_ISOLATED": "$(rootpath isolated_declarations.ts)",
-        "DX_LINT_JS": "$(rootpath lint.js)",
-        "DX_LINT_TS": "$(rootpath lint.ts)",
-        "DX_MISSING_DEP": "$(rootpath missing_dep.ts)",
-        "DX_SYNTAX": "$(rootpath syntax_error.ts)",
+        "DX_OTHER_CONFIG": "$(rootpath spaces.json)",
+        "DX_FORMAT": "$(rootpath testdata/unformatted.ts)",
+        "DX_ISOLATED": "$(rootpath testdata/isolated_declarations.ts)",
+        "DX_LINT_JS": "$(rootpath testdata/lint.js)",
+        "DX_LINT_TS": "$(rootpath testdata/lint.ts)",
+        "DX_MISSING_DEP": "$(rootpath testdata/missing_dep.ts)",
+        "DX_SYNTAX": "$(rootpath testdata/syntax_error.ts)",
         "DX_TSC": "$(rootpath //javascript/private/quality/typescript:tsc)",
-        "DX_TYPE": "$(rootpath type_error.ts)",
+        "DX_TYPE": "$(rootpath testdata/type_error.ts)",
     },
     language = "node",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//tools/ci:__pkg__",
-    ],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["spaces.json"],
 )

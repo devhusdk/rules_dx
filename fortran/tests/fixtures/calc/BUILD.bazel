@@ -1,10 +1,8 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("//core:platform_key.bzl", "platform_constraints")
-
-package(default_visibility = ["//:__subpackages__"])
 
 fortran_library(
     name = "calc",
@@ -26,15 +24,13 @@ dx_kcov_env_test(
     upstream = "calc_test_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 no_coverage_options_test(
     name = "calc_test_coverage_options_test",
     size = "small",
     target_under_test = ":calc_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

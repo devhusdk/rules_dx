@@ -4,14 +4,13 @@ use quality_commands::commands;
 use quality_preflight::cloudformation_preflight;
 
 use super::execution;
+use super::explicit_steps::staged_path;
 use super::split::SplitCheck;
 
 const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
 
 pub(super) fn empty_config(scratch_root: &Path) -> PathBuf {
-    let mut path = scratch_root.to_path_buf();
-    path.extend(Path::new(EMPTY_CONFIG_REL).components());
-    path
+    staged_path(scratch_root, EMPTY_CONFIG_REL)
 }
 
 pub(super) const SPLIT: SplitCheck = SplitCheck {

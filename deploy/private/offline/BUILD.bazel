@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":offline.bzl", "offline_bundle")
@@ -8,18 +8,6 @@ load(":offline_tests.bzl", "offline_file_tests", "offline_unit_tests")
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["offline.bzl"])
-
-exports_files(
-    [
-        "demo/bazelisk-darwin-amd64",
-        "demo/bazelisk-darwin-arm64",
-        "demo/bazelisk-linux-amd64",
-        "demo/bazelisk-linux-arm64",
-        "demo/bazelisk-windows-amd64.exe",
-        "demo/bazelisk-windows-arm64.exe",
-    ],
-    visibility = ["//visibility:private"],
-)
 
 offline_bundle(
     name = "offline_demo",
@@ -64,17 +52,6 @@ rust_test(
     ),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "offline.bzl",
-        "offline_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
@@ -88,4 +65,18 @@ module_srcs(
         "demo/bazelisk-windows-amd64.exe",
         "demo/bazelisk-windows-arm64.exe",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "offline.bzl",
+        "offline_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

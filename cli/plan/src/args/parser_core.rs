@@ -14,6 +14,7 @@ fn plain_words(command: Command) -> Vec<String> {
         }
         Command::Watch => words.extend(strings(&["run", "//:demo"])),
         Command::Completion => words.push("bash".to_owned()),
+        Command::Add | Command::Remove => words.push("crates:anyhow".to_owned()),
         Command::Security
         | Command::License
         | Command::Lint
@@ -533,8 +534,8 @@ fn check_writes_a_coverage_report_only_with_coverage() {
         let report = format!("--report={format}=out");
         assert_eq!(
             parse(&strings(&["check", "--report=sarif=out.sarif", &report])),
-            Err(ArgsError::ReportNeedsCoverage {
-                format: format.to_owned(),
+            Err(ArgsError::NeedsCoverage {
+                option: format!("--report={format}"),
             }),
             "{format}"
         );

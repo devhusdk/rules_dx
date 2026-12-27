@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["Greeting.ps1"],
+    visibility = ["//visibility:public"],
+)

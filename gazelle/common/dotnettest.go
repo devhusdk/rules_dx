@@ -1,0 +1,187 @@
+package common
+
+import (
+	"maps"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
+)
+
+const runnerAttr = "runner"
+
+var runnerPackages = map[string]string{
+	"nunit":    "NUnitLite",
+	"xunit":    "xunit.v3",
+	"xunit_v2": "xunit.runner.utility",
+}
+
+func readParsed(args language.GenerateArgs, files []string, parse func(content []byte) ParsedSource) []ParsedSource {
+	var out []ParsedSource
+	for _, file := range files {
+		if content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
+			out = append(out, parse(content))
+		}
+	}
+	return out
+}
+
+var qualifiedNameRe = regexp.MustCompile(`[\pL_][\pL\pN_]*(?:\.[\pL_][\pL\pN_]*)+`)
+
+func qualifiedNames(args language.GenerateArgs, files []string, mask func(content []byte) []byte) []string {
+	names := make(map[string]bool)
+	for _, file := range files {
+		if content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
+			for _, name := range qualifiedNameRe.FindAll(mask(content), -1) {
+				names[string(name)] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
+}
+
+func writtenPackages(spec ResolveSpec, written []label.Label, own string) []label.Label {
+	return slices.DeleteFunc(written, func(dep label.Label) bool {
+		return dep.Repo == "" || dep.Repo == own || !slices.ContainsFunc(spec.Qualified, func(name string) bool {
+			if lower := strings.ToLower(name); lower == dep.Pkg || dep.Pkg != "" && strings.HasPrefix(lower, dep.Pkg+".") {
+				return true
+			}
+			provider, _ := spec.External(name)
+			return len(provider) == 1 && provider[0] == dep
+		})
+	})
+}
+
+func (t *TestSpec) projectSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, project string) []string {
+	generated := generatedTestNames(args.File, t)
+	owned := FileOwners(args, kinds).Where(func(o Owner) bool {
+		return o.Ours() && o.Attr == "srcs" && isTestKind(t, o.Kind) && o.Name != project && !generated[o.Name]
+	})
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return owned[file] })
+}
+
+func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {
+	s.AltKinds = []string{s.LibraryKind}
+	s.LibraryKind, s.IsSource = tests.Kind, isSource
+	s.Tests, s.Binaries, s.Friends = nil, nil, false
+	s.Stale = tests.generatedTest
+	return s
+}
+
+func keepLibrarySettings(args language.GenerateArgs, test *rule.Rule, libraryKind string) {
+	if args.File == nil {
+		return
+	}
+	for _, old := range args.File.Rules {
+		if old.Kind() != libraryKind || old.Name() != test.Name() {
+			continue
+		}
+		for _, attr := range old.AttrKeys() {
+			if !slices.Contains([]string{"name", "srcs", "deps", "internals_visible_to", "visibility"}, attr) {
+				test.SetAttr(attr, old.Attr(attr))
+			}
+		}
+	}
+}
+
+func (s ImportSet) withOptional(names ...string) ImportSet {
+	optional := make(map[string]bool, len(s.Conditional)+len(names))
+	maps.Copy(optional, s.Conditional)
+	for _, name := range names {
+		optional[name] = true
+	}
+	s.Names, s.Conditional = UnionStrings(s.Names, names), optional
+	return s
+}
+
+func enclosingNamespaces(sources []ParsedSource) []string {
+	var out []string
+	for _, src := range sources {
+		for _, name := range src.Packages {
+			for name != "" {
+				out = append(out, name)
+				name = name[:max(strings.LastIndexByte(name, '.'), 0)]
+			}
+		}
+	}
+	return out
+}
+
+func hasNuGetPackage(c *config.Config, name string) bool {
+	labels, _ := ExternalLabels(c, "nuget", name)
+	for _, l := range labels {
+		if strings.EqualFold(l.Pkg, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p ParsedSource) uses(namespace string) bool {
+	return slices.ContainsFunc(p.Imports, func(name string) bool {
+		return name == namespace || strings.HasPrefix(name, namespace+".")
+	})
+}
+
+func (p ParsedSource) mayTest() bool {
+	return p.Tests || p.Main || slices.ContainsFunc([]string{"NUnit", "Xunit", "Microsoft.VisualStudio.TestTools"}, p.uses)
+}
+
+func projectReplacing(ix func(name string) []resolve.FindResult, pkg label.Label, name string) []resolve.FindResult {
+	for ; name != ""; name = name[:max(strings.LastIndexByte(name, '.'), 0)] {
+		if strings.EqualFold(name, pkg.Pkg) {
+			return slices.DeleteFunc(slices.Clone(ix(name)), func(m resolve.FindResult) bool {
+				return !strings.EqualFold(path.Base(m.Label.Pkg), pkg.Pkg)
+			})
+		}
+	}
+	return nil
+}
+
+func dotnetRunner(c *config.Config, sources []ParsedSource) string {
+	uses := func(framework string) bool {
+		return slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.uses(framework) })
+	}
+	nunit := uses("NUnit") && hasNuGetPackage(c, runnerPackages["nunit"])
+	xunit := ""
+	if uses("Xunit") {
+		for _, runner := range []string{"xunit", "xunit_v2"} {
+			if xunit == "" && hasNuGetPackage(c, runnerPackages[runner]) {
+				xunit = runner
+			}
+		}
+	}
+	if !nunit {
+		return xunit
+	}
+	if xunit != "" {
+		return ""
+	}
+	return "nunit"
+}
+
+func setDotnetRunner(args language.GenerateArgs, r *rule.Rule, imports ImportSet, sources []ParsedSource) ImportSet {
+	if slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.Main }) {
+		return imports
+	}
+	if runner := dotnetRunner(args.Config, sources); runner != "" {
+		r.SetAttr(runnerAttr, runner)
+	} else if args.File != nil {
+		for _, old := range args.File.Rules {
+			if old.Kind() == r.Kind() && old.Name() == r.Name() && old.Attr(runnerAttr) != nil {
+				r.SetAttr(runnerAttr, old.Attr(runnerAttr))
+			}
+		}
+	}
+	if pkg := runnerPackages[r.AttrString(runnerAttr)]; pkg != "" {
+		imports.Names = UnionStrings(imports.Names, []string{pkg})
+	}
+	return imports
+}

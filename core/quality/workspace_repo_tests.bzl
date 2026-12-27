@@ -3,16 +3,20 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
 _DEFAULTS = {
+    "css": {"format": [], "lint": ["ast_grep"], "typecheck": []},
+    "lua": {"format": ["stylua"], "lint": ["selene"], "typecheck": []},
     "python": {"format": ["ruff"], "lint": ["ruff", "typos"], "typecheck": ["ty"]},
     "shell": {"format": ["shfmt"], "lint": ["shellcheck"], "typecheck": []},
+    "toml": {"format": ["tombi"], "lint": [], "typecheck": []},
 }
 
 _BUILD = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core/quality:go_versions.bzl", "go_versions")
 load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
 
 package(default_visibility = ["//visibility:public"])
@@ -60,6 +64,14 @@ filegroup(
         ":@b/.clippy.toml",
         "a/clippy.toml",
     ],
+)
+
+go_versions(
+    name = "go_versions",
+    versions = {
+        "": "1.15",
+        "a": "1.22.3",
+    },
 )
 
 dx_generated_policy(
@@ -135,6 +147,11 @@ def workspace_repo_unit_tests(name):
                 [],
             ),
             expect_equal(
+                "the Go version of a go.mod is the one of its go line, and 1.16 without one",
+                [go_line_version(text) for text in ["module a\n\ngo 1.15\n", "go 1.22.3 // lowest\r\ntoolchain go1.26.0\r\n", "// go 1.10\nmodule go\n"]],
+                ["1.15", "1.22.3", "1.16"],
+            ),
+            expect_equal(
                 "a detected family runs its default tools",
                 selected_tools(["python"], {}, _DEFAULTS),
                 ["ruff", "ty", "typos"],
@@ -148,6 +165,20 @@ def workspace_repo_unit_tests(name):
                 "a tool flag is off only when no selected tool runs its binary",
                 [flag in off_flags(["errcheck", "ruff"]) for flag in ["tool_golint", "tool_helm", "tool_ruff", "tool_trivy", "tool_ty"]],
                 [False, False, False, True, True],
+            ),
+            expect_equal(
+                "ast_grep and tombi are off until a detected family uses them",
+                [
+                    [flag in off_flags(selected_tools(families, policy, _DEFAULTS)) for flag in ["tool_ast_grep", "tool_tombi"]]
+                    for families, policy in [
+                        (["lua"], {}),
+                        (["css", "lua"], {}),
+                        (["lua", "toml"], {}),
+                        (["lua"], {"families": {"css": {"lint": ["ast_grep"]}, "toml": {"lint": ["tombi"]}}}),
+                        (["python", "toml"], {"families": {"python": {"lint": ["ast_grep"]}, "toml": {"format": ["taplo"]}}}),
+                    ]
+                ],
+                [[True, True], [False, True], [True, False], [True, True], [False, True]],
             ),
             expect_equal(
                 "a tool binds root files of its own suffix, never a shared manifest",
@@ -267,6 +298,7 @@ def workspace_repo_unit_tests(name):
                     {"families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
                     ["@b/.clippy.toml", "a/clippy.toml"],
+                    {"": "1.15", "a": "1.22.3"},
                 ),
                 _BUILD,
             ),

@@ -11,7 +11,7 @@ sub new {
     my $units = $args{units} // q{};
     die "error: an item needs a name\n" if $name eq q{};
     die "error: $name needs a positive whole number of units\n"
-      if $units !~ /\A[1-9]\d*\z/amsx;
+        if $units !~ /\A[1-9]\d*\z/amsx;
     return bless { name => $name, units => 0 + $units }, $class;
 }
 

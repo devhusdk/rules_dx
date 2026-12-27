@@ -1,0 +1,76 @@
+package protobuf
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+)
+
+func TestPickSourceFolder(t *testing.T) {
+	const from = "app/src/test/proto/order"
+	for _, tc := range []struct {
+		name      string
+		providers []string
+		want      []string
+	}{
+		{"own folder", []string{"", "app/src/main/proto", "app/src/test/proto"}, []string{"app/src/test/proto"}},
+		{"main of the module", []string{"", "app/src/main/proto", "lib/src/main/proto"}, []string{"app/src/main/proto"}},
+		{"root", []string{"", "lib/src/main/proto"}, []string{""}},
+		{"two modules", []string{"lib/src/main/proto", "web/src/main/proto"}, nil},
+		{"two folders of the module", []string{"", "app/src/main/proto", "app/src/main/protobuf"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var providers []label.Label
+			for _, pkg := range tc.providers {
+				providers = append(providers, label.New("", pkg, "lib"))
+			}
+			var got []string
+			for _, chosen := range pickSourceFolder(label.New("", from, "order_proto"), providers, nil, nil) {
+				got = append(got, chosen.Pkg)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("chosen %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestImportPath(t *testing.T) {
+	for strip, want := range map[string]string{
+		"":         "api/v1/user.proto",
+		"/":        "api/v1/user.proto",
+		"/api":     "v1/user.proto",
+		"/api/v1/": "user.proto",
+		"v1":       "user.proto",
+		"/apiary":  "api/v1/user.proto",
+	} {
+		r := rule.NewRule(LibraryKind, "user_proto")
+		if strip != "" {
+			r.SetAttr(stripAttr, strip)
+		}
+		if got := importPath(r, "api", "api/v1/user.proto"); got != want {
+			t.Errorf("strip %q gives %q, want %q", strip, got, want)
+		}
+	}
+}
+
+func TestJavaClasses(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, src string
+		want            []string
+	}{
+		{"one class", "user_name.proto", "message User { message Part {} }\nenum Kind { A = 0; }", []string{"UserName"}},
+		{"digit", "v1api.proto", "", []string{"V1Api"}},
+		{"clash", "user.proto", "message Group { enum User { A = 0; } }", []string{"UserOuterClass"}},
+		{"named", "user.proto", "option java_outer_classname = \"Users\";", []string{"Users"}},
+		{"a class per type", "all.proto", "option java_multiple_files = true;\nmessage User { message Part {} }\nenum Kind { A = 0; }\nservice Api {}", []string{"All", "User", "UserOrBuilder", "Kind"}},
+		{"edition 2023", "all.proto", "edition = \"2023\";\nmessage User {}", []string{"All"}},
+		{"edition 2024", "all.proto", "edition = \"2024\";\nmessage User {}", []string{"AllProto", "User", "UserOrBuilder"}},
+	} {
+		if got := Parse([]byte(tc.src)).Java.classes("api/" + tc.file); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: classes = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

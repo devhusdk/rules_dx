@@ -1,10 +1,17 @@
+# allow-init-docstring: contradicting pair, ruff D107 asks for a docstring on __init__
+# check-arg-defaults: project input, most numpy docstrings give the type without the default
+# check-style-mismatch: project input, a project can write Google or Sphinx docstrings
+# require-return-section-when-returning-nothing: project input, most docstrings leave out a return of None
+# require-yield-section-when-yielding-nothing: project input, most docstrings leave out a yield of None
+# skip-checking-short-docstrings: project input, a docstring can be a summary alone
 [tool.pydoclint]
 style = "numpy"
-skip-checking-short-docstrings = false
+allow-init-docstring = true
+check-arg-defaults = false
 check-arg-order = true
 check-class-attributes = true
+check-style-mismatch = false
 check-yield-types = true
-check-style-mismatch = true
-check-arg-defaults = true
-require-return-section-when-returning-nothing = true
-require-yield-section-when-yielding-nothing = true
+require-return-section-when-returning-nothing = false
+require-yield-section-when-yielding-nothing = false
+skip-checking-short-docstrings = true

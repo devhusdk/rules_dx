@@ -1,23 +1,20 @@
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
-load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("@rules_dx//python:defs.bzl", "python_binary")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "dx_native_probe_runtime_files")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
-load("//python:defs.bzl", "python_library")
+load("//python:defs.bzl", "python_extension", "python_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//deploy/private:__pkg__",
-    ],
+    visibility = ["//deploy/private:__pkg__"],
 )
 
-py_extension(
+python_extension(
     name = "ext_core",
     srcs = ["ext_core.cc"],
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
@@ -52,7 +49,7 @@ filegroup(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-py_extension(
+python_extension(
     name = "ext_linked",
     srcs = ["ext_linked.cc"],
     dynamic_deps = [":dx_probe_helper"],
@@ -118,3 +115,15 @@ filegroup(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+python_binary(
+    name = "__main___bin",
+    imports = [".."],
+    main = "__main__.py",
+    deps = [":dx_native_probe"],
+)

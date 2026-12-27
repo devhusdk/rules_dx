@@ -7,13 +7,15 @@ extend-ignore-re = [
   '-Wwarnings-deprecations\b',
   '-passin\b',
   "-seh-gcc-",
-  '/Fo\b',
+  '[/-]Fo\b',
   '\.cmo\b',
   '\.intoto\.jsonl\b',
   '\.mak\b',
   '\bVarifier:',
   '\bexcpt\.h\b',
   '\bscalar-leafs\b',
+  '\b[0-9a-f]{7,40}\b',
+  '\bv\d+\.\d+\.\d+-(?:[\w.]+\.)?\d{14}-[0-9a-f]{12}\b',
   '\bzig\.squirl\.dev\b',
   '_thr(?:\b|_(?:debug|p))',
   "`Varifier`",
@@ -36,6 +38,10 @@ xdescribe = "xdescribe"
 flate = "flate"
 paket = "paket"
 udid = "udid"
+
+[type.jupyter.extend-identifiers]
+NDArray = "NDArray"
+arange = "arange"
 
 [files]
 ignore-hidden = false
@@ -60,6 +66,7 @@ extend-exclude = [
   "ansible.lock.json",
   "bicep.lock.json",
   "bun.lock",
+  "bun.lockb",
   "cabal.lock.json",
   "cabal.project.freeze",
   "composer.lock",
@@ -79,7 +86,6 @@ extend-exclude = [
   "nuget.lock.json",
   "opam.lock.json",
   "package-lock.json",
-  "paket.lock",
   "pdm.lock",
   "pnpm-lock.yaml",
   "poetry.lock",

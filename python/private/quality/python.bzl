@@ -1,25 +1,18 @@
 """Python real quality aspects."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
+load("//core/quality:families/jupyter.bzl", _JUPYTER_TOOLS = "TOOLS")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list")
 
-visibility(["//core/quality/testdata", "//python/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//python/tests", "//tools/testing/conformance"])
 
 TOOLS = {
     "pydoclint": {
         "kind": "executable",
         "resources": "medium",
     },
-    "ruff": {
-        "kind": "file",
-        "resources": "tiny",
-    },
-    "ty": {
-        "kind": "file",
-        "resources": "tiny",
-    },
-}
+} | {tool: row | {"classes": ["python", "python_stub"]} for tool, row in _JUPYTER_TOOLS.items()}
 
 SHARD_SPECS = {
     "real_python_format": {"capability": "format"},

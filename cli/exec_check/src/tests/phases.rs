@@ -137,12 +137,7 @@ fn run_test_phase(harness: &Harness) -> (i32, PhaseKind) {
     let runner = harness.runner();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let run = execute_test_phase(
-        Command::Test,
-        &inv,
-        harness.env(&runner, &mut out, &mut err),
-        &mut checks,
-    );
+    let run = execute_test_phase(&inv, harness.env(&runner, &mut out, &mut err), &mut checks);
     assert_eq!(run.effects, PhaseEffects::default());
     (run.code, run.kind)
 }

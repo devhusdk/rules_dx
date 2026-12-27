@@ -1,5 +1,5 @@
 load("@dx_crates//dx_output:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY", "VIS_CLI_ENV_GENERATION_QUALITY")
@@ -14,6 +14,7 @@ rust_library(
     name = "dx_output",
     srcs = [
         "src/changes.rs",
+        "src/defaults.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",
@@ -43,6 +44,7 @@ rust_test(
     name = "dx_output_test",
     srcs = [
         "src/changes.rs",
+        "src/defaults.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",
@@ -77,11 +79,19 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["schema/events.schema.json"],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

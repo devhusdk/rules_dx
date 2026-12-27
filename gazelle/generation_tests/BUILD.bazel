@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":generation_tests.bzl", "testdata_files_test")
+
+package(default_visibility = ["//visibility:private"])
+
+testdata_files_test(name = "testdata_files_test")
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "generation_tests.bzl",
+    ],
+)

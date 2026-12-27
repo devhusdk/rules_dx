@@ -24,3 +24,4 @@ thiserror = "2"
 
 [dev-dependencies]
 insta = "1"
+regex = "1"

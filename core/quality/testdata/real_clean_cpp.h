@@ -1,0 +1,6 @@
+#ifndef CORE_QUALITY_TESTDATA_REAL_CLEAN_CPP_H_
+#define CORE_QUALITY_TESTDATA_REAL_CLEAN_CPP_H_
+
+int greet_cpp();
+
+#endif

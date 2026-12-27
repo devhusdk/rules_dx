@@ -9,30 +9,25 @@ The [Zig page](https://devhusdk.github.io/rules_dx/docs/languages/zig.html) show
 
 List your packages in the `.dependencies` of `build.zig.zon`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")
-   zig.lock(
-       name = "zig",
-       lock = "//:zig.lock.json",
-   )
-   use_repo(zig, "zig")
-   ```
-
-   `@zig` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It writes `zig.lock.json` beside
-   `build.zig.zon`.
-3. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
+1. Run `dx generate --apply`. It writes `zig.lock.json` beside `build.zig.zon`
+   and adds the hub to `MODULE.bazel`. `@zig` is a hub: one Bazel repository
+   that holds a target for every locked package.
+2. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
 
 The root module of a package is the first of these files that exists:
-`src/<name>.zig`, `src/root.zig`, `<name>.zig`, `src/main.zig`, `root.zig`,
-`main.zig`. Its own `build.zig.zon` dependencies become its deps, and they must
-be in your root `build.zig.zon` with the same `.hash`.
+`src/<name>.zig`, `src/root.zig`, `src/lib.zig`, `<name>.zig`, `src/main.zig`,
+`root.zig`, `lib.zig`, `main.zig`. The packages in its own `build.zig.zon` are
+locked too and become its deps. One of those that has no root module, such as a
+C library, is left out. Two packages that need the same name with another
+`.hash` stop the lock.
 
-Only `https` archive URLs (`.tar.gz`, `.tgz`, `.zip`) work. `git+` URLs and
-path dependencies do not.
+You can use these URLs:
+
+- `https` archives: `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.zst` and `.zip`.
+- `git+https` URLs that end in a commit (`#<commit>`), as `zig fetch --save`
+  writes them, on `github.com`, `gitlab.com`, `codeberg.org` and `git.sr.ht`.
+
+Path dependencies are skipped: use the `zig_library` in that directory.
 
 ### Writing targets
 
@@ -71,24 +66,65 @@ fails unless the binary or test sets `allow_release_fast = True`. An
 A `zig_test` without a `test` block fails. A skipped test does not. The target
 runs every `test` block: Zig ignores `--test_filter`.
 
+Set `module` to run the `test` blocks of a `zig_library` or `zig_binary` without
+listing its sources again:
+
+```starlark
+zig_test(
+    name = "greet_test",
+    module = ":greet",
+)
+```
+
+Zig runs the `test` blocks of the main file. It runs those of another file only
+when a `test` block of the main file refers to that file:
+
+```zig
+test {
+    _ = @import("util.zig");
+}
+```
+
 Set `test_runner` to use your own runner. It then decides what fails.
 
 ## Generate
 
-`dx generate` writes one `zig_library` per directory:
+`dx generate` writes one `zig_library` per module. Most directories are a module
+of their own:
 
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
 - `*_test.zig` and `build.zig` are skipped.
+- A library or program whose main file has a `test` block gets a `zig_test`
+  named `<target>_test`, or `<target>_unit_test` when that name is taken. A
+  `zig_test` you wrote for that file or target replaces it. A target with the
+  tag `manual` gets none.
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
-- `.zon` imports and `@embedFile` files in the same directory go to
+- `.zon` imports and `@embedFile` files in a directory of the module go to
   `extra_srcs`.
 
-Generation fails when a file import or `@embedFile` points outside the
-directory, is missing, or names a `*_test.zig` or `build.zig` file.
+A module can span directories. When `clap.zig` imports `clap/args.zig`, all
+`.zig` files in `clap/` go to the `srcs` of the library beside `clap.zig`, and
+`clap/` gets no BUILD file. Files there can import `../clap.zig`. The
+directories between a module and an imported file join too. A directory
+cannot join when it has a BUILD file, or a `*_test.zig` file or a file with
+`pub fn main` that no rule lists. Import its library by name instead, or move
+those files.
+
+When the module stops importing a directory, or you delete its root file, the
+same run gives the directory rules of its own. A `# keep` comment on an entry
+in `srcs` keeps its directory in the module. A library you wrote under another
+name keeps the `srcs` you gave it, and no directory joins it.
+
+When the root file of the library gains `pub fn main`, a `zig_binary` replaces
+the library. A library you edited stays, and generate prints a line that names
+it.
+
+Generation fails when a file import or `@embedFile` points outside the module,
+is missing, or names a `*_test.zig` or `build.zig` file.
 
 Each file with `pub fn main` gets its own `zig_binary`. The
 [generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)
@@ -100,13 +136,14 @@ covers its name and sources.
 | --- | --- |
 | Format | `zig_fmt` |
 | Lint | `zig_ast_check`, `typos` |
-| Typecheck | none |
+| Typecheck | `zig` |
 
 The tools need no setup. Bazel fetches the Zig SDK only for Zig targets.
 
 ```sh
 dx format --apply
 dx lint
+dx typecheck
 ```
 
 `zig_fmt` runs `zig fmt`. `zig_ast_check` runs `zig ast-check` once per file
@@ -116,20 +153,30 @@ and reports syntax and AST errors. It also fails on
 `// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
-To typecheck, turn on `zig` in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "zig", typecheck = ["+zig"])
-```
-
-`dx typecheck` then replays the compile action of each `zig_binary` and
+`dx typecheck` replays the compile action of each `zig_binary` and
 `zig_test` with `-fno-emit-bin`. Zig analyzes lazily, so it checks only code
 reachable from the root module, and never checks a `zig_library` on its own.
 dx prints a note that names the `zig_library` files in scope, except those that
 are the `main` of a `zig_binary` or `zig_test` in the same run. You can ignore
 the note for files that a `zig_binary` or `zig_test` uses. For the others, add a
 `zig_test` that uses them.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Zig target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## Coverage
 
@@ -176,8 +223,19 @@ output.
 `std.zig.Ast` from the pinned Zig and turns the `///` and `//!` comments of
 the public declarations into the API reference. Files that the main file
 re-exports with `pub const x = @import("x.zig")` become modules. You install
-nothing. To declare a docs target yourself, use `zig_doc_shard` from
-`@rules_dx//zig:defs.bzl`.
+nothing.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `zig_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Platforms
 

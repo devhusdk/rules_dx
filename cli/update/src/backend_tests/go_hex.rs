@@ -94,7 +94,11 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
 }
 
 fn hub_refresh(head: &BazelHead, dir: &str, tail: &[&str]) -> Run {
-    let mut argv = resolver_run_argv(head, "@rules_dx//elixir/private/tools/lock", &dir_arg(dir));
+    let mut argv = resolver_run_argv(
+        head,
+        "@rules_dx//elixir/private/tools/lock",
+        &["--dir", &dir_arg(dir)],
+    );
     argv.extend(strings(tail));
     Run {
         argv,
@@ -115,132 +119,6 @@ fn hex_set() -> ResolvedSet {
         repository: None,
         unread: None,
     }
-}
-
-fn rebar_set() -> ResolvedSet {
-    ResolvedSet {
-        name: "erl".to_owned(),
-        ecosystem: Ecosystem::Hex,
-        dir: "third_party/erlang".to_owned(),
-        manifests: vec!["third_party/erlang/rebar.config".to_owned()],
-        locks: vec![
-            "third_party/erlang/rebar.lock".to_owned(),
-            "third_party/erlang/hex.lock.json".to_owned(),
-        ],
-        repository: None,
-        unread: None,
-    }
-}
-
-#[test]
-fn rebar_check_stages_lock_and_update_names_the_packages() {
-    let head = no_head();
-    let closure = UvClosure::default();
-    let set = rebar_set();
-    let Ok(CheckPlan::Staged(check)) = check_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Full,
-        offline: false,
-        head: &head,
-        closure: &closure,
-    }) else {
-        panic!("staged check");
-    };
-    let scratch = Path::new("/scratch/1");
-    let argv = check.argv(scratch).expect("hub");
-    let under = format!("--run_under=cd '{}' &&", scratch_arg("out"));
-    let target = argv
-        .iter()
-        .position(|arg| *arg == under)
-        .expect("run_under");
-    assert_eq!(
-        argv[target + 1..],
-        strings(&["@rules_dx//erlang/private/tools:rebar3", "--", "lock"])
-    );
-    assert_eq!(check.outputs, ["third_party/erlang/rebar.lock"]);
-    assert_eq!(
-        check.inputs,
-        [
-            "third_party/erlang/rebar.config",
-            "third_party/erlang/rebar.lock"
-        ]
-    );
-    let env = check.env(scratch);
-    for name in [
-        "REBAR_CACHE_DIR",
-        "REBAR_GLOBAL_CONFIG_DIR",
-        "REBAR_BASE_DIR",
-        "HEX_HOME",
-    ] {
-        assert!(
-            env.iter().any(|entry| {
-                let (key, value) = (&entry.0, &entry.1);
-                key == name && Path::new(value).starts_with(scratch)
-            }),
-            "{name}"
-        );
-    }
-    assert_eq!(check.tool_name(), "rebar3");
-    assert_eq!(
-        check.refresh,
-        [hub_refresh(&head, "third_party/erlang", &["--check"])]
-    );
-
-    let packages = Selection::Packages(vec!["cowboy".to_owned(), "ranch".to_owned()]);
-    let Ok(BackendPlan::Staged(update)) = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &packages,
-        offline: false,
-        head: &head,
-        closure: &closure,
-    }) else {
-        panic!("staged update");
-    };
-    assert_eq!(
-        update.argv_head[update.argv_head.len() - 3..],
-        strings(&["--", "upgrade", "cowboy,ranch"])
-    );
-    let Ok(BackendPlan::Staged(all)) = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Full,
-        offline: false,
-        head: &head,
-        closure: &closure,
-    }) else {
-        panic!("staged full update");
-    };
-    assert_eq!(
-        all.argv_head[all.argv_head.len() - 2..],
-        strings(&["upgrade", "--all"])
-    );
-    assert_eq!(all.refresh, [hub_refresh(&head, "third_party/erlang", &[])]);
-    assert_eq!(
-        plan_configured(&Request {
-            workspace: ws(),
-            set: &set,
-            selection: &Selection::Full,
-            offline: true,
-            head: &head,
-            closure: &closure,
-        }),
-        Err(BackendError::OfflineRequired {
-            set: "erl".to_owned()
-        })
-    );
-    assert!(matches!(
-        check_configured(&Request {
-            workspace: ws(),
-            set: &set,
-            selection: &Selection::Packages(vec!["cowboy".to_owned()]),
-            offline: false,
-            head: &head,
-            closure: &closure,
-        }),
-        Err(BackendError::Unsupported { .. })
-    ));
 }
 
 #[test]

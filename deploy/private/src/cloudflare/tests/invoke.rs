@@ -216,9 +216,41 @@ fn the_entry_reads_the_site_and_the_account_from_its_environment() {
 }
 
 #[test]
+fn a_target_without_a_site_takes_the_folder_as_its_argument() {
+    let caller = site(&[("out/index.html", "<html></html>"), ("bare/a.txt", "a")]);
+    let absolute = caller.path().join("out").display().to_string();
+    let usage = "takes one argument, the folder to publish: dx deploy <target> -- <folder>";
+    let cases: [(&[&str], i32, &str); 8] = [
+        (&["prog", "out"], 0i32, "  files: 1 (13 bytes)"),
+        (&["prog", &absolute], 0i32, "  files: 1 (13 bytes)"),
+        (&["prog", "bare"], 1i32, "index.html"),
+        (&["prog", "gone"], 1i32, "gone"),
+        (&["prog"], 1i32, usage),
+        (&["prog", ""], 1i32, usage),
+        (&["prog", "--dry-run"], 1i32, usage),
+        (&["prog", "out", "bare"], 1i32, usage),
+    ];
+    let mut pinned = launch("feature/x");
+    pinned.site_rloc = "";
+    for (argv, want, text) in cases {
+        let argv_owned: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        let vars = |key: &str| {
+            (key == "BUILD_WORKING_DIRECTORY").then(|| caller.path().as_os_str().to_owned())
+        };
+        let resolve = |_: &str| -> io::Result<PathBuf> { Err(Error::other("unused")) };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = pages_main_with(&pinned, &argv_owned, &vars, &resolve, &mut out, &mut err);
+        let printed = [out, err].concat();
+        let shown = String::from_utf8_lossy(&printed);
+        assert_eq!(code, want, "{argv:?}\n{shown}");
+        assert!(shown.contains(text), "{argv:?}\n{shown}");
+    }
+}
+
+#[test]
 fn main_reports_unresolved_runfiles() {
     let mut bare = launch("main");
-    bare.site_rloc = "";
+    bare.site_rloc = "gone";
     let resolve = |_: &str| -> io::Result<PathBuf> { Err(Error::new(ErrorKind::NotFound, "gone")) };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = pages_main_with(

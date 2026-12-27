@@ -1,10 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_node_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 ide_node_tool(name = "node_tool")
 
@@ -15,10 +13,9 @@ ide_acquisition_test(
     version_args = ["--version"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

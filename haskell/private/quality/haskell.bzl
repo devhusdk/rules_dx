@@ -1,10 +1,10 @@
 """Haskell real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 HIE_REL = "weeder.hie"
 
@@ -34,11 +34,9 @@ TOOLS = {
 SHARD_SPECS = {
     "real_haskell_typecheck": {
         "doc": "Additive Haskell typecheck family aspect (ghc -fno-code replay of the compile action).",
-        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
     "real_haskell_lint": {
-        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }
@@ -46,11 +44,13 @@ SHARD_SPECS = {
 def _weeder_hook(target, _ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
         return without(resolved, "weeder", LISTED_ONLY)
+    info = target[CompileCheckInfo]
     tool_files = []
     inputs = []
-    for i, hie in enumerate(target[CompileCheckInfo].scratch):
+    for i, hie in enumerate(info.scratch):
         stage(tool_files, inputs, "%s/%d" % (HIE_REL, i), hie)
-    return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs)
+    roots = ["main", info.main_function] if info.main_function else ["library"] + info.hidden_modules
+    return real_context(early_inputs = list(info.scratch), tool_files = tool_files, inputs = inputs, options = {"args": roots})
 
 _CFG = real_config(
     tools = TOOLS,

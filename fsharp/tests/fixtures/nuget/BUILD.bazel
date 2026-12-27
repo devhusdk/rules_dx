@@ -1,16 +1,11 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//fsharp:defs.bzl", "fsharp_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fsharp_test(
-    name = "main_group_test",
-    srcs = ["MainGroupTest.fs"],
+    name = "main_set_test",
+    srcs = ["MainSetTest.fs"],
     deps = [
         "@nuget//fsharp.core",
         "@nuget//google.protobuf",
@@ -18,27 +13,24 @@ fsharp_test(
 )
 
 fsharp_test(
-    name = "fsharplint_group_test",
-    srcs = ["FsharplintGroupTest.fs"],
+    name = "fsharplint_set_test",
+    srcs = ["FsharplintSetTest.fs"],
     deps = [
-        "@nuget.fsharplint//fsharp.core",
-        "@nuget.fsharplint//newtonsoft.json",
+        "@dx_nuget_fsharplint//fsharp.core",
+        "@dx_nuget_fsharplint//newtonsoft.json",
     ],
 )
 
 fsharp_test(
-    name = "docs_fsharp_group_test",
-    srcs = ["DocsFsharpGroupTest.fs"],
+    name = "docs_fsharp_set_test",
+    srcs = ["DocsFsharpSetTest.fs"],
     deps = [
-        "@nuget.docs_fsharp//fsharp.core",
-        "@nuget.docs_fsharp//system.collections.immutable",
+        "@dx_nuget_docs_fsharp//fsharp.core",
+        "@dx_nuget_docs_fsharp//system.collections.immutable",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

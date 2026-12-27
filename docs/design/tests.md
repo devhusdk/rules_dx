@@ -4,7 +4,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 
 ## Default set
 
-- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros` carry the `manual` tag.
+- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros_test` carry the `manual` tag.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
 ## Sandbox and cache
@@ -57,7 +57,8 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 
 - A target that must fail is a `testonly` non-test executable such as `starlark_binary`.
 - A passing test runs that executable from runfiles and asserts its exit code and output.
-- An analysis failure is asserted with `failure_test` on the non-test target.
+- A target tagged `no-format`, `no-lint` or `no-typecheck` also carries `negative-fixture` or `issue-<number>`. `negative-fixture` marks a fixture that is broken on purpose or tests the tag. `issue-<number>` names the open issue of a known gap. `//tools/testing/opt_out_tags` checks this.
+- An analysis failure is asserted on the non-test target, with `failure_test`, or with one `failure_tests` table for several targets of a package. Both come from `//core:failure_test.bzl`.
 - A language test that must fail is a conformance subject.
 - A compile that must fail is a `manual` target in a `compile_failures_test` from `//tools/testing/hermetic:compile_log.bzl`. The test runs the failing action itself and checks its exit code and message.
 
@@ -71,9 +72,9 @@ Test | Passes when
 `build_test` | The fixture binary prints the expected line and exits 0.
 `pass_test` | The passing subject test, built without `collect_code_coverage`, exits 0.
 `fail_test` | The failing subject test, built the same way, exits non-zero and names its failing case.
-`empty_test` | The suite's `empty` subject, a test target that loads its framework and has no test case, exits non-zero and says so. A suite without this subject, a `pending.bzl` line or a `not_applicable` reason fails to load.
+`empty_test` | The suite's `empty` subject, a test target that loads its framework and has no test case, exits non-zero and says so. A suite without this subject or a `not_applicable` reason fails to load.
 `coverage_test` | The passing subject test, built with `collect_code_coverage`, writes LCOV with a hit on the fixture library.
-`coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s pending and `not_applicable` entries.
+`coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s `not_applicable` entries.
 `identical_test` | `rebuilt_identical_test` builds the fixture binary and the suite's `identical` targets twice, and every output and generated runfile is the same. A suite with no target to build fails to load.
 `build_tools_test` | A build of the fixture binary, the passing subject test and the suite's `identical` targets reaches exactly the check tools that the suite's `build_tools` maps to a reason.
 `lint_test` | The lint aspect reports nothing on the clean fixture.
@@ -89,7 +90,7 @@ Test | Passes when
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.
-- `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform> #<issue>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform, except `identical_test`. That test still runs: its line goes on with the differences it expects, such as `Javac:.jdeps`, on a platform where a run showed them. It fails on any other problem and once a listed difference is gone, so the entry has to go. Only `msix` may list differences as `intermittent`, with the reason; those may be absent. Nothing stops a new line but review. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
+- `tools/testing/conformance/pending.bzl` holds a `<lang> identical_test <platform> #<issue> <difference>...` line per platform where a run of `identical_test` showed differences, such as `Javac:.jdeps`; `*` is every `lang.json` platform. The test still runs. It fails on any other problem and once a listed difference is gone, so the entry has to go. Only `msix` may list differences as `intermittent`, with the reason; those may be absent. A line for any other suite test fails to load, so no pending test is skipped.
 - The suite declares `:manifest`, compatible on every platform, with no dependency on a suite test. It records the label, the reason or `pending` of each test on each platform.
 - `//tools/testing/conformance:manifest` depends on the `:manifest` of every language in `@dx_langs//:langs.bzl`. A language without a suite fails its build.
 - The build of `docs/support-matrix.md` fails when the manifest lacks a suite test on one of a language's platforms.

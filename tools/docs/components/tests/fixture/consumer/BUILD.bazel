@@ -1,14 +1,27 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "yaml_library")
 
 exports_files([
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
 ])
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = ["pnpm-workspace.yaml"],
+    visibility = ["//visibility:public"],
 )

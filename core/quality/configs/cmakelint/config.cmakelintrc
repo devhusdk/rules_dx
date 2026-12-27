@@ -1,2 +1,7 @@
-# formatter conflict: gersemi owns layout, so the whitespace and line length checks are off.
-filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitespace/mismatch,-whitespace/newline,-whitespace/tabs
+# linelength: formatter conflict, gersemi wraps lines and leaves long strings and comments whole
+# whitespace/eol: formatter conflict, gersemi removes trailing whitespace
+# whitespace/extra: formatter conflict, gersemi sets the space before parentheses
+# whitespace/indent: formatter conflict, gersemi sets the indentation
+# whitespace/mismatch: formatter conflict, gersemi sets the space inside parentheses
+# whitespace/tabs: formatter conflict, gersemi replaces tabs
+filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitespace/mismatch,-whitespace/tabs

@@ -4,7 +4,10 @@ use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
-    proto::{GenerationManifest, Mode, WriteOutcome},
+    proto::{
+        Fix, GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnusedDirective,
+        WriteOutcome,
+    },
 };
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
@@ -39,6 +42,7 @@ pub struct ProjectedManifest {
     pub is_check: bool,
     pub notices: Vec<NoticeEvent>,
     pub results_complete: bool,
+    pub needs_hand_edit: bool,
 }
 
 impl ProjectedManifest {
@@ -62,6 +66,7 @@ impl ProjectedManifest {
             is_check: true,
             notices: Vec::new(),
             results_complete: true,
+            needs_hand_edit: false,
         }
     }
 
@@ -96,7 +101,7 @@ impl ProjectedManifest {
             return 1;
         }
         if self.is_check {
-            i32::from(!self.files.is_empty())
+            i32::from(self.needs_hand_edit || !self.files.is_empty())
         } else {
             i32::from(self.not_applied() > 0)
         }
@@ -126,7 +131,10 @@ impl ProjectedManifest {
     #[must_use]
     #[inline]
     pub const fn is_clean(&self) -> bool {
-        self.results_complete && self.files.is_empty() && self.errors.is_empty()
+        self.results_complete
+            && self.files.is_empty()
+            && self.errors.is_empty()
+            && !self.needs_hand_edit
     }
 
     #[must_use]
@@ -252,6 +260,11 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .len()
             .saturating_add(manifest.ancestor_owned.len())
             .saturating_add(manifest.names_taken.len())
+            .saturating_add(manifest.missing_mains.len())
+            .saturating_add(manifest.lost_deps.len())
+            .saturating_add(manifest.dep_notices.len())
+            .saturating_add(manifest.skipped_files.len())
+            .saturating_add(manifest.unchecked_files.len())
             .saturating_add(manifest.unused_directives.len()),
     );
     for ignored in &manifest.ignored_imports {
@@ -278,19 +291,76 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         notice.language = Some(taken.language.clone());
         notices.push(notice);
     }
+    for (code, items) in [
+        (NoticeCode::MissingMain, &manifest.missing_mains),
+        (NoticeCode::LostDeps, &manifest.lost_deps),
+        (NoticeCode::DepNotice, &manifest.dep_notices),
+        (NoticeCode::SkippedFile, &manifest.skipped_files),
+    ] {
+        for item in items {
+            let mut notice = NoticeEvent::info(code, item.message.clone());
+            notice.path = Some(item.path.clone());
+            notice.fix = item.fix.as_ref().map(fix_pair);
+            notices.push(notice);
+        }
+    }
+    for file in &manifest.unchecked_files {
+        let (code, message) = if file.reason == i32::from(UncheckedReason::ThirdParty) {
+            (
+                NoticeCode::ThirdPartyFile,
+                format!(
+                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
+                    file.path, file.rule
+                ),
+            )
+        } else if file.reason == i32::from(UncheckedReason::ForeignSchema) {
+            (
+                NoticeCode::ForeignSchema,
+                format!(
+                    "{} names the schema {}, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package",
+                    file.path, file.rule
+                ),
+            )
+        } else if is_unreadable_target(file) {
+            (
+                NoticeCode::UnreadableSources,
+                format!(
+                    "{}: dx cannot read which sources {} builds; write them as a list, constant, glob or select",
+                    file.path, file.rule
+                ),
+            )
+        } else {
+            (
+                NoticeCode::UnreadableSources,
+                format!(
+                    "{}: dx cannot read which sources {} builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly",
+                    file.path, file.rule
+                ),
+            )
+        };
+        let mut notice = if is_unreadable_target(file) {
+            NoticeEvent::warning(code, message)
+        } else {
+            NoticeEvent::info(code, message)
+        };
+        notice.path = Some(file.path.clone());
+        notices.push(notice);
+    }
     for unused in &manifest.unused_directives {
         let effect = if unused.depends_on_files {
             "does nothing in this checkout"
         } else {
             "does nothing; delete the line"
         };
-        let mut notice = NoticeEvent::info(
-            NoticeCode::UnusedDirective,
-            format!(
-                "{}:{}: `{}` {effect}",
-                unused.path, unused.line, unused.directive
-            ),
+        let message = format!(
+            "{}:{}: `{}` {effect}",
+            unused.path, unused.line, unused.directive
         );
+        let mut notice = if is_stale(unused) {
+            NoticeEvent::warning(NoticeCode::UnusedDirective, message)
+        } else {
+            NoticeEvent::info(NoticeCode::UnusedDirective, message)
+        };
         notice.path = Some(unused.path.clone());
         notices.push(notice);
     }
@@ -303,10 +373,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             message: error.message.clone(),
             kind: error.kind.clone(),
             import: error.import.clone(),
-            fix: error
-                .fix
-                .as_ref()
-                .map(|fix| (fix.file.clone(), fix.directive.clone())),
+            fix: error.fix.as_ref().map(fix_pair),
         })
         .collect();
     Ok(ProjectedManifest {
@@ -315,7 +382,21 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         is_check,
         notices,
         results_complete,
+        needs_hand_edit: manifest.unused_directives.iter().any(is_stale)
+            || manifest.unchecked_files.iter().any(is_unreadable_target),
     })
+}
+
+fn fix_pair(fix: &Fix) -> (String, String) {
+    (fix.file.clone(), fix.directive.clone())
+}
+
+fn is_unreadable_target(file: &UncheckedFile) -> bool {
+    file.reason == i32::from(UncheckedReason::UnreadableTarget)
+}
+
+const fn is_stale(unused: &UnusedDirective) -> bool {
+    unused.affects_targets && !unused.depends_on_files
 }
 
 #[must_use]
@@ -372,14 +453,26 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
     }
     let mut ancestor_owned = 0_usize;
+    let mut third_party = 0_usize;
     for notice in &projected.notices {
         if notice.code == NoticeCode::AncestorOwned {
             ancestor_owned = ancestor_owned.saturating_add(1);
             continue;
         }
+        if notice.code == NoticeCode::ThirdPartyFile {
+            third_party = third_party.saturating_add(1);
+            continue;
+        }
         if matches!(
             notice.code,
-            NoticeCode::NameTaken | NoticeCode::UnusedDirective
+            NoticeCode::DepNotice
+                | NoticeCode::ForeignSchema
+                | NoticeCode::LostDeps
+                | NoticeCode::MissingMain
+                | NoticeCode::NameTaken
+                | NoticeCode::SkippedFile
+                | NoticeCode::UnreadableSources
+                | NoticeCode::UnusedDirective
         ) {
             lines.push(notice.message.clone());
             continue;
@@ -395,6 +488,12 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         lines.push(format!(
             "No BUILD file created in {}: a target in a parent package lists the files",
             counted(ancestor_owned, "directory", "directories")
+        ));
+    }
+    if third_party > 0 {
+        lines.push(format!(
+            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files",
+            counted(third_party, "file", "files")
         ));
     }
     lines
@@ -425,7 +524,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -512,7 +616,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -604,6 +713,7 @@ mod tests {
             notices: vec![],
             errors: vec![],
             results_complete: true,
+            needs_hand_edit: false,
             is_check: true,
         };
         drop(render_diff(&projected).unwrap_err());
@@ -619,7 +729,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files[0].candidate, "");
@@ -642,7 +757,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files, Vec::<ProjectedFile>::new());
@@ -694,7 +814,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let success = project(&success_manifest).unwrap();
         assert_eq!(success.exit_code(0), 0i32);
@@ -708,7 +833,12 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            dep_notices: vec![],
+            skipped_files: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
         assert_eq!(check_empty.exit_code(0), 0i32);
@@ -816,22 +946,82 @@ mod tests {
         );
     }
 
+    fn unused(
+        line: u32,
+        directive: &str,
+        depends_on_files: bool,
+        affects_targets: bool,
+    ) -> UnusedDirective {
+        UnusedDirective {
+            path: "pkg/BUILD.bazel".into(),
+            line,
+            directive: directive.into(),
+            depends_on_files,
+            affects_targets,
+        }
+    }
+
+    #[test]
+    fn an_unused_resolve_line_over_dx_targets_fails_the_check() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unused_directives = vec![unused(4, "# gazelle:resolve go gone //x", false, true)];
+        let checked = project(&manifest).unwrap();
+        assert_eq!(checked.exit_code(0i32), 1i32);
+        assert!(!checked.is_clean());
+        assert_eq!(checked.notices[0].severity, "warning");
+        assert_eq!(
+            text_lines(&checked),
+            ["pkg/BUILD.bazel:4: `# gazelle:resolve go gone //x` does nothing; delete the line"]
+        );
+
+        manifest.mode = i32::from(Mode::Default);
+        let applied = project(&manifest).unwrap();
+        assert_eq!(applied.exit_code(0i32), 0i32);
+        assert!(!applied.is_clean());
+    }
+
+    #[test]
+    fn a_dx_target_with_sources_dx_cannot_read_fails_the_check() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unchecked_files = vec![UncheckedFile {
+            path: "pkg/BUILD.bazel".into(),
+            reason: UncheckedReason::UnreadableTarget.into(),
+            rule: "go_binary \"a\"".into(),
+        }];
+        let checked = project(&manifest).unwrap();
+        assert_eq!(checked.exit_code(0i32), 1i32);
+        assert!(!checked.is_clean());
+        assert_eq!(checked.notices[0].code, NoticeCode::UnreadableSources);
+        assert_eq!(checked.notices[0].severity, "warning");
+        assert_eq!(
+            text_lines(&checked),
+            [
+                "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds; write them as a list, constant, glob or select"
+            ]
+        );
+
+        manifest.mode = i32::from(Mode::Default);
+        let applied = project(&manifest).unwrap();
+        assert_eq!(applied.exit_code(0i32), 0i32);
+        assert!(!applied.is_clean());
+    }
+
     #[test]
     fn project_tells_to_delete_only_a_line_that_no_file_can_make_useful() {
         let mut manifest = check_manifest();
         manifest.files.clear();
         manifest.ignored_imports.clear();
-        let unused = |line, directive: &str, depends_on_files| proto::UnusedDirective {
-            path: "pkg/BUILD.bazel".into(),
-            line,
-            directive: directive.into(),
-            depends_on_files,
-        };
         manifest.unused_directives = vec![
-            unused(3, "# gazelle:exclude gone", true),
-            unused(4, "# gazelle:resolve go gone //x", false),
+            unused(3, "# gazelle:exclude gone", true, true),
+            unused(4, "# gazelle:resolve go gone //x", false, false),
         ];
         let projected = project(&manifest).unwrap();
+        assert_eq!(projected.exit_code(0i32), 0i32);
+        assert!(projected.is_clean());
         let messages = [
             "pkg/BUILD.bazel:3: `# gazelle:exclude gone` does nothing in this checkout",
             "pkg/BUILD.bazel:4: `# gazelle:resolve go gone //x` does nothing; delete the line",
@@ -903,6 +1093,126 @@ mod tests {
         assert_eq!(notice.path.as_deref(), Some("pkg/tool.cc"));
         assert_eq!(notice.language.as_deref(), Some("cc"));
         assert_eq!(notice.message, message);
+    }
+
+    #[test]
+    fn project_turns_build_notices_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let broken = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
+        let lost = "python_binary \"old\" is deleted from pkg/BUILD.bazel";
+        let unneeded = "python_library \"lib\" in pkg/BUILD.bazel does not need \":old\"";
+        let skipped = "pkg/helper.dart is in no target";
+        let item = |message: &str| proto::BuildNotice {
+            path: "pkg/BUILD.bazel".into(),
+            message: message.into(),
+            fix: None,
+        };
+        let directive = "# gazelle:dx_ignore_import python gone";
+        let unplaced = proto::BuildNotice {
+            fix: Some(Fix {
+                file: "pkg/BUILD.bazel".into(),
+                directive: directive.into(),
+            }),
+            ..item("unresolved import \"gone\"")
+        };
+        manifest.missing_mains = vec![item(broken)];
+        manifest.lost_deps = vec![item(lost)];
+        manifest.dep_notices = vec![item(unneeded), unplaced.clone()];
+        manifest.skipped_files = vec![item(skipped)];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(
+            text_lines(&projected),
+            [broken, lost, unneeded, &*unplaced.message, skipped]
+        );
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                let event = notice_event(notice).unwrap();
+                let fix = event.get("fix").cloned();
+                (notice.code, notice.path.as_deref(), &*notice.message, fix)
+            })
+            .collect();
+        let path = Some("pkg/BUILD.bazel");
+        let fix = serde_json::json!({"path": "pkg/BUILD.bazel", "directive": directive});
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::MissingMain, path, broken, None),
+                (NoticeCode::LostDeps, path, lost, None),
+                (NoticeCode::DepNotice, path, unneeded, None),
+                (NoticeCode::DepNotice, path, &*unplaced.message, Some(fix)),
+                (NoticeCode::SkippedFile, path, skipped, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn project_turns_unchecked_files_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unchecked_files = [
+            ("pkg/a.go", UncheckedReason::Unreadable, "app \"a\""),
+            ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+            (
+                "pkg/d.json",
+                UncheckedReason::ForeignSchema,
+                "//schemas:d.json",
+            ),
+            ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+        ]
+        .map(|(path, reason, rule)| UncheckedFile {
+            path: path.into(),
+            reason: reason.into(),
+            rule: rule.into(),
+        })
+        .to_vec();
+        let projected = project(&manifest).unwrap();
+        assert_eq!(projected.exit_code(0i32), 0i32);
+        assert!(projected.is_clean());
+        let unreadable = "pkg/a.go: dx cannot read which sources app \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
+        let foreign = "pkg/d.json names the schema //schemas:d.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package";
+        assert_eq!(
+            text_lines(&projected),
+            [
+                unreadable,
+                foreign,
+                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
+            ]
+        );
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                drop(notice_event(notice).unwrap());
+                (
+                    notice.code,
+                    notice.path.as_deref().unwrap(),
+                    &*notice.message,
+                )
+            })
+            .collect();
+        let third = NoticeCode::ThirdPartyFile;
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::UnreadableSources, "pkg/a.go", unreadable),
+                (
+                    third,
+                    "pkg/b.go",
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                ),
+                (NoticeCode::ForeignSchema, "pkg/d.json", foreign),
+                (
+                    third,
+                    "pkg/c.go",
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                ),
+            ]
+        );
     }
 
     #[test]

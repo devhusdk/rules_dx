@@ -9,41 +9,51 @@ load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstrea
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("//ansible:defs.bzl", "ansible_library")
 load("//api_spec:defs.bzl", "api_spec_library")
+load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
-load("//core/quality:source_libraries.bzl", "json_library", "toml_library", "yaml_library")
 load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
-load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
+load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//java:defs.bzl", "java_library")
+load("//javascript:defs.bzl", "javascript_library")
+load("//kotlin:defs.bzl", "kotlin_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//python:defs.bzl", "python_library")
+load("//rego:defs.bzl", "rego_library")
+load("//rst:defs.bzl", "rst_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
+load("//scala:defs.bzl", "scala_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+load("//typescript:defs.bzl", "typescript_library")
 load(":attribute_shapes.bzl", "attribute_shapes")
 load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_latex_lint_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_requirements_test", "quality_step_key_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
+load(":check_target_results.bzl", "check_args")
 load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
+load(":joined_sources.bzl", "joined_sources")
 load(":jvm_typecheck_tests.bzl", "jvm_typecheck_tests")
+load(":output_group_files.bzl", "output_group_files")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_captures.bzl", "lua_typecheck_capture_test")
 load(":real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_cases")
-load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_rust_lint_subject", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_rust_lint_harness_tests", "real_typecheck_fixture_tests")
 load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
+load(":setup_skip_notes_tests.bzl", "setup_skip_notes_tests")
 load(":steady_captures.bzl", "steady_capture_tests")
 load(":target_tool_runfiles.bzl", "target_tool_runfiles_test")
 load(":test_configs_test.bzl", "test_configs_test")
@@ -72,7 +82,7 @@ load(
     "zig_subject",
 )
 load(":unpipelined_fixture.bzl", "unpipelined_fixture")
-load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
+load(":upstream_ownership.bzl", "no_context_cc", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -90,16 +100,14 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
-        "biome_narrow/biome.json",
-        "biome_profiles/biome.json",
+        "matrix/terraform_shared/dep.tf",
         "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
-        "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
+        "vale_filler.ini",
         "vale_test.ini",
-        "yamllint_profile/yamllint.yaml",
     ],
     visibility = [
         "//core/modules:__pkg__",
@@ -114,11 +122,20 @@ exports_files(
 
 exports_files(
     [
+        "jupyter/analysis.ipynb",
+        "jupyter/clean.ipynb",
+        "jupyter/format_dirty.ipynb",
+        "jupyter/lint_dirty.ipynb",
+        "jupyter/typecheck_dirty.ipynb",
         "real_clean.bzl",
         "real_clean.sh",
         "real_clean.txt",
+        "real_dirty.graphql",
+        "real_dirty.html",
+        "real_dirty.json",
         "real_dirty.md",
         "real_dirty.txt",
+        "real_format_dirty.sh",
         "sibling_clean.md",
         "sibling_license.txt",
     ],
@@ -198,9 +215,21 @@ cloudformation_library(
     tags = ["manual"],
 )
 
-real_source_target(
+dockerfile_library(
+    name = "dockerfile_checks",
+    srcs = ["//dockerfile/tests/conformance:clean.Dockerfile"],
+    tags = ["manual"],
+)
+
+rego_library(
+    name = "rego_checks",
+    srcs = ["//rego/tests/conformance:type_dirty.rego"],
+    tags = ["manual"],
+)
+
+yaml_library(
     name = "github_workflow_schema_subject",
-    github_workflow_srcs = ["schema_check/clean.yaml"],
+    srcs = ["//.github:workflows/dx-update.yml"],
     schemas = ["schema_check/schema.json"],
     tags = ["manual"],
 )
@@ -309,16 +338,15 @@ dx_tool_config(
     tool = "eslint",
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_delim_python",
+    srcs = ["real_delim,a;b=c.py"],
     aspect_hints = [":ruff_cfg"],
-    python_srcs = ["real_delim,a;b=c.py"],
-    tags = ["no-lint"],
 )
 
-real_source_target(
+rust_binary(
     name = "fixture_real_rust",
-    rust_srcs = ["clean.rs"],
+    srcs = ["clean.rs"],
 )
 
 upstream_rust_library(
@@ -327,6 +355,12 @@ upstream_rust_library(
     crate_name = "fixture_upstream_rust",
     crate_root = "upstream_clean.rs",
     edition = "2021",
+)
+
+rust_library(
+    name = "upstream_clean",
+    srcs = ["upstream_clean.rs"],
+    crate_name = "fixture_upstream_rust",
 )
 
 upstream_rust_library(
@@ -375,6 +409,7 @@ attribute_shapes(
     label_list = ["real_clean.tsx"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-format",
     ],
 )
@@ -389,15 +424,6 @@ attribute_shapes(
     name = "fixture_unrecognized_js_names",
     inputs = ["real_clean.js"],
     metadata = ["real_dirty.js"],
-    tags = ["manual"],
-)
-
-upstream_rust_library(
-    name = "fixture_unrecognized_carried",
-    srcs = ["upstream_clean.rs"],
-    compile_data = ["real_clean.js"],
-    crate_root = "upstream_clean.rs",
-    edition = "2021",
     tags = ["manual"],
 )
 
@@ -457,6 +483,12 @@ upstream_cc_library(
     hdrs = ["upstream_hello.h"],
 )
 
+dx_cc_library(
+    name = "upstream_hello",
+    srcs = ["upstream_hello.cc"],
+    hdrs = ["upstream_hello.h"],
+)
+
 upstream_cc_library(
     name = "fixture_upstream_cc_configured",
     srcs = select({"//conditions:default": ["upstream_hello.cc"]}),
@@ -494,17 +526,28 @@ no_context_cc(
     name = "fixture_upstream_cc_sourceless",
 )
 
-real_source_target(
+json_library(
+    name = "external_json",
+    srcs = ["@dx_test_tags_sources//:sources.json"],
+    tags = ["manual"],
+)
+
+joined_sources(
     name = "fixture_real_external",
-    json_srcs = ["@dx_test_tags_sources//:sources.json"],
-    toml_srcs = ["real_clean.toml"],
+    targets = [
+        ":external_json",
+        ":fixture_real_toml",
+    ],
 )
 
 dx_cc_library(
     name = "fixture_wrapped_cc_no_format",
     srcs = ["upstream_hello.cc"],
     hdrs = ["upstream_hello.h"],
-    tags = ["no-format"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
 )
 
 real_aspect_subject(
@@ -620,21 +663,15 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_shell_library_extensionless_subject",
+    testonly = True,
+    target = "//tools/coverage/conformance:upstream_library_extensionless_dirty",
+)
+
+upstream_ownership_subject(
     name = "upstream_shell_library_subject",
     testonly = True,
     target = "//tools/coverage/conformance:upstream_library",
-)
-
-upstream_ownership_subject(
-    name = "upstream_java_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:java_raw",
-)
-
-upstream_ownership_subject(
-    name = "upstream_kotlin_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:kotlin_raw",
 )
 
 upstream_ownership_subject(
@@ -698,6 +735,7 @@ upstream_ownership_tests(
         ":upstream_rust_subject",
         ":upstream_shell_binary_subject",
         ":upstream_shell_extensionless_subject",
+        ":upstream_shell_library_extensionless_subject",
         ":upstream_shell_library_subject",
         ":upstream_shell_python_subject",
     ],
@@ -709,170 +747,235 @@ upstream_cgo_ownership_tests(
     subjects = [":upstream_cgo_subject"],
 )
 
-upstream_android_ownership_tests(
-    name = "upstream_android_ownership_presence",
-    size = "small",
-    subjects = [
-        ":upstream_java_android_subject",
-        ":upstream_kotlin_android_subject",
+starlark_library(
+    name = "fixture_real_starlark",
+    srcs = ["real_clean.bzl"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
+)
+
+toml_library(
+    name = "fixture_real_toml",
+    srcs = ["real_clean.toml"],
+)
+
+markdown_library(
+    name = "fixture_real_markdown",
+    srcs = ["real_clean.md"],
+    aspect_hints = [":vale_cfg"],
+)
+
+markdown_library(
+    name = "fixture_real_markdown_dirty",
+    srcs = ["real_dirty.md"],
+    aspect_hints = [":vale_cfg"],
+    tags = ["manual"],
+)
+
+graphql_library(
+    name = "fixture_real_graphql_dirty",
+    srcs = ["real_dirty.graphql"],
+    tags = ["manual"],
+)
+
+html_library(
+    name = "fixture_real_html_dirty",
+    srcs = ["real_dirty.html"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "fixture_real_json5_dirty",
+    srcs = ["real_dirty.json5"],
+    tags = ["manual"],
+)
+
+asciidoc_library(
+    name = "asciidoc_clean",
+    srcs = ["real_clean.adoc"],
+    tags = ["manual"],
+)
+
+joined_sources(
+    name = "fixture_real_asciidoc_no_converter",
+    aspect_hints = [":vale_cfg"],
+    tags = ["manual"],
+    targets = [":asciidoc_clean"],
+)
+
+joined_sources(
+    name = "fixture_real_markdown_asciidoc_no_converter",
+    aspect_hints = [":vale_cfg"],
+    tags = ["manual"],
+    targets = [
+        ":asciidoc_clean",
+        ":fixture_real_markdown",
     ],
 )
 
-real_source_target(
-    name = "fixture_real_starlark",
-    aspect_hints = ["//core/quality/configs/buildifier:config"],
-    starlark_srcs = ["real_clean.bzl"],
+joined_sources(
+    name = "helm_files_beside_manifest",
+    aspect_hints = ["//helm/tests/fixtures/dirty:dirty_schemas"],
+    tags = ["manual"],
+    targets = [
+        "//helm/tests/fixtures/dirty",
+        "//kubernetes/tests:dirty",
+    ],
 )
 
-real_source_target(
-    name = "fixture_real_toml",
-    toml_srcs = ["real_clean.toml"],
+joined_sources(
+    name = "helm_files_without_chart",
+    tags = ["manual"],
+    targets = ["//helm/tests/fixtures/dirty"],
 )
 
-real_source_target(
-    name = "fixture_real_markdown",
-    aspect_hints = [":vale_cfg"],
-    markdown_srcs = ["real_clean.md"],
-)
-
-real_source_target(
-    name = "fixture_real_markdown_dirty",
-    aspect_hints = [":vale_cfg"],
-    markdown_srcs = ["real_dirty.md"],
+rst_library(
+    name = "rst_clean",
+    srcs = ["real_clean.rst"],
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "fixture_real_asciidoc_no_converter",
-    asciidoc_converter = False,
-    asciidoc_srcs = ["real_clean.adoc"],
-    aspect_hints = [":vale_cfg"],
-    tags = ["manual"],
-)
-
-real_source_target(
+joined_sources(
     name = "fixture_real_rst_no_converter",
     aspect_hints = [":vale_cfg"],
-    rst_converter = False,
-    rst_srcs = ["real_clean.rst"],
     tags = ["manual"],
+    targets = [":rst_clean"],
 )
 
-real_source_target(
+joined_sources(
     name = "fixture_real_mixed",
     aspect_hints = ["//core/quality/configs/buildifier:config"],
-    rust_srcs = ["clean.rs"],
-    starlark_srcs = ["real_clean.bzl"],
-    toml_srcs = ["real_clean.toml"],
+    targets = [
+        ":fixture_real_rust",
+        ":fixture_real_starlark",
+        ":fixture_real_toml",
+    ],
 )
 
-real_source_target(
+joined_sources(
     name = "fixture_real_no_lint",
     aspect_hints = ["//core/quality/configs/buildifier:config"],
-    rust_srcs = ["clean.rs"],
-    starlark_srcs = ["real_clean.bzl"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+    targets = [
+        ":fixture_real_rust",
+        ":fixture_real_starlark",
+    ],
 )
 
-real_source_target(
+joined_sources(
     name = "fixture_real_no_format",
     aspect_hints = ["//core/quality/configs/buildifier:config"],
-    rust_srcs = ["clean.rs"],
-    starlark_srcs = ["real_clean.bzl"],
-    tags = ["no-format"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
+    targets = [
+        ":fixture_real_rust",
+        ":fixture_real_starlark",
+    ],
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python",
+    srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg"],
-    python_srcs = ["real_clean.py"],
 )
 
-real_source_target(
+dx_cc_library(
     name = "fixture_real_cc",
-    c_srcs = ["real_clean.c"],
-    cpp_srcs = ["real_clean_cpp.cc"],
-    tags = [
-        "no-lint",
-        "no-typecheck",
+    srcs = [
+        "real_clean.c",
+        "real_clean_cpp.cc",
+    ],
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
     ],
 )
 
-real_source_target(
+dx_cc_library(
     name = "fixture_real_cc_hinted",
-    c_srcs = ["real_clean.c"],
-    cpp_srcs = ["real_clean_cpp.cc"],
-    tags = [
-        "no-lint",
-        "no-typecheck",
+    srcs = [
+        "real_clean.c",
+        "real_clean_cpp.cc",
+    ],
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
     ],
 )
 
-real_source_target(
+dx_cc_library(
     name = "fixture_real_cc_format_dirty",
-    c_srcs = ["real_format_dirty.c"],
+    srcs = ["real_format_dirty.c"],
     tags = ["manual"],
 )
 
-real_source_target(
+shell_library(
     name = "fixture_real_shell",
-    shell_srcs = ["real_clean.sh"],
+    srcs = ["real_clean.sh"],
 )
 
-real_source_target(
-    name = "fixture_real_shell_dirty",
-    shell_srcs = ["real_dirty.sh"],
-    tags = ["manual"],
-)
-
-real_source_target(
+shell_library(
     name = "fixture_real_shell_format_dirty",
-    shell_srcs = ["real_format_dirty.sh"],
+    srcs = ["real_format_dirty.sh"],
     tags = ["manual"],
 )
 
-real_source_target(
+text_library(
     name = "fixture_real_text",
-    text_srcs = ["real_clean.txt"],
+    srcs = ["real_clean.txt"],
 )
 
-real_source_target(
+text_library(
     name = "fixture_real_text_dirty",
+    srcs = ["real_dirty.txt"],
     tags = ["manual"],
-    text_srcs = ["real_dirty.txt"],
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_generated_config",
+    srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg_generated"],
-    python_srcs = ["real_clean.py"],
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_generated_no_option",
+    srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg_generated_no_option"],
-    python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_generated_data_no_option",
+    srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg_generated_data_no_option"],
-    python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "fixture_real_python_hinted",
-    aspect_hints = [":ruff_cfg"],
-    python_srcs = ["real_clean.py"],
+python_library(
+    name = "fixture_real_python_stub_dirty",
+    srcs = ["real_clean.py"],
+    pyi_srcs = ["stub_dirty.pyi"],
+    tags = ["manual"],
 )
 
-real_source_target(
-    name = "fixture_real_python_no_typecheck",
+python_library(
+    name = "fixture_real_python_hinted",
+    srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg"],
-    python_srcs = ["real_clean.py"],
-    tags = ["no-typecheck"],
+)
+
+python_library(
+    name = "fixture_real_python_no_typecheck",
+    srcs = ["real_clean.py"],
+    aspect_hints = [":ruff_cfg"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 foreign_hint(
@@ -880,26 +983,26 @@ foreign_hint(
     marker = "upstream-integration",
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_foreign_hint",
+    srcs = ["real_clean.py"],
     aspect_hints = [
         ":foreign_hint",
         ":ruff_cfg",
     ],
-    python_srcs = ["real_clean.py"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_python_foreign_hint",
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_foreign_hint_dirty",
+    srcs = ["real_dirty.py"],
     aspect_hints = [
         ":foreign_hint",
         ":ruff_cfg",
     ],
-    python_srcs = ["real_dirty.py"],
     tags = ["manual"],
 )
 
@@ -909,13 +1012,13 @@ dx_tool_config(
     tool = "ruff",
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_dup_config",
+    srcs = ["real_clean.py"],
     aspect_hints = [
         ":ruff_cfg",
         ":ruff_cfg_alt",
     ],
-    python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
 
@@ -937,13 +1040,13 @@ dx_tool_config(
     tool = "ruff",
 )
 
-real_source_target(
+python_library(
     name = "fixture_real_python_malformed_config",
+    srcs = ["real_clean.py"],
     aspect_hints = [
         ":foreign_hint",
         ":ruff_cfg_malformed",
     ],
-    python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
 
@@ -966,12 +1069,12 @@ real_aspect_subject(
     target = ":fixture_real_rust",
 )
 
-real_source_target(
+rust_library(
     name = "fixture_real_rust_generated_shape",
+    srcs = ["generated_shape.rs"],
     aspect_hints = [
         ":rustfmt_config",
     ],
-    rust_srcs = ["generated_shape.rs"],
 )
 
 real_aspect_subject(
@@ -986,72 +1089,19 @@ real_aspect_subject(
     target = ":fixture_real_toml",
 )
 
-real_source_target(
+markdown_library(
     name = "fixture_real_markdown_sibling",
+    srcs = ["sibling_clean.md"],
     aspect_hints = [":vale_cfg"],
     links = ["sibling_license.txt"],
-    markdown_srcs = ["sibling_clean.md"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_markdown_sibling",
 )
 
-real_source_target(
-    name = "fixture_real_markdown_sibling_only",
-    links = ["sibling_license.txt"],
-    tags = ["manual"],
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_markdown_sibling_only",
-)
-
-failure_test(
-    name = "fixture_real_markdown_sibling_only_test",
-    expected_failure_substring = "links needs markdown_srcs",
-    target = ":fixture_real_markdown_sibling_only_subject",
-)
-
 real_aspect_subject(
     target = ":fixture_real_markdown",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_asciidoc_no_converter",
-)
-
-config_subject(
-    name = "fixture_real_asciidoc_no_converter_config_subject",
-    config = "shared",
-    tags = ["manual"],
-    target = ":fixture_real_asciidoc_no_converter_subject",
-)
-
-failure_test(
-    name = "fixture_real_asciidoc_no_converter_test",
-    expected_failure_substring = "vale: asciidoc files need asciidoctor; own them with asciidoc_library from @rules_dx//asciidoc:defs.bzl",
-    target = ":fixture_real_asciidoc_no_converter_config_subject",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_rst_no_converter",
-)
-
-config_subject(
-    name = "fixture_real_rst_no_converter_config_subject",
-    config = "shared",
-    tags = ["manual"],
-    target = ":fixture_real_rst_no_converter_subject",
-)
-
-failure_test(
-    name = "fixture_real_rst_no_converter_test",
-    expected_failure_substring = "vale: rst files need rst2html; own them with rst_library from @rules_dx//rst:defs.bzl",
-    target = ":fixture_real_rst_no_converter_config_subject",
 )
 
 real_aspect_subject(
@@ -1085,11 +1135,6 @@ real_aspect_subject(
 
 real_aspect_subject(
     target = ":fixture_real_shell",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_shell_dirty",
 )
 
 real_aspect_subject(
@@ -1136,16 +1181,16 @@ real_aspect_subject(
     target = ":fixture_real_python_hinted",
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_javascript",
+    srcs = ["real_clean.js"],
     aspect_hints = [":biome_cfg"],
-    javascript_srcs = ["real_clean.js"],
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_javascript_bad_config",
+    srcs = ["real_clean.js"],
     aspect_hints = [":eslint_cfg_bad"],
-    javascript_srcs = ["real_clean.js"],
     tags = ["manual"],
 )
 
@@ -1164,68 +1209,79 @@ real_aspect_subject(
     target = ":fixture_real_javascript",
 )
 
-real_source_target(
+json_library(
     name = "fixture_real_json",
+    srcs = ["real_clean.json"],
     aspect_hints = [":biome_cfg"],
-    json_srcs = ["real_clean.json"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_json",
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_graphql",
-    graphql_srcs = ["real_clean.graphql"],
+    srcs = ["real_clean.graphql"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_graphql",
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_html",
-    html_srcs = ["real_clean.html"],
+    srcs = ["real_clean.html"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_html",
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_json5",
-    json5_srcs = ["real_clean.json5"],
+    srcs = ["real_clean.json5"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_json5",
 )
 
-real_source_target(
+json_library(
     name = "fixture_real_jsonc",
-    jsonc_srcs = ["real_clean.jsonc"],
+    srcs = ["real_clean.jsonc"],
 )
 
 real_aspect_subject(
     target = ":fixture_real_jsonc",
 )
 
-real_source_target(
+typescript_library(
     name = "fixture_real_typescript",
+    srcs = ["real_clean.ts"],
     aspect_hints = [":biome_cfg"],
-    typescript_srcs = ["real_clean.ts"],
+    isolated_typecheck = False,
+    out_dir = "typescript_out",
+    tsconfig = {"compilerOptions": {"declaration": True}},
 )
 
-real_source_target(
+javascript_library(
     name = "fixture_real_jsx",
+    srcs = ["real_clean.jsx"],
     aspect_hints = [":biome_cfg"],
-    jsx_srcs = ["real_clean.jsx"],
 )
 
-real_source_target(
+typescript_library(
     name = "fixture_real_tsx",
+    srcs = ["real_clean.tsx"],
     aspect_hints = [":biome_cfg"],
-    tsx_srcs = ["real_clean.tsx"],
+    declaration_srcs = ["jsx_types.d.ts"],
+    isolated_typecheck = False,
+    out_dir = "tsx_out",
+    preserve_jsx = True,
+    tsconfig = {"compilerOptions": {
+        "declaration": True,
+        "jsx": "preserve",
+    }},
 )
 
 real_aspect_subject(
@@ -1240,41 +1296,41 @@ real_aspect_subject(
     target = ":fixture_real_tsx",
 )
 
-real_source_target(
+java_library(
     name = "fixture_real_java",
-    java_srcs = ["real_clean.java"],
+    srcs = ["hello/Hello.java"],
     tags = ["manual"],
 )
 
-real_source_target(
+java_library(
     name = "fixture_real_java_hinted",
+    srcs = ["hello/Hello.java"],
     aspect_hints = [
         ":pmd_cfg",
     ],
-    java_srcs = ["real_clean.java"],
 )
 
-real_source_target(
+kotlin_library(
     name = "fixture_real_kotlin",
-    kotlin_srcs = ["real_clean.kt"],
+    srcs = ["real_clean.kt"],
 )
 
-real_source_target(
+scala_library(
     name = "fixture_real_scala",
+    srcs = ["real_clean.scala"],
     aspect_hints = [":scalafmt_cfg"],
-    scala_srcs = ["real_clean.scala"],
 )
 
-real_source_target(
+scala_library(
     name = "fixture_real_scala_dirty",
+    srcs = ["real_dirty.scala"],
     aspect_hints = [":scalafmt_cfg"],
-    scala_srcs = ["real_dirty.scala"],
     tags = ["manual"],
 )
 
-real_source_target(
+scala_library(
     name = "fixture_real_scala_no_config",
-    scala_srcs = ["real_clean.scala"],
+    srcs = ["real_clean.scala"],
 )
 
 dx_tool_config(
@@ -1460,6 +1516,29 @@ tool_override_subject(
     target = ":fixture_real_python",
 )
 
+[quality_family(
+    name = "vale_%s_family" % family,
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = family,
+    lint = ["vale"],
+) for family in [
+    "asciidoc",
+    "markdown",
+    "rst",
+]]
+
+workspace_policy(
+    name = "vale_policy",
+    families = [
+        ":vale_asciidoc_family",
+        ":vale_markdown_family",
+        ":vale_rst_family",
+    ],
+)
+
 quality_family(
     name = "qml_family",
     disabled = ["typecheck"],
@@ -1566,11 +1645,6 @@ quality_family(
 )
 
 qml_sources(
-    name = "qml_fixture",
-    srcs = ["Fixture.qml"],
-)
-
-qml_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
 )
@@ -1578,6 +1652,12 @@ qml_sources(
 qml_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    tags = ["manual"],
+)
+
+qml_sources(
+    name = "qml_type_dirty",
+    srcs = ["TypeDirty.qml"],
     tags = ["manual"],
 )
 
@@ -1590,12 +1670,13 @@ qml_sources(
 qml_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
+    tags = ["manual"],
 )
 
 qml_subject(
     name = "qml_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 erlang_subject(
@@ -1703,20 +1784,23 @@ julia_typecheck_subject(
 qml_lint_subject(
     name = "qml_lint_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 tool_override_suite(name = "tool_overrides")
 
-real_source_target(
+rust_library(
     name = "fixture_real_rust_typecheck_clean",
-    rust_srcs = ["typecheck_clean.rs"],
+    srcs = ["typecheck_clean.rs"],
 )
 
-real_source_target(
+rust_library(
     name = "fixture_real_rust_typecheck_no_typecheck",
-    rust_srcs = ["typecheck_clean.rs"],
-    tags = ["no-typecheck"],
+    srcs = ["typecheck_clean.rs"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 real_typecheck_subject(
@@ -1807,6 +1891,11 @@ jvm_typecheck_tests(
     size = "small",
 )
 
+setup_skip_notes_tests(
+    name = "setup_skip_notes_test",
+    size = "small",
+)
+
 test_configs_test(name = "test_configs_test")
 
 quality_requirements_test(name = "quality_requirements_test")
@@ -1854,14 +1943,9 @@ rust_test(
     crate = ":fake_format",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"] + glob(
-        ["*.bzl"],
-        exclude = ["real_clean.bzl"],
-    ),
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+graphql_library(
+    name = "graphql_files",
+    srcs = ["graphql_cfg/schema.graphql"],
 )
 
 rust_test(
@@ -1870,13 +1954,13 @@ rust_test(
     srcs = ["scalafmt_errors_test.rs"],
     data = [
         "scalafmt_bad_cfg/.scalafmt.conf",
-        "scalafmt_cfg/.scalafmt.conf",
+        "//core/quality/configs/scalafmt:config.conf",
         "@dx_tools//:scalafmt",
     ],
     env = {
         "BAD_CONFIG": "$(rootpath scalafmt_bad_cfg/.scalafmt.conf)",
-        "GOOD_CONFIG": "$(rootpath scalafmt_cfg/.scalafmt.conf)",
         "SCALAFMT": "$(rootpath @dx_tools//:scalafmt)",
+        "SHIPPED_CONFIG": "$(rootpath //core/quality/configs/scalafmt:config.conf)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -1891,10 +1975,16 @@ rmeta_typecheck_test(
     target_under_test = ":fixture_upstream_rust",
 )
 
+joined_sources(
+    name = "cache_key_javascript",
+    aspect_hints = [":biome_cfg"],
+    targets = [":fixture_real_javascript"],
+)
+
 quality_cache_key_test(
     name = "quality_cache_key_test",
     size = "small",
-    target_under_test = ":fixture_real_javascript",
+    target_under_test = ":cache_key_javascript",
 )
 
 quality_cache_key_shared_test(
@@ -2022,7 +2112,7 @@ quality_exec_key_nix_lint_test(
 quality_exec_key_workspace_test(
     name = "quality_exec_key_starlark_test",
     size = "small",
-    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_sources",
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:starlark_files",
 )
 
 quality_exec_key_workspace_test(
@@ -2075,6 +2165,12 @@ upstream_rust_binary(
     deps = [":fixture_upstream_rust"],
 )
 
+rust_binary(
+    name = "upstream_bin_main",
+    srcs = ["upstream_bin_main.rs"],
+    deps = [":upstream_clean"],
+)
+
 upstream_rust_binary(
     name = "fixture_upstream_rust_bin_noclippy",
     srcs = ["upstream_bin_main.rs"],
@@ -2091,6 +2187,11 @@ upstream_rust_proc_macro(
     srcs = ["upstream_proc_macro.rs"],
     crate_name = "fixture_upstream_rust_proc_macro",
     edition = "2021",
+)
+
+rust_proc_macro(
+    name = "upstream_proc_macro",
+    srcs = ["upstream_proc_macro.rs"],
 )
 
 clippy_rmeta_inputs_test(
@@ -2144,7 +2245,7 @@ real_docs_subject(
 real_docs_subject(
     name = "docs_javascript_library_subject",
     testonly = True,
-    target = "//tools/docs/javascript/fixture:greeting_library",
+    target = "//tools/docs/javascript/fixture:greeting",
 )
 
 real_docs_subject(
@@ -2222,31 +2323,31 @@ real_docs_subject(
 real_docs_subject(
     name = "docs_typescript_library_subject",
     testonly = True,
-    target = "//tools/docs/typescript/fixture:geometry_library",
+    target = "//tools/docs/typescript/fixture:geometry",
 )
 
 real_docs_subject(
     name = "docs_vue_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/vue:ui_library",
+    target = "//tools/docs/components/fixture/vue:ui",
 )
 
 real_docs_subject(
     name = "docs_svelte_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/svelte:ui_library",
+    target = "//tools/docs/components/fixture/svelte:ui",
 )
 
 real_docs_subject(
     name = "docs_astro_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/astro:ui_library",
+    target = "//tools/docs/components/fixture/astro:ui",
 )
 
 real_docs_subject(
     name = "docs_mdx_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/mdx:ui_library",
+    target = "//tools/docs/components/fixture/mdx:ui",
 )
 
 real_docs_subject(
@@ -2289,6 +2390,33 @@ real_docs_tests(
     ],
 )
 
+dx_cc_library(
+    name = "c_clean",
+    srcs = ["real_clean.c"],
+    hdrs = ["real_clean.h"],
+    tags = [
+        "manual",
+    ],
+)
+
+joined_sources(
+    name = "fixture_uncompiled_c",
+    tags = ["manual"],
+    targets = [":c_clean"],
+)
+
+output_group_files(
+    name = "output_group_files",
+    testonly = True,
+    checked = [
+        ":fixture_real_markdown",
+        ":fixture_uncompiled_c",
+        ":fixture_unrecognized_js",
+    ],
+    covered = ["//core/quality/testdata/coverage_sources:header_lib"],
+    visibility = ["//cli/plan:__pkg__"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob([
@@ -2325,4 +2453,132 @@ string_flag(
 request_pair_test(
     name = "request_pair",
     target = "//core/quality/testdata/buf_dirty:stable_user",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"] + glob(
+        ["*.bzl"],
+        exclude = ["real_clean.bzl"],
+    ),
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "jupyter/format_dirty.ipynb",
+        "jupyter/lint_dirty.ipynb",
+        "jupyter/outputs_dirty.ipynb",
+        "jupyter/r_kernel.ipynb",
+        "jupyter/syntax_error.ipynb",
+        "jupyter/typecheck_dirty.ipynb",
+        "prettier_cfg/invalid.json",
+        "real_dirty.graphql",
+        "real_dirty.html",
+        "real_dirty.json",
+        "real_dirty.json5",
+        "real_dirty.md",
+        "real_format_dirty.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = [
+        "eslint_cfg/eslint.astro.mjs",
+        "eslint_cfg/eslint.config.cjs",
+        "eslint_cfg/eslint.config.js",
+        "eslint_cfg/eslint.config.mjs",
+        "eslint_cfg/eslint.import.mjs",
+        "eslint_cfg/eslint.svelte.mjs",
+        "eslint_cfg/eslint.vue.mjs",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "ansible_collection_cfg/MANIFEST.json",
+        "bicep_cfg/bicepconfig.json",
+        "biome_narrow/narrow.json",
+        "biome_profiles/profile.json",
+        "eslint_cfg/typed_tsconfig.json",
+        "graphql_cfg/graphql.json",
+        "graphql_cfg/missing_schema.json",
+        "graphql_cfg/unknown_key.json",
+        "helm_cfg/context_clean.json",
+        "helm_cfg/context_dirty.json",
+        "helm_cfg/context_library.json",
+        "helm_cfg/context_trivy_clean.json",
+        "helm_cfg/context_trivy_dirty.json",
+        "kubeconform_cfg/kubernetes.kubeconform.json",
+        "prettier_cfg/empty.json",
+        "prettier_cfg/overrides.json",
+        "prettier_cfg/plugins.json",
+        "prettier_cfg/tab4.json",
+        "prettier_cfg/unknown_parser.json",
+        "schema_check/inner_ref.schema.json",
+        "schema_check/outer_ref.schema.json",
+        "schema_check/schema.json",
+        "stylelint_cfg/profile.stylelintrc.json",
+    ],
+)
+
+jupyter_library(
+    name = "jupyter",
+    testonly = True,
+    srcs = ["jupyter/outputs_clean.ipynb"],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = [
+        "ruff_profile/ruff.toml",
+        "rustfmt.toml",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["pmd_cfg/pmd.xml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [
+        "ansible_lint_cfg/ansible_lint.yml",
+        "api_spec/asyncapi.yaml",
+        "api_spec/asyncapi_bad.yaml",
+        "api_spec/messages/pet_added.yaml",
+        "api_spec/openapi.yaml",
+        "api_spec/openapi_fragment_bad.yaml",
+        "api_spec/schemas/pet.yaml",
+        "api_spec/schemas/pet_bad.yaml",
+        "cfn_lint_cfg/cfn_lint.yaml",
+        "latexindent_cfg/localSettings.yaml",
+        "prettier_cfg/tab4.yaml",
+        "redocly_cfg/plugins.yaml",
+        "redocly_cfg/recommended.yaml",
+        "redocly_cfg/spec.yaml",
+        "redocly_cfg/unknown_rule.yaml",
+        "regal_off_cfg/config.yaml",
+        "regal_warning_cfg/config.yaml",
+        "rubocop_root.yml",
+        "schema_check/clean.yaml",
+        "styles/Dx/Markers.yml",
+        "yamllint_profile/yamllint.yaml",
+    ],
+    schemas = ["schema_check/schema.json"],
 )

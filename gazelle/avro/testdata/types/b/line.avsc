@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "Line",
+  "namespace": "draw",
+  "fields": [
+    { "name": "start", "type": "geo.Point" },
+    { "name": "ends", "type": { "type": "array", "items": "End" } },
+    { "name": "color", "type": ["null", "paint.Color"] }
+  ]
+}

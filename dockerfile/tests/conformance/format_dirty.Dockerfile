@@ -1,0 +1,3 @@
+from scratch
+USER   1000
+HEALTHCHECK   NONE

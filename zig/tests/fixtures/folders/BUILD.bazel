@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+load("//zig:defs.bzl", "zig_binary", "zig_library")
+
+package(default_testonly = True)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":tool",
+    expected = "hello folders",
+)
+
+zig_library(
+    name = "folders",
+    srcs = [
+        "parts/greeting.zig",
+        "parts/words/words.zig",
+    ],
+    extra_srcs = ["parts/words/second.txt"],
+    main = "root.zig",
+)
+
+zig_binary(
+    name = "tool",
+    main = "tool.zig",
+    deps = [":folders"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

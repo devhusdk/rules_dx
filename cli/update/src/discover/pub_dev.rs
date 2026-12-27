@@ -31,6 +31,12 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!("{base}/api/packages/{name}"))?;
+    newest(&body, false).map(|(version, _)| version)
+}
+
 fn direct_hosted(packages: &[Package]) -> impl Iterator<Item = (String, String)> {
     packages
         .iter()

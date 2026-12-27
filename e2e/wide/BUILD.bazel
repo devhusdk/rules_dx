@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "wide",
+    srcs = ["src/lib.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:freebsd": ["//native"],
+        "@platforms//os:netbsd": ["//native"],
+        "@platforms//os:openbsd": ["//native"],
+        "@rules_dx//platforms:is_android_x86_64": ["//native"],
+        "@rules_dx//platforms:is_ios_sim_x86_64": ["//native"],
+        "@rules_dx//platforms:is_linux_x86_64": ["//native"],
+        "@rules_dx//platforms:is_macos_x86_64": ["//native"],
+        "@rules_dx//platforms:is_windows_x86_64": ["//native"],
+        "//conditions:default": [],
+    }),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,21 +1,16 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@rules_dotnet//dotnet:defs.bzl", "fsharp_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/docs/dotnet:defs.bzl", "fsharp_doc_shard")
-load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_doc_shard")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//fsharp:defs.bzl", "fsharp_library")
+load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_api")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    ["ledger/Ledger.fs"],
-    visibility = VIS_TOOLS,
-)
-
 fsharp_library(
     name = "ledger",
     srcs = ["ledger/Ledger.fs"],
+    docs_package = "Dx.Fixture.FsLedger",
     generate_documentation_file = True,
     target_frameworks = ["net10.0"],
     deps = [
@@ -28,6 +23,7 @@ fsharp_library(
     name = "ledger_extra",
     srcs = ["ledger/Ledger.fs"],
     defines = ["DX_EXTRA"],
+    docs_package = "Dx.Fixture.FsLedger",
     generate_documentation_file = True,
     target_frameworks = ["net10.0"],
     deps = [
@@ -48,57 +44,30 @@ fsharp_library(
     ],
 )
 
-fsharp_doc_shard(
-    name = "ledger_docs",
-    lib = ":ledger",
-    package = "Dx.Fixture.FsLedger",
-)
-
-fsharp_doc_shard(
-    name = "ledger_extra_docs",
-    lib = ":ledger_extra",
-    package = "Dx.Fixture.FsLedger",
-)
-
-fsharp_doc_shard(
-    name = "xmldoc_off_docs",
-    lib = ":xmldoc_off",
-    package = "Dx.Fixture.FsLedger",
-    tags = ["manual"],
-)
-
-fsharp_runfiles_only_doc_shard(
-    name = "ledger_runfiles_only_docs",
-    lib = ":ledger",
-    package = "Dx.Fixture.FsLedger",
+fsharp_runfiles_only_api(
+    name = "ledger_runfiles_only_api",
+    library = ":ledger",
     tags = ["manual"],
     target_compatible_with = LINUX_X86_64,
 )
 
-[
-    filegroup(
-        name = docs + "_api_json",
-        srcs = [":" + docs],
-        output_group = "api_json",
-        tags = ["manual"],
-    )
-    for docs in [
-        "ledger_docs",
-        "ledger_runfiles_only_docs",
-    ]
-]
+filegroup(
+    name = "ledger_api",
+    srcs = [":ledger.docs"],
+    output_group = "api_json",
+    tags = ["manual"],
+)
 
 diff_test(
     name = "fsharp_api_declared_inputs_test",
     size = "small",
     failure_message = "The F# API JSON depends on .NET SDK files that are not inputs of the action.",
-    file1 = ":ledger_docs_api_json",
-    file2 = ":ledger_runfiles_only_docs_api_json",
+    file1 = ":ledger_api",
+    file2 = ":ledger_runfiles_only_api",
     target_compatible_with = LINUX_X86_64,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

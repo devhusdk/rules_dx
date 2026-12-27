@@ -16,12 +16,16 @@ def not_planned(resolved, tool):
     """Context that drops a tool from the pipeline without a note, for files the user does not have to act on."""
     return real_context(resolved = drop_pipeline_tool(resolved, tool))
 
-def without(resolved, tool, reason):
-    """Context that drops a tool from the pipeline, with a note that names its files and the reason."""
+def skip_note(tool, paths, reason):
+    """Returns the line dx prints about files a tool skips."""
+    return tool + " on " + " ".join(paths) + ": skipped, " + reason
+
+def without(resolved, tool, reason, notes = []):
+    """Context that drops a tool from the pipeline, with a note that names its files and the reason, after the notes about files it already leaves out."""
     paths = [path for stage in resolved if stage["tool"] == tool for path in stage["sources"]]
     return real_context(
         resolved = drop_pipeline_tool(resolved, tool),
-        notes = [tool + " on " + " ".join(paths) + ": skipped, " + reason],
+        notes = notes + [skip_note(tool, paths, reason)],
     )
 
 def default_files_hook(extensions, only_capability = None, except_capability = None):

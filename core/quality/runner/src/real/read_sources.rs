@@ -1,26 +1,28 @@
-use super::python::{is_notebook, notebook_text};
+use super::python::{checks_notebook, is_notebook};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
-use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
+use quality_preflight::{
+    cloudformation_preflight, page_links, qml_script_preflight, shell_preflight, sqlfluff_preflight,
+};
 use std::path::Path;
 
 const READERS: &[&str] = &[
+    "biome",
     "buf",
     "cfn_lint",
     "cue",
+    "eslint",
     "helm",
     "kubeconform",
+    "lychee",
     "notebook_outputs",
-    "pkl",
     "ruff",
     "shellcheck",
     "shfmt",
     "sqlfluff",
     "ty",
 ];
-
-const SHELLS: &[&str] = &["ash", "bash", "dash", "ksh", "mksh", "sh"];
 
 const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
 
@@ -42,24 +44,6 @@ pub(crate) fn reads_sources(tool_id: &str) -> bool {
     READERS.contains(&tool_id)
 }
 
-fn has_shell_shebang(bytes: &[u8]) -> bool {
-    let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or(bytes);
-    let Some(command) = line
-        .strip_prefix(b"#!")
-        .and_then(|command| core::str::from_utf8(command).ok())
-    else {
-        return false;
-    };
-    let mut words = command
-        .split_ascii_whitespace()
-        .map(|word| word.rsplit('/').next().unwrap_or(word));
-    let program = match words.next() {
-        Some("env") => words.find(|word| !word.starts_with('-') && !word.contains('=')),
-        program => program,
-    };
-    program.is_some_and(|name| SHELLS.contains(&name))
-}
-
 pub(super) fn facts(
     tool_id: &str,
     files: Vec<String>,
@@ -73,6 +57,19 @@ pub(super) fn facts(
             .ok_or_else(|| execution(tool_id, format!("plan did not read {path}")))
     };
     match tool_id {
+        "biome" | "eslint" => {
+            let mut scripts = Vec::with_capacity(files.len());
+            for file in files {
+                if qml_script_preflight::check_script(bytes_of(&file)?).is_none() {
+                    scripts.push(file);
+                }
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                spawns: !scripts.is_empty(),
+                files: scripts,
+            })
+        }
         "cfn_lint" => {
             let mut linted = Vec::with_capacity(files.len());
             for file in files {
@@ -89,7 +86,13 @@ pub(super) fn facts(
         "shellcheck" | "shfmt" => {
             let mut scripts = Vec::with_capacity(files.len());
             for file in files {
-                if Path::new(&file).extension().is_some() || has_shell_shebang(bytes_of(&file)?) {
+                let bytes = bytes_of(&file)?;
+                let runs = if tool_id == "shfmt" {
+                    shell_preflight::check_format(&file, bytes).is_empty()
+                } else {
+                    shell_preflight::check_script(&file, bytes).is_none()
+                };
+                if runs {
                     scripts.push(file);
                 }
             }
@@ -113,14 +116,33 @@ pub(super) fn facts(
                 files,
             })
         }
-        "notebook_outputs" | "ruff" => {
-            for file in files.iter().filter(|file| is_notebook(Path::new(file))) {
-                let _unused = notebook_text(tool_id, file, bytes_of(file)?.to_vec())?;
+        "lychee" => {
+            let mut pages = Vec::new();
+            for file in files.iter().filter(|file| page_links::lists_links(file)) {
+                pages.push(page_links::page(
+                    file,
+                    &String::from_utf8_lossy(bytes_of(file)?),
+                ));
+            }
+            Ok(Facts {
+                documents: pages,
+                files,
+                spawns: true,
+            })
+        }
+        "notebook_outputs" | "ruff" | "ty" => {
+            let mut readable = Vec::with_capacity(files.len());
+            for file in files {
+                if !is_notebook(Path::new(&file))
+                    || checks_notebook(tool_id, &file, bytes_of(&file)?)?
+                {
+                    readable.push(file);
+                }
             }
             Ok(Facts {
                 documents: Vec::new(),
-                files,
-                spawns: true,
+                spawns: !readable.is_empty(),
+                files: readable,
             })
         }
         "sqlfluff" => {

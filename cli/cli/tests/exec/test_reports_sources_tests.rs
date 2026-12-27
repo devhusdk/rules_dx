@@ -1,10 +1,9 @@
 use super::test_reports_shared_tests::{
-    EvidenceRun, HALF_LCOV, MINIMAL_LCOV, PY_SOURCES, coverage_run, missing_uri, sources_completed,
-    sources_set, verdict,
+    EvidenceRun, HALF_LCOV, MINIMAL_LCOV, PY_SOURCES, coverage_run, missing_uri, verdict,
 };
 use super::test_support::{
-    Harness, coverage_minimums, graph_rule, test_result_line, write_bep_artifact,
-    write_manifest_sources,
+    Harness, coverage_minimums, graph_rule, sources_completed, sources_set, test_result_line,
+    write_bep_artifact, write_manifest_sources,
 };
 use std::fs;
 
@@ -218,7 +217,14 @@ fn coverage_sources_report_lists_owned_and_absent() {
     assert_eq!(run.code, 0i32, "{}", run.out);
     let document: serde_json::Value =
         serde_json::from_slice(&fs::read(&path).expect("sources report")).unwrap();
-    assert_eq!(document["record_version"], serde_json::json!(2i32));
+    assert_eq!(document["record_version"], serde_json::json!(3i32));
+    assert_eq!(document["minimum"], serde_json::Value::Null);
+    assert_eq!(document["covered_lines"], serde_json::json!(1i32));
+    assert_eq!(document["eligible_lines"], serde_json::json!(1i32));
+    assert_eq!(
+        document["lines"],
+        serde_json::json!({"src/a.py": [1i32, 1i32]})
+    );
     assert_eq!(document["orphans"], serde_json::json!([]));
     assert_eq!(document["absent"], serde_json::json!(["src/b.py"]));
     assert_eq!(document["owned"]["src/a.py"], serde_json::json!("eligible"));
@@ -276,6 +282,26 @@ fn coverage_tracked_orphan_is_a_notice_without_minimum() {
         document["candidate"],
         serde_json::json!({"sha": "abc123", "dirty": false})
     );
+}
+
+#[test]
+fn coverage_needs_no_manifest_of_a_testonly_support_target() {
+    let message = "//b:lib did not report its coverage source manifest";
+    for (support, code) in [("//c:lib\n", 1i32), ("//b:lib\n", 0)] {
+        let mut harness = sources_harness("cov-support-manifest", ORPHAN_MANIFEST, MINIMAL_LCOV);
+        coverage_minimums(&harness, "coverage_min = 100");
+        harness.query.script_test_support(support);
+        if let Some(bep) = harness.raw_bep.as_mut() {
+            bep.push(sources_completed("//b:lib", false, "s1"));
+        }
+        let run = coverage_run(&harness, &[]);
+        assert_eq!(
+            (run.code, run.out.contains(message)),
+            (code, code == 1i32),
+            "{support}: {}",
+            run.out
+        );
+    }
 }
 
 #[test]

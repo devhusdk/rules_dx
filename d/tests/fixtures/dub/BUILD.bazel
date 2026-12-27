@@ -1,9 +1,27 @@
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("//core:defs.bzl", "json_library", "starlark_library")
 
 exports_files([
     "dub.lock.json",
     "dub.selections.json",
 ])
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["dub.json"],
+    visibility = ["//visibility:public"],
+)
+
+dx_lock_check(
+    name = "dub_d.tests.fixtures.dub_lock_check",
+    ecosystem = "dub",
+    set = "dub_d.tests.fixtures.dub",
+)

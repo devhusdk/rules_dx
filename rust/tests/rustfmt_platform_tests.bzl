@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
-load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_FILES", "rust_toolchain_file", "rust_toolchain_toolchains")
 
 visibility("private")
 
@@ -22,12 +22,12 @@ _rustfmt_probe = rule(
 )
 
 def _tools_probe_impl(ctx):
-    rust_toolchain_tools(ctx)
+    rust_toolchain_file(ctx, "clippy_driver")
     return []
 
 _tools_probe = rule(
     implementation = _tools_probe_impl,
-    toolchains = rust_toolchain_toolchains(mandatory = False),
+    toolchains = rust_toolchain_toolchains(RUST_TOOLCHAIN_FILES, mandatory = False),
 )
 
 def _missing_tools_impl(ctx):

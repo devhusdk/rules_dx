@@ -1,13 +1,15 @@
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::{
-    LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs, plan_pnpm_settings,
-    unlocked_manifests,
+    LockHubs, MODULE_FILE, Unlocked, UnlockedManifest, lock_of, manifest_of, plan_lock_hubs,
+    plan_pnpm_settings, unlocked_manifests,
 };
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
+use crate::source_tree::SourceTree;
+use dx_module_bazel::{Arg, ModuleFile, NewTag, RepoImport, Value};
 use dx_test_scratch::{tempdir, write};
 
 mod cargo_hubs;
 mod excludes;
+mod go_folders;
 mod go_pub_maven_hubs;
 mod js_and_python_hubs;
 mod lock_tag_hubs;
@@ -24,8 +26,9 @@ pub(super) const MODULE: &str =
 pub(super) struct Block {
     pub(super) binding: String,
     pub(super) extension: String,
+    pub(super) isolated: bool,
     pub(super) name: String,
-    pub(super) repos: Vec<String>,
+    pub(super) repos: Vec<RepoImport>,
     pub(super) tags: Vec<NewTag>,
 }
 
@@ -39,8 +42,9 @@ pub(super) fn block(
     Block {
         binding: binding.to_owned(),
         extension: extension.to_owned(),
+        isolated: false,
         name: name.to_owned(),
-        repos: repos.iter().map(|repo| (*repo).to_owned()).collect(),
+        repos: repos.iter().copied().map(RepoImport::unrenamed).collect(),
         tags,
     }
 }
@@ -77,12 +81,14 @@ pub(super) fn blocks(text: &str) -> Vec<Block> {
                     })
                 })
                 .collect();
-            let repos: Vec<&str> = file
-                .use_repos(binding)
-                .into_iter()
-                .map(|entry| entry.0)
-                .collect();
-            block(binding, positional(0), positional(1), tags, &repos)
+            Block {
+                binding: binding.to_owned(),
+                extension: positional(0).to_owned(),
+                isolated: file.is_isolated(binding, call.line),
+                name: positional(1).to_owned(),
+                repos: file.repo_imports(binding),
+                tags,
+            }
         })
         .collect()
 }
@@ -114,7 +120,7 @@ fn arg(value: &Value) -> Arg {
 pub(super) fn expand(template: &str) -> &'static str {
     let mut text = template.to_owned();
     for eco in [
-        "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
+        "cargo", "npm", "uv", "composer", "dub", "hex", "luarocks", "maven", "pub",
     ] {
         let manifest = manifest_of(eco).expect("hub").replace('*', "app-1.0-1");
         text = text.replace(&format!("<{eco}:manifest>"), &manifest);
@@ -166,7 +172,7 @@ pub(super) fn plan(files: &[(&str, &str)]) -> LockHubs {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan")
+    plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan")
 }
 
 pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
@@ -182,14 +188,23 @@ pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_pnpm_settings(&crate::SourceTree::changing(dir.path())).expect("plan")
+    plan_pnpm_settings(&SourceTree::changing(dir.path())).expect("plan")
 }
 
-pub(super) fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
+pub(super) fn unlocked(files: &[(&str, &str)]) -> Vec<String> {
     let dir = tempdir("unlocked");
     for entry in files {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    unlocked_manifests(dir.path()).expect("hub")
+    paths(&unlocked_manifests(&SourceTree::changing(dir.path())).expect("hub"))
+}
+
+pub(super) fn paths(unlocked: &Unlocked) -> Vec<String> {
+    assert_eq!(unlocked.notes, Vec::<String>::new());
+    unlocked
+        .manifests
+        .iter()
+        .map(UnlockedManifest::path)
+        .collect()
 }

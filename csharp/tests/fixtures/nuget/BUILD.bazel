@@ -1,35 +1,27 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_test(
-    name = "main_group_test",
-    srcs = ["MainGroupTest.cs"],
+    name = "main_set_test",
+    srcs = ["MainSetTest.cs"],
     deps = ["@nuget//google.protobuf"],
 )
 
 csharp_test(
-    name = "fsharplint_group_test",
-    srcs = ["FsharplintGroupTest.cs"],
-    deps = ["@nuget.fsharplint//newtonsoft.json"],
+    name = "fsharplint_set_test",
+    srcs = ["FsharplintSetTest.cs"],
+    deps = ["@dx_nuget_fsharplint//newtonsoft.json"],
 )
 
 csharp_test(
-    name = "docs_csharp_group_test",
-    srcs = ["DocsCsharpGroupTest.cs"],
-    deps = ["@nuget.docs_csharp//markdig"],
+    name = "docs_csharp_set_test",
+    srcs = ["DocsCsharpSetTest.cs"],
+    deps = ["@dx_nuget_docs_csharp//markdig"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

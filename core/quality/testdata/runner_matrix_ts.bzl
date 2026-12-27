@@ -17,15 +17,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_jsx_lint_pass",
@@ -114,7 +115,7 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_profile/a.ts": "export function pick(value: string | null): string {\n  const unused = 1;\n  return value!;\n}\n",
+            "core/quality/testdata/eslint_profile/a.ts": "export function drop(bag: Record<string, number>, key: string): void {\n  delete bag[key];\n}\n",
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
@@ -137,9 +138,8 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "tsx",
         generated = {
-            "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\nexport function useThing(flag: boolean) {\n  if (flag) {\n    const [value] = useState(0);\n    return value;\n  }\n  return 0;\n}\n",
+            "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\n\nexport function useThing(): number {\n  const [value, setValue] = useState(0);\n  setValue(1);\n  return value;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -154,10 +154,9 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_typed/a.ts": "import type { Row } from \"./dep\";\n\nexport function load(): Promise<Row> {\n  return Promise.resolve({ id: 1 });\n}\n\nexport function run(): number {\n  const row: Row = { id: 2 };\n  load();\n  return row.id;\n}\n",
+            "core/quality/testdata/eslint_typed/a.ts": "import type { Row } from \"./dep\";\n\nexport function load(): Promise<Row> {\n  return Promise.resolve({ id: 1 });\n}\n\nexport function run(): number {\n  const row: Row = { id: 2 };\n  load();\n  return row.id;\n}\n\nexport function hasDash(name: string): boolean {\n  return name.indexOf(\"-\") !== -1;\n}\n",
         },
-        platforms = ["linux_x86_64"],
-        tool_env = ["eslint=DX_ESLINT_TYPED=1"],
+        tool_env = ["eslint=DX_ESLINT_TSCONFIG=core/quality/testdata/eslint_typed/tsconfig.json"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -187,15 +186,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_biome_shipped_dirty",
@@ -209,15 +209,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_eslint_shipped_clean",
@@ -226,9 +227,8 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_shipped/clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n",
+            "core/quality/testdata/eslint_shipped/clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n\nexport const Role = { admin: \"admin\" } as const;\nexport type Role = (typeof Role)[keyof typeof Role];\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -251,7 +251,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_shipped/dirty.ts": "export class Util {\n  static value = 1;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -277,15 +276,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_eslint_only_typed_fail",
@@ -294,10 +294,10 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_typed/b.ts": "export function pick(flag: string | undefined): number {\n  if (flag) {\n    return 1;\n  }\n  return 0;\n}\n",
+            "core/quality/testdata/eslint_typed/b.ts": "export function fail(message: string): never {\n  throw message;\n}\n",
         },
         platforms = ["linux_x86_64"],
-        tool_env = ["eslint=DX_ESLINT_TYPED=1"],
+        tool_env = ["eslint=DX_ESLINT_TSCONFIG=core/quality/testdata/eslint_typed/tsconfig.json"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -329,14 +329,15 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
 ]

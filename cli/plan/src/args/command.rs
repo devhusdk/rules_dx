@@ -4,9 +4,9 @@ use dx_error::docs_url;
 pub(crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 12] = [
-        Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade, Watch,
-        Worktree,
+    pub(crate) const APPLY_COMMANDS: [Command; 14] = [
+        Add, Remove, Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade,
+        Watch, Worktree,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 7] =
         [Build, Test, Bench, Run, Deploy, Watch, Fetch];
@@ -112,7 +112,7 @@ mod tests {
     }
 }
 
-pub static COMMANDS: [&CommandMeta; 28] = [
+pub static COMMANDS: [&CommandMeta; 30] = [
     &SECURITY,
     &LICENSE,
     &LINT,
@@ -141,6 +141,8 @@ pub static COMMANDS: [&CommandMeta; 28] = [
     &FETCH,
     &LOCK,
     &EXPLAIN,
+    &ADD,
+    &REMOVE,
 ];
 
 static SECURITY: CommandMeta = CommandMeta {
@@ -149,7 +151,7 @@ static SECURITY: CommandMeta = CommandMeta {
     scope_policy: "default-//...",
     describe: "run security audit over resolved scopes (non-mutating; live Gitleaks plus advisory/vuln backends)",
     usage: "Usage: dx security [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...] [-- bazel-options ...]\n       dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]",
-    scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //.... It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
+    scopes: "Scopes: dependency-set names, lock files, paths and targets; a path or target selects the lock files its targets use. With no scope, this command runs //.... It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -164,7 +166,7 @@ static LICENSE: CommandMeta = CommandMeta {
     scope_policy: "default-//...",
     describe: "run license audit over resolved scopes (non-mutating)",
     usage: "Usage: dx license [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...]",
-    scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //.... Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
+    scopes: "Scopes: dependency-set names, lock files, paths and targets; a path or target selects the lock files its targets use. With no scope, this command runs //.... Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -328,8 +330,8 @@ static CHECK: CommandMeta = CommandMeta {
     name: "check",
     scope_policy: "default-//...",
     describe: "run generate+format+lint+typecheck in order (check by default; --apply writes fixes, then verifies with a read-only check)",
-    usage: "Usage: dx check [--offline] [--apply] [--diff] [--unsafe] [--here] [--coverage] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. The format, lint and typecheck phases leave out filegroup, genquery, genrule, starlark_doc_extract and test_suite targets, which report no findings. The generate phase writes only the BUILD files of packages in scope: a file or //pkg:target is its own package, //pkg/... or a directory the tree under it. Without --apply, a //... check also runs the tests in a test phase. --coverage, with //..., splits them: tests that take coverage run once under coverage in a coverage phase, and tests tagged no-coverage, dx-no-coverage-collector, manual or resources:nested_bazel:1 run in the test phase. A phase with no tests left is skipped.",
+    usage: "Usage: dx check [--offline] [--apply] [--diff] [--unsafe] [--here] [--coverage] [--no-coverage-min] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. The format, lint and typecheck phases leave out filegroup, genquery, genrule, starlark_doc_extract and test_suite targets, which report no findings. The generate phase writes only the BUILD files of packages in scope: a file or //pkg:target is its own package, //pkg/... or a directory the tree under it. Without --apply, a //... check also runs every test in a test phase. With --coverage, which needs //..., it runs them in a coverage phase instead; a test tagged no-coverage then runs without coverage. A phase with no tests is skipped.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -357,9 +359,9 @@ static UPDATE: CommandMeta = CommandMeta {
     command: Command::Update,
     name: "update",
     scope_policy: "selector-default-all",
-    describe: "update dependencies per set, or widen or add one package to a version (check by default; --apply writes)",
+    describe: "update dependencies per set, or widen one package to a version (check by default; --apply writes)",
     usage: "Usage: dx update [--apply [--prune] [--add-missing]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>]] [--offline] [selector ...] | <set:package> <version>",
-    scopes: "Scopes: dependency-set/package/target selectors (cargo|go|maven|npm|npm-adopt|npm-adopt-polyglot|npm-tools|nuget|powershell|ruby|uv|uv-adopt|uv-adopt-polyglot|uv-tools, set:package, labels/paths); bare run checks all sets. `<set:package> <version>` widens that one package, or adds it when missing (bazel|cargo|github-actions|go|maven|npm|nuget). With --apply, `set:package` alone declares a missing cargo, npm, uv or ruby package at its latest stable version.",
+    scopes: "Scopes: dependency set names, set:package, lock files, files, folders or labels; a file, folder or label selects the whole sets its targets use; bare run takes every set. `<set:package> <version>` widens that one package; `dx add` adds a new one.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -421,8 +423,8 @@ static STATUS: CommandMeta = CommandMeta {
     command: Command::Status,
     name: "status",
     scope_policy: "reject",
-    describe: "report workspace status; --capabilities adds command capabilities",
-    usage: "Usage: dx status [--capabilities] [--files]",
+    describe: "report what is wrong in the workspace; --all adds the checks that pass",
+    usage: "Usage: dx status [--all] [--capabilities] [--files]",
     scopes: "Scopes: none (status takes no scopes).",
     is_managed: false,
     is_adoption: true,
@@ -468,7 +470,7 @@ static DOCS: CommandMeta = CommandMeta {
     scope_policy: "default-repo",
     describe: "build and serve the mdBook documentation site, or an API index of the Rust libraries in scope (non-mutating)",
     usage: "Usage: dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects every docs site, shard and API target in the repository (//...). Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects the whole repository (//...). A book.toml in the repository or directory in scope, or in its docs folder, adds your own pages. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -567,8 +569,39 @@ static EXPLAIN: CommandMeta = CommandMeta {
     labels: LabelsPolicy::Never,
 };
 
+static ADD: CommandMeta = CommandMeta {
+    command: Command::Add,
+    name: "add",
+    scope_policy: "require",
+    describe: "add one package to a dependency set and refresh its lock (check by default; --apply writes)",
+    usage: "Usage: dx add [--apply] [--group=<name>] [--offline] <set:package> [version]",
+    scopes: "Scopes: exactly one `set:package`, then an optional version. Without a version, dx takes the latest stable one. The package goes in the manifest nearest the current directory.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::UpdateSets,
+    labels: LabelsPolicy::Never,
+};
+
+static REMOVE: CommandMeta = CommandMeta {
+    command: Command::Remove,
+    name: "remove",
+    scope_policy: "require",
+    describe: "remove one package from a dependency set and refresh its lock (check by default; --apply writes)",
+    usage: "Usage: dx remove [--apply] [--offline] <set:package>",
+    scopes: "Scopes: exactly one `set:package`. dx removes it from every group of every manifest in the set.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::UpdateSets,
+    labels: LabelsPolicy::Never,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
+    Add,
     Bench,
     Build,
     Check,
@@ -587,6 +620,7 @@ pub enum Command {
     License,
     Lint,
     Lock,
+    Remove,
     Run,
     Security,
     Status,
@@ -744,6 +778,8 @@ impl Command {
             Self::Fetch => &FETCH,
             Self::Lock => &LOCK,
             Self::Explain => &EXPLAIN,
+            Self::Add => &ADD,
+            Self::Remove => &REMOVE,
         }
     }
 
@@ -757,14 +793,16 @@ impl Command {
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
         use Command::{
-            Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain, Fetch,
-            Format, Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
-            Typecheck, Update, Upgrade, Watch, Worktree,
+            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain,
+            Fetch, Format, Fuzz, Generate, Init, License, Lint, Lock, Remove, Run, Security,
+            Status, Sync, Test, Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
             Completion | Explain => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
-            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch | Deploy => (true, true),
+            | Check | Update | Add | Remove | Sync | Watch | Docs | Fuzz | Fetch | Deploy => {
+                (true, true)
+            }
             Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }

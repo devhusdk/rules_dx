@@ -1,14 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "conformance",
@@ -24,6 +19,18 @@ javascript_library(
 javascript_library(
     name = "format_dirty",
     srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+javascript_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.js"],
+    tags = ["manual"],
+)
+
+javascript_library(
+    name = "type_dirty",
+    srcs = ["type_dirty.js"],
     tags = ["manual"],
 )
 
@@ -134,7 +141,7 @@ dx_conformance_suite(
         ],
         "targets": [
             "//javascript/tests/fixtures/web_app:bundle",
-            "//tools/docs/javascript/fixture:greeting_docs",
+            "//tools/docs/javascript/fixture:greeting.docs",
         ],
     },
     lang = "javascript",
@@ -145,7 +152,7 @@ dx_conformance_suite(
         "lockfile": "//:pnpm-lock.yaml",
         "manifest": "//:package.json",
         "package": "clsx",
-        "stale": "pnpm-lock.stale.yaml",
+        "stale": "stale/pnpm-lock.yaml",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -164,10 +171,51 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+dx_lint_error_test(
+    name = "check_target_ast_grep_error_test",
+    lang = "javascript",
+    line = 1,
+    rule = "eslint_suppression",
+    source = "tools_dirty.js",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_eslint_error_test",
+    lang = "javascript",
+    line = 3,
+    rule = "no-script-url",
+    source = "tools_dirty.js",
+    target = ":tools_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_tsc_error_test",
+    lang = "javascript",
+    line = 3,
+    rule = "TS7006",
+    source = "type_dirty.js",
+    target = ":type_dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "lock_main",
+    srcs = ["lock_main.js"],
+    deps = ["//:node_modules/clsx"],
+)
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    deps = [":conformance"],
+)
+
+javascript_library(
+    name = "runfiles_main",
+    srcs = ["runfiles_main.js"],
 )

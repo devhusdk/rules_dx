@@ -77,9 +77,9 @@ fn generate_apply_declares_the_rule_sets_build_files_load() {
     );
     assert!(
         module
-            .use_repos("rules_ts")
+            .repo_imports("rules_ts")
             .iter()
-            .any(|repo| repo.0 == "npm_typescript"),
+            .any(|import| import.alias == "npm_typescript"),
         "{}",
         module.source()
     );
@@ -187,9 +187,9 @@ fn generate_check_reports_an_undeclared_loaded_rule_set() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         dx_notes(&err).ends_with(&[
-            "BUILD files load from aspect_rules_ts; MODULE.bazel needs bazel_dep aspect_rules_ts 3.10.1",
+            "BUILD files use aspect_rules_ts; MODULE.bazel needs bazel_dep aspect_rules_ts 3.10.1",
             "BUILD files load TypeScript rules; MODULE.bazel needs use_repo npm_typescript from the aspect_rules_ts typescript extension",
-            "MODULE.bazel would gain a bazel_dep for each rule set the BUILD files load; run dx generate --apply",
+            "MODULE.bazel would gain a bazel_dep for each module the BUILD files use; run dx generate --apply",
         ]),
         "{err}"
     );
@@ -657,6 +657,11 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
         "{seen:?}"
     );
     assert_eq!(env.get(GENERATE_ENV_MODE).copied(), Some("default"));
+    assert_eq!(
+        env.get(GENERATE_ENV_DROP_DEPS),
+        None,
+        "dx generate --apply reports deps"
+    );
     let intended = env
         .get(GENERATE_ENV_INTENDED)
         .copied()

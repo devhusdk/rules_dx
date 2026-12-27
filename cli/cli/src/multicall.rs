@@ -31,6 +31,7 @@ pub enum Tool {
     GhcMusl,
     GoExtract,
     Hasher,
+    HaskellCabalPaths,
     HaskellExtract,
     JuliaExtract,
     JvmConvert,
@@ -70,6 +71,7 @@ pub enum Tool {
 
 const ALL: &[Os] = &[Os::Linux, Os::Macos, Os::Windows];
 const UNIX: &[Os] = &[Os::Linux, Os::Macos];
+const WINDOWS: &[Os] = &[Os::Windows];
 
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
@@ -82,6 +84,9 @@ const TOOLS: Table = &[
     ("conda-ocaml-mkexe", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-ranlib", Tool::OcamlCcDriver, ALL),
     ("dx-ocaml-compile", Tool::OcamlCcDriver, ALL),
+    ("cl", Tool::OcamlCcDriver, WINDOWS),
+    ("link", Tool::OcamlCcDriver, WINDOWS),
+    ("ml64", Tool::OcamlCcDriver, WINDOWS),
     ("msvc_lib", Tool::MsvcLib, ALL),
     ("ghc", Tool::GhcMusl, ALL),
     ("ghc-iserv", Tool::GhcMusl, ALL),
@@ -117,6 +122,7 @@ const SUBCOMMANDS: Table = &[
     ("npm_packer", Tool::NpmPacker, ALL),
     ("release_tool", Tool::ReleaseTool, ALL),
     ("capnpc_rust_dx", Tool::CapnpcRustDx, ALL),
+    ("haskell_cabal_paths", Tool::HaskellCabalPaths, ALL),
     ("avro_extract", Tool::AvroExtract, ALL),
     ("d_extract", Tool::DExtract, ALL),
     ("fortran_extract", Tool::FortranExtract, ALL),

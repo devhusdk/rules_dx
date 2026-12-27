@@ -1,0 +1,7 @@
+{
+	"devDependencies": {
+		"@tsconfig/node20": "20.1.0",
+		"astro": "5.0.0",
+		"tsconfig-solo": "1.0.0"
+	}
+}

@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//mdx:defs.bzl", "mdx_library")
+
+mdx_library(
+    name = "by_hand",
+    srcs = [
+        "changelog.mdx",
+        "grouped.mdx",
+    ],
+    links = [
+        "//other:markdown_linked_files",
+        "near.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+mdx_library(
+    name = "home",
+    srcs = ["home.mdx"],
+    links = ["near.txt"],
+    site_root = "docs",
+    visibility = ["//visibility:public"],
+)
+
+mdx_library(
+    name = "guide",
+    srcs = ["guide.mdx"],
+    links = [
+        "//other:markdown_linked_files",
+        "home.mdx",
+        "near.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

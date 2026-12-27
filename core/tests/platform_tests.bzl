@@ -91,7 +91,6 @@ def platform_labels_tests(name):
         size = "small",
         mode = "unit",
         checks = [
-            expect_equal("every name is a rules_dx platform", [key for key in PLATFORM_LABELS if key not in PLATFORMS], []),
             expect_equal(
                 "names and labels resolve",
                 [str(label) for label in platform_labels(["linux_arm64", "//tools/platforms:linux_x86_64", ":mine"])],

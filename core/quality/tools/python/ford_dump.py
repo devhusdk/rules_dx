@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import Dynamic, import_tool
+from tool_bootstrap import Dynamic, import_module
 
 FORMAT = 1
 
@@ -37,7 +37,7 @@ def _parse(argv: Sequence[str]) -> argparse.Namespace:
 
 def _version() -> str:
     """Return the installed FORD version, or "unknown" without metadata."""
-    metadata = import_tool("importlib.metadata", "version")
+    metadata = import_module("importlib.metadata").version
     return str(metadata("FORD") or "unknown")
 
 
@@ -281,8 +281,8 @@ class _Dumper:
 
 def dump(root: str) -> str:
     """Return the JSON text of the sources under one root, or raise on any failure."""
-    settings_class = import_tool("ford.settings", "ProjectSettings")
-    project_class = import_tool("ford.fortran_project", "Project")
+    settings_class = import_module("ford.settings").ProjectSettings
+    project_class = import_module("ford.fortran_project").Project
     settings = settings_class(
         src_dir=[pathlib.Path(root)],
         project_url="",

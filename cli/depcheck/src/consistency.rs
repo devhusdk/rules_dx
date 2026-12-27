@@ -1,6 +1,6 @@
 use crate::ecosystem::{
-    ansible, beam, cc, dart, dlang, dotnet, fortran, go, haskell, js, julia, jvm, lua, ocaml, perl,
-    php, powershell, python, ruby, rust, swift, zig,
+    ansible, beam, cc, dart, dlang, dotnet, fortran, go, haskell, js, julia, jvm, lua,
+    manifest_text, ocaml, perl, php, powershell, python, ruby, rust, swift, zig,
 };
 use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError, LockVersions, WorkspaceLocks};
@@ -120,15 +120,12 @@ pub(crate) fn check_pair(
             )),
         ));
     }
-    let mut deps = match (pair.load_deps)(pair.eco, pair.manifest) {
+    let deps = match (pair.load_deps)(pair.eco, pair.manifest) {
         Ok(deps) => deps,
         Err(err) => {
             return Err(reported(stderr, err.into()));
         }
     };
-    if matches!(pair.eco, Language::Js | Language::Ts) {
-        deps.retain(|_, value| !value.peer);
-    }
     if matches!(pair.eco, Language::Js | Language::Ts) {
         return match check_pnpm(&deps, pair.manifest, pair.lock) {
             Ok(failures) => report(pair.eco, deps.len(), &failures, stdout, stderr),
@@ -227,7 +224,7 @@ pub fn cmd_locks(
             stderr,
         ),
         check_pair(
-            lock_pair(Language::Csharp, locks.paket_manifest, locks.paket_lock),
+            lock_pair(Language::Csharp, locks.nuget_manifest, locks.nuget_lock),
             stdout,
             stderr,
         ),
@@ -257,7 +254,7 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         )),
         Language::Go => single(go::parse_go_lock(lock)),
         Language::Java | Language::Kotlin | Language::Scala => single(jvm::parse_jvm_lock(lock)),
-        Language::Csharp | Language::Fsharp => single(dotnet::parse_paket_lock(lock)),
+        Language::Csharp | Language::Fsharp => single(dotnet::parse_nuget_lock(lock)),
         Language::Ruby => single(ruby::parse_ruby_lock(lock)),
         Language::Cc => single(cc::parse_cc_lock(lock)),
         Language::Perl => single(perl::parse_perl_lock(lock)),
@@ -281,51 +278,66 @@ pub(crate) fn load_manifest(
     eco: Language,
     manifest: &Path,
 ) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    parse_manifest(eco, manifest, &manifest_text(manifest)?)
+}
+
+pub(crate) fn load_own(
+    eco: Language,
+    manifest: &Path,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    own_deps(eco, manifest, &manifest_text(manifest)?)
+}
+
+#[inline]
+pub fn own_deps(
+    eco: Language,
+    manifest: &Path,
+    text: &str,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let mut deps = parse_manifest(eco, manifest, text)?;
+    deps.retain(|_, dep| !dep.peer);
+    Ok(deps)
+}
+
+fn parse_manifest(
+    eco: Language,
+    manifest: &Path,
+    text: &str,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     match eco {
-        Language::Rust => rust::parse_rust_manifest(manifest),
-        Language::Python => python::parse_python_manifest(manifest),
-        Language::Js | Language::Ts => js::parse_js_manifest(manifest),
-        Language::Go => go::parse_go_manifest(manifest),
-        Language::Java | Language::Kotlin | Language::Scala => jvm::parse_jvm_manifest(manifest),
-        Language::Csharp | Language::Fsharp => dotnet::parse_dotnet_manifest(manifest),
-        Language::Cc => cc::parse_cc_manifest(manifest),
-        Language::Ruby => ruby::parse_ruby_manifest(manifest),
-        Language::Perl => perl::parse_perl_manifest(manifest),
-        Language::Zig => zig::parse_zig_manifest(manifest),
-        Language::Julia => julia::parse_julia_manifest(manifest),
-        Language::Dart => dart::parse_dart_manifest(manifest),
-        Language::Php => php::parse_php_manifest(manifest),
-        Language::Elixir => beam::parse_elixir_manifest(manifest),
-        Language::Erlang => beam::parse_erlang_manifest(manifest),
-        Language::Fortran => fortran::parse_fortran_manifest(manifest),
-        Language::Dlang => dlang::parse_d_manifest(manifest),
-        Language::Haskell => haskell::parse_haskell_manifest(manifest),
-        Language::Swift => swift::parse_swift_manifest(manifest),
-        Language::Powershell => powershell::parse_powershell_manifest(manifest),
-        Language::Lua => lua::parse_lua_manifest(manifest),
-        Language::Ocaml => ocaml::parse_ocaml_manifest(manifest),
-        Language::Ansible => ansible::parse_ansible_manifest(manifest),
+        Language::Rust => rust::parse_rust_manifest(text),
+        Language::Python => python::parse_python_manifest(text),
+        Language::Js | Language::Ts => js::parse_js_manifest(text),
+        Language::Go => go::parse_go_manifest(text),
+        Language::Java | Language::Kotlin | Language::Scala => jvm::parse_jvm_manifest(text),
+        Language::Csharp | Language::Fsharp => dotnet::parse_dotnet_manifest(text),
+        Language::Cc => cc::parse_cc_manifest(text),
+        Language::Ruby => ruby::parse_ruby_manifest(text),
+        Language::Perl => perl::parse_perl_manifest(text),
+        Language::Zig => zig::parse_zig_manifest(text),
+        Language::Julia => julia::parse_julia_manifest(text),
+        Language::Dart => dart::parse_dart_manifest(text),
+        Language::Php => php::parse_php_manifest(text),
+        Language::Elixir | Language::Erlang => beam::parse_hex_manifest(text),
+        Language::Fortran => fortran::parse_fortran_manifest(text),
+        Language::Dlang => dlang::parse_d_manifest(manifest, text),
+        Language::Haskell => haskell::parse_haskell_manifest(text),
+        Language::Swift => swift::parse_swift_manifest(text),
+        Language::Powershell => powershell::parse_powershell_manifest(text),
+        Language::Lua => lua::parse_lua_manifest(text),
+        Language::Ocaml => ocaml::parse_ocaml_manifest(text),
+        Language::Ansible => ansible::parse_ansible_manifest(text),
     }
 }
 
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        load_deps: match eco {
-            Language::Csharp | Language::Fsharp => dotnet_groups,
-            _ => load_manifest,
-        },
+        load_deps: load_own,
         load_pkgs: load_lock,
         lock,
         manifest,
     }
-}
-
-fn dotnet_groups(
-    _eco: Language,
-    manifest: &Path,
-) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    dotnet::parse_dotnet_groups(manifest)
 }
 
 fn maven_deps(

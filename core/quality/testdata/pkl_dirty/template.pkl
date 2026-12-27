@@ -1,0 +1,4 @@
+module template
+
+name: String
+retries: Int = 3

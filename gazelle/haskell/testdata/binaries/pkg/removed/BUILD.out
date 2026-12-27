@@ -1,14 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
 
 haskell_library(
     name = "removed",
     srcs = ["Keep.hs"],
     visibility = ["//visibility:public"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 haskell_binary(
     name = "server",
     srcs = ["deleted.hs"],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

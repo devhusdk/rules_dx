@@ -1,5 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_lockfiles::{cabal, cabal_freeze, stack};
+use dx_lockfiles::{cabal, cabal_freeze};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -32,9 +32,8 @@ fn boot_packages() -> BTreeSet<String> {
 }
 
 #[inline]
-pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let package = cabal::package(&text).map_err(DepcheckError::ManifestFile)?;
+pub fn parse_haskell_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let package = cabal::package(text).map_err(DepcheckError::ManifestFile)?;
     let mut deps = BTreeMap::new();
     for depend in package.depends {
         let name = depend.name;
@@ -87,15 +86,8 @@ fn haskell_spec(raw: &str) -> String {
 pub fn parse_haskell_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut pkgs = LockVersions::new();
-    if path.file_name().is_some_and(|name| name == stack::LOCK) {
-        let lock = stack::lock(&text).map_err(DepcheckError::LockFile)?;
-        for package in lock.packages {
-            push_version(&mut pkgs, package.name, package.version);
-        }
-    } else {
-        for pin in cabal_freeze::pins(&text).map_err(DepcheckError::LockFile)? {
-            push_version(&mut pkgs, pin.name, pin.version);
-        }
+    for pin in cabal_freeze::pins(&text).map_err(DepcheckError::LockFile)? {
+        push_version(&mut pkgs, pin.name, pin.version);
     }
     Ok(pkgs)
 }

@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+exports_files(
+    ["hidden.txt"],
+    visibility = ["//visibility:private"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["hidden.txt"],
+    visibility = ["//visibility:public"],
+)

@@ -83,9 +83,18 @@ type dispatchLang struct {
 	manifest *common.ManifestRecorder
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
+	deleted  []func()
+	updated  []string
+	filter   Filter
 }
 
+type Filter func(updated []string, errs []common.GenerationError) []common.GenerationError
+
 func NewLanguage() language.Language { return &dispatchLang{} }
+
+func NewFilteredLanguage(filter Filter) language.Language {
+	return &dispatchLang{filter: filter}
+}
 
 var (
 	exitProcess           = os.Exit
@@ -96,6 +105,13 @@ func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
 	common.TakeNamesTaken()
+	common.TakeMissingMains()
+	common.TakeLostDeps()
+	common.TakeDepNotices()
+	common.TakeSkippedFiles()
+	common.TakeUncheckedFiles()
+	l.deleted = nil
+	l.updated = nil
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -123,6 +139,9 @@ func (*dispatchLang) KnownDirectives() []string { return []string{common.Fixture
 
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.trackDirectives(c, rel, f)
+	if l.manifest != nil && rel == "" {
+		common.SetRunScope(c, func(dir string) bool { return l.manifest.ScopeIndex(dir) >= 0 })
+	}
 	if f == nil {
 		return
 	}
@@ -177,6 +196,23 @@ var languageNames = sync.OnceValue(func() map[string]bool {
 	return names
 })
 
+func managedLanguages(c *config.Config, f *rule.File) map[string]bool {
+	kinds := common.ManagedKinds(c, f)
+	managed := map[string]bool{}
+	if len(kinds) == 0 {
+		return managed
+	}
+	for _, lang := range composedLanguages() {
+		for kind := range lang.Kinds() {
+			if kinds[kind] {
+				managed[lang.Name()] = true
+				break
+			}
+		}
+	}
+	return managed
+}
+
 func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
 	if l.manifest == nil || !l.manifest.WholeRepo() {
 		return
@@ -188,6 +224,12 @@ func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.Fil
 		}
 	}
 	l.manifest.Directives = append(l.manifest.Directives, own...)
+	managed := managedLanguages(c, f)
+	for line := range visible {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return managed[lang] }) {
+			line.AffectsTargets = true
+		}
+	}
 	if len(c.Langs) == 0 {
 		return
 	}
@@ -246,7 +288,18 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	common.Errors.Add(l.errors...)
+	if l.filter != nil {
+		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
+	}
 	all := common.Errors.Take()
+	if os.Getenv(common.EnvListUnresolved) != "" && common.NoticeUnplacedImports(all) {
+		all = nil
+	}
+	if len(all) == 0 {
+		for _, noticeLostDeps := range l.deleted {
+			noticeLostDeps()
+		}
+	}
 	if len(all) == 0 && l.manifest != nil {
 		if err := l.manifest.Emit(l.collectUsedIgnores()); err != nil {
 			common.Errors.Add(common.GenerationError{Language: languageName, Package: common.UnknownPackage, Message: err.Error()})
@@ -269,6 +322,12 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
 		}
+		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps(), common.TakeDepNotices(), common.TakeSkippedFiles()) {
+			log.New(stderr, "", 0).Print(notice.Message)
+		}
+		for _, file := range common.TakeUncheckedFiles() {
+			log.New(stderr, "", 0).Print(file.Message())
+		}
 	}
 }
 
@@ -282,6 +341,7 @@ func (*dispatchLang) Name() string { return languageName }
 func (*dispatchLang) Kinds() map[string]rule.KindInfo { return nil }
 
 func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	l.updated = append(l.updated, args.Rel)
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)
 	}
@@ -309,13 +369,19 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 			continue
 		}
 		finished, errs := lang.FinishPackage(args)
-		l.errors = append(l.errors, errs...)
+		for _, err := range errs {
+			err.Generating = common.InPackage(args.Rel)
+			l.errors = append(l.errors, err)
+		}
 		result.Gen = append(result.Gen, finished.Gen...)
 		result.Imports = append(result.Imports, finished.Imports...)
 		result.Empty = append(result.Empty, finished.Empty...)
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	common.NoticeMissingMains(args)
+	common.NoticeUncheckedFiles(args)
+	l.deleted = append(l.deleted, common.DeletedPrograms(args))
 	if len(args.OtherGen) > 0 {
 		common.MarkPackage(args.Config, args.Rel)
 	}

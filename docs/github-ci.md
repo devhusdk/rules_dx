@@ -45,8 +45,9 @@ A remote cache is optional. See [Caches](#caches).
 
 A `ci.yml` that checks Linux x86_64 and dry-runs the release deployments looks like this:
 
-<!-- snippet: examples/consumer-ci/caller.yml -->
+<!-- snippet: examples/consumer-ci/.github/workflows/ci.yml -->
 ```yaml
+---
 name: ci
 on:
   pull_request: {}
@@ -55,9 +56,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch: {}
+permissions: {}
 jobs:
   dx:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>
+    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
     with:
       platforms: '["linux_x86_64"]'
       deploy_dry_run: true
@@ -65,12 +67,12 @@ jobs:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
     permissions:
-      actions: read
-      contents: write
-      pull-requests: write
+      actions: read  # Why: the last job reads the results of the other jobs.
+      contents: read  # Why: each job checks out the repository.
+      pull-requests: write  # Why: the checks job comments its report on the pull request.
 ```
 
-The `ci.yml` that init writes uses your default branch under `push`, pins `<commit>`, and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
+The `ci.yml` that init writes uses your default branch under `push` and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
 
 When you open a pull request, you get one `checks (<platform>)` job per platform, a `security-audit` job per platform, and `dx-ci (aggregate)` with the overall result.
 
@@ -86,7 +88,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...` | none |
 | `build` | `dx build --timings` | `failures.json` |
 
-`check --coverage` runs the tests and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -222,15 +224,15 @@ dx.settings(
 
 ## Docs workflow
 
-To check and publish an mdBook docs site:
+To check and publish the site [`dx docs`](cli/commands/docs.md) builds, which is the API reference of your libraries and [your own pages](cli/commands/docs.md#your-own-pages):
 
 1. Copy the YAML below to `.github/workflows/docs.yml`.
-2. Set `site` to the label of the target that renders your site.
-3. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
-4. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
+2. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
+3. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
 
-<!-- snippet: examples/docs-ci/caller.yml -->
+<!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
 ```yaml
+---
 name: docs
 on:
   pull_request: {}
@@ -240,19 +242,19 @@ on:
     # Change to your default branch if it is not main.
     branches: [main]
   workflow_dispatch: {}
+permissions: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@48d2f34fc3783e9ce7c521cf5a83a4124d013bda
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@342a6a6635be74ff0e75f434b904329551c24f68
     with:
       docs_scope: "//..."
-      site: "//docs:site"
       publish: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      contents: read  # Why: each job checks out the repository.
+      pages: write  # Why: the publish job deploys the site.
+      id-token: write  # Why: GitHub Pages checks which workflow deploys.
 ```
 
 `docs-publish (GitHub Pages)` does not run on pull requests. It deploys the site `docs-check` rendered, validated and uploaded, and checks out the repository only to run `smoke_test`.
@@ -260,7 +262,7 @@ jobs:
 | Input | Meaning |
 |---|---|
 | `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
-| `site` | Required. Target label whose output is the rendered mdBook tree. |
+| `site` | Target label whose output is the rendered mdBook tree. Default empty, which publishes the site [`dx docs`](cli/commands/docs.md) builds for the whole repository. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |
 | `environment` | Pages environment. Default `github-pages`. |
@@ -278,7 +280,7 @@ Every update, major ones included, auto-merges once the checks that the base bra
 1. Require the check `dx-ci (aggregate)` in branch protection or in a ruleset for the base branch.
 2. Allow auto-merge in the repository settings.
 3. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
-4. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows.
+4. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows. The job asks for exactly these three and fails when the App lacks one.
 5. Set the secrets `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY`.
 
 Without the App secrets, the job warns and CI does not run on the update pull requests.
@@ -289,7 +291,7 @@ Without the App secrets, the job warns and CI does not run on the update pull re
 
 1. Tag each `deployment` target to publish with `tags = ["release"]`. The tag must be exactly `release`; `prerelease` and `release-notes` do not match.
    A `github_deploy` also needs `tag_from_head = True`. Without it the release tag is `v0.0.0-dryrun`: the dry run passes and the publish fails with `github_deploy: live publish refuses placeholder version v0.0.0-dryrun; set a real version`.
-2. Store registry tokens, such as `NPM_API_TOKEN`, as repository secrets. The caller passes `secrets: inherit`.
+2. Store registry tokens, such as `NPM_API_TOKEN`, as repository secrets. The `release.yml` that `dx init` writes passes the ones `reusable-release.yml` can use, by name.
 3. Push a tag:
 
    ```sh

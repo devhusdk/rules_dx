@@ -15,7 +15,7 @@ if git diff --quiet -- "${pins}"; then
 fi
 branch="release/pins-${tag}"
 gh auth setup-git
-if ! git ls-remote --exit-code origin "refs/heads/${branch}" > /dev/null; then
+if ! git ls-remote --exit-code origin "refs/heads/${branch}" >/dev/null; then
   git config user.name "github-actions[bot]"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
   git switch -c "${branch}"
@@ -29,5 +29,5 @@ fi
 body="Fills ${pins} from the attested manifests of ${tag}, so consumers of ${base} download its prebuilts."
 if [[ ${HAS_APP:?} != true ]] || ! gh pr create --base "${base}" --head "${branch}" --title "prebuilt: pin ${base} to ${tag}" --body "${body}"; then
   echo "::warning::Without the DX_UPDATE_APP_ID App, CI runs only on a pull request a person opens. Open it with: gh pr create --base ${base} --head ${branch} --fill"
-  echo "- pins: pushed \`${branch}\`; open its pull request with \`gh pr create --base ${base} --head ${branch} --fill\`" >> "${GITHUB_STEP_SUMMARY:?}"
+  echo "- pins: pushed \`${branch}\`; open its pull request with \`gh pr create --base ${base} --head ${branch} --fill\`" >>"${GITHUB_STEP_SUMMARY:?}"
 fi

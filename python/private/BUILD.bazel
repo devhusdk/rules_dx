@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "python_library")
 
@@ -26,18 +26,6 @@ exports_files([
     "defs.bzl",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "grpc.bzl",
-        "interpreters.bzl",
-        "pbs_stripped.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([
@@ -45,5 +33,17 @@ module_srcs(
     ]) + [
         "BUILD.bazel",
         "dx_bench_plugin.py",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extension.bzl",
+        "extensions.bzl",
+        "grpc.bzl",
+        "interpreters.bzl",
     ],
 )

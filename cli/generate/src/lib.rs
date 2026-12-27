@@ -13,7 +13,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
 pub use crate::roots::{
-    Detected, GITIGNORE, is_clippy_name, is_config_name, is_nested_config, made_by_dx,
+    Detected, GITIGNORE, is_clippy_name, is_config_name, is_listed_name, is_nested_config,
+    made_by_dx,
 };
 pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_audit_schema::ConfigSchema;
@@ -288,8 +289,5 @@ fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> 
     text.push_str(&dx_preset::render_build_settings_off(
         &dx_families::build_settings_off(detected.iter().map(String::as_str)),
     ));
-    if dx_families::cc_toolchains_off(detected.iter().map(String::as_str)) {
-        text.push_str(&dx_preset::render_cc_off(repo));
-    }
     text
 }

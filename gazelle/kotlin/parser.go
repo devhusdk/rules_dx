@@ -64,7 +64,28 @@ func Parse(content []byte) common.ParsedSource {
 	if class != "" {
 		class = common.JoinDot(pkg, class)
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err)}
+	facade, facadeName := fileFacade(tree)
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err), Facade: facade, FacadeName: facadeName}
+	if tree.Root != nil && pkg != "" {
+		names := tree.FreeNames([]string{"simple_identifier", "type_identifier"}, []string{"package_header", "import_header"}, []string{"class_declaration", "object_declaration", "type_alias", "type_parameter"})
+		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
+	}
+	src.TestHelper = onlyAbstract(tree)
+	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
+	return src
+}
+
+func onlyAbstract(tree *treesitter.Tree) bool {
+	types := topLevel(tree, "class_declaration")
+	return len(types) > 0 && len(topLevel(tree, "object_declaration")) == 0 && !slices.ContainsFunc(types, func(n *treesitter.Node) bool {
+		if tree.FirstChild(n, "interface") != nil {
+			return false
+		}
+		modifiers := tree.FirstChild(n, "modifiers")
+		return modifiers == nil || !slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
+			return tree.Text(m) == "abstract" || tree.Text(m) == "sealed"
+		})
+	})
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -150,6 +171,12 @@ func jvmName(tree *treesitter.Tree, annotations []*treesitter.Node) (string, boo
 		}
 	}
 	return "", true
+}
+
+func fileFacade(tree *treesitter.Tree) (bool, string) {
+	name, known := jvmName(tree, topLevel(tree, "file_annotation"))
+	members := len(topLevel(tree, "function_declaration")) + len(topLevel(tree, "property_declaration"))
+	return known && members > 0, name
 }
 
 func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {

@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
-load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test", "ocaml_exec_tools_shared_test", "ocaml_manifest_shares_config_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_checks_source_test", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test", "ocaml_exec_tools_shared_test", "ocaml_manifest_shares_config_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":cmt_check.bzl", "cmt_check")
@@ -22,6 +22,7 @@ ocaml_module(
     name = "greet",
     src = "greet.ml",
     sig = ":greet_sig",
+    visibility = ["//visibility:public"],
     deps = [":shout"],
 )
 
@@ -81,7 +82,7 @@ ocaml_test(
     name = "threads_test",
     size = "small",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-    deps = ["@dx_ocaml_toolchains//:threads"],
+    deps = ["//ocaml:threads"],
 )
 
 ocaml_binary(
@@ -126,6 +127,34 @@ ocaml_module(
     name = "no_annot",
     src = "shout.ml",
     opts = ["-no-bin-annot"],
+    tags = ["manual"],
+    visibility = ["//ocaml/tests:__pkg__"],
+)
+
+ocaml_module(
+    name = "no_annot_own_mli",
+    src = "greet.ml",
+    opts = ["-no-bin-annot"],
+    sig = "greet.mli",
+    tags = ["manual"],
+    visibility = ["//ocaml/tests:__pkg__"],
+    deps = [":shout"],
+)
+
+ocaml_signature(
+    name = "annot_sig",
+    src = "greet.mli",
+    module_name = "no_annot_with_annot_sig",
+)
+
+ocaml_module(
+    name = "no_annot_with_annot_sig",
+    src = "greet.ml",
+    opts = ["-no-bin-annot"],
+    sig = ":annot_sig",
+    tags = ["manual"],
+    visibility = ["//ocaml/tests:__pkg__"],
+    deps = [":shout"],
 )
 
 cmt_check(
@@ -240,6 +269,18 @@ filegroup(
     visibility = ["//ocaml/tests:__pkg__"],
 )
 
+[
+    ocaml_coverage_checks_source_test(
+        name = target + "_coverage_checks_source_test",
+        target_under_test = ":" + target,
+    )
+    for target in [
+        "app",
+        "greet",
+        "greet_test",
+    ]
+]
+
 ocaml_coverage_files_test(
     name = "greet_coverage_files_test",
     source = "ocaml/tests/fixtures/runtime/greet.ml",
@@ -251,13 +292,13 @@ ocaml_coverage_manifest_test(
     target_under_test = ":greet_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
         "cmt_check.bzl",
         "compile_outputs.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

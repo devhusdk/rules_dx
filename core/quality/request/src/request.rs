@@ -190,6 +190,8 @@ struct ResolveListDoc {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StageDoc {
+    #[serde(default)]
+    check_only: Vec<String>,
     classes: Vec<String>,
     sources: Vec<String>,
     tool: String,
@@ -564,6 +566,7 @@ pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, Re
             check_workspace("stage source", path)?;
         }
         stages.push(StageSpec {
+            check_only: stage.check_only.clone(),
             tool_id: stage.tool.clone(),
             class_ids: stage.classes.clone(),
             source_paths: stage.sources.clone(),

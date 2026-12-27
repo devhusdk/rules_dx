@@ -7,12 +7,14 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWas
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
-load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_SPECS")
+load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS")
+load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "javascript_checks")
+load("//tools/docs/javascript:aspect.bzl", "JAVASCRIPT_DOCS_ATTRS", "javascript_library_docs")
 
 visibility(["//..."])
 
@@ -23,11 +25,9 @@ _DX_JS_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_JS_EXTS = [".js", ".jsx", ".mjs", ".cjs"]
-
 _JS_ENTRY_EXTS = [".js", ".mjs", ".cjs"]
 
-_JS_LIBRARY_EXTS = _JS_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json", ".json5", ".jsonc"]
+_JS_LIBRARY_EXTS = JS_SOURCE_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json", ".json5", ".jsonc"]
 
 _JAVASCRIPT = dx_language_spec(what = "javascript_*", quality_specs = JS_LIBRARY_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS)
 
@@ -37,7 +37,7 @@ _javascript_library_forward = dx_library_forward_rule(
         provides = _DX_JS_LIBRARY_PROVIDES,
         required_providers = [(_JsInfo, "JsInfo")],
         upstream_providers = [[_JsInfo]],
-        extra_attrs = SCHEMAS_ATTRS,
+        extra_attrs = SCHEMAS_ATTRS | JAVASCRIPT_DOCS_ATTRS,
     ),
 )
 
@@ -50,15 +50,23 @@ _javascript_binary_forward = dx_executable_forward_rule(
     ),
 )
 
-def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, **kwargs):
-    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+def javascript_library_types(srcs, types):
+    """Returns the types of a js_library with the JavaScript files of srcs added, so tsc can read a file that a TypeScript target imports."""
+    types = types or []
+    if type(srcs) != "list":
+        return types
+    listed = types if type(types) == "list" else []
+    return types + [src for src in srcs if type(src) == "string" and src.endswith(tuple(JS_SOURCE_EXTS)) and src not in listed]
+
+def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, types = None, **kwargs):
+    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, checks = javascript_checks(srcs), outputs = {"docs": javascript_library_docs}, extra_forward_kwargs = {"schemas": schemas}, upstream_kwargs = kwargs | {"types": javascript_library_types(srcs, types)}, **kwargs)
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""
     return list(srcs or []) + list(data or [])
 
 def javascript_library(name, srcs, visibility = None, schemas = None, **kwargs):
-    """Minimal wrapper over js_library. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
+    """Minimal wrapper over js_library. schemas lists the JSON Schemas that the .json and .jsonc files in srcs name."""
     _javascript_wrap_library(name, srcs, visibility = visibility, schemas = schemas, **kwargs)
 
 def _javascript_wasm_bindgen_library_impl(ctx):
@@ -143,8 +151,7 @@ def javascript_binary_rejection(kwargs):
 def _javascript_main(kind, name, main, srcs, srcs_only = False):
     return dx_infer_main(kind, name, main, srcs, [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = srcs_only)
 
-def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
-    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
+def _javascript_wrap_binary(name, checked, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
     rejection = javascript_binary_rejection(kwargs)
     if rejection != None:
         fail(rejection)
@@ -153,9 +160,18 @@ def javascript_binary(name, *, srcs = None, main = None, visibility = None, sche
     upstream_kwargs.pop("aspect_hints", None)
     if srcs:
         upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, kwargs.get("data"))
-    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+    quality_srcs = dx_entry_quality_srcs(main, srcs)
+    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, checks = javascript_checks(quality_srcs) if checked else None, upstream_kwargs = upstream_kwargs, quality_srcs = quality_srcs, extra_forward_kwargs = {"schemas": schemas}, **kwargs)
 
-_javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SPECS)
+def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
+    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .json and .jsonc files in srcs name."""
+    _javascript_wrap_binary(name, True, srcs = srcs, main = main, visibility = visibility, schemas = schemas, **kwargs)
+
+def javascript_fuzz_binary(name, **kwargs):
+    """Declares the program of a fuzz test, without check targets because the library it loads has them."""
+    _javascript_wrap_binary(name, False, **kwargs)
+
+_javascript_test = node_test_forward_rule("javascript_*", JS_SOURCE_EXTS, JS_SOURCE_SPECS)
 
 javascript_forward_test = _javascript_test
 
@@ -164,20 +180,26 @@ def javascript_test_rejection(name, runner, node_modules, main, kwargs):
     return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs)
 
 def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Minimal wrapper over jest_test, or js_test with runner = "node". runner defaults to "jest", which uses //:node_modules and //:package_json unless set; main is linted unless it is an external label."""
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest". runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; main is linted unless it is an external label."""
     rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs)
     if rejection != None:
         fail(rejection)
-    inputs = node_jest_inputs(runner, node_modules, package_json)
+    inputs = node_test_inputs(runner, node_modules, package_json)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
+    elif runner == "vitest":
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), list(srcs or []) + list(data or []))
+        upstream = _js_test
+        upstream_kwargs = vitest.attrs
+        kwargs["env"] = vitest.env
+        data = list(data or []) + vitest.data
     else:
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     quality_srcs = dx_entry_quality_srcs(main, srcs)
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
 
 def _source_label(source):
     src = str(source)
@@ -211,7 +233,7 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         {"srcs": srcs},
         tags = tags,
         visibility = visibility,
-        fuzz_rule = javascript_binary,
+        fuzz_rule = javascript_fuzz_binary,
         fuzz_kwargs = {
             "main": javascript_driver(name, "fuzz", tags),
             "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),

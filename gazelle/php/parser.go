@@ -3,6 +3,7 @@ package php
 import (
 	"bytes"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,18 +22,50 @@ var reserved = map[string]bool{
 	"never": true, "void": true, "null": true, "false": true, "true": true,
 }
 
+type parsedFile struct {
+	declares, imports, quoted []string
+	testCase                  bool
+}
+
+var quotedClass = regexp.MustCompile(`^\\?([\p{L}_][\p{L}\p{N}_]*(?:\\[\p{L}_][\p{L}\p{N}_]*)+)(?:::[\p{L}_][\p{L}\p{N}_]*)?$`)
+
 func Parse(content []byte) (declares, imports []string) {
+	file := parseFile(content)
+	return file.declares, file.imports
+}
+
+func parseFile(content []byte) parsedFile {
 	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	p := &parser{tree: tree, decl: map[string]struct{}{}, imps: map[string]struct{}{}}
+	p := &parser{tree: tree, decl: map[string]struct{}{}, imps: map[string]struct{}{}, quoted: map[string]struct{}{}}
 	p.resetScope("")
 	if tree.Root != nil {
 		for _, c := range tree.Root.Children() {
 			p.statement(c)
 		}
 	}
-	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
+	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), quoted: slices.Sorted(maps.Keys(p.quoted)), testCase: declaresTestCase(tree)}
+}
+
+func declaresTestCase(tree *treesitter.Tree) bool {
+	if tree.Root == nil {
+		return false
+	}
+	var concreteSubclass func(n *treesitter.Node) bool
+	concreteSubclass = func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "namespace_definition", "compound_statement":
+			return slices.ContainsFunc(n.Children(), concreteSubclass)
+		case "class_declaration":
+			has := func(kind string) bool {
+				return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return tree.Type(c) == kind })
+			}
+			return has("base_clause") && !has("abstract_modifier")
+		}
+		return false
+	}
+	return slices.ContainsFunc(tree.Root.Children(), concreteSubclass)
 }
 
 type parser struct {
@@ -41,6 +74,7 @@ type parser struct {
 	aliases map[string]string
 	decl    map[string]struct{}
 	imps    map[string]struct{}
+	quoted  map[string]struct{}
 }
 
 func (p *parser) resetScope(ns string) {
@@ -119,6 +153,11 @@ func (p *parser) visit(n *treesitter.Node) {
 		case "qualified_name", "relative_name":
 			p.ref(p.tree.Dotted(c))
 			return false
+		case "string", "encapsed_string":
+			text := strings.Trim(p.tree.Text(c), `'"`)
+			if match := quotedClass.FindStringSubmatch(strings.ReplaceAll(text, `\\`, `\`)); match != nil {
+				p.quoted[match[1]] = struct{}{}
+			}
 		case "base_clause", "class_interface_clause", "use_declaration", "named_type", "object_creation_expression", "attribute":
 			p.nameChildren(c, -1)
 		case "scoped_call_expression", "scoped_property_access_expression", "class_constant_access_expression":

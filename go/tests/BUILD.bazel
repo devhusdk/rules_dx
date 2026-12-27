@@ -1,9 +1,7 @@
-# gazelle:ignore
-
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "GO_SDK_VERSION")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cgo_tests.bzl", "cgo_toolchain_tests")
 
@@ -21,9 +19,9 @@ cgo_toolchain_tests(name = "cgo_toolchain_test")
 diff_test(
     name = "gopls_current_test",
     size = "small",
-    failure_message = "gopls.json is stale: run bazel build //go/private/quality/gopls:gen_gopls and copy bazel-bin/go/private/quality/gopls/gen_gopls.json over it",
+    failure_message = "gopls.json is stale: run bazel build //core/quality/configs/gopls:gen_gopls and copy bazel-bin/core/quality/configs/gopls/gen_gopls.json over it",
     file1 = "//core/quality/configs/gopls:gopls.json",
-    file2 = "//go/private/quality/gopls:gen_gopls",
+    file2 = "//core/quality/configs/gopls:gen_gopls",
 )
 
 ide_acquisition_test(
@@ -34,15 +32,6 @@ ide_acquisition_test(
     version_args = ["version"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "cgo_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -51,12 +40,19 @@ test_suite(
         "//go/tests/fixtures/cgo:cgo_sources_test",
         "//go/tests/fixtures/cgo:cgo_test",
         "//go/tests/fixtures/cgo:cxx_test",
+        "//go/tests/fixtures/checks",
+        "//go/tests/fixtures/checks:header_without_cgo_format_error_test",
+        "//go/tests/fixtures/checks:header_without_cgo_lint_error_test",
         "//go/tests/fixtures/godeps:godeps_test",
         "//go/tests/fixtures/hello:hello_test",
         "//go/tests/fixtures/hello:hello_thin_output_test",
         "//go/tests/fixtures/no_srcs:lib_fails_test",
         "//go/tests/fixtures/no_srcs:lib_test_sources_test",
+        "//go/tests/fixtures/shared_grpc:shared_grpc_test",
+        "//go/tests/fixtures/shared_protobuf:shared_protobuf_test",
         "//go/tests/fixtures/testonly_binary:testonly_binary_build_test",
+        "//go/tests/fixtures/third_party:reexported_test",
+        "//go/tests/fixtures/third_party:third_party_test",
         "//go/tests/fixtures/warnings:binary_fails_test",
         "//go/tests/fixtures/warnings:library_fails_test",
         "//go/tests/fixtures/warnings:test_fails_test",
@@ -65,4 +61,13 @@ test_suite(
         "//go/tests/fixtures/wasm:modules_build_test",
         "//go/tests/fixtures/wasm:wasi_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "cgo_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

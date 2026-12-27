@@ -79,14 +79,14 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 	}
 	lang := common.MustAs[*protoLang](NewLanguage())
 	c := &config.Config{RepoRoot: root}
-	result := generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang.files, lang)
+	result := lang.generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang)
 	var got []string
 	f := rule.EmptyFile("api/BUILD.bazel", "api")
 	for _, r := range result.Gen {
 		got = append(got, r.Kind()+" "+r.Name())
 		r.Insert(f)
 	}
-	if want := []string{"proto_library api_proto", "go_proto_library api_go_proto", "java_proto_library api_java_proto", "java_grpc_library api_java_grpc"}; !slices.Equal(got, want) {
+	if want := []string{LibraryKind + " api_proto", "go_proto_library api_go_proto", "java_proto_library api_java_proto", "java_grpc_library api_java_grpc"}; !slices.Equal(got, want) {
 		t.Fatalf("generated %v, want %v", got, want)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -96,7 +96,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 	for _, spec := range lang.bindingImports(c, result.Gen[2], f) {
 		imports = append(imports, spec.Imp)
 	}
-	if want := []string{"java:api", "java:com.x"}; !slices.Equal(imports, want) {
+	if want := []string{"java:api", "java:api.A", "java:com.x", "java:com.x.B"}; !slices.Equal(imports, want) {
 		t.Errorf("java imports = %v, want %v without reading the sources again", imports, want)
 	}
 }
@@ -107,14 +107,14 @@ func TestBindingImports(t *testing.T) {
 	if err := os.MkdirAll(pkg, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := "package api;\noption java_package = \"com.x\";\n"
-	if err := os.WriteFile(filepath.Join(pkg, "user.proto"), []byte(src), 0o644); err != nil {
+	src := "package api;\noption java_package = \"com.x\";\nservice Users {}\n"
+	if err := os.WriteFile(filepath.Join(pkg, "user-name.proto"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := &config.Config{RepoRoot: dir}
 	f := rule.EmptyFile("api/BUILD.bazel", "api")
 	lib := rule.NewRule(LibraryKind, "api_proto")
-	lib.SetAttr("srcs", []string{"user.proto"})
+	lib.SetAttr("srcs", []string{"user-name.proto"})
 	lib.Insert(f)
 
 	binding := func(kind, attr string) *rule.Rule {
@@ -127,10 +127,13 @@ func TestBindingImports(t *testing.T) {
 		return r
 	}
 	cases := map[string][]string{
-		goKind:   {"go:example.com/gen/api", "go_proto://api:api_proto"},
-		pyKind:   {"python:api.user_pb2"},
-		javaKind: {"java:com.x"},
-		ccKind:   {"cc:api/user.pb.h"},
+		goKind:       {"go:example.com/gen/api", "go_proto://api:api_proto"},
+		pyKind:       {"python:api.user_name_pb2"},
+		pyGRPCKind:   {"python:api.user_name_pb2_grpc"},
+		javaKind:     {"java:com.x", "java:com.x.UserName"},
+		javaGRPCKind: {"java:com.x.UsersGrpc"},
+		ccKind:       {"cc:api/user-name.pb.h"},
+		ccGRPCKind:   {"cc:api/user-name.grpc.pb.h"},
 	}
 	for kind, want := range cases {
 		var got []string
@@ -161,8 +164,47 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	}
 }
 
+func TestImportsOfBindingsOfAMappedLibrary(t *testing.T) {
+	const build = `load("//:defs.bzl", "my_protobuf_library")
+
+my_protobuf_library(
+    name = "api_proto",
+    srcs = ["user.proto"],
+    data = [":crate"],
+)
+
+rust_proto_transform(
+    name = "crate",
+    crate_name = "renamed",
+)
+`
+	root := t.TempDir()
+	fixture.Write(t, root, "api/user.proto", "package api;\n")
+	file, err := rule.LoadData("BUILD.bazel", "api", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{RepoRoot: root, KindMap: map[string]config.MappedKind{
+		LibraryKind: {FromKind: LibraryKind, KindName: "my_protobuf_library", KindLoad: "//:defs.bzl"},
+	}}
+	for kind, want := range map[string]string{
+		pyKind: "python:api.user_pb2", javaKind: "java:api", ccKind: "cc:api/user.pb.h", tsKind: "api/user_pb", csKind: "Api", rustKind: "renamed",
+	} {
+		r := rule.NewRule(kind, "api_binding")
+		r.SetAttr("proto", ":api_proto")
+		r.SetAttr("deps", []string{":api_proto"})
+		specs := NewLanguage().Imports(c, r, file)
+		if !slices.ContainsFunc(specs, func(spec resolve.ImportSpec) bool { return spec.Imp == want }) {
+			t.Errorf("%s imports = %v, want %s", kind, specs, want)
+		}
+	}
+	if got := file.Rules[0].Kind(); got != "my_protobuf_library" {
+		t.Errorf("the library became %s", got)
+	}
+}
+
 func TestBindings(t *testing.T) {
-	module := "use_repo(repos, \"" + rustRepo + "\", \"" + common.HubName("nuget") + "\")\n"
+	module := "cargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\nuse_repo(repos, \"" + common.HubName("nuget") + "\")\n"
 	for _, name := range []string{"rules_go", "rules_python", "rules_java", "rules_cc", "grpc-java", "grpc", "rules_dx", "aspect_rules_ts"} {
 		module += "bazel_dep(name = \"" + name + "\")\n"
 	}
@@ -259,6 +301,7 @@ func TestBindingDepsMatchWrittenLabels(t *testing.T) {
 			}
 			want := string(file.Format())
 			r := rule.NewRule(csKind, "cs")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("repo", "api", "cs"))
 			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
 			if got := string(file.Format()); got != want {
@@ -273,7 +316,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 		return goKind + "(name = \"" + name + "\", importpath = \"example.com/user\", proto = \":user_proto\")\n"
 	}
 	for _, tc := range []struct{ name, bindings, want string }{
-		{"none", "", "the proto_library has no Go binding; add option go_package to it"},
+		{"none", "", "the protobuf_library has no Go binding; add option go_package to it"},
 		{"one", binding("user_go"), ""},
 		{"two", binding("user_go") + binding("other_go"), "//api:other_go, //api:user_go"},
 	} {
@@ -283,7 +326,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			c := fixture.ResolverConfig(t, nil)
 			c.RepoRoot = t.TempDir()
 			fixture.Write(t, c.RepoRoot, "api/user.proto", "")
-			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("proto_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
+			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("protobuf_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -293,6 +336,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			}
 			index.Finish()
 			r := rule.NewRule(goKind, "app_go")
+			r.SetPrivateAttr(protoKey, rule.NewRule(LibraryKind, "app_proto"))
 			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("", "app", "app_go"))
 			if tc.want == "" {
 				fixture.WantRefusals(t, l, nil)
@@ -358,7 +402,14 @@ func TestResolvedDepsFillInConstants(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.proto": "syntax = \"proto3\";\nimport \"dep/dep.proto\";\nimport \"win/win.proto\";\n"},
-				tc.top+resolve+"\nproto_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+				tc.top+resolve+"\nprotobuf_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
 		})
 	}
+}
+
+func TestDepOnTheProtoLibraryOfAnotherProject(t *testing.T) {
+	fixture.CheckMergedDeps(t, NewLanguage, map[string]string{
+		"a.proto": "syntax = \"proto3\";\n",
+		"b.proto": "syntax = \"proto3\";\nimport \"app/a.proto\";\n",
+	}, "load(\"@protobuf//bazel:proto_library.bzl\", \"proto_library\")\n\nproto_library(\n    name = \"theirs\",\n    srcs = [\"a.proto\"],\n)\n", `[":theirs"]`)
 }

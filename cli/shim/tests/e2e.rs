@@ -4,6 +4,7 @@ mod tests {
     #[cfg(unix)]
     use core::time::Duration;
     use dx_testing::CommandExt as _;
+    use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache};
     use std::env;
     use std::fs;
     use std::io::Write as _;
@@ -14,6 +15,7 @@ mod tests {
 
     use dx_shim::protocol;
     use dx_shim::spec;
+    use serde_json::Value;
 
     #[cfg(unix)]
     use release_server::Reply;
@@ -22,6 +24,10 @@ mod tests {
     const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
     const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".cache/dx/shim_flags.json", "target": "//cli/cli:dx"}"#;
+
+    const CACHED_MODULE: &str = "module(name = \"rules_dx\")\ndx = use_extension(\"//core:extensions.bzl\", \"dx\")\ndx.settings(cache_key_header = \"x-buildbuddy-api-key\")\n";
+    const CACHE: &str = "--config=dx_remote_cache";
+    const KEY: (&str, &str) = ("DX_REMOTE_CACHE_KEY", "secret-key");
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,
@@ -130,9 +136,17 @@ mod tests {
         fs::write(file, spec).expect("spec");
     }
 
+    fn record_no_flags(root: &Path) {
+        spec::Spec::read(root)
+            .expect("spec")
+            .write_flags(root, &spec::Flags::default())
+            .expect("flags");
+    }
+
     fn rules_dx_repo(root: &Path) {
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         write_spec(root, SPEC);
+        record_no_flags(root);
     }
 
     fn module(version: &str) -> String {
@@ -141,6 +155,13 @@ mod tests {
 
     fn stdout(output: &Output) -> String {
         String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn events(output: &Output) -> Vec<Value> {
+        stdout(output)
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("event"))
+            .collect()
     }
 
     fn stderr(output: &Output) -> String {
@@ -352,6 +373,7 @@ mod tests {
         )
         .expect("override");
         write_spec(root, SPEC);
+        record_no_flags(root);
         fixture.place_built_dx();
         let output = fixture.run_with_bazel(bin.path(), &["b"]);
         dx_testing::assert_success(&output);
@@ -469,6 +491,7 @@ mod tests {
             root,
             r#"{"binary": "bazel-bin/tool/dx", "flags": "tool.json", "target": "//tool:dx"}"#,
         );
+        record_no_flags(root);
         assert_eq!(run("three"), "build //tool:dx");
         fs::write(
             root.join("tool.json"),
@@ -486,6 +509,92 @@ mod tests {
         .expect("old binary");
         assert_eq!(run("five"), "build --x //tool:dx");
         assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    fn cached_build(answer: &'static str, vars: &[(&str, &str)], recorded: &[&str]) -> Vec<String> {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (port, _log) = grpc_cache(move |_| answer).expect("cache");
+        fs::write(root.join("MODULE.bazel"), CACHED_MODULE).expect("module");
+        fs::write(
+            root.join(".bazelrc"),
+            format!("common:dx_remote_cache --remote_cache=grpc://127.0.0.1:{port}\n"),
+        )
+        .expect("bazelrc");
+        write_spec(
+            root,
+            r#"{"binary": "bazel-bin/cli/cli/dx", "flags": "f.json", "options": ["--config=dev"], "target": "//cli/cli:dx"}"#,
+        );
+        if !recorded.is_empty() {
+            let options = recorded.iter().map(|&flag| flag.to_owned()).collect();
+            spec::Spec::read(root)
+                .expect("spec")
+                .write_flags(root, &spec::Flags::new(Vec::new(), options))
+                .expect("flags");
+        }
+        fixture.place_built_dx();
+        let (bin, log) = Fixture::stub_bazel();
+        let output = fixture
+            .command(root, &["x"])
+            .env("PATH", bin.path())
+            .env("DX_STUB_CALLS", &log)
+            .envs(vars.iter().copied())
+            .run_output()
+            .expect("run launcher");
+        dx_testing::assert_success(&output);
+        let call = fs::read_to_string(&log).expect("log");
+        assert!(!call.contains(KEY.1), "the key is in the arguments");
+        let words: Vec<String> = call.split_whitespace().map(str::to_owned).collect();
+        assert_eq!(words.last().map(String::as_str), Some("//cli/cli:dx"));
+        words
+    }
+
+    #[test]
+    fn the_first_build_of_a_fresh_clone_uses_the_remote_cache_when_a_key_works() {
+        const READ_ONLY: &str = "--noremote_upload_local_results";
+        for (vars, answer, cache, read_only) in [
+            (vec![], GRPC_ACCEPTS, false, false),
+            (vec![KEY], GRPC_ACCEPTS, true, false),
+            (vec![KEY], GRPC_REJECTS, false, false),
+            (
+                vec![KEY, ("DX_REMOTE_CACHE_OFF", "1")],
+                GRPC_ACCEPTS,
+                false,
+                false,
+            ),
+            (
+                vec![KEY, ("DX_REMOTE_CACHE_READ_ONLY", "1")],
+                GRPC_ACCEPTS,
+                true,
+                true,
+            ),
+        ] {
+            let words = cached_build(answer, &vars, &[]);
+            for (flag, wanted) in [
+                ("--config=dev", true),
+                (CACHE, cache),
+                (READ_ONLY, read_only),
+            ] {
+                assert_eq!(
+                    words.iter().any(|word| word == flag),
+                    wanted,
+                    "{vars:?} {flag}: {words:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn recorded_flags_lose_the_remote_cache_once_the_key_is_rejected() {
+        for (answer, want) in [
+            (GRPC_ACCEPTS, vec!["build", CACHE, "//cli/cli:dx"]),
+            (
+                GRPC_REJECTS,
+                vec!["build", CACHE, "--remote_cache=", "//cli/cli:dx"],
+            ),
+        ] {
+            assert_eq!(cached_build(answer, &[KEY], &[CACHE]), want);
+        }
     }
 
     #[cfg(unix)]
@@ -508,7 +617,12 @@ mod tests {
         }
 
         fn builds(&self) -> String {
-            fs::read_to_string(self.bin.path().join("calls")).expect("log")
+            fs::read_to_string(self.bin.path().join("calls"))
+                .expect("log")
+                .split_inclusive('\n')
+                .flat_map(|call| call.split_inclusive(' '))
+                .filter(|word| !word.starts_with("--") || word.starts_with("--max_idle_secs="))
+                .collect()
         }
 
         fn commit(&self, marker: &str) {
@@ -520,7 +634,7 @@ mod tests {
             let fixture = Fixture::new();
             let bin = dx_test_scratch::tempdir("dx-shim-");
             let script = format!(
-                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n[ \"$(cat marker)\" != broken ] || exit 1\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
+                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n[ \"$(cat marker)\" != broken ] || {{ echo 'ERROR: lib.rs:1: mismatched types' >&2; exit 7; }}\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
                 bin.path().join("calls").display()
             );
             dx_testing::executable_script(&bin.path().join("bazel"), &script);
@@ -843,6 +957,73 @@ mod tests {
             "{}",
             stdout(&output)
         );
+    }
+
+    #[test]
+    fn a_failure_is_a_json_event_when_json_is_wanted() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.workspace.path().join("MODULE.bazel"),
+            "module(name = \"app\")\n",
+        )
+        .expect("module");
+        let agent = Some(("CLAUDECODE", "1"));
+        for (args, var, json) in [
+            (&["test", "--output=json"][..], None, true),
+            (&["test", "--output", "json"], None, true),
+            (&["test", "-ojson"], None, true),
+            (&["test"], Some(("DX_OUTPUT", "json")), true),
+            (&["test"], agent, true),
+            (&["test"], None, false),
+            (&["test", "--output=text"], agent, false),
+            (&["run", "//app", "--", "--output=json"], None, false),
+        ] {
+            let output = fixture
+                .command(fixture.workspace.path(), args)
+                .envs(var)
+                .run_output()
+                .expect("run launcher");
+            dx_testing::assert_exit_code(&output, 1);
+            assert!(stderr(&output).starts_with("dx: "), "{args:?} {var:?}");
+            let events = events(&output);
+            let codes = events
+                .iter()
+                .map(|event| (event["event"].as_str(), event["code"].as_str()))
+                .collect::<Vec<_>>();
+            let want = [
+                (Some("error"), Some("invalid_config")),
+                (Some("command_finished"), None),
+            ];
+            assert_eq!(
+                codes,
+                if json { &want[..] } else { &[] },
+                "{args:?} {var:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_dx_build_reports_the_error_and_not_the_bazel_command_line() {
+        let repo = SourceRepo::new();
+        repo.commit("broken");
+        let here = fs::canonicalize(repo.root()).expect("canonical");
+        let output = repo.output(&here, &["test", "--output=json"]);
+        dx_testing::assert_exit_code(&output, 1);
+        let text = stderr(&output);
+        assert!(
+            text.starts_with("ERROR: lib.rs:1: mismatched types\n"),
+            "{text}"
+        );
+        assert!(!text.contains("//cli/cli:dx"), "{text}");
+        let events = events(&output);
+        let [error, finished] = events.as_slice() else {
+            panic!("an error and the end: {events:?}");
+        };
+        assert_eq!(error["code"], "bazel_failed");
+        assert_eq!(error["exit_code"], 7);
+        assert_eq!(error["excerpt"], "ERROR: lib.rs:1: mismatched types");
+        assert_eq!(finished["exit_code"], 1);
     }
 
     #[test]

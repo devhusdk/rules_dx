@@ -1,9 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:resolve python click @dx_pypi_fixtures//click
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_visibility = [
@@ -11,19 +8,12 @@ package(default_visibility = [
     "//python/tests/fixtures/python_service:__subpackages__",
 ])
 
-python_binary(
-    name = "gen_build_info",
-    srcs = ["gen_build_info.py"],
-    imports = ["../.."],
-    main = "gen_build_info.py",
-)
-
 genrule(
     name = "build_info_py",
     srcs = ["items.json"],
     outs = ["build_info.py"],
-    cmd = on_windows("RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info).runfiles_manifest $(execpath :gen_build_info) $(execpath items.json) $@", "$(execpath :gen_build_info) $(execpath items.json) $@"),
-    tools = [":gen_build_info"],
+    cmd = on_windows("RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info_bin).runfiles_manifest $(execpath :gen_build_info_bin) $(execpath items.json) $@", "$(execpath :gen_build_info_bin) $(execpath items.json) $@"),
+    tools = [":gen_build_info_bin"],
 )
 
 python_library(
@@ -73,10 +63,21 @@ python_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+python_binary(
+    name = "gen_build_info_bin",
+    dep_group = "ledger",
+    imports = ["../.."],
+    main = "gen_build_info.py",
+    deps = [":gen_lib"],
+)
+
+json_library(
+    name = "json_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["items.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

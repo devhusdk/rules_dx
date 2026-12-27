@@ -4,9 +4,9 @@ load("//core:rlocation.bzl", "external_path")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//php/private:providers.bzl", "PhpInfo")
+load("//php/private:providers.bzl", "PhpInfo", "PhpTestInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "phpcs": {
@@ -22,6 +22,7 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
+    "_phpstan_autoload": helper_attr("phpstan_autoload"),
     "_phpstan_deprecation_rules": helper_attr("phpstan_deprecation_rules"),
     "_phpstan_strict_rules": helper_attr("phpstan_strict_rules"),
 }
@@ -36,7 +37,7 @@ def _phpstan_scan_line(f):
     return "dx-phpstan/scan/" + external_path(f.short_path) + "\t" + f.path
 
 def _phpstan_pkg_line(f):
-    if not f.path.endswith(".php"):
+    if not f.is_directory and not f.path.endswith(".php"):
         return None
     return "dx-phpstan/pkg/" + external_path(f.short_path) + "\t" + f.path
 
@@ -47,6 +48,10 @@ def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     info = target[PhpInfo]
     tool_files = []
     inputs = []
+    stage(tool_files, inputs, "dx-phpstan/ext/autoload.php", helper_target(ctx.attr._phpstan_autoload).files.to_list()[0])
+    if PhpTestInfo in target:
+        for phar in target[PhpTestInfo].framework_phars:
+            stage(tool_files, inputs, "dx-phpstan/ext/phars/" + phar.basename, phar)
     for f in helper_target(ctx.attr._phpstan_deprecation_rules).files.to_list():
         stage(tool_files, inputs, "vendor/phpstan/phpstan-deprecation-rules/" + f.short_path.split("/", 2)[2], f)
     for f in helper_target(ctx.attr._phpstan_strict_rules).files.to_list():

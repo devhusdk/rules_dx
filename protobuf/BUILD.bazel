@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files([
+    "README.md",
+    "defs.bzl",
+    "lang.json",
+])
+
+module_srcs(name = "module_srcs")
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

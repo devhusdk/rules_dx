@@ -19,6 +19,27 @@ also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
 and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
 it fails.
 
+To run a file that a `typescript_library` in the same package already compiles,
+set `library` and `main` instead of `srcs`. `dx generate` writes this for a
+program that other code can import:
+
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_library(
+    name = "serve",
+    srcs = ["serve.ts"],
+)
+
+typescript_binary(
+    name = "serve_bin",
+    library = ":serve",
+    main = "serve.ts",
+)
+```
+
+Set `deps`, `tsconfig` and the other compile settings on the library.
+
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example
 for a file with another name, add this to the root `BUILD.bazel`:
@@ -32,6 +53,12 @@ typescript_config(
     visibility = ["//visibility:public"],
 )
 ```
+
+`dx check` formats and lints `src`, so it needs no `json_library`.
+
+`types` replaces `compilerOptions.types` of `src` for every target that uses the
+config. `dx generate` writes it for an Astro project, and removes other entries
+unless you mark them with `# keep`.
 
 For another config, set `tsconfig` to a `tsconfig.json` file, a
 `typescript_config` target or a dictionary with the content of a
@@ -58,30 +85,56 @@ typescript_library(
 
 `isolated_typecheck` is on by default, which needs `isolatedDeclarations` in
 the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
-do without it. Every rule that compiles also writes `.d.ts` files, unless
-you set `declaration = False`.
+do without it; `dx generate` does so when the config does not set
+`isolatedDeclarations`. On Windows, a target with `False` can fail with
+`TS5033` when it imports a file of another target. Every rule that compiles also writes `.d.ts` files, unless you set `declaration = False`.
+
+The attributes of the target decide what it writes, not the `tsconfig.json`.
+So a config made for a bundler, such as the one of Astro or Vite, works
+unchanged: `noEmit`, `allowJs`, `composite`, `sourceMap`, `outDir` and similar
+options in it have no effect. Set `source_map = True`, `allow_js = True` and so
+on for the target instead. An import such as `./greet.ts` becomes `./greet.js`
+in the output. When the config sets `"jsx": "preserve"`, a library with `.tsx`
+files needs `preserve_jsx = True`, and then writes `.jsx` files.
+
+A `typescript_library` can list a `javascript_library` in `deps`, and the other
+way round. When `strict` is on, `tsc` reports `TS7016` for the import of a
+JavaScript file. Set `noImplicitAny` to `false` in the `tsconfig.json` to allow
+it: each import then has the type `any`. Do not use `allowJs` for this. `tsc`
+refuses it together with `isolatedDeclarations`, and without that it reports
+`TS5055`.
 
 `typescript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
-`package_json` to use those of another package. To run the
-file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
-coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
-compiled `.js` files; a `transpiler` other than `tsc` must write source maps
-for that.
+`package_json` to use those of another package. On Windows, Jest coverage uses
+the v8 provider. Coverage reports name the `.ts` sources, not the compiled
+`.js` files; a `transpiler` other than `tsc` must write source maps for that.
+
+Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
+of the library that holds the Vitest or Vite configuration file. For coverage,
+add `@vitest/coverage-v8` to `package.json` and to `deps`.
+
+Set `runner = "node"` and a `main` to run the file with Node.
+
+`dx generate` picks the runner. A file that imports `node:test`, `vitest` or
+`@jest/globals` gets that one. Any other test file gets the runner that the
+nearest `package.json` lists. When it lists both Jest and Vitest, the nearest
+`jest.config` or `vitest.config` file decides, and without one the test runs
+with Jest.
 
 ### Protocol Buffers
 
 `typescript_proto_library` generates a module with type declarations for each
-`.proto` file of a `proto_library`, and for the protos it imports. The
-`proto_library` can be in any package, or in another Bazel module. Add
+`.proto` file of a `protobuf_library`, and for the protos it imports. The
+`protobuf_library` can be in any package, or in another Bazel module. Add
 `@bufbuild/protobuf` to `package.json`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
 
-proto_library(
+protobuf_library(
     name = "user_proto",
     srcs = ["user.proto"],
 )
@@ -110,7 +163,7 @@ import { UserSchema } from "./user_pb.js";
 ```
 
 - With `strip_import_prefix` or `import_prefix`, the module is in
-  `_virtual_imports/<proto_library name>/`, under its new import path.
+  `_virtual_imports/<protobuf_library name>/`, under its new import path.
 - For a proto of another Bazel module, the module is in
   `external/<canonical repo name>/` at the workspace root.
 - `deps` needs `@bufbuild/protobuf` from a `package.json` in the package of
@@ -131,8 +184,15 @@ One build generates one style. It cannot mix the two.
 
 ### Format, lint and typecheck
 
-`biome` formats and lints TypeScript, and `tsc` checks types. Biome reads
-`biome.json` at the workspace root.
+| Check | Tools |
+| --- | --- |
+| Format | `biome` |
+| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc` |
+
+`biome` reads `biome.json` at the workspace root, and `eslint` reads
+`eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
+see [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 
 ```sh
 dx format --apply
@@ -140,13 +200,30 @@ dx lint
 dx typecheck
 ```
 
-To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
-`eslint.config.mjs` at the workspace root:
+To turn a tool off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "typescript", lint = ["+eslint"])
+dx.tools(language = "typescript", lint = ["-eslint"])
 ```
+
+### Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each TypeScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `typescript_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ### Browser tests
 
@@ -185,8 +262,8 @@ export default defineConfig({
 go to `playwright/` in the undeclared outputs. `dx test --output=json` lists
 the outputs zip as `outputs_path` on each failed `test_outcome`.
 
-The test runs on Linux x86_64, Linux arm64 and macOS arm64. Other platforms
-skip it.
+The test runs on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64.
+Other platforms skip it.
 
 ## Bench and fuzz
 

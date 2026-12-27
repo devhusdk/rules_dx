@@ -28,16 +28,19 @@ def _apk_set_action_impl(env, _actions):
     asserts.true(env, len(argv) >= 3, str(argv))
     asserts.equals(env, "android_ops", strip_exe(argv[0].replace("\\", "/").split("/")[-1]) if argv else "", str(argv))
     asserts.equals(env, ["android_ops", "apk-set"], argv[1:3], str(argv))
+    aapt2 = [file for file in action.inputs.to_list() if file.path == argv[4]] if len(argv) > 4 else []
+    asserts.equals(env, 1, len(aapt2), "the action does not declare the aapt2 it names: " + str(argv))
+    asserts.true(env, len(aapt2) == 1 and aapt2[0].basename.startswith("aapt2"), str(argv))
 
 _apk_set_action_test = actions_test(_apk_set_action_impl)
 
-def android_ops_tests(name, launcher, apk_set, size = "small"):
-    """Checks that adb launchers run dx-runtime's android_ops helper and APK sets run `dx android_ops`."""
+def android_ops_tests(name, app, app_id, apk_set, size = "small"):
+    """Checks that an app launches dx-runtime's android_ops helper and APK sets run `dx android_ops`."""
     runtime_launcher_test(
         name = name + "_launcher",
         size = size,
-        lines = ["arg=adb"],
-        target_under_test = launcher,
+        lines = ["arg=run", "arg=--app=" + app_id],
+        target_under_test = app,
         tool = "android_ops",
     )
     _apk_set_action_test(name = name + "_apk_set", size = size, target_under_test = apk_set)

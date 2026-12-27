@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -116,7 +116,7 @@ def _checks():
     source_jars = with_jars(alias_build(SOURCE_LABEL), plan_jars("1.2.3", {}, URL_TEMPLATE))
     pinned_jars = plan_jars("1.2.3", {"javac_check": {"any": _HASH}}, URL_TEMPLATE)
     pinned_jars_build = with_jars(pinned_build, pinned_jars)
-    all_jars_build = with_jars(pinned_build, plan_jars("1.2.3", {t: {"any": _HASH} for t in JAR_TOOLS}, URL_TEMPLATE))
+    all_jars = plan_jars("1.2.3", {t: {"any": _HASH} for t in JAR_TOOLS}, URL_TEMPLATE)
     javac = [j for j in pinned_jars if j.tool == "javac_check"][0]
     jar_root = plan_root([_mod("app", True, assets = [_tag(name = "javac_check", os = "any", cpu = "any")])], tools = ["dx"] + JAR_TOOLS)
     jar_linux = plan_root([_mod("app", True, assets = [_tag(name = "javac_check")])], tools = ["dx"] + JAR_TOOLS)
@@ -133,7 +133,7 @@ def _checks():
     tree_sitter_build = with_native_tools(alias_build(SOURCE_LABEL), tree_sitter, consumer = True)
     tree_sitter_windows_arm = tree_sitter["tree_sitter"][0]
     python_unpinned_build = with_python_tools(unpinned_build, plan_python_tools("1.2.3", {}, URL_TEMPLATE, {}))
-    python_pins = {tool: {"linux_x86_64": _HASH, "windows_arm64": _HASH, "windows_x86_64": _HASH} for tool in PYTHON_BUNDLE_TOOLS}
+    python_pins = {tool: {"linux_x86_64": _HASH, "macos_x86_64": _HASH, "windows_arm64": _HASH, "windows_x86_64": _HASH} for tool in PYTHON_BUNDLE_TOOLS}
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
@@ -154,7 +154,9 @@ def _checks():
     native_targets = build_targets(native_build)
     source_jars_targets = build_targets(source_jars)
     pinned_jars_targets = build_targets(pinned_jars_build)
-    all_jars_targets = build_targets(all_jars_build)
+    all_jars_targets = build_targets(with_jars(pinned_build, all_jars))
+    pinned_jvm_targets = build_targets(jvm_build(pinned_jars))
+    all_jvm_targets = build_targets(jvm_build(all_jars))
     launcher_targets = build_targets(launcher_build)
     go_targets = build_targets(go_build)
     consumer_dx_targets = build_targets(consumer_dx)
@@ -175,7 +177,7 @@ def _checks():
         expect_equal("a tool asset defaults from its name", asset_name("ldoc_main", "linux_x86_64"), "dx-ldoc-main-linux-x86_64"),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),
         expect_equal("a python tool downloads its own registry asset", [a.urls for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [[URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-cp" + PYTHON_VERSION.replace(".", "") + "-linux-x86_64.tar.gz")]]),
-        expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "windows_aarch64"], []),
+        expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "macos_x86_64"], []),
         expect_true("a pinned bundle loads the bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
         expect_false("an unpinned bundle loads no bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
         expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tool", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
@@ -187,7 +189,7 @@ def _checks():
         expect_equal("the unavailable stub names the tool", (python_targets["python_tool_ansible_lint_tool_unavailable"].kind, python_targets["python_tool_ansible_lint_tool_unavailable"].kwargs["tool"]), ("dx_unavailable_tool", "ansible_lint")),
         expect_equal("an unpinned bundle declares no unavailable stub", _of_kind(python_unpinned_targets, "dx_unavailable_tool"), []),
         expect_equal("a python tool runs its launcher's main script on every host", [python_targets["python_tool_ansible_lint_tool_linux_x86_64"].kwargs["main"], python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["main"]], ["site-packages/ansible_lint_main.py", "site-packages/sqlfluff_main.py"]),
-        expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_windows_aarch64" in python_targets),
+        expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_macos_x86_64" in python_targets),
         expect_equal("a tool released for a platform serves its archive", _actual(python_targets, "python_tool_yamllint")[":python_windows_aarch64"], ":python_tool_yamllint_windows_aarch64"),
         expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.urls) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", ["https://mirror/dx"])]),
         expect_equal("a consumer hub with no kcov pin serves no kcov", _actual(build_targets(consumer_source), "kcov"), "@rules_dx//tools/coverage/kcov:none"),
@@ -209,15 +211,14 @@ def _checks():
         expect_equal("a pinned jar downloads its release", javac.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-javac-check-any.jar"]),
         expect_equal("unpinned jars download nothing", [j.tool for j in pinned_jars if j.tool != "javac_check" and j.repo], []),
         expect_equal("an unpinned jar tool and its deploy jar build from source", [t for t in JAR_TOOLS if (_actual(source_jars_targets, t), _actual(source_jars_targets, t + "_deploy.jar")) != (TOOLS[t].source, "@rules_dx" + deploy_jar(t))], []),
-        expect_equal("a source hub loads no java rules", [label for label in _loads(source_jars) if label.startswith("@rules_java//")], []),
+        expect_equal("the root package of a hub with every jar pinned loads what the hub loads without jars", _loads(with_jars(pinned_build, all_jars)), _loads(pinned_build)),
+        expect_equal("an unpinned jar has no java target", [kind for kind in ["java_binary", "java_import"] if _of_kind(build_targets(jvm_build(plan_jars("1.2.3", {}, URL_TEMPLATE))), kind)], []),
         expect_equal("a pinned jar tool aliases its download as the deploy jar", _prebuilt_mode(_actual(pinned_jars_targets, "javac_check_deploy.jar")), "@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"),
-        expect_equal("a pinned jar hub loads the java rules first", _loads(pinned_jars_build)[0], "@rules_java//java:defs.bzl"),
-        expect_equal("a pinned jar is imported", (pinned_jars_targets["javac_check_jar"].kind, pinned_jars_targets["javac_check_jar"].kwargs["jars"]), ("java_import", ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"])),
-        expect_equal("a pinned jar runs its main class", (pinned_jars_targets["javac_check_jvm"].kind, pinned_jars_targets["javac_check_jvm"].kwargs["main_class"]), ("java_binary", TOOLS["javac_check"].main_class)),
-        expect_equal("a pinned jar writes its jvm flags", pinned_jars_targets["javac_check_jvm"].kwargs["jvm_flags"], TOOLS["javac_check"].jvm_flags),
-        expect_equal("a pinned jar tool aliases its java_binary", _prebuilt_mode(_actual(pinned_jars_targets, "javac_check")), ":javac_check_jvm"),
-        expect_equal("every pinned jar tool runs a suffixed java_binary", [t for t in JAR_TOOLS if t + "_jvm" not in all_jars_targets or all_jars_targets[t + "_jvm"].kind != "java_binary"], []),
-        expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_jvm_deploy.jar" in all_jars_targets], []),
+        expect_equal("a pinned jar is imported", (pinned_jvm_targets["javac_check_jar"].kind, pinned_jvm_targets["javac_check_jar"].kwargs["jars"]), ("java_import", ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"])),
+        expect_equal("a pinned jar runs its main class", (pinned_jvm_targets["javac_check"].kind, pinned_jvm_targets["javac_check"].kwargs["main_class"]), ("java_binary", TOOLS["javac_check"].main_class)),
+        expect_equal("a pinned jar writes its jvm flags", pinned_jvm_targets["javac_check"].kwargs["jvm_flags"], TOOLS["javac_check"].jvm_flags),
+        expect_equal("every pinned jar tool aliases its java_binary", [t for t in JAR_TOOLS if _prebuilt_mode(_actual(all_jars_targets, t)) != "//jvm:" + t or all_jvm_targets[t].kind != "java_binary"], []),
+        expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_deploy.jar" in all_jvm_targets], []),
         expect_equal("a pinned jar reaches its source only in source mode", _aliases_reaching(pinned_jars_targets, [TOOLS["javac_check"].source, "@rules_dx" + deploy_jar("javac_check")]), []),
         expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if t not in TOOLS or k not in TOOLS[t].platforms], []),
         expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not is_sha256(v)], []),
@@ -383,6 +384,7 @@ def _prebuilt_error(prebuilt):
 def _prebuilt_file_checks():
     good = {"release": "topiary-1a2b", "sha256": {"linux_x86_64": _HASH}}
     archive = {"inputs_sha256": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
+    source_files = {"release": "source_files-1a2b", "sha256": {"any": _HASH}}
     urls = "urls is a non-empty list of https URLs with {release} and {asset}"
     shape = "takes tools, an entry by tool, and urls"
     return [
@@ -412,6 +414,10 @@ def _prebuilt_file_checks():
         expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names the hash of its inputs", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes an inputs_sha256, a release name"),
+        expect_equal("an archive built from pinned files alone names no hash of its inputs", _prebuilt_error({"source_files": source_files}), ""),
+        expect_contains("an archive built from pinned files alone takes no hash of its inputs", _prebuilt_error({"source_files": source_files | {"inputs_sha256": "k"}}), "source_files: takes a release name"),
+        expect_equal("an archive pin names the asset of its release at every url", archive_pin({"tools": {"source_files": source_files}, "urls": _PREBUILT_URLS}, "source_files", "any"), struct(sha256 = _HASH, urls = ["https://one/source_files-1a2b/dx-source-files.tar.gz", "https://two/dx-source-files.tar.gz?of=source_files-1a2b"])),
+        expect_equal("an archive without an entry has no pin", archive_pin({"tools": {}, "urls": _PREBUILT_URLS}, "source_files", "any"), None),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 

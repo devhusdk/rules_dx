@@ -24,7 +24,77 @@ func Parse(content []byte) common.ParsedSource {
 	if class != "" && pkg != "" {
 		class = pkg + "." + class
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
+	if tree.Root != nil && pkg != "" {
+		names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_declaration", "import_declaration", "scoped_identifier", "scoped_type_identifier"}, append([]string{"type_parameter"}, typeKinds...))
+		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(append(names, outerClasses(tree)...), common.StartsLower), src.Imports)
+	}
+	src.TestHelper = onlyAbstract(tree)
+	src.TestCases = common.HasTestCases(tree, "superclass")
+	return src
+}
+
+func outerClasses(tree *treesitter.Tree) []string {
+	outer := make(map[string]bool)
+	declared := make(map[string]bool)
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		if name := tree.FirstChild(n, "identifier"); name != nil && slices.Contains(typeKinds, kind) {
+			declared[tree.Text(name)] = true
+		}
+		if kind != "scoped_type_identifier" {
+			return true
+		}
+		first, _, _ := strings.Cut(tree.Text(n), ".")
+		outer[first] = true
+		return false
+	})
+	maps.DeleteFunc(outer, func(name string, _ bool) bool { return declared[name] })
+	return slices.Sorted(maps.Keys(outer))
+}
+
+var typeKinds = []string{"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"}
+
+func onlyAbstract(tree *treesitter.Tree) bool {
+	if tree.Root == nil {
+		return false
+	}
+	types := 0
+	for _, n := range tree.Root.Children() {
+		if kind := tree.Type(n); slices.Contains(typeKinds, kind) {
+			if kind == "class_declaration" && !hasModifier(tree, n, "abstract") && !namedAbstractWithoutTests(tree, n) {
+				return false
+			}
+			types++
+		}
+	}
+	return types > 0
+}
+
+func namedAbstractWithoutTests(tree *treesitter.Tree, class *treesitter.Node) bool {
+	name := tree.FirstChild(class, "identifier")
+	if name == nil || !strings.HasPrefix(tree.Text(name), "Abstract") {
+		return false
+	}
+	body := tree.FirstChild(class, "class_body")
+	return body == nil || !slices.ContainsFunc(body.Children(), func(member *treesitter.Node) bool { return isTestMethod(tree, member) })
+}
+
+func isTestMethod(tree *treesitter.Tree, member *treesitter.Node) bool {
+	if tree.Type(member) != "method_declaration" {
+		return false
+	}
+	if name := tree.FirstChild(member, "identifier"); name != nil && strings.HasPrefix(tree.Text(name), "test") {
+		return true
+	}
+	modifiers := tree.FirstChild(member, "modifiers")
+	return modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
+		if kind := tree.Type(m); kind != "marker_annotation" && kind != "annotation" {
+			return false
+		}
+		name := tree.FirstChild(m, "identifier")
+		return name != nil && strings.Contains(tree.Text(name), "Test")
+	})
 }
 
 func treeImports(tree *treesitter.Tree) []string {

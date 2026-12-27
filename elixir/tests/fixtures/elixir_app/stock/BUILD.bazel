@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 
 APPS = ["//elixir/tests/fixtures/elixir_app:__subpackages__"]
@@ -20,13 +20,14 @@ elixir_test(
         "test/test_helper.exs",
     ],
     visibility = ["//elixir/tests:__pkg__"],
-    deps = [":stock"],
+    deps = [
+        ":stock",
+        "//elixir/tests/fixtures/elixir_app/catalog",
+    ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

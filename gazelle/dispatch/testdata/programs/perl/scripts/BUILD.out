@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library")
+
+perl_library(
+    name = "scripts",
+    srcs = ["settings.pm"],
+    visibility = ["//visibility:public"],
+)
+
+perl_binary(
+    name = "serve_bin",
+    srcs = ["serve.pl"],
+    deps = [":scripts"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

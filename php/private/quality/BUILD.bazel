@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -6,36 +6,14 @@ package(default_visibility = [
     "//php:__subpackages__",
 ])
 
-exports_files(["php.bzl"])
+module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//docs:cli/commands/quality.md",
-    ],
-    markdown_srcs = ["//php:README.md"],
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "php.bzl",
         "php_tools.bzl",
-        "//php:BUILD.bazel",
-        "//php:defs.bzl",
-        "//php:extensions.bzl",
-        "//php/private:BUILD.bazel",
-        "//php/private:defs.bzl",
-        "//php/private:pcov.BUILD.bazel",
-        "//php/private:php.bzl",
-        "//php/private:providers.bzl",
-        "//php/private/lock:BUILD.bazel",
-        "//php/private/lock:hub.bzl",
-        "//php/private/lock:repo.bzl",
-        "//php/private/toolchain:BUILD.bazel",
-        "//php/private/toolchain:cells.bzl",
-        "//php/private/toolchain:extensions.bzl",
-        "//php/private/toolchain:php.bzl",
-        "//php/private/toolchain:repos.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

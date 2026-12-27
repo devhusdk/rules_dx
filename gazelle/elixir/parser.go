@@ -265,8 +265,14 @@ func (l *lexer) sigil() bool {
 }
 
 type fileInfo struct {
-	defs []string
-	refs []string
+	defs    []string
+	refs    map[string]bool
+	strings []string
+}
+
+var protocolTypes = map[string]bool{
+	"Any": true, "Atom": true, "BitString": true, "Float": true, "Function": true, "Integer": true,
+	"List": true, "Map": true, "PID": true, "Port": true, "Reference": true, "Tuple": true,
 }
 
 type frame struct {
@@ -321,6 +327,36 @@ func analyze(content []byte) fileInfo {
 		}
 		return token{}
 	}
+	refer := func(name string, called bool) { refs[name] = refs[name] || called }
+	called := make(map[int]bool)
+	builtin := make(map[int]bool)
+	operand := func(start int) []int {
+		var indices []int
+		nesting := 0
+		for end := start; end < len(toks); end++ {
+			indices = append(indices, end)
+			if toks[end].kind == tkPunct {
+				switch toks[end].val {
+				case "(", "[", "{":
+					nesting++
+				case ")", "]", "}":
+					nesting--
+				}
+			}
+			if nesting <= 0 {
+				break
+			}
+		}
+		return indices
+	}
+	argument := func(i int) int {
+		if at(i).is(tkPunct, "(") {
+			return i + 1
+		}
+		return i
+	}
+	var texts []string
+	delegates := false
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
 		switch t.kind {
@@ -330,8 +366,28 @@ func analyze(content []byte) fileInfo {
 			}
 			switch t.val {
 			case "do", "fn":
+				delegates = false
 				enter()
+			case "raise", "reraise":
+				called[argument(i+1)] = true
+			case "defdelegate":
+				delegates = true
+			case "behaviour", "derive":
+				if i > 0 && toks[i-1].is(tkPunct, "@") {
+					for _, j := range operand(i + 1) {
+						called[j] = true
+					}
+				}
+			case "defimpl":
+				protocol := argument(i + 1)
+				called[protocol] = true
+				if at(protocol+1).is(tkPunct, ",") && at(protocol+2).is(tkKey, "for") {
+					for _, j := range operand(protocol + 3) {
+						builtin[j] = protocolTypes[toks[j].val]
+					}
+				}
 			case "end":
+				delegates = false
 				if len(stack) > 0 && stack[len(stack)-1].depth == depth {
 					stack = stack[:len(stack)-1]
 				}
@@ -392,7 +448,7 @@ func analyze(content []byte) fileInfo {
 						continue
 					}
 					if t.val != "alias" {
-						refs[full] = true
+						refer(full, true)
 					}
 					if t.val == "alias" || short != "" {
 						alias(cmp.Or(short, lastSegment(full)), full)
@@ -400,16 +456,23 @@ func analyze(content []byte) fileInfo {
 				}
 			}
 		case tkAlias:
-			if t.afterDot || t.val == moduleKeyword {
+			if t.afterDot || t.val == moduleKeyword || builtin[i] {
 				continue
 			}
 			if name := expand(t.val); name != "" {
-				refs[name] = true
+				refer(name, called[i] || at(i+1).is(tkPunct, ".") || i > 0 && toks[i-1].is(tkPunct, "%"))
 			}
-		case tkNone, tkKey, tkAtom, tkString, tkPunct:
+		case tkKey:
+			if delegates && t.val == "to" {
+				called[i+1] = true
+				delegates = false
+			}
+		case tkString:
+			texts = append(texts, strings.TrimPrefix(t.val, "/"))
+		case tkNone, tkAtom, tkPunct:
 		}
 	}
-	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: slices.Sorted(maps.Keys(refs))}
+	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: refs, strings: texts}
 }
 
 func lastSegment(name string) string {
@@ -421,4 +484,4 @@ func lastSegment(name string) string {
 
 func ParseDefinitions(content []byte) []string { return analyze(content).defs }
 
-func ParseReferences(content []byte) []string { return analyze(content).refs }
+func ParseReferences(content []byte) []string { return slices.Sorted(maps.Keys(analyze(content).refs)) }

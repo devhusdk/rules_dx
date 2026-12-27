@@ -85,7 +85,7 @@ const PERLTIDY_FIX_ARGS: &[&str] = &[
 
 const PERLCRITIC_OUTPUT_ARGS: &[&str] = &["--nocolor", "--quiet", "--verbose", PERLCRITIC_FORMAT];
 
-const CHKTEX_CHECK_ARGS: &[&str] = &["-q", "-I0", "-f", CHKTEX_FORMAT];
+const CHKTEX_CHECK_ARGS: &[&str] = &["-q", "-I0", "-n44", "-S", "TabSize=1", "-f", CHKTEX_FORMAT];
 
 const SWIFT_FORMAT_CHECK_ARGS: &[&str] = &["format"];
 

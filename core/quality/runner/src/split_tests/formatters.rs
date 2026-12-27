@@ -1,12 +1,12 @@
 use super::analyzers::{bound, found, json_file, seen};
 use super::core_tools::{checked, refused, staged};
 use super::fixtures::{
-    Request, Tool, batched_request, edited, joined, parsed, plan_fixture, slashed, stable,
+    Request, Tool, batched_request, edited, parsed, plan_fixture, scratch_path, slashed, stable,
     stage_tool_files, tool_request,
 };
 use super::shard::{env_value, made_file};
 use super::tool_case::arguments;
-use quality_exec::schema::{EXECROOT, Run};
+use quality_exec::schema::{EXECROOT, Run, SCRATCH};
 use quality_result::proto::{Diagnostic, Severity};
 use serde_json::json;
 
@@ -69,7 +69,7 @@ fn with_report(
     let run = Run {
         files: report
             .1
-            .map(|text| (joined(report.0), text.as_bytes().to_vec()))
+            .map(|text| (scratch_path(SCRATCH, report.0), text.as_bytes().to_vec()))
             .into_iter()
             .collect(),
         ..checked(&planned, code, "", stderr)
@@ -186,6 +186,29 @@ fn zanuda_lists_the_typed_trees_of_its_batch_only() {
             Some("${execroot}/external/ocaml/lib/ocaml")
         );
     }
+}
+
+#[test]
+fn zanuda_turns_off_the_lints_that_its_config_does_not_name() {
+    let disabled = |config: Option<&str>| {
+        let made = tool_request(&ZANUDA, "lint", "x\n");
+        let files = [
+            (IMPL_TREE, "cmt"),
+            ("cfg/zanuda.txt", config.unwrap_or_default()),
+        ];
+        stage_tool_files(&made.1, &made.2, ZANUDA.id, &files);
+        if config.is_some() {
+            edited(&made.2, |doc| {
+                doc["tools"][ZANUDA.id]["config"] = json!(files[1].0);
+            });
+        }
+        let (_fixture, planned) = plan_fixture(made);
+        let args = arguments(&planned.stages[0].checks[0].command);
+        ["-no-exc_failwith", "-no-mutability_check", "-no-if_bool"]
+            .map(|flag| args.iter().any(|arg| arg == flag))
+    };
+    assert_eq!(disabled(None), [true, true, false]);
+    assert_eq!(disabled(Some("exc_failwith\n")), [false, true, true]);
 }
 
 #[test]

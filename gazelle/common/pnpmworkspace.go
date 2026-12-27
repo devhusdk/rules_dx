@@ -14,11 +14,11 @@ func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
 	if rel == "" || c == nil || c.RepoRoot == "" {
 		return false, nil
 	}
-	if found, err := hasManifest(c, path.Join(rel, npmManifestFile)); !found {
+	if found, err := HasManifest(c, path.Join(rel, npmManifestFile)); !found {
 		return false, err
 	}
 	for dir := range Parents(rel) {
-		locked, err := hasManifest(c, path.Join(dir, npmLockFile))
+		locked, err := HasManifest(c, path.Join(dir, npmLockFile))
 		if err != nil {
 			return false, err
 		}

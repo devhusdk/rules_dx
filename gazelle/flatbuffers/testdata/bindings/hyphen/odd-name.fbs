@@ -1,0 +1,5 @@
+namespace odd;
+
+struct Odd {
+  id: int;
+}

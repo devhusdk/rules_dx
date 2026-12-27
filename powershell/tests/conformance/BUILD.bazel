@@ -1,11 +1,9 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 powershell_library(
     name = "conformance",
@@ -28,6 +26,23 @@ powershell_library(
     testonly = True,
     srcs = ["lib/FormatDirty.psm1"],
     tags = ["manual"],
+)
+
+powershell_source_library(
+    name = "loose_dirty",
+    testonly = True,
+    srcs = [
+        "loose/Settings.psd1",
+        "loose/Start.ps1",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "loose_dirty_format",
+    actual = ":loose_dirty.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 powershell_binary(
@@ -97,7 +112,7 @@ dx_conformance_suite(
         ],
         "targets": [
             ":lock_hello",
-            "//tools/docs/powershell/fixture:ledger_docs",
+            "//tools/docs/powershell/fixture:ledger.docs",
         ],
     },
     lang = "powershell",
@@ -128,9 +143,66 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["powershell"],
+            "lint": [
+                "powershell",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "empty.Describe.ps1",
+        "fail.Describe.ps1",
+        "lock.psd1",
+        "pass.Describe.ps1",
+    ],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "lib/FormatDirty.psm1",
+        "lib/LintDirty.psm1",
+        "loose/Settings.psd1",
+        "loose/Start.ps1",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["powershell.stale.lock.json"],
+)
+
+powershell_source_library(
+    name = "powershell_sources",
+    srcs = [
+        "empty_test.ps1",
+        "fail_test.ps1",
+        "pass_test.ps1",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

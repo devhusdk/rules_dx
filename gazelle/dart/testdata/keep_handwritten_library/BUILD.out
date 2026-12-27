@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata")
 
 dart_package_metadata(
@@ -22,6 +22,15 @@ dart_library(
     name = "generated",
     srcs = [":model_gen"],
     package = ":pubspec-metadata",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 yaml_library(

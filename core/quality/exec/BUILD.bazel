@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -24,6 +24,7 @@ rust_library(
     ],
     crate_root = "src/exec_schema.rs",
     deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
     ] + on_windows(
@@ -50,6 +51,7 @@ rust_library(
     srcs = [
         "src/engine.rs",
         "src/host.rs",
+        "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
     ],
@@ -84,12 +86,14 @@ rust_test(
     srcs = [
         "src/engine.rs",
         "src/host.rs",
+        "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
         "src/tests/batching.rs",
         "src/tests/command_templates.rs",
         "src/tests/fixes.rs",
         "src/tests/hosted.rs",
+        "src/tests/jacoco.rs",
         "src/tests/mod.rs",
         "src/tests/notebook.rs",
         "src/tests/plan_capture.rs",
@@ -143,13 +147,12 @@ crate_allowlist_test(
     target_under_test = ":quality_exec",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "crate_allowlist_tests.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

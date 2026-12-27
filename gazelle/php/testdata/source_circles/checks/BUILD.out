@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "checks",
+    testonly = True,
+    srcs = [
+        "Data/Row.php",
+        "Kit/Kit.php",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//Shop"],
+)
+
+php_test(
+    name = "row_test",
+    srcs = ["RowTest.php"],
+    deps = [":checks"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

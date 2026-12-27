@@ -16,27 +16,68 @@ named after the target, such as `<name>.js`, or its only source.
 
 `javascript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
-`package_json` to use those of another package. To run the
-file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
-coverage uses the v8 provider.
+`package_json` to use those of another package. On Windows, Jest coverage uses
+the v8 provider.
+
+Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
+of the library that holds the Vitest or Vite configuration file. For coverage,
+add `@vitest/coverage-v8` to `package.json` and to `data`.
+
+Set `runner = "node"` and a `main` to run the file with Node.
+
+`dx generate` picks the runner. A file that imports `node:test`, `vitest` or
+`@jest/globals` gets that one. Any other test file gets the runner that the
+nearest `package.json` lists. When it lists both Jest and Vitest, the nearest
+`jest.config` or `vitest.config` file decides, and without one the test runs
+with Jest.
 
 ## Quality
 
-`biome` formats and lints JavaScript. It reads `biome.json` at the workspace
-root. JavaScript has no typecheck tool by default.
+| Check | Tools |
+| --- | --- |
+| Format | `biome` |
+| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc` |
+
+`biome` reads `biome.json` at the workspace root, and `eslint` reads
+`eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
+see [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 
 ```sh
 dx format --apply
 dx lint
+dx typecheck
 ```
 
-To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
-`eslint.config.mjs` at the workspace root:
+`tsc` checks the types of a file that starts with `// @ts-check`. To check
+every file, set `"checkJs": true` in a `tsconfig.json` and add it to `srcs`. In
+other files `tsc` reports only syntax errors.
+
+To turn a tool off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "javascript", lint = ["+eslint"])
+dx.tools(language = "javascript", lint = ["-eslint"])
 ```
+
+### Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each JavaScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `javascript_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. Svelte, Vue, Astro and MDX libraries and tests declare them too.
+These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Bench and fuzz
 

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -23,6 +24,8 @@ type BinarySpec struct {
 	Shared    func(src string, parsed ParsedSource) bool
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
+	Imports   func(src string, parsed ParsedSource) []string
+	Drops     func(binary, src string) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
@@ -76,6 +79,17 @@ func (b BinarySpec) staysInLibrary(src string, parsed ParsedSource) bool {
 	return b.MainClass || b.Shared != nil && b.Shared(src, parsed)
 }
 
+func (b BinarySpec) imports(src string, parsed ParsedSource) []string {
+	if b.Imports == nil {
+		return parsed.Imports
+	}
+	return b.Imports(src, parsed)
+}
+
+func (b *BinarySpec) drops(binary, src string) bool {
+	return b != nil && b.Drops != nil && b.Drops(binary, src)
+}
+
 func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {
 	imports := sync.OnceValue(func() []string {
 		files := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return !isSource(file) })
@@ -103,14 +117,11 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 	if args.File == nil || spec.Binaries == nil || spec.Binaries.MainClass {
 		return found
 	}
-	owners := make(map[string]int)
+	owners := FileOwners(args, kinds)
 	entries := NewEntries(args, kinds)
 	for _, r := range args.File.Rules {
 		if !spec.binaryKind(r.Kind()) {
 			continue
-		}
-		for _, src := range LocalSources(args.File, r, spec.Binaries.sourceAttr()) {
-			owners[src]++
 		}
 		src, shaped := spec.Binaries.source(args.File, r)
 		if !shaped || r.ShouldKeep() || !spec.IsSource(src) {
@@ -123,11 +134,11 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 			found[src] = ExistingBinary{Rule: r, Edited: edited}
 		}
 	}
-	for src, count := range owners {
-		if count > 1 {
-			delete(found, src)
-		}
-	}
+	maps.DeleteFunc(found, func(src string, existing ExistingBinary) bool {
+		return slices.ContainsFunc(owners.Of(src), func(o Owner) bool {
+			return o.Ours() && spec.binaryKind(o.Kind) && o.Attr == spec.Binaries.sourceAttr() && o.Name != existing.Rule.Name()
+		})
+	})
 	return found
 }
 
@@ -138,7 +149,9 @@ func dependsOnlyOn(r *rule.Rule, lib label.Label, implicit []string) bool {
 	}
 	_, selects, ok := splitSelects(deps)
 	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool {
-		return !isTarget(dep, lib) && !slices.Contains(implicit, dep)
+		return !isTarget(dep, lib) && !slices.ContainsFunc(implicit, func(known string) bool {
+			return CanonicalLabel(lib, known) == CanonicalLabel(lib, dep)
+		})
 	})
 }
 
@@ -295,7 +308,7 @@ func JoinDot(a, b string) string {
 }
 
 func (spec SingleDirSpec) fileClass(src string) string {
-	stem := stemOf(src)
+	stem := stemOf(path.Base(src))
 	if spec.Binaries.FileClass == nil {
 		return stem
 	}
@@ -311,7 +324,7 @@ func (spec SingleDirSpec) mainClass(main mainSource) string {
 
 func (spec SingleDirSpec) namedAfter(class, src string) bool {
 	outer := outerClass(class)
-	return outer == stemOf(src) || outer == spec.fileClass(src)
+	return outer == stemOf(path.Base(src)) || outer == spec.fileClass(src)
 }
 
 func (spec SingleDirSpec) replacedBy(lib dirLibrary, main mainSource, written, class string) bool {
@@ -392,6 +405,6 @@ func (spec SingleDirSpec) ownsBinaries(args language.GenerateArgs, kinds map[str
 			}
 			return generated.named(r.Name())
 		}
-		return owns == nil || owns(r)
+		return owns(r)
 	}
 }

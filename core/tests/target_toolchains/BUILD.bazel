@@ -1,16 +1,8 @@
-load("//cc/tests/fixtures/custom_gcc:toolchain.bzl", "custom_gcc_x86_64_toolchain")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/tests/fixtures/external_toolchain:fake_cc_toolchain.bzl", "fake_cc_toolchain")
-load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift/tests/fixtures/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
 load(":defs.bzl", "target_toolchain")
-
-package(default_visibility = ["//:__subpackages__"])
-
-custom_gcc_x86_64_toolchain(
-    name = "custom_gcc_x86_64",
-    declare = target_toolchain,
-)
+load(":failing_toolchain.bzl", "failing_toolchain")
 
 [
     (
@@ -31,7 +23,21 @@ custom_gcc_x86_64_toolchain(
     ]
 ]
 
-sdk_not_registered(
+fake_cc_toolchain(
+    name = "external_shared_header_tool_cc_toolchain",
+    compiler = "clang",
+    cpp_tool_file = "//cc/tests/fixtures/external_toolchain:generated_cpp_tool",
+    target = "x86_64-unknown-linux-gnu",
+    tool_file = "//cc/tests/fixtures/external_toolchain:generated_cc_tool",
+)
+
+target_toolchain(
+    name = "external_shared_header_tool",
+    toolchain = ":external_shared_header_tool_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+failing_toolchain(
     name = "cuda_resolved",
     message = "clang_syntax resolved the CUDA toolchain",
     tags = ["manual"],
@@ -65,12 +71,11 @@ target_toolchain(
     toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "failing_toolchain.bzl",
     ],
-    tags = ["corpus"],
 )

@@ -24,9 +24,9 @@ impl RepoOwners {
                 && let Some(lang) = language(&label.value, manifests)
             {
                 pinned.extend(
-                    file.use_repos(binding)
+                    file.repo_imports(binding)
                         .into_iter()
-                        .map(|(repo, _)| (repo.to_owned(), lang.to_owned())),
+                        .map(|import| (import.repo, lang.to_owned())),
                 );
             }
             if let (Some(repo), Some(pins)) = (call.str("name"), call.str("pins"))
@@ -67,6 +67,20 @@ impl RepoOwners {
             .then(|| langs.first().map(String::as_str))
             .flatten()
     }
+
+    #[inline]
+    #[must_use]
+    pub fn owned_by<'repo>(
+        &self,
+        lang: &str,
+        canonical: &'repo BTreeSet<String>,
+    ) -> Vec<&'repo str> {
+        canonical
+            .iter()
+            .map(String::as_str)
+            .filter(|repo| repo.split('+').any(|part| self.owner(part) == Some(lang)))
+            .collect()
+    }
 }
 
 fn file_extensions(manifest: &Value) -> impl Iterator<Item = &str> {
@@ -89,13 +103,13 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const MODULE: &str = "nvcc = use_extension(\"//cuda:extensions.bzl\", \"cuda\")\n\
+    const MODULE: &str = "nvcc = use_extension(\"//cuda/private:extensions.bzl\", \"cuda\")\n\
         use_repo(nvcc, \"cuda\", \"nvcc_hub\")\n\
-        shared = use_extension(\"//core:extensions.bzl\", \"dx_pins\")\n\
+        shared = use_extension(\"//core/private:pins_extension.bzl\", \"dx_pins\")\n\
         use_repo(shared, \"sources\")\n\
         shared.archive(name = \"rules_native\", pins = \"//cuda:pins.json\")\n\
         shared.archive(name = \"tools\", pins = \"//core/quality:lock.json\")\n\
-        other = use_extension(\"@upstream//cuda:extensions.bzl\", \"cuda\")\n\
+        other = use_extension(\"@upstream//cuda/private:extensions.bzl\", \"cuda\")\n\
         use_repo(other, \"foreign\")\n";
 
     fn owners() -> RepoOwners {
@@ -136,6 +150,32 @@ mod tests {
         assert_eq!(owners.owner("aspect_rules_js"), Some("javascript"));
         assert_eq!(owners.owner("rules_h"), None);
         assert_eq!(owners.owner("bazel_skylib"), None);
+    }
+
+    #[test]
+    fn a_canonical_repo_is_owned_through_its_module_extension_or_name() {
+        let fetched = [
+            "aspect_rules_js++npm+hub",
+            "bazel_skylib+",
+            "rules_cc+",
+            "rules_dx++cuda+toolchains",
+            "rules_dx++dx_pins+rules_native",
+            "rules_dx++dx_pins+sources",
+        ]
+        .map(str::to_owned)
+        .into();
+        assert_eq!(
+            owners().owned_by("cuda", &fetched),
+            [
+                "rules_dx++cuda+toolchains",
+                "rules_dx++dx_pins+rules_native"
+            ]
+        );
+        assert_eq!(
+            owners().owned_by("javascript", &fetched),
+            ["aspect_rules_js++npm+hub"]
+        );
+        assert_eq!(owners().owned_by("cc", &fetched), ["rules_cc+"]);
     }
 
     #[test]

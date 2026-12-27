@@ -1,0 +1,9 @@
+{
+  "ecosystem": "nuget",
+  "packages": [
+    {"name": "NUnitLite", "provides": ["NUnitLite"]},
+    {"name": "NUnit", "provides": ["NUnit.Framework"]},
+    {"name": "xunit.runner.utility", "provides": ["Xunit.Runners"]},
+    {"name": "xunit.assert", "provides": ["Xunit"]}
+  ]
+}

@@ -4,13 +4,15 @@ use quality_exec_schema::schema::Step;
 
 use quality_preflight::terraform_preflight;
 
-use super::split::SplitCheck;
+use super::explicit_steps::staged_path;
+use super::split::{CheckInput, SplitCheck};
+use super::staging::ZIZMOR_CONFIG_REL;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, deadnix_reports, execution, lines_of,
-    lychee_online, yamlfmt_document_start,
+    yamlfmt_document_start,
 };
 
-const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
+pub(super) const ZIZMOR_DEFAULTS: &str = include_str!("../../../configs/zizmor/config.txt");
 const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
 
 pub(super) const ARM_DIR_REL: &str = "dx-bicep-arm";
@@ -139,20 +141,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
-        id: "lychee",
-        invocation: Some(|input| {
-            Ok(commands::lychee_check(
-                &input.tool.binary,
-                input.refs,
-                input.scratch_root,
-                lychee_online(input.tool),
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
         id: "nixfmt",
         invocation: Some(|input| Ok(commands::nixfmt_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
@@ -214,7 +202,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
         id: "zizmor",
-        invocation: Some(|input| zizmor_check_invocation(input.tool, input.refs, input.config)),
+        invocation: Some(zizmor_check_invocation),
         per_file_on_failure: |_| false,
     },
 ];
@@ -371,16 +359,17 @@ pub(super) fn yamlfmt_check_invocation(
     commands::yamlfmt_check(&tool.binary, refs, config, yamlfmt_document_start(tool))
 }
 
-pub(super) fn zizmor_check_invocation(
-    tool: &RealTool,
-    refs: &[&Path],
-    config: Option<&Path>,
-) -> Result<commands::Invocation, RunnerError> {
-    let persona = bound_lines("zizmor", tool, config, ZIZMOR_DEFAULT_PERSONA)?
+fn zizmor_check_invocation(input: &CheckInput<'_>) -> Result<commands::Invocation, RunnerError> {
+    let persona = bound_lines("zizmor", input.tool, input.config, ZIZMOR_DEFAULTS)?
         .into_iter()
         .next()
         .ok_or_else(|| execution("zizmor", "zizmor config names no persona".to_owned()))?;
-    Ok(commands::zizmor_check(&tool.binary, refs, &persona))
+    Ok(commands::zizmor_check(
+        &input.tool.binary,
+        input.refs,
+        &staged_path(input.scratch_root, ZIZMOR_CONFIG_REL),
+        &persona,
+    ))
 }
 
 pub(super) fn structure_test_configs(root: &Path, configs: &[String]) -> Vec<PathBuf> {

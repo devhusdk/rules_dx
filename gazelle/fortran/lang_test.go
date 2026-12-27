@@ -85,6 +85,43 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+func TestProgramsInATestDirectoryAreTests(t *testing.T) {
+	sources := map[string]string{"check.f90": mainProgram, "test.f90": mainProgram, "greet.f90": greetModule}
+	for rel, want := range map[string]map[string]string{
+		"test":          {"check_test": TestKind, "check_test.srcs": `["check.f90"]`, "test_test": TestKind},
+		"pkg/test/unit": {"check_test": TestKind, "test_test": TestKind},
+		"pkg/contest":   {"check": BinaryKind, "test": BinaryKind},
+	} {
+		t.Run(rel, func(t *testing.T) {
+			library, err := common.DirTargetName(rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want[library+".srcs"] = `["greet.f90"]`
+			fixture.RerunAt(t, NewLanguage, rel, "", fixture.Step{Write: sources, Want: want}, fixture.Step{Remove: []string{"check.f90"}, Want: map[string]string{"check": "", "check_test": "", library + ".srcs": want[library+".srcs"]}})
+		})
+	}
+}
+
+func TestAnIncludeBelowThePackageIsNoSource(t *testing.T) {
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/greet.f90":      "module greet\ninclude 'parts/body.f90'\nend module greet\n",
+		"pkg/demo/parts/body.f90": "integer :: x\n",
+	}, []string{"greet.f90", "parts/body.f90"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("fortran_library(\n    name = \"demo\",\n    srcs = [\"greet.f90\"],\n    # keep\n    hdrs = [\"parts/body.f90\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	result := NewLanguage().GenerateRules(args)
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want 1", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "greet.f90" {
+		t.Errorf("srcs = %q, want greet.f90", got)
+	}
+}
+
 func TestIncludedFilesAreRead(t *testing.T) {
 	fixture.CheckReads(t, NewLanguage, "pkg/demo/body.inc", func(t *testing.T) language.GenerateArgs {
 		return fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/greet.f90": "include 'body.inc'\n", "pkg/demo/body.inc": ""}, []string{"body.inc", "greet.f90"})
@@ -156,8 +193,11 @@ func TestImportsInAConditionAreOptional(t *testing.T) {
 			lang.Before(t.Context())
 			lang.Configure(cfg, "pkg/demo", args.File)
 			result := lang.GenerateRules(args)
-			if len(result.Gen) != 1 {
-				t.Fatalf("generated %d rules, want 1", len(result.Gen))
+			if result.Gen[0].Name() != "main" {
+				t.Fatalf("generated %s first, want main", result.Gen[0].Name())
+			}
+			if tc.build == library && len(fixture.Created(t, lang, args.File, result)) != 1 {
+				t.Fatal("want only main beside the written library")
 			}
 			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 			lib := rule.NewRule(LibraryKind, "lib")

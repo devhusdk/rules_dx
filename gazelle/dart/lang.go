@@ -1,6 +1,9 @@
 package dart
 
 import (
+	"cmp"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -34,7 +37,6 @@ func entryKind() rule.KindInfo {
 
 func libraryKind() rule.KindInfo {
 	return rule.KindInfo{
-		MatchAttrs:     []string{"package"},
 		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"deps": true, "package": true, "srcs": true},
 		ResolveAttrs:   map[string]bool{"deps": true},
@@ -76,25 +78,70 @@ func NewLanguage() language.Language {
 		IsImportSource: func(name string) bool { return common.HasExt(name, []string{".dart"}) },
 		External:       "pub",
 		UnresolvedHint: "declare the package in the pub manifest, run pub get, and name the pub lock in a from_lock tag in MODULE.bazel; or add an exact # gazelle:resolve dart mapping",
+		Find:           findImport,
 		Generate:       generateRules,
 	})}
 }
 
-func (l *dartLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != LibraryKind && r.Kind() != FlutterLibraryKind {
+func (l *dartLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if !isLibrary(r.Kind()) {
 		return nil
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: packageName(r, f)}}
+	defer common.UnmapKinds(c, f, dartKinds)()
+	name := packageName(r, f)
+	whole := resolve.ImportSpec{Lang: languageName, Imp: name}
+	files := fileSpecs(name, r, f)
+	if len(files) == 0 || len(files) < len(r.AttrStrings("srcs")) {
+		return l.Indexed(r, f, append(files, whole))
+	}
+	files = l.Indexed(r, f, files)
+	if r.Name() != name && slices.ContainsFunc(f.Rules, func(other *rule.Rule) bool {
+		return other.Name() == name && isLibrary(other.Kind()) && packageName(other, f) == name
+	}) {
+		return files
+	}
+	return append(files, whole)
+}
+
+func fileSpecs(packageName string, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if f == nil {
+		return nil
+	}
+	var specs []resolve.ImportSpec
+	for _, src := range common.LocalSources(f, r, "srcs") {
+		if !strings.HasSuffix(src, sourceExt) {
+			continue
+		}
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: path.Join(f.Pkg, src)})
+		if public, ok := strings.CutPrefix(src, libDir+"/"); ok {
+			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: packageScheme + packageName + "/" + public})
+		}
+	}
+	return specs
+}
+
+func wrapRefs(refs []common.ImportRef) any {
+	slices.SortFunc(refs, func(a, b common.ImportRef) int { return cmp.Compare(a.Spec, b.Spec) })
+	return common.WrapRefImportSet(slices.Compact(refs))
+}
+
+func findImport(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
+	whole := resolve.ImportSpec{Lang: languageName, Imp: ref.Root}
+	if override, mapped := common.FindRuleWithOverride(c, whole, languageName); mapped {
+		return common.JSLookup{Override: override, HasOverride: true}
+	}
+	file := resolve.ImportSpec{Lang: languageName, Imp: ref.Spec}
+	if matches := ix.FindRulesByImportWithConfig(c, file, languageName); len(matches) > 0 {
+		return common.JSLookup{Matches: matches}
+	}
+	return common.JSLookup{Matches: ix.FindRulesByImportWithConfig(c, whole, languageName)}
 }
 
 func packageName(r *rule.Rule, f *rule.File) string {
-	if ref := strings.TrimPrefix(r.AttrString("package"), ":"); ref != "" && f != nil {
-		for _, m := range f.Rules {
-			if m.Kind() == MetadataKind && m.Name() == ref {
-				if name := m.AttrString("package_name"); name != "" {
-					return name
-				}
-			}
+	if ref := r.AttrString("package"); ref != "" && f != nil {
+		metadata, _ := common.LocalSource(f.Pkg, ref)
+		if m := common.ExistingRule(f, MetadataKind, metadata); m != nil && m.AttrString("package_name") != "" {
+			return m.AttrString("package_name")
 		}
 	}
 	return r.Name()

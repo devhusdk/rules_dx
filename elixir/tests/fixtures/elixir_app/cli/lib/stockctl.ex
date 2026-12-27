@@ -6,6 +6,7 @@ defmodule Stockctl do
   @doc """
   Escript entry point.
   """
+  @spec main([charlist()]) :: no_return()
   def main(args) do
     {:ok, _} = Application.ensure_all_started(:stock)
     {lines, status} = run(Enum.map(args, &List.to_string/1))
@@ -23,12 +24,17 @@ defmodule Stockctl do
         {:error, reason} -> {:halt, {["error: " <> inspect(reason) | lines], 1}}
       end
     end)
-    |> then(fn {lines, status} -> {Enum.reverse([Stock.Ledger.snapshot() | lines]), status} end)
+    |> then(fn {lines, status} ->
+      {Enum.reverse([Stock.Ledger.snapshot() | lines]), status}
+    end)
   end
 
   defp command("add " <> text), do: apply_item(text, &Stock.Ledger.add/1)
   defp command("take " <> text), do: apply_item(text, &Stock.Ledger.take/1)
-  defp command("count " <> name), do: {:ok, Integer.to_string(Stock.Ledger.count(name))}
+
+  defp command("count " <> name),
+    do: {:ok, Integer.to_string(Stock.Ledger.count(name))}
+
   defp command(other), do: {:error, {:unknown_command, other}}
 
   defp apply_item(text, fun) do

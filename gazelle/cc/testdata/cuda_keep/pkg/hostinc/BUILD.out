@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//cuda:defs.bzl", "cuda_library")
 
 # gazelle:resolve cc kernel.cuh //pkg/hostinc:kernel
@@ -15,4 +16,10 @@ cc_library(
     srcs = ["app.cc"],
     visibility = ["//visibility:public"],
     deps = [":kernel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

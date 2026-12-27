@@ -1,11 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//ansible:defs.bzl", "ansible_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//core:defs.bzl", "json_library")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ansible_library(
     name = "conformance",
@@ -25,6 +24,22 @@ ansible_library(
     srcs = ["lint_dirty.yml"],
     playbooks = ["lint_dirty.yml"],
     tags = ["manual"],
+)
+
+ansible_library(
+    name = "typo_dirty",
+    srcs = ["typo_dirty.yml"],
+    playbooks = ["typo_dirty.yml"],
+    tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = [
+        "ansible",
+        "yaml",
+    ],
+    owner = "conformance",
 )
 
 dx_conformance_suite(
@@ -65,9 +80,36 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+dx_lint_error_test(
+    name = "check_target_typo_error_test",
+    lang = "ansible",
+    line = 7,
+    rule = "",
+    source = "typo_dirty.yml",
+    target = ":typo_dirty.lint",
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "format_dirty.yml",
+        "lint_dirty.yml",
+        "typo_dirty.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["ansible.stale.lock.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

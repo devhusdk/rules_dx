@@ -147,14 +147,15 @@ func SuffixTestName(name string, exts, suffixes []string) (string, error) {
 }
 
 type Claimant struct {
-	Name   string
-	Source string
-	Kind   string
-	Kinds  []string
-	Yield  func()
-	Holder *rule.Rule
-	Test   *rule.Rule
-	Sole   bool
+	Name    string
+	Source  string
+	Kind    string
+	Kinds   []string
+	Yield   func()
+	Holder  *rule.Rule
+	Blocked string
+	Test    *rule.Rule
+	Sole    bool
 }
 
 type CollisionError struct {

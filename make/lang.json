@@ -17,13 +17,7 @@
 	"pins": [],
 	"quality": {
 		"bzl": "make/private/quality:make.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["checkmake", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": [".mk"],
-		"file_names": ["GNUmakefile", "Makefile", "makefile"],
-		"capabilities": ["format", "lint"]
+		"file_names": ["GNUmakefile", "Makefile", "makefile"]
 	}
 }

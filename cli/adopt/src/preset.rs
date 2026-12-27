@@ -228,7 +228,7 @@ pub fn write_preset(
     let state = inspect_preset(root)?;
     notes.extend(state.notes());
     if state.will_import() {
-        let pin = fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
+        let pin = read_if_exists(root, ".bazelversion")?.unwrap_or_default();
         notes.extend(old_pin_note(&pin));
         let registry = (!sets_registry(root)?).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
         let mut text = prepend_import(&state.rc_text, registry);
@@ -400,6 +400,23 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_bazel_pin_stops_the_preset() {
+        for (name, unreadable) in [("folder", None), ("latin1", Some(b"9.0.0 # caf\xe9\n"))] {
+            let scratch = tempdir("dx-preset-pin-");
+            let root = scratch.path();
+            let pin = root.join(".bazelversion");
+            match unreadable {
+                None => fs::create_dir_all(&pin).expect(name),
+                Some(bytes) => fs::write(&pin, bytes).expect(name),
+            }
+            let error = write_preset(root, &mut Applied::default(), &mut Vec::new())
+                .expect_err("unreadable pin");
+            assert!(error.to_string().contains(".bazelversion"), "{error}");
+            assert!(!root.join(BAZELRC).exists(), "{name}");
+        }
+    }
+
+    #[test]
     fn a_tracked_file_counts_as_owned_even_when_an_ignore_line_names_it() {
         let scratch = tempdir("dx-preset-tracked-");
         let sandbox = tempdir("dx-preset-tracked-git-");
@@ -478,7 +495,11 @@ mod tests {
     fn collision_and_symlinked_rc_add_no_import() {
         let scratch = tempdir("dx-preset-collide-");
         let root = scratch.path();
-        fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
+        fs::write(
+            root.join(".bazelrc"),
+            "test --test_verbose_timeout_warnings\n",
+        )
+        .expect("rc");
         let (first_wrote, first_notes) = apply(root);
         assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
         assert!(
@@ -487,7 +508,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(root.join(".bazelrc")).expect("read"),
-            "build --verbose_failures\n"
+            "test --test_verbose_timeout_warnings\n"
         );
         #[cfg(unix)]
         {

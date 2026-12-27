@@ -20,24 +20,29 @@ pub(crate) fn names_main_package(workspace: &Path, line: &str) -> bool {
     )
 }
 
-pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
-    let roots = roots(workspace);
-    let text = plain_stderr(stderr);
-    let mut found = false;
-    let mut packages = BTreeSet::new();
-    for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
-        let Some(package) = error_package(line, &roots) else {
-            continue;
-        };
-        found = true;
-        if let ErrorPackage::Main(package) = package {
-            let _inserted = packages.insert(package);
-        }
-    }
-    found.then_some(packages)
+#[derive(Default)]
+pub(crate) struct BrokenPackages {
+    pub(crate) has_external: bool,
+    pub(crate) main: BTreeSet<String>,
 }
 
-#[derive(Default)]
+pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> BrokenPackages {
+    let roots = roots(workspace);
+    let text = plain_stderr(stderr);
+    let mut broken = BrokenPackages::default();
+    for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
+        match error_package(line, &roots) {
+            Some(ErrorPackage::Main(package)) => {
+                let _inserted = broken.main.insert(package);
+            }
+            Some(ErrorPackage::External) => broken.has_external = true,
+            None => {}
+        }
+    }
+    broken
+}
+
+#[derive(Debug, Default)]
 pub(super) struct LoadErrors {
     absent_packages: BTreeSet<String>,
     absent_targets: BTreeSet<String>,
@@ -84,7 +89,12 @@ impl LoadErrors {
         let download = quoted_after(entry, "no such package '@@", "//")
             .filter(|_| entry.contains("download is disabled"));
         let user = quoted_after(entry, "referenced by '", "'");
-        if let Some(package) = failed_package(entry) {
+        let skipped = quoted_after(entry, "Skipping '", "'")
+            .and_then(Label::parse)
+            .filter(|label| label.repo == Repo::Local);
+        if let (Some(label), Some(_)) = (skipped, download) {
+            self.add_broken(label.package.to_owned(), download);
+        } else if let Some(package) = failed_package(entry) {
             if let ErrorPackage::Main(package) = package {
                 self.add_broken(package, download);
             }

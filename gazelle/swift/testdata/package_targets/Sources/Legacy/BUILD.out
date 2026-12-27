@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
+
+swift_library(
+    name = "help",
+    srcs = ["Helpers/Help.swift"],
+    visibility = ["//visibility:public"],
+)
+
+swift_binary(
+    name = "Legacy",
+    srcs = ["main.swift"],
+    deps = ["//Sources/Greeter"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

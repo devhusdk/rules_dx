@@ -104,12 +104,16 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 	}
 	var specs, provided []resolve.ImportSpec
-	for _, src := range common.LocalSources(f, r, "srcs") {
+	srcs := common.LocalSources(f, r, "srcs")
+	for _, src := range srcs {
 		if IsTestFile(src) {
 			continue
 		}
 		p := path.Join(pkg, src)
 		stub := strings.HasSuffix(src, ".pyi")
+		if stub && slices.Contains(srcs, strings.TrimSuffix(src, "i")) {
+			continue
+		}
 		if !stub && !strings.HasSuffix(src, ".py") {
 			continue
 		}

@@ -3,7 +3,10 @@ load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "source",
-    srcs = ["shared.py"],
+    srcs = [
+        "shared.py",
+        "shared.pyi",
+    ],
     imports = ["."],
     visibility = ["//visibility:public"],
 )

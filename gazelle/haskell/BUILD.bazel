@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "boot.go",
         "doc.go",
+        "imported.go",
         "lang.go",
         "naming.go",
         "parser.go",

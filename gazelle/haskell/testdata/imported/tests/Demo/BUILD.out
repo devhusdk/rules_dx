@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//haskell:defs.bzl", "haskell_library")
+
+haskell_library(
+    name = "Demo",
+    srcs = ["WordSpec.hs"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

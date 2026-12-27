@@ -1,0 +1,10 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_test")
+
+haskell_test(
+    name = "written_test",
+    srcs = [
+        "All.hs",
+        "OneSpec.hs",
+    ],
+    main_function = "All.main",
+)

@@ -303,6 +303,7 @@ pub(crate) fn commit_notes(
     tag: &str,
     diff_paths: &[String],
     workspace: Option<&OsString>,
+    notes_limit: usize,
 ) -> Result<String, GithubError> {
     let previous = git_output(
         env,
@@ -341,13 +342,34 @@ pub(crate) fn commit_notes(
         args.extend(diff_paths.iter().map(String::as_str));
         let diff = git_output(env, workspace, &args)?;
         let section = diff_section(diff_paths, previous.as_deref(), &diff);
-        if notes.len() + section.len() <= BODY_LIMIT {
+        if notes.len() + section.len() <= notes_limit {
             notes.push_str(&section);
         } else {
-            notes.push_str(&diff_command(diff_paths, &base, tag));
+            let command = diff_command(diff_paths, &base, tag);
+            notes = cut_to(&notes, notes_limit.saturating_sub(command.len()), &range);
+            notes.push_str(&command);
         }
+        return Ok(notes);
     }
-    Ok(notes)
+    Ok(cut_to(&notes, notes_limit, &range))
+}
+
+fn cut_to(notes: &str, notes_limit: usize, range: &str) -> String {
+    if notes.len() <= notes_limit {
+        return notes.to_owned();
+    }
+    let tail = format!(
+        "\nThe list is too long for the release notes. Run:\n\n```sh\ngit log {range}\n```\n"
+    );
+    let mut kept = String::new();
+    for line in notes.split_inclusive('\n') {
+        if kept.len() + line.len() + tail.len() > notes_limit {
+            break;
+        }
+        kept.push_str(line);
+    }
+    kept.push_str(&tail);
+    kept
 }
 
 fn changes_heading(paths: &[String]) -> String {
@@ -662,19 +684,6 @@ pub(crate) fn github_main_checked(
         }
     };
     let tag_text_ref = tag_text.as_str();
-    let notes_text: Result<Option<String>, GithubError> = match *notes {
-        Notes::None => Ok(None),
-        Notes::Commits(ref diff) => match tag_error {
-            None => commit_notes(env, tag_text_ref, diff, workspace.as_ref()).map(Some),
-            Some(error) => Err(error),
-        },
-        Notes::File(ref rloc) => match run.resolve(rloc) {
-            Some(path) => path_io::read_to_string(&path)
-                .map(Some)
-                .map_err(GithubError::Notes),
-            None => return 1,
-        },
-    };
     let section = if attestations.is_empty() {
         None
     } else {
@@ -700,6 +709,32 @@ pub(crate) fn github_main_checked(
         };
         Some(attestation_section(&repo_next, &names))
     };
+    let notes_limit =
+        BODY_LIMIT.saturating_sub(section.as_deref().map_or(0, |text| text.len() + 2));
+    let notes_text: Result<Option<String>, GithubError> = match *notes {
+        Notes::None => Ok(None),
+        Notes::Commits(ref diff) => match tag_error {
+            None => {
+                commit_notes(env, tag_text_ref, diff, workspace.as_ref(), notes_limit).map(Some)
+            }
+            Some(error) => Err(error),
+        },
+        Notes::File(ref rloc) => match run.resolve(rloc) {
+            Some(path) => path_io::read_to_string(&path)
+                .map(Some)
+                .map_err(GithubError::Notes),
+            None => return 1,
+        },
+    };
+    if let Ok(Some(ref text)) = notes_text
+        && text.chars().count() > notes_limit
+    {
+        drop(writeln!(
+            io::stderr(),
+            "github_deploy: the release notes are longer than the {BODY_LIMIT} characters GitHub accepts"
+        ));
+        return 1;
+    }
     let notes_text_ref = notes_text.map(|text| with_attestations(text, section.as_deref()));
     let Some(sign_mode) = SignMode::parse(signing.mode) else {
         drop(writeln!(
@@ -1444,7 +1479,7 @@ mod tests {
             let tag = resolve_tag(&env, "current", None).expect("tag");
             (
                 tag.clone(),
-                commit_notes(&env, &tag, &[], None).expect("notes"),
+                commit_notes(&env, &tag, &[], None, BODY_LIMIT).expect("notes"),
             )
         };
         assert_eq!(tag, "v1.1.0");
@@ -1468,7 +1503,8 @@ mod tests {
         let bin = scratch.path().join("bin");
         fake_git(&bin);
         let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
-        let notes = commit_notes(&env, "v1.1.0", &["api/".to_owned()], None).expect("notes");
+        let notes =
+            commit_notes(&env, "v1.1.0", &["api/".to_owned()], None, BODY_LIMIT).expect("notes");
         assert!(notes.contains("## Fixes"), "{notes}");
         assert!(
             notes.ends_with(
@@ -1484,12 +1520,26 @@ mod tests {
         let bin = scratch.path().join("bin");
         fake_git(&bin);
         let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
-        let notes = commit_notes(&env, "v1.1.0", &["big/".to_owned()], None).expect("notes");
+        let notes =
+            commit_notes(&env, "v1.1.0", &["big/".to_owned()], None, BODY_LIMIT).expect("notes");
         assert!(notes.len() <= BODY_LIMIT, "{}", notes.len());
         assert!(
             notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn commit_notes_past_the_room_end_with_a_git_log_command() {
+        let scratch = scratch_dir();
+        let bin = scratch.path().join("bin");
+        fake_git(&bin);
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let full = commit_notes(&env, "v1.1.0", &[], None, BODY_LIMIT).expect("notes");
+        let notes_limit = full.len() - 1;
+        let notes = commit_notes(&env, "v1.1.0", &[], None, notes_limit).expect("notes");
+        assert!(notes.len() <= notes_limit, "{notes}");
+        assert!(notes.ends_with("git log v1.0.0..v1.1.0\n```\n"), "{notes}");
     }
 
     #[test]

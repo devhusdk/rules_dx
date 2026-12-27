@@ -1,3 +1,4 @@
+load("@rules_dx//capnproto:defs.bzl", "capnproto_rust_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
@@ -97,4 +98,11 @@ capnproto_java_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+capnproto_rust_library(
+    name = "conformance_rust",
+    testonly = True,
+    library = ":conformance",
+    visibility = ["//visibility:public"],
 )

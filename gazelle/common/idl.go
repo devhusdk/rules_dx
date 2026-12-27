@@ -28,7 +28,39 @@ type IDLSpec struct {
 	Bindings    []IDLBinding
 	Generated   func(source IDLSource) GeneratedNames
 	RustRuntime string
+	RustModule  func(stem string) string
 	TypeNames   func(path string) ([]string, error)
+}
+
+func (s IDLSpec) lookups(pkg, name string) []string {
+	if s.AbsoluteDep && strings.HasPrefix(name, "/") {
+		return []string{path.Clean(strings.TrimPrefix(name, "/"))}
+	}
+	return []string{path.Join(pkg, name), path.Clean(name)}
+}
+
+var rustIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// Why: a crate needs the crates of the schemas it imports, so one schema that has no Rust module leaves every schema above it without a crate.
+func (s IDLSpec) hasRustCrate(c *config.Config, parse func([]byte) []string, schema string, seen map[string]bool) bool {
+	if seen[schema] {
+		return true
+	}
+	seen[schema] = true
+	if !rustIdentifier.MatchString(s.RustModule(strings.TrimSuffix(path.Base(schema), path.Ext(schema)))) {
+		return false
+	}
+	content, err := ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(schema)))
+	if err != nil {
+		return true
+	}
+	for _, name := range parse(content) {
+		files := s.lookups(path.Dir(schema), name)
+		if i := slices.IndexFunc(files, func(file string) bool { return IsFile(c, file) }); i >= 0 && !s.hasRustCrate(c, parse, files[i], seen) {
+			return false
+		}
+	}
+	return true
 }
 
 type IDLSource struct {
@@ -93,7 +125,7 @@ func idlBindingKinds(spec IDLSpec) map[string]rule.KindInfo {
 	return kinds
 }
 
-func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func addIDLBindings(spec IDLSpec, parse func([]byte) []string, args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	if len(result.Gen) == 0 && len(result.Empty) == 0 {
 		return result
 	}
@@ -124,7 +156,14 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 		if lib.Kind() != spec.Kind {
 			continue
 		}
+		seen := make(map[string]bool)
+		noCrate := slices.ContainsFunc(lib.AttrStrings("srcs"), func(src string) bool {
+			return spec.RustModule != nil && !spec.hasRustCrate(args.Config, parse, path.Join(args.Rel, src), seen)
+		})
 		for _, b := range active {
+			if b.Attr == "library" && noCrate {
+				continue
+			}
 			r := rule.NewRule(b.Kind, lib.Name()+b.Infix)
 			var imports any
 			if b.Attr == "library" {
@@ -495,12 +534,7 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 		IsStdLib: func(name string) bool {
 			return spec.StdPrefix != "" && strings.HasPrefix(name, spec.StdPrefix)
 		},
-		Lookups: func(pkg, name string) []string {
-			if spec.AbsoluteDep && strings.HasPrefix(name, "/") {
-				return []string{path.Clean(strings.TrimPrefix(name, "/"))}
-			}
-			return []string{path.Join(pkg, name), path.Clean(name)}
-		},
+		Lookups:        spec.lookups,
 		UnresolvedHint: hint,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			result := GenerateSingleDir(args, map[string]rule.KindInfo{spec.Kind: kinds[spec.Kind]}, SingleDirSpec{
@@ -517,7 +551,7 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 				},
 				Wrap: WrapImportSet,
 			}, rep)
-			return addIDLBindings(spec, args, result)
+			return addIDLBindings(spec, parse, args, result)
 		},
 	})}
 }

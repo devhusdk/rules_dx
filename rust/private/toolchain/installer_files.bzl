@@ -9,6 +9,7 @@ _INSTALLER = "installer.exe"
 
 def _installer_files_impl(rctx):
     extractor = rctx.path(rctx.attr._seven_zip)
+    rctx.watch(extractor)
     fetch_pinned(rctx, urls = rctx.attr.urls, sha256 = rctx.attr.sha256, download_as = _INSTALLER)
     seven_zip_extract(rctx, extractor, _INSTALLER, "extracted")
     if not rctx.path("extracted/" + rctx.attr.binary).exists:

@@ -3,13 +3,14 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("//core:license.bzl", "accepted_ids")
 load("//core:repo.bzl", "hub_repo")
+load(":app_sdk.bzl", "app_sdk_substitutions")
 load(":app_sdk_repo.bzl", "android_app_sdk_repo", "android_home_sdk_repo")
 load(":build_tools_repo.bzl", "android_build_tools_repo")
 load(":emulator_repo.bzl", "android_emulator_repo")
 load(":ndk_repo.bzl", "android_ndk_repo")
 load(":platform_repo.bzl", "android_platform_repo")
 load(":platform_tools_repo.bzl", "android_platform_tools_repo")
-load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "SDK_HOSTS", "android_app_sdk_hub_repo", "app_sdk_hub_build", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "hub_build", "license_errors", "ndk_repository_name", "package_repositories", "platform_tools_repository_name", "request_errors", "sdk_level", "select_request", "url_for")
+load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "SDK_HOSTS", "android_app_sdk_hub_repo", "app_sdk_hub_build", "app_sdk_layout", "artifact_errors", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "hub_build", "license_errors", "ndk_repository_name", "package_repositories", "platform_tools_repository_name", "request_errors", "sdk_level", "select_request", "url_for")
 
 visibility(["//android"])
 
@@ -38,6 +39,7 @@ def _declare_app_sdk(request, license_error):
         android_home_sdk_repo(
             name = APP_SDK_FILES_NAME,
             api_level = sdk_level(request),
+            minimum_build_tools = BUILD_TOOLS,
         )
         return
     host_dirs = {}
@@ -53,7 +55,7 @@ def _declare_app_sdk(request, license_error):
         name = APP_SDK_FILES_NAME,
         host_dirs = host_dirs,
         license_error = license_error,
-        substitutions = app_sdk_substitutions(sdk_level(request)),
+        substitutions = app_sdk_substitutions(sdk_level(request), BUILD_TOOLS),
     )
 
 def _android_impl(module_ctx):

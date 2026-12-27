@@ -19,6 +19,7 @@ thrift_library(
 thrift_rust_library(
     name = "same_rs",
     library = ":same",
+    visibility = ["//visibility:public"],
     deps = [
         "//thrift/tests/fixtures/same/a/v1:1_rust",
         "//thrift/tests/fixtures/same/b/v1:_1_rust",

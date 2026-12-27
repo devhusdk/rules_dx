@@ -398,16 +398,6 @@ def sdk_level(request):
     """Returns the platform API level one request resolves to."""
     return request.api_level if request.api_level != 0 else DEFAULT_PLATFORM_LEVEL
 
-def newest_build_tools(versions):
-    """Returns the newest release of versions that rules_android can build with, or an empty string."""
-    parsed = [
-        ([int(part) for part in version.split(".")], version)
-        for version in versions
-        if all([part.isdigit() for part in version.split(".")])
-    ]
-    floor = [int(part) for part in BUILD_TOOLS.split(".")]
-    return max([([0], "")] + [entry for entry in parsed if entry[0] >= floor])[1]
-
 def app_sdk_layout(request, host):
     """Returns the SDK directories rules_android's @androidsdk is assembled from on one host."""
     if not request.enabled or host not in SDK_HOSTS:
@@ -419,17 +409,6 @@ def app_sdk_layout(request, host):
         struct(dest = "platforms/android-%d" % level, kind = "platform", artifact = PLATFORM_ARTIFACTS[level]),
         struct(dest = "platform-tools", kind = "platform-tools", artifact = PLATFORM_TOOLS_ARTIFACTS[host]),
     ]
-
-def app_sdk_substitutions(level, build_tools = BUILD_TOOLS):
-    """Returns the template keys rules_android's SDK BUILD template takes."""
-    level = str(level)
-    return {
-        "__api_levels__": '"' + level + '"',
-        "__build_tools_directory__": build_tools,
-        "__build_tools_version__": build_tools,
-        "__default_api_level__": level,
-        "__system_image_dirs__": "",
-    }
 
 def app_sdk_hub_build(files_repo, level):
     """Returns the @androidsdk BUILD file that registers toolchains without fetching files_repo."""

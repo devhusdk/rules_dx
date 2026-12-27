@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load(":repos.bzl", "BUILD_TOOLS", "app_sdk_substitutions", "newest_build_tools")
+load(":app_sdk.bzl", "app_sdk_substitutions", "newest_build_tools")
 
 visibility("private")
 
@@ -51,13 +51,18 @@ def _android_home_sdk_repo_impl(ctx):
     sdk = ctx.path(home)
     level = "android-%d" % ctx.attr.api_level
     build_tools_dir = sdk.get_child("build-tools")
-    build_tools = newest_build_tools([entry.basename for entry in build_tools_dir.readdir()] if build_tools_dir.exists else [])
+    platform = sdk.get_child("platforms", level)
+    platform_tools = sdk.get_child("platform-tools")
+    for directory in [build_tools_dir, platform, platform_tools]:
+        ctx.watch(directory)
+    installed = [entry.basename for entry in build_tools_dir.readdir()] if build_tools_dir.exists else []
+    build_tools = newest_build_tools(installed, ctx.attr.minimum_build_tools)
     missing = []
     if build_tools == "":
-        missing.append("build-tools;%s or newer" % BUILD_TOOLS)
-    if not sdk.get_child("platforms", level).exists:
+        missing.append("build-tools;%s or newer" % ctx.attr.minimum_build_tools)
+    if not platform.exists:
         missing.append("platforms;" + level)
-    if not sdk.get_child("platform-tools").exists:
+    if not platform_tools.exists:
         missing.append("platform-tools")
     if len(missing) > 0:
         fail("android: the SDK in ANDROID_HOME, %s, lacks %s; install them with sdkmanager" % (home, ", ".join(missing)))
@@ -70,11 +75,13 @@ filegroup(
     srcs = ["platforms/%s/android.jar"],
 )
 """ % level)
+    return ctx.repo_metadata(reproducible = True)
 
 android_home_sdk_repo = repository_rule(
     implementation = _android_home_sdk_repo_impl,
     attrs = {
         "api_level": attr.int(doc = "Platform API level to build with.", mandatory = True),
+        "minimum_build_tools": attr.string(doc = "Oldest build-tools release to accept.", mandatory = True),
     },
     local = True,
 )

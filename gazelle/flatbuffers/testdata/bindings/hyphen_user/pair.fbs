@@ -1,0 +1,5 @@
+include "../hyphen/odd-name.fbs";
+
+table Pair {
+  first: odd.Odd;
+}

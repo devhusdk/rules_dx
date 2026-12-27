@@ -2,6 +2,7 @@ package capnproto
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -55,6 +56,7 @@ func NewLanguage() language.Language {
 		AbsoluteDep: true,
 		Generated:   generated,
 		RustRuntime: "capnp",
+		RustModule:  func(stem string) string { return strings.ReplaceAll(stem, "-", "_") + "_capnp" },
 	}, ParseImports, "add a capnproto_library that owns that file or an exact # gazelle:resolve capnproto mapping")
 }
 

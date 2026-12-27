@@ -1,4 +1,4 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_rust_library")
 load("//core:defs.bzl", "starlark_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 
@@ -32,4 +32,10 @@ flatbuffers_java_library(
     name = "base_java",
     visibility = ["//visibility:public"],
     deps = [":base"],
+)
+
+flatbuffers_rust_library(
+    name = "base_rust",
+    library = ":base",
+    visibility = ["//visibility:public"],
 )

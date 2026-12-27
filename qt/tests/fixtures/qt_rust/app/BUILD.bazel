@@ -5,11 +5,6 @@ load("//core:defs.bzl", "shell_library", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//deploy:__pkg__"],
-)
-
 _QML_META = on_os(
     ["@dx_qt//:quick"],
     linux = [],

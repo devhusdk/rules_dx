@@ -1,4 +1,4 @@
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_rust_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//thrift:defs.bzl", "thrift_library")
@@ -43,4 +43,11 @@ thrift_java_library(
     name = "api_java",
     visibility = ["//visibility:public"],
     deps = [":api"],
+)
+
+thrift_rust_library(
+    name = "api_rust",
+    library = ":api",
+    visibility = ["//visibility:public"],
+    deps = ["//thrift/tests/fixtures/base:base_rust"],
 )

@@ -10,6 +10,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "app_sdk.bzl",
         "app_sdk_repo.bzl",
         "archive.bzl",
         "build_tools_repo.bzl",

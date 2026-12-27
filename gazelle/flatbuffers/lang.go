@@ -49,6 +49,7 @@ func NewLanguage() language.Language {
 		AbsoluteDep: false,
 		Generated:   generated,
 		RustRuntime: "flatbuffers",
+		RustModule:  func(stem string) string { return stem + "_generated" },
 	}, ParseImports, "add a flatbuffers_library that owns that file or an exact # gazelle:resolve flatbuffers mapping")
 }
 

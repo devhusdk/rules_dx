@@ -86,11 +86,7 @@ GITHUB_PUBLISH_APPROVED=1 dx deploy --apply //cli/cli:github_tag_draft
 
 The first deploy is a dry run: it stages the draft and prints what it would do. The second creates a draft release for the tag at `HEAD`, with the release notes and no files. The tag must already be on GitHub.
 
-The notes list every commit since the previous `v*` tag, or every commit when there is none. GitHub refuses notes over 125000 characters with `body is too long`, as it does for the first release. Write the notes to a file then, and create the draft yourself:
-
-```sh
-gh release create v0.0.1 --draft --verify-tag --title v0.0.1 --notes-file <file>
-```
+The notes list the commits since the previous `v*` tag, or every commit when there is none. A list too long for GitHub is cut and ends with the `git log` command that shows the rest. For the first release, replace the notes of the draft with your own text.
 
 ## 5. Build and upload the release files
 

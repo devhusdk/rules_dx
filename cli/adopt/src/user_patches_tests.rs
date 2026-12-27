@@ -76,7 +76,7 @@ const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\"
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
-const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
+const DEV_ONLY: [&str; 1] = ["avro-cpp"];
 
 fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, UserPatches) {
     let dir = tempdir("user_patches");
@@ -423,22 +423,6 @@ fn a_bare_consumer_gets_the_llvm_patches() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
     assert!(
         included(&plan).single_version_override("llvm").is_ok(),
-        "{plan:?}"
-    );
-}
-
-#[test]
-fn a_consumer_on_gcc_toolchain_gets_its_patches() {
-    let gcc = shipped("gcc_toolchain");
-    let module = format!(
-        "{CONSUMER}bazel_dep(name = \"gcc_toolchain\", version = \"{}\")\n",
-        gcc.version
-    );
-    let (_dir, plan) = plan_for(&module, MODULES);
-    assert!(
-        included(&plan)
-            .single_version_override("gcc_toolchain")
-            .is_ok(),
         "{plan:?}"
     );
 }

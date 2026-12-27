@@ -819,6 +819,16 @@ use_repo(ext, crates = "deps")
         ecosystem: Ecosystem::Cargo,
         files: &[(
             "app/Cargo.toml",
+            "[package]\nname = \"app\"\n\n[dependencies]\ngone = \"1\"\nlost = \"1\"\nused = \"1\"\n",
+        )],
+        name: "several crates the lock does not have",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: gone, lost (declared in app/Cargo.toml): they have no label in the hub\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[(
+            "app/Cargo.toml",
             "[package]\nname = \"app\"\n\n[dependencies]\ngone = \"1\"\nused = \"1\"\nidle = \"1\"\n",
         )],
         name: "a crate the lock does not have",

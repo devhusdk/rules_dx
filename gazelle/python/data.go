@@ -54,6 +54,38 @@ func filesBesideSources(args language.GenerateArgs, rep common.Reporter) ([]stri
 	return files, nil
 }
 
+func packagesWithData(args language.GenerateArgs) ([]string, error) {
+	tree := common.SourceTree{FS: os.DirFS(args.Dir), Config: args.Config, Rel: args.Rel}
+	var found []string
+	for _, dir := range args.Subdirs {
+		if dir == cacheDir || strings.HasPrefix(dir, ".") {
+			continue
+		}
+		below, err := tree.Tree(dir, func(string) bool { return true })
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range below {
+			if isPythonFile(name) || isProjectFile(name) || isForeignSource(name) || strings.HasPrefix(path.Base(name), ".") || slices.Contains(args.Config.ValidBuildFileNames, path.Base(name)) {
+				continue
+			}
+			top := ""
+			for folder := range common.Ancestors(path.Join(args.Rel, path.Dir(name))) {
+				if folder == args.Rel {
+					break
+				}
+				if inPythonPackage(args.Config, folder) {
+					top = folder
+				}
+			}
+			if top != "" && !slices.Contains(found, top) {
+				found = append(found, top)
+			}
+		}
+	}
+	return found, nil
+}
+
 func isProjectFile(name string) bool {
 	return name == "pyproject.toml" || strings.HasSuffix(name, ".lock")
 }
@@ -71,5 +103,5 @@ func isTargetName(name string) bool {
 }
 
 func setData(entries *common.Entries, r *rule.Rule, files []string) {
-	entries.Set(r, "data", files, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
+	entries.Set(r, "data", files, ownsPytestLabel)
 }

@@ -29,6 +29,7 @@ rules_dx++dx_pins+dx_erlfmt elixir  # leak: Elixir shares its quality rules file
 rules_dx++dx_pins+dx_error_prone* kotlin scala  # leak: cause not traced yet
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_gcc_toolchain *  # leak: C++ toolchains load without C++ sources
+rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_katana_code elixir  # leak: Elixir shares its quality rules file with Erlang
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK

@@ -345,6 +345,25 @@ func TestResolveOptionalImport(t *testing.T) {
 	}
 }
 
+func TestResolveModuleOfALaterStdLib(t *testing.T) {
+	l := newLang()
+	cfg := fixture.ResolverConfig(t, nil)
+	imps := ParseModule([]byte("import sys\nif sys.version_info >= (3, 14):\n    import annotationlib\n    from compression import zstd\n")).Imports
+	refs, err := importRefs(imps, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix := resolverIndex(l, struct {
+		pkg  string
+		name string
+	}{"", "compression"})
+	r := rule.NewRule(libraryKind, "app")
+	l.Resolve(cfg, ix, nil, r, common.WrapRefImportSet(mergeRefs(refs)), label.New("", "app", "app"))
+	if errs, deps := l.Errors(), r.AttrStrings("deps"); len(errs) != 0 || !slices.Equal(deps, []string{"//:compression"}) {
+		t.Errorf("errors = %v, deps = %v", errs, deps)
+	}
+}
+
 func TestUnresolvedImportNamesItsModules(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
@@ -669,7 +688,7 @@ func TestGeneratePackageLibrary(t *testing.T) {
 	if got := strings.Join(importNames(t, result.Imports[0]), ","); got != want {
 		t.Errorf("library refs = %q, want %q", got, want)
 	}
-	if got := strings.Join(importNames(t, result.Imports[1]), ","); got != "coverage,pkg.demo.core,pytest" {
+	if got := strings.Join(importNames(t, result.Imports[1]), ","); got != "coverage,pkg,pkg.demo,pkg.demo.core,pytest" {
 		t.Errorf("test refs = %q", got)
 	}
 }

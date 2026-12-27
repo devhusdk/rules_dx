@@ -1573,6 +1573,66 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_java17_classes_linux_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_linux_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_macos_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_macos_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_windows_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_windows_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
     patches = [
         "//patches:java_tools/declared_class_path.patch",
@@ -2675,6 +2735,12 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
+    "dx_java17_classes_linux_arm64",
+    "dx_java17_classes_linux_x86_64",
+    "dx_java17_classes_macos_arm64",
+    "dx_java17_classes_macos_x86_64",
+    "dx_java17_classes_windows_arm64",
+    "dx_java17_classes_windows_x86_64",
     "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
@@ -3701,6 +3767,8 @@ single_version_override(
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
         "//patches/rules_py:hub_project_extras.patch",
+        "//patches/rules_py:dep_group_repeated_include.patch",
+        "//patches/rules_py:pytest_main_named_files.patch",
     ],
     version = "2.0.0-rc1",
 )

@@ -68,5 +68,8 @@ starlark_library(
 astro_library(
     name = "astro_files",
     srcs = ["page.astro"],
-    deps = [":posts"],
+    deps = [
+        ":posts",
+        ":tsconfig",
+    ],
 )

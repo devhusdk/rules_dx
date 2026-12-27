@@ -1004,6 +1004,40 @@ mod tests {
         }
     }
 
+    struct Writes(Option<&'static str>);
+
+    impl Runner for Writes {
+        fn run(
+            &self,
+            _argv: &[String],
+            cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            if let Some(lock) = self.0 {
+                fs::write(cwd.join(lock), "moved\n")?;
+            }
+            Ok(ChildStatus::exited(0))
+        }
+    }
+
+    #[test]
+    fn an_applied_update_says_updated_only_when_a_lock_changed() {
+        let ruby = HUBS
+            .iter()
+            .find(|hub| hub.ecosystem == Ecosystem::Ruby)
+            .expect("ruby hub");
+        for (lock, expected) in [
+            (None, "lockfile current"),
+            (Some("app/Gemfile.lock"), "updated "),
+        ] {
+            let test = TestEnv::new("applied-message");
+            test.hub_set(ruby, &Content::Bytes(b""));
+            let (code, output) = update_json(&test, &Writes(lock), &["--apply"]);
+            assert_eq!(code, 0, "{output}");
+            assert!(output.contains(expected), "{lock:?}: {output}");
+        }
+    }
+
     #[test]
     fn an_update_that_cannot_read_a_manifest_exits_3_for_every_hub() {
         for hub in HUBS {

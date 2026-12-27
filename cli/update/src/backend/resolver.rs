@@ -33,7 +33,7 @@ fn upgrade_flags<'input>(
 ) -> Result<Vec<&'input str>, BackendError> {
     match *request {
         Selection::Full => match set.ecosystem {
-            Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Pub => Ok(vec!["--upgrade-all"]),
+            Ecosystem::Maven => Ok(Vec::new()),
             Ecosystem::Ansible
             | Ecosystem::Apt
             | Ecosystem::Bazel
@@ -44,18 +44,20 @@ fn upgrade_flags<'input>(
             | Ecosystem::Composer
             | Ecosystem::Cpan
             | Ecosystem::Dub
+            | Ecosystem::Fpm
             | Ecosystem::Go
             | Ecosystem::Hex
+            | Ecosystem::Julia
             | Ecosystem::LuaRocks
-            | Ecosystem::Maven
             | Ecosystem::Npm
             | Ecosystem::Nuget
             | Ecosystem::Opam
             | Ecosystem::PowerShell
+            | Ecosystem::Pub
             | Ecosystem::Ruby
             | Ecosystem::SwiftPm
             | Ecosystem::Uv
-            | Ecosystem::Zig => Ok(Vec::new()),
+            | Ecosystem::Zig => Ok(vec!["--upgrade-all"]),
         },
         Selection::Packages(ref names) => match set.ecosystem {
             Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Pub => Ok(names

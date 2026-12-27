@@ -512,7 +512,7 @@ fn sources_of(
 }
 
 fn downloads(entry: &Value) -> bool {
-    entry.get("stub").is_none() && entry.get("urls").is_some()
+    entry.get("urls").is_some()
 }
 
 #[inline]
@@ -776,7 +776,7 @@ fn version_of(pins: &Value) -> Result<&str, DxError> {
 fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
     pins.get("cells")
         .and_then(Value::as_object)
-        .and_then(|cells| cells.iter().find(|entry| entry.1.get("stub").is_none()))
+        .and_then(|cells| cells.iter().next())
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 
@@ -809,10 +809,6 @@ mod tests {
       "urls": [
         "https://github.com/Org/Tool/releases/download/v1.0.0/tool-1.0.0-linux.tar.gz"
       ]
-    },
-    "windows_x86_64": {
-      "binary": "tool.exe",
-      "stub": "exit 2\n"
     }
   },
   "version": "1.0.0"
@@ -976,7 +972,7 @@ mod tests {
     }
 
     #[test]
-    fn rewrite_moves_version_urls_and_digests_and_skips_stubs() {
+    fn rewrite_moves_version_urls_and_digests() {
         let seen = RefCell::new(Vec::new());
         let download = |url: &str| {
             seen.borrow_mut().push(url.to_owned());

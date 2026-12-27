@@ -80,6 +80,7 @@ type SingleLangSpec struct {
 	ShadowsStdLib       bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
+	LocalHint           func(name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
@@ -591,6 +592,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 			}
 			if hint != "" {
 				hint += "; "
+			}
+			if l.spec.LocalHint != nil {
+				if local := l.spec.LocalHint(name); local != "" {
+					hint = local + "; " + hint
+				}
 			}
 			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
 			if module != "" && module != name {

@@ -342,6 +342,53 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 	}
 }
 
+func TestGenerateJoinsFilesThatImportEachOther(t *testing.T) {
+	const a, b = "import { b } from \"./b\";\n", "import { a } from \"./a\";\n"
+	perFile := `typescript_library(
+    name = "a",
+    srcs = ["a.ts"],
+)
+
+typescript_library(
+    name = "b",
+    srcs = ["b.ts"],
+)
+`
+	grouped := `typescript_library(
+    name = "b",
+    srcs = [
+        "a.ts",
+        "b.ts",
+    ],
+)
+`
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		written string
+		want    string
+	}{
+		{"pair", map[string]string{"a.ts": a, "b.ts": b}, "", "a=a.ts,b.ts"},
+		{"through a third file", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b, "d.ts": b}, "", "a=a.ts,b.ts,c.ts d=d.ts"},
+		{"separate libraries", map[string]string{"a.ts": a, "b.ts": b}, perFile, "a=a.ts,b.ts"},
+		{"keeps the name of the group", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b}, grouped, "b=a.ts,b.ts,c.ts"},
+		{"test files stay apart", map[string]string{"a.ts": "import \"./a_test\";\n", "a_test.ts": b}, "", "a=a.ts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			for _, r := range regenerate(t, tc.files, tc.written).Rules {
+				if r.Kind() == libraryKind {
+					got = append(got, r.Name()+"="+strings.Join(r.AttrStrings("srcs"), ","))
+				}
+			}
+			slices.Sort(got)
+			if joined := strings.Join(got, " "); joined != tc.want {
+				t.Errorf("libraries = %q, want %q", joined, tc.want)
+			}
+		})
+	}
+}
+
 func TestImportsIndexesNonTestOnly(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(libraryKind, "demo")

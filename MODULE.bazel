@@ -1167,42 +1167,35 @@ dx_pins.pin(
     build = "//ruby/private:sorbet.BUILD.bazel",
     exec_aliases = ["binary"],
     pins = "//ruby:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.archive(
     name = "dx_libclang_linux_arm64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_linux_arm64",
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
     name = "dx_libclang_linux_x86_64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_linux_x86_64",
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
     name = "dx_libclang_macos_arm64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_macos_arm64",
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
     name = "dx_libclang_macos_x86_64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_macos_x86_64",
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
     name = "dx_libclang_windows_arm64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_windows_arm64",
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
     name = "dx_libclang_windows_x86_64",
     build = "//ruby/private:libclang.BUILD.bazel",
-    key = "libclang_windows_x86_64",
     pins = "//ruby:pins.json",
 )
 dx_pins.pin(
@@ -1459,66 +1452,6 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_gradle_wrapper",
     pins = "//java:pins.json",
-)
-dx_pins.archive(
-    name = "dx_java17_classes_linux_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_linux_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
 )
 dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
@@ -2622,12 +2555,6 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
-    "dx_java17_classes_linux_arm64",
-    "dx_java17_classes_linux_x86_64",
-    "dx_java17_classes_macos_arm64",
-    "dx_java17_classes_macos_x86_64",
-    "dx_java17_classes_windows_arm64",
-    "dx_java17_classes_windows_x86_64",
     "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
@@ -3751,7 +3678,10 @@ npm.npm_exclude_package_contents(
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
-        "gplint": ["//patches:gplint/lint_files_in_order.patch"],
+        "gplint": [
+            "//patches:gplint/find_rules_on_another_drive.patch",
+            "//patches:gplint/lint_files_in_order.patch",
+        ],
         "stylelint": ["//patches:stylelint/bundled_packages.patch"],
         "typedoc": ["//patches:typedoc/relative_symbol_paths.patch"],
     },

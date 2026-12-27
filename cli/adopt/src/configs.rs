@@ -1,6 +1,7 @@
 use crate::error::AdoptError;
 use crate::exclude::is_excluded;
 use crate::families::detected_families;
+use crate::load_graph::bazelrc_flag_names;
 use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -27,6 +28,7 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, SyncError> {
     Ok(Detected {
         configs,
         families: detected_families(tree)?,
+        flags: bazelrc_flag_names(tree.root()),
     })
 }
 
@@ -140,10 +142,15 @@ mod tests {
         let root = dir.path();
         for (rel, text) in [
             (".config/rubocop/config.yml", ""),
+            (".bazelrc", "import %workspace%/more.bazelrc\n"),
             (".gitignore", "/hidden/\n"),
             (".regal/config.yaml", ""),
             ("BUILD.bazel", ""),
             ("gone/ruff.toml", ""),
+            (
+                "more.bazelrc",
+                "build --@rules_dx//config:config_ty=//:ty\n",
+            ),
             ("hidden/ruff.toml", ""),
             ("nested/MODULE.bazel", ""),
             ("nested/ruff.toml", ""),
@@ -174,6 +181,10 @@ mod tests {
             ]
         );
         assert!(found.families.contains("toml"), "{:?}", found.families);
+        assert_eq!(
+            found.flags.unwrap(),
+            BTreeSet::from(["@rules_dx//config:config_ty".to_owned()])
+        );
     }
 
     #[test]

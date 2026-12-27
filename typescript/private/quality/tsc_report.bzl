@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//javascript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
-visibility(["//astro/tests/fixtures/client_types", "//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/dict_tsconfig", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
+visibility(["//astro/tests/fixtures/client_types", "//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/dict_tsconfig", "//typescript/tests/fixtures/test_type_error", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
 
 def _tsc_report_impl(ctx):
     info = ctx.attr.target[TscInfo]

@@ -77,7 +77,7 @@ func TestGenerateAppAndTest(t *testing.T) {
 	if got := common.MustAs[common.RefImportSet](result.Imports[0]).Roots(); strings.Join(got, ",") != "Shared" {
 		t.Errorf("app imports = %v, want own modules dropped", got)
 	}
-	if got := common.MustAs[common.RefImportSet](result.Imports[1]).Roots(); strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
+	if got := common.MustAs[common.RefImportSet](result.Imports[1]).Roots(); strings.Join(got, ",") != "App,ExUnit,ExUnit.Case,app:app" {
 		t.Errorf("test imports = %v", got)
 	}
 	if app := result.Gen[0]; app.Attr("app_name") != nil || app.AttrString("app_version") != "1.0.0" || app.Attr("app_module") != nil {

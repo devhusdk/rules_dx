@@ -112,6 +112,16 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 
+## Build scripts
+
+`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
+
+```text
+dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx, see https://devhusdk.github.io/rules_dx/docs/adopting-without-bazel.html
+```
+
+With `--output json`, this is a `notice` with code `init_next_step`.
+
 ## Licenses
 
 `--accept-license <id>` appends `dx_licenses.accept(ids = [...], terms_sha256 = {...})` to `MODULE.bazel` with each given id that no `dx_licenses.accept` tag lists yet. When no name binds the extension, it first adds `dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")`.

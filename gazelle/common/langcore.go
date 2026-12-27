@@ -414,7 +414,16 @@ type SingleFileSpec struct {
 }
 
 func (spec SingleFileSpec) parseRefs(args language.GenerateArgs, src string, content []byte) []ImportRef {
-	return spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	refs := spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	if script := scriptBeside(args, src); script != "" {
+		own := path.Join(args.Rel, strings.TrimSuffix(src, path.Ext(src)))
+		for i := range refs {
+			if ref := &refs[i]; ref.Relative && ref.Root == own && ref.Ext == "" && ref.ModuleExt == "" {
+				ref.ModuleExt = path.Ext(script)
+			}
+		}
+	}
+	return refs
 }
 
 func (spec SingleFileSpec) unresolvedRefs(args language.GenerateArgs, refs []ImportRef) []ImportRef {

@@ -1,4 +1,5 @@
 use const_format::formatcp;
+use hello as _;
 use proc_macro2::{Ident, Span};
 use quote::quote;
 

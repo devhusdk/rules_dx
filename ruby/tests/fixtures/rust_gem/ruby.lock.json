@@ -1,0 +1,74 @@
+{
+  "ecosystem": "ruby",
+  "inputs": {
+    "Gemfile": "beaffa902e0ed1ceda12b08679c5c7187ee321e79580845d73ff768c3da03f16",
+    "Gemfile.lock": "89f0adb6b8f6c19accd9e9d697056f7be03b3f596ec38ac53a506a996d878841"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "7b039108419a5618cfbfeb2898e0bcf788d45b65443ef7e9d54fc9ceb1d75fc3",
+          "urls": [
+            "https://rubygems.org/gems/blake3-rb-1.8.3.0.gem"
+          ]
+        }
+      ],
+      "deps": [
+        "rb_sys"
+      ],
+      "extra": {
+        "gem_deps": {
+          "rb_sys": "~> 0.9.124"
+        }
+      },
+      "name": "blake3-rb",
+      "provides": [
+        "blake3-rb",
+        "digest/blake3"
+      ],
+      "version": "1.8.3.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f13205c2738f3d2053afcd03491a9e4541b22a59a0bfc53fc8bc883bd8188023",
+          "urls": [
+            "https://rubygems.org/gems/rake-compiler-dock-1.12.0.gem"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "rake-compiler-dock",
+      "provides": [
+        "rake-compiler-dock",
+        "rake_compiler_dock"
+      ],
+      "version": "1.12.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "7d486d99c1da02635515deaf9860fc5aea90bb4ab2589b2deec7fdc7d3548615",
+          "urls": [
+            "https://rubygems.org/gems/rb_sys-0.9.130.gem"
+          ]
+        }
+      ],
+      "deps": [
+        "rake-compiler-dock"
+      ],
+      "extra": {
+        "gem_deps": {
+          "rake-compiler-dock": "= 1.12.0"
+        }
+      },
+      "name": "rb_sys",
+      "provides": [
+        "rb_sys"
+      ],
+      "version": "0.9.130"
+    }
+  ],
+  "schema": 1
+}

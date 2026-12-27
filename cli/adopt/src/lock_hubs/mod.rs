@@ -23,7 +23,7 @@ pub use unlocked::{Unlocked, UnlockedManifest, unlocked_manifests};
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-pub const PNPM_SETTINGS: &str = "---\npackages:\n  - .\nallowBuilds: {}\n";
+pub const PNPM_SETTINGS: &str = "---\nallowBuilds: {}\npackages:\n  - .\n";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct LockHubs {

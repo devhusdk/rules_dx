@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "src",
+    srcs = [
+        "commonMain/kotlin/platform/Greeting.kt",
+        "commonMain/kotlin/platform/Platform.kt",
+        "jvmMain/kotlin/platform/Platform.jvm.kt",
+    ],
+    common_srcs = [
+        "commonMain/kotlin/platform/Greeting.kt",
+        "commonMain/kotlin/platform/Platform.kt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

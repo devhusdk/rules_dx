@@ -97,6 +97,7 @@ toml_library(
     name = "toml_dirty",
     srcs = ["dirty.toml"],
     tags = [
+        "manual",
         "negative-fixture",
         "no-format",
     ],

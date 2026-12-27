@@ -1,6 +1,7 @@
 package common
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -121,28 +122,12 @@ func KotlinSourceSets() SourceSetPicker {
 		if !isMain {
 			platform = strings.TrimSuffix(set, "Test")
 		}
-		if platform == set || platform == commonPlatform {
-			var ok bool
+		if _, ok := sets[platform]; !ok || platform == commonPlatform {
 			if platform, ok = consumedPlatform(sets, depended); !ok {
 				return nil
 			}
 		}
-		if _, ok := sets[platform]; ok {
-			return visibleSets(sets, platform)
-		}
-		if platform == jvmPlatform || platform == androidPlatform {
-			return nil
-		}
-		var others []string
-		for other := range sets {
-			if other != commonPlatform && other != jvmPlatform && other != androidPlatform {
-				others = append(others, other)
-			}
-		}
-		if len(others) > 1 {
-			return nil
-		}
-		return visibleSets(sets, others...)
+		return visibleSets(sets, platform)
 	}
 }
 
@@ -151,18 +136,28 @@ func multiplatformSets(providers []label.Label) (module string, sets map[string]
 	for i, provider := range providers {
 		in, set := mavenSourceSet(provider.Pkg)
 		platform, ok := strings.CutSuffix(set, "Main")
-		if _, twice := sets[platform]; !ok || twice || i > 0 && in != module {
+		platforms := []string{platform}
+		if path.Base(provider.Pkg) == "src" {
+			in, ok = strings.TrimPrefix(path.Dir(provider.Pkg), "."), true
+			platforms = []string{commonPlatform, jvmPlatform}
+		}
+		if !ok || i > 0 && in != module {
 			return "", nil
 		}
 		module = in
-		sets[platform] = provider
+		for _, platform := range platforms {
+			if _, twice := sets[platform]; twice {
+				return "", nil
+			}
+			sets[platform] = provider
+		}
 	}
 	return module, sets
 }
 
-func visibleSets(sets map[string]label.Label, platforms ...string) []label.Label {
+func visibleSets(sets map[string]label.Label, chosen string) []label.Label {
 	var out []label.Label
-	for _, platform := range append([]string{commonPlatform}, platforms...) {
+	for _, platform := range []string{commonPlatform, chosen} {
 		if provider, ok := sets[platform]; ok && !slices.Contains(out, provider) {
 			out = append(out, provider)
 		}

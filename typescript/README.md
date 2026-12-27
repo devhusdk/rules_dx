@@ -6,9 +6,34 @@ The [TypeScript page](https://devhusdk.github.io/rules_dx/docs/languages/typescr
 ## Dependencies
 
 Add the package to the root `package.json`, then run `dx generate --apply`.
-dx writes `pnpm-lock.yaml` if it is missing. An import of a package listed in
+dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
+`package.json` must name the pnpm version:
+
+```json
+"packageManager": "pnpm@10.18.0"
+```
+
+An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`. Imports that
 match `paths` in the nearest `tsconfig.json` resolve to local targets.
+
+### JSON files
+
+`dx generate` does not add an imported JSON file to a target. Put the file in a
+`javascript_library` in its own folder:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "prices",
+    srcs = ["prices.json"],
+    visibility = ["//visibility:public"],
+)
+```
+
+Then add it to the `deps` of the target that imports the file, for example
+`"//catalog:prices"`. `dx generate` keeps both.
 
 ### Writing targets
 

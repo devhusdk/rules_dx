@@ -1,0 +1,15 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_test")
+
+csharp_binary(
+    name = "serve",
+    srcs = ["Program.cs"],
+    framework_references = ["Microsoft.AspNetCore.App"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_test(
+    name = "serve_test",
+    srcs = ["Program.cs"],
+    args = ["--check"],
+    framework_references = ["Microsoft.AspNetCore.App"],
+)

@@ -140,6 +140,7 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
 - Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
 - Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
+- A web project builds against ASP.NET, and its program finds `appsettings.json` when you run it with `bazel run`.
 - Compiler warnings fail the build, also for an imported project. Fix them, or set `warnings_as_errors = False` on the target.
 - dx names what you must still do by hand, such as listing files that come from another folder.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.

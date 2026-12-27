@@ -1,8 +1,6 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
-#[cfg(unix)]
-use crate::lock_hubs::lock_of;
-use crate::lock_hubs::{MODULE_FILE, manifest_of, state_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use dx_test_scratch::{tempdir, write};
 use std::fs;

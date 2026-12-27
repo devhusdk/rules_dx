@@ -2129,6 +2129,7 @@ dependencies = [
 name = "dx_manifest"
 version = "0.0.0"
 dependencies = [
+ "saphyr-parser",
  "serde_json",
  "toml_edit",
 ]

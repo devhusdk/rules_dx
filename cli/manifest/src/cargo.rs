@@ -1,4 +1,4 @@
-use crate::list::{line_of, line_start, replace};
+use crate::list::{line_end, line_of, line_start, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
 use core::ops::Range;
 use toml_edit::{Document, DocumentMut, Item, Key, TableLike, Value};
@@ -131,12 +131,7 @@ impl Format for CargoToml {
         let mut out = text.to_owned();
         for span in lines {
             let start = line_start(&out, span.start)?;
-            let end = out
-                .get(span.end..)
-                .and_then(|rest| rest.find('\n'))
-                .map_or(out.len(), |at| {
-                    span.end.saturating_add(at).saturating_add(1)
-                });
+            let end = line_end(&out, span.end)?;
             out = replace(&out, start..end, "")?;
         }
         if self.declares(&out, name)? {
@@ -169,7 +164,7 @@ impl Format for CargoToml {
     }
 }
 
-fn editable(text: &str) -> Result<DocumentMut, Error> {
+pub(crate) fn editable(text: &str) -> Result<DocumentMut, Error> {
     text.parse().map_err(|error| invalid(text, &error))
 }
 
@@ -181,7 +176,7 @@ pub(crate) fn invalid(text: &str, error: &toml_edit::TomlError) -> Error {
     }
 }
 
-fn parsed(text: &str) -> Result<Document<&str>, Error> {
+pub(crate) fn parsed(text: &str) -> Result<Document<&str>, Error> {
     Document::parse(text).map_err(|error| invalid(text, &error))
 }
 
@@ -270,7 +265,7 @@ fn shape(item: &Item) -> Shape {
     }
 }
 
-fn spans(key: &Key, item: &Item, found: &mut Vec<Range<usize>>) {
+pub(crate) fn spans(key: &Key, item: &Item, found: &mut Vec<Range<usize>>) {
     if let Item::Table(table) = item {
         if !table.is_dotted() {
             found.extend(table.span());

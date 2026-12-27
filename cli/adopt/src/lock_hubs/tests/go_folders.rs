@@ -48,6 +48,7 @@ fn each_folder_gets_its_own_use_beside_the_root() {
     let mut files = in_app(MODULE, APP);
     files.extend([
         ("go.mod", root),
+        ("go.sum", ""),
         ("deploy/my-svc/go.mod", svc),
         ("deploy/my-svc/go.sum", ""),
         ("deploy/my-svc/internal/x/x.go", ""),
@@ -158,7 +159,7 @@ fn the_root_go_mod_does_not_join_an_isolated_use() {
         "{MODULE}go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\ngo.from_file(go_mod = \"//app:go.mod\")\nuse_repo(go, com_github_a_b_app = \"com_github_a_b\")\n"
     );
     let mut files = in_app(&own, APP);
-    files.push(("go.mod", APP));
+    files.extend([("go.mod", APP), ("go.sum", "")]);
     let hubs = plan(&files);
     assert!(
         !wired(&hubs)
@@ -192,6 +193,22 @@ fn a_folder_that_cannot_be_wired_is_named() {
         let note: String = note;
         assert!(note.contains(want), "{note}");
     }
+}
+
+#[test]
+fn a_root_go_mod_without_go_sum_is_named_until_the_file_is_there() {
+    let without = plan(&[("go.mod", APP)]);
+    assert_eq!(without.edit, None);
+    assert_eq!(
+        without.notes,
+        [
+            "go.mod not wired: go.sum is missing. Run `go mod tidy`, then `dx generate --apply`"
+                .to_owned()
+        ]
+    );
+    let with = plan(&[("go.mod", APP), ("go.sum", "")]);
+    assert_eq!(with.notes, Vec::<String>::new());
+    assert_eq!(wired(&with).len(), 1);
 }
 
 #[test]

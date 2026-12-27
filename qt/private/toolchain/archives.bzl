@@ -95,7 +95,7 @@ _LIBRARIES = {
     "qml_models": struct(define = "QT_QMLMODELS_LIB", deps = _QML, headers = ["QtQmlModels"], module = "qtdeclarative", name = "QmlModels"),
     "qml_worker_script": struct(define = "QT_QMLWORKERSCRIPT_LIB", deps = _QML, headers = ["QtQmlWorkerScript"], module = "qtdeclarative", name = "QmlWorkerScript"),
     "quick": struct(define = "QT_QUICK_LIB", deps = [":qml_meta", ":opengl", ":gui"] + _QML, headers = ["QtQuick"], module = "qtdeclarative", name = "Quick"),
-    "quick_test": struct(define = "QT_QUICKTEST_LIB", deps = [":quick", ":test"], headers = ["QtQuickTest"], module = "qtdeclarative", name = "QuickTest"),
+    "quick_test_library": struct(define = "QT_QUICKTEST_LIB", deps = [":quick", ":test"], headers = ["QtQuickTest"], module = "qtdeclarative", name = "QuickTest"),
     "test": struct(define = "QT_TESTLIB_LIB", deps = [":core"], headers = ["QtTest"], module = "qtbase", name = "Test"),
     "widgets": struct(define = "QT_WIDGETS_LIB", deps = [":gui", ":core"], headers = ["QtWidgets"], module = "qtbase", name = "Widgets"),
 }
@@ -298,14 +298,15 @@ def _library(name, spec, layout, closures, prefix):
         "",
     ]
 
-def _count_tests(name, test, headers, version, deps):
+def _count_tests(name, library, private_headers, headers, version, deps):
+    """Returns library plus an object that fails a program whose test run has no test function."""
     private = ", ".join(['"include/%s/%s%s"' % (header, version, inner) for header in headers for inner in ["", "/" + header]])
     return [
         "cc_library(",
-        '    name = "%s_private_headers",' % test,
+        '    name = "%s",' % private_headers,
         "    includes = [%s]," % private,
         '    features = ["external_include_paths"],',
-        "    deps = [%s]," % ", ".join(['"%s"' % dep for dep in [":" + test] + deps]),
+        "    deps = [%s]," % ", ".join(['"%s"' % dep for dep in [":" + library] + deps]),
         ")",
         "",
         "cc_library(",
@@ -314,7 +315,7 @@ def _count_tests(name, test, headers, version, deps):
         '    features = ["external_include_paths"],',
         "    linkstatic = True,",
         '    visibility = ["//visibility:private"],',
-        '    deps = [":%s_private_headers"],' % test,
+        '    deps = [":%s"],' % private_headers,
         ")",
         "",
         "filegroup(",
@@ -328,7 +329,7 @@ def _count_tests(name, test, headers, version, deps):
         '    name = "%s",' % name,
         '    additional_linker_inputs = [":%s_object"],' % name,
         '    linkopts = ["$(execpath :%s_object)"],' % name,
-        '    deps = [":%s"],' % test,
+        '    deps = [":%s"],' % library,
         ")",
         "",
     ]
@@ -435,9 +436,9 @@ def cell_build(cell, entry, module, rules_cc, unsupported, needs, tool, reposito
         if _LIBRARIES[name].module == module:
             lines.extend(_library(name, _LIBRARIES[name], layout, entry.runtime != None, prefix))
     if "count_tests" in owned:
-        lines.extend(_count_tests("count_tests", "test", ["QtCore", "QtTest"], _release_version(entry), []))
-    if "count_quick_tests" in owned:
-        lines.extend(_count_tests("count_quick_tests", "quick_test", ["QtQuickTest"], _release_version(entry), [_dep_label(":test_private_headers", module, prefix)]))
+        lines.extend(_count_tests("count_tests", "test", "test_private_headers", ["QtCore", "QtTest"], _release_version(entry), []))
+    if "quick_test" in owned:
+        lines.extend(_count_tests("quick_test", "quick_test_library", "quick_test_private_headers", ["QtQuickTest"], _release_version(entry), [_dep_label(":test_private_headers", module, prefix)]))
     if "metatypes" in owned:
         lines.extend(_filegroup("metatypes", 'glob(["metatypes/*.json"])'))
     if "qml_imports" in owned:

@@ -94,6 +94,9 @@ type pnpmResolved struct {
 
 func readNpmLinks(c *config.Config, dir string) npmLinks {
 	dirs := map[string]bool{}
+	if locked, err := HasManifest(c, path.Join(dir, npmLockFile)); !locked {
+		return npmLinks{dirs, err}
+	}
 	err := ReadManifest(c.RepoRoot, path.Join(dir, npmLockFile), func(content []byte) error {
 		decoder := yaml.NewDecoder(bytes.NewReader(content))
 		for {

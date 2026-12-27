@@ -221,6 +221,8 @@ enum IntendedUncheckedReason {
 #[serde(deny_unknown_fields)]
 struct IntendedUnusedDirective {
     #[serde(default)]
+    affects_targets: bool,
+    #[serde(default)]
     depends_on_path: Option<String>,
     directive: String,
     line: u32,
@@ -464,6 +466,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
             line: item.line,
             directive: item.directive,
             depends_on_files: item.depends_on_path.is_some(),
+            affects_targets: item.affects_targets,
         })
         .collect();
 
@@ -936,6 +939,7 @@ mod tests {
                 line: 3,
                 directive: "# gazelle:exclude gone".to_owned(),
                 depends_on_files: true,
+                affects_targets: false,
             }]
         );
         assert_eq!(

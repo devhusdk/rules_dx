@@ -119,7 +119,7 @@ With `--output json`:
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
 - Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
-- Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
+- Each [unused directive](#unused-directives) emits a notice `unused_directive` with `path`. The severity is `warning` when the line fails the run, else `info`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
@@ -128,13 +128,15 @@ Reports: none.
 
 ## Unused directives
 
-A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`, `exclude` or `ignore` line that no longer does anything. It does not change the exit code, and dx does not delete the line. With `--apply`, the line number is the one from before dx wrote the file.
+A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`, `exclude` or `ignore` line that no longer does anything. dx does not delete the line. With `--apply`, the line number is the one from before dx wrote the file.
 
 | Line | Named when |
 | --- | --- |
 | `resolve`, `resolve_regexp` | No import uses it: none matches, or another line wins for each that does. A Rust line is also named when its import matches, but `Cargo.toml` or a local module already provides it. |
 | `exclude` | It matches no file, directory or declared output, or an earlier `exclude` matches them all. |
 | `ignore` | The directory, with its subdirectories that have no `BUILD` file, holds only `BUILD` and `.bzl` files, and the `BUILD` file has no rule that dx manages and no declared output. |
+
+An unused `resolve` or `resolve_regexp` line fails `dx generate` and `dx check` with exit `1` when its package, or one below it, has a dx target of a language that the line names. Delete the line. `dx generate --apply` names the line but does not fail for it. Other unused lines do not change the exit code.
 
 `exclude` and `ignore` lines act on files. Before you delete one, check that nobody has those files in another checkout.
 
@@ -154,7 +156,7 @@ dx does not name:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, an [unused `resolve` line](#unused-directives), or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `36` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |

@@ -544,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn an_upgrade_hides_only_the_named_packages_from_the_resolver() {
+    fn an_upgrade_hides_the_named_packages_or_all_from_the_resolver() {
         let both = || {
             vec![
                 package("alpha", "alpha-1.2.0.pkg"),
@@ -570,8 +570,25 @@ mod tests {
         assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
         assert_eq!(lock(&[]), Ok(Outcome::Fresh));
         assert_eq!(
+            run(
+                &spec(),
+                &Args {
+                    upgrade_all: true,
+                    ..args(set.path(), false)
+                },
+                &remembers,
+                &Archives::default(),
+            ),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(
             *remembers.offered.borrow(),
-            [None, Some(vec!["delta".to_owned()]), Some(Vec::new())]
+            [
+                None,
+                Some(vec!["delta".to_owned()]),
+                Some(Vec::new()),
+                Some(Vec::new())
+            ]
         );
         assert_eq!(text(&set.path().join("fixture.lock.json")), written);
     }
@@ -992,7 +1009,8 @@ mod tests {
             Ok(Args {
                 check: false,
                 dir: PathBuf::from(SET_ROOT),
-                upgrade: Vec::new()
+                upgrade: Vec::new(),
+                upgrade_all: false,
             })
         );
         assert_eq!(
@@ -1000,7 +1018,8 @@ mod tests {
             Ok(Args {
                 check: true,
                 dir: PathBuf::from(SET_ROOT),
-                upgrade: Vec::new()
+                upgrade: Vec::new(),
+                upgrade_all: false,
             })
         );
         for (args, want) in [
@@ -1009,6 +1028,10 @@ mod tests {
             (
                 vec!["--dir", SET_ROOT, "--update"],
                 "unknown argument --update",
+            ),
+            (
+                vec!["--dir", SET_ROOT, "--upgrade-all", "--upgrade", "http"],
+                "--upgrade-all and --upgrade cannot be combined",
             ),
         ] {
             let error = parse(&args).expect_err("rejected").to_string();
@@ -1139,7 +1162,13 @@ mod tests {
         let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
-            serde_json::json!({"fpm_source_dir": "src"}),
+            serde_json::json!({
+                "fpm_branch": "main",
+                "fpm_defines": ["MAXRANK=7"],
+                "fpm_include_dirs": ["include", "extra/include"],
+                "fpm_preprocess": true,
+                "fpm_source_dir": "src",
+            }),
             serde_json::json!({
                 "swift_c_standard": null,
                 "swift_cxx_standard": "c++20",

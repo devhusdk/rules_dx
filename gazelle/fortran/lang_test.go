@@ -85,6 +85,24 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+func TestProgramsInATestDirectoryAreTests(t *testing.T) {
+	sources := map[string]string{"check.f90": mainProgram, "test.f90": mainProgram, "greet.f90": greetModule}
+	for rel, want := range map[string]map[string]string{
+		"test":          {"check_test": TestKind, "check_test.srcs": `["check.f90"]`, "test_test": TestKind},
+		"pkg/test/unit": {"check_test": TestKind, "test_test": TestKind},
+		"pkg/contest":   {"check": BinaryKind, "test": BinaryKind},
+	} {
+		t.Run(rel, func(t *testing.T) {
+			library, err := common.DirTargetName(rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want[library+".srcs"] = `["greet.f90"]`
+			fixture.RerunAt(t, NewLanguage, rel, "", fixture.Step{Write: sources, Want: want}, fixture.Step{Remove: []string{"check.f90"}, Want: map[string]string{"check": "", "check_test": "", library + ".srcs": want[library+".srcs"]}})
+		})
+	}
+}
+
 func TestAnIncludeBelowThePackageIsNoSource(t *testing.T) {
 	args := fixture.Args(t, "pkg/demo", map[string]string{
 		"pkg/demo/greet.f90":      "module greet\ninclude 'parts/body.f90'\nend module greet\n",

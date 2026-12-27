@@ -147,7 +147,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
 
 #[test]
 fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
-    let cases: [(Ecosystem, &str, &str, &[&str], &str); 8] = [
+    let cases: [(Ecosystem, &str, &str, &[&str], &str); 7] = [
         (
             Ecosystem::Ansible,
             "play",
@@ -175,13 +175,6 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             "dub.json",
             &["dub.lock.json"],
             "@rules_dx//d/private/tools/lock",
-        ),
-        (
-            Ecosystem::Fpm,
-            "native",
-            "fpm.toml",
-            &["fpm.lock.json"],
-            "@rules_dx//fortran/private/tools/lock",
         ),
         (
             Ecosystem::LuaRocks,

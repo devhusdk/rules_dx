@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
+load("//core:platform_key.bzl", "on_windows")
 load("//tools/docs/cc:unsupported_host_tests.bzl", "cc_docs_unsupported_host_tests")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -9,6 +10,10 @@ package(default_visibility = VIS_TOOLS)
 cc_library(
     name = "shapes",
     hdrs = ["include/shapes.h"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     features = ["parse_headers"],
     includes = ["include"],
 )

@@ -25,6 +25,7 @@ pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
         extra,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

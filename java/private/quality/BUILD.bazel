@@ -18,6 +18,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "checks.bzl",
+        "extensions.bzl",
         "jvm.bzl",
         "jvm_check.bzl",
         "jvm_info.bzl",

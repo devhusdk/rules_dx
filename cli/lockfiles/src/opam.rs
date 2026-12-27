@@ -8,12 +8,16 @@ use crate::Error;
 
 const DEV_FLAGS: [&str; 4] = ["dev", "with-dev-setup", "with-doc", "with-test"];
 
+const TOOL_FLAGS: [&str; 3] = ["dev", "with-dev-setup", "with-doc"];
+
 pub const LOCKED_SUFFIX: &str = ".opam.locked";
 
-const TOOLCHAIN_PACKAGES: [&str; 6] = [
+const TOOLCHAIN_PACKAGES: [&str; 8] = [
+    "compiler-cloning",
     "dune",
     "ocaml",
     "ocaml-base-compiler",
+    "ocaml-compiler",
     "ocaml-config",
     "ocaml-system",
     "ocaml-variants",
@@ -32,14 +36,20 @@ pub struct Dependency {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pin {
-    pub dev: bool,
     pub origin: Option<String>,
+    pub tooling: bool,
     pub version: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Checksum {
+    Sha256(String),
+    Sha512(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Source {
-    pub sha256: Option<String>,
+    pub checksum: Checksum,
     pub src: String,
 }
 
@@ -113,12 +123,12 @@ pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
         let version = version(filter)
             .ok_or_else(|| Error::at(name.line, &format!("has no = version for {}", name.text)))?
             .to_owned();
-        let dev = is_dev(filter);
+        let tooling = needs(filter, &TOOL_FLAGS);
         match out.entry(name.text.clone()) {
             btree_map::Entry::Vacant(slot) => {
                 let _pin = slot.insert(Pin {
-                    dev,
                     origin: origins.get(&name.text).cloned(),
+                    tooling,
                     version,
                 });
             }
@@ -132,7 +142,7 @@ pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
                     ),
                 ));
             }
-            btree_map::Entry::Occupied(mut slot) => slot.get_mut().dev &= dev,
+            btree_map::Entry::Occupied(mut slot) => slot.get_mut().tooling &= tooling,
         }
     }
     Ok(out)
@@ -166,7 +176,7 @@ pub fn dependencies(text: &str, key: &str) -> Result<Vec<Dependency>, Error> {
         .map(|Entry { filter, name }| Dependency {
             bounds: bounds(filter),
             condition: range(filter),
-            dev: is_dev(filter),
+            dev: needs(filter, &DEV_FLAGS),
             filter: filter
                 .iter()
                 .map(Token::render)
@@ -214,26 +224,38 @@ fn bounds(filter: &[Token]) -> Vec<Range<usize>> {
 }
 
 #[inline]
-pub fn source(text: &str) -> Result<Source, Error> {
+pub fn source(text: &str) -> Result<Option<Source>, Error> {
     let all = tokens(text)?;
-    let section = field(&all, "url")?.ok_or_else(|| Error::new("has no url section"))?;
+    let Some(section) = field(&all, "url")? else {
+        return Ok(None);
+    };
     let body = inside(section);
-    let src = match field(body, "src")? {
+    let listed = match field(body, "src")? {
         Some([found]) if found.kind == Kind::Str => found.text.clone(),
         Some([found, ..]) => return Err(found.unexpected()),
         Some([]) | None => return Err(Error::new("has a url section without src")),
     };
-    if !src.starts_with("https://") {
-        return Err(Error::new(format!(
-            "has the source {src}, which is not https"
-        )));
-    }
-    let sha256 = field(body, "checksum")?
-        .unwrap_or_default()
-        .iter()
-        .filter(|token| token.kind == Kind::Str)
-        .find_map(|token| token.text.strip_prefix("sha256=").map(str::to_owned));
-    Ok(Source { sha256, src })
+    let src = listed
+        .strip_prefix("https://")
+        .or_else(|| listed.strip_prefix("http://"))
+        .map(|address| format!("https://{address}"))
+        .ok_or_else(|| {
+            Error::new(format!(
+                "has the source {listed}, which is not an https address"
+            ))
+        })?;
+    let checksums = field(body, "checksum")?.unwrap_or_default();
+    let named = |prefix: &str| {
+        checksums
+            .iter()
+            .filter(|token| token.kind == Kind::Str)
+            .find_map(|token| token.text.strip_prefix(prefix).map(str::to_owned))
+    };
+    let checksum = named("sha256=")
+        .map(Checksum::Sha256)
+        .or_else(|| named("sha512=").map(Checksum::Sha512))
+        .ok_or_else(|| Error::new(format!("has no sha256 or sha512 for {src}")))?;
+    Ok(Some(Source { checksum, src }))
 }
 
 fn tokens(source: &str) -> Result<Vec<Token>, Error> {
@@ -571,19 +593,19 @@ fn is_group(filter: &[Token]) -> bool {
         && group(filter).len() == filter.len()
 }
 
-fn is_dev(filter: &[Token]) -> bool {
+fn needs(filter: &[Token], flags: &[&str]) -> bool {
     if is_group(filter) {
-        return is_dev(inside(filter));
+        return needs(inside(filter), flags);
     }
     let choices = split(filter, "|");
     if choices.len() > 1 {
-        return choices.into_iter().all(is_dev);
+        return choices.into_iter().all(|choice| needs(choice, flags));
     }
     let terms = split(filter, "&");
     if terms.len() > 1 {
-        return terms.into_iter().any(is_dev);
+        return terms.into_iter().any(|term| needs(term, flags));
     }
-    matches!(filter, [flag] if flag.kind == Kind::Word && DEV_FLAGS.contains(&flag.text.as_str()))
+    matches!(filter, [flag] if flag.kind == Kind::Word && flags.contains(&flag.text.as_str()))
 }
 
 fn version(filter: &[Token]) -> Option<&str> {
@@ -629,7 +651,7 @@ mod tests {
         (
             "a dependency for development only",
             "depends: [\"a\" {with-test & = \"1\"} \"b\" {= \"2\" & (with-doc | with-dev-setup)} \"c\" {= \"3\" & (with-test | os = \"linux\")}]\n",
-            Ok(&[("a", "1", true), ("b", "2", true), ("c", "3", false)]),
+            Ok(&[("a", "1", false), ("b", "2", true), ("c", "3", false)]),
         ),
         (
             "comments",
@@ -648,7 +670,7 @@ mod tests {
         ),
         (
             "no spaces, no brackets, and a space before the colon",
-            "depends :\"fmt\"{with-test&=\"0.9.0\"}\n",
+            "depends :\"fmt\"{with-doc&=\"0.9.0\"}\n",
             Ok(&[("fmt", "0.9.0", true)]),
         ),
         (
@@ -797,7 +819,7 @@ mod tests {
                     .as_ref()
                     .map(|read| {
                         read.iter()
-                            .map(|(name, pin)| (name.as_str(), pin.version.as_str(), pin.dev))
+                            .map(|(name, pin)| (name.as_str(), pin.version.as_str(), pin.tooling))
                             .collect()
                     })
                     .map_err(String::as_str);
@@ -842,7 +864,7 @@ mod tests {
         let found = pins(&fs::read_to_string(path).expect("lock")).expect("pins");
         let read: Vec<_> = found
             .iter()
-            .map(|(name, pin)| (name.as_str(), pin.version.as_str(), pin.dev))
+            .map(|(name, pin)| (name.as_str(), pin.version.as_str(), pin.tooling))
             .collect();
         assert_eq!(
             read,
@@ -920,31 +942,41 @@ mod tests {
 
     #[test]
     fn a_source_is_read_or_says_why_not() {
-        let source_of = |sha256: Option<&str>| {
-            Ok(Source {
-                sha256: sha256.map(str::to_owned),
+        let source_of = |checksum: Checksum| {
+            Ok(Some(Source {
+                checksum,
                 src: "https://x.test/a.tbz".to_owned(),
-            })
+            }))
         };
         for (text, expected) in [
             (
                 "# \"quotes\"\nurl {\n  src:\n    \"https://x.test/a.tbz\"\n  checksum: [\n    \"sha512=00\"\n    \"sha256=11\"\n  ]\n}\n",
-                source_of(Some("11")),
+                source_of(Checksum::Sha256("11".to_owned())),
             ),
             (
                 "url { src: \"https://x.test/a.tbz\" checksum: \"sha512=00\" }",
-                source_of(None),
+                source_of(Checksum::Sha512("00".to_owned())),
             ),
-            ("name: \"a\"", Err(Error::new("has no url section"))),
+            ("name: \"a\"", Ok(None)),
+            (
+                "url { src: \"http://x.test/a.tbz\" checksum: \"sha256=11\" }",
+                source_of(Checksum::Sha256("11".to_owned())),
+            ),
+            (
+                "url { src: \"https://x.test/a.tbz\" checksum: \"md5=22\" }",
+                Err(Error::new(
+                    "has no sha256 or sha512 for https://x.test/a.tbz",
+                )),
+            ),
             ("url { }", Err(Error::new("has a url section without src"))),
             (
                 "url { src: \"https://x.test/a.tbz\"",
                 Err(Error::at(1, "has an unclosed {")),
             ),
             (
-                "url { src: \"http://x.test/a.tbz\" }",
+                "url { src: \"git+https://x.test/a.git\" }",
                 Err(Error::new(
-                    "has the source http://x.test/a.tbz, which is not https",
+                    "has the source git+https://x.test/a.git, which is not an https address",
                 )),
             ),
         ] {
@@ -958,6 +990,7 @@ mod tests {
             ("base-unix", true),
             ("dune", true),
             ("ocaml", true),
+            ("ocaml-compiler", true),
             ("ocaml-options-only-flambda", true),
             ("base", false),
             ("dune-configurator", false),

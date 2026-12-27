@@ -39,7 +39,7 @@ def _phpstan_scan_line(f):
     return "dx-phpstan/scan/" + external_path(f.short_path) + "\t" + f.path
 
 def _phpstan_pkg_line(f):
-    if not f.path.endswith(".php"):
+    if not f.is_directory and not f.path.endswith(".php"):
         return None
     return "dx-phpstan/pkg/" + external_path(f.short_path) + "\t" + f.path
 

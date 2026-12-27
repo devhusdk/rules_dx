@@ -12,7 +12,6 @@ load("//core/pins:dx_deploy.bzl", _dx_deploy = "DATA")
 load("//core/pins:dx_doxygen.bzl", _dx_doxygen = "DATA")
 load("//core/pins:dx_elixir.bzl", _dx_elixir = "DATA")
 load("//core/pins:dx_erlang.bzl", _dx_erlang = "DATA")
-load("//core/pins:dx_firefox.bzl", _dx_firefox = "DATA")
 load("//core/pins:dx_fortran.bzl", _dx_fortran = "DATA")
 load("//core/pins:dx_haskell.bzl", _dx_haskell = "DATA")
 load("//core/pins:dx_jammy.bzl", _dx_jammy = "DATA")
@@ -25,6 +24,7 @@ load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
 load("//core/pins:dx_python.bzl", _dx_python = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
+load("//core/pins:dx_rust.bzl", _dx_rust = "DATA")
 load("//core/pins:dx_sbom.bzl", _dx_sbom = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
@@ -400,6 +400,14 @@ PINS = {
                     "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
                 ],
                 "version": "6.1.3",
+            },
+            "dx_sbt_launch": {
+                "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+                ],
+                "version": "2.1.4",
             },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
@@ -1032,7 +1040,6 @@ DATA = {
     "dx_doxygen": _dx_doxygen,
     "dx_elixir": _dx_elixir,
     "dx_erlang": _dx_erlang,
-    "dx_firefox": _dx_firefox,
     "dx_fortran": _dx_fortran,
     "dx_haskell": _dx_haskell,
     "dx_jammy": _dx_jammy,
@@ -1045,6 +1052,7 @@ DATA = {
     "dx_python": _dx_python,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
+    "dx_rust": _dx_rust,
     "dx_sbom": _dx_sbom,
     "dx_seven_zip": _dx_seven_zip,
 }
@@ -1728,6 +1736,14 @@ ARCHIVES = {
             "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
         ],
         "version": "3.28.0",
+    },
+    "dx_sbt_launch": {
+        "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+        ],
+        "version": "2.1.4",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",

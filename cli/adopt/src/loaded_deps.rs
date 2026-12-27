@@ -267,7 +267,7 @@ mod tests {
                 ("MODULE.bazel", module.as_str()),
                 (
                     "ts.MODULE.bazel",
-                    "typescript = use_extension(\"@rules_dx//typescript:extensions.bzl\", \"typescript\")\nuse_repo(typescript, \"npm_typescript\")\n",
+                    "typescript = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"typescript\")\nuse_repo(typescript, \"npm_typescript\")\n",
                 ),
                 (
                     "web/BUILD.bazel",

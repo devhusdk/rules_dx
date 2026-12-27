@@ -17,7 +17,6 @@ pub(crate) struct Project {
     pub(crate) jars: Vec<String>,
     pub(crate) libraries: Vec<Library>,
     pub(crate) listed: bool,
-    #[serde(skip)]
     pub(crate) makes_plugins: bool,
     pub(crate) managed: Vec<String>,
     pub(crate) module: Option<String>,

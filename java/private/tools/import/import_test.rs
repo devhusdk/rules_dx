@@ -2,7 +2,7 @@
 mod tests {
     use dx_import::{Imported, Request};
     use dx_test_scratch::{tempdir, write_file};
-    use java_import::{Gradle, Maven, Tools, import, run_process};
+    use java_import::{Gradle, Maven, Sbt, Tools, import, run_process};
     use mvn_version as _;
     use serde as _;
     use serde_json as _;
@@ -73,6 +73,7 @@ mod tests {
                 dir.path().join("central").display()
             ),
         );
+        write_file(&home, ".sbt/repositories", "[repositories]\n");
         let root = dir.path().join("work");
         for (path, text) in files {
             write_file(&root, path, text);
@@ -94,9 +95,14 @@ mod tests {
                 wrapper_properties: dir.path().join("default.properties"),
             },
             maven: Maven {
-                home: Some(home),
+                home: Some(home.clone()),
                 jar: dx_testing::env_file("DX_MAVEN_PROJECTS"),
+                java: java.clone(),
+            },
+            sbt: Sbt {
+                home: Some(home.join(".sbt")),
                 java,
+                launcher: dx_testing::env_file("DX_SBT"),
             },
         };
         let request = Request {
@@ -104,14 +110,16 @@ mod tests {
                 .iter()
                 .map(|(path, _)| (*path).to_owned())
                 .filter(|path| {
-                    ["pom.xml", "build.gradle", "build.gradle.kts"]
+                    ["pom.xml", "build.gradle", "build.gradle.kts", "build.sbt"]
                         .iter()
                         .any(|name| Path::new(path).ends_with(name))
                 })
                 .collect(),
             root,
         };
-        import(&tools, &request)
+        let result = import(&tools, &request);
+        assert!(!request.root.join("target").exists());
+        result
             .map(|mut imported| {
                 imported.unmoved.sort();
                 imported
@@ -261,7 +269,7 @@ part = { module = "org.bom:part", version = "2.5" }
                 "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
                 "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
                 "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock reads Maven Central only",
-                "buildSrc/build.gradle: it builds plugins for Gradle, so it was not imported; use a Bazel rule for the ones you still need",
+                "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported; use a Bazel rule for the ones you still need",
                 "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
                 "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
                 "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
@@ -282,6 +290,64 @@ part = { module = "org.bom:part", version = "2.5" }
             error.ends_with("set JAVA_HOME if the project needs another Java"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn an_sbt_build_becomes_one_catalog() {
+        let answer = r#"{
+            "file": "@folder@/build.sbt",
+            "libraries": [
+                {"artifact": "cats-core_3", "group": "org.typelevel", "version": "2.13.0"},
+                {"artifact": "munit_3", "exclusions": ["a:b"], "group": "org.scalameta", "version": "1.2.0"}
+            ],
+            "listed": true,
+            "makes_plugins": false,
+            "module": "org.app:app_3",
+            "plugins": ["org.scalameta:sbt-scalafmt"],
+            "repositories": ["https://repo1.maven.org/maven2/", "https://repo.example.com/"]
+        }"#;
+        let found = run(&[
+            ("build.sbt", String::new()),
+            ("project/build.sbt", String::new()),
+            (
+                "project/build.properties",
+                "sbt.version = 1.11.7\n".to_owned(),
+            ),
+            ("other/build.sbt", String::new()),
+            ("answer.json", answer.to_owned()),
+        ])
+        .expect("import");
+        let catalog = &found.manifest;
+        assert!(catalog.contains("cats-core"), "{catalog}");
+        assert_eq!(
+            unmoved(&found),
+            [
+                "build.sbt: build plugins: org.scalameta:sbt-scalafmt; use a Bazel rule for the ones you still need",
+                "build.sbt: other repositories: https://repo.example.com/; the lock reads Maven Central only",
+                "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_broken_sbt_build_fails_with_the_words_of_sbt() {
+        for (version, expected) in [
+            ("2.1.4", "app/build.sbt: no luck; sbt ran with "),
+            (
+                "0.13.18",
+                "app/build.sbt: dx reads sbt 1 and newer, and the project uses 0.13.18",
+            ),
+        ] {
+            let error = run(&[
+                ("app/build.sbt", String::new()),
+                (
+                    "app/project/build.properties",
+                    format!("sbt.version={version}\n"),
+                ),
+            ])
+            .expect_err("broken");
+            assert!(error.starts_with(expected), "{error}");
+        }
     }
 
     #[test]

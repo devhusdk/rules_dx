@@ -1,6 +1,6 @@
-mod docs_index;
+mod docs_site;
 
-use docs_index::{build_index, built_shards, group_account};
+use docs_site::{build_site, built_shards, find_book, group_account, has_pages};
 use dx_bep::OutputEvents;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
@@ -49,6 +49,7 @@ impl RunningPreview for StdRunning {
 struct DocsPlan {
     argv: Vec<String>,
     bep: PathBuf,
+    book: Option<PathBuf>,
     labels: Vec<String>,
     scope_text: String,
 }
@@ -93,11 +94,11 @@ fn built_sites(events: &OutputEvents, workspace: &Path) -> BuiltSites {
 
 fn serve_tree(
     sites: &[PathBuf],
-    index: Option<PathBuf>,
+    merged: Option<PathBuf>,
     scope_text: &str,
 ) -> Result<PathBuf, dx_error::DxError> {
-    if let (true, Some(index)) = (sites.is_empty(), index) {
-        return Ok(index);
+    if let Some(merged) = merged {
+        return Ok(merged);
     }
     let [dir] = sites else {
         return Err(dx_error::DxError::failure(format!(
@@ -130,6 +131,7 @@ pub fn execute_docs_with(
     let DocsPlan {
         argv,
         bep,
+        book,
         labels,
         scope_text,
     } = match plan_docs_build(invocation, &mut env) {
@@ -178,7 +180,7 @@ pub fn execute_docs_with(
         }
         return bazel_code;
     }
-    let (sites, index) = match locate_sites(invocation, &mut env, &bep) {
+    let (sites, merged) = match locate_sites(invocation, &mut env, &bep, book.as_deref()) {
         Ok(located) => located,
         Err(exit) => return exit,
     };
@@ -192,7 +194,7 @@ pub fn execute_docs_with(
         return 0;
     }
     dx_atomic_fs::discard_file(&bep);
-    serve_docs(invocation, &mut env, preview, sites, index, &scope_text)
+    serve_docs(invocation, &mut env, preview, sites, merged, &scope_text)
 }
 
 fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPlan, i32> {
@@ -237,6 +239,7 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
     Ok(DocsPlan {
         argv: plan.argv,
         bep,
+        book: find_book(env.workspace, &resolved.targets),
         labels,
         scope_text,
     })
@@ -269,6 +272,7 @@ fn locate_sites(
     invocation: &Invocation,
     env: &mut Env<'_>,
     bep: &Path,
+    book: Option<&Path>,
 ) -> Result<(BuiltSites, Option<PathBuf>), i32> {
     let workspace = env.workspace;
     let json = invocation.output == OutputMode::Json;
@@ -277,42 +281,24 @@ fn locate_sites(
         Err(error) => return Ok((Err(error), None)),
     };
     let sites = built_sites(&events, workspace);
-    let mut index = None;
-    if matches!(&sites, Ok(sites) if sites.is_empty()) {
-        match built_shards(&events, workspace) {
-            Ok(shards) if shards.is_empty() => {}
-            Ok(shards) => match build_index(&events, workspace, &shards) {
-                Ok(dir) => {
-                    if !json && invocation.chatty() {
-                        let page = dir.join("index.html");
-                        check_stdout_write(writeln!(env.out, "Docs index: {}", page.display()))?;
-                    }
-                    index = Some(dir);
-                }
-                Err(error) => {
-                    dx_atomic_fs::discard_file(bep);
-                    return Err(report_dx_error(
-                        invocation.output,
-                        env.out,
-                        env.err,
-                        ErrorCode::DocsIndexFailed,
-                        &error,
-                    ));
-                }
-            },
-            Err(error) => {
-                dx_atomic_fs::discard_file(bep);
-                return Err(report_dx_error(
-                    invocation.output,
-                    env.out,
-                    env.err,
-                    bep_error_code(&error),
-                    &error,
-                ));
-            }
-        }
+    let mut refuse = |code: ErrorCode, error: &dx_error::DxError| {
+        dx_atomic_fs::discard_file(bep);
+        report_dx_error(invocation.output, env.out, env.err, code, error)
+    };
+    let shards =
+        built_shards(&events, workspace).map_err(|error| refuse(bep_error_code(&error), &error))?;
+    let no_sites = matches!(&sites, Ok(sites) if sites.is_empty());
+    let own_book = book.filter(|root| no_sites || has_pages(root));
+    if shards.is_empty() && own_book.is_none() {
+        return Ok((sites, None));
     }
-    Ok((sites, index))
+    let site = build_site(&events, workspace, own_book, &shards)
+        .map_err(|error| refuse(ErrorCode::DocsSiteFailed, &error))?;
+    if !json && invocation.chatty() {
+        let page = site.join("index.html");
+        check_stdout_write(writeln!(env.out, "Docs site: {}", page.display()))?;
+    }
+    Ok((sites, Some(site)))
 }
 
 fn serve_docs(
@@ -320,14 +306,14 @@ fn serve_docs(
     env: &mut Env<'_>,
     preview: &dyn PreviewServer,
     sites: BuiltSites,
-    index: Option<PathBuf>,
+    merged: Option<PathBuf>,
     scope_text: &str,
 ) -> i32 {
     let json = invocation.output == OutputMode::Json;
     let port = invocation.port.unwrap_or(DOCS_DEFAULT_PORT);
     let host = invocation.host.as_deref().unwrap_or(DOCS_DEFAULT_HOST);
     let url = preview_url(host, port);
-    let site = sites.and_then(|sites| serve_tree(&sites, index, scope_text));
+    let site = sites.and_then(|sites| serve_tree(&sites, merged, scope_text));
     let serve_dir = match site {
         Ok(dir) => dir,
         Err(error) => {

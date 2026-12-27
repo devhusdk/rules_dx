@@ -1,0 +1,1 @@
+component/component.js gets no javascript_library: component.ts compiles to that file; rename or delete one of them

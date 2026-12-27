@@ -1,7 +1,7 @@
 """Tests for the CUDA EULA gate of the rules_cuda toolchain extension."""
 
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
-load("//cuda:extensions.bzl", "cuda_component_repo_name", "cuda_license_error")
+load("//cuda/private:extensions.bzl", "cuda_component_repo_name", "cuda_license_error")
 
 visibility("private")
 

@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_perl//perl:perl_binary.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -46,6 +47,7 @@ filegroup(
         "critic/testdata/dirty.pl",
     ],
     tags = [
+        "negative-fixture",
         "no-format",
         "no-lint",
         "no-typecheck",

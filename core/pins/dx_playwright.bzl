@@ -35,5 +35,8 @@ DATA = {
     },
     "playwright": "1.66.0",
     "revision": "1259",
+    "typescript": {
+        "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+    },
     "version": "160.0.8195.19",
 }

@@ -284,10 +284,10 @@ error_codes! {
         explanation: "Bazel or dx could not write a file. Bazel keeps its outputs and caches outside the workspace, so the full disk can be the one that holds your home directory. `dx worktree prune --apply` removes dx worktrees that nobody uses.",
         next: "free disk space (try `dx worktree prune --apply`) and run the command again.",
     }
-    DocsIndexFailed = "docs_index_failed" {
+    DocsSiteFailed = "docs_site_failed" {
         cause: Operational,
-        summary: "dx could not build the page that links your docs together.",
-        explanation: "When a scope has several documentation sites, dx writes one index for all of them. The sites were built, but writing the index failed.",
+        summary: "dx could not write your docs site.",
+        explanation: "dx puts your own pages and the API reference of your libraries in one site. The API reference was built, but a page, a link or a setting in the book stopped the site.",
         next: "fix the error above and run the command again.",
     }
     FetchFailed = "fetch_failed" {

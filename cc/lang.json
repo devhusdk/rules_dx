@@ -12,6 +12,10 @@
 	},
 	"setup": {
 		"cc_toolchains": true,
+		"import": {
+			"files": ["conanfile.py", "conanfile.txt", "vcpkg.json"],
+			"tool": "@rules_dx//cc/private/tools/import"
+		},
 		"licenses": [
 			{
 				"id": "visual-studio-build-tools",

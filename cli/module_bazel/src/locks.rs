@@ -386,7 +386,7 @@ impl ModuleFile {
             .chain(
                 DX_UV_EXTENSIONS
                     .into_iter()
-                    .flat_map(|name| self.dx_tags("python", name, "project")),
+                    .flat_map(|(package, name)| self.dx_tags(package, name, "project")),
             )
             .map(|call| {
                 Ok(UvProject {

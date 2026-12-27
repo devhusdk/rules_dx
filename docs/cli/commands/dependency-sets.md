@@ -263,9 +263,9 @@ julia.from_manifest(
 use_repo(julia, "julia_app_pkgs")
 ```
 
-- `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
+- `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs the pinned Julia resolver.
 - `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories. Format 2.0 names no registry, so its packages are unassessed. Run `dx update --apply <set>` to write format 2.1.
-- `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. dx asks Bazel for the targets, so a macro can make them and they can have any name. Without the target the set is unsupported. When Bazel cannot load the package, the set fails and dx prints the error from Bazel. `<set>:<Package>` with `--apply` updates only that package.
+- `dx update --apply <set>` runs the pinned Julia resolver, which rewrites `Manifest.toml` and `Manifest.bazel.json`. `<set>:<Package>` upgrades only the named packages. A check with `<set>:<Package>` is refused.
 - `--offline` fails with `offline_required`.
 - `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.
 
@@ -396,10 +396,10 @@ opam.lock(
 use_repo(opam, "opam")
 ```
 
-An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
+An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
-- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Run `opam lock`.
+- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Delete the `.opam.locked` files and run `dx generate --apply`, or run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
 - A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.

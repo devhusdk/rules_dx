@@ -19,7 +19,6 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
         "pins.json",
     ],
 )
@@ -27,7 +26,6 @@ module_srcs(
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -47,6 +45,5 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
     ],
 )

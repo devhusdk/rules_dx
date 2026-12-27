@@ -3,7 +3,7 @@
 load("//core:fetch.bzl", "fetch_pinned")
 load(":pins.bzl", "RUNTIMES")
 
-visibility(["//appimage", "//appimage/tests"])
+visibility(["//appimage/tests"])
 
 HUB_NAME = "dx_appimage_tools"
 
@@ -28,4 +28,13 @@ def _runtimes_impl(rctx):
 runtimes_repo = repository_rule(
     implementation = _runtimes_impl,
     doc = "Downloads the pinned type 2 runtimes.",
+)
+
+def _appimage_impl(mctx):
+    runtimes_repo(name = HUB_NAME)
+    return mctx.extension_metadata(reproducible = True)
+
+appimage = module_extension(
+    implementation = _appimage_impl,
+    doc = "Declares the pinned AppImage runtime repository.",
 )

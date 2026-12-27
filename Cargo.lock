@@ -603,6 +603,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -3541,6 +3549,10 @@ name = "julia_lint"
 version = "0.0.0"
 
 [[package]]
+name = "julia_lock"
+version = "0.0.0"
+
+[[package]]
 name = "julia_tools"
 version = "0.0.0"
 
@@ -4113,6 +4125,10 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "ocaml_import"
+version = "0.0.0"
 
 [[package]]
 name = "ocb3"
@@ -5658,6 +5674,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]

@@ -645,7 +645,7 @@ func NewLanguage() language.Language {
 	}
 	kindDefs[appimageKind] = "appimage:defs.bzl"
 	kindDefs[msixKind] = "msix:defs.bzl"
-	kindDefs[lockCheckKind] = "core:defs.bzl"
+	kindDefs[lockCheckKind] = "core:lock_check.bzl"
 	extra = append(extra, appimageKind, msixKind, lockCheckKind)
 	return &ownershipLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,

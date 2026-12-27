@@ -343,7 +343,7 @@ mod tests {
         let files = text(&[
             (
                 "MODULE.bazel",
-                "cuda = use_extension(\"//cuda:extensions.bzl\", \"cuda\")\nuse_repo(cuda, \"nvcc\")\n",
+                "cuda = use_extension(\"//cuda/private:extensions.bzl\", \"cuda\")\nuse_repo(cuda, \"nvcc\")\n",
             ),
             ("cuda/lang.json", "{}"),
             (

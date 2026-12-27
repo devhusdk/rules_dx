@@ -58,6 +58,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         extra,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

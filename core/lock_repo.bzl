@@ -14,6 +14,7 @@ def _lock_repo_impl(rctx):
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
                 output = name,
+                strip_components = rctx.attr.strip_components,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )
@@ -26,5 +27,6 @@ lock_repo = repository_rule(
     attrs = {
         "builds": attr.string_dict(mandatory = True, doc = "The BUILD file text of each package, by package name."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
+        "strip_components": attr.int(doc = "How many leading directories to strip from each archive of a lock that names no strip_prefix."),
     },
 )

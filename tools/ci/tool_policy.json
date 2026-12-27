@@ -268,7 +268,11 @@
 			"archives/gmp_ghc_source",
 			"archives/gmp_source",
 			"archives/gmp_source_patch",
-			"archives/rules_haskell"
+			"archives/rules_haskell",
+			"archives/stack_linux_arm64",
+			"archives/stack_linux_x86_64",
+			"archives/stack_macos_arm64",
+			"archives/stack_windows_x86_64"
 		],
 		"java/pins.json": [
 			"archives/dx_error_prone",
@@ -298,6 +302,7 @@
 			"archives/dx_junit_platform_commons",
 			"archives/dx_junit_platform_engine",
 			"archives/dx_junit_platform_launcher",
+			"archives/dx_sbt_launch",
 			"archives/dx_thrift_commons_lang3",
 			"archives/dx_thrift_slf4j",
 			"cells"
@@ -425,7 +430,9 @@
 		],
 		"rust/pins.json": [
 			"archives/dx_selene_src",
-			"archives/shared_tasks_adler2"
+			"archives/shared_tasks_adler2",
+			"firefox",
+			"geckodriver"
 		],
 		"scala/pins.json": [
 			"archives/dx_wartremover_2_12_21",
@@ -445,7 +452,6 @@
 		"tools/coverage/kcov/pins.json": ["archives/kcov"],
 		"tools/docs/cc/pins.json": ["cells"],
 		"tools/docs/ruby/pins.json": ["archives/yard"],
-		"tools/docs/site/browser/pins.json": ["cells"],
 		"typescript/pins.json": ["cells"],
 		"zig/pins.json": ["archives/rules_zig", "archives/zig_app_xxhash"]
 	}

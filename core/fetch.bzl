@@ -52,7 +52,7 @@ def copy_source_file(rctx, urls, sha256, path, executable = False):
     rctx.copy(archive.get_child(source), path, executable = executable)
     return True
 
-def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
+def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", strip_components = 0, type = "", headers = {}, auth = {}, allow_fail = False):
     """Downloads one digest-pinned archive from `urls`, keyed by the joined urls unless canonical_id is set, and returns the download result."""
     canonical_id = canonical_id or " ".join(urls)
     error = digest_error(rctx.name, sha256, integrity)
@@ -62,7 +62,7 @@ def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", out
         if copy_source_file(rctx, urls, sha256, download_as, executable):
             return struct(sha256 = sha256, success = True)
         return rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id, headers = headers, auth = auth, allow_fail = allow_fail)
-    return rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type, headers = headers, auth = auth, allow_fail = allow_fail)
+    return rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, strip_components = strip_components, type = type, headers = headers, auth = auth, allow_fail = allow_fail)
 
 def fetch_pin(rctx, pin, **kwargs):
     """Downloads the pin, a struct or dict with urls and sha256, through fetch_pinned."""

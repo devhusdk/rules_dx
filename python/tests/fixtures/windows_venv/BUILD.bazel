@@ -3,8 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
-# gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

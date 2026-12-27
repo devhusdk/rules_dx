@@ -4,7 +4,7 @@ use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
-    proto::{GenerationManifest, Mode, UncheckedReason, WriteOutcome},
+    proto::{GenerationManifest, Mode, UncheckedReason, UnusedDirective, WriteOutcome},
 };
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
@@ -39,6 +39,7 @@ pub struct ProjectedManifest {
     pub is_check: bool,
     pub notices: Vec<NoticeEvent>,
     pub results_complete: bool,
+    pub stale_directives: bool,
 }
 
 impl ProjectedManifest {
@@ -62,6 +63,7 @@ impl ProjectedManifest {
             is_check: true,
             notices: Vec::new(),
             results_complete: true,
+            stale_directives: false,
         }
     }
 
@@ -96,7 +98,7 @@ impl ProjectedManifest {
             return 1;
         }
         if self.is_check {
-            i32::from(!self.files.is_empty())
+            i32::from(self.stale_directives || !self.files.is_empty())
         } else {
             i32::from(self.not_applied() > 0)
         }
@@ -126,7 +128,10 @@ impl ProjectedManifest {
     #[must_use]
     #[inline]
     pub const fn is_clean(&self) -> bool {
-        self.results_complete && self.files.is_empty() && self.errors.is_empty()
+        self.results_complete
+            && self.files.is_empty()
+            && self.errors.is_empty()
+            && !self.stale_directives
     }
 
     #[must_use]
@@ -331,13 +336,15 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         } else {
             "does nothing; delete the line"
         };
-        let mut notice = NoticeEvent::info(
-            NoticeCode::UnusedDirective,
-            format!(
-                "{}:{}: `{}` {effect}",
-                unused.path, unused.line, unused.directive
-            ),
+        let message = format!(
+            "{}:{}: `{}` {effect}",
+            unused.path, unused.line, unused.directive
         );
+        let mut notice = if is_stale(unused) {
+            NoticeEvent::warning(NoticeCode::UnusedDirective, message)
+        } else {
+            NoticeEvent::info(NoticeCode::UnusedDirective, message)
+        };
         notice.path = Some(unused.path.clone());
         notices.push(notice);
     }
@@ -362,7 +369,12 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         is_check,
         notices,
         results_complete,
+        stale_directives: manifest.unused_directives.iter().any(is_stale),
     })
+}
+
+const fn is_stale(unused: &UnusedDirective) -> bool {
+    unused.affects_targets && !unused.depends_on_files
 }
 
 #[must_use]
@@ -679,6 +691,7 @@ mod tests {
             notices: vec![],
             errors: vec![],
             results_complete: true,
+            stale_directives: false,
             is_check: true,
         };
         drop(render_diff(&projected).unwrap_err());
@@ -911,22 +924,54 @@ mod tests {
         );
     }
 
+    fn unused(
+        line: u32,
+        directive: &str,
+        depends_on_files: bool,
+        affects_targets: bool,
+    ) -> UnusedDirective {
+        UnusedDirective {
+            path: "pkg/BUILD.bazel".into(),
+            line,
+            directive: directive.into(),
+            depends_on_files,
+            affects_targets,
+        }
+    }
+
+    #[test]
+    fn an_unused_resolve_line_over_dx_targets_fails_the_check() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unused_directives = vec![unused(4, "# gazelle:resolve go gone //x", false, true)];
+        let checked = project(&manifest).unwrap();
+        assert_eq!(checked.exit_code(0i32), 1i32);
+        assert!(!checked.is_clean());
+        assert_eq!(checked.notices[0].severity, "warning");
+        assert_eq!(
+            text_lines(&checked),
+            ["pkg/BUILD.bazel:4: `# gazelle:resolve go gone //x` does nothing; delete the line"]
+        );
+
+        manifest.mode = i32::from(Mode::Default);
+        let applied = project(&manifest).unwrap();
+        assert_eq!(applied.exit_code(0i32), 0i32);
+        assert!(!applied.is_clean());
+    }
+
     #[test]
     fn project_tells_to_delete_only_a_line_that_no_file_can_make_useful() {
         let mut manifest = check_manifest();
         manifest.files.clear();
         manifest.ignored_imports.clear();
-        let unused = |line, directive: &str, depends_on_files| proto::UnusedDirective {
-            path: "pkg/BUILD.bazel".into(),
-            line,
-            directive: directive.into(),
-            depends_on_files,
-        };
         manifest.unused_directives = vec![
-            unused(3, "# gazelle:exclude gone", true),
-            unused(4, "# gazelle:resolve go gone //x", false),
+            unused(3, "# gazelle:exclude gone", true, true),
+            unused(4, "# gazelle:resolve go gone //x", false, false),
         ];
         let projected = project(&manifest).unwrap();
+        assert_eq!(projected.exit_code(0i32), 0i32);
+        assert!(projected.is_clean());
         let messages = [
             "pkg/BUILD.bazel:3: `# gazelle:exclude gone` does nothing in this checkout",
             "pkg/BUILD.bazel:4: `# gazelle:resolve go gone //x` does nothing; delete the line",

@@ -59,16 +59,17 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
  
  def go_deps_impl(module_ctx):
      module_ctx = _wrap_module_ctx_for_testability(module_ctx)
-@@ -753,11 +754,17 @@
+@@ -753,11 +754,18 @@
              )
          )
  
 +    # A module changed by an override or a replace directive is not the shared one. The shared modules
 +    # depend on each other, so then none of them can be shared.
-+    shared_repos = _SHARED_REPOS
-+    for changed in [archive_overrides, gazelle_overrides, module_overrides, replace_map]:
-+        if any([path in changed for path in _SHARED_REPOS]):
-+            shared_repos = {}
++    changes_shared_repos = any([
++        path in changed
++        for changed in [archive_overrides, gazelle_overrides, module_overrides, replace_map]
++        for path in _SHARED_REPOS
++    ])
 +
      repos_processed = {}
      for path, module in module_resolutions.items():
@@ -80,11 +81,12 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
              root_module_direct_deps.pop(get_repo_name(path, module_overrides), None)
              root_module_direct_dev_deps.pop(get_repo_name(path, module_overrides), None)
              continue
-@@ -782,6 +789,7 @@
+@@ -782,6 +790,8 @@
              "patch_args": _get_patch_args(path, module_overrides),
              "patch_cmds": _get_patch_cmds(path, module_overrides),
              "debug_mode": debug_mode,
-+            "shared_repo": shared_repos.get(path),
++            "shared_repo": _SHARED_REPOS.get(path),
++            "changes_shared_repo": changes_shared_repos and path in _SHARED_REPOS,
          }
  
          archive_override = archive_overrides.get(path)
@@ -104,24 +106,26 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
  load("@bazel_tools//tools/build_defs/repo:utils.bzl", "patch", "read_user_netrc", "use_netrc")
  load("//internal:common.bzl", "env_execute", "executable_extension", "watch")
  load("//internal:env.bzl", "read_go_env_file")
-+load("//internal:shared_go_repository.bzl", "forward_go_repository")
++load("//internal:shared_go_repository.bzl", "forward_go_repository", "warn_not_shared")
  
  _DOC = """
  `go_repository` downloads a Go project and generates build files with Gazelle
-@@ -128,6 +129,12 @@
+@@ -128,6 +129,14 @@
  }
  
  def _go_repository_impl(ctx):
 +    # An instance of go_deps can't tell whether it is the one that Gazelle and rules_go use, but
 +    # its repositories can.
 +    if ctx.attr.shared_repo and ctx.attr.shared_repo.repo_name != ctx.name:
-+        forward_go_repository(ctx, ctx.attr.shared_repo)
-+        return ctx.repo_metadata(reproducible = True) if hasattr(ctx, "repo_metadata") else None
++        if not ctx.attr.changes_shared_repo:
++            forward_go_repository(ctx, ctx.attr.shared_repo)
++            return ctx.repo_metadata(reproducible = True) if hasattr(ctx, "repo_metadata") else None
++        warn_not_shared(ctx)
 +
      # TODO(#549): vcs repositories are not cached and still need to be fetched.
      # Download the repository or module.
      fetch_repo_args = None
-@@ -668,6 +675,11 @@
+@@ -668,6 +677,14 @@
              directives. Use `local_repository` instead.""",
          ),
  
@@ -129,13 +133,16 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +            doc = """The top-level build file of the repository that every `go_deps` instance uses
 +            for this module. Any other repository only has aliases for its public targets.""",
 +        ),
++        "changes_shared_repo": attr.bool(
++            doc = "Whether an override or a replace directive makes this repository differ from `shared_repo`.",
++        ),
 +
          # Attributes for a repository that needs automatic build file generation
          "build_external": attr.string(
              default = "static",
 --- /dev/null
 +++ b/internal/shared_go_repository.bzl
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,109 @@
 +load("//internal/bzlmod:semver.bzl", "semver")
 +
 +visibility([
@@ -214,6 +221,22 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +        if not packages:
 +            break
 +
++def warn_not_shared(ctx):
++    """Says how to share a Go module that an override or a replace directive changes.
++
++    Args:
++        ctx: The repository context of the changed repository.
++    """
++
++    # buildifier: disable=print
++    print("""
++An override or a replace directive changes a Protobuf module, so {path} is not shared with the rules for Go protos, and a program that also uses a generated Go proto does not link. To use the change everywhere, remove it here and declare it with:
++
++bazel_dep(name = "gazelle")
++go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
++go_deps.module_override(...) or go_deps.archive_override(...)
++""".format(path = ctx.attr.importpath))
++
 +def _write_aliases(ctx, repo_name, package, names):
 +    if not names:
 +        return
@@ -267,7 +290,7 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +shared_repos_test_suite(name = "shared_repos_test")
 --- /dev/null
 +++ b/tests/bzlmod/shared_repos/shared_repos_test.bzl
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,122 @@
 +load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 +load("//internal:shared_go_repository.bzl", "is_older", "public_targets")
 +load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
@@ -276,10 +299,9 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//:BUILD.bazel"),
 +    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//:BUILD.bazel"),
 +}
-+_UNSHARED = {path: None for path in _SHARED}
 +
 +def _shared_repos(is_isolated = False, module_override = []):
-+    """Maps each Go module to the shared repository that go_deps gives its go_repository."""
++    """Returns the shared repository of each Go module, and the modules that differ from theirs."""
 +    repos = {}
 +    go_deps_impl(struct(
 +        declare_repo = lambda _rule, name, **attrs: repos.update({name: attrs}),
@@ -312,12 +334,16 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +            version = "",
 +        )],
 +    ))
-+    return {attrs["importpath"]: attrs["shared_repo"] for attrs in repos.values() if "importpath" in attrs}
++    modules = [attrs for attrs in repos.values() if "importpath" in attrs]
++    return (
++        {attrs["importpath"]: attrs["shared_repo"] for attrs in modules},
++        sorted([attrs["importpath"] for attrs in modules if attrs["changes_shared_repo"]]),
++    )
 +
 +def _go_deps_test_impl(ctx):
 +    env = unittest.begin(ctx)
-+    asserts.equals(env, _SHARED | {"example.com/a": None}, _shared_repos())
-+    asserts.equals(env, _SHARED | {"example.com/a": None}, _shared_repos(is_isolated = True))
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, []), _shared_repos())
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, []), _shared_repos(is_isolated = True))
 +    return unittest.end(env)
 +
 +go_deps_test = unittest.make(_go_deps_test_impl)
@@ -331,7 +357,7 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +        path = "google.golang.org/protobuf",
 +        repo_name = "",
 +    )
-+    asserts.equals(env, _UNSHARED | {"example.com/a": None}, _shared_repos(module_override = [override]))
++    asserts.equals(env, (_SHARED | {"example.com/a": None}, sorted(_SHARED)), _shared_repos(module_override = [override]))
 +    return unittest.end(env)
 +
 +override_test = unittest.make(_override_test_impl)

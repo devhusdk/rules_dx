@@ -5,8 +5,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
-# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
-
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
@@ -53,7 +51,7 @@ powershell_test(
         "//tools/docs/powershell/fixture:ledger_srcs",
         "//tools/docs/powershell/fixture:scoped_srcs",
     ],
-    deps = ["//powershell:dx_coverage"],
+    deps = ["//powershell/private/coverage:dx_coverage"],
 )
 
 real_source_target(

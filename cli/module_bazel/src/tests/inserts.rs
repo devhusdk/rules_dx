@@ -3,10 +3,24 @@ use super::tag;
 use crate::Arg;
 use crate::ModuleError;
 use crate::ModuleFile;
+use crate::{ExtensionUse, RepoImport};
 
 const MAVEN_HEAD: &str = "bazel_dep(name = \"rules_jvm_external\", version = \"6.0\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
 const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
+
+const fn shared<'use_a>(
+    binding: &'use_a str,
+    bzl: &'use_a str,
+    name: &'use_a str,
+) -> ExtensionUse<'use_a> {
+    ExtensionUse {
+        binding,
+        bzl,
+        isolate: false,
+        name,
+    }
+}
 
 fn insert_dep(source: &str) -> Result<String, ModuleError> {
     ModuleFile::parse(source)?.insert_bazel_dep("demo", "1.2.3")
@@ -222,7 +236,11 @@ fn insert_extension_block_appends_and_keeps_other_bytes() {
         Arg::List(vec!["x".to_owned(), "y".to_owned()]),
     ));
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &["npm"])
+        .insert_extension_block(
+            shared("npm", NPM_BZL, "npm"),
+            &[item],
+            &[RepoImport::unrenamed("npm")],
+        )
         .expect("insert");
     assert_eq!(
         out,
@@ -244,7 +262,7 @@ fn insert_extension_block_renders_a_dict_argument() {
         ]),
     ));
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &[])
+        .insert_extension_block(shared("npm", NPM_BZL, "npm"), &[item], &[])
         .expect("insert");
     assert!(
         out.contains("npm.annotation(\n    crate = \"*\",\n    env = {\n        \"A\": \"$(X)\",\n        \"B\": \"y\",\n    },\n)\n"),
@@ -256,7 +274,7 @@ fn insert_extension_block_renders_a_dict_argument() {
         Arg::Dict(vec![("A".to_owned(), "\"".to_owned())]),
     ));
     let _unused = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[bad], &[])
+        .insert_extension_block(shared("npm", NPM_BZL, "npm"), &[bad], &[])
         .unwrap_err();
 }
 
@@ -266,11 +284,9 @@ fn insert_extension_block_reuses_a_binding_and_skips_imported_repos() {
     let file = ModuleFile::parse(&before).expect("parse");
     let out = file
         .insert_extension_block(
-            "npm",
-            NPM_BZL,
-            "npm",
+            shared("npm", NPM_BZL, "npm"),
             &[tag("npm_translate_lock", "name", "npm")],
-            &["old", "npm"],
+            &[RepoImport::unrenamed("old"), RepoImport::unrenamed("npm")],
         )
         .expect("insert");
     assert_eq!(
@@ -287,11 +303,9 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
     let file = ModuleFile::parse(before).expect("parse");
     let err = file
         .insert_extension_block(
-            "npm",
-            "@rules_dx//javascript:extensions.bzl",
-            "npm",
+            shared("npm", "@rules_dx//javascript:extensions.bzl", "npm"),
             &[],
-            &["npm"],
+            &[RepoImport::unrenamed("npm")],
         )
         .expect_err("binding taken");
     assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
@@ -301,7 +315,11 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
 fn insert_extension_block_refuses_a_repository_name_in_use() {
     let file = ModuleFile::parse("bazel_dep(name = \"npm\", version = \"1\")\n").expect("parse");
     let err = file
-        .insert_extension_block("js", NPM_BZL, "npm", &[], &["npm"])
+        .insert_extension_block(
+            shared("js", NPM_BZL, "npm"),
+            &[],
+            &[RepoImport::unrenamed("npm")],
+        )
         .expect_err("repository name taken");
     assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
 }
@@ -310,7 +328,7 @@ fn insert_extension_block_refuses_a_repository_name_in_use() {
 fn insert_extension_block_follows_crlf() {
     let file = ModuleFile::parse("module(name = \"m\")\r\n").expect("parse");
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", "n")], &[])
+        .insert_extension_block(shared("npm", NPM_BZL, "npm"), &[tag("t", "name", "n")], &[])
         .expect("insert");
     assert!(!out.replace("\r\n", "").contains('\n'), "{out:?}");
 }
@@ -319,13 +337,20 @@ fn insert_extension_block_follows_crlf() {
 fn insert_extension_block_refuses_unsafe_values() {
     let file = ModuleFile::parse("").expect("parse");
     for bad in ["a\"b", "a\\b", "a\nb"] {
-        let result =
-            file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
+        let result = file.insert_extension_block(
+            shared("npm", NPM_BZL, "npm"),
+            &[tag("t", "name", bad)],
+            &[],
+        );
         assert!(
             matches!(result, Err(ModuleError::UnsafeString { value: _value })),
             "{bad:?}"
         );
-        let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
+        let list_result = file.insert_extension_block(
+            shared("npm", NPM_BZL, "npm"),
+            &[],
+            &[RepoImport::unrenamed(bad)],
+        );
         assert!(
             matches!(
                 list_result,
@@ -334,4 +359,54 @@ fn insert_extension_block_refuses_unsafe_values() {
             "{bad:?}"
         );
     }
+}
+
+#[test]
+fn insert_extension_block_writes_an_isolated_use_and_renamed_repositories() {
+    let app = ExtensionUse {
+        binding: "npm_app",
+        isolate: true,
+        ..shared("npm_app", NPM_BZL, "npm")
+    };
+    let renamed = |repo: &str| RepoImport {
+        alias: format!("{repo}_app"),
+        repo: repo.to_owned(),
+    };
+    let head = format!("npm = use_extension(\"{NPM_BZL}\", \"npm\")\nuse_repo(npm, \"one\")\n");
+    let first = ModuleFile::parse(&head)
+        .expect("parse")
+        .insert_extension_block(
+            app,
+            &[tag("t", "name", "n")],
+            &[renamed("one"), RepoImport::unrenamed("two")],
+        )
+        .expect("insert");
+    assert_eq!(
+        first,
+        format!(
+            "{head}\nnpm_app = use_extension(\"{NPM_BZL}\", \"npm\", isolate = True)\nnpm_app.t(\n    name = \"n\",\n)\nuse_repo(npm_app, \"two\", one_app = \"one\")\n"
+        )
+    );
+    let again = ModuleFile::parse(&first)
+        .expect("parse")
+        .insert_extension_block(
+            app,
+            &[],
+            &[
+                RepoImport::unrenamed("one"),
+                renamed("two"),
+                renamed("three"),
+            ],
+        )
+        .expect("insert");
+    assert_eq!(
+        again,
+        format!("{first}\nuse_repo(npm_app, three_app = \"three\")\n")
+    );
+    assert!(matches!(
+        ModuleFile::parse(&first)
+            .expect("parse")
+            .insert_extension_block(shared("npm_app", NPM_BZL, "npm"), &[], &[]),
+        Err(ModuleError::NoInsertPoint { .. })
+    ));
 }

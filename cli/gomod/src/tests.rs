@@ -184,6 +184,7 @@ fn mod_reads_every_directive_with_comments_blocks_and_quotes() {
                 module: "example.com/a".to_owned(),
                 version: "v1.0.0".to_owned(),
             }],
+            tool: vec!["example.com/cmd/tool".to_owned()],
         };
         let single: Vec<String> = lines
             .iter()
@@ -613,4 +614,30 @@ fn a_repository_is_named_the_way_gazelle_names_it() {
     ] {
         assert_eq!(repository_name(module), name, "{module}");
     }
+}
+
+#[test]
+fn a_module_is_direct_when_a_package_or_a_tool_uses_it() {
+    let file = parse_mod(
+        "module example.com/app\n\nrequire (\n\texample.com/a v1.0.0\n\texample.com/b v1.0.0 // indirect\n\texample.com/tool v1.0.0 // indirect\n\texample.com/tools v1.0.0 // indirect\n)\n\ntool example.com/tool/cmd/x\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        file.direct_modules().collect::<Vec<_>>(),
+        ["example.com/a", "example.com/tool"]
+    );
+}
+
+#[test]
+fn work_lists_the_folders_it_uses() {
+    assert_eq!(
+        parse_work(
+            "go 1.24\n\ntoolchain go1.24.1\n\ngodebug default=go1.21\n\nuse ./app // the app\nuse (\n\t.\n\t\"../with space\"\n)\n\nreplace example.com/a => ./a\n"
+        ),
+        Ok(["./app", ".", "../with space"].map(str::to_owned).to_vec())
+    );
+    assert_eq!(
+        parse_work("use ./app ./svc\n"),
+        Err("line 1: invalid use directive".to_owned())
+    );
 }

@@ -275,7 +275,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             },
             "lint",
             None,
-            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/chktex/chktex","-q","-I0","-f","%f:%l:%c:%d:%k:%n:%m\n","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.tex"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"chktex","tool_files":[]}]}"#,
+            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/chktex/chktex","-q","-I0","-n44","-S","TabSize=1","-f","%f:%l:%c:%d:%k:%n:%m\n","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.tex"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"chktex","tool_files":[]}]}"#,
         ),
         (
             Tool {

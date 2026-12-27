@@ -124,8 +124,8 @@ UNPROVEN_CLAIMS = {
         (["oci_image"], _NOT_LINUX_X86_64),
     ],
     "typos:lint": [
-        (["toml"], _NOT_LINUX_X86_64),
-        (["ansible", "api_spec", "asciidoc", "astro", "avro", "bicep", "c", "capnp", "cloudformation", "cmake", "cpp", "csharp", "css", "cuda", "d", "dart", "dockerfile", "elixir", "erlang", "flatbuffers", "fortran", "fsharp", "gherkin", "go_module", "graphql", "haskell", "helm", "html", "html_template", "java", "javascript", "jsonnet", "jsx", "julia", "kotlin", "kubernetes", "latex", "less", "lua", "make", "markdown", "mdx", "nix", "objc", "objcpp", "ocaml", "perl", "php", "pkl", "powershell", "protobuf", "python", "python_stub", "qml", "rego", "rst", "ruby", "scala", "scss", "shell", "sql", "starlark", "svelte", "swift", "terraform", "thrift", "tsx", "typescript", "typst", "vue", "xml", "yaml", "zig"], _EVERY_PLATFORM),
+        (["html_template", "jsonnet", "latex", "nix", "pkl", "toml", "typst"], _NOT_LINUX_X86_64),
+        (["ansible", "api_spec", "asciidoc", "astro", "avro", "bicep", "c", "capnp", "cloudformation", "cmake", "cpp", "csharp", "css", "cuda", "d", "dart", "dockerfile", "elixir", "erlang", "flatbuffers", "fortran", "fsharp", "gherkin", "go_module", "graphql", "haskell", "helm", "html", "java", "javascript", "jsx", "julia", "kotlin", "kubernetes", "less", "lua", "make", "markdown", "mdx", "objc", "objcpp", "ocaml", "perl", "php", "powershell", "protobuf", "python", "python_stub", "qml", "rego", "rst", "ruby", "scala", "scss", "shell", "sql", "starlark", "svelte", "swift", "terraform", "thrift", "tsx", "typescript", "vue", "xml", "yaml", "zig"], _EVERY_PLATFORM),
     ],
     "weeder:lint": [
         (["haskell"], ["linux_arm64", "macos_arm64"]),

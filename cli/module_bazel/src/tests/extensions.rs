@@ -2,10 +2,12 @@ use super::parse;
 use crate::ExtensionImports;
 use crate::GoModFile;
 use crate::GoPin;
+use crate::GoRepoName;
 use crate::LoadError;
 use crate::ModuleError;
 use crate::ModuleFile;
 use crate::NpmLock;
+use crate::RepoImport;
 use crate::UvProject;
 use crate::load_with_includes;
 
@@ -33,18 +35,25 @@ fn extensions_lists_literal_use_extension_calls() {
 }
 
 #[test]
-fn extension_bindings_and_use_repos_follow_the_binding() {
+fn extension_bindings_and_repo_imports_follow_the_binding() {
     let module = ModuleFile::parse(
-        "rust = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nuse_repo(rust, \"a\", \"b\")\nuse_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nother = use_extension(\"@x//:y.bzl\", \"z\")\nuse_repo(other, \"c\")\n",
+        "rust = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nuse_repo(rust, \"a\", renamed = \"b\")\nuse_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nother = use_extension(\"@x//:y.bzl\", \"z\")\nuse_repo(other, \"c\")\n",
     )
     .expect("parses");
     assert_eq!(
         module.extension_bindings("@rules_rust//rust:extensions.bzl", "rust"),
         [("rust", 1)]
     );
-    assert_eq!(module.use_repos("rust"), [("a", 2), ("b", 2)]);
-    assert_eq!(module.use_repos("other"), [("c", 5)]);
-    assert_eq!(module.use_repos("missing"), Vec::<(&str, usize)>::new());
+    let import = |alias: &str, repo: &str| RepoImport {
+        alias: alias.to_owned(),
+        repo: repo.to_owned(),
+    };
+    assert_eq!(
+        module.repo_imports("rust"),
+        [import("a", "a"), import("renamed", "b")]
+    );
+    assert_eq!(module.repo_imports("other"), [import("c", "c")]);
+    assert_eq!(module.repo_imports("missing"), []);
 }
 
 #[test]
@@ -368,6 +377,7 @@ go.from_file(go_mod = "//third_party/go:go.mod")
             parse(source).go_deps_files().expect("files"),
             [GoModFile {
                 go_mod: "//third_party/go:go.mod",
+                isolated: None,
                 line: 2,
             }],
             "{source}"
@@ -413,11 +423,19 @@ fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
     assert_eq!(
         file.go_deps_pins(),
         Ok(vec![GoPin {
+            isolated: None,
             path: "a.com/b",
             version: "v1.0.0",
         }])
     );
-    assert_eq!(file.go_deps_repo_names(), Ok(vec![("a.com/b", "b")]));
+    assert_eq!(
+        file.go_deps_repo_names(),
+        Ok(vec![GoRepoName {
+            isolated: None,
+            name: "b",
+            path: "a.com/b",
+        }])
+    );
     assert_eq!(file.npm_imports(), Ok(vec!["left"]));
     let computed = parse(&format!(
         "{go}go_deps.module(path = OWN, version = \"v1.0.0\")\n"
@@ -520,4 +538,52 @@ fn extension_imports_join_every_binding_file_and_spelling() {
     assert_eq!(pairs(&root, 2), npm);
     assert_eq!(pairs(&included, 2), npm);
     assert_eq!(pairs(&root, 5), owned(&[("c", "c")]));
+}
+
+#[test]
+fn an_isolated_use_keeps_its_own_tags_and_repositories() {
+    let go = |binding: &str, isolate: &str| {
+        format!(
+            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\"{isolate})\n{binding}.from_file(go_mod = \"//{binding}:go.mod\")\n{binding}.module(path = \"a.com/b\", version = \"v1.0.0\")\n{binding}.module_override(path = \"a.com/b\", repo_name = \"b\")\nuse_repo({binding}, {binding}_b = \"b\")\n"
+        )
+    };
+    let file = parse(&format!(
+        "{}{}{}",
+        go("go", ", isolate = False"),
+        go("app", ", isolate = True"),
+        go("svc", ", isolate = True")
+    ));
+    let uses = [None, Some("app"), Some("svc")];
+    assert_eq!(
+        file.go_deps_files()
+            .expect("files")
+            .iter()
+            .map(|entry| (entry.go_mod, entry.isolated))
+            .collect::<Vec<_>>(),
+        [
+            ("//go:go.mod", uses[0]),
+            ("//app:go.mod", uses[1]),
+            ("//svc:go.mod", uses[2]),
+        ]
+    );
+    let pins = file.go_deps_pins().expect("pins");
+    let names = file.go_deps_repo_names().expect("names");
+    assert_eq!(
+        pins.iter().map(|pin| pin.isolated).collect::<Vec<_>>(),
+        uses
+    );
+    assert_eq!(
+        names.iter().map(|name| name.isolated).collect::<Vec<_>>(),
+        uses
+    );
+    let imports = ExtensionImports::of([&file]);
+    for (line, alias) in [(2, "go_b"), (7, "app_b"), (12, "svc_b")] {
+        assert_eq!(
+            imports.of_tag(&file, line),
+            [RepoImport {
+                alias: alias.to_owned(),
+                repo: "b".to_owned(),
+            }]
+        );
+    }
 }

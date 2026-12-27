@@ -141,6 +141,8 @@ message UnusedDirective {
   string directive = 3;
   // The line acts on files, so it can still do something in another checkout.
   bool depends_on_files = 4;
+  // A BUILD file in the line's scope has a dx target of a language that the line names.
+  bool affects_targets = 5;
 }
 
 // Why dx leaves a file to a target it does not manage.

@@ -2,6 +2,7 @@ use super::configured;
 use super::maven_module;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
+use crate::edit::request::EditPlanOutcome;
 use crate::edit::request::UpdateRequest;
 use crate::edit::version::VersionError;
 use dx_ecosystems::UpdateSet;
@@ -88,11 +89,10 @@ fn cargo_errors_name_the_manifest_planned() {
             "cli/y/Cargo.toml",
             "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n"
         ),
-        Err(EditError::Ambiguous {
-            manifest: "cli/y/Cargo.toml".to_owned(),
-            package: "anyhow".to_owned(),
-            count: 2,
-        })
+        Ok(EditPlanOutcome::Changed(
+            "[dependencies]\nanyhow = \"1.2.3\"\n[dev-dependencies]\nanyhow = \"1.2.3\"\n"
+                .to_owned()
+        ))
     );
     let summary = cargo.summary().expect("summary");
     assert!(summary.contains("cargo:anyhow"), "{summary}");

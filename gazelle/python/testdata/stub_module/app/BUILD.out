@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "reader",
+    srcs = ["reader.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["//both:source"],
+)
+
+python_library(
+    name = "tool",
+    srcs = ["tool.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["//native:stubs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

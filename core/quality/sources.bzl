@@ -86,11 +86,13 @@ _UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extensio
     {_SHELL: _bare(CORE_FAMILIES[_SHELL]["file_extensions"])},
 )
 
+_TEMPLATE_FAMILY = "html_template"
+
 def _language_class_by_extension():
-    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
+    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds. The template family claims nothing here: a template tag makes an HTML page a template, its extension does not."""
     claims = {}
     by_class = {}
-    families = CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]
+    families = [row for family, row in CORE_FAMILIES.items() if family != _TEMPLATE_FAMILY] + [row.get("quality", {}) for row in LANGS.values()]
     for quality in families:
         extensions = _bare(quality.get("file_extensions", []))
         if quality.get("classes"):

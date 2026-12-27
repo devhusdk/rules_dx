@@ -1761,6 +1761,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_cpanfile"
+version = "0.0.0"
+
+[[package]]
 name = "dx_depcheck"
 version = "0.0.0"
 dependencies = [
@@ -2025,6 +2029,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_gemfile"
+version = "0.0.0"
+
+[[package]]
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
@@ -2056,6 +2064,14 @@ dependencies = [
 name = "dx_ide"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dx_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -2106,6 +2122,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_manifest"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "toml_edit",
+]
+
+[[package]]
+name = "dx_manifest_code"
+version = "0.0.0"
+
+[[package]]
+name = "dx_manifest_testing"
+version = "0.0.0"
+
+[[package]]
 name = "dx_merge"
 version = "0.0.0"
 dependencies = [
@@ -2114,6 +2146,10 @@ dependencies = [
  "similar 3.2.0",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "dx_mix_exs"
+version = "0.0.0"
 
 [[package]]
 name = "dx_module_bazel"
@@ -2161,6 +2197,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
 ]
+
+[[package]]
+name = "dx_package_swift"
+version = "0.0.0"
 
 [[package]]
 name = "dx_path"
@@ -2224,6 +2264,10 @@ dependencies = [
  "thiserror 2.0.20",
  "yaml_serde",
 ]
+
+[[package]]
+name = "dx_rockspec"
+version = "0.0.0"
 
 [[package]]
 name = "dx_roots"

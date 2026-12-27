@@ -149,7 +149,7 @@ fn init_apply_streams_events_in_an_agent_session() {
         .iter()
         .filter_map(|event| event["phase"].as_str())
         .collect();
-    assert_eq!(phases, ["files", "generate"]);
+    assert_eq!(phases, ["files", "import", "generate"]);
     assert_eq!(events_of_kind(&events, "command_finished").len(), 1usize);
     let finished = events.last().expect("last event");
     assert_eq!(finished["event"], "command_finished");

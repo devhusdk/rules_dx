@@ -142,7 +142,7 @@ pub(super) fn wire_module<'tree>(
         "stanzas for the lock files",
         hubs,
     );
-    let unread_locks = seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
+    let unread_locks = seed_lock_builds(env.tree, apply, env.err, &mut wiring);
     wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
     wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
     if seeded_cargo
@@ -155,7 +155,7 @@ pub(super) fn wire_module<'tree>(
     (wiring, Some(unlocked))
 }
 
-pub(super) fn seed_cargo_builds(
+pub(super) fn seed_lock_builds(
     tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
@@ -163,7 +163,7 @@ pub(super) fn seed_cargo_builds(
 ) -> Vec<String> {
     let workspace = tree.root();
     let mut unread_locks = Vec::new();
-    let Ok(packages) = dependency_sets::unbuilt_cargo_packages(tree) else {
+    let Ok(packages) = dependency_sets::unbuilt_lock_packages(tree) else {
         return unread_locks;
     };
     for package in packages {
@@ -474,7 +474,7 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
-    let argv = backend::resolver_run_argv(&head, &resolver, dir);
+    let argv = backend::resolver_run_argv(&head, &resolver, &["--dir", dir]);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
         .iter()

@@ -133,6 +133,8 @@ rust_test(
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_PROJECTS": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
         "DX_SBT": "$(rootpath :sbt_stand_in_deploy.jar)",
+        # Why: the macOS sandbox stops the Gradle daemon on ::ffff:127.0.0.1, the loopback address of a dual-stack JVM.
+        "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
     tags = ["block-network"],
     target_compatible_with = except_on(["@platforms//os:windows"]),

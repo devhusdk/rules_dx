@@ -239,13 +239,13 @@ func TestGenerateFlutter(t *testing.T) {
 
 func TestAFlutterMainWithoutAnApplicationIsNamed(t *testing.T) {
 	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n"
-	unwritten := []common.BuildNotice{{Path: "pkg/greet/lib/main.dart", Message: "pkg/greet/lib/main.dart is in no flutter_application, and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it"}}
+	unwritten := []common.BuildNotice{{Path: "pkg/greet/lib/main.dart", Message: "pkg/greet/lib/main.dart is in no flutter_app, and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it"}}
 	for name, tc := range map[string]struct {
 		pubspec, source, build string
 		want                   []common.BuildNotice
 	}{
 		"no application":       {flutterPubspec, "lib/main.dart", "", unwritten},
-		"an application":       {flutterPubspec, "lib/main.dart", "flutter_application(name = \"shop\", main = \"lib/main.dart\")\n", nil},
+		"an application":       {flutterPubspec, "lib/main.dart", "flutter_app(name = \"shop\", main = \"lib/main.dart\")\n", nil},
 		"a Flutter library":    {flutterPubspec, "lib/app.dart", "", nil},
 		"a plain Dart package": {"name: app\n", "lib/main.dart", "", nil},
 	} {
@@ -267,7 +267,7 @@ func TestAFlutterTestNamesItsPackage(t *testing.T) {
 		build, metadata, pkg string
 	}{
 		"a new test":                        {"", "app", ":" + MetadataName},
-		"a test compiled in an application": {"flutter_test(name = \"app_test\", application = \":shop\", main = \"test/app_test.dart\")\n", "", ""},
+		"a test compiled in an application": {"flutter_test(name = \"app_test\", app = \":shop\", main = \"test/app_test.dart\")\n", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			result, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec, "test/app_test.dart": ""}, tc.build)

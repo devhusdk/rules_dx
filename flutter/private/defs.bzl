@@ -67,7 +67,7 @@ _flutter_web_forward = dx_library_forward_rule(
     ),
 )
 
-_flutter_application_forward = dx_library_forward_rule(
+_flutter_app_forward = dx_library_forward_rule(
     _FLUTTER,
     dx_forward_spec(
         provides = [DefaultInfo, FlutterApplicationInputsInfo, InstrumentedFilesInfo, QualitySourcesInfo],
@@ -102,20 +102,20 @@ def flutter_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_library."""
     dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, outputs = {"docs": dart_library_docs}, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
+def flutter_test(name, *, srcs = None, main = None, app = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_test. main is name.dart, then test/name.dart, else the single src."""
     main = dx_infer_main("flutter_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, main = main, application = app), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
-def flutter_application(name, *, srcs = None, main = None, visibility = None, **kwargs):
+def flutter_app(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_application. main is name.dart, then lib/main.dart, else the single src."""
-    main = dx_infer_main("flutter_application", name, main, srcs, dx_main_candidates(name, ".dart") + ["lib/main.dart"])
+    main = dx_infer_main("flutter_app", name, main, srcs, dx_main_candidates(name, ".dart") + ["lib/main.dart"])
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     dx_wrap(
         name,
         _flutter_application,
-        _flutter_application_forward,
+        _flutter_app_forward,
         srcs,
         visibility = visibility,
         checks = FLUTTER_CHECKS,
@@ -124,14 +124,14 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
         **kwargs,
     )
 
-def flutter_web_app(name, *, application, visibility = None, **kwargs):
-    """Thin wrapper over flutter_web_app, the web bundle of a flutter_application."""
+def flutter_web_app(name, *, app, visibility = None, **kwargs):
+    """Thin wrapper over flutter_web_app, the web bundle of a flutter_app."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
+    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, application = app), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
 
-def flutter_web_bundle(name, *, application, **kwargs):
+def flutter_web_bundle(name, *, app, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
-    _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
+    _flutter_web_bundle(name = name, application = app, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
 def _flutter_android_run_impl(ctx):
     return [android_run_info(ctx, ctx.files.packages, apk = single_apk(ctx.attr.packages), app_id = ctx.attr.app_id)]
@@ -146,7 +146,7 @@ _flutter_android_run = rule(
     executable = True,
 )
 
-def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+def flutter_android_app(name, app, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
@@ -161,7 +161,7 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
     tags = app_kwargs.get("tags") or []
     _flutter_android_app(
         name = name + "_apk",
-        application = application,
+        application = app,
         application_id = app_id,
         visibility = ["//visibility:private"],
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
@@ -225,7 +225,7 @@ _flutter_ios_simulator_app = simulator_app_rule(
     } | {name: PLATFORMS_ATTRS[name] for name in ["platforms", "platforms_move_to"]},
 )
 
-def flutter_ios_app(name, application, bundle_id, **kwargs):
+def flutter_ios_app(name, app, bundle_id, **kwargs):
     """Thin wrapper over flutter_ios_app."""
     visibility = kwargs.pop("visibility", None)
     if kwargs.get("platforms"):
@@ -235,7 +235,7 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
     testonly = kwargs.get("testonly", False)
     _flutter_ios_app(
         name = name + "_bundle",
-        application = application,
+        application = app,
         bundle_id = bundle_id,
         visibility = ["//visibility:private"],
         **dx_language_kwargs(dict(dx_without_platform_kwargs(kwargs), tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST),

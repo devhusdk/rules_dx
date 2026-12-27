@@ -23,7 +23,7 @@ load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
-load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
+load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
@@ -147,13 +147,13 @@ ENTRY_MACROS = {
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
     "flatbuffers_library": _wraps(flatbuffers_library, srcs = [":a.fbs"], deps = [":b"]),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
-    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", application = ":a"),
-    "flutter_application": _takes(flutter_application, main = "lib/a.dart", package = ":a"),
-    "flutter_ios_app": _refuses(flutter_ios_app, application = ":flutter_application", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
+    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", app = ":a"),
+    "flutter_app": _takes(flutter_app, main = "lib/a.dart", package = ":a"),
+    "flutter_ios_app": _refuses(flutter_ios_app, app = ":flutter_app", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),
     "flutter_test": _takes(flutter_test, main = "a.dart", package = ":a"),
-    "flutter_web_app": _takes(flutter_web_app, application = ":a"),
-    "flutter_web_bundle": _refuses(flutter_web_bundle, application = ":a"),
+    "flutter_web_app": _takes(flutter_web_app, app = ":a"),
+    "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
     "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
     "fortran_test": _takes(fortran_test, srcs = ["a.f90"]),
@@ -189,7 +189,7 @@ ENTRY_MACROS = {
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
-    "julia_package_test": _takes(julia_package_test, lib = ":a"),
+    "julia_package_test": _takes(julia_package_test, library = ":a"),
     "julia_standalone_binary": _refuses(julia_standalone_binary, binary = ":a"),
     "julia_test": _takes(julia_test, srcs = ["a.jl"]),
     "kotlin_bench": _takes(kotlin_bench, on = "_bin", srcs = ["A.kt"]),

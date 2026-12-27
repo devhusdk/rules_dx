@@ -4,8 +4,8 @@ load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 
 flutter_android_app(
     name = "apk",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     app_id = "dk.devhus.flutterapp",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
     platforms = ["android_x86_64"],
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
@@ -13,8 +13,8 @@ flutter_android_app(
 
 flutter_android_app(
     name = "apk_arm64",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     app_id = "dk.devhus.flutterapp",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
 )

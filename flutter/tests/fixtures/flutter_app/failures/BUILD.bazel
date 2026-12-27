@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
-load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_font_family", "flutter_ios_app", "flutter_library")
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_font_family", "flutter_ios_app", "flutter_library")
 load("@rules_dx//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = ["//flutter/tests/fixtures/flutter_app:__subpackages__"])
@@ -10,7 +10,7 @@ dart_package_metadata(
     package_name = "flutter_app_failures",
 )
 
-flutter_application(
+flutter_app(
     name = "type_error",
     main = "lib/type_error.dart",
     package = ":pubspec-metadata",
@@ -18,7 +18,7 @@ flutter_application(
     deps = ["@dx_flutter_app_deps//:flutter"],
 )
 
-flutter_application(
+flutter_app(
     name = "undeclared_dep",
     main = "lib/undeclared_dep.dart",
     package = ":pubspec-metadata",
@@ -26,7 +26,7 @@ flutter_application(
     deps = ["@dx_flutter_app_deps//:flutter"],
 )
 
-flutter_application(
+flutter_app(
     name = "missing_asset",
     assets = ["assets/missing.json"],
     main = "lib/missing_asset.dart",
@@ -62,8 +62,8 @@ flutter_library(
 
 flutter_android_app(
     name = "bad_platform",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     app_id = "dk.devhus.flutterapp",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
     platforms = ["linux_x86_64"],
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/negative:__pkg__"],
@@ -71,8 +71,8 @@ flutter_android_app(
 
 flutter_android_app(
     name = "manifest_app_id",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     app_id = "dk.devhus.flutterapp",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
     manifest_values = {"applicationId": "dk.devhus.flutterapp"},
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/negative:__pkg__"],
@@ -80,7 +80,7 @@ flutter_android_app(
 
 flutter_ios_app(
     name = "ios_platforms",
-    application = "//flutter/tests/fixtures/flutter_app/app:native",
+    app = "//flutter/tests/fixtures/flutter_app/app:native",
     bundle_id = "dk.devhus.flutterapp",
     platforms = ["ios_arm64"],
     tags = ["manual"],

@@ -2,11 +2,11 @@
 
 A multi-package Python app. It has a `click` command line, a local JSON service, a generated `build_info` module, packaged item data, and a pinned `uv.lock`.
 
-| Package | Role |
-| --- | --- |
-| `ledger/core` | Catalog, config, packaged `items.json`, generated `build_info.py` |
-| `ledger/service` | JSON server on `127.0.0.1` |
-| `ledger/cli` | `ledger` binary with `info`, `list`, `quote` and `serve` |
+| Package          | Role                                                              |
+| ---------------- | ----------------------------------------------------------------- |
+| `ledger/core`    | Catalog, config, packaged `items.json`, generated `build_info.py` |
+| `ledger/service` | JSON server on `127.0.0.1`                                        |
+| `ledger/cli`     | `ledger` binary with `info`, `list`, `quote` and `serve`          |
 
 ```sh
 bazel build //python/tests/fixtures/python_service/...

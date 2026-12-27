@@ -65,11 +65,11 @@ that matches nothing, an empty shard or a skipped test does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `gofumpt` |
-| Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
-| Typecheck | `gotype` |
+| Check     | Default tools                               |
+| --------- | ------------------------------------------- |
+| Format    | `gofumpt`                                   |
+| Lint      | `errcheck`, `govet`, `staticcheck`, `typos` |
+| Typecheck | `gotype`                                    |
 
 `errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
 `go.mod`, so they ask for no feature that is newer than that version. Without a

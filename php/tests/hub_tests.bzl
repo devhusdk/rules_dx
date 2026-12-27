@@ -1,7 +1,8 @@
 """The checks on the composer hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//php/private/lock:hub.bzl", "build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 
@@ -57,15 +58,18 @@ def _lock_checks():
         expect_equal("another ecosystem fails", _problems(_MESSAGE, ecosystem = "npm"), ["has ecosystem \"npm\", not composer"]),
     ]
 
+def _target(text, name):
+    return build_targets(text)[name]
+
 def _checks():
     return [
-        expect_contains("a package target is the last name segment", _WITH_DEPS, 'php_composer_package(\n    name = "http-factory",'),
-        expect_contains("a file named like the target is not its label", _WITH_DEPS, '    srcs = ["//psr/http-factory/files:__dx_files__"],\n    files_root = "files",'),
-        expect_contains("the package name is the composer name", _WITH_DEPS, '    package = "psr/http-factory",\n    version = "1.1.0",'),
-        expect_contains("the manifest is carried as JSON", _WITH_DEPS, 'manifest_json = "{\\"name\\":\\"psr/http-factory\\",\\"type\\":\\"library\\"}",'),
-        expect_contains("a dependency is a label of the hub", _WITH_DEPS, 'deps = ["//psr/http-message", "//symfony/deprecation-contracts"],'),
-        expect_contains("a package without dependencies has an empty list", _NO_DEPS, "    deps = [],"),
-        expect_equal("the load is the php rules", _NO_DEPS.split("\n")[0], 'load("%s", "php_composer_package")' % str(Label("//php/private:php.bzl"))),
+        expect_equal("a package target is the last name segment", _target(_WITH_DEPS, "http-factory").kind, "php_composer_package"),
+        expect_equal("a file named like the target is not its label", [_target(_WITH_DEPS, "http-factory").kwargs[key] for key in ["srcs", "files_root"]], [["//psr/http-factory/files:__dx_files__"], "files"]),
+        expect_equal("the package name is the composer name", [_target(_WITH_DEPS, "http-factory").kwargs[key] for key in ["package", "version"]], ["psr/http-factory", "1.1.0"]),
+        expect_equal("the manifest is carried as JSON", json.decode(_target(_WITH_DEPS, "http-factory").kwargs["manifest_json"]), {"name": "psr/http-factory", "type": "library"}),
+        expect_equal("a dependency is a label of the hub", _target(_WITH_DEPS, "http-factory").kwargs["deps"], ["//psr/http-message", "//symfony/deprecation-contracts"]),
+        expect_equal("a package without dependencies has an empty list", _target(_NO_DEPS, "http-message").kwargs["deps"], []),
+        expect_equal("the load is the php rules", parse_build(_NO_DEPS).calls[0].args, [str(Label("//php/private:php.bzl")), "php_composer_package"]),
     ]
 
 php_hub_tests = load_tests(_checks, _lock_checks)

@@ -2,10 +2,10 @@
 
 A multi-package pure C app. It has a stock CLI, a store library that reads JSON through `cJSON`, a generated `store_build.h` header and a packaged `stock.json`.
 
-| Package | Role |
-| --- | --- |
+| Package | Role                                                                   |
+| ------- | ---------------------------------------------------------------------- |
 | `store` | JSON loader and totals, `extern "C"` header, generated `store_build.h` |
-| `cli` | `stock` binary with `list`, `total` and `get NAME` |
+| `cli`   | `stock` binary with `list`, `total` and `get NAME`                     |
 
 ```sh
 bazel build //cc/tests/fixtures/c_app/...

@@ -2,7 +2,8 @@
 
 load("//core:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "lit", "rf", "write_launcher")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
@@ -24,8 +25,8 @@ def _checks():
         expect_equal("cell binaries are the interpreters", {c: cells[PHP_CELLS[c].pin]["binary"] for c in PHP_CELLS}, {c: PHP_CELLS[c].interpreter for c in PHP_CELLS}),
         expect_true("the coverage php matches the version", all([PHP_VERSION + "-" in url and "-nts-" in url for c in _PHP["coverage"].values() for url in c["php"]["urls"]])),
         expect_true("the coverage pcov matches the pcov version", all([c["pcov"]["version"] == _PHP["pcov"]["version"] and all([c["pcov"]["version"] in url and "-" + PHP_VERSION.rsplit(".", 1)[0] + "-nts-" in url for url in c["pcov"]["urls"]]) for c in _PHP["coverage"].values()])),
-        expect_contains("the windows runtime exports its interpreter", runtime_build(PHP_VERSION, "php.exe"), 'interpreter = "php.exe",'),
-        expect_contains("the windows runtime exports the exe", runtime_build(PHP_VERSION, "php.exe"), 'exports_files(["php.exe", "DX_PHP_VERSION"])'),
+        expect_equal("the windows runtime exports its interpreter", build_targets(runtime_build(PHP_VERSION, "php.exe"))["toolchain"].kwargs["interpreter"], "php.exe"),
+        expect_equal("the windows runtime exports the exe", [call.args for call in parse_build(runtime_build(PHP_VERSION, "php.exe")).calls if call.kind == "exports_files"], [[["php.exe", "DX_PHP_VERSION"]]]),
     ]
 
 php_metadata_tests = load_tests(_checks)

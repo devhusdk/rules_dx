@@ -22,14 +22,14 @@ dx build --platform linux_arm64 //:agent
 
 When the build is for none of the listed platforms, the target builds for the first entry. If that entry is an OS name, the target builds for the first full name in the list with that OS, or else for this default:
 
-| OS | Default |
-| --- | --- |
-| `android` | `android_arm64` |
-| `ios` | `ios_arm64` |
-| `linux` | `linux_x86_64` |
-| `macos` | `macos_arm64` |
-| `wasip1` | `wasip1_wasm32` |
-| `web` | `web_wasm32` |
+| OS        | Default          |
+| --------- | ---------------- |
+| `android` | `android_arm64`  |
+| `ios`     | `ios_arm64`      |
+| `linux`   | `linux_x86_64`   |
+| `macos`   | `macos_arm64`    |
+| `wasip1`  | `wasip1_wasm32`  |
+| `web`     | `web_wasm32`     |
 | `windows` | `windows_x86_64` |
 
 To link a Linux program against musl instead of glibc, add `_musl` to the name: `linux_arm64_musl` or `linux_x86_64_musl`.
@@ -137,14 +137,14 @@ A test runs on the platform it builds for, so it needs an execution platform of 
 
 Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outside a browser, and `web_wasm32` for the browser.
 
-| Language | `wasip1_wasm32` | `web_wasm32` |
-| --- | --- | --- |
-| [C](../cc/README.md#webassembly) | Builds and tests | Code that needs no C library |
-| [C++](../cc/README.md#webassembly) | Code that needs no C++ standard library | Code that needs no C library |
-| [Dart](../dart/README.md#web) | No | Builds |
-| [Go](../go/README.md#webassembly) | Builds and tests | Builds |
-| [Rust](../rust/README.md#webassembly) | Builds and tests | Builds, and tests with `rust_wasm_bindgen_test` |
-| [Zig](../zig/README.md#webassembly) | Builds and tests | Builds |
+| Language                              | `wasip1_wasm32`                         | `web_wasm32`                                    |
+| ------------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| [C](../cc/README.md#webassembly)      | Builds and tests                        | Code that needs no C library                    |
+| [C++](../cc/README.md#webassembly)    | Code that needs no C++ standard library | Code that needs no C library                    |
+| [Dart](../dart/README.md#web)         | No                                      | Builds                                          |
+| [Go](../go/README.md#webassembly)     | Builds and tests                        | Builds                                          |
+| [Rust](../rust/README.md#webassembly) | Builds and tests                        | Builds, and tests with `rust_wasm_bindgen_test` |
+| [Zig](../zig/README.md#webassembly)   | Builds and tests                        | Builds                                          |
 
 A rule of any other language fails and names the platform it cannot build for.
 

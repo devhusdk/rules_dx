@@ -1,0 +1,2 @@
+#!/bin/sh
+echo 'cpp-options: -DGREETING="hello-setup"' | sed 's/setup/configure/' >greeting.buildinfo

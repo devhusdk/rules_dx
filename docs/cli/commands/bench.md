@@ -10,7 +10,7 @@ dx bench --compare main --max-regression=20
 dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
 ```
 
-`dx bench` runs the tests tagged `dx-bench` and prints the numbers each one reports. A *test* here is a Bazel test target. A *tag* is a word in the target's `tags` list.
+`dx bench` runs the tests tagged `dx-bench` and prints the numbers each one reports. A _test_ here is a Bazel test target. A _tag_ is a word in the target's `tags` list.
 
 ## Usage
 
@@ -20,21 +20,21 @@ dx bench [--offline] [--platform <name>] [--debug|--release] [--compare <path|re
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Download nothing. Use only what [`dx fetch`](fetch.md) fetched. |
-| `--platform <name>` | Build for this [platform](build.md#platforms). Your machine must be able to run the benchmark. |
-| `--debug` | Compile with the `dx_build_debug` [build mode](build.md#build-modes). |
-| `--release` | Compile with the `dx_build_release` [build mode](build.md#build-modes). No flag uses `dx_build_dev`. |
-| `--compare <path\|ref>` | Compare with a `dx-bench/v1` file, or with the newest `dx-bench` artifact CI uploaded on a branch. With `--offline`, only a file. |
-| `--max-regression <pct>` | With `--compare`: exit `1` when a result is slower than its baseline by more than this percent. |
-| `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                                                      |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--offline`                      | Download nothing. Use only what [`dx fetch`](fetch.md) fetched.                                                                   |
+| `--platform <name>`              | Build for this [platform](build.md#platforms). Your machine must be able to run the benchmark.                                    |
+| `--debug`                        | Compile with the `dx_build_debug` [build mode](build.md#build-modes).                                                             |
+| `--release`                      | Compile with the `dx_build_release` [build mode](build.md#build-modes). No flag uses `dx_build_dev`.                              |
+| `--compare <path\|ref>`          | Compare with a `dx-bench/v1` file, or with the newest `dx-bench` artifact CI uploaded on a branch. With `--offline`, only a file. |
+| `--max-regression <pct>`         | With `--compare`: exit `1` when a result is slower than its baseline by more than this percent.                                   |
+| `--here`                         | Use the current directory tree: `//path/...`, or `//...` at the workspace root.                                                   |
+| `-o, --output text\|json`        | Choose the output format.                                                                                                         |
+| `--workspace <dir>`              | Use this workspace directory.                                                                                                     |
+| `-q, --quiet`                    | Hide summaries.                                                                                                                   |
+| `-v, --verbose`                  | Show more logs.                                                                                                                   |
+| `--color auto\|always\|never`    | Set color output.                                                                                                                 |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                                        |
 
 `dx bench` has no `--timings`. To see where the build time goes, run the same tests with `dx test --timings`.
 
@@ -75,7 +75,18 @@ shell_test(
 Each test writes `$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json`:
 
 ```json
-{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.2,"stddev":0.1,"iterations":50}]}
+{
+  "schema": "dx-bench/v1",
+  "results": [
+    {
+      "name": "parse",
+      "unit": "ms",
+      "mean": 1.2,
+      "stddev": 0.1,
+      "iterations": 50
+    }
+  ]
+}
 ```
 
 A test that passes but writes no `dx-bench.json`, or an invalid one, fails the run.
@@ -125,12 +136,12 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success, or the workspace has no benchmarks. |
-| `1` | Operational failure, `bench_regression`, a baseline dx cannot use (`bench_compare`), or a missing or invalid `dx-bench.json`. |
-| `2` | Usage, scope, or owner error. |
-| `3` | A benchmark test failed. |
-| `4` | No `dx-bench` test in the scope you named (`no_tests`). |
-| `36` | Infrastructure failure, such as GitHub refusing to list or download the baseline (`bench_compare`). |
-| Bazel's code | Bazel failed. dx keeps Bazel's exit code. |
+| Code         | Meaning                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success, or the workspace has no benchmarks.                                                                                  |
+| `1`          | Operational failure, `bench_regression`, a baseline dx cannot use (`bench_compare`), or a missing or invalid `dx-bench.json`. |
+| `2`          | Usage, scope, or owner error.                                                                                                 |
+| `3`          | A benchmark test failed.                                                                                                      |
+| `4`          | No `dx-bench` test in the scope you named (`no_tests`).                                                                       |
+| `36`         | Infrastructure failure, such as GitHub refusing to list or download the baseline (`bench_compare`).                           |
+| Bazel's code | Bazel failed. dx keeps Bazel's exit code.                                                                                     |

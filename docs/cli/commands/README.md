@@ -92,14 +92,14 @@ Each command's defaults and the accepted shapes are in
 
 Every command takes these.
 
-| Flag | What it does |
-| --- | --- |
-| `-h`, `--help` | Print help. |
-| `-V`, `--version` | Print the dx version. Only on `dx` itself. |
-| `--workspace <dir>` | Run in another workspace. |
-| `-q`, `--quiet` | Hide summaries. |
-| `-v`, `--verbose` | Show more logs. |
-| `--color auto\|always\|never` | Color output. Default `auto`. |
+| Flag                             | What it does                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `-h`, `--help`                   | Print help.                                                                                             |
+| `-V`, `--version`                | Print the dx version. Only on `dx` itself.                                                              |
+| `--workspace <dir>`              | Run in another workspace.                                                                               |
+| `-q`, `--quiet`                  | Hide summaries.                                                                                         |
+| `-v`, `--verbose`                | Show more logs.                                                                                         |
+| `--color auto\|always\|never`    | Color output. Default `auto`.                                                                           |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
 
 ## Shared Flags
@@ -107,19 +107,19 @@ Every command takes these.
 These flags mean the same thing on every command that takes them. The command
 pages list the rest.
 
-| Flag | What it does | Commands |
-| --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
-| `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
-| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`. |
-| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
-| `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
-| `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
-| `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `add`, `remove`, `update`. |
-| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
-| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
-| `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
+| Flag                             | What it does                                                                                           | Commands                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-o`, `--output text\|json`      | Output format. See [Output](#output).                                                                  | Every command except `completion` and `explain`.                                                                                               |
+| `--report <format>=<dest>`       | Write a report file. Repeatable.                                                                       | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`.                                                              |
+| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`.                                         | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`.                                                |
+| `--apply`                        | Write the changes instead of only checking.                                                            | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `worktree`.                |
+| `--diff`                         | Print the edits as a patch.                                                                            | `lint`, `typecheck`, `format`, `generate`, `check`.                                                                                            |
+| `--here`                         | Scope to the current directory tree.                                                                   | See [Scope shapes](scope-defaults.md#scope-shapes).                                                                                            |
+| `--offline`                      | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `add`, `remove`, `update`. |
+| `--debug`, `--release`           | Build in debug or release mode.                                                                        | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`.                                                                                   |
+| `--platform <name>`              | Build for another platform. See [Platforms](build.md#platforms).                                       | `build`, `test`, `coverage`, `bench`, `run`.                                                                                                   |
+| `--all-platforms`                | Build each target for every platform it lists. See [Platforms](build.md#platforms).                    | `build`.                                                                                                                                       |
+| `--timings`                      | Print where build time went.                                                                           | `build`, `test`, `coverage`, `run`.                                                                                                            |
 
 `dx watch` passes some of these to the command it watches. See
 [`dx watch`](watch.md#flags).
@@ -135,14 +135,14 @@ dx lint //... --report sarif=out/lint.sarif
 dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 ```
 
-| Command | Formats |
-| --- | --- |
-| `build` | `failures` |
-| `test` | `junit`, `failures`, `results` |
-| `coverage` | `lcov`, `sources`, `failures`, `results` |
-| `lint`, `typecheck`, `security` | `sarif` |
-| `check` | `sarif`, `results`, and with `--coverage` also `lcov`, `sources` |
-| `license` | `sarif`, `spdx`, `cyclonedx` |
+| Command                         | Formats                                                          |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `build`                         | `failures`                                                       |
+| `test`                          | `junit`, `failures`, `results`                                   |
+| `coverage`                      | `lcov`, `sources`, `failures`, `results`                         |
+| `lint`, `typecheck`, `security` | `sarif`                                                          |
+| `check`                         | `sarif`, `results`, and with `--coverage` also `lcov`, `sources` |
+| `license`                       | `sarif`, `spdx`, `cyclonedx`                                     |
 
 ## Output
 
@@ -185,18 +185,18 @@ off. More for agents: [`dx worktree`](worktree.md).
 
 ## Exit Codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | A check failed, or the command failed. |
-| `2` | Usage error: a bad flag, scope or owner. |
-| `3` | Tests failed. |
-| `4` | No tests in the scope you named. |
-| `36` | Infrastructure failure, such as a host I/O error. |
-| Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
-| `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
-| `101` | dx crashed. |
-| `128` plus the signal | A signal stopped dx. Ctrl-C gives `130`. |
+| Code                  | Meaning                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `0`                   | Success.                                                                                                 |
+| `1`                   | A check failed, or the command failed.                                                                   |
+| `2`                   | Usage error: a bad flag, scope or owner.                                                                 |
+| `3`                   | Tests failed.                                                                                            |
+| `4`                   | No tests in the scope you named.                                                                         |
+| `36`                  | Infrastructure failure, such as a host I/O error.                                                        |
+| Bazel's code          | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
+| `1` after success     | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss).                       |
+| `101`                 | dx crashed.                                                                                              |
+| `128` plus the signal | A signal stopped dx. Ctrl-C gives `130`.                                                                 |
 
 ## Bazel State Loss
 
@@ -206,11 +206,11 @@ stderr and, with `--output json`, a `diagnostic` event with `severity`
 `error`, `tool` `bazel` and one of these `rule` values before
 `command_finished`:
 
-| Rule | Bazel event |
-| --- | --- |
-| `bazel_server_restarted` | Bazel killed its server: the startup options differ, the server runs another Bazel version, or it did not respond. The message names the options only in the old and only in the new server. |
-| `bazel_analysis_discarded` | Bazel discarded its analysis cache: a build option changed, or `--discard_analysis_cache` ran before. The message names the changed options. |
-| `bazel_action_conflict` | Two actions write the same file, or one output path is a prefix of another. |
+| Rule                       | Bazel event                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bazel_server_restarted`   | Bazel killed its server: the startup options differ, the server runs another Bazel version, or it did not respond. The message names the options only in the old and only in the new server. |
+| `bazel_analysis_discarded` | Bazel discarded its analysis cache: a build option changed, or `--discard_analysis_cache` ran before. The message names the changed options.                                                 |
+| `bazel_action_conflict`    | Two actions write the same file, or one output path is a prefix of another.                                                                                                                  |
 
 The message names the Bazel command, such as `bazel build`.
 
@@ -292,24 +292,24 @@ into the step's output and make the copies writable instead.
 
 A flag on the command line wins over these.
 
-| Variable | What it does |
-| --- | --- |
-| `DX_OUTPUT=<mode>` | Default for `--output`. |
-| `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
-| `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
-| `DX_CACHE_DIR=<dir>` | Absolute path of the dx cache root. Default `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows). |
-| `DX_PROFILE_DIR=<dir>` | Keeps a trace of each Bazel `build`, `test`, `coverage` and `run` call dx makes. See [Timings](build.md#timings). |
-| `DX_WORKTREE_MAX_SLOTS=<n>` | Most slots `dx worktree` makes. Default `24`, `0` for no limit. |
-| `DX_REMOTE_CACHE_KEY=<key>` | Key of the [remote cache](../../remote-cache.md). Wins over the key files. |
-| `DX_REMOTE_CACHE_OFF=1` | Turns the remote cache off for one run. |
-| `DX_REMOTE_CACHE_READ_ONLY=1` | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot. |
-| `DX_AUDIT_TODAY=<YYYY-MM-DD>` | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC. |
-| `DX_ADVISORY_BASE=<url>` | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data). |
-| `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero. |
-| `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
-| `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
-| `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |
-| `BUILD_WORKING_DIRECTORY=<dir>` | Your current directory under `bazel run`, for `--here` and a relative `worktree release <path>`. |
+| Variable                           | What it does                                                                                                                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DX_OUTPUT=<mode>`                 | Default for `--output`.                                                                                                                                                                                                    |
+| `DX_BUILD_SLOT_MEMORY=<size>`      | Memory planned per `dx worktree` lane. Default `8g`.                                                                                                                                                                       |
+| `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB.                                                                                                                                                          |
+| `DX_CACHE_DIR=<dir>`               | Absolute path of the dx cache root. Default `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows).                                                                                               |
+| `DX_PROFILE_DIR=<dir>`             | Keeps a trace of each Bazel `build`, `test`, `coverage` and `run` call dx makes. See [Timings](build.md#timings).                                                                                                          |
+| `DX_WORKTREE_MAX_SLOTS=<n>`        | Most slots `dx worktree` makes. Default `24`, `0` for no limit.                                                                                                                                                            |
+| `DX_REMOTE_CACHE_KEY=<key>`        | Key of the [remote cache](../../remote-cache.md). Wins over the key files.                                                                                                                                                 |
+| `DX_REMOTE_CACHE_OFF=1`            | Turns the remote cache off for one run.                                                                                                                                                                                    |
+| `DX_REMOTE_CACHE_READ_ONLY=1`      | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot.                                                                                                                                     |
+| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC.                                                                                                                       |
+| `DX_ADVISORY_BASE=<url>`           | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data).                                                                                                                      |
+| `DX_STOP_AT=<seconds>`             | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero.                                                                                          |
+| `DX_AGENT_BYPASS=1`                | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
+| `NO_COLOR=<non-empty>`             | Turn off color in `auto` mode.                                                                                                                                                                                             |
+| `BUILD_WORKSPACE_DIRECTORY=<dir>`  | Where dx starts looking for the workspace under `bazel run`.                                                                                                                                                               |
+| `BUILD_WORKING_DIRECTORY=<dir>`    | Your current directory under `bazel run`, for `--here` and a relative `worktree release <path>`.                                                                                                                           |
 
 In CI, dx ignores `DX_OUTPUT`. Flags still work.
 
@@ -365,6 +365,7 @@ How it picks and runs dx:
    the slot's sources, and Bazel never runs in the main checkout.
    `dx worktree prune` cleans these builds up. `dx --version` in a slot prints
    the version in the slot's `MODULE.bazel` and builds nothing.
+
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 

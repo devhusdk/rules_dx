@@ -30,16 +30,16 @@ When the lock tool fails, dx keeps the edit, puts the lock back, and prints the 
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--apply` | Write the manifests and refresh the lock. |
-| `--offline` | Use no network. With `--apply`, it fails before it writes when the lock tool needs the network. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-o, --output text\|json` | Choose the output format. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `--apply`                        | Write the manifests and refresh the lock.                                                       |
+| `--offline`                      | Use no network. With `--apply`, it fails before it writes when the lock tool needs the network. |
+| `--workspace <dir>`              | Use this workspace directory.                                                                   |
+| `-o, --output text\|json`        | Choose the output format.                                                                       |
+| `-q, --quiet`                    | Hide summaries.                                                                                 |
+| `-v, --verbose`                  | Show more logs.                                                                                 |
+| `--color auto\|always\|never`    | Set color output.                                                                               |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                      |
 
 ## Scopes
 
@@ -66,9 +66,9 @@ JSON emits `command_started`, a `remove_declared` notice or an `error`, then `co
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | dx removed the package and refreshed the lock. |
-| `1` | Without `--apply`, the package is still there. No manifest declares it. An edit or the lock tool failed. |
-| `2` | Usage error, including an unknown set. |
-| `36` | dx found the lock tool but could not start it. |
+| Code | Meaning                                                                                                  |
+| ---- | -------------------------------------------------------------------------------------------------------- |
+| `0`  | dx removed the package and refreshed the lock.                                                           |
+| `1`  | Without `--apply`, the package is still there. No manifest declares it. An edit or the lock tool failed. |
+| `2`  | Usage error, including an unknown set.                                                                   |
+| `36` | dx found the lock tool but could not start it.                                                           |

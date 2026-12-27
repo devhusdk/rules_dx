@@ -191,11 +191,11 @@ One build generates one style. It cannot mix the two.
 
 ### Format, lint and typecheck
 
-| Check | Tools |
-| --- | --- |
-| Format | `biome` |
-| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
-| Typecheck | `tsc` |
+| Check     | Tools                                  |
+| --------- | -------------------------------------- |
+| Format    | `biome`                                |
+| Lint      | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc`                                  |
 
 `biome` reads `biome.json` at the workspace root, and `eslint` reads
 `eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
@@ -257,7 +257,10 @@ config starts the app, waits for that line and uses the URL:
 
 ```ts
 export default defineConfig({
-  use: { baseURL: process.env.DX_PLAYWRIGHT_URL, screenshot: "only-on-failure" },
+  use: {
+    baseURL: process.env.DX_PLAYWRIGHT_URL,
+    screenshot: "only-on-failure",
+  },
   webServer: {
     command: process.env.DX_PLAYWRIGHT_APP ?? "",
     wait: { stdout: /listening on (?<dx_playwright_url>http:\/\/\S+)/ },

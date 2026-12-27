@@ -2,12 +2,12 @@
 
 A multi-package Dart app. It has an `inventory` CLI, a ledger package that parses a CSV file through `package:collection`, and a model package with a generated `schema.g.dart`.
 
-| Package | Role |
-| --- | --- |
-| `gen` | `gen_schema` tool that writes `schema.g.dart` from `schema.json` |
-| `model` | `Item` class and the generated schema |
-| `ledger` | CSV parser and totals, `items.csv` read through runfiles |
-| `cli` | `inventory` binary and its exit-code test |
+| Package  | Role                                                             |
+| -------- | ---------------------------------------------------------------- |
+| `gen`    | `gen_schema` tool that writes `schema.g.dart` from `schema.json` |
+| `model`  | `Item` class and the generated schema                            |
+| `ledger` | CSV parser and totals, `items.csv` read through runfiles         |
+| `cli`    | `inventory` binary and its exit-code test                        |
 
 ```sh
 bazel build //dart/tests/fixtures/dart_app/...

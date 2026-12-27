@@ -3,10 +3,10 @@
 A Linux C app packaged as an AppImage. The app reads a packaged resource and
 calls a function from a shared library in another package.
 
-| Package | Role |
-| --- | --- |
-| `app` | `dxappimage`, `greeting.txt`, desktop file, icon, notice, the `app` image and `run_test` |
-| `greet` | `libgreet_shared.so` |
+| Package | Role                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------- |
+| `app`   | `dxappimage`, `greeting.txt`, desktop file, icon, notice, the `app` image and `run_test` |
+| `greet` | `libgreet_shared.so`                                                                     |
 
 Build on a Linux host. On macOS and Windows add `--platform linux_x86_64` to
 `dx build`:

@@ -105,6 +105,8 @@ message BuildNotice {
   string path = 1;
   // Human-readable text that names the target and what to do.
   string message = 2;
+  // The directive that resolves an import dx cannot place.
+  optional Fix fix = 3;
 }
 
 // One generation failure reported by a language extension.

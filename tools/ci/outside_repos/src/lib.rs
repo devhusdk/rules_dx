@@ -210,11 +210,9 @@ impl Event {
     }
 
     fn asks_for(&self, step: &UserStep) -> bool {
-        self.is_failure()
-            && self
-                .fix
-                .as_ref()
-                .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
+        self.fix
+            .as_ref()
+            .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
     }
 
     fn text(&self) -> String {

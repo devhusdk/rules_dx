@@ -35,6 +35,7 @@ func (q *noticeQueue[T]) take(compare func(a, b T) int) []T {
 type BuildNotice struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	Fix     Fix    `json:"fix,omitzero"`
 }
 
 func compareBuildNotices(a, b BuildNotice) int {
@@ -60,7 +61,7 @@ func NoticeUnplacedImports(entries []GenerationError) bool {
 		return false
 	}
 	for _, e := range entries {
-		depNotices.add(BuildNotice{Path: e.Fix.File, Message: e.Message})
+		noticeUnplaced(e)
 	}
 	return true
 }

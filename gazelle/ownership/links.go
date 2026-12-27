@@ -32,6 +32,8 @@ const (
 	htmlKind = "html_library"
 	htmlName = "html_files"
 
+	mdxKind = "mdx_library"
+
 	siteRootAttr  = "site_root"
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
@@ -44,9 +46,13 @@ const (
 
 var isMarkdown = isLeftover("markdown")
 
-func isPage(name string) bool { return isMarkdown(name) || isHTML(name) }
+func isMDX(name string) bool { return common.HasExt(name, []string{".mdx"}) }
+
+func isPage(name string) bool { return isMarkdown(name) || isHTML(name) || isMDX(name) }
 
 var pageTargets = map[string]string{htmlKind: htmlName, markdownKind: markdownName}
+
+func listsPages(kind string) bool { return pageTargets[kind] != "" || kind == mdxKind }
 
 func linkedGroups(c *config.Config) map[string][]string {
 	return common.Cached(c, "markdown linked files", "", func() map[string][]string { return make(map[string][]string) })
@@ -72,7 +78,8 @@ type linkPlan struct {
 }
 
 func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
-	plan := &linkPlan{entries: common.NewEntries(l.args, l.kinds), from: label.New(l.args.Config.RepoName, l.args.Rel, ""), byHand: make(map[string]bool), known: true}
+	kinds := map[string]rule.KindInfo{r.Kind(): common.LibraryKindInfo()}
+	plan := &linkPlan{entries: common.NewEntries(l.args, kinds), from: label.New(l.args.Config.RepoName, l.args.Rel, ""), byHand: make(map[string]bool), known: true}
 	checked := make(map[string]bool)
 	for _, src := range srcs {
 		checked[path.Join(l.args.Rel, src)] = true
@@ -95,6 +102,7 @@ func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
 	}
 	plan.files = slices.DeleteFunc(slices.Sorted(maps.Keys(linked)), func(file string) bool { return plan.byHand[file] })
 	r.SetPrivateAttr(linkPlanKey, plan)
+	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
 }
 
 func (p *linkPlan) readLinks(c *config.Config, file *rule.File, links build.Expr) {
@@ -164,7 +172,7 @@ func (l *leftovers) addLinkedFiles(merged language.GenerateArgs, entries *common
 		shadowed[r.Name()] = true
 		taken = taken || r.Name() == linkedFilesName && r.Kind() != linkedFilesKind
 	}
-	for _, r := range result.Gen {
+	for _, r := range merged.OtherGen {
 		if plan := common.As[*linkPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
 			plan.files = slices.DeleteFunc(plan.files, func(file string) bool {
 				name, own := l.ownFile(file)
@@ -294,7 +302,7 @@ func (l *leftovers) linksOf(page string) []string {
 		}
 		var links []string
 		switch {
-		case isMarkdown(path.Base(page)):
+		case !isHTML(path.Base(page)):
 			links = markdownLinks(data)
 		case !hasTemplateTag(data):
 			links = htmlLinks(data)
@@ -327,7 +335,7 @@ const noSiteRoot = ".."
 
 func siteRoot(c *config.Config, page string) string {
 	declared := declaredSiteRoot(c, page)
-	if declared == "" && isHTML(path.Base(page)) {
+	if declared == "" && !isMarkdown(path.Base(page)) {
 		if declared = configuredSiteRoot(c, page); declared == "" {
 			return noSiteRoot
 		}
@@ -347,12 +355,11 @@ func declaredSiteRoot(c *config.Config, page string) string {
 	name := strings.TrimPrefix(strings.TrimPrefix(page, pkg), "/")
 	var declared string
 	for _, r := range file.Rules {
-		target := pageTargets[r.Kind()]
 		switch {
-		case target == "":
+		case !listsPages(r.Kind()):
 		case slices.Contains(common.LocalSources(file, r, "srcs"), name):
 			return r.AttrString(siteRootAttr)
-		case r.Name() == target && isLeftover(strings.TrimSuffix(r.Kind(), "_library"))(path.Base(page)):
+		case r.Name() == pageTargets[r.Kind()] && isLeftover(strings.TrimSuffix(r.Kind(), "_library"))(path.Base(page)):
 			declared = r.AttrString(siteRootAttr)
 		}
 	}

@@ -82,8 +82,6 @@ go_library(
         "@com_github_yuin_goldmark//util",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
         "@in_yaml_go_yaml_v3//:yaml",

@@ -22,6 +22,13 @@ kubernetes_library(
 )
 
 kubernetes_library(
+    name = "format_dirty",
+    srcs = ["format_dirty.yaml"],
+    aspect_hints = [":schemas"],
+    tags = ["manual"],
+)
+
+kubernetes_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.yaml"],
     aspect_hints = [":schemas"],
@@ -66,8 +73,6 @@ dx_conformance_suite(
         "cross_test": "kubernetes has no binary rule",
         "empty_test": "kubernetes has no test rule",
         "fail_test": "kubernetes has no test rule",
-        "format_error_test": "kubernetes has no formatter",
-        "format_test": "kubernetes has no formatter",
         "lock_test": "kubernetes has no package manager",
         "pass_test": "kubernetes has no test rule",
         "runfiles_test": "kubernetes has no binary rule",
@@ -75,8 +80,10 @@ dx_conformance_suite(
     passing_test = ":conformance",
     quality = {
         "clean": ":conformance",
+        "format_dirty": ":format_dirty",
+        "format_source": "format_dirty.yaml",
         "lint_dirty": ":lint_dirty",
-        "lint_line": 6,
+        "lint_line": 7,
         "lint_rule": "invalid",
         "lint_source": "lint_dirty.yaml",
     },
@@ -94,6 +101,7 @@ dx_typecheck_error_test(
 filegroup(
     name = "broken_files",
     srcs = [
+        "format_dirty.yaml",
         "lint_dirty.yaml",
         "typecheck_dirty.yaml",
     ],

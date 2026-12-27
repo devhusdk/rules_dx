@@ -3,7 +3,7 @@ load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
-package(default_visibility = VIS_CLI_TOOLS)
+package(default_visibility = VIS_CLI_TOOLS + ["//swift/private/tools/import:__pkg__"])
 
 rust_library(
     name = "dx_package_swift",

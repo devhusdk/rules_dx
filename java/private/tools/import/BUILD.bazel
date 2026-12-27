@@ -1,0 +1,121 @@
+load("@dx_crates//maven_import:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_java//java:defs.bzl", "java_import")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:platform_key.bzl", "except_on")
+load("//java:defs.bzl", "java_binary", "java_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:resolve java com.google.gson //java/private/tools/import:resolver
+
+java_import(
+    name = "resolver",
+    jars = ["@dx_prebuilt//:maven_resolver_deploy.jar"],
+)
+
+java_library(
+    name = "maven_projects_lib",
+    srcs = [
+        "src/dx/java/maven/BuildTree.java",
+        "src/dx/java/maven/Dependencies.java",
+        "src/dx/java/maven/Downloads.java",
+        "src/dx/java/maven/Leftovers.java",
+        "src/dx/java/maven/Library.java",
+        "src/dx/java/maven/Logins.java",
+        "src/dx/java/maven/MavenProjects.java",
+        "src/dx/java/maven/Names.java",
+        "src/dx/java/maven/PomFiles.java",
+        "src/dx/java/maven/PomReader.java",
+        "src/dx/java/maven/PomResolver.java",
+        "src/dx/java/maven/Project.java",
+        "src/dx/java/maven/Report.java",
+        "src/dx/java/maven/Repositories.java",
+    ],
+    deps = [":resolver"],
+)
+
+java_binary(
+    name = "maven_projects",
+    main_class = "dx.java.maven.MavenProjects",
+    visibility = ["@dx_prebuilt//:__pkg__"],
+    runtime_deps = [":maven_projects_lib"],
+)
+
+rust_library(
+    name = "java_import_lib",
+    srcs = [
+        "src/catalog.rs",
+        "src/lib.rs",
+        "src/merge.rs",
+        "src/projects.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "java_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+    ],
+)
+
+rust_binary(
+    name = "java_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":java_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    data = ["//java/private/quality/tools:jdk"],
+    path_args = {
+        "--java": "//java/private/quality/tools:jdk_java",
+        "--reader-jar": "@dx_prebuilt//:maven_projects_deploy.jar",
+    },
+    subcommand = "java_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [
+        "//java/private/quality/tools:jdk",
+        "//java/private/quality/tools:jdk_java",
+        "@dx_prebuilt//:maven_projects_deploy.jar",
+    ],
+    env = {
+        "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
+        "DX_MAVEN_PROJECTS": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":java_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

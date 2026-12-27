@@ -1,0 +1,11 @@
+load("@rules_dx//helm:defs.bzl", "helm_library")
+
+helm_library(
+    name = "app",
+    srcs = [
+        "Chart.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
+    values = ["values-prod.yaml"],
+)

@@ -17,11 +17,15 @@ go_library(
         "naming.go",
         "parser.go",
         "programs.go",
+        "pytest.go",
         "roots.go",
         "ruff.go",
         "stdlib.go",
     ],
-    embedsrcs = ["stdlib_modules.txt"],
+    embedsrcs = [
+        "stdlib_modules.txt",
+        "stdlib_newer_modules.txt",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/python",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -32,6 +36,7 @@ go_library(
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/python",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -62,8 +67,12 @@ python_test(
     args = [
         "--check",
         "$(rootpath stdlib_modules.txt)",
+        "$(rootpath stdlib_newer_modules.txt)",
     ],
-    data = ["stdlib_modules.txt"],
+    data = [
+        "stdlib_modules.txt",
+        "stdlib_newer_modules.txt",
+    ],
     main = "stdlib_dump.py",
     runner = "plain",
 )

@@ -11,7 +11,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
-load(":dep_group_tests.bzl", "dep_group_tests", "hub_install_dirs_test")
+load(":dep_group_tests.bzl", "dep_group_tests", "hub_install_dirs_test", "repeated_include_test")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_tools_toolchain")
 load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
@@ -28,6 +28,8 @@ dep_group_tests(
     name = "dep_group_unknown_test",
     target = "@dx_pypi_sdist//dep_group:_unknown_group",
 )
+
+repeated_include_test(name = "repeated_include_test")
 
 hub_install_dirs_test(
     name = "hub_install_dirs_test",

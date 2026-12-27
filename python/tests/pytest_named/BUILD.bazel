@@ -1,0 +1,60 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//python:defs.bzl", "python_library", "python_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+python_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["."],
+)
+
+python_test(
+    name = "skipped_module_test",
+    size = "small",
+    srcs = ["skipped_module_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        ":conftest",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
+    name = "ignored_file_test",
+    size = "small",
+    srcs = ["ignored_file_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        ":conftest",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
+    name = "empty_subject_test",
+    srcs = ["empty_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        ":conftest",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "empty_test",
+    subject = ":empty_subject_test",
+    text = "Pytest exit code: 5",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

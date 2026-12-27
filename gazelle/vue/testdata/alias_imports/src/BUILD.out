@@ -8,6 +8,7 @@ vue_library(
     deps = [
         "//:node_modules/dayjs",
         "//:node_modules/vue",
+        "//:tsconfig",
         "//src/components:Button",
         "//src/lib:count",
     ],

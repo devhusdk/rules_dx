@@ -11,14 +11,24 @@ def lines(names: Sequence[str]) -> str:
     return "".join(name + "\n" for name in names)
 
 
-def check(listed: Path) -> int:
-    """Return 0 when listed holds exactly the interpreter's stdlib modules, else report the drift and return 1."""
+def check(listed: Path, newer: Path) -> int:
+    """Return 0 when listed holds the interpreter's stdlib modules and newer none of them, else report and return 1."""
     want = sorted(sys.stdlib_module_names)
     have = set(listed.read_text(encoding="utf-8").split())
     missing = [name for name in want if name not in have]
     extra = sorted(have.difference(want))
+    pinned = sorted(set(newer.read_text(encoding="utf-8").split()).intersection(want))
+    if pinned:
+        sys.stderr.write(
+            lines(
+                [
+                    f"in the pinned stdlib, so remove from {newer.name}: {name}"
+                    for name in pinned
+                ]
+            )
+        )
     if not missing and not extra:
-        return 0
+        return 1 if pinned else 0
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
     report = [
         (
@@ -38,9 +48,9 @@ def check(listed: Path) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    """Run the check for --check <file>, else print the module list."""
+    """Run the check for --check <file> <newer file>, else print the module list."""
     if argv[:1] == ["--check"]:
-        return check(Path(argv[1]))
+        return check(Path(argv[1]), Path(argv[2]))
     sys.stdout.write(lines(sorted(sys.stdlib_module_names)))
     return 0
 

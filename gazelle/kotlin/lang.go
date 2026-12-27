@@ -18,9 +18,9 @@ const TestKind = "kotlin_test"
 
 var SupportedExts = []string{".kt"}
 
-var testSuffixes = []string{"Test", "Tests", "TestCase"}
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
 
-var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testSuffixes, Parse)
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -33,7 +33,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "kotlin:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   testSuffixes,
+		TestNames:      testNames,
 		SourceSets:     common.MavenSourceSets(nil),
 		ClassIDs:       true,
 		PackageIDs:     true,

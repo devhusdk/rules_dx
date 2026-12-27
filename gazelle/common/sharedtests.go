@@ -1,0 +1,119 @@
+package common
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"unicode"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+)
+
+func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]bool {
+	if p == nil || p.circles == nil {
+		return nil
+	}
+	for root := range Ancestors(rel) {
+		if !p.IsRoot(c, root) {
+			continue
+		}
+		shared := make(map[string]bool)
+		for name := range p.sharedTests(c, root) {
+			if below, ok := strings.CutPrefix(path.Join(root, name), rel+"/"); ok {
+				shared[below] = true
+			}
+		}
+		return shared
+	}
+	return p.sharedTests(c, rel)
+}
+
+func (p *ProjectFolders) sharedTests(c *config.Config, root string) map[string]bool {
+	return Cached(c, "sharedtests"+p.Exts[0], root, func() map[string]bool {
+		var files []string
+		nested := p.IsRoot(c, root)
+		err := WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
+			switch {
+			case dir && name != "." && (!nested || strings.HasPrefix(path.Base(name), ".")), Excluded(c, path.Join(root, name)):
+				if dir {
+					return fs.SkipDir
+				}
+			case !dir && HasExt(name, p.Exts):
+				files = append(files, name)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil
+		}
+		return p.circles.sharedTests(absPath(c, root), files, p.Exts)
+	})
+}
+
+func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string]bool {
+	tests := make(map[string][]string)
+	for _, file := range files {
+		if s.names.match(file, exts) {
+			class := ClassIdentity(path.Base(file), exts)
+			tests[class] = append(tests[class], file)
+		}
+	}
+	shared := make(map[string]bool)
+	if len(tests) == 0 {
+		return shared
+	}
+	provided := make(map[string]map[string]bool)
+	var users []string
+	for _, file := range files {
+		content, err := ReadSource(filepath.Join(dir, file))
+		if err != nil {
+			continue
+		}
+		own := ClassIdentity(path.Base(file), exts)
+		if mentionsOther(content, tests, own) {
+			users = append(users, file)
+		}
+		if s.names.match(file, exts) {
+			if src := s.keep(content); src.PackageErr == nil && src.Package != "" {
+				provided[src.Package+"."+own] = map[string]bool{file: true}
+			}
+		}
+	}
+	for _, file := range users {
+		content, err := ReadSource(filepath.Join(dir, file))
+		if err != nil {
+			continue
+		}
+		for _, name := range s.needed(s.keep(content), provided) {
+			for provider := range provided[name] {
+				if provider != file {
+					shared[provider] = true
+				}
+			}
+		}
+	}
+	return shared
+}
+
+func (s *sourceCircles) keep(content []byte) ParsedSource {
+	key := sha256.Sum256(content)
+	if src, ok := s.read.Load(key); ok {
+		return MustAs[ParsedSource](src)
+	}
+	src := s.parse(content)
+	s.read.Store(key, src)
+	return src
+}
+
+func mentionsOther(content []byte, classes map[string][]string, own string) bool {
+	for word := range bytes.FieldsFuncSeq(content, func(r rune) bool { return r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if classes[string(word)] != nil && string(word) != own {
+			return true
+		}
+	}
+	return false
+}

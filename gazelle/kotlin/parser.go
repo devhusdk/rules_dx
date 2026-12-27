@@ -71,6 +71,7 @@ func Parse(content []byte) common.ParsedSource {
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
 	}
 	src.TestHelper = onlyAbstract(tree)
+	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
 	return src
 }
 

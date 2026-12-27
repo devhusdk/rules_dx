@@ -68,7 +68,7 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
-	IsTestHelper        func(path string) (bool, error)
+	SharedTests         bool
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	ShadowsStdLib       bool
@@ -251,7 +251,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		if !isSource(src) {
 			continue
 		}
-		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) && !l.isTestHelper(f, src) {
+		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) && (!l.spec.SharedTests || strings.HasSuffix(r.Kind(), "_test")) {
 			continue
 		}
 		if l.spec.Identity != nil {
@@ -292,17 +292,6 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 	}
 	return l.Indexed(r, f, specs)
-}
-
-func (l *SingleLang) isTestHelper(f *rule.File, src string) bool {
-	if l.spec.IsTestHelper == nil || f == nil {
-		return false
-	}
-	helper, err := l.spec.IsTestHelper(filepath.Join(filepath.Dir(f.Path), src))
-	if err != nil {
-		l.FailRead(f.Pkg, src, err)
-	}
-	return helper
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }

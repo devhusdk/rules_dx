@@ -24,24 +24,16 @@ use dx_platforms::RUST_TRIPLES;
 use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
-pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 12] = [
-    "composer",
-    "luarocks",
-    "dub",
-    "zig",
-    "swiftpm",
-    "hex",
-    "cabal",
-    "opam",
-    "cpan",
-    "ruby",
-    "fpm",
-    "powershell",
-];
-
 const GO_WORK: &str = "go.work";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
+
+pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
+    dx_families::hubs()
+        .iter()
+        .filter(|hub| hub.tag.as_deref() == Some("lock"))
+        .map(|hub| hub.ecosystem.as_str())
+}
 
 struct GoFolder {
     binding: Option<String>,
@@ -810,7 +802,7 @@ pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs
         plan.pub_()?;
         plan.go()?;
         plan.maven()?;
-        for ecosystem in LOCK_TAG_ECOSYSTEMS {
+        for ecosystem in lock_tag_ecosystems() {
             plan.lock_tag(ecosystem)?;
         }
         Ok(())

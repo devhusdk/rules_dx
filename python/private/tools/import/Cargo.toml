@@ -1,0 +1,20 @@
+[package]
+license = "Apache-2.0"
+name = "python_import"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "python_import"
+path = "src/lib.rs"
+
+[[bin]]
+name = "python_import"
+path = "src/main.rs"
+
+[[test]]
+name = "import_test"
+path = "import_test.rs"
+
+[dependencies]
+toml_edit = "0.25"

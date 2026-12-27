@@ -128,7 +128,6 @@ workspace_policy(
         ":python_ruff_family",
         ":rego_family",
         ":rst_family",
-        ":sql_family",
         ":starlark_family",
         ":terraform_family",
         ":thrift_family",
@@ -167,14 +166,6 @@ workspace_policy(
         ("starlark", "buildifier"),
     ]
 ]
-
-quality_family(
-    name = "sql_family",
-    disabled = ["typecheck"],
-    family_id = "sql",
-    format = ["sqlfluff"],
-    lint = ["sqlfluff"],
-)
 
 quality_family(
     name = "java_pmd_family",

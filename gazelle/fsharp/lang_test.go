@@ -306,18 +306,14 @@ func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
 	}
 }
 
-func TestGenerateMixedPackagesFail(t *testing.T) {
-	regular := []string{"A.fs", "B.fs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Alpha\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "namespace Beta\n\ntype B = class end\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
-	got = fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Demo\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "module Helper\n\nlet b = 1\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Demo, global in one directory;")
+func TestGenerateMixedNamespaces(t *testing.T) {
+	for _, b := range []string{"namespace Beta\n\ntype B = class end\n", "module Helper\n\nlet b = 1\n"} {
+		fixture.Rerun(t, NewLanguage, "",
+			fixture.Step{Write: map[string]string{"A.fs": "namespace Alpha\n\ntype A = class end\n", "B.fs": b}, Want: map[string]string{
+				"demo": LibraryKind, "demo.srcs": `["A.fs","B.fs"]`,
+			}},
+		)
+	}
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {

@@ -5,13 +5,34 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 
 ## Dependencies
 
+### Packages
+
+Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
+Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "fmt", version = "11.0.2")
+```
+
+Then list it in `deps`. dx does not add these labels for you. The page of the
+module in the registry links to its targets:
+
+```starlark
+cc_binary(
+    name = "app",
+    srcs = ["main.cpp"],
+    deps = ["@fmt//:fmt"],
+)
+```
+
+If you come from Conan or vcpkg, `dx init --apply` adds your packages to
+`MODULE.bazel`, see
+[Conan and vcpkg packages](../docs/cli/commands/init.md#conan-and-vcpkg-packages).
+
 ### CMake and Make projects
 
-Many C and C++ libraries are not in the
-[Bazel Central Registry](https://registry.bazel.build), Bazel's public index of
-ready-made modules. Look there first. If the library is missing, let
-`cmake_library` build it from its own CMake files. You don't install or pin
-CMake or Ninja, rules_dx brings both.
+If the registry does not have a library, let `cmake_library` build it from its
+own CMake files. You don't install or pin CMake or Ninja, rules_dx brings both.
 
 Download the source in `MODULE.bazel`:
 
@@ -171,6 +192,58 @@ GCC coverage runs on Linux x86_64 with the gcov that ships with the toolchain.
 It fails when gcov reports a version, stamp or profile mismatch, corrupt data
 or a missing notes file. MSVC builds get no coverage.
 
+## Debug symbols
+
+Ship a small binary and keep its debug symbols, so you can turn the addresses
+of a crash report into file names and lines. Every `cc_binary` has a
+`<name>.debug_symbols` target. Compile with `-g`, and keep Bazel from stripping
+the symbols:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+    copts = ["-g"],
+    features = ["-strip_debug_symbols"],
+)
+```
+
+Build the symbols:
+
+```sh
+bazel build //pkg:app.debug_symbols
+```
+
+Bazel prints the path of each file. The platform you build for decides which
+files you get:
+
+| Platform | Binary | Debug symbols | Manifest |
+| --- | --- | --- | --- |
+| Linux | `app`, stripped | `app.debug` | `app.symbols.json`: build ID, `llvm-objcopy` version |
+| macOS | `app` | `app.dSYM` | `app.dsym.json`: UUID, DWARF path, `dsymutil` version |
+| Windows | `app.exe` | `app.pdb` | `app.pdb.json`: GUID, age, PDB name, CodeView path, linker version |
+
+Each manifest also holds the architecture and the sha256 of the binary. Ship
+this binary, and store the other two files.
+
+To build one part, use `--output_groups=binary` or `--output_groups=symbols`.
+
+The build fails when the binary has no debug symbols, or when the symbols belong
+to another binary. A build of `//...` skips the target.
+Turn the target off with the tag `no-debug_symbols`.
+
+Look up an address with `llvm-symbolizer`:
+
+```sh
+llvm-symbolizer --obj=app.debug 0x401136
+llvm-symbolizer --obj=app.dSYM/Contents/Resources/DWARF/app 0x100003f40
+llvm-symbolizer --obj=app.exe --pdb=app.pdb --relative-address 0x1000
+```
+
+The lines are for Linux, macOS and Windows, in that order.
+
 ## Bench and fuzz
 
 `cc_bench` builds a Google Benchmark binary for `dx bench`:
@@ -195,15 +268,16 @@ unit the benchmark reports.
 ## API docs
 
 `dx docs` documents the public `hdrs` of each `cc_library` with the pinned
-Doxygen. You need no setup. To set the package name, declare a shard:
+Doxygen. You need no setup. To build the docs of one library, run
+`bazel build //path:lib.docs`. To set the package name, set `docs_package`:
 
 ```starlark
-load("@rules_dx//cc:defs.bzl", "cc_docs")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 
-cc_docs(
-    name = "docs",
-    library = ":lib",
-    package = "mylib",
+cc_library(
+    name = "lib",
+    hdrs = ["lib.h"],
+    docs_package = "mylib",
 )
 ```
 

@@ -4,7 +4,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
-load("//tools/docs/rust:defs.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
+load(":shard.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
 
 visibility(["//core/quality/testdata", "//rust/private"])
 

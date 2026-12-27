@@ -13,7 +13,7 @@ load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw
 load("//tools/docs/haskell:aspect.bzl", "HASKELL_DOCS_ATTRS", "haskell_library_docs")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
-visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//haskell/tests/fixtures/stack", "//tools/docs/haskell/fixture"])
+visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//tools/docs/haskell/fixture"])
 
 HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
 

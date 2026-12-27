@@ -98,13 +98,15 @@ An ecosystem is upstream class when all three hold, else dx class.
 - A `dx_subcommand` resolver target runs `dx <lang>_lock` from the prebuilt dx, each `path_args` entry as `<flag>=<absolute path>`.
 - A lock tool is the `resolver` label in `lang.json` and that package's crate `<lang>_lock`, its binary, and the `dx_subcommand` target `lock`. The `dx <lang>_lock` subcommand, its prebuilt label and the package's access to the lock crates follow from the label.
 - No user BUILD file declares a lock, pin, resolve or digest target. Gazelle writes one `dx_lock_check` target per set, `<set>_lock_check`, in the nearest package at or above the lock.
+- `dx_lock_check` is not public API. Only the targets Gazelle writes load it, from `@rules_dx//core:lock_check.bzl`; `core/defs.bzl` does not export it.
 - `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, and the `<set>_lock_check` validation action fails a build that reaches a stale lock.
 - A dx class lock is stale when an `inputs` file has another sha256. For upstream class the resolver's frozen mode decides.
-- The `pub` and `maven` locks carry the manifest's sha256: a `# dx inputs sha256: <hex>` line after the `pubspec.lock` header comments, a top-level `"__DX_INPUTS_SHA256"` key in `maven_install.json`. A matching marker is fresh without starting `dart` or `java`; any other is stale.
+- The `pub`, `maven` and `julia` locks carry the manifest's sha256: a `# dx inputs sha256: <hex>` line after the header comments of `pubspec.lock` and `Manifest.toml`, a top-level `"__DX_INPUTS_SHA256"` key in `maven_install.json`. A matching marker is fresh without starting `dart`, `java` or `julia`; any other is stale.
 - `dx check` and `dx generate` skip a `maven_install.json` with `__INPUT_ARTIFACTS_HASH`.
 - The step runs the resolver rules_dx pins by sha256, starts no host program and keeps the resolver's home, cache and config in a scratch directory.
 - The `maven` resolver runs the rules_jvm_external Maven resolver with the pinned JDK.
 - The `pub` resolver runs `pub get` of the pinned Dart SDK on a copy of `pubspec.yaml` and `pubspec.lock`, with only the pinned coreutils `chmod` on `PATH`.
+- The `julia` resolver runs `Pkg` of the pinned Julia on a copy of the set with an empty `PATH`, then writes `Manifest.bazel.json` from `Manifest.toml`.
 - A step whose `inputs` match makes no network request, and a package with unchanged name, version and URLs keeps its entry.
 
 ## Imports
@@ -113,6 +115,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 - `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. NuGet names match in any case, and a package name wins over an assembly name. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
+- `uv.lock` has no import names. `dx generate --apply` reads them from the locked wheels, only for imports that failed, and writes `# gazelle:resolve` lines. Gazelle itself uses no network.
 - `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.
 - No Gazelle language reads the `terraform` or `opam` lock: `provides` holds provider addresses and findlib names, not modules.
 - A Gazelle language reads the lock by naming its ecosystem in `External`. A locked import then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.

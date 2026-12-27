@@ -10,7 +10,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
     crate_name = "terraform_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/adopt:__pkg__",
+        "//cli/lock_tools:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/families:dx_families",

@@ -10,12 +10,7 @@ rust_library(
     clippy_config = "//cli:clippy.toml",
     crate_name = "dart_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
-        "//cli/lock:dx_lock",
-    ],
+    deps = ["//cli/lock:dx_lock"],
 )
 
 rust_binary(
@@ -52,7 +47,6 @@ rust_test(
     deps = [
         ":dart_lock_lib",
         "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
         "//tools/testing:dx_testing",

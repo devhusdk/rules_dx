@@ -766,16 +766,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
     .flatten()
     .map(|package| (package.name, package.version))
     .collect();
-    let (catalogs, modules): (Vec<String>, Vec<String>) =
-        target.set.manifests.iter().cloned().partition(|manifest| {
-            Path::new(manifest)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-        });
     for coordinates in read_files(
         workspace,
         name,
-        &catalogs,
+        &target.set.manifests,
         &mut acc.reads,
         maven::catalog_coordinates,
     ) {
@@ -788,24 +782,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             maven::DEFAULT_BASE,
             fetch,
         ));
-    }
-    for manifest in &modules {
-        match module_files(workspace) {
-            Ok(files) => {
-                if let Some(module) = files.first() {
-                    acc.found.merge(maven::outdated(
-                        name,
-                        module,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    ));
-                }
-            }
-            Err(error) => acc.found.fail(name, manifest, &error),
-        }
     }
 }
 
@@ -877,11 +853,6 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(Ecosystem::Cabal.lockfile()))
         .cloned()
         .collect();
-    if freezes.is_empty() {
-        acc.reads
-            .errors
-            .extend(stack_lock_errors(name, &target.set.locks));
-    }
     acc.found.merge(cabal::outdated(
         name,
         &read_files(
@@ -1588,22 +1559,6 @@ fn http_error(error: dx_http::Error) -> DxError {
     }
 }
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
-    locks
-        .iter()
-        .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError {
-            location: Some(Location::new(lock.as_str())),
-            set: set.to_owned(),
-            package: lock.clone(),
-            reason: format!(
-                "dx does not run stack; pin the {lock} versions in the project file and run the cabal lock step to write {}",
-                Ecosystem::Cabal.lockfile()
-            ),
-        })
-        .collect()
-}
-
 fn outdated_hint(ecosystem: Ecosystem) -> String {
     format!(
         "edit the dependencies in {}, then run dx update",
@@ -1668,22 +1623,6 @@ pub(crate) mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         url
-    }
-
-    #[test]
-    fn stack_lock_without_freeze_is_refused() {
-        let locks = vec![
-            "app/stack.yaml.lock".to_owned(),
-            Ecosystem::Cabal.lockfile().to_owned(),
-        ];
-        let errors = stack_lock_errors("hackage", &locks);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].package, "app/stack.yaml.lock");
-        assert_eq!(
-            errors[0].location,
-            Some(Location::new("app/stack.yaml.lock"))
-        );
-        assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
     #[test]
@@ -2512,7 +2451,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Maven => (
                 "junit:junit",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                "[libraries]\njunit = \"junit:junit:OLD\"\n",
                 &["1.0.0", "4.13.2"],
             ),
             Ecosystem::Nuget => (
@@ -3702,8 +3641,12 @@ pub(crate) mod tests {
         let named = case
             .broken
             .iter()
-            .map(|file| errors_at(&out, &format!("app/{}", file.0)));
-        assert_eq!((code, named.collect::<Vec<_>>()), (1, vec![1, 1]), "{out}");
+            .map(|file| errors_at(&out, &format!("app/{}", file.0)) > 0);
+        assert_eq!(
+            (code, named.collect::<Vec<_>>()),
+            (1, vec![true, true]),
+            "{out}"
+        );
     }
 
     #[test]

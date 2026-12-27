@@ -23,6 +23,8 @@ pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
 const BYTES_PER_MB: u64 = 1_000_000;
+const FIRST_RUN: &[&str] = &["init", "--apply", "--output=json"];
+const LATER_RUN: &[&str] = &["generate", "--apply", "--output=json"];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,9 +33,23 @@ pub struct Repo {
     pub commit: String,
     pub languages: Vec<String>,
     #[serde(default)]
-    pub expect_findings: Option<String>,
+    pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectFindings {
+    pub tools: BTreeSet<String>,
+    pub reason: String,
+}
+
+impl ExpectFindings {
+    fn text(&self) -> String {
+        let tools: Vec<&str> = self.tools.iter().map(String::as_str).collect();
+        format!("{}: {}", tools.join(", "), self.reason)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -162,7 +178,6 @@ struct Event {
     category: Option<String>,
     effect: Option<String>,
     reason: Option<String>,
-    rule: Option<String>,
     phase: Option<String>,
     correlation: Option<String>,
     #[serde(default)]
@@ -186,9 +201,12 @@ impl Event {
         Finding {
             path: self.path.clone(),
             tool: self.tool.clone(),
-            rule: self.rule.clone(),
-            message: self.message.clone(),
+            severity: self.severity.clone(),
         }
+    }
+
+    fn is_problem(&self) -> bool {
+        self.name == "diagnostic" && matches!(self.severity.as_str(), "warning" | "error")
     }
 
     fn asks_for(&self, step: &UserStep) -> bool {
@@ -219,8 +237,14 @@ impl Event {
 struct Finding {
     path: Option<String>,
     tool: Option<String>,
-    rule: Option<String>,
-    message: Option<String>,
+    severity: String,
+}
+
+struct Judge<'run> {
+    workspace: &'run Workspace,
+    own: BTreeSet<String>,
+    known: BTreeSet<Finding>,
+    expected: Option<&'run ExpectFindings>,
 }
 
 enum Rule<'run> {
@@ -228,12 +252,7 @@ enum Rule<'run> {
     Events,
     UserSteps(&'run [UserStep]),
     Baseline,
-    Findings {
-        workspace: &'run Workspace,
-        own: BTreeSet<String>,
-        known: BTreeSet<Finding>,
-        expected: bool,
-    },
+    Findings(&'run Judge<'run>),
 }
 
 impl Rule<'_> {
@@ -241,7 +260,7 @@ impl Rule<'_> {
         match self {
             Self::ExitCode | Self::Events => false,
             Self::UserSteps(_) | Self::Baseline => true,
-            Self::Findings { expected, .. } => *expected,
+            Self::Findings(judge) => judge.expected.is_some(),
         }
     }
 }
@@ -307,6 +326,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
         if repo
             .expect_findings
             .iter()
+            .map(|expected| &expected.reason)
             .chain(repo.user_steps.iter().map(|step| &step.reason))
             .any(|reason| reason.trim().is_empty())
         {
@@ -513,7 +533,12 @@ impl Runner {
             self.use_checkout(workspace)?;
             if self.add_user_steps(repo, workspace, &mut steps)? {
                 save(&steps)?;
-                steps.push(self.generate(repo, workspace, Step::Generate, &Rule::Events)?);
+                let args = if repo.user_steps.is_empty() {
+                    FIRST_RUN
+                } else {
+                    LATER_RUN
+                };
+                steps.push(self.generate(repo, workspace, Step::Generate, args, &Rule::Events)?);
             }
             save(&steps)?;
             if passed(&steps) {
@@ -539,8 +564,8 @@ impl Runner {
         save: &Save<'_>,
     ) -> Result<(), String> {
         let own = self.own_files(workspace)?;
-        let expected = repo.expect_findings.is_some();
-        let known = if expected {
+        let expected = repo.expect_findings.as_ref();
+        let known = if expected.is_some() {
             steps.push(self.dx(
                 repo,
                 workspace,
@@ -557,12 +582,12 @@ impl Runner {
         } else {
             BTreeSet::new()
         };
-        let findings = Rule::Findings {
+        let findings = Rule::Findings(&Judge {
             workspace,
             own,
             known,
             expected,
-        };
+        });
         for (step, args, rule) in [
             (
                 Step::Check,
@@ -667,7 +692,7 @@ impl Runner {
             return Ok(true);
         }
         let rule = Rule::UserSteps(&repo.user_steps);
-        steps.push(self.generate(repo, workspace, Step::UserSteps, &rule)?);
+        steps.push(self.generate(repo, workspace, Step::UserSteps, FIRST_RUN, &rule)?);
         let events = self.events(repo, Step::UserSteps)?;
         let asked = |step: &UserStep| events.iter().any(|event| event.asks_for(step));
         if !repo.user_steps.iter().all(asked) {
@@ -684,10 +709,10 @@ impl Runner {
         repo: &Repo,
         workspace: &Workspace,
         step: Step,
+        args: &[&str],
         rule: &Rule<'_>,
     ) -> Result<StepResult, String> {
-        let args = ["generate", "--apply", "--output=json"];
-        let mut result = self.dx(repo, workspace, step, &args, rule)?;
+        let mut result = self.dx(repo, workspace, step, args, rule)?;
         if !result.passed {
             for event in self
                 .events(repo, step)?
@@ -842,12 +867,12 @@ impl Runner {
         if let Some(incomplete) = incomplete(&events) {
             return Ok(Some(incomplete));
         }
-        let Rule::Findings {
+        let Rule::Findings(Judge {
             workspace,
             own,
             known,
             expected,
-        } = rule
+        }) = rule
         else {
             return Ok((!matches!(status.code(), Some(0i32 | 1i32)))
                 .then(|| format!("findings do not explain the {status}")));
@@ -875,8 +900,26 @@ impl Runner {
                 finding.text()
             )));
         }
+        let unnamed = expected.and_then(|expected| {
+            events
+                .iter()
+                .filter(|event| event.is_problem())
+                .find(|event| {
+                    !event
+                        .tool
+                        .as_ref()
+                        .is_some_and(|tool| expected.tools.contains(tool))
+                })
+        });
+        if let Some(finding) = unnamed {
+            return Ok(Some(format!(
+                "expect_findings does not name the tool of a finding ({}): {}",
+                finding.path.as_deref().unwrap_or("no file"),
+                finding.text()
+            )));
+        }
         Ok(if status.success() {
-            expected.then(|| "the check has no findings; remove expect_findings".to_owned())
+            expected.map(|_| "the check has no findings; remove expect_findings".to_owned())
         } else {
             unexplained(&events, status)
         })
@@ -929,7 +972,7 @@ fn repo_result(
         languages: repo.languages.clone(),
         finished,
         passed: finished && passed(&steps),
-        expect_findings: repo.expect_findings.clone(),
+        expect_findings: repo.expect_findings.as_ref().map(ExpectFindings::text),
         first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
         steps,
         fetched,
@@ -1049,11 +1092,9 @@ fn unexplained(events: &[Event], status: ExitStatus) -> Option<String> {
         let name = phase.phase.as_deref().unwrap_or_default();
         name.rsplit('/').next() == Some("generate")
             || phase.exit_code != Some(1i32)
-            || !events.iter().any(|event| {
-                event.name == "diagnostic"
-                    && matches!(event.severity.as_str(), "warning" | "error")
-                    && event.correlation == phase.correlation
-            })
+            || !events
+                .iter()
+                .any(|event| event.is_problem() && event.correlation == phase.correlation)
     })
     .map(|phase| {
         format!(

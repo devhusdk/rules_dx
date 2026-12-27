@@ -35,7 +35,7 @@ const GATED_BAZEL: &str = r#"#!/bin/sh
 case " $* " in
   *" build "*|*" run "*) ;;
   *"--proto:output_rule_attrs=owner,tags,target,tests,"*)
-    echo '{"type":"RULE","rule":{"name":"//:starlark_files","ruleClass":"starlark_library","attribute":[{"name":"srcs","type":"LABEL_LIST","stringListValue":["//:BUILD.bazel","//:MODULE.bazel","//pkg:BUILD.bazel"]}]}}'
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files","ruleClass":"starlark_library","attribute":[{"name":"srcs","type":"LABEL_LIST","stringListValue":["//:BUILD.bazel","//:MODULE.bazel","//:a.py","//pkg:BUILD.bazel","//pkg:a.py"]}]}}'
     exit 0 ;;
   *) exit 0 ;;
 esac

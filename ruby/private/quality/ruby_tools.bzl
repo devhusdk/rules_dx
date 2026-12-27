@@ -32,7 +32,7 @@ TOOLS = [
     ),
     tool(
         id = "sorbet",
-        suppressions = own_guard("Sorbet/StrictSigil"),
+        suppressions = own_guard("Sorbet/ValidSigil"),
         adapters = {"typecheck": ["ruby"]},
         support = [
             row(

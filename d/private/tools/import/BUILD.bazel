@@ -1,0 +1,61 @@
+load("@dx_crates//d_import:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "d_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "d_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/sdlang:dx_sdlang",
+        "//d/private/tools/lock:d_lock_lib",
+    ],
+)
+
+rust_binary(
+    name = "d_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":d_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    subcommand = "d_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    tags = ["block-network"],
+    deps = [
+        ":d_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

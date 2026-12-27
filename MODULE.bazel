@@ -32,6 +32,7 @@ single_version_override(
         "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
         "//patches/rules_rs:clippy_toolchain.patch",
         "//patches/rules_rs:select_labels.patch",
+        "//patches/rules_rs:nested_path_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -905,17 +906,12 @@ maven.install(
         "https://repo1.maven.org/maven2",
     ],
 )
+maven.from_toml(
+    name = "rules_android_maven",
+    libs_versions_toml = "//java/private/deps:rules_android/gradle/libs.versions.toml",
+)
 maven.install(
     name = "rules_android_maven",
-    artifacts = [
-        "com.google.guava:guava:33.8.0-jre",
-        "commons-io:commons-io:2.22.0",
-        "org.apache.commons:commons-compress:1.28.0",
-        "org.apache.httpcomponents:httpclient:4.5.14",
-        "org.bitbucket.b_c:jose4j:0.9.7",
-        "org.bouncycastle:bcpkix-jdk18on:1.87",
-        "org.bouncycastle:bcprov-jdk18on:1.87",
-    ],
     excluded_artifacts = [
         "com.android.tools.analytics-library:crash",
         "com.android.tools.analytics-library:tracker",
@@ -942,7 +938,7 @@ maven.install(
         "rules_android",
         "rules_flutter",
     ],
-    lock_file = "//java/private/deps:rules_android_maven_install.json",
+    lock_file = "//java/private/deps:rules_android/maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://repo1.maven.org/maven2",
@@ -1332,8 +1328,8 @@ dx_pins.data(
     pins = "//tools/docs/cc:pins.json",
 )
 dx_pins.data(
-    name = "dx_firefox",
-    pins = "//tools/docs/site/browser:pins.json",
+    name = "dx_rust",
+    pins = "//rust:pins.json",
 )
 dx_pins.data(
     name = "dx_playwright",
@@ -1435,6 +1431,14 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "dx_error_prone_dataflow",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_gradle",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_gradle_wrapper",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1566,6 +1570,10 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "dx_junit_platform_launcher",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_sbt_launch",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1996,7 +2004,6 @@ dx_pins.archive(
 dx_pins.archive(
     name = "rules_julia",
     patches = [
-        "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:link_runfiles.patch",
         "//patches/rules_julia:locate_installed_package.patch",
         "//patches/rules_julia:rules_dx_aliases.patch",
@@ -2493,6 +2500,34 @@ dx_pins.archive(
     name = "opam_windows_x86_64",
     pins = "//deploy/private/pins:pins.json",
 )
+dx_pins.archive(
+    name = "stack_linux_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_linux_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_macos_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_windows_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
 use_repo(
     dx_pins,
     "apicompat_tool",
@@ -2541,6 +2576,8 @@ use_repo(
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
     "dx_gcc_toolchain",
+    "dx_gradle",
+    "dx_gradle_wrapper",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -2587,6 +2624,7 @@ use_repo(
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
     "dx_rebar3",
+    "dx_sbt_launch",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",
@@ -2643,6 +2681,10 @@ use_repo(
     "rules_ruby",
     "rules_scala",
     "rules_zig",
+    "stack_linux_arm64",
+    "stack_linux_x86_64",
+    "stack_macos_arm64",
+    "stack_windows_x86_64",
 )
 
 dx_pins_dev = use_extension("//core:extensions.bzl", "dx_pins", dev_dependency = True)
@@ -2711,7 +2753,11 @@ use_repo(
 )
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
-use_repo(ruby, "dx_ruby_toolchains", "ruby")
+ruby.lock(
+    name = "dx_rubocop",
+    lock = "//ruby/private/quality/rubocop:ruby.lock.json",
+)
+use_repo(ruby, "dx_rubocop", "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
 ruby_dev.lock(
@@ -3310,14 +3356,10 @@ cabal_dev.lock(
     lock = "//haskell/tests/fixtures/hackage_exe:cabal.lock.json",
 )
 cabal_dev.lock(
-    name = "haskell_stack_hackage",
-    lock = "//haskell/tests/fixtures/stack:cabal.lock.json",
-)
-cabal_dev.lock(
     name = "haskell_bench_hackage",
     lock = "//haskell/tests/fixtures/bench:cabal.lock.json",
 )
-use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage", "haskell_stack_hackage")
+use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(
@@ -3499,6 +3541,7 @@ single_version_override(
         "//patches/rules_py:stdlib_bytecode.patch",
         "//patches/rules_py:native_sdist_paths.patch",
         "//patches/rules_py:hub_install_dirs.patch",
+        "//patches/rules_py:hub_any_dep_group.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3695,6 +3738,11 @@ dx_quality_uv.project(
     lock = "//deploy/private/pypi_attestations:uv.lock",
     pyproject = "//deploy/private/pypi_attestations:pyproject.toml",
 )
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
+    lock = "//python/private/tools/import:uv.lock",
+    pyproject = "//python/private/tools/import:pyproject.toml",
+)
 use_repo(dx_quality_uv, "dx_quality_pypi")
 
 dx_grpc_uv = use_extension("//python:extensions.bzl", "grpc_uv")
@@ -3839,8 +3887,8 @@ use_repo(
     wasm_bindgen_browsers,
     "chrome",
     "chromedriver",
-    "firefox",
-    "geckodriver",
+    "dx_firefox",
+    "dx_geckodriver",
     "safaridriver",
 )
 
@@ -4685,18 +4733,6 @@ use_repo(
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
     "dx_playwright_chromium_windows_x86_64",
-)
-
-firefox = use_extension("//tools/docs/site/browser:extensions.bzl", "firefox", dev_dependency = True)
-use_repo(
-    firefox,
-    "dx_firefox",
-    "dx_firefox_linux_arm64",
-    "dx_firefox_linux_x86_64",
-    "dx_firefox_macos_arm64",
-    "dx_firefox_macos_x86_64",
-    "dx_firefox_windows_arm64",
-    "dx_firefox_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

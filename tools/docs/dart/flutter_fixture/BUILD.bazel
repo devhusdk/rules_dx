@@ -1,7 +1,7 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library")
-load("//tools/docs/dart:defs.bzl", "dart_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -18,9 +18,10 @@ flutter_library(
     deps = ["@dx_flutter_app_deps//:flutter"],
 )
 
-dart_docs(
-    name = "badge_docs",
-    library = ":badge",
+build_test(
+    name = "docs_build_test",
+    size = "small",
+    targets = [":badge.docs"],
 )
 
 starlark_library(

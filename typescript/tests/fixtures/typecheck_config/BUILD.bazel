@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:defs.bzl", "starlark_library")

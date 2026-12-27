@@ -1,5 +1,6 @@
 pub mod check;
 mod http;
+mod marked;
 mod model;
 mod scratch;
 
@@ -246,16 +247,16 @@ mod tests {
 
     #[test]
     fn every_pattern_adds_its_files() {
-        let dir = dir_with(&["a.cabal", "b.cabal", "stack.yaml.lock", "README.md"]);
+        let dir = dir_with(&["a.cabal", "b.cabal", "mix.lock", "README.md"]);
         assert_eq!(
             all_matches(
                 &file_names(dir.path()).expect("list"),
-                &patterns(&["*.cabal", "stack.yaml.lock"])
+                &patterns(&["*.cabal", "mix.lock"])
             ),
             Ok(vec![
                 "a.cabal".to_owned(),
                 "b.cabal".to_owned(),
-                "stack.yaml.lock".to_owned()
+                "mix.lock".to_owned()
             ])
         );
     }
@@ -409,6 +410,7 @@ pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;
+pub use marked::{INPUTS_MARKER, MarkedSet, recorded, run_marked};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;

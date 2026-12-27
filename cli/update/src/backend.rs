@@ -5,7 +5,6 @@ mod composer;
 mod cpan;
 mod go;
 mod hex;
-mod julia;
 mod maven;
 mod npm;
 mod opam;
@@ -94,7 +93,7 @@ const MAVEN_COURSIER_ENV: [&str; 5] = [
 const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
 
 const MAVEN_ONE_PACKAGE: &str =
-    "maven pins are exact in MODULE.bazel; select the set without a package";
+    "the maven lock step resolves the whole set; select the set without a package";
 
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
@@ -306,27 +305,9 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct JuliaTargets {
-    pub resolve: Option<String>,
-    pub resolve_test: Option<String>,
-    pub unread: Option<DxError>,
-}
-
-impl JuliaTargets {
-    fn readable(&self) -> Result<&Self, BackendError> {
-        self.unread.as_ref().map_or(Ok(self), |detail| {
-            Err(BackendError::Graph {
-                detail: detail.clone(),
-            })
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
-    pub julia: JuliaTargets,
     pub rustc: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
@@ -826,7 +807,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "cpan" => (cpan::plan, cpan::check),
         "go" => (go::plan, go::check),
         "hex" => (hex::plan, hex::check),
-        "julia" => (julia::plan, julia::check),
         "maven" => (maven::plan, maven::check),
         "npm" => (npm::plan, npm::check),
         "opam" => (opam::plan, opam::check),
@@ -1210,13 +1190,6 @@ fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> 
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
         tool_cache(&set.name, "carton", "local")?,
-    )])
-}
-
-fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
-    Ok(vec![(
-        "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(&set.name, "julia", "depot")?,
     )])
 }
 

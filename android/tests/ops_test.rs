@@ -1,100 +1,11 @@
 #[cfg(test)]
 mod tests {
     use dx_android_ops::util::Captured;
-    use dx_android_ops::{adb, apk_set, check, sign};
+    use dx_android_ops::{apk_set, check, sign};
     use dx_testing::cli::strings;
     use dx_testing::path_text;
     use std::fs;
-
-    #[test]
-    fn adb_flags_let_the_last_one_win() {
-        let flags =
-            adb::parse(&strings(&["--adb=a", "--serial=s", "--op=log", "--adb=b"])).unwrap();
-        assert_eq!(flags.adb, "b");
-        assert_eq!(flags.serial, "s");
-        assert_eq!(
-            adb::parse(&strings(&["--bogus=1"])),
-            Err("unknown argument '--bogus=1'".to_owned())
-        );
-        assert_eq!(
-            adb::parse(&strings(&["install"])),
-            Err("unknown argument 'install'".to_owned())
-        );
-    }
-
-    #[test]
-    fn adb_args_name_each_operation() {
-        let flags = |values: &[&str]| adb::parse(&strings(values)).unwrap();
-        assert_eq!(
-            adb::adb_args(&flags(&["--serial=e", "--op=install", "--apk=a.apk"])),
-            Ok(strings(&["-s", "e", "install", "-r", "a.apk"]))
-        );
-        assert_eq!(
-            adb::adb_args(&flags(&[
-                "--serial=e",
-                "--op=start",
-                "--app=a.b",
-                "--activity=C"
-            ])),
-            Ok(strings(&["-s", "e", "shell", "am", "start", "-n", "a.b/C"]))
-        );
-        assert_eq!(
-            adb::adb_args(&flags(&["--serial=e", "--op=log"])),
-            Ok(strings(&["-s", "e", "logcat", "-d"]))
-        );
-    }
-
-    #[test]
-    fn adb_args_reject_an_incomplete_operation() {
-        let error =
-            |values: &[&str]| adb::adb_args(&adb::parse(&strings(values)).unwrap()).unwrap_err();
-        assert_eq!(
-            error(&["--op=log"]),
-            "--serial names the target device or emulator"
-        );
-        assert_eq!(
-            error(&["--serial=e", "--op=install"]),
-            "--apk names the APK file"
-        );
-        assert_eq!(
-            error(&[
-                "--serial=e",
-                "--op=install-multiple",
-                "--apks=/nonexistent/dx"
-            ]),
-            "--apks names the APK set directory"
-        );
-        assert_eq!(
-            error(&["--serial=e", "--op=start", "--app=a.b"]),
-            "--app and --activity name the component"
-        );
-        assert_eq!(error(&["--serial=e", "--op=wipe"]), "unknown op 'wipe'");
-    }
-
-    #[test]
-    fn adb_installs_the_apks_of_a_set_in_name_order() {
-        let scratch = dx_test_scratch::tempdir("apk_set");
-        let dir = scratch.path();
-        let flags = adb::parse(&strings(&[
-            "--serial=e",
-            "--op=install-multiple",
-            &format!("--apks={}", dir.display()),
-        ]))
-        .unwrap();
-        fs::write(dir.join("toc.pb"), "").unwrap();
-        fs::create_dir_all(dir.join("splits.apk")).unwrap();
-        assert_eq!(
-            adb::adb_args(&flags),
-            Err(format!("{} holds no APK", dir.display()))
-        );
-        let apks = ["base-hdpi.apk", "base-master.apk", "base-x86_64.apk"];
-        for index in [2, 0, 1] {
-            fs::write(dir.join(apks[index]), "").unwrap();
-        }
-        let mut wanted = strings(&["-s", "e", "install-multiple", "-r"]);
-        wanted.extend(apks.map(|apk| path_text(&dir.join(apk))));
-        assert_eq!(adb::adb_args(&flags), Ok(wanted));
-    }
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn apk_set_reason_reads_the_first_bundletool_error() {
@@ -104,34 +15,69 @@ mod tests {
     }
 
     #[test]
-    fn check_flags_collect_abis_and_resources() {
+    fn check_flags_collect_packages_and_abis() {
         let wants = check::parse(&strings(&[
+            "a.apk",
             "--abi",
             "x86_64",
-            "--resource",
-            "string/a",
+            "b.aab",
             "--abi",
             "arm64-v8a",
         ]))
         .unwrap();
         assert_eq!(wants.abis, strings(&["x86_64", "arm64-v8a"]));
-        assert_eq!(wants.resources, strings(&["string/a"]));
-        assert_eq!(
-            check::parse(&strings(&["--abi"])),
-            Err("--abi needs an ABI name".to_owned())
-        );
-        assert_eq!(
-            check::parse(&strings(&["--resource", ""])),
-            Err("--resource needs a type/name".to_owned())
-        );
-        assert_eq!(
-            check::parse(&strings(&["--other"])),
-            Err("unknown argument '--other'".to_owned())
-        );
+        assert_eq!(wants.packages, ["a.apk", "b.aab"].map(PathBuf::from));
+        for (args, wanted) in [
+            (&["--abi"][..], "--abi needs an ABI name"),
+            (&["--abi", ""], "--abi needs an ABI name"),
+            (&["--other"], "unknown argument '--other'"),
+        ] {
+            assert_eq!(check::parse(&strings(args)), Err(wanted.to_owned()));
+        }
     }
 
     #[test]
-    fn check_names_signature_entries_and_base_libraries() {
+    fn check_wants_every_abi_only_of_an_app_with_native_code() {
+        let packages = |apk: &[&str], aab: &[&str]| {
+            [
+                (Path::new("a.apk"), strings(apk)),
+                (Path::new("a.aab"), strings(aab)),
+            ]
+        };
+        let abis = strings(&["arm64-v8a", "x86_64"]);
+        let arm = "lib/arm64-v8a/libapp.so";
+        let intel = "lib/x86_64/libapp.so";
+        let bundled = ["base/lib/arm64-v8a/libapp.so", "base/lib/x86_64/libapp.so"];
+        for (apk, aab, wanted) in [
+            (&["classes.dex"][..], &["base/dex/classes.dex"][..], Ok(())),
+            (&[arm, intel], &bundled, Ok(())),
+            (
+                &[arm],
+                &bundled,
+                Err("a.apk packages no x86_64 library".to_owned()),
+            ),
+            (
+                &[arm, intel],
+                &[],
+                Err("a.aab packages no arm64-v8a library".to_owned()),
+            ),
+        ] {
+            assert_eq!(check::missing_abis(&packages(apk, aab), &abis), wanted);
+        }
+    }
+
+    #[test]
+    fn check_finds_manifest_references_without_a_resource() {
+        let manifest = r#"<application android:icon="0x7f020000" android:label="0x7f010000" android:theme="0x01030005">"#;
+        let label = "0x7f010000 - string/app_name\n\t(default) - [STR] \"App\"\n";
+        assert_eq!(check::unresolved(manifest, label), ["0x7f020000"]);
+        let both = format!("{label}0x7f020000 - drawable/icon\n");
+        let none: [&str; 0] = [];
+        assert_eq!(check::unresolved(manifest, &both), none);
+    }
+
+    #[test]
+    fn check_names_signature_entries_and_libraries() {
         for name in [
             "META-INF/CERT.RSA",
             "META-INF/CERT.SF",
@@ -148,17 +94,16 @@ mod tests {
         ] {
             assert!(!check::signature_entry(name), "{name}");
         }
-        assert!(check::base_library("base/lib/x86_64/libapp.so", "x86_64"));
-        assert!(!check::base_library("base/lib/x86_64/libapp.so", "x86"));
-        assert!(!check::base_library(
-            "base/lib/x86_64/deep/libapp.so",
-            "x86_64"
-        ));
-        assert!(!check::base_library(
-            "feature/lib/x86_64/libapp.so",
-            "x86_64"
-        ));
-        assert!(!check::base_library("base/lib/x86_64/.so", "x86_64"));
+        for (name, abi) in [
+            ("base/lib/x86_64/libapp.so", Some("x86_64")),
+            ("lib/arm64-v8a/libapp.so", Some("arm64-v8a")),
+            ("base/lib/x86_64/deep/libapp.so", None),
+            ("feature/lib/x86_64/libapp.so", None),
+            ("base/lib/x86_64/.so", None),
+            ("lib/x86_64/notes.txt", None),
+        ] {
+            assert_eq!(check::library_abi(name), abi, "{name}");
+        }
     }
 
     #[test]

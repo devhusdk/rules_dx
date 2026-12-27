@@ -111,19 +111,6 @@ impl AddRequest {
             UpdateSet::Bazel => ModuleFile::parse(content)
                 .and_then(|module| module.insert_bazel_dep(package, version))
                 .map_err(|error| self.unsupported(error.to_string())),
-            UpdateSet::Maven => ModuleFile::parse(content)
-                .and_then(|module| {
-                    let coordinate = format!("{package}:{version}");
-                    self.target
-                        .configured
-                        .as_ref()
-                        .and_then(|cand| cand.repository.as_deref())
-                        .map_or_else(
-                            || module.insert_maven_artifact(&coordinate),
-                            |repository| module.insert_maven_artifact_in(repository, &coordinate),
-                        )
-                })
-                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::Cabal
             | UpdateSet::Cargo
             | UpdateSet::Composer
@@ -131,6 +118,7 @@ impl AddRequest {
             | UpdateSet::Go
             | UpdateSet::Hex
             | UpdateSet::Julia
+            | UpdateSet::Maven
             | UpdateSet::Npm
             | UpdateSet::NuGet
             | UpdateSet::Opam

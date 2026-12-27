@@ -1,5 +1,6 @@
 use alloc::collections::BTreeSet;
 use dx_lock::Error;
+use jsonc_parser::ParseOptions;
 use yaml_serde::{Mapping, Value};
 
 const COMMIT_LENGTH: usize = 40;
@@ -12,7 +13,9 @@ pub(crate) struct Locked {
     pub(crate) version: String,
 }
 pub(crate) fn read(file: &str, text: &str) -> Result<BTreeSet<Locked>, Error> {
-    let found = if !file.ends_with("yarn.lock") {
+    let found = if file.ends_with("bun.lock") {
+        bun(text)
+    } else if !file.ends_with("yarn.lock") {
         npm(text)
     } else if text.lines().any(|line| line == "__metadata:") {
         yarn_berry(text)
@@ -103,6 +106,38 @@ fn npm(lock: &str) -> Result<BTreeSet<Locked>, Error> {
                 version: version.to_owned(),
             });
         }
+    }
+    Ok(found)
+}
+
+fn bun(lock: &str) -> Result<BTreeSet<Locked>, Error> {
+    let lock: Value = jsonc_parser::parse_to_serde_value(lock, &ParseOptions::default())
+        .map_err(|error| Error::new(error.to_string()))?;
+    if lock.get("lockfileVersion").is_none() {
+        return Err(Error::new("it has no lockfileVersion"));
+    }
+    let mut found = BTreeSet::new();
+    let packages = lock.get("packages").and_then(Value::as_mapping);
+    for (key, entry) in packages.into_iter().flatten() {
+        let path = key.as_str().unwrap_or_default();
+        let fields = entry.as_sequence().map_or(&[][..], Vec::as_slice);
+        let (name, source) = fields
+            .first()
+            .and_then(Value::as_str)
+            .and_then(descriptor)
+            .ok_or_else(|| Error::new(format!("{path} has no version")))?;
+        let is_git = source.starts_with("git");
+        let is_bundled = fields.iter().any(|field| flag(field, "bundled"));
+        if is_bundled || (!is_git && source.contains([':', '/'])) {
+            continue;
+        }
+        let commit = source.rsplit_once('#').filter(|_| is_git);
+        let _new = found.insert(Locked {
+            commit: commit.map(|(_, commit)| commit.to_owned()),
+            has_install_script: false,
+            name: name.to_owned(),
+            version: source.to_owned(),
+        });
     }
     Ok(found)
 }
@@ -242,6 +277,20 @@ mod tests {
             "__metadata:\n  version: 8\n\n\"@s/a@npm:^1.0.0\":\n  version: 1.1.0\n  resolution: \"@s/a@npm:1.1.0\"\n  linkType: hard\n\n\"alias@npm:real@^3\":\n  version: 3.0.0\n  resolution: \"real@npm:3.0.0\"\n  linkType: hard\n\n\"app@workspace:.\":\n  version: 0.0.0-use.local\n  resolution: \"app@workspace:.\"\n  linkType: soft\n\n\"g@https://github.com/o/g.git\":\n  version: 1.0.0\n  resolution: \"g@https://github.com/o/g.git#commit={SHA}\"\n  linkType: hard\n"
         );
         let git = format!("g@1.0.0 {SHA}");
+        let bun = r#"{
+          "lockfileVersion": 1,
+          "workspaces": {"": {"name": "app"}},
+          "packages": {
+            "@s/a": ["@s/a@1.1.0", "", {"dependencies": {"ms": "2"}}, "sha512-x"],
+            "@s/a/ms": ["ms@2.0.0", "", {}, "sha512-x"],
+            "@s/a/in": ["in@2.0.0", "", {"bundled": true}, "sha512-x"],
+            "alias": ["real@3.0.0", "", {}, "sha512-x"],
+            "app": ["app@workspace:packages/app"],
+            "h": ["h@github:o/h#0123456", {}, "o-h-0123456"],
+            "local": ["local@file:local", {}],
+            "tar": ["tar@https://example.com/tar.tgz", {}],
+          },
+        }"#;
         for (file, text, want) in [
             (
                 "package-lock.json",
@@ -252,6 +301,16 @@ mod tests {
                 "npm-shrinkwrap.json",
                 npm_1,
                 &["@s/real@3.0.0", "a@1.0.0", "ms@2.0.0"],
+            ),
+            (
+                "web/bun.lock",
+                bun,
+                &[
+                    "@s/a@1.1.0",
+                    "h@github:o/h#0123456 0123456",
+                    "ms@2.0.0",
+                    "real@3.0.0",
+                ],
             ),
             ("yarn.lock", &classic, &["@s/a@1.1.0", &git, "real@3.0.0"]),
             ("web/yarn.lock", &berry, &["@s/a@1.1.0", &git, "real@3.0.0"]),
@@ -276,6 +335,13 @@ mod tests {
             (
                 "package-lock.json",
                 r#"{"lockfileVersion": 1, "dependencies": {"a": {}}}"#,
+                "a has no version",
+            ),
+            ("bun.lock", "{", "Unterminated object"),
+            ("bun.lock", "{}", "no lockfileVersion"),
+            (
+                "bun.lock",
+                r#"{"lockfileVersion": 1, "packages": {"a": []}}"#,
                 "a has no version",
             ),
             ("yarn.lock", "<<<<<<< HEAD\n", "line 1 is not a lock entry"),

@@ -297,7 +297,6 @@ PINS_DATA_NAMES = [
     "dx_doxygen",
     "dx_elixir",
     "dx_erlang",
-    "dx_firefox",
     "dx_fortran",
     "dx_haskell",
     "dx_jammy",
@@ -310,6 +309,7 @@ PINS_DATA_NAMES = [
     "dx_python",
     "dx_qt",
     "dx_ruby",
+    "dx_rust",
     "dx_sbom",
     "dx_seven_zip",
 ]
@@ -360,7 +360,6 @@ PINS_DATA_INPUTS = [
     "//thrift:pins.json",
     "//tools/coverage/kcov:pins.json",
     "//tools/docs/cc:pins.json",
-    "//tools/docs/site/browser:pins.json",
     "//typescript:pins.json",
     "//zig:pins.json",
 ]
@@ -504,9 +503,14 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "toolchain_build_files",
+    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+)
+
 starlark_library(
     name = "toolchain_files",
-    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+    srcs = [":toolchain_build_files"],
 )
 
 write_source_files(
@@ -518,7 +522,6 @@ write_source_files(
 
 exports_files([
     "lock.schema.json",
-    "toolchain_indexes.bzl",
     "versions.bzl",
 ])
 
@@ -547,7 +550,6 @@ starlark_library(
         "platform_keys.bzl",
         "platforms.bzl",
         "quality_members.bzl",
-        "toolchain_indexes.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",

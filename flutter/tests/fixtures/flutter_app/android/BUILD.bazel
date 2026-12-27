@@ -1,6 +1,6 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app")
+load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 
 flutter_android_app(
     name = "apk",
@@ -19,22 +19,15 @@ flutter_android_app(
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
 )
 
-android_adb_install(
-    name = "install",
-    apk = ":apk",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start",
-    activity = "io.flutter.embedding.android.FlutterActivity",
-    app_id = "dk.devhus.flutterapp",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "log",
-    serial = "emulator-5554",
+runtime_launcher_test(
+    name = "apk_launcher_test",
+    size = "small",
+    lines = [
+        "arg=run",
+        "arg=--app=dk.devhus.flutterapp",
+    ],
+    target_under_test = ":apk",
+    tool = "android_ops",
 )
 
 starlark_library(

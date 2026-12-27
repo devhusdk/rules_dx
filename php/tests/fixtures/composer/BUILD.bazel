@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")

@@ -18,13 +18,10 @@
 				"extension": "@rules_dx//julia:extensions.bzl",
 				"tag": "from_manifest",
 				"hub": "julia",
-				"resolver": null,
+				"resolver": "@rules_dx//julia/private/tools/lock",
 				"imports": "name"
 			}
 		]
-	},
-	"commands": {
-		"pkg_update": "@rules_dx//julia/private/tools:pkg_update"
 	},
 	"tools": ["julia_format", "julialint"],
 	"platforms": [

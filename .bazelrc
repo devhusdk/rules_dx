@@ -73,7 +73,5 @@ common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
 
-build --//ruby/private/quality:rubocop=@gems//bin:rubocop
-
 try-import %workspace%/.cache/dx/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

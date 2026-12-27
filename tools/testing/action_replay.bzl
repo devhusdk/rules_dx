@@ -6,6 +6,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core/codegen:schema.bzl", "SchemaCcInfo", "SchemaJavaInfo")
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//python/tests", "//rust/tests", "//tools/testing"])
 
@@ -146,6 +147,11 @@ def _attr_targets(ctx, edges):
     names = dir(ctx.rule.attr) if edges == _ALL else edges
     return [dep for name in names for dep in _targets(getattr(ctx.rule.attr, name, None))]
 
+def _docs_actions(ctx):
+    """Returns the actions of the library behind a <name>.docs target, with those of the docs aspect that no other aspect sees."""
+    library = getattr(ctx.rule.attr, "_target", None)
+    return library.actions if type(library) == "Target" and DocsShardInfo in library else []
+
 def _replay_info(target, ctx, edges, info_of):
     """Returns the ReplayInfo of target and its deps, whose own infos info_of returns."""
     if edges == _ALL and is_exec(ctx.bin_dir.path + "/"):
@@ -153,7 +159,7 @@ def _replay_info(target, ctx, edges, info_of):
     records = []
     direct = []
     read_trees = {}
-    for action in target.actions:
+    for action in target.actions + _docs_actions(ctx):
         if action.argv == None:
             direct.append(struct(
                 inputs = action.inputs,

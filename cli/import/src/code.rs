@@ -28,6 +28,7 @@ pub struct Package {
     pub name: String,
     pub options: Vec<String>,
     pub requirement: String,
+    pub when: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -118,7 +119,7 @@ pub fn merged_by<K: Ord>(
                 Listed::PerGroup => package.groups.clone(),
             };
             found
-                .entry((groups, package.name.clone()))
+                .entry((groups, package.name.clone(), package.when.clone()))
                 .or_default()
                 .push((file.clone(), package));
         }
@@ -154,7 +155,9 @@ pub fn merged_by<K: Ord>(
         taken.groups = groups;
         packages.push(taken);
     }
-    packages.sort_by(|left, right| (&left.groups, &left.name).cmp(&(&right.groups, &right.name)));
+    packages.sort_by(|left, right| {
+        (&left.groups, &left.name, &left.when).cmp(&(&right.groups, &right.name, &right.when))
+    });
     (packages, unmoved)
 }
 

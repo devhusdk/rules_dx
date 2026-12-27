@@ -6,8 +6,6 @@ load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "python_tool_bundle")
 
-# gazelle:exclude native_wheels_test.py
-
 package(default_visibility = ["//core/quality:__subpackages__"])
 
 sh_binary(

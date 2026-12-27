@@ -10,12 +10,12 @@ use crate::pins::{DigestSources, Rewritten};
 use dx_ecosystems::UpdateSet;
 use dx_manifest::{
     Cabal, CargoToml, ComposerJson, Format, GoMod, JuliaProject, Opam, PackageJson, PackagesProps,
-    Pubspec, Pyproject,
+    Pubspec, Pyproject, VersionCatalog,
 };
 use format::plan_requirement;
 use plans::{
-    is_target_shape, plan_bazelversion, plan_github_workflow, plan_maven_module_bazel,
-    plan_module_bazel, plan_oci_pull, validate_package,
+    is_target_shape, plan_bazelversion, plan_github_workflow, plan_module_bazel, plan_oci_pull,
+    validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -425,6 +425,7 @@ impl UpdateRequest {
             | UpdateSet::Go
             | UpdateSet::Hex
             | UpdateSet::Julia
+            | UpdateSet::Maven
             | UpdateSet::Npm
             | UpdateSet::NuGet
             | UpdateSet::Opam
@@ -434,15 +435,6 @@ impl UpdateRequest {
                 manifest: manifest.to_owned(),
                 reason: "dx has no editor for it".to_owned(),
             }),
-            UpdateSet::Maven => plan_maven_module_bazel(
-                manifest,
-                content,
-                &self.package,
-                &self.version,
-                self.configured
-                    .as_ref()
-                    .and_then(|set| set.repository.as_deref()),
-            ),
             UpdateSet::GithubActions => plan_github_workflow(
                 content,
                 &self.package,
@@ -569,6 +561,7 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
         UpdateSet::Composer => Some(&ComposerJson),
         UpdateSet::Go => Some(&GoMod),
         UpdateSet::Julia => Some(&JuliaProject),
+        UpdateSet::Maven => Some(&VersionCatalog),
         UpdateSet::Npm => Some(&PackageJson),
         UpdateSet::NuGet => Some(&PackagesProps),
         UpdateSet::Opam => Some(&Opam),
@@ -576,11 +569,9 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
         UpdateSet::Cpan | UpdateSet::Hex | UpdateSet::Ruby | UpdateSet::SwiftPm => {
             dx_code_manifests::format_of(set.name())
         }
-        UpdateSet::Bazel
-        | UpdateSet::Containers
-        | UpdateSet::GithubActions
-        | UpdateSet::Maven
-        | UpdateSet::Pins => None,
+        UpdateSet::Bazel | UpdateSet::Containers | UpdateSet::GithubActions | UpdateSet::Pins => {
+            None
+        }
     }
 }
 

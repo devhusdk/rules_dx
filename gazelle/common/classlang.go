@@ -10,6 +10,7 @@ import (
 )
 
 type ClassLangSpec struct {
+	MixedPackages  bool
 	LanguageName   string
 	LibraryKind    string
 	MainRule       string
@@ -93,22 +94,23 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName: s.LanguageName,
-				LibraryKind:  s.LibraryKind,
-				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:      DirTargetName,
-				Parse:        s.Parse,
-				MainRule:     s.MainRule,
-				IsStdLib:     s.IsStdLib,
-				Candidates:   s.Candidates,
-				OrderSrcs:    s.OrderSrcs,
-				MakeRule:     s.MakeRule,
-				Android:      s.Android,
-				Wrap:         WrapImportSet,
-				Tests:        tests,
-				Binaries:     binaries,
-				Parsed:       parsed,
-				Friends:      s.Friends,
+				MixedPackages: s.MixedPackages,
+				LanguageName:  s.LanguageName,
+				LibraryKind:   s.LibraryKind,
+				IsSource:      func(name string) bool { return isSource(name) && !isTest(name) },
+				DirName:       DirTargetName,
+				Parse:         s.Parse,
+				MainRule:      s.MainRule,
+				IsStdLib:      s.IsStdLib,
+				Candidates:    s.Candidates,
+				OrderSrcs:     s.OrderSrcs,
+				MakeRule:      s.MakeRule,
+				Android:       s.Android,
+				Wrap:          WrapImportSet,
+				Tests:         tests,
+				Binaries:      binaries,
+				Parsed:        parsed,
+				Friends:       s.Friends,
 			}, rep)
 		},
 	}
@@ -153,7 +155,14 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil
 			}
-			ids := []string{src.Package, src.Package + "." + identity(filepath.Base(path))}
+			packages := src.Packages
+			if len(packages) == 0 {
+				packages = []string{src.Package}
+			}
+			ids := make([]string, 0, 2*len(packages))
+			for _, pkg := range packages {
+				ids = append(ids, pkg, pkg+"."+identity(filepath.Base(path)))
+			}
 			if src.Facade {
 				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
 			}

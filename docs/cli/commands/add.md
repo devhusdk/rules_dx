@@ -60,7 +60,7 @@ Other sets have no groups.
 | `go` | A `require` line in `go.mod`. |
 | `hex` | An entry in the `deps` of `mix.exs`. |
 | `julia` | An entry in the `[deps]` and `[compat]` of `Project.toml`. dx needs the network to look up the UUID of the package. |
-| `maven` | A coordinate in the `maven.install` of the set. Write it as `<set>:<group>:<artifact> <version>`. |
+| `maven` | An entry under `[libraries]` in `gradle/libs.versions.toml`. Write it as `<set>:<group>:<artifact> <version>`. |
 | `npm` | An entry in `package.json`. |
 | `nuget` | A `PackageVersion` in `Directory.Packages.props`. |
 | `opam` | An entry in the `depends` of your `.opam` file. |

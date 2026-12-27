@@ -191,6 +191,7 @@ type Generated<'input> = &'input dyn Fn(&mut dyn Write) -> Result<(), DxError>;
 fn check_request(invocation: &Invocation) -> GenerateRequest {
     GenerateRequest {
         drop_deps: false,
+        list_unresolved: false,
         bazel_options: invocation.quiet_bazel_options(),
         bazel_startup_options: invocation.bazel_startup_options.clone(),
         common: CommonOptions {

@@ -16,6 +16,7 @@ Pipfile.lock linguist-generated=true
 ansible.lock.json linguist-generated=true
 bicep.lock.json linguist-generated=true
 bun.lock linguist-generated=true
+bun.lockb linguist-generated=true
 cabal.lock.json linguist-generated=true
 cabal.project.freeze linguist-generated=true
 composer.lock linguist-generated=true

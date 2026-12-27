@@ -1,0 +1,415 @@
+use super::{
+    Edit, Finding, Form, Insertion, Left, LeftReason, Place, Span, Syntax, insert, refusing_form,
+};
+use core::ops::RangeInclusive;
+
+const REASON: &str = "accepted as existing by dx";
+const RUFF: &str = "# noqa: {rules} {reason}";
+const TY: &str = "# ty: ignore[{rules}] {reason}";
+
+fn forms(ty_first: bool) -> Vec<Form> {
+    let mut forms = vec![
+        Form::new("ruff", RUFF, Place::LineEnd, &["E999"]).unwrap(),
+        Form::new("ty", TY, Place::LineEnd, &["invalid-syntax"]).unwrap(),
+    ];
+    if ty_first {
+        forms.reverse();
+    }
+    forms
+}
+
+fn finding<'text>(tool: &'text str, rule: &'text str, line: usize) -> Finding<'text> {
+    Finding {
+        rule: Some(rule),
+        span: Some(Span::Lines(line..=line)),
+        tool,
+    }
+}
+
+fn apply(source: &str, edits: &[Edit]) -> String {
+    let mut written = String::new();
+    let mut at = 0;
+    for edit in edits {
+        written.push_str(source.get(at..edit.range.start).unwrap());
+        written.push_str(&edit.text);
+        at = edit.range.end;
+    }
+    written.push_str(source.get(at..).unwrap());
+    written
+}
+
+fn python(source: &str, findings: &[Finding<'_>], forms: &[Form]) -> Insertion {
+    insert(Syntax::Python, source.as_bytes(), findings, forms, REASON)
+}
+
+fn reasons(insertion: &Insertion) -> Vec<LeftReason> {
+    insertion.left.iter().map(|left| left.reason).collect()
+}
+
+#[test]
+fn an_ignore_is_written_once_where_python_allows_a_comment() {
+    let ruff = |rule, line| finding("ruff", rule, line);
+    let ty = |rule, line| finding("ty", rule, line);
+    let cases = [
+        (
+            "rules on one line are merged, sorted and written once",
+            "import b, a\n",
+            vec![ruff("I001", 1), ruff("F401", 1), ruff("F401", 1)],
+            "import b, a  # noqa: F401, I001 REASON\n",
+        ),
+        (
+            "an existing ignore keeps its reason",
+            "import a  # noqa: F401 used by a plugin\n",
+            vec![ruff("I001", 1)],
+            "import a  # noqa: F401, I001 used by a plugin\n",
+        ),
+        (
+            "an existing ignore without a reason gets one",
+            "import a  #NOQA:F401,E501\nb = 1  # ty: ignore[x, ]  # noqa: E1\n",
+            vec![ruff("I001", 1), ty("y", 2), ruff("E2", 2)],
+            "import a  #NOQA:F401,E501, I001 REASON\nb = 1  # ty: ignore[x, y, ] REASON  # noqa: E1, E2 REASON\n",
+        ),
+        (
+            "an existing bracketed ignore keeps its reason",
+            "a = b  # ty:ignore[x] why\n",
+            vec![ty("y", 1)],
+            "a = b  # ty:ignore[x, y] why\n",
+        ),
+        (
+            "an ignore of another tool is no reason",
+            "a = b  # noqa: E1  # ty: ignore[x] why\n",
+            vec![ruff("E2", 1)],
+            "a = b  # noqa: E1, E2 REASON  # ty: ignore[x] why\n",
+        ),
+        (
+            "a comment that is no ignore stays",
+            "a = b  # see noqa: E1   \n",
+            vec![ruff("E2", 1)],
+            "a = b  # see noqa: E1  # noqa: E2 REASON   \n",
+        ),
+        (
+            "a file level ignore is not extended",
+            "# ruff: noqa: E1\n",
+            vec![ruff("E2", 1)],
+            "# ruff: noqa: E1  # noqa: E2 REASON\n",
+        ),
+        (
+            "CRLF and a lone CR stay",
+            "a\r\nb\r\nc\rd\r\n",
+            vec![ruff("E1", 2), ruff("E1", 3)],
+            "a\r\nb  # noqa: E1 REASON\r\nc  # noqa: E1 REASON\rd\r\n",
+        ),
+        (
+            "no newline is added at the end of the file",
+            "a\nb",
+            vec![ruff("W292", 2)],
+            "a\nb  # noqa: W292 REASON",
+        ),
+        (
+            "a finding in a triple-quoted string moves past the quotes",
+            "def a():\n\t\"\"\"One.\n\n\t# two \\\"\"\"\n\t'''\n\t\"\"\"\n\tb()\n",
+            vec![ruff("D400", 2), ruff("E501", 4)],
+            "def a():\n\t\"\"\"One.\n\n\t# two \\\"\"\"\n\t'''\n\t\"\"\"  # noqa: D400, E501 REASON\n\tb()\n",
+        ),
+        (
+            "a string that opens where another one closes moves the ignore further",
+            "a = ['''\n''', r'''\n\\'''', '''\n''',\n]\n",
+            vec![ruff("E501", 1)],
+            "a = ['''\n''', r'''\n\\'''', '''\n''',  # noqa: E501 REASON\n]\n",
+        ),
+        (
+            "a finding on a line joined by a backslash moves to the last line",
+            "a = 1 + \\\n  2 + \\\r\n  3\nb = 'x\\\ny'\n",
+            vec![ruff("E1", 1), ruff("E2", 2), ruff("E3", 4)],
+            "a = 1 + \\\n  2 + \\\r\n  3  # noqa: E1, E2 REASON\nb = 'x\\\ny'  # noqa: E3 REASON\n",
+        ),
+        (
+            "lines in brackets take their own ignore",
+            "a = [\n\t1,\n\t2,\t\n]\n",
+            vec![ty("x", 3)],
+            "a = [\n\t1,\n\t2,  # ty: ignore[x] REASON\t\n]\n",
+        ),
+        (
+            "a number sign in a string is no comment",
+            "a = '# noqa: E1' + \"\\\"# ty: ignore[x]\"\n",
+            vec![ruff("E2", 1), ty("y", 1)],
+            "a = '# noqa: E1' + \"\\\"# ty: ignore[x]\"  # noqa: E2 REASON  # ty: ignore[y] REASON\n",
+        ),
+        (
+            "an f-string reuses its quotes in a field",
+            "a = f\"{b[\"# noqa: E1\"]:{c[\"}\"]}>3} {{ '\" # d\n",
+            vec![ruff("E2", 1)],
+            "a = f\"{b[\"# noqa: E1\"]:{c[\"}\"]}>3} {{ '\" # d  # noqa: E2 REASON\n",
+        ),
+        (
+            "an f-string field over several lines moves the ignore past the string",
+            "a = rf'''{\n  b(  # noqa: E1 why\n  '''\n''')\n:>3} \\{c}\n''' + f'{\n  d}'\ne\n",
+            vec![ruff("E1", 2), ruff("E2", 6)],
+            "a = rf'''{\n  b(  # noqa: E1 why\n  '''\n''')\n:>3} \\{c}\n''' + f'{\n  d}'  # noqa: E1, E2 REASON\ne\n",
+        ),
+        (
+            "a named character is no field",
+            "a = f'\\N{NUMBER SIGN}{b}' + rf'\\N{c}' + t'{d!r}'\n",
+            vec![ruff("E1", 1)],
+            "a = f'\\N{NUMBER SIGN}{b}' + rf'\\N{c}' + t'{d!r}'  # noqa: E1 REASON\n",
+        ),
+        (
+            "text before a quote that is no prefix makes a plain string",
+            "a = 1 if'{' else b'{' + u'}'\n",
+            vec![ruff("E1", 1)],
+            "a = 1 if'{' else b'{' + u'}'  # noqa: E1 REASON\n",
+        ),
+        (
+            "text outside ASCII and a byte order mark stay",
+            "\u{feff}é = 'ø'  # æ\n",
+            vec![ruff("E1", 1)],
+            "\u{feff}é = 'ø'  # æ  # noqa: E1 REASON\n",
+        ),
+    ];
+    for (name, source, findings, expected) in cases {
+        let forms = forms(false);
+        let first = python(source, &findings, &forms);
+        let written = apply(source, &first.edits);
+        assert_eq!(written, expected.replace("REASON", REASON), "{name}");
+        assert_eq!(first.left, [], "{name}");
+
+        let second = python(&written, &findings, &forms);
+        assert_eq!(second.edits, [], "{name}: second run");
+        assert_eq!(
+            reasons(&second),
+            vec![LeftReason::AlreadyIgnored; findings.len()],
+            "{name}: second run"
+        );
+    }
+}
+
+#[test]
+fn two_tools_share_a_line_in_the_order_of_their_forms() {
+    let ruff = "# noqa: E1 REASON";
+    let ty = "# ty: ignore[x] REASON";
+    for (source, ty_first, expected) in [
+        ("a\n", false, format!("a  {ruff}  {ty}\n")),
+        ("a\n", true, format!("a  {ty}  {ruff}\n")),
+        (
+            "a  # noqa: E2\n",
+            true,
+            format!("a  # noqa: E2, E1 REASON  {ty}\n"),
+        ),
+        (
+            "a  # ty: ignore[y]\n",
+            false,
+            format!("a  # ty: ignore[y, x] REASON  {ruff}\n"),
+        ),
+    ] {
+        for findings in [
+            [finding("ruff", "E1", 1), finding("ty", "x", 1)],
+            [finding("ty", "x", 1), finding("ruff", "E1", 1)],
+        ] {
+            let found = python(source, &findings, &forms(ty_first));
+            let written = apply(source, &found.edits);
+            assert_eq!(written, expected.replace("REASON", REASON), "{source:?}");
+        }
+    }
+}
+
+#[test]
+fn an_edit_can_be_dropped_without_changing_the_others() {
+    let source = "a  # noqa: E2\nb = '''\n'''\n";
+    let findings = [
+        finding("ty", "x", 1),
+        finding("ruff", "E1", 1),
+        finding("ruff", "E3", 2),
+        finding("ruff", "E4", 3),
+    ];
+    let forms = forms(true);
+    let all = python(source, &findings, &forms);
+    let owners: Vec<_> = all.edits.iter().map(|edit| edit.findings.clone()).collect();
+    assert_eq!(owners, [vec![1], vec![0], vec![2, 3]]);
+    for dropped in 0..all.edits.len() {
+        let mut kept = all.edits.clone();
+        let gone = kept.remove(dropped);
+        let remaining: Vec<_> = findings
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !gone.findings.contains(index))
+            .map(|(_, finding)| finding.clone())
+            .collect();
+        let alone = python(source, &remaining, &forms);
+        assert_eq!(apply(source, &kept), apply(source, &alone.edits));
+    }
+}
+
+#[test]
+fn a_byte_range_places_an_ignore_like_its_first_line() {
+    let source = "é = [\r\n  1,\r\n]\r\n";
+    let forms = forms(false);
+    let second = "é = [\r\n  1,  # noqa: E1 REASON\r\n]\r\n";
+    for (range, expected) in [
+        (0..17, Some("é = [  # noqa: E1 REASON\r\n  1,\r\n]\r\n")),
+        (8..8, Some(second)),
+        (12..12, Some(second)),
+        (13..14, Some(second)),
+        (1..2, None),
+        (14..99, None),
+    ] {
+        let place = Finding {
+            span: Some(Span::Bytes(range.clone())),
+            ..finding("ruff", "E1", 1)
+        };
+        let found = python(source, &[place], &forms);
+        let written = expected.map(|text| text.replace("REASON", REASON));
+        let outcome = if found.edits.is_empty() {
+            assert_eq!(reasons(&found), [LeftReason::NoRange], "{range:?}");
+            None
+        } else {
+            Some(apply(source, &found.edits))
+        };
+        assert_eq!(outcome, written, "{range:?}");
+    }
+}
+
+#[test]
+fn a_finding_without_a_safe_ignore_is_left_with_the_reason() {
+    let ruff = |rule, line| finding("ruff", rule, line);
+    let without_rule = Finding {
+        rule: None,
+        ..ruff("E1", 1)
+    };
+    let without_span = Finding {
+        span: None,
+        ..ruff("E1", 1)
+    };
+    let backwards = Finding {
+        span: Some(Span::Lines(RangeInclusive::new(2, 1))),
+        ..ruff("E1", 1)
+    };
+    let cases: [(&[u8], Finding<'_>, LeftReason); 26] = [
+        (b"a\n", finding("other", "E1", 1), LeftReason::NoForm),
+        (b"a\n", without_rule, LeftReason::NoRule),
+        (b"a\n", ruff("not-a-code", 1), LeftReason::NoRule),
+        (b"a\n", finding("ty", "a]b", 1), LeftReason::NoRule),
+        (b"a\n", ruff("E999", 1), LeftReason::NeverAccepted),
+        (b"a\n", without_span, LeftReason::NoRange),
+        (b"a\n", ruff("E1", 0), LeftReason::NoRange),
+        (b"a\n", ruff("E1", 3), LeftReason::NoRange),
+        (b"a\nb\n", backwards, LeftReason::NoRange),
+        (b"", ruff("D100", 1), LeftReason::NoSafePlace),
+        (b"a\n \t\nb\n", ruff("W293", 2), LeftReason::NoSafePlace),
+        (b"a\n", ruff("W391", 2), LeftReason::NoSafePlace),
+        (b"a = 1 \\\n\n", ruff("E1", 1), LeftReason::NoSafePlace),
+        (b"#!/bin/python\n", ruff("EXE1", 1), LeftReason::NoSafePlace),
+        (b"a  # noqa\n", ruff("E1", 1), LeftReason::UnclearIgnore),
+        (
+            b"a  # noqa: why\n",
+            ruff("E1", 1),
+            LeftReason::UnclearIgnore,
+        ),
+        (
+            b"a  # noqa: E2: b\n",
+            ruff("E1", 1),
+            LeftReason::UnclearIgnore,
+        ),
+        (
+            b"a  # ty: ignore[]\n",
+            finding("ty", "x", 1),
+            LeftReason::UnclearIgnore,
+        ),
+        (
+            b"a  # ty: ignore[y\n",
+            finding("ty", "x", 1),
+            LeftReason::UnclearIgnore,
+        ),
+        (b"a = '\xff'\n", ruff("E1", 1), LeftReason::NotUtf8),
+        (b"a = '''\n", ruff("E1", 1), LeftReason::UnreadableSource),
+        (b"a = 'b\nc'\n", ruff("E1", 1), LeftReason::UnreadableSource),
+        (b"a = 1 \\ \n", ruff("E1", 1), LeftReason::UnreadableSource),
+        (b"a = f'{b'\n", ruff("E1", 1), LeftReason::UnreadableSource),
+        (b"a = f'{b:'\n", ruff("E1", 1), LeftReason::UnreadableSource),
+        (
+            b"a = f'\\N{b\n}'\n",
+            ruff("E1", 1),
+            LeftReason::UnreadableSource,
+        ),
+    ];
+    for (source, finding, reason) in cases {
+        let found = insert(
+            Syntax::Python,
+            source,
+            core::slice::from_ref(&finding),
+            &forms(false),
+            REASON,
+        );
+        let expected = Insertion {
+            edits: Vec::new(),
+            left: vec![Left { finding: 0, reason }],
+        };
+        let source = String::from_utf8_lossy(source);
+        assert_eq!(found, expected, "{source:?} {finding:?}");
+    }
+}
+
+#[test]
+fn a_rule_ignored_already_does_not_stop_a_new_one() {
+    let source = "a  # noqa: E1 why\n";
+    let findings = [finding("ruff", "E1", 1), finding("ruff", "E2", 1)];
+    let found = python(source, &findings, &forms(false));
+    assert_eq!(apply(source, &found.edits), "a  # noqa: E1, E2 why\n");
+    assert_eq!(
+        found.left,
+        [Left {
+            finding: 0,
+            reason: LeftReason::AlreadyIgnored
+        }]
+    );
+}
+
+#[test]
+fn f_strings_nested_too_deeply_are_left() {
+    let deep = |levels: usize| format!("{}1{}\n", "f'{".repeat(levels), "}'".repeat(levels));
+    for (levels, readable) in [(150, true), (20_000, false)] {
+        let found = python(&deep(levels), &[finding("ruff", "E1", 1)], &forms(false));
+        assert_eq!(!found.edits.is_empty(), readable, "{levels}");
+    }
+}
+
+#[test]
+fn a_reason_that_would_change_an_ignore_is_refused() {
+    let forms = forms(false);
+    for (reason, refused) in [
+        (REASON, None),
+        ("see #12", None),
+        ("F-strings come later", None),
+        ("", Some("ruff")),
+        ("12", Some("ruff")),
+        (" padded", Some("ruff")),
+        ("two\nlines", Some("ruff")),
+        ("E2E tests need it", Some("ruff")),
+        (",E1 too", Some("ruff")),
+        ("why # noqa", Some("ruff")),
+        ("why # ty: ignore", Some("ty")),
+    ] {
+        assert_eq!(
+            refusing_form(reason, &forms).map(Form::tool),
+            refused,
+            "{reason:?}"
+        );
+        let findings = [finding("ruff", "E1", 1)];
+        let found = insert(Syntax::Python, b"a\n", &findings, &forms, reason);
+        assert_eq!(found.edits.is_empty(), refused.is_some(), "{reason:?}");
+    }
+}
+
+#[test]
+fn a_template_needs_a_marker_rules_and_a_reason_at_the_end() {
+    for template in [
+        "",
+        "# noqa: {rules}",
+        "# noqa: {reason}",
+        "{rules} {reason}",
+        "# noqa: {rules}{reason}",
+        "# noqa: {rules} {reason} #",
+    ] {
+        let error = Form::new("ruff", template, Place::LineEnd, &[]).unwrap_err();
+        assert!(error.to_string().contains(template), "{template:?}");
+    }
+}

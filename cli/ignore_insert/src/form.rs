@@ -1,0 +1,221 @@
+use crate::LeftReason;
+use core::error;
+use core::fmt;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Place {
+    LineEnd,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Form {
+    pub(crate) never: Vec<String>,
+    pub(crate) place: Place,
+    pub(crate) tool: String,
+    close: String,
+    gap: String,
+    list: String,
+    marker: String,
+    template: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateError(String);
+
+impl fmt::Display for TemplateError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the ignore template `{}` must be a marker, {{rules}}, a space and {{reason}} at the end",
+            self.0
+        )
+    }
+}
+
+impl error::Error for TemplateError {}
+
+pub(crate) struct Existing<'text> {
+    pub(crate) after: usize,
+    pub(crate) rules: Vec<&'text str>,
+    pub(crate) rules_end: usize,
+}
+
+impl Form {
+    #[inline]
+    pub fn new(
+        tool: &str,
+        template: &str,
+        place: Place,
+        never: &[&str],
+    ) -> Result<Self, TemplateError> {
+        let refused = || TemplateError(template.to_owned());
+        let (open, rest) = template.split_once("{rules}").ok_or_else(refused)?;
+        let middle = rest.strip_suffix("{reason}").ok_or_else(refused)?;
+        let marker = open.trim_end_matches(|ch: char| !ch.is_alphanumeric());
+        let list = open.strip_prefix(marker).unwrap_or_default().trim();
+        let before_gap = middle.trim_end();
+        let gap = middle.strip_prefix(before_gap).unwrap_or_default();
+        if marker.is_empty() || gap.is_empty() {
+            return Err(refused());
+        }
+        Ok(Self {
+            never: never.iter().map(|&rule| rule.to_owned()).collect(),
+            place,
+            tool: tool.to_owned(),
+            close: before_gap.trim_start().to_owned(),
+            gap: gap.to_owned(),
+            list: list.to_owned(),
+            marker: marker.to_owned(),
+            template: template.to_owned(),
+        })
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn tool(&self) -> &str {
+        &self.tool
+    }
+
+    pub(crate) fn write(&self, rules: &str, reason: &str) -> String {
+        self.template
+            .replacen("{rules}", rules, 1)
+            .replacen("{reason}", reason, 1)
+    }
+
+    pub(crate) fn gap(&self) -> &str {
+        &self.gap
+    }
+
+    pub(crate) fn takes_rule(&self, rule: &str) -> bool {
+        if self.close.is_empty() {
+            return code_length(rule) == Some(rule.len());
+        }
+        !rule.is_empty()
+            && !rule.contains(&self.close)
+            && !rule.contains(|ch: char| ch == ',' || ch.is_whitespace() || ch.is_control())
+    }
+
+    fn takes_reason(&self, reason: &str) -> bool {
+        !self.close.is_empty() || code_length(reason.trim_start_matches(',')).is_none()
+    }
+
+    fn marker_length(&self, text: &str) -> Option<usize> {
+        let mut rest = text;
+        for wanted in self.marker.chars() {
+            if wanted.is_whitespace() {
+                rest = rest.trim_start();
+            } else {
+                let found = rest.chars().next()?;
+                if !found.eq_ignore_ascii_case(&wanted) {
+                    return None;
+                }
+                rest = rest.strip_prefix(found)?;
+            }
+        }
+        let ends = !rest.starts_with(|ch: char| ch.is_alphanumeric() || ch == '_');
+        ends.then_some(text.len().saturating_sub(rest.len()))
+    }
+
+    fn find(&self, comment: &str) -> Option<(usize, usize)> {
+        comment.char_indices().find_map(|(at, _)| {
+            let length = self.marker_length(comment.get(at..)?)?;
+            Some((at, at.saturating_add(length)))
+        })
+    }
+
+    pub(crate) fn existing<'text>(
+        &self,
+        comment: &'text str,
+    ) -> Result<Option<Existing<'text>>, LeftReason> {
+        let Some((_, marked)) = self.find(comment) else {
+            return Ok(None);
+        };
+        self.read_rules(comment, marked)
+            .map(Some)
+            .ok_or(LeftReason::UnclearIgnore)
+    }
+
+    fn read_rules<'text>(&self, comment: &'text str, marked: usize) -> Option<Existing<'text>> {
+        let list = comment
+            .get(marked..)?
+            .trim_start()
+            .strip_prefix(self.list.as_str())?;
+        let start = comment.len().saturating_sub(list.len());
+        let existing = if self.close.is_empty() {
+            read_codes(list)?
+        } else {
+            read_enclosed(list, &self.close)?
+        };
+        Some(Existing {
+            after: start.saturating_add(existing.after),
+            rules_end: start.saturating_add(existing.rules_end),
+            ..existing
+        })
+    }
+}
+
+fn read_enclosed<'text>(list: &'text str, close: &str) -> Option<Existing<'text>> {
+    let inside = list.get(..list.find(close)?)?;
+    let kept = inside.trim_end_matches(|ch: char| ch == ',' || ch.is_whitespace());
+    (!kept.is_empty()).then(|| Existing {
+        after: inside.len().saturating_add(close.len()),
+        rules: kept.split(',').map(str::trim).collect(),
+        rules_end: kept.len(),
+    })
+}
+
+fn read_codes(list: &str) -> Option<Existing<'_>> {
+    let mut rules = Vec::new();
+    let mut rules_end = 0;
+    let mut rest = list;
+    loop {
+        rest = rest.trim_start_matches(|ch: char| ch == ',' || ch.is_whitespace());
+        let Some(length) = code_length(rest) else {
+            break;
+        };
+        let (code, tail) = rest.split_at_checked(length)?;
+        if !tail.is_empty() && !tail.starts_with(|ch: char| ",#".contains(ch) || ch.is_whitespace())
+        {
+            return None;
+        }
+        rules.push(code);
+        rules_end = list.len().saturating_sub(tail.len());
+        rest = tail;
+    }
+    (!rules.is_empty()).then_some(Existing {
+        after: rules_end,
+        rules,
+        rules_end,
+    })
+}
+
+fn code_length(text: &str) -> Option<usize> {
+    let digits = text.trim_start_matches(|ch: char| ch.is_ascii_uppercase());
+    let rest = digits.trim_start_matches(|ch: char| ch.is_ascii_digit());
+    (digits.len() < text.len() && rest.len() < digits.len())
+        .then(|| text.len().saturating_sub(rest.len()))
+}
+
+pub(crate) fn gives_reason(after: &str, forms: &[Form]) -> bool {
+    let end = forms
+        .iter()
+        .filter_map(|form| form.find(after))
+        .map(|(at, _)| at)
+        .min()
+        .unwrap_or(after.len());
+    after
+        .get(..end)
+        .is_some_and(|reason| reason.contains(char::is_alphabetic))
+}
+
+#[inline]
+#[must_use]
+pub fn refusing_form<'forms>(reason: &str, forms: &'forms [Form]) -> Option<&'forms Form> {
+    let broken = reason.trim() != reason
+        || reason.contains(char::is_control)
+        || !reason.contains(char::is_alphabetic);
+    forms
+        .iter()
+        .find(|form| broken || !form.takes_reason(reason) || form.find(reason).is_some())
+}

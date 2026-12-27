@@ -42,6 +42,7 @@ defmodule DxElixirDriver do
         stage: [],
         opts: [],
         requires: [],
+        apps: [],
         package: "",
         erl_libs: []
       })
@@ -75,12 +76,14 @@ defmodule DxElixirDriver do
     ]
 
     requires = Enum.flat_map(config.requires, &["-r", &1])
+    starts = Enum.flat_map(config.apps, &["-e", start(&1)])
 
     port =
       Port.open({:spawn_executable, erl()}, [
         :binary,
         :exit_status,
-        args: elixir_args(["-e", @write_done | config.opts ++ requires]),
+        args:
+          elixir_args(["-e", @write_done | config.opts ++ starts ++ requires]),
         cd: dir,
         env:
           for(
@@ -201,11 +204,17 @@ defmodule DxElixirDriver do
   defp parse(["--erl-lib", dir | rest], config),
     do: parse(rest, %{config | erl_libs: [dir | config.erl_libs]})
 
+  defp parse(["--app", app | rest], config),
+    do: parse(rest, %{config | apps: [app | config.apps]})
+
   defp parse(["--opt", opt | rest], config),
     do: parse(rest, %{config | opts: [opt | config.opts]})
 
   defp parse(["--require", file | rest], config),
     do: parse(rest, %{config | requires: [file | config.requires]})
+
+  defp start(app),
+    do: "{:ok, _} = Application.ensure_all_started(String.to_atom(~s(#{app})))"
 
   defp values(flag, [flag, value | rest], acc),
     do: values(flag, rest, [value | acc])

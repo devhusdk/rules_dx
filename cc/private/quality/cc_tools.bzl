@@ -63,7 +63,7 @@ TOOLS = [
         id = "clang_tidy",
         suppressions = markers([ignore(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-tidy"], ships_config = True),
+        config = config(suffixes = [".clang-tidy"], ships_config = True, unread = [".clang-tidy"]),
         severity = severity(categories = {
             "bugprone-": "warning",
             "cert-": "warning",

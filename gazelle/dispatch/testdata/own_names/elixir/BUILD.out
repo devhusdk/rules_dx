@@ -15,7 +15,10 @@ elixir_app(
 elixir_test(
     name = "suite",
     srcs = ["test/view_test.exs"],
-    deps = [":views"],
+    deps = [
+        ":elixir",
+        ":views",
+    ],
 )
 
 elixir_app(

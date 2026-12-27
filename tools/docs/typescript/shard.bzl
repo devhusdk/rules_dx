@@ -2,7 +2,7 @@
 
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib", "js_lib_helpers")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_files_to_bin_actions")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_node_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "docs_option", "docs_package", "extract_shard_action")
@@ -148,7 +148,7 @@ def typedoc_shard(ctx, tsconfig, entry_points, inputs):
         outputs = [typedoc_json],
         arguments = [arguments],
         env = {"JS_BINARY__CHDIR": directory},
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
     )
     prefix = ctx.label.package + "/" if ctx.label.package else ""
     config = ";".join([

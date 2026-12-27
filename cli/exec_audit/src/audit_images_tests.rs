@@ -52,7 +52,7 @@ impl Runner for Trivy {
         self.bin.clone()
     }
 
-    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.calls.borrow_mut().push(argv.to_vec());
         let after = |flag: &str| {
             argv.iter()
@@ -65,7 +65,12 @@ impl Runner for Trivy {
             fs::create_dir_all(cache.join("db"))?;
             fs::write(cache.join("db/metadata.json"), "{}")?;
         } else if let Some(report) = after("--output") {
-            if let Some(image) = after("--input").filter(|image| image.is_dir()) {
+            let input = after("--input").ok_or_else(|| io::Error::other("no --input"))?;
+            let image = cwd.join(&input);
+            if image.is_dir() {
+                if input.is_absolute() {
+                    return Ok(ChildStatus::exited(1));
+                }
                 for (name, blob) in dx_tool_sys::tree::files(&image)? {
                     if fs::symlink_metadata(&blob)?.is_symlink() {
                         return Ok(ChildStatus::exited(1));

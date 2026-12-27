@@ -252,7 +252,7 @@ TOOLS = [
         id = "gplint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], ships_config = True),
+        config = config(suffixes = [".gplintrc", ".json"], ships_config = True, unread = [".gplintrc"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -354,7 +354,7 @@ TOOLS = [
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
-        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False),
+        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False, unread = [".prettierrc", ".prettierrc.json", ".prettierrc.json5", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.toml", ".prettierrc.js", ".prettierrc.mjs", ".prettierrc.cjs", ".prettierrc.ts", ".prettierrc.mts", ".prettierrc.cts", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs", "prettier.config.ts", "prettier.config.mts", "prettier.config.cts"]),
         support = [
             row(
                 capability = "format",
@@ -458,7 +458,7 @@ TOOLS = [
         id = "qmlformat",
         suppressions = NO_MARKERS,
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], ships_config = True),
+        config = config(suffixes = [".qmlformat.ini"], ships_config = True, unread = [".qmlformat.ini"]),
         support = [
             row(
                 capability = "format",
@@ -476,7 +476,7 @@ TOOLS = [
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], ships_config = True),
+        config = config(suffixes = [".qmllint.ini"], ships_config = True, unread = [".qmllint.ini"]),
         support = [
             row(
                 capability = "lint",
@@ -496,7 +496,7 @@ TOOLS = [
         id = "redocly",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list"),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list", unread = ["redocly.yaml"]),
         severity = severity(default = "warning"),
         support = [
             row(

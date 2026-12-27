@@ -7,8 +7,12 @@ defmodule DxRuntimeProbeTest do
               System.fetch_env!("DX_OTP_RELEASE")}
   end
 
-  test "loads the app from its compiled ebin" do
-    assert Application.load(:dx_runtime_probe) == :ok
+  test "starts the app from its compiled ebin" do
+    assert List.keymember?(
+             Application.started_applications(),
+             :dx_runtime_probe,
+             0
+           )
 
     assert Enum.sort(Application.spec(:dx_runtime_probe, :modules)) == [
              DxRuntimeProbe,

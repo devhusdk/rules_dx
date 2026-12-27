@@ -25,6 +25,8 @@ def _ex_unit_test_impl(ctx):
         script_lines += ["arg=--erl-lib", "arg=" + root]
     for f in ctx.files.srcs + ctx.files.data:
         script_lines += ["arg=--stage", "arg=" + f.path, "path=" + rlocation_path(ctx, f)]
+    for dep in ctx.attr.deps:
+        script_lines += ["arg=--app", "arg=" + dep[ErlangAppInfo].app_name]
     for opt in ctx.attr.elixir_opts:
         if "\n" in opt:
             fail("{}: elixir_opts entries cannot hold a newline: {}".format(ctx.label, repr(opt)))
@@ -52,7 +54,7 @@ ex_unit_test = rule(
     test = True,
     attrs = dict(NATIVE_LAUNCHER_ATTRS, **{
         "data": attr.label_list(allow_files = True, doc = "Files the tests read, copied next to the scripts."),
-        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load."),
+        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications started before the tests."),
         "elixir_opts": attr.string_list(doc = "elixir options before the test scripts."),
         "srcs": attr.label_list(allow_files = [".exs"], mandatory = True, doc = "Test scripts, required in order."),
         "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),

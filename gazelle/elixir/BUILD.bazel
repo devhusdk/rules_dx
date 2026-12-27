@@ -9,6 +9,7 @@ go_library(
     name = "elixir",
     srcs = [
         "adopt.go",
+        "application.go",
         "doc.go",
         "lang.go",
         "naming.go",

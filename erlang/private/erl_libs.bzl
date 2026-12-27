@@ -63,6 +63,10 @@ def compile_erl_libs(ctx, app_file, priv, deps):
         files = depset(files, transitive = [apps.files]),
     )
 
+def distinct(items):
+    """Returns the items without repeats, in their first order."""
+    return {item: None for item in items}.keys()
+
 def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = []):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
     root = "dx_erl_libs/" + ctx.label.name

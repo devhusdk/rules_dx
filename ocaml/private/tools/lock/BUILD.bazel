@@ -80,7 +80,10 @@ rust_test(
     name = "ocaml_lock_test",
     size = "small",
     crate = ":ocaml_lock_lib",
-    deps = [],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 module_srcs(name = "module_srcs")

@@ -218,14 +218,17 @@ impl<'download> Opam<'download> {
         old: Option<&Lock>,
     ) -> Result<Package, Error> {
         let mut archive = archive(source);
-        let known = old.into_iter().flat_map(|lock| &lock.packages).find(|package| {
-            package.name == name
-                && package.version == version
-                && package.archives.iter().any(|known| {
-                    known.urls == archive.urls
-                        && (archive.sha256.is_empty() || known.sha256 == archive.sha256)
-                })
-        });
+        let known = old
+            .into_iter()
+            .flat_map(|lock| &lock.packages)
+            .find(|package| {
+                package.name == name
+                    && package.version == version
+                    && package.archives.iter().any(|known| {
+                        known.urls == archive.urls
+                            && (archive.sha256.is_empty() || known.sha256 == archive.sha256)
+                    })
+            });
         if let Some(known) = known {
             let mut package = known.clone();
             let _unpinned = package.extra.remove(UNPINNED);
@@ -427,8 +430,7 @@ fn extra(package: &str, contents: &Contents) -> BTreeMap<String, serde_json::Val
     add(MANUAL, !contents.is_unbuildable, serde_json::json!(true));
     add(
         LIBRARIES,
-        contents.is_unbuildable
-            || contents.libraries == [libraries::default_library(package)],
+        contents.is_unbuildable || contents.libraries == [libraries::default_library(package)],
         serde_json::json!(contents.libraries),
     );
     add(

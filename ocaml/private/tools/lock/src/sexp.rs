@@ -141,7 +141,10 @@ mod tests {
         .expect("a dune file");
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].text("name"), Some("a"));
-        assert_eq!(files[0].atoms(), ["library", "name", "a", "flags", "-w \"a\"", ":standard"]);
+        assert_eq!(
+            files[0].atoms(),
+            ["library", "name", "a", "flags", "-w \"a\"", ":standard"]
+        );
         assert_eq!(files[1].named("rule"), Some(&[Sexp::Atom("b".into())][..]));
     }
 

@@ -183,10 +183,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
     fn the_locked_file_writes_the_golden_lock() {
         let hub = dx_families::hub("opam").expect("opam is registered");
         let dir = set();
-        assert_eq!(
-            lock(dir.path(), &Site::default()),
-            Ok(Outcome::Written)
-        );
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
         dx_lock_testing::assert_golden(
             "GOLDEN",
             &dir.path().join(hub.lock.as_deref().expect("lock")),
@@ -197,10 +194,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
     #[test]
     fn a_fresh_lock_downloads_nothing() {
         let dir = set();
-        assert_eq!(
-            lock(dir.path(), &Site::default()),
-            Ok(Outcome::Written)
-        );
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
         let site = Site::default();
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Fresh));
         assert_eq!(site.asked.into_inner(), Vec::<String>::new());
@@ -211,10 +205,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
         let dir = set();
         let one = LOCKED.replace("  \"either-sum\" {= \"1.0.0\"}\n", "");
         dx_testing::write(&dir.path().join("app.opam.locked"), &one);
-        assert_eq!(
-            lock(dir.path(), &Site::default()),
-            Ok(Outcome::Written)
-        );
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
         dx_testing::write(&dir.path().join("app.opam.locked"), LOCKED);
         let site = Site::default();
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
@@ -300,10 +291,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
                 "opam-version: \"2.0\"\ndepends: [\"either-sum\" \"fmt-lite\" {< \"0.9.0\"}]\n",
             ),
         ]);
-        assert_eq!(
-            lock(dir.path(), &Site::default()),
-            Ok(Outcome::Written)
-        );
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
         let package = |name: &str, version: &str, deps: &[&str]| {
             (
                 name.to_owned(),

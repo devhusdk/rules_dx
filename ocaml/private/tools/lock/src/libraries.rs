@@ -255,15 +255,17 @@ fn requires(library: &Sexp) -> BTreeSet<String> {
         .unwrap_or_default()
         .iter()
         .flat_map(|item| {
-            item.named("select")
-                .map_or_else(|| item.atoms(), |choices| {
+            item.named("select").map_or_else(
+                || item.atoms(),
+                |choices| {
                     choices
                         .iter()
                         .flat_map(Sexp::items)
                         .take_while(|choice| choice.atom() != Some("->"))
                         .flat_map(Sexp::atoms)
                         .collect()
-                })
+                },
+            )
         })
         .filter(|name| !matches!(*name, "->" | "re_export"))
         .map(str::to_owned)
@@ -279,9 +281,7 @@ fn libraries(package: &str, files: &Files, folders: &Folders) -> Vec<Library> {
             };
             let stanza_fields = Sexp::List(fields.to_vec());
             let found = library_in(package, folder, &stanza_fields, files, folders);
-            out.extend(found.filter(|library| {
-                out.iter().all(|other| other.name != library.name)
-            }));
+            out.extend(found.filter(|library| out.iter().all(|other| other.name != library.name)));
         }
     }
     out
@@ -363,11 +363,18 @@ fn copied(folder: &str, pattern: &str, files: &Files) -> BTreeSet<String> {
 }
 
 fn written(stanza: &Sexp) -> BTreeSet<String> {
-    ["target", "targets", "with-stdout-to", "write-file", "copy", "copy#"]
-        .iter()
-        .flat_map(|&key| found_names(stanza, key))
-        .filter_map(module_of)
-        .collect()
+    [
+        "target",
+        "targets",
+        "with-stdout-to",
+        "write-file",
+        "copy",
+        "copy#",
+    ]
+    .iter()
+    .flat_map(|&key| found_names(stanza, key))
+    .filter_map(module_of)
+    .collect()
 }
 
 fn found_names<'stanza>(stanza: &'stanza Sexp, key: &str) -> Vec<&'stanza str> {
@@ -719,14 +726,20 @@ mod tests {
     fn a_dune_file_in_ocaml_syntax_leaves_the_main_library() {
         let found = read(
             "camlp-streams",
-            &[("dune-project", ""), ("src/dune", "(* -*- tuareg -*- *) let x = 1")],
+            &[
+                ("dune-project", ""),
+                ("src/dune", "(* -*- tuareg -*- *) let x = 1"),
+            ],
         );
         assert_eq!(found, default_contents("camlp-streams"));
     }
 
     #[test]
     fn a_package_without_dune_names_its_top_modules() {
-        let found = read("zarith", &[("configure", ""), ("src/a.mli", ""), ("z.mli", "")]);
+        let found = read(
+            "zarith",
+            &[("configure", ""), ("src/a.mli", ""), ("z.mli", "")],
+        );
         assert!(found.is_unbuildable);
         assert_eq!(found.modules, named(&["Z"]));
     }

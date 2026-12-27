@@ -138,7 +138,10 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
-            shell: found.get("shell").and_then(|values| values.first()).cloned(),
+            shell: found
+                .get("shell")
+                .and_then(|values| values.first())
+                .cloned(),
             stubs: pairs(&found, "stubs")?,
             tree: one(&found, "tree")?,
             workspace: one(&found, "workspace")?,
@@ -470,17 +473,13 @@ pub(crate) fn add_shell(
     Ok(())
 }
 
-pub(crate) fn add_package_tools(
-    env: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
+pub(crate) fn add_package_tools(env: &mut BTreeMap<String, String>) -> Result<(), String> {
     let Some(packages) = env.get("OCAMLPATH") else {
         return Ok(());
     };
     let mut found = Vec::new();
     for dir in env::split_paths(packages) {
-        for entry in
-            fs::read_dir(&dir).map_err(|error| io(&dir.display().to_string(), &error))?
-        {
+        for entry in fs::read_dir(&dir).map_err(|error| io(&dir.display().to_string(), &error))? {
             let tools = entry
                 .map_err(|error| io(&dir.display().to_string(), &error))?
                 .path()

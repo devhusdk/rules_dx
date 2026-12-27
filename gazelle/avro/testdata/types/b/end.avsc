@@ -1,0 +1,1 @@
+{ "type": "enum", "name": "End", "namespace": "draw", "symbols": ["ROUND"] }

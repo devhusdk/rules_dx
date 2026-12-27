@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//avro:defs.bzl", "avro_library")
 load("//core:defs.bzl", "starlark_library")
 
@@ -8,7 +7,10 @@ avro_library(
     name = "path",
     srcs = ["path.avsc"],
     cc_namespace = "dx_chain::c",
-    deps = ["//avro/tests/fixtures/chain/b:point"],
+    deps = [
+        "//avro/tests/fixtures/chain/a:point",
+        "//avro/tests/fixtures/chain/b:point",
+    ],
 )
 
 starlark_library(

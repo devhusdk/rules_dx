@@ -50,9 +50,7 @@ arg=start_cli
 arg=-extra
 path=elixir/bin/mix
 env_dir=PATH\totp/bin/erl.exe
-env_default=HEX_HOME\tC:/dx_nonexistent/dx_mix_format/hex
 env_default=HOME\tC:/dx_nonexistent/dx_mix_format
-env_default=MIX_HOME\tC:/dx_nonexistent/dx_mix_format
 env=ELIXIR_ERL_OPTIONS\t-elixir ansi_enabled false
 """
 
@@ -68,9 +66,7 @@ arg=start_cli
 arg=-extra
 path=elixir/bin/mix
 env_dir=ERL_ROOTDIR\totp/VERSION
-env_default=HEX_HOME\t/nonexistent/dx_mix_format/hex
 env_default=HOME\t/nonexistent/dx_mix_format
-env_default=MIX_HOME\t/nonexistent/dx_mix_format
 env=ELIXIR_ERL_OPTIONS\t-elixir ansi_enabled false
 """
 

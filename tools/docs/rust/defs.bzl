@@ -68,7 +68,7 @@ def _rule_like(ctx):
         workspace_name = ctx.workspace_name,
     )
 
-def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
+def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features, extract_tool):
     flags = ctx.actions.args()
     flags.add("--extern", "{}={}".format(crate_info.name, crate_info.output.path))
     flags.add_all(_RUSTDOC_FLAGS)
@@ -91,7 +91,7 @@ def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
         mnemonic = "DxDocsRustdoc",
         progress_message = "Generating rustdoc JSON for %{label}",
         outputs = [output_dir],
-        executable = ctx.executable._extract,
+        executable = extract_tool,
         inputs = action.inputs,
         env = dict(action.env, RUSTC_BOOTSTRAP = "1"),
         arguments = [relativize] + action.arguments,
@@ -109,11 +109,10 @@ def _out_dir_line(dep):
         return None
     return srcs_manifest_line(out_dir.path + "/", repo_relative_path(out_dir.short_path) + "/", True).rstrip("\n")
 
-def rust_shard_action(ctx, target, package, stem = None):
+def rust_shard_action(ctx, target, package, stem, extract_tool):
     """Runs stable rustdoc JSON and the extractor for one Rust crate target."""
     crate_info = target[rust_common.crate_info]
     package = package or crate_info.name
-    stem = stem or ctx.label.name
     inputs = target[RustDocInputsInfo]
     features = [] if hasattr(ctx.attr, "crate_features") else inputs.crate_features
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
@@ -123,7 +122,7 @@ def rust_shard_action(ctx, target, package, stem = None):
     lines.add_all(crate_info.deps, map_each = _out_dir_line)
     ctx.actions.write(manifest, lines)
     rustdoc_dir = ctx.actions.declare_directory(stem + ".rustdoc")
-    _rustdoc_json(ctx, crate_info, target[LintsInfo] if LintsInfo in target else None, rustdoc_dir, features)
+    _rustdoc_json(ctx, crate_info, target[LintsInfo] if LintsInfo in target else None, rustdoc_dir, features, extract_tool)
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     args = ctx.actions.args()
     args.add("rust_extract")
@@ -134,7 +133,7 @@ def rust_shard_action(ctx, target, package, stem = None):
     args.add_all(inputs.generated, before_each = "--generated")
     args.add("--out", shard)
     ctx.actions.run(
-        executable = ctx.executable._extract,
+        executable = extract_tool,
         arguments = [args],
         inputs = [rustdoc_dir, manifest],
         outputs = [shard],

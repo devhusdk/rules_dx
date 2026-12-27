@@ -1,6 +1,7 @@
 """Haskell documentation shard aspect."""
 
 load("@rules_haskell//haskell:providers.bzl", _HaskellInfo = "HaskellInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
@@ -16,7 +17,7 @@ def _haskell_docs_shard(target, ctx):
         return None
     if ctx.toolchains[HASKELL_TOOLCHAIN] == None or not target[_HaskellInfo].source_files:
         return None
-    return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract).shard
+    return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), "", "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._haskell_extract).files_to_run).shard
 
 def _real_haskell_docs_aspect_impl(target, ctx):
     return docs_shard_groups(ctx, _haskell_docs_shard(target, ctx))
@@ -26,11 +27,7 @@ real_haskell_docs_aspect = aspect(
     doc = "Puts the Haskell docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("haskell"),
     attrs = {
-        "_haskell_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:haskell_extract"),
-            executable = True,
-        ),
+        "_haskell_extract": helper_attr("haskell_extract"),
     },
     fragments = ["cpp"],
     toolchains = [

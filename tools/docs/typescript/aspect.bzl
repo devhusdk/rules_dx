@@ -3,6 +3,7 @@
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typedoc_inputs_file", "typescript_shard_action")
@@ -68,14 +69,14 @@ def _typescript_docs_shard(target, ctx):
         ctx,
         mnemonic = "DxTypedoc",
         progress_message = "TypeDoc JSON of %{label}",
-        executable = ctx.attr._typedoc[DefaultInfo].files_to_run,
+        executable = helper_target(ctx.attr._typedoc).files_to_run,
         inputs = depset([inputs_file], transitive = [inputs]),
         outputs = [typedoc_json],
         arguments = [arguments],
         resource_set = dx_heavy_resources,
     )
     config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";typedoc-json=" + TYPEDOC_JSON_SCHEMA + ";options="
-    return typescript_shard_action(ctx, typedoc_json, package, ctx.label.package, config, stem, ctx.executable._ts_extract)
+    return typescript_shard_action(ctx, typedoc_json, package, ctx.label.package, config, stem, helper_target(ctx.attr._ts_extract).files_to_run)
 
 def _real_typescript_docs_aspect_impl(target, ctx):
     return docs_shard_groups(ctx, _typescript_docs_shard(target, ctx))
@@ -85,16 +86,8 @@ real_typescript_docs_aspect = aspect(
     doc = "Puts the TypeScript docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("javascript"),
     attrs = {
-        "_ts_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:typescript_extract"),
-            executable = True,
-        ),
-        "_typedoc": attr.label(
-            cfg = "exec",
-            default = Label("//javascript/private/quality/bin:typedoc"),
-            executable = True,
-        ),
+        "_ts_extract": helper_attr("typescript_extract"),
+        "_typedoc": helper_attr("typedoc"),
     },
     fragments = ["cpp"],
     requires = [_typescript_project_aspect],

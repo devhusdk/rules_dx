@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_rule", "docs_shard_groups")
 load("//tools/docs/protobuf:defs.bzl", "PROTO_TOOLCHAIN", "protobuf_shard_action")
@@ -17,7 +18,7 @@ def _protobuf_docs_shard(target, ctx):
     toolchain = ctx.toolchains[PROTO_TOOLCHAIN]
     if not proto_info.direct_sources or toolchain == None:
         return None
-    return protobuf_shard_action(ctx, proto_info, toolchain.proto.proto_compiler, ctx.attr._exec_os[ExecOsInfo].windows, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.executable._protobuf_extract).shard
+    return protobuf_shard_action(ctx, proto_info, toolchain.proto.proto_compiler, ctx.attr._exec_os[ExecOsInfo].windows, ctx.label.name, "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._protobuf_extract).files_to_run).shard
 
 def _real_protobuf_docs_aspect_impl(target, ctx):
     return docs_shard_groups(ctx, _protobuf_docs_shard(target, ctx))
@@ -32,11 +33,7 @@ real_protobuf_docs_aspect = aspect(
             cfg = "exec",
             providers = [ExecOsInfo],
         ),
-        "_protobuf_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:protobuf_extract"),
-            executable = True,
-        ),
+        "_protobuf_extract": helper_attr("protobuf_extract"),
     },
     fragments = ["cpp"],
     toolchains = [

@@ -1,6 +1,7 @@
 """Perl documentation shard aspect."""
 
 load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/perl:defs.bzl", "perl_shard_action")
@@ -19,7 +20,7 @@ def _perl_docs_shard(target, ctx):
     own = [f for f in getattr(ctx.rule.files, "srcs", []) if f.extension in ("pm", "pl")]
     if not own:
         return None
-    action = perl_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._perl_driver, ctx.executable._perl_extract)
+    action = perl_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._perl_driver, helper_target(ctx.attr._perl_extract).files_to_run)
     return action.shard if action else None
 
 def _real_perl_docs_aspect_impl(target, ctx):
@@ -34,11 +35,7 @@ real_perl_docs_aspect = aspect(
             allow_single_file = True,
             default = Label("//tools/docs/perl:pod_dump.pl"),
         ),
-        "_perl_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:perl_extract"),
-            executable = True,
-        ),
+        "_perl_extract": helper_attr("perl_extract"),
     },
     fragments = ["cpp"],
     toolchains = [

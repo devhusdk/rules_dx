@@ -1,6 +1,7 @@
 """Vue, Svelte, Astro and MDX documentation shard aspect."""
 
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
@@ -36,29 +37,20 @@ def _component_shard(js, tsconfigs, ctx, language, srcs):
     args.add("--out", stem + ".component_meta.json")
     for entry in entry_points:
         args.add("--entry", entry)
-    tool = getattr(ctx.attr, "_" + language + "_meta")
     ctx.actions.run(
-        executable = getattr(ctx.executable, "_" + language + "_meta"),
+        executable = helper_target(getattr(ctx.attr, "_" + language + "_meta")).files_to_run,
         arguments = [args],
         inputs = inputs,
-        tools = [tool[DefaultInfo].files_to_run],
         outputs = [meta],
         mnemonic = COMPONENT_LANGUAGES[language].mnemonic,
         progress_message = "Reading component metadata of %{label}",
         env = {"JS_BINARY__CHDIR": package, "JS_BINARY__PATCH_NODE_FS": "1"},
         resource_set = _mem_2g,
     )
-    return component_shard_action(ctx, ctx.executable._component_extract, stem, meta, language, docs_package(ctx), package, component_config(language, tsconfig, entry_points))
+    return component_shard_action(ctx, helper_target(ctx.attr._component_extract).files_to_run, stem, meta, language, docs_package(ctx), package, component_config(language, tsconfig, entry_points))
 
 def _mem_2g(_os, _inputs):
     return {"memory": 2048}
-
-def _component_meta_attr(language):
-    return attr.label(
-        cfg = "exec",
-        default = Label("//javascript/private/quality/bin:" + language + "_component_meta"),
-        executable = True,
-    )
 
 def _real_components_docs_aspect_impl(target, ctx):
     return docs_shard_groups(ctx, _component_docs_shard(target, ctx))
@@ -68,15 +60,11 @@ real_components_docs_aspect = aspect(
     doc = "Puts the Vue, Svelte, Astro and MDX docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("javascript"),
     attrs = {
-        "_astro_meta": _component_meta_attr("astro"),
-        "_component_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:component_extract"),
-            executable = True,
-        ),
-        "_mdx_meta": _component_meta_attr("mdx"),
-        "_svelte_meta": _component_meta_attr("svelte"),
-        "_vue_meta": _component_meta_attr("vue"),
+        "_astro_meta": helper_attr("astro_component_meta"),
+        "_component_extract": helper_attr("component_extract"),
+        "_mdx_meta": helper_attr("mdx_component_meta"),
+        "_svelte_meta": helper_attr("svelte_component_meta"),
+        "_vue_meta": helper_attr("vue_component_meta"),
     },
     fragments = ["cpp"],
     requires = [js_docs_tsconfig_aspect],

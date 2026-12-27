@@ -49,8 +49,8 @@ A module is named after its path from the repository root, after
 `strip_import_prefix` and `import_prefix`: `a/b.lua` is `a.b`, and
 `a/init.lua` is `a`.
 
-When your modules are in a folder that is not part of their name, set
-`strip_import_prefix`. For example, `require("textkit.slug")` finds
+When your modules are in a folder that is not part of their name, the library
+needs `strip_import_prefix`. For example, `require("textkit.slug")` finds
 `src/textkit/slug.lua` with this line in `src/textkit/BUILD.bazel`:
 
 ```python
@@ -61,9 +61,12 @@ lua_library(
 )
 ```
 
+`dx generate` writes the line for you from `build.modules` in your
+`*.rockspec`. Without that table, it writes it for files under `src/` or
+`lua/`. Add it yourself for any other folder.
+
 A path that starts with `/` starts at the repository root, and any other path at
-the folder of the `BUILD` file. `dx generate` keeps the line. Until you add it, a
-`require` of the module is an unresolved import.
+the folder of the `BUILD` file. `dx generate` keeps a line you wrote.
 
 `require` looks only at `package.preload` and at the modules of the target
 and its `deps`:
@@ -220,8 +223,8 @@ of plain `require` calls, found with a Lua parser.
 - `require` inside `pcall` or `xpcall` is optional and is skipped, as are
   dynamic names, an aliased `require` (`local r = require`) and text in
   comments or strings.
-- `strip_import_prefix` and `import_prefix` are never generated. A
-  hand-written library that sets them is indexed under the names they give.
+- `import_prefix` is never generated. A hand-written library that sets it or
+  `strip_import_prefix` is indexed under the names they give.
 
 ## Quality
 

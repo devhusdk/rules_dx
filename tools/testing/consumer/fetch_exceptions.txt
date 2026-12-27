@@ -20,7 +20,6 @@ rules_dx++dx_pins+dx_csharpier csharp  # C# and F# build and check on the .NET S
 rules_dx++dx_pins+dx_error_prone* kotlin scala  # leak: cause not traced yet
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_gcc_toolchain *  # leak: C++ toolchains load without C++ sources
-rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix swift  # leak: cause not traced yet

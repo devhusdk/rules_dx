@@ -62,7 +62,7 @@ markdown_library(
     name = "markdown_files",
     testonly = True,
     srcs = ["README.md"],
-    links = ["//ocaml/tests/fixtures/ocaml_app:README.md"],
+    links = ["//ocaml/tests/fixtures/ocaml_app:markdown_linked_files"],
 )
 
 starlark_library(

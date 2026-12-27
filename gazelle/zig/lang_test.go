@@ -174,17 +174,92 @@ func TestGenerateKeepsHandWrittenExtraSrcs(t *testing.T) {
 	}
 }
 
-func TestGenerateSkipsTheCModule(t *testing.T) {
-	lang := NewLanguage()
-	result := generate(t, lang, map[string]string{
-		"greet.zig": "const c = @import(\"c\");\nconst std = @import(\"std\");\n",
+func TestTheCModuleKeepsItsWrittenLibrary(t *testing.T) {
+	const build = `load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//zig:defs.bzl", "zig_library")
+
+cc_library(
+    name = "hello_c",
+    srcs = ["hello.c"],
+)
+
+zig_library(
+    name = "demo",
+    main = "demo.zig",
+    visibility = ["//visibility:public"],
+%s)
+`
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct{ name, source, deps, want string }{
+		{"imported", "const c = @import(\"c\");\n", "    deps = [\":hello_c\"],\n", "    deps = [\":hello_c\"],\n"},
+		{"not imported", "const std = @import(\"std\");\n", "    deps = [\":hello_c\"],\n", ""},
+		{"nothing written", "const c = @import(\"c\");\n", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, fmt.Sprintf(build, tc.deps), fixture.Step{
+				Write:    map[string]string{"demo.zig": tc.source, "hello.c": ""},
+				Resolved: fmt.Sprintf(build, tc.want),
+			})
+		})
+	}
+}
+
+func TestAnAliasSettlesAnAmbiguousImport(t *testing.T) {
+	const build = `load("@rules_dx//zig:defs.bzl", "zig_library")
+
+alias(
+    name = "chosen",
+    actual = ":second",
+)
+
+zig_library(
+    name = "demo",
+    main = "demo.zig",
+    visibility = ["//visibility:public"],
+    deps = [":chosen"],
+)
+
+zig_library(
+    name = "first",
+    import_name = "text",
+    main = "first.zig",
+)
+
+zig_library(
+    name = "second",
+    import_name = "text",
+    main = "second.zig",
+)
+`
+	t.Setenv(common.EnvDropDeps, "1")
+	fixture.Rerun(t, NewLanguage, build, fixture.Step{
+		Write:    map[string]string{"demo.zig": "const text = @import(\"text\");\n", "first.zig": "", "second.zig": ""},
+		Resolved: build,
 	})
-	if failed(lang) || len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), failed(lang))
-	}
-	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; len(got) != 0 {
-		t.Errorf("imports = %v, want none", got)
-	}
+}
+
+func TestAWrittenDepOfAnotherRepositoryProvidesItsName(t *testing.T) {
+	const build = `load("@rules_dx//zig:defs.bzl", "zig_library")
+
+zig_library(
+    name = "demo",
+    main = "demo.zig",
+    visibility = ["//visibility:public"],
+    deps = ["@clap"],
+)
+`
+	t.Setenv(common.EnvDropDeps, "1")
+	fixture.Rerun(t, NewLanguage, build, fixture.Step{
+		Write:    map[string]string{"demo.zig": "const clap = @import(\"clap\");\n"},
+		Resolved: build,
+	})
+}
+
+func TestAWrittenTestOwnsItsMain(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "zig_test(\n    name = \"by_hand\",\n    size = \"large\",\n    main = \"demo_test.zig\",\n)\n", fixture.Step{
+		Write: map[string]string{"demo_test.zig": "test {}\n"},
+		Want:  map[string]string{"by_hand": "zig_test", "by_hand.main": `"demo_test.zig"`, "demo_test": ""},
+	})
 }
 
 func TestGenerateMain(t *testing.T) {

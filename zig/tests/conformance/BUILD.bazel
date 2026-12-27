@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-
-# gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 

@@ -4,9 +4,6 @@ load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_packag
 load("//core:failure_test.bzl", "failure_test")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
-# gazelle:exclude Answer.php
-# gazelle:exclude Dependent.php
-
 package(default_visibility = ["//visibility:public"])
 
 filegroup(
@@ -17,7 +14,7 @@ filegroup(
 php_library(
     name = "wrong_dep",
     testonly = True,
-    srcs = ["Answer.php"],
+    srcs = [":not_php"],
     tags = ["manual"],
     deps = [":not_php"],
 )
@@ -123,4 +120,11 @@ starlark_library(
         "BUILD.bazel",
         "negative_tests.bzl",
     ],
+)
+
+php_library(
+    name = "negative",
+    testonly = True,
+    srcs = ["Dependent.php"],
+    deps = [":answer"],
 )

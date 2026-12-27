@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")

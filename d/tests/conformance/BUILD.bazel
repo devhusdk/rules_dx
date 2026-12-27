@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-
-# gazelle:ignore
 load("//d:defs.bzl", "d_binary", "d_library", "d_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -157,4 +155,10 @@ starlark_library(
 json_library(
     name = "json_files",
     srcs = ["dub.selections.stale.json"],
+)
+
+d_test(
+    name = "conformance_test",
+    srcs = ["greet.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
 )

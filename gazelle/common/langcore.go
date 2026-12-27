@@ -1259,6 +1259,7 @@ type ResolveSpec struct {
 	SharedNames         bool
 	OneProvider         bool
 	OwnPackageFirst     bool
+	StdLibKind          func(name, kind string) bool
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
 	UnnamedKinds        []string
@@ -1395,12 +1396,19 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	var ambiguous []ambiguousImport
 	var failures []failedImport
 	failed := make(map[string]bool)
+	graph := buildGraphOf(c)
 	writtenGroup := func(dep label.Label) label.Label {
-		if spec.Groups == nil || dep == from {
+		if dep == from {
 			return dep
 		}
-		depended := dependedLabels(r, spec.Attr, from)
-		if slices.Contains(depended, CanonicalLabel(from, dep.String())) {
+		depended, target := dependedLabels(r, spec.Attr, from), CanonicalLabel(from, dep.String())
+		if slices.Contains(depended, target) {
+			return dep
+		}
+		if reexport, written := graph.writtenReexport(depended, []label.Label{target}); written {
+			return reexport
+		}
+		if spec.Groups == nil {
 			return dep
 		}
 		for _, group := range spec.Groups(ix, dep) {
@@ -1425,6 +1433,25 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			deps[dep] = true
 			locked = append(locked, dep)
 		}
+	}
+	keepWritten := func(provides func(dep label.Label) bool) bool {
+		found := false
+		for _, dep := range dependedLabels(r, spec.Attr, from) {
+			if provides(dep) {
+				add(dep)
+				found = true
+			}
+		}
+		return found
+	}
+	keepOfStdLib := func(name string) {
+		var locked []label.Label
+		if spec.External != nil {
+			locked, _ = spec.External(name)
+		}
+		keepWritten(func(dep label.Label) bool {
+			return slices.Contains(locked, dep) || spec.StdLibKind != nil && spec.StdLibKind(name, graph.kinds[dep])
+		})
 	}
 	for _, ref := range refs {
 		name := ref.Root
@@ -1461,12 +1488,16 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
+				keepOfStdLib(name)
 				continue
 			}
 			matches, with, found, asset = lk.Matches, lk.With, lk.Hint, asset || lk.Asset
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
+				if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) && !mappedByOverride(c, spec.LanguageName, nil, name) {
+					keepOfStdLib(name)
+				}
 				continue
 			}
 			matches, peers = own.first, own.peers
@@ -1499,6 +1530,13 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if spec.External != nil && !ref.Relative {
 			var ext []label.Label
 			ext, hint = spec.External(name)
+			// Why: a written dep of another repository that has the name of the import provides it; next to a lock only when it is not a package of a hub, which can be a left-over of an old lock.
+			hub := func(dep label.Label) bool { return dep.Pkg != "" }
+			if keepWritten(func(dep label.Label) bool {
+				return dep.Repo != "" && dep.Name == name && (len(ext) == 0 || !hub(dep) && !slices.ContainsFunc(ext, func(l label.Label) bool { return !hub(l) }))
+			}) {
+				continue
+			}
 			switch {
 			case len(ext) == 1:
 				if spec.SharedNames {
@@ -1580,6 +1618,15 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	var providers []label.Label
 	for _, imp := range ambiguous {
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
+		if !found && len(chosen) == 0 {
+			var targets []label.Label
+			for _, m := range imp.matches {
+				targets = append(targets, CanonicalLabel(from, m.Label.String()))
+			}
+			if dep, written := graph.writtenReexport(dependedLabels(r, spec.Attr, from), targets); written {
+				chosen, found = []label.Label{dep}, true
+			}
+		}
 		if !found && len(chosen) == 0 {
 			var external bool
 			chosen, external = preferred(c, ix, spec, from, imp)

@@ -411,4 +411,7 @@ func existingRules(args language.GenerateArgs) []*rule.Rule {
 	return append(rules, args.OtherGen...)
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterReexport("ocaml_library", "manifest")
+}

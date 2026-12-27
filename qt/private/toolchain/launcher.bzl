@@ -6,7 +6,7 @@ load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_a
 visibility("private")
 
 NATIVE_LAUNCHER_ATTRS = {
-    "_exec_launcher": attr.label(default = Label("@qt_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
+    "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
     "_windows_os": windows_os_attr(),
 }
 

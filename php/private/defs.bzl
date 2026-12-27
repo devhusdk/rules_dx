@@ -1,6 +1,6 @@
 """Thin dx wrappers over the owned PHP rules."""
 
-load("//cli/launcher:defs.bzl", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
@@ -13,7 +13,7 @@ load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor"
 load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_SOURCE_SPECS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
-load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
+load(":php.bzl", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
 
 visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php"])

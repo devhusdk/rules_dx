@@ -63,10 +63,31 @@ def suppression_rule(tool):
     return tool.id + "_suppression"
 
 def suppression_message(tool):
-    """Returns the message of a finding on a suppression marker of a tool."""
-    return "Do not suppress %s with %s. Fix the cause instead." % (tool.id, " or ".join([text.strip() for text in tool.suppressions.markers]))
+    """Returns the message of a finding on a suppression marker that no reason allows."""
+    texts = {text.strip(): None for form in tool.suppressions.ignores for text in form.texts}
+    return "Do not suppress %s with %s. Fix the cause instead." % (tool.id, " or ".join(texts))
 
-GUARDED_TOOLS = [tool for tool in TOOLS if tool.suppressions.suffixes]
+_REGEX_SPECIAL = "\\.+*?()|[]{}^$"
+
+def _text_pattern(text):
+    escaped = "".join(["\\" + c if c in _REGEX_SPECIAL else c for c in text.elems()]).replace(" ", " +")
+    if text.startswith("@"):
+        return "^@([A-Za-z_.]+[.])?" + escaped[1:]
+    if text.startswith("#"):
+        return "^# *" + escaped[1:]
+    if text.startswith("-"):
+        return "^" + escaped
+    return escaped
+
+def ignore_pattern(form):
+    """Returns the regex that finds a form of an ignore."""
+    return form.pattern or "|".join([_text_pattern(text) for text in form.texts])
+
+def reason_message(tool, form):
+    """Returns the message of an ignore of that form without a reason."""
+    return "This %s ignore gives no reason. Write: %s" % (tool.id, form.template.replace("{rules}", "<rule>").replace("{reason}", "<reason>"))
+
+GUARDED_TOOLS = [tool for tool in TOOLS if tool.suppressions.ignores]
 
 def unguarded_classes(tools = GUARDED_TOOLS, checked = [tool for tool in TOOLS if tool.id == "ast_grep"][0].adapters["lint"]):
     """Returns the sorted classes that a tool with guarded markers checks and ast_grep does not."""

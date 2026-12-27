@@ -222,6 +222,36 @@ swift_binary(
 	}
 }
 
+func TestAnImportFromAPackageOfSeveralProductsNamesAProduct(t *testing.T) {
+	const build = `load("@rules_dx//swift:defs.bzl", "swift_binary")
+
+swift_binary(
+    name = "tool",
+    srcs = ["main.swift"],
+%s)
+`
+	const lock = `{"ecosystem": "swiftpm", "packages": [{"name": "swift-collections", "provides": ["DequeModule", "Internal", "OrderedCollections"], "extra": {
+		"swift_products": {"Collections": ["Collections", "DequeModule", "OrderedCollections"], "DequeModule": ["DequeModule"], "OrderedCollections": ["OrderedCollections"]},
+		"swift_targets": {
+			"Collections": {"module": "Collections"},
+			"DequeModule": {"module": "DequeModule"},
+			"OrderedCollections": {"module": "OrderedCollections"}}}}]}`
+	const own = "    deps = [\"@swiftpkg_pkg.demo//swift-collections:OrderedCollections\"],\n"
+	const umbrella = "    deps = [\"@swiftpkg_pkg.demo//swift-collections:Collections\"],\n"
+	for _, tc := range []struct{ name, deps, want string }{
+		{"none is listed", "", own},
+		{"the product is listed", own, own},
+		{"a product holding the module is listed", umbrella, umbrella},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["swift"], fmt.Sprintf(build, tc.deps), fixture.Step{
+				Write:    map[string]string{"main.swift": "import OrderedCollections\n\nprint(\"hi\")\n", "swiftpm.lock.json": lock},
+				Resolved: fmt.Sprintf(build, tc.want),
+			})
+		})
+	}
+}
+
 func TestASplitOfALibraryStays(t *testing.T) {
 	type files = map[string]string
 	for _, tc := range []struct{ lang, kind, ext, first, second, later string }{

@@ -136,7 +136,9 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
-Each folder with an `__init__.py` gets one `python_library` with its files. When
+Each folder with an `__init__.py` gets one `python_library` with its files. Add
+the file to a folder that other code imports: `from tools.hosts import load`
+needs `tools/__init__.py`. When
 folders of a package import each other in a circle, the top folder of the
 package gets one library with all their files. A test beside such files is named
 after its folder too, such as `json_test_tag`. These folders keep their own
@@ -243,7 +245,7 @@ Every `python_grpc_library` of the build uses that one tool.
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 
-- `ast_grep` reports comments that turn a check off, such as `# noqa`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
+- `ast_grep` reports comments that turn a check off without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 - `pydoclint` compares numpy-style docstrings with the code: arguments, return values and exceptions. Write a type as in the signature, such as `count : int`, not `count : int, optional`. It does not check docstrings in another style.
 
 To turn one of them off, remove it in `MODULE.bazel`:

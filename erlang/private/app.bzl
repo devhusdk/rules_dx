@@ -2,7 +2,7 @@
 
 load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
-load(":erl_libs.bzl", "app_providers")
+load(":erl_libs.bzl", "app_providers", "distinct")
 load(":providers.bzl", "ErlangAppInfo")
 
 visibility("public")
@@ -31,7 +31,7 @@ def _app_file_impl(ctx):
         has_mod = ctx.attr.app_module != ""
     else:
         has_mod = app_module in [f.basename.removesuffix(".beam") for f in ctx.files.modules]
-    applications = ["kernel", "stdlib"] + ctx.attr.extra_apps + [dep[ErlangAppInfo].app_name for dep in ctx.attr.deps]
+    applications = distinct(["kernel", "stdlib"] + ctx.attr.extra_apps + [dep[ErlangAppInfo].app_name for dep in ctx.attr.deps])
     args = ctx.actions.args()
     args.add(ctx.file._driver)
     args.add(ctx.outputs.out, format = "--out=%s")

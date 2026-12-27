@@ -1,13 +1,13 @@
 """Quality tool rows for the latex family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "chktex",
-        suppressions = markers(["% chktex", "%chktex"], [".cls", ".sty", ".tex"]),
+        suppressions = markers([ignore(["% chktex", "%chktex"], [".cls", ".sty", ".tex"])]),
         adapters = {"lint": ["latex"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
@@ -25,7 +25,7 @@ TOOLS = [
         id = "latexindent",
         suppressions = NO_MARKERS,
         adapters = {"format": ["latex"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, binds_base = False),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, binds_base = False, unread = ["localSettings.yaml", "latexindent.yaml", ".localSettings.yaml", ".latexindent.yaml"]),
         support = [
             row(
                 capability = "format",

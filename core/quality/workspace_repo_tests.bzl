@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -213,6 +213,107 @@ def workspace_repo_unit_tests(name):
                 "JSON configs may hold comments and trailing commas",
                 [referenced_paths("json:extends", _COMMENTED), json.decode(plain_json(_COMMENTED))["quote"]],
                 [["./yes.json"], "a \"// b"],
+            ),
+            expect_equal(
+                "YAML references are the scalar or the list of a top-level key",
+                [
+                    referenced_paths("yaml:inherit_from", text)
+                    for text in [
+                        "inherit_from: .rubocop_todo.yml # baseline\r\n",
+                        "\"inherit_from\": 'a b.yml'\n",
+                        "inherit_from:\n  a.yml\n",
+                        "---\ninherit_from:\n- a.yml\n\n# - no.yml\n- \"b.yml\" # why\nrequire:\n- c\n",
+                        "inherit_from:\n  - a.yml\n  -\n    b.yml\nAllCops:\n  Exclude:\n    - no.yml\n",
+                        "inherit_from: [a.yml, 'b.yml']\n",
+                        "inherit_from: [\n  a.yml, # one\nb.yml,\n]\nrequire: c\n",
+                        "AllCops:\n  inherit_from: no.yml\n",
+                        "inherit_from: ~\ninherit_mode:\n  merge:\n    - Exclude\n",
+                        "# inherit_from: no.yml\n",
+                    ]
+                ],
+                [[".rubocop_todo.yml"], ["a b.yml"], ["a.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], ["a.yml", "b.yml"], [], [], []],
+            ),
+            expect_equal(
+                "with a suffix, YAML references are the relative paths",
+                referenced_paths("yaml:require:.rb", "require:\n  - rubocop-rails\n  - ./lib/cop\n  - ../cop.rb\n  - <%= cop %>\n"),
+                ["./lib/cop.rb", "../cop.rb", "<%= cop %>"],
+            ),
+            expect_equal(
+                "a YAML reference that is no plain path is kept and marked",
+                [
+                    [is_unreadable("yaml:inherit_from", value) for value in referenced_paths("yaml:inherit_from", "inherit_from:" + text)]
+                    for text in [
+                        " config/*.yml",
+                        "\n  - a.yml\n  - https://example.com/a.yml\n",
+                        " &shared\n  - a.yml\n",
+                        " *shared",
+                        " |\n  a.yml\n",
+                        " [<%= name %>, a.yml]",
+                        "\n<% names.each do |name| %>\n  - a.yml\n<% end %>\n",
+                    ]
+                ],
+                [[True], [False, True], [True], [True], [True], [True, False], [True]],
+            ),
+            expect_equal(
+                "NEON references are the scalar or the list of a top-level key",
+                [
+                    referenced_paths("neon:includes", text)
+                    for text in [
+                        "includes:\n\t- a.neon # why\n\t- 'b c.neon'\nparameters:\n\tpaths:\n\t\t- no\n",
+                        "includes = [a.neon, b.neon]\n",
+                        "includes: [\n\ta.neon\n\tb.neon, c.neon\n]\n",
+                        "\"includes\":[a.neon]\n",
+                        "includes!:\n- a.neon\n",
+                        "  includes:\n    - a.neon\n  parameters:\n    level: 5\n",
+                        "parameters:\n\tincludes:\n\t\t- no.neon\n",
+                        "# includes: [no.neon]\n",
+                        "",
+                    ]
+                ],
+                [["a.neon", "b c.neon"], ["a.neon", "b.neon"], ["a.neon", "b.neon", "c.neon"], ["a.neon"], ["a.neon"], ["a.neon"], [], [], []],
+            ),
+            expect_equal(
+                "a dotted NEON reference is a key below another key",
+                [
+                    referenced_paths("neon:parameters.bootstrapFiles", text)
+                    for text in [
+                        "parameters:\n\tlevel: 5\n\n\tbootstrapFiles:\n\t\t- a.php\n\t\t- b.php\n\tpaths:\n\t\t- no\n",
+                        "parameters:\n    bootstrapFiles: [a.php]\nservices:\n    bootstrapFiles: [no.php]\n",
+                        "parameters:\n\tnested:\n\t\tbootstrapFiles: [no.php]\n",
+                        "bootstrapFiles: [no.php]\n",
+                        "parameters:\n",
+                        "parameters: {level: 5}\n",
+                    ]
+                ],
+                [["a.php", "b.php"], ["a.php"], [], [], [], []],
+            ),
+            expect_equal(
+                "a NEON reference that is no plain path is kept and marked",
+                [
+                    [is_unreadable("neon:parameters.scanFiles", value) for value in referenced_paths("neon:parameters.scanFiles", text)]
+                    for text in [
+                        "parameters:\n\tscanFiles:\n\t\t- a.php\n\t\t- %rootDir%/b.php\n",
+                        "parameters:\n\tscanFiles: [env(FILE)]\n",
+                        "parameters: {scanFiles: [a.php], level: 5}\n",
+                        "parameters: {\n\tscanFiles: [a.php]\n}\n",
+                        "{parameters: {scanFiles: [a.php]}}\n",
+                    ]
+                ],
+                [[False, True], [True], [True], [True], [True]],
+            ),
+            expect_equal(
+                "dx supplies some references, and names them when it lacks another one beside them",
+                [
+                    provided_reference(struct(config = struct(provided = ["vendor/acme/one/", "phar://tool.phar/"]), id = "tool"), value, path)
+                    for value, path in [
+                        ("../vendor/acme/one/rules.neon", "vendor/acme/one/rules.neon"),
+                        ("phar://tool.phar/conf/more.neon", "phar:/tool.phar/conf/more.neon"),
+                        ("vendor/acme/two/rules.neon", "vendor/acme/two/rules.neon"),
+                        ("vendored/a.neon", "vendored/a.neon"),
+                        ("../../a.neon", None),
+                    ]
+                ],
+                [(True, ""), (True, ""), (False, "the tool of dx does not have it, only vendor/acme/one/"), (False, ""), (False, "")],
             ),
             expect_equal(
                 "JavaScript references are the relative files a config imports",

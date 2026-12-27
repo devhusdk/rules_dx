@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::panic;
@@ -72,6 +73,101 @@ where
         RecvTimeoutError::Timeout => format!("{what} did not happen within {limit:?}"),
         RecvTimeoutError::Disconnected => format!("{what}: the waiting thread panicked"),
     })
+}
+
+#[inline]
+#[must_use]
+#[track_caller]
+pub fn before_test_ends<T>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T
+where
+    T: Send + 'static,
+{
+    within(what, time_left(), work)
+        .unwrap_or_else(|hung| panic!("{hung}\n{}", process_tree(std::process::id())))
+}
+
+#[inline]
+#[must_use]
+pub fn process_tree(root: u32) -> String {
+    let rows = processes();
+    let mut lines = Vec::new();
+    let mut pending = vec![(root, 0usize)];
+    let mut seen = BTreeSet::new();
+    while let Some((pid, depth)) = pending.pop() {
+        if !seen.insert(pid) {
+            continue;
+        }
+        let command = rows
+            .iter()
+            .find(|row| row.0 == pid)
+            .map_or("<unknown>", |row| row.2.as_str());
+        let indent = "  ".repeat(depth);
+        lines.push(format!("{indent}process {pid}: {command}"));
+        lines.extend(
+            threads(pid)
+                .iter()
+                .map(|thread| format!("{indent}  {thread}")),
+        );
+        pending.extend(
+            rows.iter()
+                .filter(|row| row.1 == pid)
+                .map(|row| (row.0, depth + 1)),
+        );
+    }
+    lines.join("\n")
+}
+
+#[cfg(unix)]
+fn processes() -> Vec<(u32, u32, String)> {
+    use dx_process_core::procs::{command_line_table, parent_and_name};
+    command_line_table()
+        .into_iter()
+        .filter_map(|(pid, command)| {
+            let (parent, _) = parent_and_name(pid)?;
+            Some((pid, parent, command.replace('\0', " ")))
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn processes() -> Vec<(u32, u32, String)> {
+    use dx_process_core::procs::{command_lines, process_table};
+    let commands = command_lines().unwrap_or_default();
+    process_table()
+        .into_iter()
+        .map(|(pid, parent, exe)| {
+            let command = commands
+                .iter()
+                .find(|info| info.pid == pid)
+                .map_or(exe, |info| info.command_line.clone());
+            (pid, parent, command)
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn threads(pid: u32) -> Vec<String> {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return Vec::new();
+    };
+    tasks
+        .filter_map(Result::ok)
+        .map(|task| {
+            let read = |name: &str| std::fs::read_to_string(task.path().join(name));
+            let state = read("stat")
+                .ok()
+                .and_then(|stat| Some(stat.rsplit_once(") ")?.1.chars().next()?.to_string()))
+                .unwrap_or_default();
+            let waiting_in = read("wchan").unwrap_or_default();
+            let id = task.file_name();
+            format!("thread {}: state {state}, in {waiting_in}", id.display())
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn threads(_pid: u32) -> Vec<String> {
+    Vec::new()
 }
 
 #[inline]
@@ -285,6 +381,25 @@ mod tests {
         let error =
             within("the never", Duration::ZERO, move || never.recv()).expect_err("never finishes");
         assert!(error.contains("the never did not happen"), "{error}");
+    }
+
+    #[test]
+    fn a_process_tree_names_the_children_of_a_process() {
+        let mut child = holder();
+        let tree = process_tree(std::process::id());
+        drop(child.stdin.take());
+        assert!(child_exits(&mut child, time_left()).unwrap().success());
+        let line = format!("  process {}: ", child.id());
+        let named = tree.lines().find(|found| found.starts_with(&line));
+        assert!(
+            named.is_some_and(|found| found.contains("holds_until_stdin_closes")),
+            "{tree}"
+        );
+    }
+
+    #[test]
+    fn work_that_finishes_in_time_is_returned() {
+        assert_eq!(before_test_ends("one", || 1u32), 1);
     }
 
     #[test]

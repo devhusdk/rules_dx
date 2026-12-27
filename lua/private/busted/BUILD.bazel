@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//lua:defs.bzl", "lua_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    ["dx_busted.lua"],
+    visibility = ["//visibility:public"],
+)
+
+lua_library(
+    name = "busted",
+    srcs = ["dx_busted.lua"],
+    strip_import_prefix = "/lua/private/busted",
+    tags = ["manual"],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "dx_busted.lua",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

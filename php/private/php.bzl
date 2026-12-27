@@ -1,6 +1,6 @@
 """Core PHP rules: php_library, php_binary and php_test on the pinned PHP, Composer and PHPUnit."""
 
-load("//cli/launcher:defs.bzl", "native_launcher_attrs", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "external_path", "runfiles_path")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE")
 load(":providers.bzl", "PhpInfo", "PhpTestInfo")
@@ -8,8 +8,6 @@ load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 visibility("public")
 
 PHP_SOURCE_EXTS = [".php"]
-
-NATIVE_LAUNCHER_ATTRS = native_launcher_attrs(Label("@php_launcher//:launcher"))
 
 _TOOL = Label("//php/private:tool.php")
 

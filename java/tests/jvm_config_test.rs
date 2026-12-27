@@ -530,19 +530,32 @@ fn wart_names(jar_env: &str) -> Set {
         .collect()
 }
 
+const WART_EXCLUDED_SCALA2: &[(&str, &[&str])] = &[(
+    "fires on the default argument call that Scala 2 types as Nothing",
+    &["Nothing"],
+)];
+
 #[test]
 fn wartremover_config_is_the_curated_set_of_each_pinned_plugin() {
-    let excluded = grouped(WART_EXCLUDED);
     let common = unique(lines("wartremover/config.txt"), "common warts");
     let newer = "wartremover/plugin_3_6.txt";
-    for (extras, jar) in [
+    for (extras, jar, own_excluded) in [
         (
             vec!["wartremover/scala2.txt", newer],
             "WARTREMOVER_2_13_JAR",
+            WART_EXCLUDED_SCALA2,
         ),
-        (vec!["wartremover/scala3.txt", newer], "WARTREMOVER_3_JAR"),
-        (vec!["wartremover/scala3.txt"], "WARTREMOVER_3_6_JAR"),
+        (
+            vec!["wartremover/scala3.txt", newer],
+            "WARTREMOVER_3_JAR",
+            &[],
+        ),
+        (vec!["wartremover/scala3.txt"], "WARTREMOVER_3_6_JAR", &[]),
     ] {
+        let excluded: Set = grouped(WART_EXCLUDED)
+            .union(&grouped(own_excluded))
+            .cloned()
+            .collect();
         let all: Set = wart_names(jar)
             .into_iter()
             .map(|name| {

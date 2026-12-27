@@ -13,7 +13,9 @@ dx.tools(language = "css", format = [], lint = ["ast_grep"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
+dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
 "#;
@@ -31,7 +33,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,php,python,ruby";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -241,6 +243,89 @@ def dx_generated_policy(name, **_kwargs):
                         ruff.combined()
                     );
                 }
+            }
+        }
+
+        case.write(".rubocop.yml", "inherit_from: .rubocop_todo.yml\n");
+        case.write(".rubocop_todo.yml", "inherit_from: [cops/base.yml]\n");
+        case.write(
+            "cops/base.yml",
+            "inherit_from: ../.cache/dx/config/rubocop/base.yml\nrequire:\n  - rubocop-rails\n  - ./acme\n",
+        );
+        case.write("cops/acme.rb", "");
+        let with_rubocop = "--repo_env=DX_CONFIGS=.rubocop.yml";
+        let rubocop = || case.bazel(&["build", FAMILIES, with_rubocop, "@dx_workspace//:rubocop"]);
+        assert_eq!(
+            bound(&case, with_rubocop, "rubocop", "a RuboCop config"),
+            set(&[
+                ".cache/dx/config/rubocop/base.yml",
+                ".rubocop.yml",
+                ".rubocop_todo.yml",
+                "cops/acme.rb",
+                "cops/base.yml",
+            ]),
+            "files that other files name"
+        );
+        let whole = rubocop();
+        assert!(whole.status.success(), "{}", whole.combined());
+        case.write(".rubocop_todo.yml", "inherit_from: cops/*.yml\n");
+        let glob = rubocop();
+        assert!(!glob.status.success(), "a glob builds");
+        for want in [".rubocop_todo.yml", "`cops/*.yml`", "only a plain path"] {
+            assert!(
+                glob.combined().contains(want),
+                "no {want}:\n{}",
+                glob.combined()
+            );
+        }
+
+        case.write(
+            "phpstan.neon",
+            "includes:\n\t- .cache/dx/config/phpstan/base.neon\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- vendor/phpstan/phpstan-strict-rules/rules.neon\n\t- stan/more.neon\nparameters:\n\tstubFiles: [stan/a.stub]\n",
+        );
+        case.write(
+            "stan/more.neon",
+            "includes: [baseline.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
+        );
+        for file in [
+            "scan.php",
+            "stan/a.stub",
+            "stan/baseline.php",
+            "stan/boot.php",
+        ] {
+            case.write(file, "<?php\n");
+        }
+        let with_phpstan = "--repo_env=DX_CONFIGS=phpstan.neon";
+        let phpstan = || case.bazel(&["build", FAMILIES, with_phpstan, "@dx_workspace//:phpstan"]);
+        assert_eq!(
+            bound(&case, with_phpstan, "phpstan", "a PHPStan config"),
+            set(&[
+                ".cache/dx/config/phpstan/base.neon",
+                "phpstan.neon",
+                "scan.php",
+                "stan/a.stub",
+                "stan/baseline.php",
+                "stan/boot.php",
+                "stan/more.neon",
+            ]),
+            "files that a PHPStan config names"
+        );
+        let chain = phpstan();
+        assert!(chain.status.success(), "{}", chain.combined());
+        for (include, reason) in [
+            ("%rootDir%/a.neon", "only a plain path"),
+            ("vendor/acme/rules.neon", "phpstan-strict-rules"),
+            ("gone.neon", "gone.neon"),
+        ] {
+            case.write("phpstan.neon", &format!("includes: [{include}]\n"));
+            let failed = phpstan();
+            assert!(!failed.status.success(), "{include} builds");
+            for want in [include, reason] {
+                assert!(
+                    failed.combined().contains(want),
+                    "no {want}:\n{}",
+                    failed.combined()
+                );
             }
         }
 

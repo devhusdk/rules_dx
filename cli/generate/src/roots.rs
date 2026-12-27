@@ -5,6 +5,7 @@ use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::iter;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_error::DxError;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -27,18 +28,30 @@ const MANIFEST: &str = "pyproject.toml";
 
 const UNLISTABLE: &str = "\"'\\,#%:`";
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Detected {
     pub configs: BTreeSet<String>,
     pub families: BTreeSet<String>,
+    pub flags: Result<BTreeSet<String>, DxError>,
+}
+
+impl Default for Detected {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            configs: BTreeSet::new(),
+            families: BTreeSet::new(),
+            flags: Ok(BTreeSet::new()),
+        }
+    }
 }
 
 impl From<BTreeSet<String>> for Detected {
     #[inline]
     fn from(families: BTreeSet<String>) -> Self {
         Self {
-            configs: BTreeSet::new(),
             families,
+            ..Self::default()
         }
     }
 }
@@ -58,7 +71,10 @@ pub fn is_config_name(name: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn is_listed_name(name: &str) -> bool {
-    name == GO_MOD || is_config_name(name)
+    [GO_MOD, MANIFEST].contains(&name)
+        || root_config_names()
+            .filter_map(|own| own.rsplit('/').next())
+            .any(|own| own == name)
 }
 
 #[inline]
@@ -91,6 +107,25 @@ pub(crate) fn record_path(config: &ToolConfig) -> String {
     format!("{}/{}/root.{}", bases_dir(), config_dir(config), config.ext)
 }
 
+#[derive(Debug)]
+pub(crate) struct Flags<'sync> {
+    pub(crate) names: &'sync Result<BTreeSet<String>, DxError>,
+    pub(crate) repo: &'sync str,
+}
+
+impl Flags<'_> {
+    fn bind(&self, config: &ToolConfig) -> bool {
+        self.names.as_ref().is_ok_and(|names| {
+            names.contains(&self.config_flag(config))
+                || names.contains(&format!("@{}//config:workspace", self.repo))
+        })
+    }
+
+    fn config_flag(&self, config: &ToolConfig) -> String {
+        format!("@{}//config:config_{}", self.repo, config.id)
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Roots {
     delete: Vec<&'static str>,
@@ -105,6 +140,7 @@ impl Roots {
     pub(crate) fn plan(
         root: &Path,
         configs: BTreeSet<String>,
+        flags: &Flags<'_>,
         selected: &[&'static ToolConfig],
     ) -> Result<Self, SyncError> {
         let ignore = path_io::read_if_exists(&root.join(GITIGNORE))?;
@@ -153,10 +189,10 @@ impl Roots {
             } else {
                 None
             };
-            if let Some(found) = &unread {
-                roots.notes.push(format!(
-                    "dx: warning: dx check does not read {found}; move its rules to {name}"
-                ));
+            if let Some(found) = &unread
+                && !flags.bind(config)
+            {
+                roots.notes.push(move_rules(found, name));
             }
             if wanted && unread.is_none() {
                 roots.made.push(config);
@@ -175,6 +211,7 @@ impl Roots {
         }
         roots.list(selected);
         roots.warn_of_tables(root, selected)?;
+        roots.warn_of_unread(root, flags, selected)?;
         Ok(roots)
     }
 
@@ -217,28 +254,89 @@ impl Roots {
     ) -> Result<(), SyncError> {
         for config in selected
             .iter()
-            .filter(|config| !config.pyproject_table.is_empty())
+            .filter(|config| !config.pyproject_table.is_empty() && !config.root_text.is_empty())
         {
-            let table = format!("[tool.{}]", config.pyproject_table);
-            let below = format!("[tool.{}.", config.pyproject_table);
             for path in self
                 .owned
                 .iter()
                 .filter(|path| path.rsplit('/').next() == Some(MANIFEST))
             {
-                let Some(bytes) = path_io::read_if_exists(&root.join(path))? else {
-                    continue;
-                };
-                if String::from_utf8_lossy(&bytes)
-                    .lines()
-                    .any(|line| line.starts_with(&table) || line.starts_with(&below))
-                {
+                if has_table(&root.join(path), config)? {
                     self.notes.push(format!(
-                        "dx: warning: dx check does not read {table} in {path}; move it to a {} in the same folder",
-                        config.root_name
+                        "dx: warning: dx check does not read [tool.{}] in {path}; move it to a {} in the same folder",
+                        config.pyproject_table, config.root_name
                     ));
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn warn_of_unread(
+        &mut self,
+        root: &Path,
+        flags: &Flags<'_>,
+        selected: &[&'static ToolConfig],
+    ) -> Result<(), SyncError> {
+        let before = self.notes.len();
+        let mut found: BTreeMap<(String, String), Vec<&ToolConfig>> = BTreeMap::new();
+        for config in selected
+            .iter()
+            .filter(|config| config.root_text.is_empty() && !flags.bind(config))
+        {
+            if let Some(name) = own_files(config).next()
+                && root_file(config, &self.owned).is_none()
+                && let Some(unread) = unread_file(root, config)?
+            {
+                self.notes.push(move_rules(&unread, name));
+            }
+            let accepted = config.suffixes.join(" or ");
+            for name in config.unread {
+                if !is_file(&root.join(name))? {
+                    continue;
+                }
+                let advice = if config.suffixes.iter().any(|suffix| name.ends_with(suffix)) {
+                    "wrap it".to_owned()
+                } else {
+                    format!("move its rules to a file that ends in {accepted}, wrap that")
+                };
+                found
+                    .entry(((*name).to_owned(), advice))
+                    .or_default()
+                    .push(config);
+            }
+            if !config.pyproject_table.is_empty()
+                && self.owned.contains(MANIFEST)
+                && has_table(&root.join(MANIFEST), config)?
+            {
+                found
+                    .entry((
+                        format!("[tool.{}] in {MANIFEST}", config.pyproject_table),
+                        format!("move it to a file that ends in {accepted}, wrap that"),
+                    ))
+                    .or_default()
+                    .push(config);
+            }
+        }
+        for ((name, advice), tools) in found {
+            let ids: Vec<&str> = tools.iter().map(|config| config.id).collect();
+            let names: Vec<String> = tools
+                .iter()
+                .map(|config| format!("--{}", flags.config_flag(config)))
+                .collect();
+            self.notes.push(format!(
+                "dx: warning: dx check does not read {name} for {}; {advice} in a dx_tool_config and set {} in .bazelrc",
+                ids.join(" and "),
+                names.join(" and ")
+            ));
+        }
+        if let Err(problem) = flags.names
+            && self.notes.len() > before
+        {
+            self.notes.truncate(before);
+            self.notes.push(format!(
+                "dx: warning: dx cannot tell which configs .bazelrc binds: {problem}"
+            ));
         }
         Ok(())
     }
@@ -295,6 +393,28 @@ fn is_present(path: &Path) -> Result<bool, SyncError> {
         Err(error) if is_absent(&error) => Ok(false),
         Err(error) => Err(io_error(path)(error)),
     }
+}
+
+fn is_file(path: &Path) -> Result<bool, SyncError> {
+    match fs::metadata(path) {
+        Ok(metadata) => Ok(metadata.is_file()),
+        Err(error) if is_absent(&error) => Ok(false),
+        Err(error) => Err(io_error(path)(error)),
+    }
+}
+
+fn has_table(manifest: &Path, config: &ToolConfig) -> Result<bool, SyncError> {
+    let table = format!("[tool.{}]", config.pyproject_table);
+    let below = format!("[tool.{}.", config.pyproject_table);
+    Ok(path_io::read_if_exists(manifest)?.is_some_and(|bytes| {
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .any(|line| line.starts_with(&table) || line.starts_with(&below))
+    }))
+}
+
+fn move_rules(found: &str, name: &str) -> String {
+    format!("dx: warning: dx check does not read {found}; move its rules to {name}")
 }
 
 fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncError> {

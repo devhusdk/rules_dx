@@ -1,7 +1,7 @@
 """Quality tool rows for the cc family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
@@ -38,7 +38,7 @@ TOOLS = [
     ),
     tool(
         id = "clang_syntax",
-        suppressions = markers(["#pragma GCC diagnostic ignored", "#pragma clang diagnostic ignored"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
+        suppressions = markers([ignore(["#pragma GCC diagnostic ignored", "#pragma clang diagnostic ignored"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
         support = [
             row(
@@ -61,9 +61,9 @@ TOOLS = [
     ),
     tool(
         id = "clang_tidy",
-        suppressions = markers(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"]),
+        suppressions = markers([ignore(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-tidy"], ships_config = True),
+        config = config(suffixes = [".clang-tidy"], ships_config = True, unread = [".clang-tidy"]),
         severity = severity(categories = {
             "bugprone-": "warning",
             "cert-": "warning",
@@ -106,7 +106,7 @@ TOOLS = [
     ),
     tool(
         id = "nvcc_syntax",
-        suppressions = markers(["#pragma nv_diag_suppress"], [".cu", ".cuh"]),
+        suppressions = markers([ignore(["#pragma nv_diag_suppress"], [".cu", ".cuh"])]),
         adapters = {"typecheck": ["cuda"]},
         support = [
             row(

@@ -1,16 +1,20 @@
 """Quality tool rows for the ruby family."""
 
-load("//core/quality:tool_defs.bzl", "config", "markers", "own_guard", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "rubocop",
-        suppressions = markers(["rubocop:disable"], [".rake", ".rb"]),
+        suppressions = markers([ignore(["rubocop:disable"], [".rake", ".rb"])]),
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],
+            files = [".rubocop.yml", ".config/.rubocop.yml", ".config/rubocop/config.yml"],
+            ext = "yml",
+            comment = "#",
+            references = ["yaml:inherit_from", "yaml:require:.rb"],
             ships_config = True,
         ),
         severity = severity(default = "warning", categories = {"Security/": "error"}),

@@ -318,6 +318,8 @@
 		],
 		"lua/pins.json": [
 			"archives/dx_ldoc",
+			"archives/dx_luacats_busted",
+			"archives/dx_luacats_luassert",
 			"archives/dx_luacov",
 			"archives/dx_luacov_reporter_lcov",
 			"archives/dx_luafilesystem",
@@ -418,6 +420,12 @@
 		"ruby/pins.json": [
 			"archives/benchmark-ips",
 			"archives/bundler",
+			"archives/libclang_linux_arm64",
+			"archives/libclang_linux_x86_64",
+			"archives/libclang_macos_arm64",
+			"archives/libclang_macos_x86_64",
+			"archives/libclang_windows_arm64",
+			"archives/libclang_windows_x86_64",
 			"archives/rules_ruby",
 			"archives/simplecov",
 			"archives/simplecov-lcov",

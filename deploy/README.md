@@ -1213,26 +1213,43 @@ A live run refuses, with exit code 1, when:
 
 ## Base images
 
-Container images build on distroless base images, pinned by digest and
-fetched with `rules_oci` and `rules_pkg`.
+[`oci_image_from_binary`](#oci_image_from_binary) builds on these images, which
+rules_dx pins by digest. Choose one with `base`:
 
-| Repository           | Image                                 |
-| -------------------- | ------------------------------------- |
-| `@distroless_static` | `gcr.io/distroless/static-debian13`   |
-| `@distroless_cc`     | `gcr.io/distroless/cc-debian13`       |
-| `@distroless_python` | `gcr.io/distroless/python3-debian13`  |
-| `@distroless_java`   | `gcr.io/distroless/java21-debian13`   |
-| `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian13` |
-
-Each pin is the multi-arch index digest. `@<name>_linux_amd64` and
-`@<name>_linux_arm64_v8` hold the single-platform images.
-
-```sh
-bazel build @distroless_static
-```
+| `base`   | Image                                 |
+| -------- | ------------------------------------- |
+| `static` | `gcr.io/distroless/static-debian13`   |
+| `cc`     | `gcr.io/distroless/cc-debian13`       |
+| `python` | `gcr.io/distroless/python3-debian13`  |
+| `java`   | `gcr.io/distroless/java21-debian13`   |
+| `node`   | `gcr.io/distroless/nodejs22-debian13` |
+| `dotnet` | `mcr.microsoft.com/dotnet/runtime`    |
 
 The first build fetches the layers. Later builds use the Bazel cache and need
 no network.
+
+For [`oci_image`](#oci_image), pull the base image in your own `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "rules_oci", version = "2.3.5")
+
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "static_base",
+    digest = "sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a",
+    image = "gcr.io/distroless/static-debian13",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64/v8",
+    ],
+)
+use_repo(
+    oci,
+    "static_base",
+    "static_base_linux_amd64",
+    "static_base_linux_arm64_v8",
+)
+```
 
 ## oci_image_from_binary
 
@@ -1353,13 +1370,14 @@ Linux-target Rust and cc toolchains.
 
 Use `oci_image` when you choose the layers of a container image yourself. It is
 the `oci_image` of the `rules_oci` module, and also checks the image config.
+[Base images](#base-images) shows how to declare `@static_base`.
 
 ```starlark
 load("@rules_dx//deploy:defs.bzl", "oci_image")
 
 oci_image(
     name = "image",
-    base = "@distroless_static",
+    base = "@static_base",
     entrypoint = ["/app/hello"],
     structure_tests = ["image_test.yaml"],
     tars = [":hello_layer"],
@@ -2003,6 +2021,9 @@ comes from it.
 
 Except for `cloudflare_pages_deploy`, a dry run writes into the workspace
 root, or into one directory you pass after `--`. A second argument is refused.
+Files in the workspace root count as part of your change, and `dx lint` stops
+when one is too large. Pass a directory outside the workspace, or delete the
+files afterwards.
 
 `git` and the tools a rule's section says it needs come from your `PATH`. Every
 other tool comes with rules_dx, and is fetched only when a target you build

@@ -17,9 +17,12 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let dir_text = dir.to_string_lossy();
     let resolver = resolver(workspace, set)?;
     let mut args = vec![resolver.as_str(), "--", "--dir", &dir_text];
-    if let Selection::Packages(ref packages) = *selection {
-        for package in packages {
-            args.extend(["--upgrade", package]);
+    match *selection {
+        Selection::Full => args.push("--upgrade-all"),
+        Selection::Packages(ref packages) => {
+            for package in packages {
+                args.extend(["--upgrade", package]);
+            }
         }
     }
     Ok(BackendPlan::Run {

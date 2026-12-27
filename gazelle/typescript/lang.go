@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,12 @@ const (
 	packageName  = "pkg"
 )
 
+var allKinds = func() map[string]rule.KindInfo {
+	kinds := maps.Clone(typescriptKinds)
+	maps.Copy(kinds, typesKinds)
+	return kinds
+}()
+
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    common.LibraryKindInfo(),
@@ -43,7 +50,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true},
 	}
 }
 
@@ -77,11 +84,13 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
-		Kinds:        typescriptKinds,
+		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:        allKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			packageKind: "@aspect_rules_js//npm:defs.bzl",
+			packageKind:      "@aspect_rules_js//npm:defs.bzl",
+			typesKind:        "javascript:defs.bzl",
+			typesSourcesKind: "javascript:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -209,7 +218,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
-	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
+	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
+	if projectErr != nil {
+		common.FailManifest(rep, projectErr)
+		return language.GenerateResult{}
+	}
+	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	if (!inProject || project.Dir != args.Rel) && common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		deps, err := common.TSConfigDeps(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
@@ -317,6 +335,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
+	naming.JoinCycles(args, plans, func(p common.JSSource) bool {
+		return !p.Test && !IsDeclaration(p.Src) && keepsLibrary[p.Src] && !dropped[p.Src]
+	})
 	claim := func() []Claimant {
 		claimants := make([]Claimant, 0, len(plans)*2)
 		for _, p := range plans {
@@ -325,7 +346,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				library.Source, library.Sole = path.Join(args.Rel, p.Src), true
 				library.Yield = func() { dropped[p.Src] = true }
 			}
-			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held {
+			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held && !p.Joined {
 				claimants = append(claimants, library)
 			}
 			if runs[p.Src] {
@@ -400,14 +421,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		libraries = append(libraries, p.Libraries...)
-		if p.Held {
+		if p.Held || p.Joined {
 			continue
 		}
 		r := rule.NewRule(libraryKind, p.Name)
 		if IsDeclaration(p.Src) {
 			r.SetAttr("declaration_srcs", []string{p.Src})
 		} else {
-			r.SetAttr("srcs", []string{p.Src})
+			r.SetAttr("srcs", p.LibrarySources())
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(args, r, tsconfig, modes)
@@ -415,7 +436,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkProgramLibrary(r)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.LibraryRefs())))
 	}
 	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
 	if err != nil {

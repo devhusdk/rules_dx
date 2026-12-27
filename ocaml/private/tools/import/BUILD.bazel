@@ -47,6 +47,7 @@ rust_test(
         ":ocaml_import_lib",
         "//cli/import:dx_import",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )

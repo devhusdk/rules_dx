@@ -31,6 +31,50 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 - Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
 
+### RuboCop config
+
+When your repo has a `.rubocop.yml`, `dx check` uses it instead of the config rules_dx ships. To start from the shipped rules and change some, inherit them:
+
+```yaml
+inherit_from: .cache/dx/config/rubocop/base.yml
+
+Metrics/ParameterLists:
+  Max: 8
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- dx also finds `.config/.rubocop.yml` and `.config/rubocop/config.yml`. It uses the first of the three, and none in a subfolder.
+- Your `.rubocop_todo.yml` counts when `inherit_from` names it.
+- Write plain paths inside the repo in `inherit_from`. `dx check` fails on a glob, a URL, a YAML anchor or ERB there. The same goes for your own Ruby files in `require`, which start with `./`.
+- Set `TargetRubyVersion` below `AllCops`. `dx check` does not take the version from `.ruby-version` or `Gemfile.lock`.
+- `dx check` skips the files that `Exclude` below `AllCops` lists.
+- When your config needs another gem, such as `rubocop-rails`, [use the `rubocop` of your own lock](https://github.com/devhusdk/rules_dx/blob/main/ruby/README.md#formatting-and-linting).
+- Plain `rubocop` needs the gems of the shipped config in your `Gemfile` when you inherit it.
+
+### PHPStan config
+
+When your repo has a `phpstan.neon`, `dx check` uses it instead of the config rules_dx ships. To start from the shipped rules and change some, include them:
+
+```yaml
+includes:
+  - .cache/dx/config/phpstan/base.neon
+  - phpstan-baseline.neon
+
+parameters:
+  checkMissingCallableSignature: false
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- Set no `level` when you include the shipped rules, and do not include the two extensions below. PHPStan would run each shared rule twice, so errors double and a baseline no longer fits. Without the shipped rules, set a `level`.
+- dx uses the first of `.phpstan.neon`, `phpstan.neon`, `.phpstan.neon.dist`, `phpstan.neon.dist`, `.phpstan.dist.neon` and `phpstan.dist.neon`, and none in a subfolder.
+- A baseline, `.neon` or `.php`, counts when `includes` names it.
+- Write plain paths inside the repo in `includes`, `bootstrapFiles`, `scanFiles` and `stubFiles`. `dx check` fails on a parameter such as `%rootDir%` there. It does not read `scanDirectories`: list the files in `scanFiles`.
+- You can include the rules of `phpstan-strict-rules` and `phpstan-deprecation-rules` from `vendor/phpstan/`. `dx check` uses its own copy of both, and fails on any other file in `vendor/`. It loads no extension on its own, also when you use `phpstan/extension-installer`.
+- For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.
+- `dx check` skips the files that `excludePaths` lists. The targets to check come from your `BUILD.bazel` files, not from `paths`.
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

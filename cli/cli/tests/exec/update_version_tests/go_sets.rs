@@ -99,7 +99,9 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     let (code, out, err) = run_go(&harness, &runner, &GO_UPDATE);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(
-        out.contains("refreshed go via `dx update --apply go`"),
+        out.contains(
+            "refreshed go via `dx update --apply go` automatically (third_party/go/go.sum regenerated)"
+        ),
         "{out}"
     );
     assert_eq!(
@@ -138,6 +140,17 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
         assert!(Path::new(env_2[key]).starts_with(scratch), "{key}");
     }
     assert!(!scratch.exists(), "scratch must be removed");
+}
+
+#[test]
+fn consumer_go_set_names_no_lock_when_none_changed() {
+    let harness = go_harness("update-consumer-go-same-sum");
+    let widened = GO_MOD.replace("v0.6.0", "v0.7.0");
+    let sum = read(&harness, "third_party/go/go.sum");
+    let runner = GoRunner::new(Some(0i32), &[("go.sum", &sum), ("go.mod", &widened)]);
+    let (code, out, err) = run_go(&harness, &runner, &GO_UPDATE);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("automatically\n"), "{out}");
 }
 
 #[test]

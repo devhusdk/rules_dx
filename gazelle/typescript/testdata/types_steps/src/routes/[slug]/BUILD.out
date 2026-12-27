@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_types_sources")
+
+javascript_library(
+    name = "page_server",
+    srcs = ["+page.server.js"],
+    visibility = ["//visibility:public"],
+    deps = ["//:tsconfig"],
+)
+
+javascript_types_sources(
+    name = "types_srcs",
+    data = ["+page.server.js"],
+    visibility = ["//:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

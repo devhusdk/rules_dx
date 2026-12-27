@@ -1,7 +1,8 @@
 """The php_phar_tool rule: one pinned phar on the pinned PHP, as one executable."""
 
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "rf", "write_launcher")
+load("//php/private:php.bzl", "rf", "write_launcher")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
 visibility("private")

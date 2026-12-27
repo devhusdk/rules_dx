@@ -1234,6 +1234,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 }
 
 type ResolveSpec struct {
+	TypesConfig         string
 	LanguageName        string
 	WantKind            string
 	Attr                string
@@ -1327,6 +1328,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 	defer KeepComputed(r, from)
 	imported := lookupImports(c, ix, r, refs, from, spec)
+	if spec.TypesConfig != "" {
+		imported.deps = append(imported.deps, spec.TypesConfig)
+	}
 	if adopted, isAdopted := adoptionOf(r); isAdopted {
 		resolveAdopted(c, r, adopted, from, spec, imported)
 		return
@@ -1536,7 +1540,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 		}
-		if len(matches) == 0 && asset {
+		if len(matches) == 0 && asset && ref.Ext != ".json" {
 			placed = false
 			spec.MarkUsed(name)
 			continue

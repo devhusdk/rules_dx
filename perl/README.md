@@ -28,8 +28,11 @@ run it, so an `if` or a variable is an error that names the line. Run
 
 2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
-   `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
+   It also adds the distributions that your code loads to the `deps` of your
+   targets.
+
+By hand, depend on a distribution as `@cpan//Text-CSV`, or on a script under
+its `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 
 To add another package and refresh the lock:
 

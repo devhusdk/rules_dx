@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,8 +56,8 @@ func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 		"build.zig": "const b = @import(\"never_parsed\");\n",
 		"notes.txt": "not a source\n",
 	})
-	if failed(lang) || len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), failed(lang))
+	if failed(lang) || len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules (failed=%v), want the library and the build script", len(result.Gen), failed(lang))
 	}
 	lib := result.Gen[0]
 	if lib.Kind() != LibraryKind || lib.Name() != "greet" || lib.AttrString("main") != "greet.zig" {
@@ -70,6 +71,44 @@ func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 	}
 	if lib.Attr("extra_srcs") != nil {
 		t.Errorf("extra_srcs = %v, want none", lib.AttrStrings("extra_srcs"))
+	}
+}
+
+func TestGenerateChecksBuildScriptWithoutCompilingIt(t *testing.T) {
+	lang := NewLanguage()
+	result := generate(t, lang, map[string]string{
+		"build.zig": "const dep = @import(\"some_dependency\");\n",
+	})
+	if failed(lang) || len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules (failed=%v), want the build script", len(result.Gen), failed(lang))
+	}
+	script := result.Gen[0]
+	if script.Kind() != LibraryKind || script.AttrString("main") != "build.zig" {
+		t.Fatalf("build script = %s(%s, main=%s)", script.Kind(), script.Name(), script.AttrString("main"))
+	}
+	if tags := script.AttrStrings("tags"); !slices.Contains(tags, "no-typecheck") {
+		t.Errorf("tags = %v, want no-typecheck", tags)
+	}
+	if specs := lang.Imports(nil, script, nil); len(specs) != 0 {
+		t.Errorf("build script is importable as %v", specs)
+	}
+}
+
+func TestGenerateDropsBuildScriptRuleWithoutItsFile(t *testing.T) {
+	lang := NewLanguage()
+	result := generateWithBuild(t, lang, map[string]string{"greet.zig": ""},
+		"zig_library(\n    name = \"build_script\",\n    main = \"build.zig\",\n)\n")
+	if !slices.ContainsFunc(result.Empty, func(r *rule.Rule) bool { return r.Name() == "build_script" }) {
+		t.Errorf("empty rules do not drop build_script")
+	}
+}
+
+func TestGenerateLeavesAListedBuildScriptAlone(t *testing.T) {
+	lang := NewLanguage()
+	result := generateWithBuild(t, lang, map[string]string{"build.zig": ""},
+		"zig_library(\n    name = \"mine\",\n    main = \"build.zig\",\n)\n")
+	if slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "build_script" }) {
+		t.Errorf("generated a second target for build.zig")
 	}
 }
 
@@ -444,4 +483,19 @@ func TestGenerateMainImportedByLibrary(t *testing.T) {
 		fixture.Step{Write: map[string]string{"root.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig"]`, "cli.deps": `[":demo"]`}},
 		fixture.Step{Remove: []string{"root.zig"}, Want: map[string]string{"demo": "", "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": ""}},
 	)
+}
+
+func TestGenerateMainReportsUnresolvedImportsOfABinaryWithDeps(t *testing.T) {
+	result := generateWithBuild(t, NewLanguage(), map[string]string{
+		"main.zig": "const nope = @import(\"nope\");\npub fn main() void {}\n",
+	}, "zig_binary(\n    name = \"main\",\n    main = \"main.zig\",\n    deps = [\"//other\"],\n)\n")
+	for i, r := range result.Gen {
+		if r.Name() == "main" {
+			if got := common.MustAs[common.ImportSet](result.Imports[i]); got.Optional || !slices.Contains(got.Names, "nope") {
+				t.Errorf("imports = %+v, want a required nope", got)
+			}
+			return
+		}
+	}
+	t.Fatal("no main rule")
 }

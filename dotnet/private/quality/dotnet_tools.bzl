@@ -1,13 +1,13 @@
 """Quality tool rows for the dotnet family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "csc",
-        suppressions = markers(["#pragma warning disable"], [".cs"]),
+        suppressions = markers([ignore(["#pragma warning disable"], [".cs"])]),
         adapters = {"typecheck": ["csharp"]},
         severity = severity(default = "error"),
         support = [
@@ -24,7 +24,7 @@ TOOLS = [
         id = "csharpier",
         suppressions = unguarded(["csharpier-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["csharp"]},
-        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False),
+        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False, unread = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"]),
         support = [
             row(
                 capability = "format",
@@ -50,7 +50,7 @@ TOOLS = [
     ),
     tool(
         id = "fsc",
-        suppressions = markers(["#nowarn"], [".fs", ".fsx"]),
+        suppressions = markers([ignore(["#nowarn"], [".fs", ".fsx"])]),
         adapters = {"typecheck": ["fsharp"]},
         severity = severity(default = "error"),
         support = [
@@ -65,9 +65,9 @@ TOOLS = [
     ),
     tool(
         id = "fsharplint",
-        suppressions = markers(["fsharplint:disable"], [".fs", ".fsx"]),
+        suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
         adapters = {"lint": ["fsharp"]},
-        config = config(suffixes = [".json"], ships_config = True),
+        config = config(suffixes = [".json"], ships_config = True, unread = ["fsharplint.json"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -81,9 +81,9 @@ TOOLS = [
     ),
     tool(
         id = "roslyn",
-        suppressions = markers(["SuppressMessage"], [".cs"]),
+        suppressions = markers([ignore(["SuppressMessage"], [".cs"])]),
         adapters = {"lint": ["csharp"]},
-        config = config(suffixes = [".globalconfig"], ships_config = True),
+        config = config(suffixes = [".globalconfig"], ships_config = True, unread = [".globalconfig"]),
         severity = severity(default = "warning", categories = {
             "CA2100": "error",
             "CA2109": "error",

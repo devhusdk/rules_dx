@@ -435,6 +435,22 @@ PINS = {
                 ],
                 "version": "1.5.0",
             },
+            "dx_luacats_busted": {
+                "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+                "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+                "urls": [
+                    "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+                ],
+                "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+            },
+            "dx_luacats_luassert": {
+                "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+                "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+                "urls": [
+                    "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+                ],
+                "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
+            },
             "dx_luacov": {
                 "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",
                 "strip_prefix": "luacov-0.17.0",
@@ -871,6 +887,22 @@ PINS = {
                 "type": "zip",
                 "urls": [
                     "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_windows_arm64": {
+                "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_windows_x86_64": {
+                "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
                 ],
                 "version": "18.1.1",
             },
@@ -1654,6 +1686,22 @@ ARCHIVES = {
         ],
         "version": "18.1.1",
     },
+    "dx_libclang_windows_arm64": {
+        "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_x86_64": {
+        "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
+        ],
+        "version": "18.1.1",
+    },
     "dx_libfuzzer_dotnet": {
         "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",
         "strip_prefix": "libfuzzer-dotnet-bd39d4e88d715ab460a929943645be2a186cde52",
@@ -1661,6 +1709,22 @@ ARCHIVES = {
             "https://github.com/Metalnem/libfuzzer-dotnet/archive/bd39d4e88d715ab460a929943645be2a186cde52.tar.gz",
         ],
         "version": "bd39d4e88d715ab460a929943645be2a186cde52",
+    },
+    "dx_luacats_busted": {
+        "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+        "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+        "urls": [
+            "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+        ],
+        "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+    },
+    "dx_luacats_luassert": {
+        "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+        "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+        "urls": [
+            "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+        ],
+        "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
     },
     "dx_luacov": {
         "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",

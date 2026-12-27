@@ -18,6 +18,13 @@ zig_test(
     deps = [":greet"],
 )
 
+zig_library(
+    name = "build_script",
+    main = "build.zig",
+    tags = ["no-typecheck"],
+    visibility = ["//visibility:public"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

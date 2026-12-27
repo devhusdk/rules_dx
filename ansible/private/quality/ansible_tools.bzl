@@ -1,16 +1,16 @@
 """Quality tool rows for the ansible family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "ansible_lint",
-        suppressions = markers(["noqa"], [".yaml", ".yml"]),
+        suppressions = markers([ignore(["noqa"], [".yaml", ".yml"])]),
         adapters = {"lint": ["ansible"]},
-        config = config(suffixes = [".ansible-lint", ".yml", ".yaml"], ships_config = True, config_source = "ansible-lint moderate and production profiles"),
+        config = config(suffixes = [".ansible-lint", ".yml", ".yaml"], ships_config = True, config_source = "ansible-lint moderate and production profiles", unread = [".ansible-lint", ".ansible-lint.yml", ".ansible-lint.yaml", ".config/ansible-lint.yml", ".config/ansible-lint.yaml"]),
         severity = severity(default = "warning", categories = {
             "command-instead-of-module": "error",
             "internal-error": "error",

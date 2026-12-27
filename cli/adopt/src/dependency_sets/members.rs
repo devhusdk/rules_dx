@@ -122,7 +122,7 @@ fn members_of(
                 return matching(&dir, CABAL_FILES, &files);
             }
             let mut found = Vec::new();
-            for package in &listed {
+            for package in listed.iter().filter(|package| !package.contains("://")) {
                 let entry = package.trim_matches(',').trim_end_matches('/');
                 let (member, file) = if name_matches(CABAL_FILES, entry) {
                     entry.rsplit_once('/').unwrap_or((".", entry))

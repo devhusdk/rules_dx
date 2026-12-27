@@ -1,8 +1,6 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
-#[cfg(unix)]
-use crate::lock_hubs::lock_of;
-use crate::lock_hubs::{MODULE_FILE, manifest_of, state_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -271,6 +269,41 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
     for ecosystem in ["fpm", "zig"] {
         let manifest = manifest_of(ecosystem).expect("hub");
         assert_eq!(unlocked(&[(manifest, "{ [ (")]), [manifest], "{ecosystem}");
+    }
+}
+
+#[test]
+fn a_terraform_project_is_unlocked_while_a_file_of_it_requires_a_provider() {
+    let glob = manifest_of("terraform").expect("hub");
+    let bare = "terraform {\n  required_version = \">= 1.0\"\n}\n";
+    let needs = "terraform {\n  required_providers {\n    null = \"~> 3.0\"\n  }\n}\n";
+    let json = "{\"terraform\": {\"required_providers\": {\"null\": \"~> 3.0\"}}}";
+    let nested = format!(
+        "{MODULE}{}",
+        lock_stanza("terraform", "terraform", "nested")
+    );
+    for (files, wanted) in [
+        (vec![("main.tf", bare)], vec![]),
+        (vec![("main.tf", needs)], vec![glob]),
+        (vec![("main.tf", bare), ("versions.tf", needs)], vec![glob]),
+        (
+            vec![("main.tf", bare), ("versions.tf.json", json)],
+            vec![glob],
+        ),
+        (
+            vec![("main.tf", bare), ("versions.tf.json", "{")],
+            vec![glob],
+        ),
+        (
+            vec![("main.tf", needs), (lock_of("terraform").expect("hub"), "")],
+            vec![],
+        ),
+        (
+            vec![("main.tf", needs), (MODULE_FILE, nested.as_str())],
+            vec![],
+        ),
+    ] {
+        assert_eq!(unlocked(&files), wanted, "{files:?}");
     }
 }
 

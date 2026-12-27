@@ -164,7 +164,7 @@ _rust_browser_test_crate = rule(
 )
 
 def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs, test_crate = None, target = "web", bindgen_flags = []):
-    """Declares a wasm-bindgen bundle and, when checks is set, the check targets of its sources. test_crate names the target to declare for the checks of a browser test, whose bundle leaves out the code under cfg(test)."""
+    """Declares a wasm-bindgen bundle and, when checks is set, the check targets of its sources. test_crate names the target that holds the sources of a browser test for its checks, because the bundle leaves out the code under cfg(test)."""
     kwargs = cross_lint_compile_only(kwargs)
     kwargs = rust_target_lint(name, kwargs, test_crate)
     upstream = name + "_upstream"
@@ -187,7 +187,7 @@ def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs,
         _rust_browser_forward,
         name = name,
         checks = checks,
-        srcs = srcs,
+        srcs = srcs if test_crate == None else None,
         upstream = bindgen,
         wasm_file = wasm_input,
         visibility = visibility,

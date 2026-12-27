@@ -1,18 +1,26 @@
+mod cabal;
 mod cargo;
 mod composer_json;
 mod go_mod;
 mod json;
+mod julia_project;
 mod list;
+mod opam;
 mod package_json;
+mod pubspec;
 mod pyproject;
 #[cfg(test)]
 mod tests;
 
+pub use cabal::Cabal;
 pub use cargo::CargoToml;
 pub use composer_json::ComposerJson;
 pub use go_mod::GoMod;
 pub use json::JsonScan;
+pub use julia_project::JuliaProject;
+pub use opam::Opam;
 pub use package_json::PackageJson;
+pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
 
 pub const DEV: &str = "dev";
@@ -35,6 +43,7 @@ pub struct Dependency {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct New<'a> {
     pub group: &'a str,
+    pub id: &'a str,
     pub name: &'a str,
     pub requirement: &'a str,
 }

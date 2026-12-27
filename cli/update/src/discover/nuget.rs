@@ -34,6 +34,12 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!("{base}/{}/index.json", name.to_ascii_lowercase()))?;
+    newest(&body, false)
+}
+
 fn declaration(line: &str) -> Option<(String, String)> {
     let tokens = paket::words(line);
     let [(_, _, kind), (_, _, id), ref rest @ ..] = *tokens.as_slice() else {

@@ -3,7 +3,7 @@ use dx_lockfiles::julia::{Package, Project, Release};
 
 use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
-use toml_edit::Item;
+use toml_edit::{DocumentMut, Item};
 
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
@@ -30,10 +30,8 @@ pub fn outdated(
             Release::Git | Release::Path | Release::Stdlib => None,
         });
     compare_declared(set, declared, scope, release_cmp, |name| {
-        let first = name.chars().next().unwrap_or('_');
-        let url = format!("{base}/{first}/{name}/Versions.toml");
         let latest = fetch
-            .get(&url)
+            .get(&registered(base, name, "Versions.toml"))
             .and_then(|body| newest(&body, prereleases))?;
         Ok(Some(Latest {
             prerelease: latest.contains('-'),
@@ -44,8 +42,31 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&registered(base, name, "Versions.toml"))?;
+    newest(&body, false)
+}
+
+#[inline]
+pub fn uuid(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&registered(base, name, "Package.toml"))?;
+    let doc: DocumentMut = body
+        .parse()
+        .map_err(|error| DxError::failure(format!("invalid Package.toml: {error}")))?;
+    doc.get("uuid")
+        .and_then(Item::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| DxError::failure("no uuid in Package.toml"))
+}
+
+fn registered(base: &str, name: &str, file: &str) -> String {
+    let first = name.chars().next().unwrap_or('_').to_ascii_uppercase();
+    format!("{base}/{first}/{name}/{file}")
+}
+
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
-    let doc: toml_edit::DocumentMut = body
+    let doc: DocumentMut = body
         .parse()
         .map_err(|error| DxError::failure(format!("invalid Versions.toml: {error}")))?;
     let mut best: Option<String> = None;

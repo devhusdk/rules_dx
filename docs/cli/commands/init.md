@@ -126,7 +126,7 @@ wrote pnpm-workspace.yaml
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides` or `resolutions` and your registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
-- A dependency that starts with `patch:`, `portal:` or `exec:` stops the import. Replace it, then run `dx init --apply` again.
+- A dependency that starts with `patch:`, `portal:` or `exec:` stops the import. The error says what to write instead. Change it, then run `dx init --apply` again.
 
 ## Build scripts
 

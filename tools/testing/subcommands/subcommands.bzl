@@ -20,6 +20,7 @@ _STDERR = {
     "compile_check": "usage: LOG STATUS",
     "csharp_lock": "--dotnet is missing",
     "dart_lock": "--dart is missing",
+    "elixir_import": "--elixir is missing",
     "deploy_tool": "deploy_tool: DX_DEPLOY_CONFIG not set",
     "haskell_lock": "--cabal is missing",
     "hasher": "usage: hasher",
@@ -35,6 +36,7 @@ _STDERR = {
     "release_tool": "usage: release_tool",
     "ruby_import": "--ruby is missing",
     "size_checker": "usage: size_checker",
+    "swift_import": "--swift is missing",
     "swift_lock": "--swift is missing",
 }
 

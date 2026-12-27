@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "swiftpkg",
 				"resolver": "@rules_dx//swift/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["Package.swift"],
+					"tool": "@rules_dx//swift/private/tools/import"
+				}
 			}
 		]
 	},

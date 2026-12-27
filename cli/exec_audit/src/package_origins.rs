@@ -15,6 +15,20 @@ pub fn package_origins(workspace: &Path, set: &ResolvedSet) -> Result<Origins, A
     if !records_registries(set.ecosystem) {
         return Ok(Origins::Public);
     }
+    let mut sources: BTreeMap<String, Vec<PackageSource>> = BTreeMap::new();
+    for package in locked_packages(workspace, set)? {
+        sources
+            .entry(package.name)
+            .or_default()
+            .push(package.source);
+    }
+    Ok(Origins::locked(sources.into_iter().map(|(name, found)| {
+        let origin = origin(set.ecosystem, &found);
+        (name, origin)
+    })))
+}
+
+fn locked_packages(workspace: &Path, set: &ResolvedSet) -> Result<Vec<LockedPackage>, AuditError> {
     let policy = audit_policy::load_security_policy(workspace)?;
     let files: Vec<&String> = match set.ecosystem {
         Ecosystem::Go => set.manifests.iter().collect(),
@@ -28,17 +42,23 @@ pub fn package_origins(workspace: &Path, set: &ResolvedSet) -> Result<Origins, A
         }
     }
     let _mirrored = resolve_mirrors(&policy, &mut packages);
-    let mut sources: BTreeMap<String, Vec<PackageSource>> = BTreeMap::new();
-    for package in packages {
-        sources
-            .entry(package.name)
-            .or_default()
-            .push(package.source);
-    }
-    Ok(Origins::locked(sources.into_iter().map(|(name, found)| {
-        let origin = origin(set.ecosystem, &found);
-        (name, origin)
-    })))
+    Ok(packages)
+}
+
+fn locked_registries(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<Vec<PackageSource>, AuditError> {
+    let other = locked_packages(workspace, set)?
+        .into_iter()
+        .map(|package| package.source)
+        .find(|source| {
+            matches!(
+                *source,
+                PackageSource::PrivateRegistry(_) | PackageSource::UnnamedRegistry
+            )
+        });
+    Ok(vec![other.unwrap_or(PackageSource::Registry)])
 }
 
 #[inline]
@@ -104,11 +124,16 @@ fn configured_sources(
             }
             Ok(sources)
         }
+        Ecosystem::Go => {
+            let settings = dependency_sets::go_settings(workspace)?;
+            Ok(locks::configured_go_sources(name, &settings))
+        }
         Ecosystem::Uv => {
             dependency_sets::check_backend_settings(workspace, set)?;
             Ok(vec![PackageSource::Registry])
         }
-        _ => Ok(vec![PackageSource::UnnamedRegistry]),
+        other if records_registries(other) => locked_registries(workspace, set),
+        _ => Ok(vec![PackageSource::Registry]),
     }
 }
 

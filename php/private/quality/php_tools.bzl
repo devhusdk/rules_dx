@@ -1,13 +1,13 @@
 """Quality tool rows for the php family."""
 
-load("//core/quality:tool_defs.bzl", "config", "markers", "own_guard", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "phpcs",
-        suppressions = markers(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"]),
+        suppressions = markers([ignore(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"])]),
         adapters = {"lint": ["php"]},
         config = config(suffixes = [".xml", ".xml.dist"], ships_config = True),
         severity = severity(default = "warning"),

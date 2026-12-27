@@ -243,7 +243,7 @@ Every `python_grpc_library` of the build uses that one tool.
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 
-- `ast_grep` reports comments that turn a check off, such as `# noqa`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
+- `ast_grep` reports comments that turn a check off without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 - `pydoclint` compares numpy-style docstrings with the code: arguments, return values and exceptions. Write a type as in the signature, such as `count : int`, not `count : int, optional`. It does not check docstrings in another style.
 
 To turn one of them off, remove it in `MODULE.bazel`:

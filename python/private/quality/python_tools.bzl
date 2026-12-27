@@ -1,6 +1,6 @@
 """Quality tool rows for the python family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
@@ -22,7 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "pydoclint",
-        suppressions = markers(["noqa: DOC"], [".py", ".pyi"]),
+        suppressions = own_guard("ruff_suppression"),
         adapters = {"lint": ["python", "python_stub"]},
         concerns = {"lint": "docstrings"},
         config = config(suffixes = [".toml"], ext = "toml", comment = "#", ships_config = True),
@@ -39,7 +39,23 @@ TOOLS = [
     ),
     tool(
         id = "ruff",
-        suppressions = markers(["noqa"], [".py", ".pyi"]),
+        suppressions = markers([
+            ignore(
+                ["noqa"],
+                [".py", ".pyi"],
+                pattern = "(?i:noqa) *:",
+                reason = " *[A-Z]+[0-9]+\\b([ ,]+[A-Z]+[0-9]+\\b)*",
+                template = "# noqa: {rules} {reason}",
+            ),
+            ignore(
+                ["ruff: ignore", "ruff: disable", "ruff: file-ignore"],
+                [".py", ".pyi"],
+                pattern = "\\bruff *: *(ignore|disable|file-ignore) *\\[",
+                reason = "[^\\]]*\\]",
+                template = "# ruff: ignore[{rules}] {reason}",
+            ),
+            ignore(["noqa"], [".py", ".pyi"], pattern = "(?i:noqa)", enforced_by = "PGH004"),
+        ]),
         adapters = {
             "format": ["python", "python_stub", "jupyter"],
             "lint": ["python", "python_stub", "jupyter"],
@@ -106,7 +122,23 @@ TOOLS = [
     ),
     tool(
         id = "ty",
-        suppressions = own_guard("blanket-ignore-comment"),
+        suppressions = markers([
+            ignore(
+                ["ty: ignore"],
+                [".py", ".pyi"],
+                pattern = "\\bty *: *ignore *\\[",
+                reason = "[^\\]]*\\]",
+                template = "# ty: ignore[{rules}] {reason}",
+            ),
+            ignore(
+                ["type: ignore[ty:"],
+                [".py", ".pyi"],
+                pattern = "\\btype *: *ignore *\\[[^\\]]*\\bty:",
+                reason = "[^\\]]*\\]",
+                template = "# type: ignore[ty:{rules}] {reason}",
+            ),
+            ignore(["ty: ignore"], [".py", ".pyi"], pattern = "\\bty *: *ignore", enforced_by = "blanket-ignore-comment"),
+        ]),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
         config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "error", categories = {"not-a-python-notebook": "info"}),

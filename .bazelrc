@@ -1,6 +1,8 @@
 # dx Bazel preset; comment out the import to drop it.
 try-import %workspace%/.dx/bazelrc
 
+build --@rules_dx//config:config_ast_grep=//core/quality/configs/ast_grep:ban
+
 test:clippy_lint --test_tag_filters=dx-clippy-lint
 test:clippy_lint --build_tests_only
 build:clippy_all_hosts --//rust/private/quality:all_hosts

@@ -129,7 +129,7 @@ pub(crate) fn fetch(
     }
     let base = protocol::release_base(env_get)?;
     let asset = protocol::asset_name(resolved.platform());
-    let url = protocol::release_url(&base, &resolved.version, &asset);
+    let url = protocol::release_url(&base, &resolved.version, &protocol::archive_name(&asset));
     fetch::install(&Request::new(
         &resolved.version,
         &asset,

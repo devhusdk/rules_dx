@@ -282,6 +282,17 @@ def registry_lines(tools = TOOLS):
         for key in TOOLS[tool].platforms
     ])
 
+DX_ARCHIVE = "dx_archive"
+
+def dx_archive_name(key):
+    """Returns the name of the release archive that holds dx on the platform key."""
+    os, _ = split_key(key)
+    return asset_name("dx", key) + (".zip" if os == "windows" else ".tar.gz")
+
+def dx_archive_lines():
+    """Returns one "dx_archive <key> <asset>" line per archive of dx, sorted, for fill_pins."""
+    return sorted(["{} {} {}".format(DX_ARCHIVE, key, dx_archive_name(key)) for key in TOOLS["dx"].platforms])
+
 _GMP_ASSETS = ["dx-haskell-gmp-LICENSE", "dx-haskell-gmp-ghc-source.tar.xz", "dx-haskell-gmp-source.patch", "dx-haskell-gmp-source.tar.xz"]
 
 def release_lines():

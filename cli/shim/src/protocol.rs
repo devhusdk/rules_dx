@@ -4,6 +4,7 @@ use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use dx_archive::Format;
 use dx_error::code::ErrorCode;
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
@@ -210,6 +211,33 @@ pub fn host_platform() -> (&'static str, &'static str) {
 #[must_use]
 pub fn asset_name(platform: Platform) -> String {
     format!("dx-{}-{}", platform.os.as_str(), platform.arch)
+}
+
+#[inline]
+#[must_use]
+pub fn archive_name(asset: &str) -> String {
+    let suffix = if windows_asset(asset) {
+        Format::Zip.suffix()
+    } else {
+        Format::TarGz.suffix()
+    };
+    format!("{asset}{suffix}")
+}
+
+pub(crate) fn archive_format(asset: &str) -> Format {
+    if windows_asset(asset) {
+        Format::Zip
+    } else {
+        Format::TarGz
+    }
+}
+
+pub(crate) fn archive_member(asset: &str) -> &'static str {
+    if windows_asset(asset) { "dx.exe" } else { "dx" }
+}
+
+fn windows_asset(asset: &str) -> bool {
+    asset.starts_with("dx-windows-")
 }
 
 #[inline]

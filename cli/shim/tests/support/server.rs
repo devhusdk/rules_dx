@@ -3,6 +3,7 @@ extern crate alloc;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use dx_archive::{TarWriter, ZipWriter};
 use dx_shim::protocol;
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -36,8 +37,34 @@ impl Server {
         self.hits.load(Ordering::SeqCst)
     }
 
-    pub fn release(&self, version: &str, asset: &str, body: &[u8]) {
-        self.route(&format!("/v{version}/{asset}"), Reply::Ok(body.to_vec()));
+    pub fn release(&self, version: &str, asset: &str, body: &[u8]) -> io::Result<()> {
+        let member = if asset.starts_with("dx-windows-") {
+            "dx.exe"
+        } else {
+            "dx"
+        };
+        self.release_member(version, asset, member, body)
+    }
+
+    pub fn release_member(
+        &self,
+        version: &str,
+        asset: &str,
+        member: &str,
+        body: &[u8],
+    ) -> io::Result<()> {
+        let name = protocol::archive_name(asset);
+        let packed = if asset.starts_with("dx-windows-") {
+            let mut zip = ZipWriter::new();
+            zip.add_file(member, body, 0o755)?;
+            zip.finish()?
+        } else {
+            let mut tar = TarWriter::new();
+            tar.add_file(member, body, 0o755)?;
+            tar.finish()?
+        };
+        self.route(&format!("/v{version}/{name}"), Reply::Ok(packed));
+        Ok(())
     }
 
     pub fn route(&self, path: &str, reply: Reply) {
@@ -64,7 +91,7 @@ impl Server {
 
     #[must_use]
     pub fn url(&self, version: &str, asset: &str) -> String {
-        format!("{}/v{version}/{asset}", self.base)
+        format!("{}/v{version}/{}", self.base, protocol::archive_name(asset))
     }
 }
 

@@ -78,7 +78,6 @@ mod tests {
                 format!("{asset}.tar.gz")
             };
             lines.push(line(&hash(0), &format!("{archive}.spdx.json")));
-            lines.push(line(&hash(0), &archive));
         }
         lines.push(registry_lines(fill_pins::MANIFEST));
         lines.concat()

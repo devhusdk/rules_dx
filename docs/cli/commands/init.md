@@ -480,7 +480,7 @@ dx check //...
 
 Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
-`DX_VERSION` sets the version and wins over `MODULE.bazel`. It needs `DX_SHA256`, the sha256 of that binary from `dx-sha256sums.txt` of the release.
+`DX_VERSION` sets the version and wins over `MODULE.bazel`. It needs `DX_SHA256`, the sha256 of that binary from `dx-sha256sums.txt` of the release. It is the sha256 of the binary, not of the archive it downloads in.
 
 If a cached binary changed, `dx` refuses to run it and prints the command that deletes it. Run that command, then run `dx` again.
 
@@ -490,7 +490,7 @@ In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_ove
 
 In a repo where `dx init --apply` has run, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx with nothing installed. Before that, Bazel lacks the [patches from rules_dx](generate.md#patches-from-rules_dx) and fails.
 
-Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
+Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>.tar.gz` (`.zip` for Windows), `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 
 ## Git hooks
 

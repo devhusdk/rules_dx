@@ -6,18 +6,29 @@ load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_b
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
 
 visibility("private")
 
 _HASH = "0123456789abcdef" * 4
 
-_PINNED = {"dx": {
-    "linux_x86_64": _HASH,
-    "windows_x86_64": _HASH,
-}}
+_ARCHIVE_HASH = "fedcba9876543210" * 4
 
-_ALL_PINNED = {"dx": {key: _HASH for key in TOOLS["dx"].platforms}}
+_PINNED = {
+    "dx": {
+        "linux_x86_64": _HASH,
+        "windows_x86_64": _HASH,
+    },
+    "dx_archive": {
+        "linux_x86_64": _ARCHIVE_HASH,
+        "windows_x86_64": _ARCHIVE_HASH,
+    },
+}
+
+_ALL_PINNED = {
+    "dx": {key: _HASH for key in TOOLS["dx"].platforms},
+    "dx_archive": {key: _ARCHIVE_HASH for key in TOOLS["dx"].platforms},
+}
 
 def _override(url, os = "", cpu = ""):
     return struct(cpu = cpu, os = os, sha256 = _HASH, urls = [url])
@@ -89,9 +100,9 @@ def _checks():
     rooted = plan_root([_mod("rules_dx", True)])
     pinned_root = plan_root([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
     unpinned = plan_assets("dx", "1.2.3", {}, [URL_TEMPLATE], {})
-    pinned = plan_assets("dx", "1.2.3", _PINNED, [URL_TEMPLATE], {})
+    pinned = plan_assets("dx", "1.2.3", _PINNED, [URL_TEMPLATE], {}, archives = _PINNED["dx_archive"])
     pinned_build = consumer_build(pinned)
-    all_pinned_build = consumer_build(plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {}))
+    all_pinned_build = consumer_build(plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {}, archives = _ALL_PINNED["dx_archive"]))
     linux = [a for a in pinned if a.key == "linux_x86_64"][0]
     windows = [a for a in pinned if a.key == "windows_x86_64"][0]
     windows_arm = [a for a in pinned if a.key == "windows_aarch64"][0]
@@ -136,7 +147,7 @@ def _checks():
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
-    all_pinned = plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {})
+    all_pinned = plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {}, archives = _ALL_PINNED["dx_archive"])
     consumer_dx = dx_subcommand_build(True, all_pinned)
     partial_dx = dx_subcommand_build(True, pinned)
     unpinned_dx = dx_subcommand_build(True, unpinned)
@@ -219,17 +230,19 @@ def _checks():
         expect_equal("every pinned jar tool aliases its java_binary", [t for t in JAR_TOOLS if _prebuilt_mode(_actual(all_jars_targets, t)) != "//jvm:" + t or all_jvm_targets[t].kind != "java_binary"], []),
         expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_deploy.jar" in all_jvm_targets], []),
         expect_equal("a pinned jar reaches its source only in source mode", _aliases_reaching(pinned_jars_targets, [TOOLS["javac_check"].source, "@rules_dx" + deploy_jar("javac_check")]), []),
-        expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if t not in TOOLS or k not in TOOLS[t].platforms], []),
+        expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if k not in TOOLS["dx" if t == DX_ARCHIVE else t].platforms], []),
         expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not is_sha256(v)], []),
         expect_equal("dx assets keep their release names", [asset_name("dx", k) for k in TOOLS["dx"].platforms], ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]),
         expect_equal("a fallback takes the x86_64 download", windows_arm.repo, "dx_prebuilt_windows_x86_64"),
         expect_equal("a fallback keeps its own platform", windows_arm.key, "windows_aarch64"),
-        expect_equal("a fallback platform runs the shared download", _binary(pinned_targets, "dx_windows_aarch64"), ("@dx_prebuilt_windows_x86_64//file:dx.exe", "windows_aarch64/dx.exe")),
+        expect_equal("a fallback platform runs the shared download", _binary(pinned_targets, "dx_windows_aarch64"), ("@dx_prebuilt_windows_x86_64//:dx.exe", "windows_aarch64/dx.exe")),
         expect_true("the version is semver", len(DX_VERSION.split(".")) == 3),
         expect_equal("repo names", windows.repo, "dx_prebuilt_windows_x86_64"),
         expect_equal("unpinned assets get no repo", [a.key for a in unpinned if a.repo], []),
         expect_equal("unpinned assets get no url", [a.key for a in unpinned if a.urls], []),
-        expect_equal("a pinned asset downloads its release", linux.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64"]),
+        expect_equal("a pinned asset downloads its release", linux.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64.tar.gz"]),
+        expect_equal("a pinned asset keeps the hash of its archive", linux.archive, _ARCHIVE_HASH),
+        expect_equal("windows downloads a zip", windows.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-windows-x86_64.zip"]),
         expect_equal("a pinned asset keeps its hash", linux.sha256, _HASH),
         expect_equal("linux runs dx", linux.exe, "dx"),
         expect_equal("windows runs dx.exe", windows.exe, "dx.exe"),
@@ -237,7 +250,7 @@ def _checks():
         expect_equal("an override pins its hash", mirror.repo, "dx_prebuilt_macos_aarch64"),
         expect_equal("a new asset takes its platform", riscv.key, "linux_riscv64"),
         expect_equal("the hub selects a platform", _actual(pinned_targets, "dx")[":linux_x86_64"], ":dx_linux_x86_64"),
-        expect_equal("the hub runs the download", _binary(pinned_targets, "dx_linux_x86_64"), ("@dx_prebuilt_linux_x86_64//file:dx", "linux_x86_64/dx")),
+        expect_equal("the hub runs the download", _binary(pinned_targets, "dx_linux_x86_64"), ("@dx_prebuilt_linux_x86_64//:dx", "linux_x86_64/dx")),
         expect_equal("windows keeps .exe", pinned_targets["dx_windows_x86_64"].kwargs["out"], "windows_x86_64/dx.exe"),
         expect_equal("other platforms fail", _actual(pinned_targets, "dx")["//conditions:default"], ":unsupported"),
         expect_contains("the failure names the remedies", pinned_targets["unsupported"].kwargs["message"], "--@rules_dx//config:prebuilt=false, which requires Rust and C toolchains"),
@@ -246,7 +259,7 @@ def _checks():
         expect_equal("an unpinned asset builds dx from source", _actual(pinned_targets, "dx")[":linux_aarch64"], "@rules_dx//cli/cli:dx"),
         expect_equal("an unpinned asset downloads nothing", _repo_labels(pinned_build, "dx_prebuilt_linux_aarch64"), []),
         expect_equal("a fully pinned hub reaches the source dx only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL]), []),
-        expect_equal("a pinned hub holds one file of dx per platform", [name for name in _of_kind(pinned_targets, "native_binary") if pinned_targets[name].kwargs["src"] == "@dx_prebuilt_linux_x86_64//file:dx"], ["dx_linux_x86_64"]),
+        expect_equal("a pinned hub holds one file of dx per platform", [name for name in _of_kind(pinned_targets, "native_binary") if pinned_targets[name].kwargs["src"] == "@dx_prebuilt_linux_x86_64//:dx"], ["dx_linux_x86_64"]),
         expect_equal("an unpinned hub aliases every go tool to its source", [t for t, source in GO_TOOLS.items() if _actual(source_targets, t) != source], []),
         expect_equal("an unpinned bundle aliases every python tool to its source", [t for t, tool in PYTHON_BUNDLE_TOOLS.items() if _actual(python_unpinned_targets, "python_tool_" + t) != tool.source], []),
         expect_equal("the consumer hub loads nothing from rules_rust", [label for label in all_pinned_strings if label.startswith("@rules_rust")], []),
@@ -293,7 +306,7 @@ def _checks():
 
 _EVERY_TOOL = ["dx", "go"] + NATIVE_TOOLS + JAR_TOOLS + sorted(PYTHON_BUNDLE_TOOLS)
 
-_EVERY_PIN = {tool: {key: _HASH for key in TOOLS[tool].platforms} for tool in TOOLS}
+_EVERY_PIN = {tool: {key: _HASH for key in TOOLS[tool].platforms} for tool in TOOLS} | {DX_ARCHIVE: _ALL_PINNED["dx_archive"]}
 
 def _plan(mods):
     return plan_root(mods, tools = _EVERY_TOOL)

@@ -21,6 +21,7 @@ rust_library(
         "src/spec.rs",
     ],
     deps = all_crate_deps(normal = True) + [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -86,6 +87,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -112,6 +114,7 @@ rust_library(
     srcs = ["tests/support/server.rs"],
     deps = [
         ":dx_shim",
+        "//cli/archive:dx_archive",
     ],
 )
 

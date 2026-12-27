@@ -338,8 +338,8 @@ How it picks and runs dx:
    `DX_VERSION`, it is the shim's own version, so `dx init` can start a
    project.
 2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
-   downloaded from the GitHub release when it is missing. A cached binary runs
-   with no network access.
+   unpacked from the GitHub release archive when it is missing. A cached binary
+   runs with no network access.
 3. The shim runs only a binary with the expected sha256. The sha256 comes from
    your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
    `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, or for the shim's
@@ -402,12 +402,14 @@ Shim environment:
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
   version. It needs `DX_SHA256`.
 - `DX_SHA256=<sha256>`: the sha256 of the `DX_VERSION` binary for your
-  platform. Copy it from `dx-sha256sums.txt` of that release.
+  platform. Copy it from `dx-sha256sums.txt` of that release. It is the sha256
+  of the unpacked binary, not of the archive.
 - `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
   `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
   (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
-- `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
-  instead of the GitHub release. It must be `https://` with a host and no
+- `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<archive>`
+  instead of the GitHub release. `<archive>` is `dx-<os>-<arch>.tar.gz`, or
+  `.zip` on Windows. It must be `https://` with a host and no
   credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. The
   expected sha256 stays the same.
 

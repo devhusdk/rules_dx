@@ -54,7 +54,7 @@ mod tests {
             let server = Server::start().expect("server");
             let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
-            server.release(VERSION, &asset, &fake);
+            server.release(VERSION, &asset, &fake).expect("release");
             let workspace = dx_test_scratch::tempdir("dx-shim-");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
             write_lock(workspace.path(), VERSION, &fake);
@@ -276,7 +276,10 @@ mod tests {
         let fixture = Fixture::new();
         let (asset, _) = release_server::host_asset().expect("supported host");
         let fake = fake_dx();
-        fixture.server.release("1.2.4", &asset, &fake);
+        fixture
+            .server
+            .release("1.2.4", &asset, &fake)
+            .expect("release");
         let root = fixture.workspace.path();
         fs::write(root.join("MODULE.bazel"), module("1.2.4")).expect("bump");
         write_lock(root, "1.2.4", &fake);
@@ -1046,9 +1049,10 @@ mod tests {
     #[cfg(unix)]
     fn interrupt_download(fixture: &Fixture, signal: &str) -> ExitStatus {
         let (asset, _) = release_server::host_asset().expect("supported host");
-        fixture
-            .server
-            .route(&format!("/v{VERSION}/{asset}"), Reply::Stall);
+        fixture.server.route(
+            &format!("/v{VERSION}/{}", protocol::archive_name(&asset)),
+            Reply::Stall,
+        );
         let mut child = fixture
             .command(fixture.workspace.path(), &["--version"])
             .stdout(Stdio::null())
@@ -1084,7 +1088,10 @@ mod tests {
     fn assert_the_next_run_downloads_dx(fixture: &Fixture) {
         assert!(!fixture.cached_dx().exists());
         let (asset, _) = release_server::host_asset().expect("supported host");
-        fixture.server.release(VERSION, &asset, &fake_dx());
+        fixture
+            .server
+            .release(VERSION, &asset, &fake_dx())
+            .expect("release");
         let output = fixture.run(&["after"]);
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[after]\n");

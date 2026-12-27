@@ -2836,6 +2836,7 @@ FILE_FAMILY_CASES = [
         source_class = "rst",
         generated = {
             "matrix/rst_format_clean/index.rst": "Title\n=====\n\nSome text.\n\nPart\n----\n\nMore text.\n",
+            "matrix/rst_format_clean/more.rst": "More\n====\n\nSome text.\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",

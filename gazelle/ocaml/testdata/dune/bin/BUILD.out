@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
+
+ocaml_module(
+    name = "report",
+    src = "report.ml",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_binary(
+    name = "shop",
+    main = "shop.ml",
+    deps = [
+        ":report",
+        "//lib:cart",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

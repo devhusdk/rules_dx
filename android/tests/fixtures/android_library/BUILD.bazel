@@ -102,19 +102,18 @@ build_test(
     ],
 )
 
-android_library(
+java_library(
     name = "aar_banner",
     testonly = True,
     srcs = ["java/com/example/dxaar/Banner.java"],
-    custom_package = "com.example.dxaar",
-    target_compatible_with = SDK_COMPATIBLE_WITH,
+    platforms = ["android"],
 )
 
 aar_import_tests(
     name = "aar_import",
     size = "small",
     entries = {
-        ":libaar_banner.jar": "classes.jar",
+        ":aar_banner": "classes.jar",
         "aar/AndroidManifest.xml": "AndroidManifest.xml",
         "aar/res/values/strings.xml": "res/values/strings.xml",
     },

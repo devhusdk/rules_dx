@@ -3,30 +3,37 @@
 This directory helps you build, run and test C and C++ code with rules_dx.
 The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows setup, every rule and the tools dx runs.
 
-## Headers in an `include` folder
+## Headers under `include/`
 
-dx finds your own headers by their path from the workspace root or from the
-package. If your headers are in `include/` and your sources in `src/`, write the
-library in the `BUILD.bazel` file above both folders:
+You can keep headers in `include/` and sources in `src/`:
 
-```starlark
-load("@rules_dx//cc:defs.bzl", "cc_library")
-
-# gazelle:resolve cc geometry/shape.h //:geometry
-
-cc_library(
-    name = "geometry",
-    srcs = ["src/shape.cpp"],
-    hdrs = ["include/geometry/shape.h"],
-    includes = ["include"],
-    visibility = ["//visibility:public"],
-)
+```text
+include/geometry/shape.h
+src/shape.cpp
+tests/shape_test.cpp
 ```
 
-`includes` lets your code write `#include "geometry/shape.h"`. Add one
-`gazelle:resolve` line per header, so that dx knows which target has it. Then run
-`dx generate --apply` to fill in `deps`. A program in `src/` also needs a
-`cc_binary` that you write in this file.
+`dx generate` sets `strip_include_prefix` on the library under `include/`, so
+`#include "geometry/shape.h"` works. A test or binary that includes a header also
+depends on the library whose source file has the same name as the header.
+
+If a program or test does not link and reports `undefined symbol`, a target uses
+a header without the library that has its source. Add that library to the `deps`
+of the target. `# keep` stops `dx generate` from removing the line:
+
+```starlark
+deps = [
+    "//include/geometry",
+    "//src/geometry",  # keep
+],
+```
+
+`dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
+standard on the `cc_library` in that folder, or name the files `.hpp`:
+
+```starlark
+copts = ["-std=c++20"],
+```
 
 ## Dependencies
 
@@ -70,20 +77,6 @@ The page of the module in the registry links to its targets.
 If you come from Conan or vcpkg, `dx init --apply` adds your packages to
 `MODULE.bazel`, see
 [Conan and vcpkg packages](../docs/cli/commands/init.md#conan-and-vcpkg-packages).
-
-### Headers under `include/`
-
-You can keep headers in `include/` and sources in `src/`:
-
-```text
-include/geometry/shape.h
-src/shape.cpp
-tests/shape_test.cpp
-```
-
-`dx generate` sets `strip_include_prefix` on the library under `include/`, so
-`#include "geometry/shape.h"` works. A test or binary that includes a header also
-depends on the library whose source file has the same name as the header.
 
 ### CMake and Make projects
 

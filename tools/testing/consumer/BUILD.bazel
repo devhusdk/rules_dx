@@ -60,25 +60,6 @@ rust_library(
     ],
 )
 
-rust_binary(
-    name = "guard_inputs_tool",
-    testonly = True,
-    srcs = ["guard_inputs.rs"],
-    deps = [
-        "//cli/families:dx_families",
-        "//cli/plan:dx_plan",
-        "@dx_crates//serde_json",
-    ],
-)
-
-run_binary(
-    name = "guard_inputs",
-    testonly = True,
-    outs = ["generated/guard_inputs.json"],
-    args = ["$(execpath generated/guard_inputs.json)"],
-    tool = ":guard_inputs_tool",
-)
-
 GUARD_LANGS = GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS
 
 rust_binary(
@@ -90,6 +71,7 @@ rust_binary(
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
         "//cli/generate:dx_shipped_configs",
+        "//cli/plan:dx_plan",
         "//core/quality/tool_sys:dx_tool_sys",
         "//tools/bazelrc:dx_preset",
         "//tools/testing/nested:dx_nested",
@@ -119,16 +101,10 @@ run_binary(
 run_binary(
     name = "guard_wrapper",
     testonly = True,
-    srcs = [
-        ":guard_inputs",
-        "@dx_consumer_fixtures//:consumer.json",
-    ],
     outs = ["generated/prebuilt_guard.bzl"],
     args = [
         "wrapper",
         "$(execpath generated/prebuilt_guard.bzl)",
-        "$(execpath @dx_consumer_fixtures//:consumer.json)",
-        "$(execpath :guard_inputs)",
     ] + GUARD_LANGS,
     tool = ":guard_consumer_tool",
     visibility = ["//core/quality/testdata:__pkg__"],
@@ -154,9 +130,6 @@ rust_test(
         "prebuilt_guard_allowlist.txt",
     ],
     crate = ":prebuilt_guard",
-    data = [":guard_inputs"],
-    env = {"DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)"},
-    deps = ["//tools/testing:dx_testing"],
 )
 
 ANALYSIS_TEST_PACKAGES = [

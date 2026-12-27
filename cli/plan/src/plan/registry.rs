@@ -178,9 +178,7 @@ fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
         .all(|any| any.iter().any(|mark| consumer.extensions.contains(mark)))
 }
 
-#[must_use]
-#[inline]
-pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
+fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
     let (file, name) = label.split_once('%').unwrap_or((label, ""));
     if let Some(row) = dx_families::core_scoped_quality()
         .iter()

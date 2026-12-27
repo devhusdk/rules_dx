@@ -4,6 +4,7 @@ load("//core/quality:policy.bzl", "quality_family")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_test")
 load("//scala:defs.bzl", "scala_library", "scala_test")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":results.bzl", "scalafix_results")
 
@@ -82,6 +83,38 @@ scala_test(
     ],
 )
 
+[
+    scala_library(
+        name = "inferred" + version_suffix(version),
+        srcs = ["Inferred2.scala"],
+        aspect_hints = [":types"],
+        scala_version = version,
+        tags = ["manual"],
+    )
+    for version in SCALA_RELEASES
+    if version.startswith("2.")
+]
+
+[
+    scala_library(
+        name = "inferred" + version_suffix(version),
+        srcs = ["Inferred3.scala"],
+        aspect_hints = [":types"],
+        scala_version = version,
+        tags = ["manual"],
+    )
+    for version in SCALA_RELEASES
+    if version.startswith("3.")
+]
+
+[
+    scalafix_results(
+        name = "inferred{}_results".format(version_suffix(version)),
+        target = ":inferred" + version_suffix(version),
+    )
+    for version in SCALA_RELEASES
+]
+
 scalafix_results(
     name = "uses_api_results",
     target = ":uses_api",
@@ -112,7 +145,11 @@ rust_test(
         ":unused3_lib_results",
         ":unused_lib_results",
         ":uses_api_results",
+    ] + [
+        ":inferred{}_results".format(version_suffix(version))
+        for version in SCALA_RELEASES
     ],
+    env = {"SCALA_SUFFIXES": " ".join([version_suffix(version) for version in SCALA_RELEASES])},
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
 )

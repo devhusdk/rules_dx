@@ -106,7 +106,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
     };
     assert_eq!(
         tail(&argv, "run"),
-        format!("run @rules_dx//ruby/private/tools/lock -- --dir {set_dir}")
+        format!("run @rules_dx//ruby/private/tools/lock -- --dir {set_dir} --upgrade-all")
     );
     let named = Selection::Packages(vec!["rack".to_owned(), "rake".to_owned()]);
     let BackendPlan::Run {
@@ -240,7 +240,10 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
         let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false).expect("plan") else {
             panic!("expected a run for {resolver}");
         };
-        assert_eq!(argv[argv.len() - 5..].join(" "), lock_step);
+        assert_eq!(
+            argv[argv.len() - 6..].join(" "),
+            format!("{lock_step} --upgrade-all")
+        );
         let CheckPlan::Run {
             argv: check_argv, ..
         } = check(&Selection::Full, false).expect("check")

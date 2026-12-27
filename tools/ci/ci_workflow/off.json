@@ -174,12 +174,6 @@
 		"issue": 20578
 	},
 	{
-		"off": "trigger",
-		"workflow": ".github/workflows/reusable-consumer.yml",
-		"reason": "Other repositories call it. No workflow here does.",
-		"stays_off": true
-	},
-	{
 		"off": "host choice",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"job": "checks",

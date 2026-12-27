@@ -3,6 +3,7 @@ pub use dx_nested_core::*;
 pub mod compose {
     pub use dx_nested_core::compose::*;
 
+    pub use dx_adopt::user_patches::MODULES;
     use dx_adopt::user_patches::{apply, plan_user_patches};
     use std::fs;
     use std::path::Path;

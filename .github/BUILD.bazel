@@ -172,3 +172,9 @@ shell_binary(
     name = "actions_setup_bazel_windows_bin",
     srcs = ["actions/setup-bazel/windows.sh"],
 )
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["workflows/reusable-consumer.yml"],
+    visibility = ["//visibility:public"],
+)

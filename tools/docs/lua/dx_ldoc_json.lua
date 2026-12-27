@@ -47,6 +47,19 @@ local function encode(value)
 	error("cannot encode a " .. kind)
 end
 
+local function read_module_names(path)
+	local listed, by_exec = {}, {}
+	for line in io.lines(path) do
+		local exec, name = line:match("^([^\t]+)\t([^\t]+)$")
+		if not exec then
+			error("bad module names line: " .. line)
+		end
+		listed[#listed + 1] = { exec = exec, name = name }
+		by_exec[exec] = name
+	end
+	return listed, by_exec
+end
+
 local function read_srcs_manifest(path)
 	local sources = {}
 	for line in io.lines(path) do
@@ -57,6 +70,20 @@ local function read_srcs_manifest(path)
 		sources[exec] = { file = rel, generated = generated == "1" }
 	end
 	return sources
+end
+
+local NAMING_TAGS = { "@module", "@submodule", "@classmod", "@script" }
+
+local function names_itself(path)
+	local handle = assert(io.open(path, "rb"))
+	local content = handle:read("a")
+	handle:close()
+	for _, tag in ipairs(NAMING_TAGS) do
+		if content:find(tag, 1, true) then
+			return true
+		end
+	end
+	return false
 end
 
 local function text(value)
@@ -111,7 +138,10 @@ function M.write(modules)
 	local sources = read_srcs_manifest(assert(os.getenv("DX_LDOC_SRCS"), "DX_LDOC_SRCS is not set"))
 	local out = assert(os.getenv("DX_LDOC_OUT"), "DX_LDOC_OUT is not set")
 	local cwd = slash_path_with_lowercase_drive(require("lfs").currentdir())
+	local listed_modules, require_names =
+		read_module_names(assert(os.getenv("DX_LDOC_MODULES"), "DX_LDOC_MODULES is not set"))
 	local result = {}
+	local read = {}
 	for module in modules:iter() do
 		local file = slash_path_with_lowercase_drive(module.file)
 		if file:sub(1, #cwd + 1) == cwd .. "/" then
@@ -121,6 +151,8 @@ function M.write(modules)
 		if not source then
 			error("LDoc read " .. file .. ", which is not a listed source")
 		end
+		read[file] = true
+		local name = names_itself(file) and module.name or require_names[file] or module.name
 		local items = {}
 		for item in module.items:iter() do
 			if item.name then
@@ -134,9 +166,24 @@ function M.write(modules)
 			items = items,
 			kind = module.type,
 			line = module.lineno or 1,
-			name = module.name,
+			name = name,
 			summary = text(module.summary),
 		}
+	end
+	for _, listed in ipairs(listed_modules) do
+		if not read[listed.exec] then
+			local source = assert(sources[listed.exec], "no source for module " .. listed.name)
+			result[#result + 1] = {
+				description = "",
+				file = source.file,
+				generated = source.generated,
+				items = {},
+				kind = "module",
+				line = 1,
+				name = listed.name,
+				summary = "",
+			}
+		end
 	end
 	local handle = assert(io.open(out, "wb"))
 	handle:write(encode({

@@ -220,7 +220,7 @@ pub type ToolNotApplicable =
 pub type RowTests = BTreeMap<String, Vec<String>>;
 
 struct Context {
-    check: workflows::CheckJob,
+    ci_platforms: Vec<String>,
     extra: BTreeMap<String, (Vec<String>, String)>,
     platforms: Vec<String>,
     row_tests: BTreeMap<String, RowTests>,
@@ -263,8 +263,7 @@ impl Context {
                 {
                     continue;
                 }
-                let skipped = tags.iter().any(|tag| self.check.skipped_tags.contains(tag));
-                if !manual && !skipped && self.check.platforms.contains(platform) {
+                if !manual && self.ci_platforms.contains(platform) {
                     let _unused2 = on.insert(platform.clone());
                 }
                 for tag in tags {
@@ -364,7 +363,7 @@ pub fn row_platforms(
         workflows::HOSTS_TABLE,
         &source.read(workflows::HOSTS_TABLE)?,
     )?;
-    let check = workflows::check_job(CI_WORKFLOW, &ci)?;
+    let ci_platforms = workflows::ci_platforms(CI_WORKFLOW, &ci)?;
     let ids: Vec<&str> = facts
         .platforms
         .iter()
@@ -374,7 +373,7 @@ pub fn row_platforms(
     for platform in ids
         .iter()
         .copied()
-        .chain(check.platforms.iter().map(String::as_str))
+        .chain(ci_platforms.iter().map(String::as_str))
     {
         if !hosts.contains(&platform) {
             return Err(SupportMatrixError::UnknownPlatform {
@@ -398,7 +397,7 @@ pub fn row_platforms(
         let _unused5 = extra.insert(workflow.clone(), (platforms, text));
     }
     let context = Context {
-        check,
+        ci_platforms,
         extra,
         platforms: ids.iter().map(|id| (*id).to_owned()).collect(),
         row_tests: read_row_tests(facts, source)?,

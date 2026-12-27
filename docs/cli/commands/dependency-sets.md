@@ -131,6 +131,14 @@ guava = "com.google.guava:guava:33.4.0-jre"
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 ```
 
+To take versions from a BOM, a Maven package that lists versions for other packages, add it with `is_bom = "true"`. Then leave out the version of every library that it lists:
+
+```toml
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version = "3.5.0", is_bom = "true" }
+spring-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+```
+
 `dx generate --apply` writes the lock, `maven_install.json`, and adds the hub to `MODULE.bazel`:
 
 ```starlark

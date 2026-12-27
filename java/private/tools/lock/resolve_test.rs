@@ -126,10 +126,10 @@ mod tests {
     }
 
     #[test]
-    fn a_bom_is_no_artifact() {
+    fn a_bom_is_no_artifact_and_gives_versions() {
         for flag in ["true", "\"true\"", "\"True\""] {
             let manifest = format!(
-                "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = \"a:lib:1\"\n"
+                "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = {{ module = \"a:lib\" }}\n"
             );
             let parsed: Value = from_str(&config(&manifest, &[]).expect("config")).expect("json");
             assert_eq!(
@@ -139,7 +139,7 @@ mod tests {
             );
             assert_eq!(
                 parsed["artifacts"],
-                json!([{"group": "a", "artifact": "lib", "version": "1"}]),
+                json!([{"group": "a", "artifact": "lib"}]),
                 "{flag}"
             );
         }
@@ -150,11 +150,15 @@ mod tests {
         for (manifest, want) in [
             (
                 "[libraries]\nx = { module = \"a:b\" }\n",
-                "library x has no version",
+                "library x has no version, and no library has is_bom = \"true\": give x a version, or add the BOM that holds it",
+            ),
+            (
+                "[libraries]\nx = { module = \"a:b\", is_bom = \"true\" }\n",
+                "library x is a BOM and has no version",
             ),
             (
                 "[libraries]\nx = { module = \"a:b\", version = 1 }\n",
-                "library x has no version",
+                "library x: version is not a string",
             ),
             (
                 "[libraries]\nx = { module = \"a:b\", version = { strictly = \"1\" } }\n",
@@ -282,6 +286,39 @@ mod tests {
             assert_eq!(added, want, "{resolved}");
         }
         assert_eq!(with_junit_runner("{}", b"").map_err(drop), Err(()));
+    }
+
+    #[test]
+    fn kotlin_test_gets_the_junit_of_the_lock() {
+        let kotlin = json!({"version": "2.2.0"});
+        let jupiter = json!({"org.junit.jupiter:junit-jupiter-api": {"version": "5.14.4"}, "org.junit.jupiter:junit-jupiter-engine": {"version": "5.14.4"}});
+        for (listed, others, want) in [
+            ("kotlin-test", json!({}), Some("kotlin-test-junit5")),
+            ("kotlin-test", jupiter, Some("kotlin-test-junit5")),
+            (
+                "kotlin-test",
+                json!({"junit:junit": {"version": "4.13.2"}}),
+                Some("kotlin-test-junit"),
+            ),
+            (
+                "kotlin-test",
+                json!({"org.jetbrains.kotlin:kotlin-test-testing": kotlin}),
+                None,
+            ),
+            ("kotlin-stdlib", json!({}), None),
+        ] {
+            let mut resolved = json!({"artifacts": others});
+            resolved["artifacts"]["org.jetbrains.kotlin:kotlin-test"] = kotlin.clone();
+            let library = json!({"group": "org.jetbrains.kotlin", "artifact": listed});
+            let config = json!({"artifacts": [library]}).to_string();
+            let added = with_junit_runner(&config, resolved.to_string().as_bytes())
+                .expect(listed)
+                .map(|config| from_str::<Value>(&config).expect("json")["artifacts"][1].clone());
+            let want = want.map(
+                |artifact| json!({"group": "org.jetbrains.kotlin", "artifact": artifact, "version": "2.2.0"}),
+            );
+            assert_eq!(added, want, "{listed} {resolved}");
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use crate::render_tests::repo_env;
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
-use crate::{Detected, GITIGNORE, SyncReport, sync};
+use crate::{Detected, GITIGNORE, SyncError, SyncReport, sync};
 
 const BLOCK: &str = "# dx:begin\n/ruff.toml\n# dx:end\n";
 const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -240,13 +240,159 @@ fn tagged(language: &str, capability: &str, tool: &str) -> String {
 }
 
 fn run_for(root: &Path, language: &str, owned: &[&str]) -> SyncReport {
+    sync_with(root, language, owned, &[]).expect("sync")
+}
+
+fn sync_with(
+    root: &Path,
+    language: &str,
+    owned: &[&str],
+    flags: &[&str],
+) -> Result<SyncReport, SyncError> {
+    let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let mut detect = || {
         Ok(Detected {
-            configs: owned.iter().map(|path| (*path).to_owned()).collect(),
+            configs: set(owned),
             families: [language.to_owned()].into(),
+            flags: Ok(set(flags)),
         })
     };
-    sync(root, SHIPPED_CONFIGS, &mut detect).expect("sync")
+    sync(root, SHIPPED_CONFIGS, &mut detect)
+}
+
+#[test]
+fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
+    for (language, capability, tool, file, text, words) in [
+        (
+            "dockerfile",
+            "lint",
+            "hadolint",
+            ".hadolint.yaml",
+            "",
+            &[
+                "read .hadolint.yaml for hadolint; wrap it in a dx_tool_config",
+                "--@rules_dx//config:config_hadolint in .bazelrc",
+            ][..],
+        ),
+        (
+            "ansible",
+            "lint",
+            "ansible_lint",
+            ".config/ansible-lint.yml",
+            "",
+            &["read .config/ansible-lint.yml for ansible_lint; wrap it"],
+        ),
+        (
+            "csharp",
+            "format",
+            "csharpier",
+            ".csharpierrc",
+            "",
+            &["read .csharpierrc for csharpier; move its rules to a file that ends in .yaml"],
+        ),
+        (
+            "css",
+            "lint",
+            "stylelint",
+            ".stylelintrc.yml",
+            "",
+            &["read .stylelintrc.yml; move its rules to .stylelintrc.json"],
+        ),
+        (
+            "python",
+            "typecheck",
+            "ty",
+            "pyproject.toml",
+            "[tool.ty.rules]\n",
+            &[
+                "read [tool.ty] in pyproject.toml for ty; move it to a file that ends in .toml",
+                "config:config_ty in .bazelrc",
+            ],
+        ),
+    ] {
+        let dir = workspace(&[(file, text)]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged(language, capability, tool)).expect("module");
+        let own = if file == "pyproject.toml" {
+            &[file][..]
+        } else {
+            &[]
+        };
+        for _again in ["first", "second"] {
+            assert_one_warning(&run_for(root, language, own), words);
+        }
+        for flag in [format!("config_{tool}"), "workspace".to_owned()] {
+            let flag = format!("@rules_dx//config:{flag}");
+            let bound = sync_with(root, language, own, &[&flag]).expect("sync");
+            assert_eq!(bound.warnings, Vec::<String>::new(), "{flag}");
+        }
+        let other = "@rules_dx//config:config_other";
+        assert_one_warning(
+            &sync_with(root, language, own, &[other]).expect("sync"),
+            words,
+        );
+        write(root, "MODULE.bazel", MODULE).expect("no tag");
+        let unselected = run_for(root, "toml", own);
+        assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
+    }
+}
+
+#[test]
+fn a_file_two_tools_read_is_named_once_for_the_tools_without_a_flag() {
+    let dir = workspace(&[(".swift-format", "{}")]);
+    let root = dir.path();
+    let module = format!(
+        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"swift\", format = [\"swift_format\"], lint = [\"swift_lint\"])\n"
+    );
+    write(root, "MODULE.bazel", &module).expect("module");
+    let format_flag = "@rules_dx//config:config_swift_format";
+    let lint_flag = "@rules_dx//config:config_swift_lint";
+    assert_one_warning(
+        &run_for(root, "swift", &[]),
+        &["swift_format and swift_lint;", format_flag, lint_flag],
+    );
+    let left = sync_with(root, "swift", &[], &[format_flag]).expect("sync");
+    assert_one_warning(&left, &["for swift_lint;", lint_flag]);
+    let bound = sync_with(root, "swift", &[], &[format_flag, lint_flag]).expect("sync");
+    assert_eq!(bound.warnings, Vec::<String>::new());
+}
+
+#[test]
+fn a_renamed_rules_dx_is_the_repo_of_the_flag() {
+    let dir = workspace(&[(".hadolint.yaml", "")]);
+    let root = dir.path();
+    let module = tagged("dockerfile", "lint", "hadolint")
+        .replace(
+            "version = \"1.0.0\"",
+            "version = \"1.0.0\", repo_name = \"my_dx\"",
+        )
+        .replace("@rules_dx//", "@my_dx//");
+    write(root, "MODULE.bazel", &module).expect("module");
+    let flag = "@my_dx//config:config_hadolint";
+    assert_one_warning(&run_for(root, "dockerfile", &[]), &[flag]);
+    let bound = sync_with(root, "dockerfile", &[], &[flag]).expect("sync");
+    assert_eq!(bound.warnings, Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_path_that_cannot_be_read_is_an_error_and_a_folder_is_no_config() {
+    let dir = workspace(&[(".hadolint.yml/notes.txt", "")]);
+    let root = dir.path();
+    write(
+        root,
+        "MODULE.bazel",
+        &tagged("dockerfile", "lint", "hadolint"),
+    )
+    .expect("module");
+    assert_eq!(
+        run_for(root, "dockerfile", &[]).warnings,
+        Vec::<String>::new()
+    );
+    let name = ".hadolint.yaml";
+    std::os::unix::fs::symlink(name, root.join(name)).expect("loop");
+    let error = sync_with(root, "dockerfile", &[], &[]).expect_err("a link to itself");
+    assert!(error.to_string().contains(name), "{error}");
 }
 
 #[test]

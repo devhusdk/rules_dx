@@ -7,8 +7,7 @@ use super::labels::main_repo_label;
 use super::module_roots::main_repo_names;
 use super::source::read;
 
-#[inline]
-pub fn bazelrc_flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
+fn bazelrc_flags(workspace: &Path) -> Result<Vec<(String, String)>, DxError> {
     let mut pending: Vec<String> = Vec::new();
     let entries = fs::read_dir(workspace)
         .map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
@@ -21,7 +20,7 @@ pub fn bazelrc_flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
         }
     }
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut labels: Vec<String> = Vec::new();
+    let mut flags = Vec::new();
     while let Some(rel) = pending.pop() {
         if !seen.insert(rel.clone()) {
             continue;
@@ -44,24 +43,32 @@ pub fn bazelrc_flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
                 let Some(flag) = word.strip_prefix("--") else {
                     continue;
                 };
-                let value = match flag.split_once('=') {
-                    Some((_, value)) => value,
-                    None => match words.get(index + 1) {
-                        Some(value) => *value,
-                        None => continue,
-                    },
-                };
-                labels.extend(
-                    value
-                        .split(',')
-                        .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
-                        .filter(|item| item.starts_with("//") || item.starts_with('@'))
-                        .map(str::to_owned),
-                );
+                let (name, value) = flag
+                    .split_once('=')
+                    .unwrap_or_else(|| (flag, words.get(index + 1).copied().unwrap_or_default()));
+                flags.push((name.to_owned(), value.to_owned()));
             }
         }
     }
-    Ok(labels)
+    Ok(flags)
+}
+
+#[inline]
+pub fn bazelrc_flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
+    Ok(bazelrc_flags(workspace)?
+        .iter()
+        .flat_map(|(_, value)| value.split(','))
+        .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
+        .filter(|item| item.starts_with("//") || item.starts_with('@'))
+        .map(str::to_owned)
+        .collect())
+}
+
+pub(crate) fn bazelrc_flag_names(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
+    Ok(bazelrc_flags(workspace)?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect())
 }
 
 #[inline]

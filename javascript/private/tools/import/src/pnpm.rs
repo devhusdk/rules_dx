@@ -11,6 +11,13 @@ use crate::workspace::{Manifest, PACKAGE_JSON, Workspace, join, read_optional};
 
 pub(crate) const PNPM_LOCK: &str = "pnpm-lock.yaml";
 
+const FETCH_LIMITS: [(&str, &str); 4] = [
+    ("fetch-retries", "2"),
+    ("fetch-retry-mintimeout", "1000"),
+    ("fetch-retry-maxtimeout", "5000"),
+    ("fetch-timeout", "30000"),
+];
+
 const PASSED: [&str; 5] = [
     "NODE_EXTRA_CA_CERTS",
     "PATH",
@@ -93,6 +100,23 @@ fn local(range: &str) -> Option<&str> {
         .find_map(|protocol| range.strip_prefix(protocol))
         .or_else(|| (range.starts_with("./") || range.starts_with("../")).then_some(range))?;
     (!path.starts_with('/')).then_some(path)
+}
+
+fn fetch_limits(env: &[(String, OsString)], npmrc: &str) -> Vec<(String, &'static str)> {
+    FETCH_LIMITS
+        .iter()
+        .filter_map(|&(key, value)| {
+            let variable = format!("npm_config_{}", key.replace('-', "_"));
+            let in_env = env
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(&variable));
+            let in_npmrc = npmrc.lines().any(|line| {
+                line.split_once('=')
+                    .is_some_and(|(name, _)| name.trim() == key)
+            });
+            (!in_env && !in_npmrc).then_some((variable, value))
+        })
+        .collect()
 }
 
 struct Copies<'run> {
@@ -195,6 +219,7 @@ pub(crate) fn import(
         .arg("import")
         .envs(passed.map(|(name, value)| (name, value)))
         .envs(user.map(|path| ("npm_config_userconfig", path)))
+        .envs(fetch_limits(&tools.env, &npmrc))
         .envs([
             ("CI", "true"),
             ("npm_config_manage_package_manager_versions", "false"),
@@ -207,7 +232,7 @@ pub(crate) fn import(
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, is_passed, local};
+    use super::{fetch_limits, inside, is_passed, local};
 
     #[test]
     fn local_packages_are_found_only_below_the_root() {
@@ -222,6 +247,23 @@ mod tests {
             let found = local(range).and_then(|path| inside(dir, path));
             assert_eq!(found.as_deref(), want, "{range}");
         }
+    }
+
+    #[test]
+    fn an_unreachable_registry_is_given_up_on_unless_you_set_your_own_limits() {
+        let env = [("NPM_CONFIG_FETCH_RETRIES".to_owned(), "5".into())];
+        let npmrc = "fetch-timeout = 90000\n";
+        let set: Vec<String> = fetch_limits(&env, npmrc)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            set,
+            [
+                "npm_config_fetch_retry_mintimeout",
+                "npm_config_fetch_retry_maxtimeout"
+            ]
+        );
     }
 
     #[test]

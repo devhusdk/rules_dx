@@ -108,6 +108,7 @@ jobs:
           disk-cache: false
           repository-cache: false
           external-cache: false
+          bazelrc: startup --experimental_remote_repo_contents_cache
       - &remote-cache-helper
         name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
@@ -214,6 +215,7 @@ jobs:
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
           bazelrc: |
+            startup --experimental_remote_repo_contents_cache
             build --notrack_incremental_state
             build --nokeep_state_after_build
             cquery --track_incremental_state
@@ -234,7 +236,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           set -o pipefail
           failed=0
-          check_ran_tests=false
+          check_ran=false
           bazel build "$@" "@$RULES_DX_REPO//dx/launch:dx"
           built="$(bazel cquery "$@" --output=files "@$RULES_DX_REPO//dx/launch:dx" | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
@@ -254,8 +256,8 @@ jobs:
           fi
           while IFS='|' read -r id dx_args dx_reports passthrough; do
             [ -n "$id" ] || continue
-            if [ "$id" = "test" ] && [ "$check_ran_tests" = true ]; then
-              echo "test: skipped, check --coverage ran the tests" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$check_ran" = true ] && { [ "$id" = test ] || [ "$id" = build ]; }; then
+              echo "$id: skipped, check --coverage already ran it" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             reports="${RUNNER_TEMP:-/tmp}/dx-reports/$id"
@@ -270,7 +272,7 @@ jobs:
             coverage=false
             if [ "$id" = check ]; then
               coverage=true
-              check_ran_tests=true
+              check_ran=true
               covreports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
               mkdir -p "$covreports"
               args+=(--coverage --report "lcov=$covreports/coverage.lcov")
@@ -518,7 +520,9 @@ jobs:
           disk-cache: ${{ env.BAZEL_CONFIG == '' }}
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
+          bazelrc: |
+            startup --experimental_remote_repo_contents_cache
+            ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *free-disk-report
       - name: Resolve hermetic Gitleaks

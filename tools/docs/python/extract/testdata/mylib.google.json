@@ -16,7 +16,7 @@
 			"value": "Shapes library."
 		},
 		"exports": ["area", "Shape", "Color", "Helper", "LIMIT", "Alias", "Circle"],
-		"filepath": "/root/mylib/__init__.py",
+		"filepath": "mylib/__init__.py",
 		"imports": {
 			"Circle": "mylib.shapes.Circle",
 			"Enum": "enum.Enum",
@@ -37,7 +37,7 @@
 			"Alias": {
 				"analysis": "static",
 				"endlineno": 14,
-				"filepath": "/root/mylib/__init__.py",
+				"filepath": "mylib/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": true,
@@ -90,7 +90,7 @@
 					"value": "Colors."
 				},
 				"endlineno": 21,
-				"filepath": "/root/mylib/__init__.py",
+				"filepath": "mylib/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": true,
@@ -105,7 +105,7 @@
 					"GREEN": {
 						"analysis": "static",
 						"endlineno": 21,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -127,7 +127,7 @@
 					"RED": {
 						"analysis": "static",
 						"endlineno": 20,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -206,7 +206,7 @@
 					"value": "Upper bound."
 				},
 				"endlineno": 11,
-				"filepath": "/root/mylib/__init__.py",
+				"filepath": "mylib/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": true,
@@ -251,7 +251,7 @@
 					"value": "A shape.\n\nArgs:\n    name: The shape name."
 				},
 				"endlineno": 57,
-				"filepath": "/root/mylib/__init__.py",
+				"filepath": "mylib/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": true,
@@ -267,7 +267,7 @@
 						"analysis": "static",
 						"decorators": [],
 						"endlineno": 35,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -309,7 +309,7 @@
 						"analysis": "static",
 						"decorators": [],
 						"endlineno": 57,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -375,7 +375,7 @@
 							"value": "Grow it.\n\nArgs:\n    factor: The multiplier.\n\nReturns:\n    The grown shape.\n\nExamples:\n    >>> Shape(\"a\").grow()"
 						},
 						"endlineno": 54,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -422,7 +422,7 @@
 							"value": "The label."
 						},
 						"endlineno": 40,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -443,7 +443,7 @@
 					"name": {
 						"analysis": "static",
 						"endlineno": 35,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -477,7 +477,7 @@
 							"value": "Scale factor."
 						},
 						"endlineno": 31,
-						"filepath": "/root/mylib/__init__.py",
+						"filepath": "mylib/__init__.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -506,7 +506,7 @@
 			"__all__": {
 				"analysis": "static",
 				"endlineno": 9,
-				"filepath": "/root/mylib/__init__.py",
+				"filepath": "mylib/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": false,
@@ -538,7 +538,7 @@
 					],
 					"value": "Impl."
 				},
-				"filepath": "/root/mylib/_impl.py",
+				"filepath": "mylib/_impl.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": false,
@@ -565,7 +565,7 @@
 							"value": "Helper base."
 						},
 						"endlineno": 18,
-						"filepath": "/root/mylib/_impl.py",
+						"filepath": "mylib/_impl.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -623,7 +623,7 @@
 							"value": "Compute area.\n\nArgs:\n    width: Width.\n    height: Height.\n\nReturns:\n    The area."
 						},
 						"endlineno": 14,
-						"filepath": "/root/mylib/_impl.py",
+						"filepath": "mylib/_impl.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -675,7 +675,7 @@
 					],
 					"value": "Private."
 				},
-				"filepath": "/root/mylib/_priv.py",
+				"filepath": "mylib/_priv.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": false,
@@ -701,7 +701,7 @@
 							"value": "Secret."
 						},
 						"endlineno": 5,
-						"filepath": "/root/mylib/_priv.py",
+						"filepath": "mylib/_priv.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -759,7 +759,7 @@
 					],
 					"value": "Circle module."
 				},
-				"filepath": "/root/mylib/shapes.py",
+				"filepath": "mylib/shapes.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": false,
@@ -786,7 +786,7 @@
 							"value": "A circle."
 						},
 						"endlineno": 15,
-						"filepath": "/root/mylib/shapes.py",
+						"filepath": "mylib/shapes.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,
@@ -819,7 +819,7 @@
 									"value": "Load one."
 								},
 								"endlineno": 15,
-								"filepath": "/root/mylib/shapes.py",
+								"filepath": "mylib/shapes.py",
 								"is_class_private": false,
 								"is_deprecated": false,
 								"is_exported": false,
@@ -891,7 +891,7 @@
 									"value": "The unit circle."
 								},
 								"endlineno": 10,
-								"filepath": "/root/mylib/shapes.py",
+								"filepath": "mylib/shapes.py",
 								"is_class_private": false,
 								"is_deprecated": false,
 								"is_exported": false,
@@ -922,7 +922,7 @@
 						"analysis": "static",
 						"decorators": [],
 						"endlineno": 19,
-						"filepath": "/root/mylib/shapes.py",
+						"filepath": "mylib/shapes.py",
 						"is_class_private": false,
 						"is_deprecated": false,
 						"is_exported": false,

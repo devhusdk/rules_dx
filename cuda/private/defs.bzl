@@ -9,7 +9,7 @@ load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//cuda/private:checks.bzl", "CUDA_CHECKS", "CUDA_SOURCE_SPECS")
@@ -18,6 +18,7 @@ load("//cuda/private/toolchain:check.bzl", "cuda_check", "cuda_gpu_check")
 load("//cuda/private/toolchain:settings.bzl", "PLATFORM_SUPPORT")
 load("//cuda/private/toolchain:toolkit_check.bzl", "NEEDS_TOOLCHAIN_ON_WINDOWS")
 load("//cuda/private/toolchain:transition.bzl", "cuda_host_transition")
+load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
 visibility(["//cuda", "//cuda/private/gpu", "//cuda/tests", "//cuda/tests/conformance", "//cuda/tests/fixtures/cuda_app/checks"])
 
@@ -42,7 +43,7 @@ _cuda_library_forward = dx_library_forward_rule(
         ],
         required_providers = [(CcInfo, "CcInfo"), (CudaInfo, "CudaInfo")],
         upstream_providers = [[CcInfo, CudaInfo]],
-        extra_attrs = {
+        extra_attrs = CC_DOCS_ATTRS | {
             "hdrs": attr.label_list(
                 doc = "Header files exported with the CUDA library.",
                 allow_files = _CUDA_HDRS,
@@ -145,7 +146,9 @@ def cuda_split_srcs(srcs):
             host.append(src)
     return device, host
 
-def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs):
+_OUTPUTS = {"docs": cc_library_docs}
+
+def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs, outputs = None, options = {}):
     """Declares the arch and copt check of one nvcc target and the dx target that forwards its upstream."""
     cuda_check(
         name = name + "_cuda_check",
@@ -161,17 +164,19 @@ def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, vis
         _cuda_library_forward,
         name = name,
         checks = CUDA_CHECKS,
+        outputs = outputs,
         upstream = name + "_upstream",
         check = name + "_cuda_check",
         host_compiler = _HOST_COMPILER,
         srcs = srcs,
         hdrs = hdrs or [],
         visibility = visibility,
-        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags, target_compatible_with = compatible)),
+        **(dx_wrap_forward_kwargs(dict(kwargs, tags = tags, target_compatible_with = compatible)) | options),
     )
 
 def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, **kwargs):
     """Minimal wrapper over rules_cuda cuda_library; gpu_archs is required and rdc enables relocatable device code."""
+    options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     features = _cuda_features(kwargs.pop("features", None))
     kwargs, checked_copts = _cuda_copts(kwargs)
     compatible = _cuda_library_compatible_with(target_compatible_with)
@@ -187,7 +192,7 @@ def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = N
         features = features,
         **dx_without_platform_kwargs(kwargs),
     )
-    _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
+    _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs, _OUTPUTS, options)
 
 def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = None, tags = None, target_compatible_with = None, **kwargs):
     """Compiles .cu sources to relocatable device objects for the deps of an rdc cuda_library."""

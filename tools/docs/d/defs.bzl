@@ -58,7 +58,7 @@ def _d_docs_impl(ctx):
             api_json = depset([action.api_json]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "d", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 d_docs = rule(

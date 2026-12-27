@@ -63,7 +63,7 @@ def _julia_docs_impl(ctx):
             doc_json = depset([action.doc_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "julia", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 julia_docs = rule(

@@ -8,6 +8,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS", "FORTRAN_EXTENSIONS", "FORTRAN_SOURCE_SPECS")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
+load("//tools/docs/fortran:aspect.bzl", "FORTRAN_DOCS_ATTRS", "fortran_library_docs")
 load(":kwargs.bzl", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_package_kwargs", "fortran_with_defaults", _FORTRAN_COMPATIBLE_WITH = "FORTRAN_COMPATIBLE_WITH")
 
 visibility("public")
@@ -24,6 +25,7 @@ _library_forward = dx_library_forward_rule(
         provides = [FortranInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(FortranInfo, "FortranInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[FortranInfo]],
+        extra_attrs = FORTRAN_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -82,7 +84,7 @@ _fortran_cc_test = _linked(_cc_test)
 
 def fortran_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_fortran fortran_library rule."""
-    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, **fortran_with_defaults(kwargs))
+    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, outputs = {"docs": fortran_library_docs}, **fortran_with_defaults(kwargs))
 
 def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_binary."""

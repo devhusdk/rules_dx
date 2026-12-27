@@ -44,7 +44,7 @@ def _zig_docs_impl(ctx):
             dump = depset([action.dump]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "zig", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 zig_docs = rule(

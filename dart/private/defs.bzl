@@ -10,6 +10,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
 load("//dart/private/quality:checks.bzl", "DART_CHECKS", "DART_SOURCE_SPECS")
+load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
 visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
 
@@ -27,6 +28,7 @@ _dart_library_forward = dx_library_forward_rule(
         provides = [DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartInfo, "DartInfo")],
         upstream_providers = [[DartInfo]],
+        extra_attrs = DART_DOCS_ATTRS,
         runtime = "besteffort",
     ),
 )
@@ -84,7 +86,7 @@ dart_package_metadata = _dart_package_metadata
 def dart_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over dart_library."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, checks = DART_CHECKS, **kwargs)
+    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, checks = DART_CHECKS, outputs = {"docs": dart_library_docs}, **kwargs)
 
 _DART_WEB_RULES = {"web": _dart_js_binary, "web_wasm32": _dart_wasm_binary}
 

@@ -14,6 +14,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//go/private:source_specs.bzl", "GO_AND_C_SOURCE_SPECS")
 load("//go/private/quality:checks.bzl", "go_checks")
+load("//tools/docs/go:aspect.bzl", "GO_DOCS_ATTRS", "go_library_docs")
 load(":cgo.bzl", "cgo_toolchain_error", "missing_cgo_toolchain_error")
 
 visibility(["//go"])
@@ -66,7 +67,7 @@ _go_library_forward = dx_library_forward_rule(
         provides = _DX_GO_LIBRARY_PROVIDES,
         required_providers = [(_GoInfo, "GoInfo"), (_GoArchive, "GoArchive")],
         upstream_providers = [[_GoInfo]],
-        extra_attrs = _CGO_ATTRS,
+        extra_attrs = _CGO_ATTRS | GO_DOCS_ATTRS,
     ),
 )
 
@@ -124,7 +125,7 @@ def go_library(name, srcs, importpath, visibility = None, **kwargs):
     """Minimal wrapper over go_library."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap(name, _go_library, _go_library_forward, srcs, checks = go_checks(srcs), visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
+    dx_wrap(name, _go_library, _go_library_forward, srcs, checks = go_checks(srcs), outputs = {"docs": go_library_docs}, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_binary. cgo is off unless set."""

@@ -11,14 +11,16 @@ rust_test(
     name = "extract_test",
     srcs = ["extract_test.rs"],
     data = [
-        "//tools/docs/python/fixture:mylib_docs",
-        "//tools/docs/python/fixture:npylib_docs",
+        "//tools/docs/python/fixture:mylib.docs",
+        "//tools/docs/python/fixture:npylib.docs",
+        "//tools/docs/python/fixture:one_file.docs",
         "//tools/docs/python/fixture:src/mylib/shapes.py",
     ],
     env = {
+        "DX_FIXTURE_ONE_FILE_SHARD": "$(rootpath //tools/docs/python/fixture:one_file.docs)",
         "DX_FIXTURE_SHAPES_PY": "$(rootpath //tools/docs/python/fixture:src/mylib/shapes.py)",
-        "DX_FIXTURE_NUMPY_SHARD": "$(rootpath //tools/docs/python/fixture:npylib_docs)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/python/fixture:mylib_docs)",
+        "DX_FIXTURE_NUMPY_SHARD": "$(rootpath //tools/docs/python/fixture:npylib.docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/python/fixture:mylib.docs)",
     },
     tags = ["no-coverage"],
     deps = [

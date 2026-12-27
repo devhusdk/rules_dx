@@ -1,6 +1,5 @@
 load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_library")
-load("//tools/docs/python:defs.bzl", "python_docs")
 load("//tools/docs/python:min_os_tests.bzl", "python_docs_min_os_test")
 load("//tools/docs/site:site.bzl", "docs_site")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
@@ -33,23 +32,18 @@ python_library(
     imports = ["src"],
 )
 
-python_docs(
-    name = "mylib_docs",
-    library = ":mylib",
-    package = "mylib",
-)
-
 no_build_paths_test(
     name = "griffe_paths_test",
     size = "small",
     output_groups = ["griffe_json"],
     target_compatible_with = LINUX_X86_64,
-    targets = [":mylib_docs"],
+    targets = [":mylib.docs"],
 )
 
 python_library(
     name = "npylib",
     srcs = ["src/npylib/__init__.py"],
+    docs_style = "numpy",
     imports = ["src"],
     tags = [
         "negative-fixture",
@@ -57,19 +51,19 @@ python_library(
     ],
 )
 
-python_docs(
-    name = "npylib_docs",
-    docstyle = "numpy",
-    library = ":npylib",
-    package = "npylib",
-)
-
 docs_site(
     name = "npylib_site",
     book_toml = "book.toml",
-    libraries = [":npylib_docs"],
+    libraries = [":npylib.docs"],
     prose = ["guide.md"],
     source_url = "https://example.invalid/npylib/blob/main/",
+)
+
+python_library(
+    name = "one_file",
+    srcs = ["src/onefile.py"],
+    docs_package = "onefile",
+    imports = ["src"],
 )
 
 python_library(

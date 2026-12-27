@@ -30,7 +30,7 @@ def _swift_docs_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(srcs_manifest = depset([action.srcs_manifest])),
-        DocsShardInfo(language = "swift", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 swift_docs = rule(

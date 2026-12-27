@@ -82,6 +82,7 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
+	LockedPrefixes      bool
 	OwnPackageFirst     bool
 	StdLibKind          func(name, kind string) bool
 	Peers               []string
@@ -524,6 +525,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
 		OneProvider:         l.spec.OneProvider,
+		LockedPrefixes:      l.spec.LockedPrefixes,
 		OwnPackageFirst:     l.spec.OwnPackageFirst,
 		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,

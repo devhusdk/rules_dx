@@ -1,0 +1,1 @@
+{"ecosystem":"hex","packages":[{"name":"hello_crypto","provides":["Hello.Crypto","app:hello_crypto"]},{"name":"jsx","provides":["app:jsx","jsx"]}]}

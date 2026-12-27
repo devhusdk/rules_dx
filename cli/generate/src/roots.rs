@@ -311,10 +311,17 @@ impl Roots {
                 && self.owned.contains(MANIFEST)
                 && has_table(&root.join(MANIFEST), config)?
             {
-                wrap(
-                    &format!("[tool.{}] in {MANIFEST}", config.pyproject_table),
-                    &format!("move it to a file that ends in {accepted}, wrap that"),
-                );
+                let table = format!("[tool.{}] in {MANIFEST}", config.pyproject_table);
+                match own_files(config).next() {
+                    None => wrap(
+                        &table,
+                        &format!("move it to a file that ends in {accepted}, wrap that"),
+                    ),
+                    Some(name) if root_file(config, &self.owned).is_none() => {
+                        self.notes.push(move_rules(&table, name));
+                    }
+                    Some(_) => {}
+                }
             }
         }
         if let Err(problem) = flags.names

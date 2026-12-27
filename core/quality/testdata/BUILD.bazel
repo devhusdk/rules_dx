@@ -2615,6 +2615,8 @@ toml_library(
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
         "stylua_cfg/single_quotes.toml",
+        "ty_cfg/import_folders.toml",
+        "ty_cfg/no_assignment.toml",
     ],
 )
 

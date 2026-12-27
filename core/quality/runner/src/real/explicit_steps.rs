@@ -566,6 +566,10 @@ fn ty_steps(
         .map(|dir| staged_import_root(input.scratch_root, dir))
         .collect();
     let dirs = ty_search_dirs(&checked, &resolved, &extras);
+    for dir in ty_config_dirs(input.tool.bound_config().unwrap_or_default()) {
+        let path = staged_path(input.scratch_root, &dir);
+        made.dirs.push(tokenized("ty", root, path.as_os_str())?);
+    }
     let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     Ok(vec![commands::ty_check(
@@ -574,6 +578,23 @@ fn ty_steps(
         &dir_refs,
         input.config,
     )])
+}
+
+fn ty_config_dirs(config: &[u8]) -> Vec<String> {
+    let table: Option<toml::Table> = from_utf8(config).ok().and_then(|text| text.parse().ok());
+    let environment = table.as_ref().and_then(|table| table.get("environment"));
+    ["root", "extra-paths"]
+        .iter()
+        .filter_map(|key| environment?.get(key)?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|dir| {
+            Path::new(dir)
+                .components()
+                .all(|part| matches!(part, Component::CurDir | Component::Normal(_)))
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(super) fn staged_import_root(scratch: &Path, dir: &Path) -> PathBuf {

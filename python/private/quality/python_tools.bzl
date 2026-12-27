@@ -144,7 +144,7 @@ TOOLS = [
             ignore(["ty: ignore"], [".py", ".pyi"], pattern = "\\bty *: *ignore", enforced_by = "blanket-ignore-comment"),
         ]),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
-        config = config(suffixes = [".toml"], ships_config = True, pyproject_table = "ty", unread = ["ty.toml"]),
+        config = config(suffixes = [".toml"], files = ["ty.toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "ty"),
         severity = severity(default = "error", categories = {"not-a-python-notebook": "info"}),
         support = [
             row(

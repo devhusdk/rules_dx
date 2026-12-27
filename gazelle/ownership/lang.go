@@ -431,10 +431,11 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 		}
 	}
 	listed = left.addFileGroups(merged, entries, listed)
+	resources := common.FinishResourceGroup(args, common.MergedRules(merged))
 	return language.GenerateResult{
-		Gen:     slices.Concat(result.Gen, listed.Gen),
-		Imports: slices.Concat(result.Imports, listed.Imports),
-		Empty:   slices.Concat(result.Empty, listed.Empty),
+		Gen:     slices.Concat(result.Gen, listed.Gen, resources.Gen),
+		Imports: slices.Concat(result.Imports, listed.Imports, resources.Imports),
+		Empty:   slices.Concat(result.Empty, listed.Empty, resources.Empty),
 	}
 }
 
@@ -703,4 +704,5 @@ func init() {
 	for _, group := range fileGroups {
 		common.RegisterFileLibrary(fileGroupKind, group.name)
 	}
+	common.RegisterFileLibrary(fileGroupKind, common.ResourceFiles)
 }

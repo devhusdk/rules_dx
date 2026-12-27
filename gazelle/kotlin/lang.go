@@ -45,6 +45,7 @@ func NewLanguage() language.Language {
 		Peers:          []string{"java"},
 		Android:        true,
 		External:       "maven",
+		Resources:      true,
 		CompileDeps:    []string{"associates"},
 		Tests: &common.TestSpec{
 			Kind: TestKind,

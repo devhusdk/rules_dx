@@ -103,6 +103,7 @@ go_library(
         "jstestconfig.go",
         "jvmmask.go",
         "jvmplatform.go",
+        "jvmresources.go",
         "jvmtest.go",
         "langcore.go",
         "leftalone.go",

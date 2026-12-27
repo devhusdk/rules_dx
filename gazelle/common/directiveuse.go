@@ -28,7 +28,8 @@ type DirectiveLine struct {
 	pkg       string
 	used      atomic.Bool
 
-	dependsOnPath string
+	AffectsTargets bool
+	dependsOnPath  string
 }
 
 func (d *DirectiveLine) MarkUsed() { d.used.Store(true) }
@@ -295,11 +296,33 @@ func managedKind(c *config.Config, kind string) bool {
 	return false
 }
 
+func ManagedKinds(c *config.Config, f *rule.File) map[string]bool {
+	if f == nil {
+		return nil
+	}
+	original := writtenKinds(c, registeredKinds())
+	managed := map[string]bool{}
+	for _, r := range f.Rules {
+		kind := r.Kind()
+		if _, foreign := foreignKind(c, f, kind); foreign {
+			continue
+		}
+		if wrapped, aliased := c.AliasMap[kind]; aliased {
+			kind = wrapped
+		}
+		if name, ok := original[kind]; ok {
+			managed[name] = true
+		}
+	}
+	return managed
+}
+
 type UnusedDirective struct {
-	Path          string `json:"path"`
-	Line          int    `json:"line"`
-	Directive     string `json:"directive"`
-	DependsOnPath string `json:"depends_on_path,omitempty"`
+	Path           string `json:"path"`
+	Line           int    `json:"line"`
+	Directive      string `json:"directive"`
+	DependsOnPath  string `json:"depends_on_path,omitempty"`
+	AffectsTargets bool   `json:"affects_targets,omitempty"`
 }
 
 func (r *ManifestRecorder) WholeRepo() bool {
@@ -313,10 +336,11 @@ func (r *ManifestRecorder) unusedDirectives() []UnusedDirective {
 			continue
 		}
 		unused = append(unused, UnusedDirective{
-			Path:          line.Path,
-			Line:          line.Line,
-			Directive:     strings.TrimSpace("# gazelle:" + line.Directive.Key + " " + line.Directive.Value),
-			DependsOnPath: line.dependsOnPath,
+			Path:           line.Path,
+			Line:           line.Line,
+			Directive:      strings.TrimSpace("# gazelle:" + line.Directive.Key + " " + line.Directive.Value),
+			DependsOnPath:  line.dependsOnPath,
+			AffectsTargets: line.AffectsTargets,
 		})
 	}
 	slices.SortFunc(unused, func(a, b UnusedDirective) int {

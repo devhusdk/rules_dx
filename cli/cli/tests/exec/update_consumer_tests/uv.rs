@@ -108,7 +108,10 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
         "one cquery and one build per tool: {calls:?}"
     );
     for call in &calls[..2] {
-        assert!(call.contains(&"@dx_tools//:uv".to_owned()), "{call:?}");
+        assert!(
+            call.contains(&"@rules_dx//core/quality/artifacts:uv".to_owned()),
+            "{call:?}"
+        );
         assert!(
             !call.iter().any(|arg| arg.contains("repository_disable")),
             "{call:?}"

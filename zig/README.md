@@ -205,7 +205,7 @@ output.
 `std.zig.Ast` from the pinned Zig and turns the `///` and `//!` comments of
 the public declarations into the API reference. Files that the main file
 re-exports with `pub const x = @import("x.zig")` become modules. You install
-nothing. To declare a docs target yourself, use `zig_doc_shard` from
+nothing. To declare a docs target yourself, use `zig_docs` from
 `@rules_dx//zig:defs.bzl`.
 
 ## Platforms

@@ -13,7 +13,6 @@ _OPT_IN = "opt-in family with no curated defaults"
 
 LINT_DEBT = {
     "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
-    "gherkin": _OPT_IN,
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
     "html": "no plain HTML linter is pinned",
     "objc": "clang_tidy is opt-in for Objective-C",

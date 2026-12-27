@@ -12,7 +12,7 @@ pub use archive::{
 };
 pub use error::{CandidateError, GitError};
 pub use git::{ls_remote_output, read_git_state, remote_tag_commit};
-pub use module_file::{call_end, candidate_module_file, string_fields};
+pub use module_file::candidate_module_file;
 pub use registry::stage_local_registry;
 pub use tree::ships;
 

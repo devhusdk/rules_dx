@@ -156,7 +156,7 @@ func (jsFakeResolver) Embeds(*rule.Rule, label.Label) []label.Label { return nil
 func (jsFakeResolver) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, any, label.Label) {
 }
 
-func TestFindJSImportTSPaths(t *testing.T) {
+func TestJSFindTSPaths(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./*"], "~types": ["./types/api.d.ts"], "util": ["./lib/util.ts"]}}}`,
@@ -208,7 +208,7 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"lib/util", true, "//lib:util lib/util"},
 		{"@/lib/util", true, "none @/lib/util"},
 	} {
-		found := FindJSImport(cfg, index, "js", tc.name, tc.local)
+		found := JSFind("js")(cfg, index, ImportRef{Root: tc.name, Relative: tc.local})
 		var got string
 		switch {
 		case found.HasOverride:

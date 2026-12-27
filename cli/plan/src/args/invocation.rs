@@ -332,6 +332,8 @@ pub struct Invocation {
     pub fail_on: Threshold,
     pub files: bool,
     pub force: bool,
+    pub folder: String,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -666,6 +668,16 @@ pub fn apply_here(
     workspace: &Path,
     cwd: &Path,
 ) -> Result<Invocation, dx_error::DxError> {
+    if invocation.command == Command::Add {
+        let folder = here_scope(workspace, cwd)
+            .ok()
+            .filter(|dir| dir != "//...")
+            .unwrap_or_default();
+        return Ok(Invocation {
+            folder,
+            ..invocation.clone()
+        });
+    }
     if !invocation.here {
         return Ok(invocation.clone());
     }
@@ -828,6 +840,8 @@ mod tests {
             bundle: None,
             create: None,
             force: false,
+            folder: String::new(),
+            group: None,
             disk: false,
             bases: false,
             download_age: None,

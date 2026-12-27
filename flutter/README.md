@@ -79,7 +79,7 @@ name is already used. Rename your target, or turn that check off with its tag.
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
-source. To declare a docs target yourself, use `dart_doc_shard` from
+source. To declare a docs target yourself, use `dart_docs` from
 `@rules_dx//dart:defs.bzl`. `dart doc` is not available on
 `windows_arm64`, where rules_flutter ships no SDK.
 

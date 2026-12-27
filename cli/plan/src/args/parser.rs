@@ -219,6 +219,19 @@ fn validate_config(command: Command, targets: &[String]) -> Result<(), ArgsError
         .map_or(Ok(()), |extra| Err(extra_positional(command, extra)))
 }
 
+fn validate_package_edit(command: Command, targets: &[String]) -> Result<(), ArgsError> {
+    let extra = match targets {
+        [] => return Err(missing_positional(command)),
+        [_, version, rest @ ..]
+            if command == Command::Add && super::invocation::is_version(version) =>
+        {
+            rest.first()
+        }
+        [_, rest @ ..] => rest.first(),
+    };
+    extra.map_or(Ok(()), |word| Err(extra_positional(command, word)))
+}
+
 fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     let command = Command::Worktree;
     let Some(sub) = targets.first() else {
@@ -357,6 +370,7 @@ where
         bundle,
         create,
         force,
+        group,
         disk,
         bases,
         download_age,
@@ -478,7 +492,7 @@ where
     if offline
         && !matches!(
             command,
-            Command::Security | Command::License | Command::Update
+            Command::Security | Command::License | Command::Update | Command::Add | Command::Remove
         )
     {
         if command == Command::Check && apply {
@@ -650,6 +664,9 @@ where
     if command == Command::Worktree {
         validate_worktree(&targets)?;
     }
+    if matches!(command, Command::Add | Command::Remove) {
+        validate_package_edit(command, &targets)?;
+    }
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
     }
@@ -702,6 +719,8 @@ where
             | Command::Clean
             | Command::Lock
             | Command::Update
+            | Command::Add
+            | Command::Remove
             | Command::Sync
             | Command::Upgrade
             | Command::Watch
@@ -806,6 +825,8 @@ where
         bundle,
         create,
         force,
+        folder: String::new(),
+        group,
         disk,
         bases,
         download_age,

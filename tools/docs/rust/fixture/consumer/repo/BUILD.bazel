@@ -1,4 +1,5 @@
-load("@rules_dx//rust:defs.bzl", "rust_docs_site")
+load("@rules_dx//core:defs.bzl", "docs_site")
+load("@rules_dx//rust:defs.bzl", "rust_docs")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -13,10 +14,15 @@ rust_library(
     edition = "2021",
 )
 
-rust_docs_site(
+rust_docs(
+    name = "greeting_docs",
+    library = ":consumer_greeting",
+)
+
+docs_site(
     name = "site",
     book_toml = "book.toml",
-    libraries = [":consumer_greeting"],
+    libraries = [":greeting_docs"],
     prose = ["guide.md"],
     source_url = "https://example.invalid/consumer/blob/main/",
 )

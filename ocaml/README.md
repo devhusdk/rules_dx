@@ -271,8 +271,8 @@ ocaml_fuzz_test(
 
 ## API docs
 
-`ocaml_doc_shard` from `@rules_dx//ocaml:defs.bzl` turns an
-`ocaml_module`, `ocaml_signature` or `ocaml_library` into a DocIr shard with
+`ocaml_docs` from `@rules_dx//ocaml:defs.bzl` documents an
+`ocaml_module`, `ocaml_signature` or `ocaml_library` with
 the pinned odoc 3.2.2.
 
 - It runs on linux_x86_64, linux_arm64 and macos_arm64. Other platforms

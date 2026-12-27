@@ -1,5 +1,5 @@
 use core::ops::Range;
-use dx_manifest::{Dependency, Error, Format, Manifest, New};
+use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{Change, Editor, Item, Quote, Reader, Syntax, checked};
 
 #[cfg(test)]
@@ -348,6 +348,11 @@ impl Format for Cpanfile {
         let groups = [new.group.to_owned()];
         let change = Change::Put(new.name, version, &groups);
         checked(self, FILE, text, editor.finish(), &change)
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_operator(requirement, version)
     }
 
     #[inline]

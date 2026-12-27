@@ -69,10 +69,16 @@ cc_test(
     for index, ext in enumerate(FORTRAN_EXTENSIONS)
 ]
 
+filegroup(
+    name = "extension_sources",
+    testonly = True,
+    srcs = ["extension_%d.%s" % (index, ext) for index, ext in enumerate(FORTRAN_EXTENSIONS)],
+)
+
 fortran_library(
     name = "extensions",
     testonly = True,
-    srcs = ["extension_%d.%s" % (index, ext) for index, ext in enumerate(FORTRAN_EXTENSIONS)],
+    srcs = [":extension_sources"],
 )
 
 build_test(

@@ -1,0 +1,72 @@
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//perl:defs.bzl", "perl_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":driver.bzl", "perl_driver")
+
+perl_library(
+    name = "import_pl",
+    srcs = ["import.pl"],
+)
+
+perl_driver(
+    name = "driver",
+    driver = "import.pl",
+)
+
+rust_library(
+    name = "perl_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "perl_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/cpanfile:dx_cpanfile",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+    ],
+)
+
+rust_binary(
+    name = "perl_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":perl_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--perl": ":driver"},
+    subcommand = "perl_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
+    tags = ["block-network"],
+    deps = [
+        ":perl_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "driver.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

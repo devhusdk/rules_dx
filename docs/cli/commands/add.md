@@ -1,0 +1,121 @@
+# `dx add`
+
+Use `dx add` to start using a package. It writes the package to the file where your project lists its dependencies, such as `Cargo.toml` or `package.json`, and refreshes the lock file.
+
+```sh
+dx add --apply crates:anyhow
+dx add --apply crates:anyhow 1.0.100
+dx add --apply --group=dev web:vitest
+dx add --apply go:github.com/google/go-cmp
+```
+
+The part before the first `:` is the [dependency set](dependency-sets.md): the name `MODULE.bazel` gives to one lock file and its manifests. The rest is the package. The command is the same in every language.
+
+To move a package to another version, use [`dx update`](update.md). To stop using one, use [`dx remove`](remove.md).
+
+## Usage
+
+```text
+dx add [--apply] [--group=<name>] [--offline] <set:package> [version]
+```
+
+Without `--apply`, dx changes nothing. It checks that it can add the package, prints what it would add and exits `1`.
+
+Without a version, dx takes the latest stable one. It can look that up for `bazel`, `cargo`, `go`, `npm`, `ruby` and `uv` sets. Give a version for every other set.
+
+dx keeps your comments and formatting. It refuses a package that the manifest already declares.
+
+### Choose the manifest
+
+When the set has more than one manifest, dx uses the nearest one at or above the directory you run it in. When none is above you, it uses the first manifest of the set.
+
+### Choose the group
+
+A group says what you need the package for. Without `--group`, your code needs it at run time.
+
+| Set | Groups |
+| --- | --- |
+| `cargo` | `dev`, `build` and `workspace`, for the `[workspace.dependencies]` table. |
+| `composer` | `dev`. |
+| `cpan` | `dev`, or a phase such as `test` or `build`. |
+| `hex` | Any environment name, such as `dev` or `test`. |
+| `npm` | `dev`, `peer` and `optional`. |
+| `ruby` | Any group name, such as `dev` or `test`. |
+| `uv` | Any name, for that entry in `[dependency-groups]`. `extra:<name>` is for `[project.optional-dependencies]`. |
+
+Other sets have no groups.
+
+### What it can add
+
+| Set | Edit |
+| --- | --- |
+| `bazel` | A `bazel_dep` in `MODULE.bazel`. |
+| `cargo` | An entry in `Cargo.toml`. |
+| `composer` | An entry in `composer.json`. |
+| `cpan` | A `requires` line in the `cpanfile`. |
+| `go` | A `require` line in `go.mod`. |
+| `hex` | An entry in the `deps` of `mix.exs`. |
+| `maven` | A coordinate in the `maven.install` of the set. Write it as `<set>:<group>:<artifact> <version>`. |
+| `npm` | An entry in `package.json`. |
+| `nuget` | A `nuget` line in `paket.dependencies`. |
+| `ruby` | A `gem` line in the `Gemfile`. |
+| `swiftpm` | A `.package` in `Package.swift`. Write it as `<set>:github.com/<owner>/<repo>`. |
+| `uv` | A requirement in `pyproject.toml`. |
+
+For any other set, write the package in the manifest and run `dx update --apply <set>`.
+
+### Private packages
+
+To find the latest version, dx sends the name of the package to the public registry of the language. If a public package has the same name as your private one, dx adds the public one. Give a version to skip that lookup.
+
+dx does not look up a name when the settings of your project point it at a private registry. The [rules for new packages](update.md#prune-and-add-missing) list those settings.
+
+### Refresh the lock
+
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. For `nuget`, dx prints the two commands to run.
+
+## Flags
+
+| Flag | What it does |
+| --- | --- |
+| `--apply` | Write the manifest and refresh the lock. |
+| `--group=<name>` | Add the package to this [group](#choose-the-group). |
+| `--offline` | Use no network. Needs a version. With `--apply`, it fails before it writes when the lock tool needs the network. |
+| `--workspace <dir>` | Use this workspace directory. |
+| `-o, --output text\|json` | Choose the output format. |
+| `-q, --quiet` | Hide summaries. |
+| `-v, --verbose` | Show more logs. |
+| `--color auto\|always\|never` | Set color output. |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+
+## Scopes
+
+One `set:package`, then an optional version. A set without a package, an unknown set and a second package are usage errors.
+
+## Output
+
+Text prints one line:
+
+```text
+dx: added crates:anyhow at 1.0.100 to Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)
+```
+
+Without `--apply`, it prints the command that adds the package:
+
+```text
+dx: package_edit_failed: add pending: crates:anyhow 1.0.100 is not declared in Cargo.toml
+next: run `dx add crates:anyhow 1.0.100 --apply`.
+```
+
+JSON emits `command_started`, an `add_declared` notice or an `error`, then `command_finished`. The error code is `package_edit_failed`, `offline_required`, or `update_failed` when the lock tool failed.
+
+`dx add` writes no reports.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | dx added the package and refreshed the lock. |
+| `1` | Without `--apply`, the package is not there yet. The manifest already declares it. The set cannot add packages. A lookup, an edit or the lock tool failed. |
+| `2` | Usage error, including an unknown set. |
+| `36` | dx found the lock tool but could not start it. |

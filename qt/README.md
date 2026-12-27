@@ -5,12 +5,8 @@ The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows 
 
 ## Quality
 
-Format your QML files with the pinned `qmlformat`. `dx format` runs
-`@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
-
-```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
-```
+`dx format` formats your QML files with the pinned `qmlformat`. `dx check` lints and
+typechecks them with the pinned `qmllint`.
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in

@@ -217,8 +217,8 @@ Nothing touches a device in a build or a test.
 - `--no-open` installs the app and does not open it.
 
 `dx run` needs adb. List `platform-tools` in `extra_packages` for a pinned
-one, or set `ANDROID_HOME` to your own SDK. Set `ADB` or
-`EMULATOR` to the path of a program to use that one instead.
+one, or set `ANDROID_HOME` to your own SDK. Set `ADB` or `EMULATOR` to the
+path of a program to use that one instead.
 
 See [Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the
 exit codes.

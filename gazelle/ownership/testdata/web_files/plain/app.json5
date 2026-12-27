@@ -1,4 +1,4 @@
 {
-	$schema: "./app.schema.json",
-	name: "app",
+  $schema: "./app.schema.json",
+  name: "app",
 }

@@ -164,7 +164,7 @@ swift_bench(
 `dx docs` documents every `swift_library` in scope. It reads the symbol graph
 that `swift-symbolgraph-extract` from the Swift toolchain writes for the
 public declarations, and the library's own `.swift` files. You install
-nothing. To declare a docs target yourself, use `swift_doc_shard` from
+nothing. To declare a docs target yourself, use `swift_docs` from
 `@rules_dx//swift:defs.bzl`. Members that an extension adds to a
 type from another module are not documented.
 

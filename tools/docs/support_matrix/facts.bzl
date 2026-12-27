@@ -21,7 +21,7 @@ def _doc(name):
     entry = DOC_TOOLS[name]
     return entry["tool"] if entry else ""
 
-def _doc_shard(name):
+def _docs_rule(name):
     if name not in DOC_TOOLS:
         return None
     entry = DOC_TOOLS[name]
@@ -197,7 +197,7 @@ def support_matrix_facts_dict():
                 "dead_code": DEAD_CODE.get(row["name"], {}),
                 "doc": _doc(row["name"]),
                 "doc_not_applicable": _doc_not_applicable(row["name"]),
-                "doc_shard": _doc_shard(row["name"]),
+                "docs_rule": _docs_rule(row["name"]),
                 "families": row.get("families", [row["name"]]),
                 "gaps": GAPS.get(row["name"], {}),
                 "identity": _identity(row),

@@ -1,6 +1,7 @@
+use super::folders::{folders_with, takes_folder};
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{
-    Excludes, dir_label, hub_name, identifier, in_dir, joined, root_label, root_match, skipped_dir,
+    Excludes, dir_label, hub_name, identifier, in_dir, joined, root_label, root_match,
 };
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
@@ -355,25 +356,7 @@ impl Planner<'_> {
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
-        let listing = self.listing()?;
-        let mut candidates: Vec<&str> = listing
-            .files
-            .iter()
-            .filter_map(|file| {
-                let (dir, name) = file.rsplit_once('/')?;
-                (name == lock).then_some(dir)
-            })
-            .collect();
-        candidates.insert(0, "");
-        let mut excludes = Excludes::new(self.root);
-        let mut found: Vec<String> = Vec::new();
-        for dir in candidates {
-            if self.exists(&in_dir(dir, lock)) && self.takes(dir, manifest, &mut excludes)? {
-                found.push(dir.to_owned());
-            }
-        }
-        found.sort();
-        Ok(found)
+        folders_with(self.root, &*self.listing()?, lock, manifest)
     }
 
     fn lock_tag(&mut self, ecosystem: &str) -> Result<(), AdoptError> {
@@ -602,21 +585,6 @@ impl Planner<'_> {
         root_match(self.root, pattern).map_err(read_error(self.root, pattern))
     }
 
-    fn takes(
-        &self,
-        dir: &str,
-        manifest: &str,
-        excludes: &mut Excludes<'_>,
-    ) -> Result<bool, AdoptError> {
-        let rel = in_dir(dir, manifest);
-        let listing = self.listing()?;
-        let is_listed = dir.is_empty()
-            || (listing.has(&rel)
-                && !dir.split('/').any(skipped_dir)
-                && !listing.in_nested_module(&rel));
-        Ok(is_listed && self.exists(&rel) && !excludes.covers(dir)?)
-    }
-
     fn takes_cargo_lock(
         &mut self,
         dir: &str,
@@ -715,12 +683,9 @@ impl Planner<'_> {
         if dirs.is_empty() {
             return Ok(());
         }
-        let mut named: Vec<String> = Vec::new();
-        let mut declared = false;
+        let mut wired: Vec<String> = Vec::new();
+        let mut declared: Vec<String> = Vec::new();
         for file in self.files {
-            if binds_name(file, uv) {
-                return Ok(());
-            }
             let Ok(projects) = file.uv_projects() else {
                 self.notes.push(format!(
                     "a uv.project has computed arguments; {} not wired",
@@ -728,33 +693,47 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             };
-            named.extend(projects.iter().map(|project| project.lock.to_owned()));
-            declared |= file
-                .calls_named("uv.declare_hub")
-                .any(|call| call.str("hub_name") == Some(uv.hub.as_str()));
+            wired.extend(
+                projects
+                    .iter()
+                    .filter_map(|project| dx_module_bazel::label_path(project.lock).ok()),
+            );
+            declared.extend(
+                file.calls_named("uv.declare_hub")
+                    .filter_map(|call| call.str("hub_name").map(str::to_owned)),
+            );
         }
+        let binds_root = self.files.iter().any(|file| binds_name(file, uv));
         let mut tags = Vec::new();
+        let mut hubs: Vec<String> = Vec::new();
         for dir in dirs {
-            let lock = dir_label(&dir, lock_of("uv")?);
-            if named.contains(&lock) {
+            if wired.contains(&in_dir(&dir, lock_of("uv")?)) || dir.is_empty() && binds_root {
                 continue;
+            }
+            let hub = if dir.is_empty() {
+                uv.hub.clone()
+            } else {
+                self.free_hub_name(&uv.hub, &dir, &declared)
+            };
+            if !declared.contains(&hub) {
+                tags.push(tag("declare_hub", vec![("hub_name", string(&hub))]));
+                declared.push(hub.clone());
             }
             tags.push(tag(
                 "project",
                 vec![
-                    ("hub_name", string(&uv.hub)),
+                    ("hub_name", string(&hub)),
                     ("pyproject", string(&dir_label(&dir, manifest_of("uv")?))),
-                    ("lock", string(&lock)),
+                    ("lock", string(&dir_label(&dir, lock_of("uv")?))),
                 ],
             ));
+            hubs.push(hub);
         }
         if tags.is_empty() {
             return Ok(());
         }
-        if !declared {
-            tags.insert(0, tag("declare_hub", vec![("hub_name", string(&uv.hub))]));
-        }
-        self.add(uv, &tags, &[uv.hub.as_str()])
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(uv, &tags, &hub_names)
     }
 
     fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
@@ -831,8 +810,13 @@ pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError
     let manifest = manifest_of("npm")?;
     let mut is_wired = false;
     drop(plan_with(tree, |plan| {
-        is_wired = plan.takes(dir, manifest, &mut Excludes::new(plan.root))?
-            && declares_dependency(plan.root, &in_dir(dir, manifest))?;
+        is_wired = takes_folder(
+            plan.root,
+            &*plan.listing()?,
+            dir,
+            manifest,
+            &mut Excludes::new(plan.root),
+        )? && declares_dependency(plan.root, &in_dir(dir, manifest))?;
         Ok(())
     })?);
     Ok(is_wired)

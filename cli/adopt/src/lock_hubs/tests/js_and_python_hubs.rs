@@ -95,9 +95,9 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
         (expand("<uv:manifest>"), ""),
         (expand("svc/<uv:lock>"), ""),
         (expand("svc/<uv:manifest>"), ""),
-        (expand("web/app/<npm:lock>"), ""),
+        (expand("examples/app/<npm:lock>"), ""),
         (
-            expand("web/app/<npm:manifest>"),
+            expand("examples/app/<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         ),
         (expand("<npm:lock>"), ""),
@@ -118,15 +118,19 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
                 "uv",
                 vec![
                     tag("declare_hub", vec![("hub_name", string("pypi"))]),
-                    uv_project("//"),
-                    uv_project("//svc"),
+                    uv_project("pypi", "//"),
+                    tag("declare_hub", vec![("hub_name", string("pypi_svc"))]),
+                    uv_project("pypi_svc", "//svc"),
                 ],
-                &["pypi"]
+                &["pypi", "pypi_svc"]
             ),
             hub_block(
                 "npm",
-                vec![npm_lock("npm", "//"), npm_lock("npm_web_app", "//web/app")],
-                &["npm", "npm_web_app"]
+                vec![
+                    npm_lock("npm", "//"),
+                    npm_lock("npm_examples_app", "//examples/app")
+                ],
+                &["npm", "npm_examples_app"]
             ),
         ]
     );
@@ -216,11 +220,11 @@ fn npm_lock(name: &str, package: &str) -> dx_module_bazel::NewTag {
     )
 }
 
-fn uv_project(package: &str) -> dx_module_bazel::NewTag {
+fn uv_project(hub: &str, package: &str) -> dx_module_bazel::NewTag {
     tag(
         "project",
         vec![
-            ("hub_name", string("pypi")),
+            ("hub_name", string(hub)),
             (
                 "pyproject",
                 string(&format!("{package}:{}", expand("<uv:manifest>"))),
@@ -343,7 +347,7 @@ fn uv_lock_gets_a_pypi_hub() {
             "uv",
             vec![
                 tag("declare_hub", vec![("hub_name", string("pypi"))]),
-                uv_project("//"),
+                uv_project("pypi", "//"),
             ],
             &["pypi"]
         )]
@@ -409,4 +413,39 @@ fn a_computed_lock_tag_is_noted_and_its_hub_is_left_alone() {
             );
         }
     }
+}
+
+#[test]
+fn a_uv_lock_in_a_folder_gets_its_hub_after_the_root_is_wired() {
+    let dir = tempdir("lock_hubs_uv_later");
+    let tree = crate::SourceTree::changing(dir.path());
+    let mut module = MODULE.to_owned();
+    for folder in ["", "svc/", "tools/"] {
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        for name in ["<uv:lock>", "<uv:manifest>"] {
+            write(dir.path(), &format!("{folder}{}", expand(name)), "").unwrap();
+        }
+        module = plan_lock_hubs(&tree)
+            .expect("plan")
+            .edit
+            .expect("an edit")
+            .new;
+    }
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    assert_eq!(plan_lock_hubs(&tree).expect("plan"), LockHubs::default());
+    let file = dx_module_bazel::ModuleFile::parse(&module).expect("parses");
+    let hubs: Vec<(&str, &str)> = file
+        .uv_projects()
+        .expect("projects")
+        .iter()
+        .map(|project| (project.hub_name, project.lock))
+        .collect();
+    assert_eq!(
+        hubs,
+        [
+            ("pypi", expand("//:<uv:lock>")),
+            ("pypi_svc", expand("//svc:<uv:lock>")),
+            ("pypi_tools", expand("//tools:<uv:lock>")),
+        ]
+    );
 }

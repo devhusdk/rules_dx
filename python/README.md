@@ -34,6 +34,20 @@ common:linux --@@rules_py+//py:platform_version=2.39
 A package without a wheel that fits is built from its source distribution. A
 Windows DLL that comes prebuilt with its PDB in there stays as it is.
 
+### Dependency groups
+
+A program or a test gets only the packages of the group that its `dep_group`
+names. The groups are the names in `[dependency-groups]` of `pyproject.toml`,
+and each also has the project's own `dependencies`. Without that table there is
+one group with the name of the project.
+
+`dx generate --apply` writes the `dep_group` of each `python_binary` and
+`python_test` that has none, also of those you wrote yourself. It takes the
+group that has all the packages the target uses, and the one with the most
+packages when several do. A group you wrote stays, unless no project has it any
+more. When no group fits, dx prints which packages are missing. Bazel skips
+such a target in `//...`. Put the packages in one group, then run dx again.
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project

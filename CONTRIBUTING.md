@@ -64,7 +64,7 @@ dx worktree release
 
 The `ci` and `docs` workflows are switched off, so a push to `main` starts no check. Run the checks yourself, and [test on other platforms](#run-tests-on-another-platform) with `/evidence`.
 
-When they are on, a push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`, which runs the tests once, under coverage. `coverage (linux_x86_64)` then compares the coverage of that run with `coverage_min` in `MODULE.bazel`, so too little coverage fails that job and not the check. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
+When they are on, a push to `main` runs `ci.yml`, which calls the workflow we give users, [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), on every platform. [GitHub CI](docs/github-ci.md) says what it runs. Coverage below `coverage_min` in `MODULE.bazel` fails the `checks` job. The `e2e` consumer checks are tests in `//tools/ci`. CI does not run Windows without symlinks. A pull request starts no check. The docs publish also runs on a push to `main`.
 
 When `ci` is on, you can dispatch it to run the same jobs on a branch:
 

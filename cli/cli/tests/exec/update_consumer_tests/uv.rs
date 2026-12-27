@@ -3,6 +3,7 @@ use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
 use super::harness::outcomes;
 use super::harness::read_bytes;
+use super::harness::rewrite_lock;
 use super::harness::run_consumer;
 use super::harness::run_with;
 use super::harness::set_outcomes;
@@ -361,10 +362,13 @@ fn consumer_partial_update_names_the_kept_locks_for_discard() {
 
 #[test]
 fn consumer_selective_update_runs_one_directory() {
+    let harness = consumer_harness("sets", UV_MODULE, true);
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(
+    rewrite_lock(&runner, &harness, "services/worker/uv.lock");
+    let (code, out, err) = run_with(
         &["update", "--apply", "deps-worker", "--output=json"],
         &runner,
+        &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(

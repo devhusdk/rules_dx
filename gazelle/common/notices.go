@@ -104,6 +104,29 @@ func NoticeMissingMains(args language.GenerateArgs) {
 	}
 }
 
+func NoticeExcludedOnly(args language.GenerateArgs) {
+	if args.File == nil {
+		return
+	}
+	kinds := registeredKinds()
+	defer OriginalKinds(args, kinds)()
+	entries := NewEntries(args, kinds)
+	removed := RemovedRules(args)
+	for _, r := range args.File.Rules {
+		if !slices.Contains(removed, r) && ExistingRule(&rule.File{Rules: args.OtherGen}, r.Kind(), r.Name()) == nil && entries.onlyExcludedSources(r) {
+			NoticeStays(args.File, r, "`# gazelle:exclude` leaves out all of its sources")
+		}
+	}
+}
+
+func (e *Entries) onlyExcludedSources(r *rule.Rule) bool {
+	if _, owned := e.kinds[r.Kind()]; !owned || HeldName(r) || r.ShouldKeep() || HasComputedSources(r) {
+		return false
+	}
+	files := ruleSources(e.args.File, r)
+	return len(files) > 0 && AllMatch(files, func(src string) bool { return excludedSource(e.args, src) }) && e.Unedited(r)
+}
+
 func NoticeBroken(file *rule.File, r *rule.Rule, reason string) {
 	noticeMain(file, r, "is broken: "+reason+"; fix or delete the target")
 }

@@ -58,7 +58,7 @@ pub(crate) const MAIN_BAZELRC: &str = "common --config=bb-ro\nstartup --output_b
 pub(crate) const SLOT_BAZELRC: &str =
     "common --config=bb-ro\nstartup --host_jvm_args=-Xmx2g\n# startup --output_base=/kept\n";
 
-pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=1800";
+pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=10800";
 
 pub(crate) const STALE: u64 = 1_000_000;
 

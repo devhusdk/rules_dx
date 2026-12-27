@@ -1140,9 +1140,12 @@ fn refresh_plan(
         | ConfiguredKind::Pub
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
-        | ConfiguredKind::Opam
         | ConfiguredKind::Julia
         | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
+        ConfiguredKind::Opam => (
+            Selection::Packages(vec![target.package.clone()]),
+            UvClosure::default(),
+        ),
         ConfiguredKind::Cargo => (
             Selection::Full,
             match tools {

@@ -29,7 +29,7 @@ func ruleKind(extraMergeable ...string) rule.KindInfo {
 }
 
 var sourceKinds = map[string]rule.KindInfo{
-	AppKind:  ruleKind("data"),
+	AppKind:  ruleKind("data", "mix_config"),
 	TestKind: ruleKind(),
 }
 
@@ -199,10 +199,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if dataErr != nil {
 			return fail("%v", dataErr)
 		}
+		mixConfig, configErr := mixConfigFiles(args)
+		if configErr != nil {
+			return fail("%v", configErr)
+		}
 		entries := common.NewEntries(args, kinds)
 		for _, app := range names {
 			r := rule.NewRule(AppKind, app)
 			r.SetAttr("srcs", lib)
+			if len(mixConfig) > 0 {
+				r.SetAttr("mix_config", mixConfig)
+			}
 			entries.Set(r, "data", data, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
 			if app != mix.App {
 				r.SetAttr("app_name", mix.App)
@@ -332,6 +339,15 @@ func analyzeErlang(file string, needs map[string]bool) fileInfo {
 		return fileInfo{refs: needs}
 	}
 	return fileInfo{defs: []string{erlangModuleOf(file)}, refs: needs}
+}
+
+func mixConfigFiles(args language.GenerateArgs) ([]string, error) {
+	if !common.IsFile(args.Config, path.Join(args.Rel, configEntry)) {
+		return nil, nil
+	}
+	return common.ProjectFiles(args, path.Dir(configEntry), MixFile, func(file string) bool {
+		return path.Ext(file) == ".exs" && path.Base(file) != "runtime.exs"
+	})
 }
 
 func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]string, error) {

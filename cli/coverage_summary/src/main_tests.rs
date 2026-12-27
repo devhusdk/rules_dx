@@ -33,10 +33,10 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
     fs::create_dir_all(temp.join("dx-reports/test")).expect("profile dir");
     fs::write(temp.join("dx_coverage.rc"), "0\n").expect("rc");
     fs::write(
-        temp.join("dx-reports/coverage/coverage.ndjson"),
-        r#"{"code":"coverage_sources","message":"m"}"#,
+        temp.join("dx-reports/coverage/sources.json"),
+        r#"{"status":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"c","errors":["m"]}"#,
     )
-    .expect("events");
+    .expect("report");
     fs::write(
         temp.join("dx-reports/test/profile-test.json"),
         r#"{"cache":{"actions":1,"hit_percent":100,"remote_hits":1,"disk_hits":0},"duration_micros":0,"critical_path_micros":0}"#,
@@ -51,7 +51,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
         Some("<!-- dx-coverage-summary: coverage linux_x86_64 b -->")
     );
     assert!(body.contains("\u{2014} PASS\n"), "{body}");
-    assert!(body.contains("coverage_sources: m\n"), "{body}");
+    assert!(body.contains("```text\nm\n```"), "{body}");
     assert!(
         body.contains("test: 100% cache hits (remote 100%, disk 0%)"),
         "{body}"
@@ -97,7 +97,7 @@ fn an_input_that_cannot_be_read_is_an_error_that_names_it() {
     for name in [
         "dx_coverage.rc",
         "dx_changed_lines.txt",
-        "dx-reports/coverage/coverage.ndjson",
+        "dx-reports/coverage/sources.json",
         "dx-reports/test/profile-test.json",
     ] {
         let scratch = dx_test_scratch::tempdir("coverage-summary-unreadable");

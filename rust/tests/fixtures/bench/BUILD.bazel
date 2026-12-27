@@ -29,7 +29,10 @@ dx_bench_output_test(
         ":parse_bench_bin",
         "@rules_dx//cli/runtime:dx_runtime",
     ],
-    env = {"DX_RUNTIME_TOOL": "bench_report"},
+    env = {
+        "BENCH_ONCE": "1",
+        "DX_RUNTIME_TOOL": "bench_report",
+    },
     names = ["parse_small ns/iter"],
 )
 

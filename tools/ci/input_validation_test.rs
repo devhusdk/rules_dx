@@ -717,7 +717,6 @@ mod tests {
         let every_host = format!(r#"'["{}"]'"#, names.join(r#"",""#));
         let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
         let fanned_out = [
-            (".github/workflows/ci.yml", "check"),
             (".github/workflows/prebuilt.yml", "build"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),
@@ -1136,6 +1135,35 @@ mod tests {
                 format!(r#"{{"validate":{{"result":"success"}},"{job}":{{"result":"{result}"}}}}"#);
             let errors = aggregate(&run_with(&jobs, &needs, true)).unwrap_err();
             assert_eq!(errors, [format!("{job} ended {result}")]);
+        }
+    }
+
+    #[test]
+    fn coverage_skipped_behind_superseded_checks_passes_a_default_branch_push() {
+        let jobs = jobs_of_run("cancelled", false);
+        let needs = NEEDS_CANCELLED_CHECKS.replace(
+            r#""security-audit""#,
+            r#""coverage":{"result":"skipped"},"security-audit""#,
+        );
+        assert_eq!(
+            aggregate(&run_with(&jobs, &needs, true))
+                .expect("passes")
+                .len(),
+            1
+        );
+        let errors = aggregate(&run_with(&jobs, &needs, false)).unwrap_err();
+        assert_eq!(errors, ["checks ended cancelled", "coverage ended skipped"]);
+    }
+
+    #[test]
+    fn a_failed_or_skipped_coverage_job_fails_behind_successful_checks() {
+        let jobs = jobs_of_run("success", true);
+        for result in ["failure", "skipped"] {
+            let needs = format!(
+                r#"{{"checks":{{"result":"success"}},"coverage":{{"result":"{result}"}}}}"#
+            );
+            let errors = aggregate(&run_with(&jobs, &needs, true)).unwrap_err();
+            assert_eq!(errors, [format!("coverage ended {result}")]);
         }
     }
 

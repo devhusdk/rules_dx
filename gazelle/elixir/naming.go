@@ -14,6 +14,7 @@ const (
 	TestKind     = "elixir_test"
 	EscriptKind  = "elixir_escript_archive"
 	LibDir       = "lib"
+	configEntry  = "config/config.exs"
 	SrcDir       = "src"
 	IncludeDir   = "include"
 	TestDir      = "test"

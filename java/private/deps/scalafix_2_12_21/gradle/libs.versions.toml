@@ -1,0 +1,2 @@
+[libraries]
+ch-epfl-scala-scalafix-cli-2-12-21 = { module = "ch.epfl.scala:scalafix-cli_2.12.21", version = "0.14.10" }

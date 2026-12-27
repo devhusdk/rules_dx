@@ -44,7 +44,6 @@ _IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "
 _QUALITY_CONFIG = "default"
 
 _QUALITY_CONFIGS = {
-    "apple": "objc",
     "astro": "shared",
     "bicep": "shared",
     "dart": "tool_overrides",

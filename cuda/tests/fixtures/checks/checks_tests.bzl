@@ -7,7 +7,7 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_tes
 visibility(["//cuda/tests/fixtures/checks"])
 
 _ARCHS = ["sm_89"]
-_SHARDS = {"format": ["cc"], "lint": ["cc", "text"], "typecheck": []}
+_SHARDS = {"format": ["cc"], "lint": ["cc", "text"], "typecheck": ["cc"]}
 
 def cuda_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""

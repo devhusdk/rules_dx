@@ -79,6 +79,10 @@ mod tests {
             ] {
                 assert!(build.iter().any(|word| word == flag), "{env:?}");
             }
+            let config = env.iter().find(|(name, _)| *name == "BAZEL_CONFIG");
+            for flag in config.iter().flat_map(|(_, value)| value.split(' ')) {
+                assert!(check.iter().any(|word| word == flag), "{env:?}");
+            }
         }
     }
 
@@ -117,12 +121,6 @@ mod tests {
                 .collect();
             assert_eq!(found, reports, "{scope}");
         }
-    }
-
-    #[test]
-    fn config_flags_reach_the_check() {
-        let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--output=json")]);
-        assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
     fn build_dx_words(env: &[(&str, &str)]) -> Vec<String> {

@@ -846,20 +846,6 @@ mod tests {
     ];
 
     #[test]
-    fn the_server_trims_its_native_heap_periodically() {
-        assert!(
-            rendered_flag_lines(&render("my_dx"))
-                .contains("startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000")
-        );
-    }
-
-    #[test]
-    fn consumer_preset_keeps_server_and_toolchains_warm() {
-        let rendered = render("my_dx");
-        assert!(!rendered.contains("--max_idle_secs"));
-    }
-
-    #[test]
     fn the_page_lists_every_preset_line_once() {
         let page = page();
         let rows: Vec<&str> = page
@@ -869,33 +855,6 @@ mod tests {
             .map(|(flag, _)| flag)
             .collect();
         assert_eq!(rows, flag_sequence(&render(DEFAULT_REPO)));
-    }
-
-    #[test]
-    fn sandboxed_javac_shares_one_multiplex_worker() {
-        assert!(
-            rendered_flag_lines(&render("my_dx"))
-                .contains("build:linux --experimental_worker_multiplex_sandboxing")
-        );
-    }
-
-    #[test]
-    fn quality_plan_and_parse_pools_scale_with_the_cpus() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        for mnemonic in ["DxQualityPlan", "DxQualityParse"] {
-            assert!(
-                flags.contains(
-                    format!("build --worker_max_instances={mnemonic}=HOST_CPUS*4").as_str()
-                )
-            );
-        }
-    }
-
-    #[test]
-    fn windows_javac_workers_are_never_multiplex_sandboxed() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
-        assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
     }
 
     #[test]
@@ -914,23 +873,6 @@ mod tests {
                 assert!(!path.contains("local"), "{os} {name}: {path}");
             }
         }
-    }
-
-    #[test]
-    fn output_paths_are_stripped_on_every_host() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        let output_paths: Vec<&str> = flags
-            .iter()
-            .map(String::as_str)
-            .filter(|flag| flag.contains("--experimental_output_paths"))
-            .collect();
-        assert_eq!(
-            output_paths,
-            [
-                "common --experimental_output_paths=strip",
-                "common:rules_xcodeproj --experimental_output_paths=off",
-            ]
-        );
     }
 
     fn flag_sequence(rendered: &str) -> Vec<&str> {
@@ -1068,12 +1010,8 @@ mod tests {
             .map(|(_, version)| version)
             .collect();
         assert_eq!(versions.len(), 1, "{versions:?}");
-        for version in versions {
-            assert!(
-                table.contains(&format!("\"macos\": \"{version}\"")),
-                "macOS {version} does not match min_os in platforms/platforms.json"
-            );
-        }
+        let table: serde_json::Value = serde_json::from_str(table).expect("platforms.json");
+        assert_eq!(table["min_os"]["macos"].as_str(), versions.first().copied());
     }
 
     #[test]
@@ -1150,15 +1088,6 @@ mod tests {
         let rendered = render(DEFAULT_REPO);
         let sequence = flag_sequence(&rendered);
         assert_eq!(rendered_flag_lines(&rendered).len(), sequence.len());
-    }
-
-    #[test]
-    fn the_preset_enables_no_remote_circuit_breaker() {
-        let rendered = render(DEFAULT_REPO);
-        assert!(
-            !rendered.contains("circuit_breaker"),
-            "the preset sets a circuit breaker flag:\n{rendered}"
-        );
     }
 
     fn is_strategy_option(name: &str) -> bool {

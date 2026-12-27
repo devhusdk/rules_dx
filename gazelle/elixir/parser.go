@@ -374,6 +374,9 @@ func analyze(content []byte) fileInfo {
 				delegates = true
 			case "behaviour", "derive":
 				if i > 0 && toks[i-1].is(tkPunct, "@") {
+					if module, ok := erlangModule(at(i + 1)); ok && t.val == "behaviour" {
+						refer(module, true)
+					}
 					for _, j := range operand(i + 1) {
 						called[j] = true
 					}
@@ -423,11 +426,15 @@ func analyze(content []byte) fileInfo {
 				if at(i+1).is(tkPunct, "(") {
 					i++
 				}
-				if at(i+1).kind != tkAlias {
+				name, ok := erlangModule(at(i + 1))
+				if at(i+1).kind == tkAlias {
+					name, ok = expand(at(i+1).val), true
+				}
+				if !ok {
 					continue
 				}
 				i++
-				names := []string{expand(toks[i].val)}
+				names := []string{name}
 				short := ""
 				switch {
 				case at(i+1).is(tkPunct, ".") && at(i+2).is(tkPunct, "{"):
@@ -464,15 +471,27 @@ func analyze(content []byte) fileInfo {
 			}
 		case tkKey:
 			if delegates && t.val == "to" {
+				if module, ok := erlangModule(at(i + 1)); ok {
+					refer(module, true)
+				}
 				called[i+1] = true
 				delegates = false
 			}
 		case tkString:
 			texts = append(texts, strings.TrimPrefix(t.val, "/"))
-		case tkNone, tkAtom, tkPunct:
+		case tkAtom:
+			if module, ok := erlangModule(t); ok && at(i+1).is(tkPunct, ".") && at(i+2).kind == tkIdent && at(i+2).afterDot {
+				refer(module, true)
+			}
+		case tkNone, tkPunct:
 		}
 	}
 	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: refs, strings: texts}
+}
+
+func erlangModule(t token) (string, bool) {
+	name := strings.TrimPrefix(t.val, "Elixir.")
+	return name, t.kind == tkAtom && !t.interp && name != ""
 }
 
 func lastSegment(name string) string {

@@ -5,6 +5,7 @@ cc_library(
     name = "jni",
     srcs = ["jni_bridge.cc"],
     visibility = ["//visibility:public"],
+    deps = ["@rules_dx//java:jni"],
     alwayslink = True,
 )
 

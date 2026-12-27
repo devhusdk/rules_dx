@@ -24,6 +24,11 @@ func adoption() common.Adoption {
 			var infos []fileInfo
 			out := common.ReadNames(files, func(file common.SourceFile) common.SourceNames {
 				ext := path.Ext(file.Name)
+				if ext == erlExt || ext == hrlExt {
+					info := analyzeErlang(file.Name)
+					infos = append(infos, info)
+					return common.SourceNames{Declares: info.defs, Partial: true}
+				}
 				info := analyze(file.Content)
 				infos = append(infos, info)
 				return common.SourceNames{

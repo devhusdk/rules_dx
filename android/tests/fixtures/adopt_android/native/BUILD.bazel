@@ -40,7 +40,10 @@ cc_library(
     srcs = ["jni_bridge.cc"],
     target_compatible_with = ["@platforms//os:android"],
     visibility = _VISIBILITY,
-    deps = [":summary"],
+    deps = [
+        ":summary",
+        "//java:jni",
+    ],
     alwayslink = True,
 )
 

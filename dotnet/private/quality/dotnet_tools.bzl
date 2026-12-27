@@ -72,7 +72,12 @@ TOOLS = [
         id = "fsharplint",
         suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
         adapters = {"lint": ["fsharp"]},
-        config = config(suffixes = [".json"], ships_config = True, unread = ["fsharplint.json"]),
+        config = config(
+            suffixes = [".json"],
+            files = ["fsharplint.json"],
+            ext = "json",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

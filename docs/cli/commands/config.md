@@ -111,6 +111,9 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `cfn_lint`: use only keys that pick regions or rules, such as `regions` and `ignore_checks`. `dx check` fails on any other key, such as `templates`, and lists the keys you can use.
 - `perlcritic`: select at least one policy. The tool fails when your profile selects none.
 - `swift_format` and `swift_lint` share one file. Copy it with `dx config override swift_format`, which also has the layout settings.
+- `julialint`: paths in `exclude`, `include` and `[[override]]` start at the workspace root. `dx check` fails on an unknown key or rule.
+- `fsharplint`: only the rules in your file run.
+- `qmllint`: a category you leave out has the default of qmllint. `dx typecheck` reads the same file.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

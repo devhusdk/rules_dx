@@ -1280,6 +1280,7 @@ fn julialint(
     Ok(Explicit {
         invocations: vec![commands::julialint_check(
             &input.tool.binary,
+            input.scratch_root,
             &work,
             &report,
             &config,

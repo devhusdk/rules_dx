@@ -2611,6 +2611,7 @@ toml_library(
     testonly = True,
     srcs = [
         "djlint.toml",
+        "julialint_cfg/exclude.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
         "stylua_cfg/single_quotes.toml",

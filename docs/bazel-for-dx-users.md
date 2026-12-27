@@ -69,8 +69,9 @@ Bazel normally runs each command in a sandbox, a separate directory with only
 the files the command declares. The way it runs a command is called a strategy,
 and the `local` strategy uses no sandbox.
 
-Some commands, such as C++ compiles and the precompilation of Julia packages,
-fail if `local` is the only strategy Bazel can use for them. This can happen
+On Linux and macOS, some commands, such as C++ compiles and the precompilation
+of Julia packages, fail if `local` is the only strategy Bazel can use for them.
+This can happen
 with `--spawn_strategy=local`, or with `no-sandbox` but not `no-remote` in the
 `tags` of the target:
 

@@ -29,8 +29,7 @@ check_path() {
       gazelle/erlang/otp/modules.txt | \
       gazelle/haskell/boot_modules.txt | \
       gazelle/ocaml/stdlib_modules.txt | \
-      patches/*.patch | \
-      python/tests/stdlib_bytecode_*.sha256) return ;;
+      patches/*.patch) return ;;
     *) ;;
     esac
     for name in "${set_files[@]}"; do

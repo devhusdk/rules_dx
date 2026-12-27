@@ -1,11 +1,12 @@
 """PHP toolchain pin and acquisition tests."""
 
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
-load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "lit", "rf", "write_launcher")
+load("//php/private:php.bzl", "lit", "rf", "write_launcher")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 load("//php/private/toolchain:repos.bzl", "runtime_build")

@@ -212,6 +212,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `Gemfile`                     | `ruby.lock.json`                     | `@gems`                   |
 | `Package.swift`               | `swiftpm.lock.json`                  | `@swiftpkg`               |
 | `Directory.Packages.props`    | `nuget.lock.json`                    | `@nuget`                  |
+| `Project.toml`                | `Manifest.bazel.json`                | `@julia`                  |
 | `*.tf`                        | `terraform.lock.json`                | `@dx_terraform_providers` |
 | `go.mod`                      | `go.sum`, which `go mod tidy` writes | one repository per module |
 
@@ -219,9 +220,9 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. A `mix.exs` that lists a package and has no `mix.lock` gets one from the pinned mix. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, and for a `cpanfile` without a `cpanfile.snapshot`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
-- `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1` and `*.opam` files get a lock only when they list a package. The OCaml compiler and dune do not count as one.
-- When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1`, `cabal.project` or the `*.opam` files, for example for a lock in another directory, dx writes no lock at the root.
-- A `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
+- `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1`, `Project.toml` and `*.opam` files get a lock only when they list a package. The OCaml compiler and dune do not count as one.
+- When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1`, `Project.toml`, `cabal.project` or the `*.opam` files, for example for a lock in another directory, dx writes no lock at the root.
+- A `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json`, `ruby.lock.json` or `Manifest.bazel.json` that already sits at the root beside its manifest gets its hub without that step.
 - A `pyproject.toml` or `package.json` in another directory gets its first lock by the same rules, beside the manifest. A `Cargo.toml` there gets one when it lists workspace members or a crate that is not a `path` dependency. A member of a Cargo, uv or pnpm workspace gets none, because it uses the lock of the workspace. When dx can't read such a manifest, it prints why and goes on.
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - dx skips directories named `testdata`, `fixtures`, `fixture`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`, directories you exclude with `# gazelle:exclude`, and other Bazel modules.
@@ -426,7 +427,7 @@ A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of th
 
 When a `tsconfig.json` extends `astro/tsconfigs/*` or includes `.astro/types.d.ts`, and `package.json` lists `astro`, dx adds `astro/client` to the `types` of the `typescript_config`. Modules such as `astro:content`, `import.meta.env` and `import.meta.glob` then have types without a run of `astro sync`.
 
-When `extends` names a package, such as `astro/tsconfigs/strict`, add the package to `package.json`. A config file that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
+When `extends` names a package, such as `astro/tsconfigs/strict`, add the package to `package.json`. For `$app/tsconfig` of SvelteKit, add `@sveltejs/kit`. A config file that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
 
 ## Third-party imports
 

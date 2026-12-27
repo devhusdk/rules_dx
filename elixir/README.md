@@ -104,9 +104,12 @@ compiles nothing: it lists the files for `dx format` and `dx lint`. See
 
 What `dx generate` reads and skips:
 
-- From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
-  `app_version` and `app_module` when the rule has none, and `app_name` when
-  the application is not named like the rule.
+- From `mix.exs` it reads `app:`, `version:`, `mod:`, `env:` and
+  `extra_applications:`. They fill `app_version`, `app_module`, `app_env` and
+  `extra_apps` when the rule has none, and `app_name` when the application is
+  not named like the rule.
+- It also reads the [optional modules](#calls-to-optional-modules) and the
+  [escript](#run-a-program) from `mix.exs`.
 - When the directory has `config/config.exs`, it lists the `.exs` files of
   `config/` in `mix_config`. See [Mix configuration](#mix-configuration).
 - `test/support` is not compiled.
@@ -179,8 +182,9 @@ configuration of an umbrella root or of Hex packages.
 
 ## Run a program
 
-An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
-an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, use
+an escript. It calls `main/1` of `main_module`. `dx generate` writes one when
+`mix.exs` has `escript: [main_module: ...]`:
 
 ```starlark
 load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
@@ -196,8 +200,9 @@ elixir_escript_archive(
 dx run //:tally_cli -- one two one
 ```
 
-`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
-and it keeps the one you write.
+The name is the name of the `elixir_app` and `_cli`. When `BUILD.bazel` has an
+`elixir_escript_archive` with another name, `dx generate` keeps it and adds
+none. Without the `escript:` option, write the rule yourself.
 
 ## Quality
 

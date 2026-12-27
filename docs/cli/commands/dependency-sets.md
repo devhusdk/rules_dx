@@ -291,7 +291,7 @@ use_repo(composer, "php_deps")
 
 - `composer.json` must sit beside `composer.lock.json`.
 - A check runs `composer validate --check-lock --no-check-publish` with the pinned Composer. It takes no `set:package`.
-- `dx update --apply <set>` runs the pinned Composer resolver, which rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
+- `dx update --apply <set>` runs the pinned Composer resolver, which moves every package to the newest version that `composer.json` allows and rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
 - `dx update <set>:<vendor/name> <version>` edits the constraint in `composer.json` and runs the pinned Composer resolver, which rewrites `composer.lock.json` and `composer.lock`.
 - `dx security` matches `composer.lock` against the `packagist` advisories. It reads the registry of a package from its `notification-url`. A package without one is unassessed. An older dx wrote the lock without it. To add it to every package, run `dx update --apply <set>:<vendor/name>` for one of them.
 
@@ -346,7 +346,7 @@ use_repo(luarocks, "rocks")
 ```
 
 - `dx security` has no advisory source for luarocks, so it reports the set as not checked.
-- `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned luarocks resolver, which moves every rock to the newest version on luarocks.org that the `dependencies` of the `*.rockspec` allow and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
 
@@ -375,7 +375,7 @@ use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
-- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. `dx update --apply <set>:<package>` upgrades only that package; a check of `<set>:<package>` is refused. `dx update --outdated` checks no registry.
 - `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig

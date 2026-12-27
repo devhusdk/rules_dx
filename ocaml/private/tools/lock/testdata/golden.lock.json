@@ -8,10 +8,10 @@
     {
       "archives": [
         {
-          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "sha256": "d4534b221c9c8bcfe1f9d2bcc00e5cb2ca9d281d6599f34a74d5798a1fedee02",
           "urls": [
             "https://example.org/either-sum-1.0.0.tbz",
-            "https://opam.ocaml.org/cache/sha256/11/1111111111111111111111111111111111111111111111111111111111111111"
+            "https://opam.ocaml.org/cache/sha256/d4/d4534b221c9c8bcfe1f9d2bcc00e5cb2ca9d281d6599f34a74d5798a1fedee02"
           ]
         }
       ],
@@ -20,6 +20,7 @@
       ],
       "name": "either-sum",
       "provides": [
+        "Either_list",
         "Either_sum"
       ],
       "version": "1.0.0"
@@ -27,17 +28,28 @@
     {
       "archives": [
         {
-          "sha256": "5a235d55c6bb5365040dbc572968d7fb03915ef7d5aaa6a16f581f56a73180cf",
+          "sha256": "6f89a1d940ed424c79a761e7d2676108742be803f196961fd3e56f23ca883d5f",
           "urls": [
             "https://example.org/fmt-lite-0.9.0.tbz",
-            "https://opam.ocaml.org/cache/sha512/80/807010d57af34b03e572933d5d157ed93dcd738070cfd996acda416e6083e0df59790ceb32ab3132f49ca7fdff863909ea0a6b06c41575cfde3a54fbf876f334"
+            "https://opam.ocaml.org/cache/sha512/8e/8e653375f967c7d01a9117a332eaa822cc05d172ea5b64bcb7c8507e8aa7daa7fb819940cbbdf66ee72461a0b006b58314f7c759790324c71e773da1f5fb3cf2"
           ]
         }
       ],
       "deps": [],
+      "extra": {
+        "opam_dune": "(subdir src\n (library\n  (name fmt_lite)\n  (public_name fmt-lite)\n  (wrapped false)\n  (modules Fmt_lite)))\n(subdir src/tty\n (library\n  (name fmt_tty)\n  (public_name fmt-lite.tty)\n  (wrapped false)\n  (modules Fmt_tty)\n  (optional)\n  (libraries unix fmt-lite)))\n",
+        "opam_libraries": [
+          "fmt_lite",
+          "tty/fmt_tty"
+        ],
+        "opam_toolchain": [
+          "unix"
+        ]
+      },
       "name": "fmt-lite",
       "provides": [
-        "Fmt_lite"
+        "Fmt_lite",
+        "Fmt_tty"
       ],
       "version": "0.9.0"
     }

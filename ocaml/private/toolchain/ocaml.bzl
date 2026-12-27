@@ -305,6 +305,12 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
     native.filegroup(name = "stdlib", srcs = native.glob([STDLIB + "/**"]))
     native.filegroup(name = "stdlib_cmis", srcs = native.glob([STDLIB + "/*.cmi"]))
     native.filegroup(name = "stdlib_mlis", srcs = native.glob([STDLIB + "/*.mli"]))
+    cc_library(
+        name = "headers",
+        hdrs = native.glob([STDLIB + "/caml/**/*.h"]),
+        includes = [STDLIB],
+        textual_hdrs = native.glob([STDLIB + "/caml/**/*.tbl"], allow_empty = True),
+    )
     native.filegroup(name = "stublibs", srcs = native.glob([STUBLIBS + ("/*.dll" if windows else "/*.so")]))
     native.filegroup(name = "runtime_libs", srcs = native.glob(runtime_lib_globs(compiled, windows), allow_empty = True))
     native.filegroup(

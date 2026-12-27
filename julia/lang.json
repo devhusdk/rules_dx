@@ -14,6 +14,7 @@
 				"ecosystem": "julia",
 				"manifest": "Project.toml",
 				"lock": "Manifest.bazel.json",
+				"lock_attr": "lockfile",
 				"state": "Manifest.toml",
 				"extension": "@rules_dx//julia:extensions.bzl",
 				"extension_name": "julia_pkg",

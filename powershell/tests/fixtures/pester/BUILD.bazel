@@ -61,6 +61,18 @@ dx_conformance_fail_test(
 )
 
 powershell_test(
+    name = "describe_plain_subject_test",
+    srcs = ["DescribePlain.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "describe_plain_test",
+    subject = ":describe_plain_subject_test",
+    text = "DescribePlain.ps1:5: 'Describe' must run through Invoke-Pester.",
+)
+
+powershell_test(
     name = "describe_sourced_subject_test",
     srcs = ["DescribeSourced.ps1"],
     data = ["Empty.Describe.ps1"],
@@ -94,6 +106,7 @@ powershell_source_library(
         "DescribeCommand.ps1",
         "DescribeMain.ps1",
         "DescribeNested.ps1",
+        "DescribePlain.ps1",
         "DescribeSourced.ps1",
     ],
 )

@@ -13,11 +13,17 @@ defmodule DxRuntimeProbeTest do
     assert Enum.sort(Application.spec(:dx_runtime_probe, :modules)) == [
              DxRuntimeProbe,
              DxRuntimeProbe.Paths,
+             DxRuntimeProbe.Priv,
              DxRuntimeProbe.Versioned
            ]
 
     ebin = Application.app_dir(:dx_runtime_probe, "ebin")
     assert File.exists?(Path.join(ebin, "Elixir.DxRuntimeProbe.beam"))
+  end
+
+  test "finds its own priv files while it compiles and while it runs" do
+    assert DxRuntimeProbe.Priv.compiled() == "hello from priv\n"
+    assert DxRuntimeProbe.Priv.loaded() == "hello from priv\n"
   end
 
   test "loads a test-only app" do

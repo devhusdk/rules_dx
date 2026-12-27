@@ -1,7 +1,8 @@
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
+load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
-load("//haskell:defs.bzl", "haskell_binary")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_library")
 load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
@@ -53,6 +54,18 @@ haskell_cabal_library(
     deps = ["//haskell/lib:base"],
 )
 
+cc_library(
+    name = "length",
+    srcs = ["cbits/length.cpp"],
+)
+
+haskell_library(
+    name = "punctuation",
+    srcs = ["mtl/Control/Monad/Punctuation.hs"],
+    src_strip_prefix = "mtl",
+    deps = ["//haskell/lib:base"],
+)
+
 haskell_binary(
     name = "Tools/Hello",
     srcs = [
@@ -68,10 +81,11 @@ haskell_binary(
 )
 
 filegroup(
-    name = "setup_scripts",
+    name = "sources_for_cabal",
     srcs = [
         "Greeting/Setup.hs",
         "Setup.hs",
+        "cbits/libc.c",
     ],
     tags = [
         "negative-fixture",

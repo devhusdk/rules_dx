@@ -53,6 +53,17 @@ css_library(
     srcs = ["site/style.css"],
 )
 
+filegroup(
+    name = "broken_on_purpose",
+    srcs = ["broken.html"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

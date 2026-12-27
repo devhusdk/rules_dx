@@ -1193,6 +1193,18 @@ dx_pins.archive(
     key = "libclang_macos_x86_64",
     pins = "//ruby:pins.json",
 )
+dx_pins.archive(
+    name = "dx_libclang_windows_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_windows_arm64",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_windows_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    key = "libclang_windows_x86_64",
+    pins = "//ruby:pins.json",
+)
 dx_pins.pin(
     name = "dx_coreutils",
     build = "//core/coreutils:coreutils.build",
@@ -2626,6 +2638,8 @@ use_repo(
     "dx_libclang_linux_x86_64",
     "dx_libclang_macos_arm64",
     "dx_libclang_macos_x86_64",
+    "dx_libclang_windows_arm64",
+    "dx_libclang_windows_x86_64",
     "dx_libfuzzer_dotnet",
     "dx_luacov",
     "dx_luacov_reporter_lcov",

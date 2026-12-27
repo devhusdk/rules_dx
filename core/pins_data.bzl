@@ -922,6 +922,22 @@ PINS = {
                 ],
                 "version": "18.1.1",
             },
+            "libclang_windows_arm64": {
+                "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "libclang_windows_x86_64": {
+                "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
+                ],
+                "version": "18.1.1",
+            },
             "rules_ruby": {
                 "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
                 "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
@@ -1747,6 +1763,22 @@ ARCHIVES = {
         "type": "zip",
         "urls": [
             "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_arm64": {
+        "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_x86_64": {
+        "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
         ],
         "version": "18.1.1",
     },

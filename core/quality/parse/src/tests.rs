@@ -94,6 +94,13 @@ impl Staged {
     }
 }
 
+fn context(files: &BTreeMap<String, String>) -> BTreeMap<&str, &[u8]> {
+    files
+        .iter()
+        .map(|(rel, text)| (rel.as_str(), text.as_bytes()))
+        .collect()
+}
+
 fn paths(found: Result<Vec<(String, Option<u64>, String)>, Failed>) -> Result<Vec<String>, Failed> {
     found.map(|found| found.into_iter().map(|each| each.0).collect())
 }
@@ -996,7 +1003,7 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
             &stage,
             &[run],
             &files,
-            &BTreeMap::from([(&sibling, &String::new())]),
+            &BTreeMap::from([(sibling.as_str(), [].as_slice())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1216,7 +1223,7 @@ fn bicep_keeps_the_findings_on_the_checked_file_and_fails_on_a_referenced_module
             &stage(parser),
             &[checked],
             &files,
-            &BTreeMap::from([(&module_rel, &String::new())]),
+            &BTreeMap::from([(module_rel.as_str(), [].as_slice())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1390,7 +1397,7 @@ fn buf_reports_a_copy_on_its_owned_file_and_refuses_a_broken_import() {
         ("gen/api/a.proto", owned),
         ("gen/b.proto", "syntax = \"proto2\";\n"),
     ]);
-    let around: BTreeMap<&String, &String> = around.iter().collect();
+    let around = context(&around);
     for parser in ["buf_breaking", "buf_build", "buf_lint"] {
         let diagnosed = |rel: &str| {
             let path = staged.scratch.resolve(Path::new(rel)).unwrap();
@@ -1450,7 +1457,7 @@ fn buf_breaking_skips_what_the_base_holds_outside_the_batch() {
     let staged = staged();
     let files = texts(&[("api/a.proto", "syntax = \"proto3\";\n")]);
     let around = texts(&[("gen/b.proto", "syntax = \"proto2\";\n")]);
-    let around: BTreeMap<&String, &String> = around.iter().collect();
+    let around = context(&around);
     let record = |kind: &str, rel: Option<&str>| {
         let path = rel.map(|name| staged.scratch.resolve(Path::new(name)).unwrap());
         let mut record = serde_json::json!({
@@ -1518,7 +1525,7 @@ fn redocly_preflight_findings_replace_a_report_the_tool_could_not_write() {
             &stage,
             &[run],
             &files,
-            &around.iter().collect(),
+            &context(around),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1700,7 +1707,7 @@ fn a_cue_module_error_shows_once_and_a_cycle_on_its_package() {
             &stage,
             &[run(0, "m/a.cue"), run(1, "m/lib/g.cue")],
             files,
-            &BTreeMap::from([(&module, &String::new())]),
+            &BTreeMap::from([(module.as_str(), [].as_slice())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -2106,7 +2113,10 @@ fn only_a_failure_in_dependencies_alone_fails_the_stage() {
             &stage,
             runs,
             &files,
-            &BTreeMap::from([(&module, &String::new()), (&dependency, &String::new())]),
+            &BTreeMap::from([
+                (module.as_str(), [].as_slice()),
+                (dependency.as_str(), [].as_slice()),
+            ]),
             &staged.scratch,
             &staged.execroot,
         )

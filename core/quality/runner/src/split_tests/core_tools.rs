@@ -604,17 +604,15 @@ fn supporting_files_named_twice_are_refused() {
 }
 
 #[test]
-fn supporting_files_that_are_not_utf8_are_refused() {
+fn a_linked_file_may_be_binary() {
     let guide = [("doc/guide.md", "# Guide\n")];
-    let binary: [(&str, &[u8]); 1] = [("doc/target.md", b"\xff")];
+    let binary: [(&str, &[u8]); 1] = [("doc/logo.png", b"\xff")];
     for made in [
         markdown_request(&guide, &binary, &[]),
         markdown_request(&guide, &[], &binary),
     ] {
-        assert_eq!(
-            diagnosed(made, 0, "", "").unwrap_err(),
-            r#"pipeline failed: invalid UTF-8 for "doc/target.md": invalid utf-8 sequence of 1 bytes from index 0"#
-        );
+        let result = diagnosed(made, 0, "", "").unwrap();
+        assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
     }
 }
 

@@ -28,7 +28,6 @@ avro_library(
     name = "shape",
     srcs = ["shape.avdl"],
     cc_namespace = "dx_avro",
-    deps = [":point"],
 )
 
 avro_library(

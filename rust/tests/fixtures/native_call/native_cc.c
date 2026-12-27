@@ -1,5 +1,5 @@
 #include "native_cc.h"
 
-int native_cc_c_value(void) {
-  return 7;
-}
+static const int kNativeCcValue = 7;
+
+int native_cc_c_value(void) { return kNativeCcValue; }

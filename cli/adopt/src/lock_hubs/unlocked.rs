@@ -38,6 +38,19 @@ pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptE
     })
 }
 
+pub(super) fn npm_folder_declares(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    if declares_dependency(root, &in_dir(dir, manifest_of("npm")?))? {
+        return Ok(true);
+    }
+    let lock = in_dir(dir, lock_of("npm")?);
+    let Some(text) = read_if_exists(root, &lock)? else {
+        return Ok(false);
+    };
+    let parsed =
+        dx_lockfiles::pnpm::lock(&text).map_err(|error| parse_error(&lock, error.line())(error))?;
+    Ok(parsed.is_some_and(|parsed| parsed.importers.values().any(|deps| !deps.is_empty())))
+}
+
 pub(super) fn foreign_npm_locks(root: &Path, dir: &str) -> Vec<String> {
     dx_ecosystems::unmanaged_lockfiles()
         .filter(|(_, registry)| *registry == "npm")

@@ -449,3 +449,45 @@ fn a_uv_lock_in_a_folder_gets_its_hub_after_the_root_is_wired() {
         ]
     );
 }
+
+#[test]
+fn a_pnpm_workspace_whose_members_declare_the_dependencies_gets_a_hub() {
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  web:\n    dependencies:\n      left-pad:\n        specifier: 1.3.0\n        version: 1.3.0\n";
+    let hubs = plan(&[
+        (expand("<npm:manifest>"), "{\"private\": true}"),
+        (expand("<npm:lock>"), lock),
+    ]);
+    assert!(
+        planned(&hubs)
+            .iter()
+            .any(|found| format!("{found:?}").contains("npm_translate_lock")),
+        "{hubs:?}"
+    );
+}
+
+#[test]
+fn a_git_ignored_uv_lock_below_the_root_still_gets_a_hub() {
+    let dir = tempdir("lock_hubs_ignored_uv");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), ".gitignore", "uv.lock\n").unwrap();
+    write(
+        dir.path(),
+        expand("py/<uv:manifest>"),
+        "[project]\nname = \"py\"\n",
+    )
+    .unwrap();
+    write(dir.path(), expand("py/<uv:lock>"), "").unwrap();
+    dx_test_git::init_main(dir.path(), dir.path());
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert!(
+        hubs.edit
+            .expect("an edit")
+            .new
+            .contains(expand("//py:<uv:lock>")),
+    );
+    assert!(
+        hubs.notes.iter().any(|note| note.contains("git-ignored")),
+        "{:?}",
+        hubs.notes
+    );
+}

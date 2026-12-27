@@ -53,6 +53,9 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 			if !ok {
 				continue
 			}
+			if src.src.Expects {
+				return true
+			}
 			src.node = root
 			if !joins {
 				src.node = path.Join(root, path.Dir(file))

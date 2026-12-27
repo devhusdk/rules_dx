@@ -30,9 +30,20 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 2. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. An entry that is not from
-`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
-names it.
+The hub holds one `elixir_app` per locked package.
+
+### Packages from git
+
+A package from GitHub works like one from Hex:
+
+```elixir
+{:cowlib, github: "ninenines/cowlib", tag: "2.16.0"}
+```
+
+The lock pins its commit and a checksum. A package that follows a branch keeps
+the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
+hosts, `:path` packages and private Hex repositories fail with a message that
+names the package.
 
 ### Your own BUILD file for a package
 
@@ -108,6 +119,28 @@ What `dx generate` reads and skips:
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
+
+## Run a program
+
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
+an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
+
+elixir_escript_archive(
+    name = "tally_cli",
+    app = ":tally",
+    main_module = "Tally.CLI",
+)
+```
+
+```sh
+dx run //:tally_cli -- one two one
+```
+
+`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
+and it keeps the one you write.
 
 ## Quality
 

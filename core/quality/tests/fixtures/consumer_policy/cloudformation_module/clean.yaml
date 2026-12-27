@@ -16,6 +16,8 @@ Resources:
             Resource: "*"
   LogBucket:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LoggingConfiguration:
         DestinationBucketName: central-log-archive
@@ -36,6 +38,8 @@ Resources:
         Status: Enabled
   Bucket:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:

@@ -255,6 +255,8 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 
 const friendsAttr = "internals_visible_to"
 
+const commonSourcesAttr = "common_srcs"
+
 func assemblyName(file *rule.File, kind, name string) string {
 	if existing := ExistingRule(file, kind, name); existing != nil {
 		if out := existing.AttrString("out"); out != "" {

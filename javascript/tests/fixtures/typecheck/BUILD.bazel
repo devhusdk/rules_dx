@@ -167,6 +167,7 @@ javascript_library(
     )
     for case in [
         "dirty_dep",
+        "ts_dep",
         "unchecked_dep",
     ]
 ]
@@ -180,6 +181,7 @@ javascript_library(
     )
     for case in [
         "dirty_dep",
+        "ts_dep",
         "unchecked_dep",
     ]
 ]

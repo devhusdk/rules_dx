@@ -290,6 +290,48 @@ pub fn eager_repos(
         .collect()
 }
 
+fn names_repo(pattern: &str, repo: &str) -> bool {
+    pattern
+        .strip_suffix('*')
+        .map_or_else(|| repo == pattern, |prefix| repo.starts_with(prefix))
+}
+
+#[inline]
+#[must_use]
+pub fn repos_outside_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> BTreeSet<String> {
+    fetched
+        .iter()
+        .filter(|repo| {
+            !exceptions.iter().any(|(pattern, rows)| {
+                (rows.contains(ANY_LANG) || rows.contains(lang)) && names_repo(pattern, repo)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn stale_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> Vec<String> {
+    exceptions
+        .iter()
+        .filter(|(pattern, rows)| {
+            rows.contains(lang) && !fetched.iter().any(|repo| names_repo(pattern, repo))
+        })
+        .map(|(pattern, _)| {
+            format!("fetch_exceptions.txt lets {lang} fetch {pattern}, which it no longer does")
+        })
+        .collect()
+}
+
 #[inline]
 #[must_use]
 pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
@@ -793,6 +835,30 @@ pub fn wrapper_bzl(docs: &[String]) -> String {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn an_exception_covers_its_rows_and_turns_stale_when_the_repo_stops_coming() {
+        let exceptions = lazy_repos("npm+* go  # linters\nshared+ *  # every check\n").unwrap();
+        let fetched = BTreeSet::from(["npm+prettier".to_owned(), "shared+".to_owned()]);
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "go"),
+            BTreeSet::new()
+        );
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "zig"),
+            BTreeSet::from(["npm+prettier".to_owned()])
+        );
+        let none = BTreeSet::new();
+        assert_eq!(stale_exceptions(&none, &exceptions, "go").len(), 1);
+        assert_eq!(
+            stale_exceptions(&fetched, &exceptions, "go"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            stale_exceptions(&none, &exceptions, "zig"),
+            Vec::<String>::new()
+        );
+    }
 
     #[test]
     fn a_java_binary_without_rules_dx_sources_launches_jars() {

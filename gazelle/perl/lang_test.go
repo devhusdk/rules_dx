@@ -375,6 +375,13 @@ func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/words.txt": "", "t/a.t": "1;\n"}, Want: files{"demo.data": `["lib/words.txt"]`}}},
 		},
 		{
+			name: "templates and public files of a web app are data", rel: "demo",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "templates/a.html.ep": "", "public/css/a.txt": "", "other/b.txt": ""},
+				Want:  files{"demo.data": `["public/css/a.txt","templates/a.html.ep"]`},
+			}},
+		},
+		{
 			name: "files leave when their folder becomes a package", rel: "demo",
 			steps: []fixture.Step{
 				{Write: files{"lib/Demo.pm": "1;\n", "lib/res/a.txt": "", "lib/b.txt": ""}, Want: files{"demo.data": `["lib/b.txt","lib/res/a.txt"]`}},

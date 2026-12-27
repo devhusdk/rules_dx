@@ -1,6 +1,11 @@
 package common
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -8,6 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
+	"go.yaml.in/yaml/v3"
 )
 
 func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
@@ -34,6 +40,129 @@ func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func IsPnpmPackage(c *config.Config, rel string) (bool, error) {
+	if member, err := IsPnpmWorkspaceMember(c, rel); member || err != nil {
+		return member, err
+	}
+	return isPnpmLinked(c, rel)
+}
+
+func UninstalledNpmDependency(c *config.Config, rel string) (string, string, error) {
+	dir, ok := NearestDir(c, rel, npmManifestFile)
+	if !ok || dir == "" {
+		return "", "", nil
+	}
+	if locked, err := npmBelow(c, dir); locked || err != nil {
+		return "", "", err
+	}
+	if linked, err := isPnpmLinked(c, dir); linked || err != nil {
+		return "", "", err
+	}
+	var declared struct {
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	manifest := path.Join(dir, npmManifestFile)
+	if err := ReadManifest(c.RepoRoot, manifest, func(content []byte) error {
+		return json.Unmarshal(content, &declared)
+	}); err != nil {
+		return "", "", err
+	}
+	versions := maps.Clone(declared.DevDependencies)
+	if versions == nil {
+		versions = map[string]string{}
+	}
+	maps.Copy(versions, declared.Dependencies)
+	for _, name := range slices.Sorted(maps.Keys(versions)) {
+		if strings.HasPrefix(versions[name], "workspace:") {
+			continue
+		}
+		if labels, _ := ExternalLabels(c, "npm", name); len(labels) == 0 {
+			return name, manifest, nil
+		}
+	}
+	return "", "", nil
+}
+
+func isPnpmLinked(c *config.Config, rel string) (bool, error) {
+	if c == nil || c.RepoRoot == "" {
+		return false, nil
+	}
+	if found, err := HasManifest(c, path.Join(rel, npmManifestFile)); !found {
+		return false, err
+	}
+	for dir := rel; ; dir = parentDir(dir) {
+		linked := Cached(c, "npm links", dir, func() npmLinks { return readNpmLinks(c, dir) })
+		if linked.err != nil {
+			return false, linked.err
+		}
+		if linked.dirs[rel] {
+			return true, nil
+		}
+		if dir == "" {
+			return false, nil
+		}
+	}
+}
+
+func parentDir(dir string) string {
+	if parent := path.Dir(dir); parent != "." {
+		return parent
+	}
+	return ""
+}
+
+type npmLinks struct {
+	dirs map[string]bool
+	err  error
+}
+
+type pnpmLockLinks struct {
+	Importers map[string]struct {
+		Dependencies         map[string]pnpmResolved `yaml:"dependencies"`
+		DevDependencies      map[string]pnpmResolved `yaml:"devDependencies"`
+		OptionalDependencies map[string]pnpmResolved `yaml:"optionalDependencies"`
+	} `yaml:"importers"`
+}
+
+type pnpmResolved struct {
+	Version string `yaml:"version"`
+}
+
+func readNpmLinks(c *config.Config, dir string) npmLinks {
+	dirs := map[string]bool{}
+	if locked, err := HasManifest(c, path.Join(dir, npmLockFile)); !locked {
+		return npmLinks{dirs, err}
+	}
+	err := ReadManifest(c.RepoRoot, path.Join(dir, npmLockFile), func(content []byte) error {
+		decoder := yaml.NewDecoder(bytes.NewReader(content))
+		for {
+			var lock pnpmLockLinks
+			if err := decoder.Decode(&lock); errors.Is(err, io.EOF) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			for importer, sections := range lock.Importers {
+				for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
+					for _, resolved := range section {
+						version, _, _ := strings.Cut(resolved.Version, "(")
+						if target, ok := strings.CutPrefix(version, "link:"); ok {
+							dirs[path.Join(dir, importer, target)] = true
+						} else if local, found := strings.CutPrefix(version, "file:"); found {
+							dirs[path.Join(dir, local)] = true
+						}
+					}
+				}
+			}
+		}
+	})
+	if dirs["."] {
+		dirs[""] = true
+	}
+	return npmLinks{dirs, err}
 }
 
 func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, kind, name string) language.GenerateResult {

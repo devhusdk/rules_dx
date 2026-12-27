@@ -13,7 +13,10 @@ svelte_library(
     name = "page",
     srcs = ["+page.svelte"],
     visibility = ["//visibility:public"],
-    deps = [":page_js"],
+    deps = [
+        ":page_js",
+        "//:tsconfig",
+    ],
 )
 
 typescript_library(

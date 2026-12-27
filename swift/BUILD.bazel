@@ -33,7 +33,10 @@ json_library(
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
-    links = ["//platforms:markdown_linked_files"],
+    links = [
+        "//docs:markdown_linked_files",
+        "//platforms:markdown_linked_files",
+    ],
 )
 
 starlark_library(

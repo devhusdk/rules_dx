@@ -97,6 +97,23 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - Leave detekt's `XmlOutputReport` on. `dx check` reads that report, and fails without it.
 - `dx check` hides the findings that your baseline lists, with or without your own config. It uses the first of `detekt-baseline.xml` and `config/detekt/baseline.xml`.
 
+### Configs you copy
+
+Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override hadolint
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the files that dx reads for each tool. When you have more than one of them, dx uses the first.
+
+- Your file replaces the shipped one, so a rule you leave out is off or has the default of the tool. dx reads none of these files in a subfolder.
+- `cfn_lint`: use only keys that pick regions or rules, such as `regions` and `ignore_checks`. `dx check` fails on any other key, such as `templates`, and lists the keys you can use.
+- `perlcritic`: select at least one policy. The tool fails when your profile selects none.
+- `swift_format` and `swift_lint` share one file. Copy it with `dx config override swift_format`, which also has the layout settings.
+- `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
+- `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_swift_root_indentation
+capability FORMAT
+stages 1
+stage swift_format classes=swift sources=matrix/swift_root_format.swift
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING swift_format - matrix/swift_root_format.swift - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/swift_root_format.swift 22 22 "  "

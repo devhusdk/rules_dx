@@ -27,7 +27,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config) and [detekt config](config.md#detekt-config) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
 - **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
@@ -45,7 +45,7 @@ dx_tool_config(
 When a tool's own config file is in the workspace root, dx does not read it and no flag in `.bazelrc` binds a config for that tool, every dx command that updates `.dx` prints a warning. It names the file and the flag to set:
 
 ```text
-dx: warning: dx check does not read .hadolint.yaml for hadolint; wrap it in a dx_tool_config and set --@rules_dx//config:config_hadolint in .bazelrc
+dx: warning: dx check does not read .globalconfig for roslyn; wrap it in a dx_tool_config and set --@rules_dx//config:config_roslyn in .bazelrc
 ```
 
 To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, then point the flag at it in `.bazelrc`:
@@ -54,14 +54,14 @@ To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, th
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
 
 dx_tool_config(
-    name = "hadolint_config",
-    src = ".hadolint.yaml",
-    tool = "hadolint",
+    name = "roslyn_config",
+    src = ".globalconfig",
+    tool = "roslyn",
 )
 ```
 
 ```text
-build --@rules_dx//config:config_hadolint=//:hadolint_config
+build --@rules_dx//config:config_roslyn=//:roslyn_config
 ```
 
 dx prints no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace` policy, because dx cannot tell which configs that policy binds.

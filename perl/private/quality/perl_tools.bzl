@@ -9,7 +9,13 @@ TOOLS = [
         id = "perlcritic",
         suppressions = own_guard("perl_guard"),
         adapters = {"lint": ["perl"]},
-        config = config(suffixes = [".perlcriticrc", "perlcriticrc"], ships_config = True, unread = [".perlcriticrc"]),
+        config = config(
+            suffixes = [".perlcriticrc", "perlcriticrc"],
+            files = [".perlcriticrc"],
+            ext = "perlcriticrc",
+            comment = "#",
+            ships_config = True,
+        ),
         severity = severity(default = "warning", categories = {"guard/": "error"}),
         support = [
             row(

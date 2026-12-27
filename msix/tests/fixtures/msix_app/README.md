@@ -3,10 +3,10 @@
 A Windows console app packaged as an MSIX. The app reads a packaged resource,
 calls a function from a DLL in another package and prints its package identity.
 
-| Package | Role |
-| --- | --- |
-| `app` | `dxmsix.exe`, `greeting.txt`, logo, notice, the `app` package and the `app_sign` signer |
-| `greet` | `greet.dll` |
+| Package | Role                                                                                    |
+| ------- | --------------------------------------------------------------------------------------- |
+| `app`   | `dxmsix.exe`, `greeting.txt`, logo, notice, the `app` package and the `app_sign` signer |
+| `greet` | `greet.dll`                                                                             |
 
 Build on a Windows host:
 

@@ -60,11 +60,11 @@ A test passes when its script exits with 0.
 
 ## Attributes
 
-| Attribute | What to put in it |
-| --- | --- |
-| `srcs` | The one script to run: `*.sh`, `*.bash` or a file without an extension. |
-| `deps` | The `shell_library` targets whose scripts it sources. |
-| `data` | Files and programs it uses while it runs. |
+| Attribute     | What to put in it                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `srcs`        | The one script to run: `*.sh`, `*.bash` or a file without an extension.                        |
+| `deps`        | The `shell_library` targets whose scripts it sources.                                          |
+| `data`        | Files and programs it uses while it runs.                                                      |
 | `args`, `env` | Arguments and environment variables. `$(rootpath <label>)` gives the path of a file in `data`. |
 
 Bazel attributes such as `size`, `tags` and `timeout` work too.

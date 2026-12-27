@@ -38,7 +38,7 @@ def _dart_launcher_config(ctx):
     groups = dx_upstream(ctx)[OutputGroupInfo]
 
     if not hasattr(groups, "launcher_config"):
-        fail("%s: rules_dart names no launcher_config output group; apply @rules_dx//patches/rules_dart:launcher_config_output_group.patch in the rules_dart single_version_override (dx generate --apply writes it)" % ctx.label)
+        fail("%s: rules_dart names no launcher_config output group; apply @rules_dx//patches:rules_dart/launcher_config_output_group.patch in the rules_dart single_version_override (dx generate --apply writes it)" % ctx.label)
     configs = groups.launcher_config.to_list()
     if not configs:
         return None

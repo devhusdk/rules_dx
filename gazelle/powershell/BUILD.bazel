@@ -13,6 +13,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "stdlib.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/powershell",

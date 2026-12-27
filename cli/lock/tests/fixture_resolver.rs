@@ -71,6 +71,16 @@ fn resolve(index_path: &str) -> Result<String, String> {
     for variable in [home, "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR"] {
         drop(scratch_dir(variable, &cwd)?);
     }
+    let profile = scratch_dir("USERPROFILE", &cwd)?;
+    for (variable, folder) in [("LOCALAPPDATA", "Local"), ("APPDATA", "Roaming")] {
+        let dir = PathBuf::from(env::var_os(variable).unwrap_or_default());
+        if !dir.is_dir() || dir != profile.join("AppData").join(folder) {
+            return Err(format!(
+                "{variable} is {}, outside the profile",
+                dir.display()
+            ));
+        }
+    }
     if cfg!(windows) {
         drop(env::var("SystemRoot").map_err(|error| format!("SystemRoot: {error}"))?);
     }

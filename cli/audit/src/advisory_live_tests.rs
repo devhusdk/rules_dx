@@ -26,7 +26,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     let temp = dx_test_scratch::tempdir("dx-advisory-live-");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let source = advisory::advisory_source("cargo").expect("cargo source");
-    mirror(&upstream, source, &osv_zip());
+    mirror(&upstream, &source, &osv_zip());
     let stale = workspace.join(".cache/dx/advisory/2026-01-14/cargo.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
     fs::write(&stale, "[]").expect("stale");

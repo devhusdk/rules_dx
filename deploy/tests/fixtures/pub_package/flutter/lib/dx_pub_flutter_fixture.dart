@@ -1,7 +1,10 @@
 import 'dart:ui';
 
+/// A color wrapper.
 class Tint {
-  const Tint(this.color);
+  /// Creates a tint of [color].
+  const new(this.color);
 
+  /// The wrapped color.
   final Color color;
 }

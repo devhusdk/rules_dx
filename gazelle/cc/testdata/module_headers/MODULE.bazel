@@ -1,0 +1,7 @@
+bazel_dep(name = "catch2", version = "0.0.0")
+bazel_dep(name = "fmt", version = "0.0.0")
+bazel_dep(name = "googletest", version = "0.0.0")
+bazel_dep(name = "libexpat", version = "0.0.0")
+bazel_dep(name = "nlohmann_json", version = "0.0.0", repo_name = "json")
+bazel_dep(name = "openssl", version = "0.0.0")
+bazel_dep(name = "zlib", version = "0.0.0", repo_name = "z")

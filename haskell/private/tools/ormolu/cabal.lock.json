@@ -2501,6 +2501,9 @@
           "template-haskell",
           "text"
         ],
+        "cabal_flags": [
+          "os-string"
+        ],
         "cabal_revision": {
           "number": 1,
           "sha256": "9b70aba36d9915d448f46353f47af511662ce33757df09b7698349d7a7a38ff8"

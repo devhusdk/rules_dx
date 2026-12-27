@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//scala:defs.bzl", "twirl_library")
+
+javascript_library(
+    name = "plain",
+    srcs = ["plain.js"],
+    visibility = ["//visibility:public"],
+)
+
+twirl_library(
+    name = "pages",
+    srcs = [
+        "app.scala.js",
+        "feed.scala.xml",
+        "home.scala.html",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_playframework_twirl_twirl_api_2_13"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -23,6 +23,7 @@ type ProjectFolders struct {
 
 	fileExt string
 	circles *sourceCircles
+	sets    *SourceSets
 	trees   []string
 	closes  func(c *config.Config, root string, files []string) bool
 }
@@ -51,10 +52,7 @@ func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
 		Exts:    exts,
 		Outputs: outputs,
 		IsRoot: func(c *config.Config, rel string) bool {
-			entries, err := readDir(c, rel)
-			return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-				return !e.IsDir() && strings.HasSuffix(e.Name(), fileExt)
-			})
+			return HasFileWithExt(c, rel, fileExt)
 		},
 		fileExt: fileExt,
 	}
@@ -85,8 +83,14 @@ func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 	if root, mixed := p.mixedRoot(c, rel); mixed {
 		return root, true
 	}
+	if p.joinedRoots(c, rel) != nil {
+		return rel, true
+	}
 	for dir := range Ancestors(rel) {
 		if p.IsRoot(c, dir) {
+			if base, joined := p.joinedBase(c, dir); joined {
+				return base, true
+			}
 			return dir, p.closes == nil || joinsCircles(c, dir)
 		}
 		if HasBuildFile(c, dir) {
@@ -100,6 +104,9 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 	return Cached(c, "project"+p.Exts[0], root, func() projectSources {
 		if m := p.mixtureOfSet(c, root); m != nil {
 			return p.setSources(c, root, setRoots(c, root, m.into))
+		}
+		if roots := p.joinedRoots(c, root); roots != nil {
+			return p.setSources(c, root, roots)
 		}
 		found := projectSources{folders: make(map[string]bool)}
 		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
@@ -147,7 +154,7 @@ func ProjectLibraryName(args language.GenerateArgs) (string, error) {
 
 func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 	root, ok := p.root(c, rel)
-	if !ok || root == rel || !p.sources(c, root).folders[rel] {
+	if !ok || p.leavesOut(c, rel) || root == rel || !p.sources(c, root).folders[rel] {
 		return "", false
 	}
 	name, err := ProjectLibraryName(language.GenerateArgs{Config: c, Rel: root, File: BuildFile(c, root)})
@@ -158,6 +165,15 @@ func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 }
 
 func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
+	if p.leavesOut(args.Config, args.Rel) {
+		return args, false, false
+	}
+	if p.circles != nil && slices.ContainsFunc(args.RegularFiles, func(name string) bool { return HasExt(name, p.Exts) }) {
+		if project := buildCode(args.Config, args.Rel); project.err != nil {
+			FailRead(rep.Fail, languageName, args.Rel, project.file, project.err)
+			return args, false, false
+		}
+	}
 	root, found := p.root(args.Config, args.Rel)
 	if !found {
 		return args, false, true

@@ -20,6 +20,11 @@ def ignored_patterns(repo_bazel):
             fail("REPO.bazel pattern {} needs more than a leading ** and one * in a name".format("/".join(pattern)))
     return patterns
 
+def dx_ignored(gitignore):
+    """Returns the root-relative paths between the dx markers of a .gitignore text."""
+    block = gitignore.partition("# dx:begin\n")[2].partition("# dx:end")[0]
+    return {line.removeprefix("/"): True for line in block.splitlines()}
+
 def _matches(pattern, names):
     if pattern[0] == "**":
         pattern = pattern[1:]
@@ -149,7 +154,8 @@ def _test_tags_sources_impl(rctx):
     """Symlinks the BUILD, .bzl and config files that tests read under snap/, declares the snapshot rule over them and lists the BUILD files in packages.bzl."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
     ignored = ignored_patterns(rctx.read(root.get_child("REPO.bazel"), watch = "yes"))
-    paths = walk(ignored, _readdir(root)).files
+    made = dx_ignored(rctx.read(root.get_child(".gitignore"), watch = "yes"))
+    paths = [path for path in walk(ignored, _readdir(root)).files if path not in made]
     snapshot = snapshot_paths(paths)
     link_files(rctx, {
         "snap/" + path + SNAP_SUFFIX: root.get_child(*path.split("/"))

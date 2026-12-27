@@ -11,6 +11,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -33,6 +34,7 @@ type buildGraph struct {
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
 	groups   map[label.Label]func() []string
+	imported map[label.Label][]label.Label
 	pending  []func(ix *resolve.RuleIndex)
 	drops    []func(ix *resolve.RuleIndex)
 	dropping bool
@@ -45,6 +47,7 @@ func newBuildGraph() *buildGraph {
 		aliases:  make(map[label.Label][]label.Label),
 		kinds:    make(map[label.Label]string),
 		groups:   make(map[label.Label]func() []string),
+		imported: make(map[label.Label][]label.Label),
 	}
 }
 
@@ -115,6 +118,45 @@ func ResolveFirst(args language.GenerateArgs, kinds map[string]rule.KindInfo, re
 		g.kinds[label.New("", args.Rel, r.Name())] = r.Kind()
 	}
 	BeforeResolving(args.Config, resolveAll(args, result.Gen, result.Imports, resolveRule))
+}
+
+func RecordImports(args language.GenerateArgs, result language.GenerateResult, specFor func(c *config.Config, r *rule.Rule, raw any, from label.Label) ResolveSpec) {
+	BeforeResolving(args.Config, resolveAll(args, result.Gen, result.Imports, func(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+		spec := specFor(c, r, raw, from)
+		refs, ok := unwrapRefs(raw, spec)
+		if !ok || r.Kind() != spec.WantKind {
+			return
+		}
+		spec.silence()
+		g := buildGraphOf(c)
+		g.kinds[inRepo(from)] = r.Kind()
+		g.imported[inRepo(from)] = slices.Collect(maps.Keys(ImportedDeps(c, ix, r, refs, from, spec)))
+	}))
+}
+
+func ReachedPackages(c *config.Config, from label.Label, through []string) (packages []label.Label, settled bool) {
+	g := buildGraphOf(c)
+	if g.dropping {
+		return nil, false
+	}
+	start := inRepo(from)
+	passed := make(map[label.Label]bool)
+	open := slices.Clone(g.edges[start])
+	for len(open) > 0 {
+		next := open[len(open)-1]
+		open = open[:len(open)-1]
+		if passed[next] || next == start {
+			continue
+		}
+		passed[next] = true
+		if next.Repo != "" {
+			packages = append(packages, next)
+		} else if kind := g.kinds[next]; reexports[kind] != "" || slices.Contains(through, kind) {
+			open = append(append(open, g.edges[next]...), g.imported[next]...)
+		}
+	}
+	slices.SortFunc(packages, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) })
+	return packages, true
 }
 
 func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {

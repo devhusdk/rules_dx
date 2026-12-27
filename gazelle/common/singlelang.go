@@ -82,6 +82,7 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
+	LockedPrefixes      bool
 	OwnPackageFirst     bool
 	StdLibKind          func(name, kind string) bool
 	Peers               []string
@@ -524,6 +525,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
 		OneProvider:         l.spec.OneProvider,
+		LockedPrefixes:      l.spec.LockedPrefixes,
 		OwnPackageFirst:     l.spec.OwnPackageFirst,
 		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,
@@ -544,14 +546,18 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		FailConflict: func(from label.Label, name string) {
 			l.fail(InPackage(from.Pkg), "%s: %s: import %q has both an exact resolve mapping and ignore", l.spec.LanguageName, from, name)
 		},
-		FailUnresolved: func(from label.Label, name string, hint string) {
+		FailUnresolved: func(from label.Label, name, module, hint string) {
 			if hint == "" && l.spec.External != "" {
 				hint = ExternalElsewhere(c, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "
 			}
-			report(UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint))
+			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
+			if module != "" && module != name {
+				failure.Modules = []string{module}
+			}
+			report(failure)
 		},
 		FailAmbiguous: func(from label.Label, name string, matches string) {
 			report(AmbiguousImportError(c, l.spec.LanguageName, from, name, matches))

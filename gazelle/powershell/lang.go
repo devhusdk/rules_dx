@@ -17,12 +17,16 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const runfilesModule = "BazelRunfiles"
+const (
+	runfilesModule         = "BazelRunfiles"
+	upstreamRunfilesModule = "Runfiles"
+)
 
 const UnresolvedHint = "add a powershell_library that owns that module, the module to PSGallery.requirements.psd1, or an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 	TestKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
@@ -42,7 +46,7 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, BinaryKind},
 		Kinds:          pwshKinds,
 		DefsPackage:    "powershell:defs.bzl",
 		ImportAttr:     "srcs",
@@ -64,6 +68,9 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesModule {
 			return []label.Label{common.RulesDxLabel(c, "powershell", "runfiles")}, ""
+		}
+		if name == upstreamRunfilesModule {
+			return []label.Label{common.ModuleLabel(c, "rules_powershell", "powershell/runfiles", "runfiles")}, ""
 		}
 		if external == nil {
 			return nil, ""
@@ -124,6 +131,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	sort.Strings(modules)
 	sort.Strings(tests)
+	programs, scanned := packagePrograms(args, present, rep)
+	if !scanned {
+		return language.GenerateResult{}
+	}
+	planned := planPrograms(args, kinds, programs)
 	owners := common.FileOwners(args, kinds)
 	written := newAdopter(args, owners, rep)
 	rep.Adopt(written.adoption())
@@ -140,7 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return err == nil && len(owners.NotHeld([]string{src}, TestKind, name)) == 0
 	})
 	modules = written.place(modules, conventional, unkept)
-	if len(modules) == 0 && len(tests) == 0 {
+	if len(modules) == 0 && len(tests) == 0 && len(planned) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds, conventional))
 	}
 	var claimants []common.Claimant
@@ -170,6 +182,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		testNames[i] = testName
 		claimants = append(claimants, common.Claimant{Name: testName, Source: filepath.ToSlash(filepath.Join(args.Rel, src)), Kind: TestKind})
 	}
+	binaries, kept := common.ProgramClaims(planned)
+	claimants = common.YieldClaims(args, languageName, append(claimants, binaries...))
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v; rename the handwritten rule or add # gazelle:exclude for this directory", args.Rel, err)
 		return language.GenerateResult{}
@@ -192,6 +206,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))
 	}
+	for _, p := range kept() {
+		imports, ok := scriptImports(args, p.Reads, rep)
+		if !ok {
+			return language.GenerateResult{}
+		}
+		common.MarkFixtureTestonly(args, p.Rule)
+		result.Gen = append(result.Gen, p.Rule)
+		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+	}
 	return common.MergeStaleOwned(args, result, kinds, owns(args, kinds, append(testNames, conventional)...))
 }
 
@@ -200,7 +223,11 @@ func owns(args language.GenerateArgs, kinds map[string]rule.KindInfo, names ...s
 		name, err := common.PackageTargetName(args)
 		return r.Kind() == LibraryKind && err == nil && r.Name() == name && common.AllMatch(files, isLibrarySource)
 	})
+	lostProgram := common.LostProgram(args, kinds)
 	return func(r *rule.Rule) bool {
+		if r.Kind() == BinaryKind {
+			return Owns(r) && lostProgram(r)
+		}
 		return Owns(r) && (slices.Contains(names, r.Name()) || !common.HasSourceOnDisk(args, r)) || lost(r)
 	}
 }
@@ -236,12 +263,17 @@ func scanLibrary(args language.GenerateArgs, modules []string, present, own map[
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {
+	_, script, ok := readContent(args, file, rep)
+	return script, ok
+}
+
+func readContent(args language.GenerateArgs, file string, rep common.Reporter) ([]byte, Script, bool) {
 	content, err := common.ReadSource(filepath.Join(args.Dir, file))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s: %v", args.Rel, file, err)
-		return Script{}, false
+		return nil, Script{}, false
 	}
-	return ParseScript(content, strings.HasSuffix(file, ManifestExt)), true
+	return content, ParseScript(content, strings.HasSuffix(file, ManifestExt)), true
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

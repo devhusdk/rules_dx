@@ -75,6 +75,7 @@ the exact version of every package. Then:
 
    `@nuget` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
    `Directory.Packages.props`.
 3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
@@ -153,10 +154,10 @@ A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, gets its 
 `fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
-| `runner` | Tests | Package |
-| --- | --- | --- |
-| `"nunit"` | NUnit | `NUnitLite` |
-| `"xunit"` | xUnit v3 | `xunit.v3` |
+| `runner`     | Tests    | Package                |
+| ------------ | -------- | ---------------------- |
+| `"nunit"`    | NUnit    | `NUnitLite`            |
+| `"xunit"`    | xUnit v3 | `xunit.v3`             |
 | `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
 
 Add a missing package, then generate again:

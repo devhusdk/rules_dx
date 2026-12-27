@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("//flutter/private:defs.bzl", "FLUTTER_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -9,6 +10,13 @@ exports_files([
 ])
 
 alias(
+    name = "material_icons",
+    actual = "@rules_flutter//flutter:material_icons",
+    target_compatible_with = FLUTTER_COMPATIBLE_WITH,
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "profile",
     actual = "//flutter/private/toolchain:profile",
     visibility = ["//visibility:public"],
@@ -17,6 +25,7 @@ alias(
 alias(
     name = "pub",
     actual = "@rules_flutter//flutter/pub",
+    target_compatible_with = FLUTTER_COMPATIBLE_WITH,
     visibility = ["//visibility:public"],
 )
 

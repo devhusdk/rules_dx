@@ -20,16 +20,16 @@ dx upgrade [--apply] [--to <version>]
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--to <version>` | Version to pin. Defaults to the newest stable `rules_dx` in the Bazel registry. |
-| `--apply` | Write the changes instead of showing them. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| `--to <version>`                 | Version to pin. Defaults to the newest stable `rules_dx` in the Bazel registry. |
+| `--apply`                        | Write the changes instead of showing them.                                      |
+| `-o, --output text\|json`        | Choose the output format.                                                       |
+| `--workspace <dir>`              | Use this workspace directory.                                                   |
+| `-q, --quiet`                    | Hide summaries.                                                                 |
+| `-v, --verbose`                  | Show more logs.                                                                 |
+| `--color auto\|always\|never`    | Set color output.                                                               |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                      |
 
 ## Scopes
 
@@ -95,11 +95,11 @@ next: fix the error above and run `dx upgrade --to <to> --apply`.
 
 With a `MODULE.bazel.lock`, every step that starts Bazel uses one that matches `.bazelversion`. `dx upgrade` asks each for its version before it runs one: `bazel`, then `$BAZELISK`, then every other `bazel` and `bazelisk` on `PATH`. It asks before step 1, and again in step 9.
 
-| `.bazelversion` | Bazel that matches |
-| --- | --- |
-| `8.4.0`, `devhusdk/9.4.0-dx14` | That version. |
-| `8.x`, `8.4.x` | Any version that starts with `8.` or `8.4.`. |
-| `latest`, `last_green`, a commit, or no file | `bazel`, without a check. |
+| `.bazelversion`                              | Bazel that matches                           |
+| -------------------------------------------- | -------------------------------------------- |
+| `8.4.0`, `devhusdk/9.4.0-dx14`               | That version.                                |
+| `8.x`, `8.4.x`                               | Any version that starts with `8.` or `8.4.`. |
+| `latest`, `last_green`, a commit, or no file | `bazel`, without a check.                    |
 
 When none matches, the lock keeps its bytes and the error names both versions. Before step 1 nothing is written:
 
@@ -123,9 +123,9 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Moved, or already current. |
-| `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), or no Bazel that matches `.bazelversion`. |
-| `2` | Usage error, including no `--to` when the registry cannot be reached. |
-| `36` | A file could not be read or written, or Bazel or the `--to` binary could not start. |
+| Code | Meaning                                                                                                                                                                                                                                 |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Moved, or already current.                                                                                                                                                                                                              |
+| `1`  | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), or no Bazel that matches `.bazelversion`. |
+| `2`  | Usage error, including no `--to` when the registry cannot be reached.                                                                                                                                                                   |
+| `36` | A file could not be read or written, or Bazel or the `--to` binary could not start.                                                                                                                                                     |

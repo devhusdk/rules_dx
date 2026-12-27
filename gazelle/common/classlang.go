@@ -143,6 +143,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
+					if s.Projects.isTestModule(args.Config, args.Rel, name) {
+						return false
+					}
 					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
@@ -215,7 +218,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						return !slices.ContainsFunc(references, func(reference projectReference) bool { return reference.name == name })
 					})
 				}
-				set = set.withOptional(enclosing...)
+				set = set.WithOptional(enclosing...)
+				if s.External == "nuget" {
+					set = set.WithOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
+				}
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)

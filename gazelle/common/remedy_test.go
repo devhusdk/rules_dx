@@ -1,6 +1,7 @@
 package common
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -152,7 +153,7 @@ func TestImportErrorsCarryKindImportAndFix(t *testing.T) {
 		Import:   "x",
 		Fix:      Fix{File: "app/BUILD.bazel", Directive: "# gazelle:dx_ignore_import py x"},
 	}
-	if unresolved != wantUnresolved {
+	if !reflect.DeepEqual(unresolved, wantUnresolved) {
 		t.Errorf("UnresolvedImportError =\n%+v\nwant\n%+v", unresolved, wantUnresolved)
 	}
 
@@ -165,7 +166,7 @@ func TestImportErrorsCarryKindImportAndFix(t *testing.T) {
 		Import:   "x",
 		Fix:      Fix{File: "app/BUILD.bazel", Directive: "# gazelle:resolve py x <label>"},
 	}
-	if ambiguous != wantAmbiguous {
+	if !reflect.DeepEqual(ambiguous, wantAmbiguous) {
 		t.Errorf("AmbiguousImportError =\n%+v\nwant\n%+v", ambiguous, wantAmbiguous)
 	}
 }

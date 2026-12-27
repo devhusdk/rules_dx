@@ -1,1 +1,1 @@
-int helper_value(void) { return 2; }
+extern "C" int helper_value() { return 2; }

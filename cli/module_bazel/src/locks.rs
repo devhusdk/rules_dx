@@ -1,13 +1,13 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
-    AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock,
-    ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
-    TerraformLock, UvProject, Value, ZigLock,
+    AnsibleCollections, AptLock, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
+    FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest, LuaRocksLock,
+    MixLock, ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock,
+    SwiftPmLock, TerraformLock, UvProject, Value, ZigLock,
 };
 use crate::{
-    DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
-    ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE,
+    APT_MODULE, DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE,
+    JULIA_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE,
 };
 
 impl ModuleFile {
@@ -25,6 +25,22 @@ impl ModuleFile {
                 })
             })
             .collect()
+    }
+
+    #[inline]
+    pub fn apt_locks(&self) -> Result<Vec<AptLock<'_>>, ModuleError> {
+        const TAG: &str = "apt.ubuntu";
+        let mut out = Vec::new();
+        for call in self.tags(APT_MODULE, "apt:extensions.bzl", "apt", "ubuntu") {
+            if let Some(lock) = literal(call, TAG, "lockfile")? {
+                out.push(AptLock {
+                    line: call.line,
+                    lock,
+                    name: required(call, TAG, "name")?,
+                });
+            }
+        }
+        Ok(out)
     }
 
     #[inline]

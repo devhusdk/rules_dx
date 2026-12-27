@@ -119,7 +119,9 @@ fn programs_of_the_deps_come_first_on_the_path() {
         ("PATH".to_owned(), join(&["cc"])),
     ]);
     add_package_tools(&mut env).unwrap();
-    assert_eq!(env["PATH"], join(&["one/cppo/_bin", "cc"]));
+    let first = std::env::split_paths(&env["PATH"]).next().unwrap();
+    assert_eq!(first, base.join("one").join("cppo").join("_bin"));
+    assert!(env["PATH"].ends_with(&join(&["cc"])));
 }
 
 #[test]
@@ -264,6 +266,17 @@ fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
             root.display(),
             real.display()
         )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn every_configuration_of_the_c_command_maps_to_one_output_directory() {
+    let root = Path::new("/execroot");
+    let command = "/execroot/bazel-out/k8-ST-1/bin/llvm/clang -resource-dir /execroot/bazel-out/k8-ST-1/bin/include --sysroot=/execroot/bazel-out/k8-exec/bin/sysroot -I/execroot/external/zlib";
+    assert_eq!(
+        c_prefix_flags("-ffile-prefix-map", &output_prefixes(root, command)),
+        " -ffile-prefix-map=/execroot/bazel-out/k8-ST-1/bin=/dx/root/bazel-out/bin -ffile-prefix-map=/execroot/bazel-out/k8-exec/bin=/dx/root/bazel-out/bin"
     );
 }
 

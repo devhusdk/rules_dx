@@ -31,31 +31,32 @@ dx license crates
 
 dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include()`s.
 
-| Hub | Set name | Manifests | Locks |
-|---|---|---|---|
-| `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
-| `maven.install` of `@rules_dx//java:extensions.bzl` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven` | `libs_versions_toml` | `lock_file` |
-| `npm.npm_translate_lock` of `@rules_dx//javascript:extensions.bzl` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
-| `uv.project` of `@rules_dx//python:extensions.bzl` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
-| `go_deps.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod` | `go`, or the name you give `use_extension` when it has `isolate = True` | `go_mod` | `go.sum` beside it |
-| `ruby.lock` of `@rules_dx//ruby:extensions.bzl` | `name` | `Gemfile` beside the lock | `lock` and `Gemfile.lock` beside it |
-| `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` and `composer.lock` beside it |
-| `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` or `dub.sdl` beside the lock | `lock` and `dub.selections.json` beside it |
-| `fpm.lock` of `@rules_dx//fortran:extensions.bzl` | `name` | `fpm.toml` beside the lock | `lock` |
-| `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `*.rockspec` beside the lock | `lock` |
-| `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
-| `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
-| `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock | `lock` and `mix.lock` beside it |
-| `pub.from_lock` of `@rules_dx//dart:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
-| `julia_pkg.from_manifest` of `@rules_dx//julia:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
-| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `Directory.Packages.props` beside the lock | `lock` |
-| `opam.lock` of `@rules_dx//ocaml:extensions.bzl` | `name` | every .opam file beside the lock | `lock` and every .opam.locked file beside it |
-| `swiftpm.lock` of `@rules_dx//swift:extensions.bzl` | `name` | `Package.swift` beside the lock | `lock` and `Package.resolved` beside it |
-| `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it |
-| `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
-| `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
-| `terraform.lock` of `@rules_dx//terraform:extensions.bzl` | `name` | `*.tf` and `*.tf.json` beside the lock | `lock` |
-| `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
+| Hub                                                                                                            | Set name                                                                       | Manifests                                     | Locks                                                         |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
+| `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock`                                      | `name`                                                                         | `cargo_toml` and its workspace members        | `cargo_lock`                                                  |
+| `maven.install` of `@rules_dx//java:extensions.bzl` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven`                                                        | `libs_versions_toml`                          | `lock_file`                                                   |
+| `npm.npm_translate_lock` of `@rules_dx//javascript:extensions.bzl` with `pnpm_lock`                            | `name`                                                                         | `package.json` beside the lock                | `pnpm_lock`                                                   |
+| `uv.project` of `@rules_dx//python:extensions.bzl`                                                             | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject`                                   | `lock`                                                        |
+| `go_deps.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod`                                           | `go`, or the name you give `use_extension` when it has `isolate = True`        | `go_mod`                                      | `go.sum` beside it                                            |
+| `ruby.lock` of `@rules_dx//ruby:extensions.bzl`                                                                | `name`                                                                         | `Gemfile` beside the lock                     | `lock` and `Gemfile.lock` beside it                           |
+| `composer.lock` of `@rules_dx//php:extensions.bzl`                                                             | `name`                                                                         | `composer.json` beside the lock               | `lock` and `composer.lock` beside it                          |
+| `dub.lock` of `@rules_dx//d:extensions.bzl`                                                                    | `name`                                                                         | `dub.json` or `dub.sdl` beside the lock       | `lock` and `dub.selections.json` beside it                    |
+| `fpm.lock` of `@rules_dx//fortran:extensions.bzl`                                                              | `name`                                                                         | `fpm.toml` beside the lock                    | `lock`                                                        |
+| `luarocks.lock` of `@rules_dx//lua:extensions.bzl`                                                             | `name`                                                                         | `*.rockspec` beside the lock                  | `lock`                                                        |
+| `zig.lock` of `@rules_dx//zig:extensions.bzl`                                                                  | `name`                                                                         | `build.zig.zon` beside the lock               | `lock`                                                        |
+| `cpan.lock` of `@rules_dx//perl:extensions.bzl`                                                                | `name`                                                                         | `cpanfile` beside the lock                    | `lock` and `cpanfile.snapshot` beside it                      |
+| `hex.lock` of `@rules_dx//elixir:extensions.bzl`                                                               | `name`                                                                         | `mix.exs` beside the lock                     | `lock` and `mix.lock` beside it                               |
+| `pub.from_lock` of `@rules_dx//dart:extensions.bzl` or `@rules_dx//flutter:extensions.bzl`                     | `name`                                                                         | `pubspec.yaml` beside the lock                | `pubspec.lock`                                                |
+| `julia_pkg.from_manifest` of `@rules_dx//julia:extensions.bzl`                                                 | `name`                                                                         | `Project.toml` beside the lockfile            | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
+| `nuget.lock` of `@rules_dx//csharp:extensions.bzl`                                                             | `name`                                                                         | `Directory.Packages.props` beside the lock    | `lock`                                                        |
+| `opam.lock` of `@rules_dx//ocaml:extensions.bzl`                                                               | `name`                                                                         | every .opam file beside the lock              | `lock` and every .opam.locked file beside it                  |
+| `swiftpm.lock` of `@rules_dx//swift:extensions.bzl`                                                            | `name`                                                                         | `Package.swift` beside the lock               | `lock` and `Package.resolved` beside it                       |
+| `cabal.lock` of `@rules_dx//haskell:extensions.bzl`                                                            | `name`                                                                         | `cabal.project` beside the lock               | `lock` and `cabal.project.freeze` beside it                   |
+| `ansible.lock` of `@rules_dx//ansible:extensions.bzl`                                                          | `name`                                                                         | `requirements.yml` beside the lock            | `lock`                                                        |
+| `bicep.lock` of `@rules_dx//bicep:extensions.bzl`                                                              | `name`                                                                         | `*.bicep` beside the lock                     | `lock`                                                        |
+| `terraform.lock` of `@rules_dx//terraform:extensions.bzl`                                                      | `name`                                                                         | `*.tf` and `*.tf.json` beside the lock        | `lock`                                                        |
+| `apt.ubuntu` of `@bazel_linux_packages//apt:extensions.bzl`, with `lockfile`                                   | `name`                                                                         | `MODULE.bazel`                                | `lockfile`                                                    |
+| `powershell.lock` of `@rules_dx//powershell:extensions.bzl`                                                    | `name`                                                                         | `PSGallery.requirements.psd1` beside the lock | `lock`                                                        |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
@@ -516,6 +517,26 @@ use_repo(terraform, "providers")
 - The manifests are the `*.tf` and `*.tf.json` files beside `terraform.lock.json`. The lock holds the version and archives of each provider that their `required_providers` blocks name. A check fails when a manifest or the `.terraform.lock.hcl` beside the lock changed after dx wrote it.
 - To move a provider, edit its `version` constraint and run `dx generate --apply` or `dx update --apply <set>`.
 - `dx security` matches providers from `registry.terraform.io` and `registry.opentofu.org` against the `go` advisories of their source module, such as `github.com/hashicorp/terraform-provider-vault`. A provider from another registry is reported as not assessed.
+
+## apt
+
+```starlark
+apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
+apt.ubuntu(
+    name = "sysroot",
+    architectures = ["amd64"],
+    lockfile = "//sysroot:ubuntu.lock.json",
+    packages = ["libc6-dev"],
+    suites = ["jammy", "jammy-security", "jammy-updates"],
+    uri = "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z",
+)
+use_repo(apt, "sysroot")
+```
+
+- The lock holds the version of each Ubuntu package at the snapshot in `uri`. Several `apt.ubuntu` sets can share one `MODULE.bazel`.
+- To move the packages, change the snapshot date in `uri` and run `bazel run @<set>//:lock`. `dx update` leaves the lock as it is, and refuses a `set:package` selector.
+- `dx security` compares each package with the Ubuntu security notices (USN) of the release that the suites name, such as `jammy` for 22.04. It covers 20.04, 22.04 and 24.04. All suites of a set must belong to one release.
+- A problem that Ubuntu has not fixed yet has no notice, so dx doesn't report it. dx also leaves out fixes that only Ubuntu Pro customers get.
 
 ## powershell
 

@@ -2,10 +2,10 @@
 
 A multi-package C++17 app. It has a menu report binary, a templated `group_sum`, a `fmt` dependency, a generated `build_config.h` header and a `menu.csv` resource found through runfiles.
 
-| Package | Role |
-| --- | --- |
-| `core` | Menu parser, `group_sum` template, generated `build_config.h`, `menu.csv` |
-| `app` | `pantry` binary and report formatter |
+| Package | Role                                                                      |
+| ------- | ------------------------------------------------------------------------- |
+| `core`  | Menu parser, `group_sum` template, generated `build_config.h`, `menu.csv` |
+| `app`   | `pantry` binary and report formatter                                      |
 
 ```sh
 bazel build //cc/tests/fixtures/cpp_app/...

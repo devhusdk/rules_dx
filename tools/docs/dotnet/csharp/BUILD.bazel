@@ -1,6 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
@@ -16,7 +15,7 @@ csharp_library(
 )
 
 csharp_binary(
-    name = "csharp_api_upstream",
+    name = "csharp_api",
     srcs = ["Program.cs"],
     target_frameworks = [DOTNET_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],
@@ -25,6 +24,7 @@ csharp_binary(
         "@dx_nuget_docs_csharp//docfx.common",
         "@dx_nuget_docs_csharp//docfx.dotnet",
         "@dx_nuget_docs_csharp//docfx.yamlserialization",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis",
         "@dx_nuget_docs_csharp//microsoft.codeanalysis.common",
         "@dx_nuget_docs_csharp//microsoft.codeanalysis.csharp",
     ],
@@ -38,7 +38,10 @@ framework_pinned(
 sh_binary(
     name = "csharp_api_pinned",
     srcs = ["//tools/docs/dotnet:pinned_driver.sh"],
-    data = [":csharp_api_pinned_files"],
+    data = [
+        ":csharp_api_pinned_files",
+        "//dotnet:target_framework_file",
+    ],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 

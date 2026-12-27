@@ -8,7 +8,8 @@ load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIE
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests", "target_test")
+load("//core/testing:build_text.bzl", "build_targets")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility("private")
@@ -42,9 +43,12 @@ _UNUSED_PACKAGES = [
     "Microsoft.VisualCpp.CRT.Redist.X64",
 ]
 
+def _named(targets, kind):
+    return sorted([name for name, call in targets.items() if call.kind == kind])
+
 def _checks():
-    accepted_hub = hub_build(True, _VC, _SDK, "14.44.35207", "10.0.26100.0", "14.50.35710")
-    unaccepted_hub = hub_build(False)
+    accepted = build_targets(hub_build(True, _VC, _SDK, "14.44.35207", "10.0.26100.0", "14.50.35710"))
+    unaccepted = build_targets(hub_build(False))
     packages = _HOST_PACKAGES + _LIBRARY_PACKAGES + _UNUSED_PACKAGES
     return [
         expect_equal("packages of both hosts and targets", _downloaded(packages, ["x64", "arm64"], ["arm64", "x64"]), _HOST_PACKAGES + _LIBRARY_PACKAGES),
@@ -74,31 +78,29 @@ def _checks():
         ),
         expect_contains("vcruntime notice carries the copyright line", vcruntime_notice(), "Copyright (c) Microsoft Corporation. All rights reserved."),
         expect_contains("vcruntime notice carries the license url", vcruntime_notice(), LICENSE_URL),
-        expect_contains("accepted hub ships the vcruntime notice", accepted_hub, 'notice = ":' + VCRUNTIME_NOTICE_FILE + '"'),
-        expect_contains("x64 cell", accepted_hub, 'name = "cc_toolchain_x64_x64",\n    msvc_version = "14.44.35207",\n    sdk_version = "10.0.26100.0",\n    vc_repo = "' + _VC + '",\n    sdk_repo = "' + _SDK + '",\n    files = ' + json.encode(cell_files(_VC, _SDK, "x64", "x64")) + ',\n    exec_cpu = "x64",\n    target_cpu = "x64",'),
-        expect_contains("native arm64 cell", accepted_hub, "files = " + json.encode(cell_files(_VC, _SDK, "arm64", "arm64")) + ',\n    exec_cpu = "arm64",\n    target_cpu = "arm64",'),
-        expect_contains("arm64 to x64 cell", accepted_hub, "files = " + json.encode(cell_files(_VC, _SDK, "arm64", "x64")) + ',\n    exec_cpu = "arm64",\n    target_cpu = "x64",'),
-        expect_equal("one toolchain per cell", ['name = "cc_toolchain_%s",' % cell in accepted_hub for cell in _CELLS], [True] * len(_CELLS)),
-        expect_true("accepted hub has no unavailable cell", "cc_toolchain_unavailable(" not in accepted_hub),
-        expect_true("hub reads no repository at load time", "glob(" not in accepted_hub),
-        expect_contains("x64 runtime from msvc_runtime", accepted_hub, 'name = "vcruntime_x64",\n    srcs = ["@@' + _VC + '//:vc_runtime_dlls_x64"],'),
-        expect_contains("arm64 runtime from msvc_runtime", accepted_hub, 'name = "vcruntime_arm64",\n    srcs = ["@@' + _VC + '//:vc_runtime_dlls_arm64"],'),
-        expect_contains("accepted hub names the runtime version", accepted_hub, 'version = "14.50.35710"'),
-        expect_contains("accepted hub declares the runtime", accepted_hub, 'name = "msvc_vcruntime"'),
-        expect_contains("accepted hub forwards a runtime directory", accepted_hub, 'alias(\n    name = "msvc_vcruntime_include",\n    actual = "@@' + _VC + '//:msvc_vcruntime_include",\n)'),
-        expect_contains("accepted hub forwards an SDK directory", accepted_hub, 'alias(\n    name = "winsdk_um_lib",\n    actual = "@@' + _SDK + '//:winsdk_um_lib",\n)'),
-        expect_equal("accepted hub forwards every directory", accepted_hub.count("alias(\n"), len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES)),
-        expect_true("accepted hub has no unaccepted directory", "msvc_unaccepted_directory(" not in accepted_hub),
-        expect_equal("unaccepted hub makes every cell and the runtime unavailable", ['cc_toolchain_unavailable(\n    name = "%s"' % name in unaccepted_hub for name in ["cc_toolchain_" + cell for cell in _CELLS] + ["msvc_vcruntime"]], [True] * (len(_CELLS) + 1)),
-        expect_equal("unaccepted hub stands in for every directory", unaccepted_hub.count("msvc_unaccepted_directory(\n"), len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES)),
-        expect_equal("every unaccepted target names the license", unaccepted_hub.count("error = " + json.encode(UNACCEPTED)), unaccepted_hub.count("cc_toolchain_unavailable(\n") + unaccepted_hub.count("msvc_unaccepted_directory(\n")),
-        expect_true("unaccepted hub forwards no directory", "alias(" not in unaccepted_hub),
-        expect_contains("unaccepted hub ships no runtime", unaccepted_hub, 'name = "vcruntime_arm64",\n    srcs = [],'),
-        expect_contains("accepted hub forwards the host tools", accepted_hub, 'name = "msvc_host_tools",\n    srcs = ["@@' + _VC + '//:msvc_host_tools"],'),
-        expect_contains("unaccepted hub ships no host tools", unaccepted_hub, 'name = "msvc_host_tools",\n    srcs = [],'),
-        expect_true("unaccepted hub builds no toolchain", "msvc_cc_toolchain(" not in unaccepted_hub),
-        expect_true("unaccepted hub names no payload repository", "msvc_runtime" not in unaccepted_hub and "windows_sdk" not in unaccepted_hub),
-        expect_true("unaccepted hub declares no runtime", "native_runtime(" not in unaccepted_hub),
+        expect_equal("accepted hub ships the vcruntime notice", accepted["msvc_vcruntime"].kwargs["notice"], ":" + VCRUNTIME_NOTICE_FILE),
+    ] + [
+        expect_equal(
+            "cell %s_%s" % (host, target),
+            [accepted["cc_toolchain_%s_%s" % (host, target)].kwargs[key] for key in ["msvc_version", "sdk_version", "vc_repo", "sdk_repo", "files", "exec_cpu", "target_cpu"]],
+            ["14.44.35207", "10.0.26100.0", _VC, _SDK, cell_files(_VC, _SDK, host, target), host, target],
+        )
+        for host, target in [cell.split("_") for cell in _CELLS]
+    ] + [
+        expect_equal("accepted hub declares a toolchain per cell", _named(accepted, "msvc_cc_toolchain"), sorted(["cc_toolchain_" + cell for cell in _CELLS])),
+        expect_equal("x64 runtime from msvc_runtime", accepted["vcruntime_x64"].kwargs["srcs"], ["@@" + _VC + "//:vc_runtime_dlls_x64"]),
+        expect_equal("arm64 runtime from msvc_runtime", accepted["vcruntime_arm64"].kwargs["srcs"], ["@@" + _VC + "//:vc_runtime_dlls_arm64"]),
+        expect_equal("accepted hub names the runtime version", accepted["msvc_vcruntime"].kwargs["version"], "14.50.35710"),
+        expect_equal("accepted hub declares the runtime", accepted["msvc_vcruntime"].kind, "native_runtime"),
+        expect_equal("accepted hub forwards a runtime directory", accepted["msvc_vcruntime_include"].kwargs["actual"], "@@" + _VC + "//:msvc_vcruntime_include"),
+        expect_equal("accepted hub forwards an SDK directory", accepted["winsdk_um_lib"].kwargs["actual"], "@@" + _SDK + "//:winsdk_um_lib"),
+        expect_equal("accepted hub forwards every directory", _named(accepted, "alias"), sorted(RUNTIME_DIRECTORIES + SDK_DIRECTORIES)),
+        expect_equal("unaccepted hub makes every cell and the runtime unavailable", _named(unaccepted, "cc_toolchain_unavailable"), sorted(["cc_toolchain_" + cell for cell in _CELLS] + ["msvc_vcruntime"])),
+        expect_equal("unaccepted hub stands in for every directory", _named(unaccepted, "msvc_unaccepted_directory"), sorted(RUNTIME_DIRECTORIES + SDK_DIRECTORIES)),
+        expect_equal("every unaccepted target names the license", [call.kwargs["error"] for call in unaccepted.values() if "error" in call.kwargs], [UNACCEPTED] * (len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES) + len(_CELLS) + 1)),
+        expect_equal("unaccepted hub ships no runtime", [unaccepted["vcruntime_" + arch].kwargs["srcs"] for arch in ["x64", "arm64"]], [[], []]),
+        expect_equal("accepted hub forwards the host tools", accepted["msvc_host_tools"].kwargs["srcs"], ["@@" + _VC + "//:msvc_host_tools"]),
+        expect_equal("unaccepted hub ships no host tools", unaccepted["msvc_host_tools"].kwargs["srcs"], []),
     ]
 
 msvc_repos_tests = load_tests(_checks)

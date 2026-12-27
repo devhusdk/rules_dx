@@ -19,19 +19,19 @@ Flags go to the wrapped command and are checked as `dx <command>` checks them. A
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--apply` | Write on every iteration. Bare `lint`, `typecheck`, `format`, and `check` only report. |
-| `--debug`, `--release` | Pick the build mode. |
-| `--here` | Resolve the scope once from the current directory. |
-| `--poll` | Poll the tree every second instead of using the platform watcher, on any platform. |
-| `--fail-on`, `--report`, `--diff`, `--unsafe`, `--include-edits`, `--max-findings` | Passed to the wrapped command when it takes them. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                                                                               | What it does                                                                           |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `--apply`                                                                          | Write on every iteration. Bare `lint`, `typecheck`, `format`, and `check` only report. |
+| `--debug`, `--release`                                                             | Pick the build mode.                                                                   |
+| `--here`                                                                           | Resolve the scope once from the current directory.                                     |
+| `--poll`                                                                           | Poll the tree every second instead of using the platform watcher, on any platform.     |
+| `--fail-on`, `--report`, `--diff`, `--unsafe`, `--include-edits`, `--max-findings` | Passed to the wrapped command when it takes them.                                      |
+| `-o, --output text\|json`                                                          | Choose the output format.                                                              |
+| `--workspace <dir>`                                                                | Use this workspace directory.                                                          |
+| `-q, --quiet`                                                                      | Hide summaries.                                                                        |
+| `-v, --verbose`                                                                    | Show more logs.                                                                        |
+| `--color auto\|always\|never`                                                      | Set color output.                                                                      |
+| `--bazel-startup-option <token>`                                                   | Pass one Bazel startup option. Repeatable.                                             |
 
 ## Scopes
 
@@ -68,11 +68,11 @@ Under JSON, each iteration is one event stream ending in `command_finished`. A r
 
 Watch runs until stopped and has no success exit.
 
-| Code | Meaning |
-| --- | --- |
-| `36` | The watcher could not start or lost the workspace (`watch_failed`). |
-| `2` | Usage error, `not watchable`, or `CI=true`. |
-| `129` | `SIGHUP`. |
-| `130` | Ctrl-C. |
-| `141` | stdout closed. |
-| `143` | `SIGTERM`. |
+| Code  | Meaning                                                             |
+| ----- | ------------------------------------------------------------------- |
+| `36`  | The watcher could not start or lost the workspace (`watch_failed`). |
+| `2`   | Usage error, `not watchable`, or `CI=true`.                         |
+| `129` | `SIGHUP`.                                                           |
+| `130` | Ctrl-C.                                                             |
+| `141` | stdout closed.                                                      |
+| `143` | `SIGTERM`.                                                          |

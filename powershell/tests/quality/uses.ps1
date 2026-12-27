@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module DepMod
-Import-Module DataMod
+$runtimeModule = 'DataMod'
+Import-Module $runtimeModule
 Write-Output (Get-DepGreeting)
 Write-Output (Get-DataGreeting)

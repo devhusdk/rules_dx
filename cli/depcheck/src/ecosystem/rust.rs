@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::iter;
 use dx_lockfiles::cargo::{self, Package};
 use std::path::Path;
@@ -71,8 +71,23 @@ pub(crate) fn origins(data: &Value) -> BTreeMap<String, Origin> {
     found
 }
 
+fn has_features(dep: &Value) -> bool {
+    dep.get("features")
+        .and_then(Value::as_array)
+        .is_some_and(|features| !features.is_empty())
+}
+
+pub(crate) fn featured(data: &Value) -> BTreeSet<String> {
+    dependency_tables(data)
+        .flatten()
+        .filter(|(_, dep)| has_features(dep))
+        .map(|(name, _)| normalize_lower(name))
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceCrate {
+    pub has_features: bool,
     pub is_path: bool,
     pub package: String,
 }
@@ -89,6 +104,7 @@ pub fn workspace_crates(path: &Path) -> Result<BTreeMap<String, WorkspaceCrate>,
         .map(|(name, dep)| {
             let renamed = package(dep);
             let entry = WorkspaceCrate {
+                has_features: has_features(dep),
                 is_path: origin(dep) == Origin::Path,
                 package: if renamed.is_empty() {
                     name.clone()

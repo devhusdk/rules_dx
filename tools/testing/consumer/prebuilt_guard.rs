@@ -268,12 +268,15 @@ pub fn eager_repos(
     fetched: &BTreeSet<String>,
     lazy: &BTreeMap<String, BTreeSet<String>>,
     langs: &[&str],
+    os: &str,
 ) -> Vec<String> {
     lazy.iter()
         .filter(|(repo, only)| {
             fetched.contains(*repo)
                 && !only.contains(ANY_LANG)
-                && !langs.iter().any(|lang| only.contains(*lang))
+                && !langs
+                    .iter()
+                    .any(|lang| only.contains(*lang) || only.contains(&format!("{lang}@{os}")))
         })
         .map(|(repo, only)| {
             let allowed = if only.contains(NO_LANG) {
@@ -878,7 +881,7 @@ mod tests {
     #[test]
     fn a_lazy_repo_fails_only_a_consumer_outside_its_languages() {
         let lazy = lazy_repos(
-            "# header\nrules_kotlin+ kotlin android  # kotlin\nrules_rust+ *  # part D\nrules_rust_wasm_bindgen+ rust  # wasm\n",
+            "# header\nrules_kotlin+ kotlin android lua@windows  # kotlin\nrules_rust+ *  # part D\nrules_rust_wasm_bindgen+ rust  # wasm\n",
         )
         .expect("parses");
         let fetched = BTreeSet::from([
@@ -887,17 +890,21 @@ mod tests {
             "rules_rust+".to_owned(),
         ]);
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["go", "lua"]),
+            eager_repos(&fetched, &lazy, &["go", "lua"], "linux"),
             [
-                "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin consumers fetch"
+                "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin or lua@windows consumers fetch"
             ]
         );
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["kotlin"]),
+            eager_repos(&fetched, &lazy, &["go", "lua"], "windows"),
             Vec::<String>::new()
         );
         assert_eq!(
-            eager_repos(&fetched, &lazy, &["go", "android"]),
+            eager_repos(&fetched, &lazy, &["kotlin"], "linux"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            eager_repos(&fetched, &lazy, &["go", "android"], "linux"),
             Vec::<String>::new()
         );
     }

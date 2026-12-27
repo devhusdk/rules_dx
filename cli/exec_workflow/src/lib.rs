@@ -188,10 +188,7 @@ fn execute_checked(
         out,
         err,
         actions,
-        ci: _ci,
-        audit_today: _audit_today,
-        proc_root: _proc_root,
-        edit_commit_json: _edit_commit_json,
+        ..
     } = env;
     let run_id = run_id(pid, nonce, temp_dir);
     let reports = match plan_report_set(invocation, workspace) {

@@ -29,6 +29,7 @@ OS name and version, and CPU (`x86_64` or `arm64`):
 Output of `dx status --all`:
 
 ```text
+
 ```
 
 ## Commands run

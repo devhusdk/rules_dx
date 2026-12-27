@@ -27,6 +27,7 @@ This is the usual way to get Hex packages. List them in the `deps` of a
    locked package.
    In another directory, add it yourself before you run the command, with the
    label of that directory.
+
 2. Depend on a package as `@hex//jason`.
 
 The hub holds one `elixir_app` per locked package. An entry that is not from
@@ -69,7 +70,8 @@ Run `dx generate --apply`, then `dx test`.
 
 Each directory with a `mix.exs` gets:
 
-- one `elixir_app` from `lib/**/*.ex`;
+- one `elixir_app` from `lib/**/*.ex`, and from the Erlang modules in `src/`
+  and the headers in `src/` and `include/`;
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
 An umbrella root gets neither. A module used in code resolves to the
@@ -88,7 +90,9 @@ What `dx generate` reads and skips:
   `app_version` and `app_module` when the rule has none, and `app_name` when
   the application is not named like the rule.
 - It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
-- It compiles only `lib/`. `test/support` is not compiled.
+- `test/support` is not compiled.
+- A directory that also has a `rebar.config` or a `src/<name>.app.src` keeps its
+  Erlang sources for the Erlang rules.
 - It lists in `data` the files the code reads while it compiles, such as
   templates: every other file below `lib/`, and each file of the project that
   a string in the code names. Add a file with a computed name yourself.
@@ -97,8 +101,8 @@ What `dx generate` reads and skips:
   `lib/page.html.eex` works.
 - An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
-- It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
-  with a `# keep` comment.
+- A call to an Erlang module, such as `:jsx.encode`, resolves like a call to an
+  Elixir one. It does not read the calls inside `.erl` files.
 - In a directory without a `mix.exs` it leaves your `elixir_app` and
   `elixir_test` as you wrote them.
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
@@ -109,11 +113,11 @@ What `dx generate` reads and skips:
 
 `dx check` runs these tools on Elixir:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `mix_format` |
-| Lint | `ast_grep`, `credo`, `typos` |
-| Typecheck | `dialyzer`, `elixirc` |
+| Check     | Default tools                |
+| --------- | ---------------------------- |
+| Format    | `mix_format`                 |
+| Lint      | `ast_grep`, `credo`, `typos` |
+| Typecheck | `dialyzer`, `elixirc`        |
 
 To turn one off, remove it in `MODULE.bazel`:
 

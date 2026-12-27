@@ -1,0 +1,6 @@
+@(users: Seq[Person])
+@views.html.main("Users") {
+@for(user <- users) {
+<li>@user.name</li>
+}
+}

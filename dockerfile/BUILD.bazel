@@ -6,13 +6,7 @@ exports_files([
     "lang.json",
 ])
 
-module_srcs(
-    name = "module_srcs",
-    srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-)
+module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",

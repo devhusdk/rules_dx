@@ -11,7 +11,7 @@ NIFS_ATTR = {
     ),
 }
 
-def beam_providers(ctx, upstream, plts = [], code = []):
+def beam_providers(ctx, upstream, plts = [], code = [], apps_in_plts = []):
     """Returns the ErlangNifInfo of the `nifs` attribute and the BeamInfo of an ErlangAppInfo target."""
     nifs = [nif[ErlangNifInfo] for nif in ctx.attr.nifs]
     info = upstream[ErlangAppInfo]
@@ -21,7 +21,7 @@ def beam_providers(ctx, upstream, plts = [], code = []):
     ), BeamInfo(
         app_name = info.app_name,
         owned = info.beams,
-        deps = depset(transitive = [dep[ErlangAppInfo].beams for dep in info.deps]),
+        deps = depset(transitive = [dep[ErlangAppInfo].beams for dep in info.deps if dep[ErlangAppInfo].app_name not in apps_in_plts]),
         extra_apps = info.extra_apps,
         plts = plts,
         code = code,

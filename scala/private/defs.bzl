@@ -2,13 +2,14 @@
 
 load("@rules_scala//scala:scala.bzl", _scala_binary = "scala_binary", _scala_library = "scala_library", _scala_test = "scala_test")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_language_spec", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs")
 load("//scala/private/quality:checks.bzl", "SCALA_CHECKS", "SCALA_SOURCE_SPECS")
+load("//scala/private/twirl:sources.bzl", "twirl_sources")
 load("//tools/docs/scala:aspect.bzl", "SCALA_DOCS_ATTRS", "scala_library_docs")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
@@ -36,6 +37,22 @@ _RUNNERS = {
 def scala_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_library."""
     dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
+
+def twirl_library(name, *, srcs, template_package = "", imports = [], visibility = None, **kwargs):
+    """Compiles Twirl templates to a Scala library. deps needs the twirl-api library of your project."""
+    twirl_sources(
+        name = name + "_sources",
+        srcs = srcs,
+        imports = imports,
+        tags = ["manual"],
+        template_package = template_package,
+        visibility = ["//visibility:private"],
+        **{key: kwargs[key] for key in ("compatible_with", "restricted_to", "target_compatible_with", "testonly") if key in kwargs},
+    )
+    kwargs = dict({"warnings_as_errors": False}, **kwargs)
+    if not kwargs["warnings_as_errors"]:
+        kwargs = dx_append_flags(kwargs, "scalacopts", ["-nowarn"])
+    dx_wrap(name, _scala_library, _scala_library_forward, [name + "_sources"], visibility = visibility, quality_srcs = srcs, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_binary. -Werror is on unless warnings_as_errors is False."""

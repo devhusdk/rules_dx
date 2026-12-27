@@ -113,8 +113,8 @@ file in a `yaml_library`, whose checks read it as YAML. If you do not use
 `dx generate` writes the shipped config to `.cache/dx/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
-| Language modes | Lints |
-| --- | --- |
+| Language modes                                            | Lints                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `strict-casts`, `strict-inference` and `strict-raw-types` | Every lint of the pinned analyzer except pairs the analyzer marks as incompatible, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos` |
 
 A test reads the pinned analyzer's lint list, so a lint added by an SDK upgrade
@@ -157,12 +157,12 @@ dart.toolchain(dart_version = "3.14.3")
 
 You can declare more SDKs beside it. Give each one a `name`:
 
-| Tag | Declares |
-| --- | --- |
-| `dart.toolchain` | A release with checksums that rules_dx knows |
-| `dart.release` | Another published release. You give its checksums |
+| Tag               | Declares                                             |
+| ----------------- | ---------------------------------------------------- |
+| `dart.toolchain`  | A release with checksums that rules_dx knows         |
+| `dart.release`    | Another published release. You give its checksums    |
 | `dart.custom_sdk` | An SDK in another repository, such as a fork's build |
-| `dart.checkout` | An SDK you built in a dart-lang/sdk checkout |
+| `dart.checkout`   | An SDK you built in a dart-lang/sdk checkout         |
 
 Builds use the SDK named `dart`. To use another one for every build, name it
 with `dart.use_sdk`:

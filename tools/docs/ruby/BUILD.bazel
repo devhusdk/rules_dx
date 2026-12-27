@@ -6,6 +6,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 load(":shard.bzl", "ruby_doc_runtime")
 
+# gazelle:resolve ruby yard //tools/docs/ruby:yard
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
@@ -103,4 +105,10 @@ toml_library(
 ruby_library(
     name = "ruby",
     srcs = ["yard_dump.rb"],
+    deps = [":yard"],
+)
+
+ruby_library(
+    name = "yard",
+    srcs = ["@dx_yard//:lib"],
 )

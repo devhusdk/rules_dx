@@ -506,11 +506,11 @@ mod tests {
                 ]}),
             ),
             (
-                r#"{"libs-linux": ["dl", "ssl"], "libs-windows": ["Ws2_32"], "lflags-linux": ["-lm", "--gc-sections", "-L/opt/lib", "$HOME"], "lflags-osx": ["-framework", "Cocoa"]}"#,
+                r#"{"libs-linux": ["dl", "ssl", ":libcrypto.a", "$HOME/x"], "libs-windows": ["Ws2_32", "pq.lib"], "lflags-linux": ["-lm", "-lz", "--gc-sections", "-L/opt/lib", "$HOME"], "lflags-osx": ["-framework", "Cocoa"]}"#,
                 json!({"settings": [
-                    {"platforms": LINUX, "linkopts": ["-ldl", "-lm", "-Wl,--gc-sections"]},
+                    {"platforms": LINUX, "libs": ["ssl", "crypto", "z"], "linkopts": ["-ldl", "-lm", "-Wl,--gc-sections"]},
                     {"platforms": ["macos_arm64"], "linkopts": ["-Wl,-framework,Cocoa"]},
-                    {"platforms": WINDOWS, "linkopts": ["/DEFAULTLIB:ws2_32.lib"]},
+                    {"platforms": WINDOWS, "libs": ["pq"], "linkopts": ["/DEFAULTLIB:ws2_32.lib"]},
                 ]}),
             ),
             (

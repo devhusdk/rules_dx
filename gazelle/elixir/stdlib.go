@@ -3,6 +3,8 @@ package elixir
 import (
 	_ "embed"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/erlang/otp"
 )
 
 //go:embed stdlib_modules.txt
@@ -21,7 +23,9 @@ func parseStdlib(text string) map[string]bool {
 	return out
 }
 
-func IsStdLib(name string) bool { return stdlibModules[name] }
+func IsStdLib(name string) bool {
+	return stdlibModules[name] || otp.IsModule(name) || name == "elixir" || strings.HasPrefix(name, "elixir_")
+}
 
 func Candidates(name string) []string {
 	var out []string

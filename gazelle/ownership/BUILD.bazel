@@ -111,6 +111,8 @@ language_generation_test(
         "testdata/linked_files/stale/README.md",
         "testdata/markup_links/docs/guide.adoc",
         "testdata/markup_links/docs/index.rst",
+        "testdata/pkl_imports/app/main.pkl",
+        "testdata/pkl_imports/handmade/data.pkl",
     ],
     by_content = {
         "html_template": [

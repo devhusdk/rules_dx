@@ -32,17 +32,17 @@ dx coverage [--offline] [--here] [--plan-only] [--platform <name>] [--timings] [
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the coverage tools. |
-| `--here` | Uses the current directory tree. Not with scopes. |
-| `--plan-only` | Prints the targets that would run, one per line, and runs nothing. Needs a scope. |
-| `--platform <name>` | Builds for this [platform](build.md#platforms) instead of your machine. |
-| `--timings` | Prints [where the time went](build.md#timings). |
-| `--fail-on info\|warning\|error` | Default `warning`. `error` accepts [tests that cannot measure coverage](#tests-that-cannot-measure-coverage). |
-| `--report lcov\|sources\|results\|failures=<path>` | Writes a [report](#reports). Repeatable. `-` is stdout. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--offline`                                                                            | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the coverage tools. |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                        |
+| `--plan-only`                                                                          | Prints the targets that would run, one per line, and runs nothing. Needs a scope.                                                        |
+| `--platform <name>`                                                                    | Builds for this [platform](build.md#platforms) instead of your machine.                                                                  |
+| `--timings`                                                                            | Prints [where the time went](build.md#timings).                                                                                          |
+| `--fail-on info\|warning\|error`                                                       | Default `warning`. `error` accepts [tests that cannot measure coverage](#tests-that-cannot-measure-coverage).                            |
+| `--report lcov\|sources\|results\|failures=<path>`                                     | Writes a [report](#reports). Repeatable. `-` is stdout.                                                                                  |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                   |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                  |
 
 `dx coverage` has no `--debug` or `--release`. It uses no [build mode](build.md#build-modes), so the options of a mode do not change the lines it counts.
 
@@ -75,38 +75,38 @@ JSON emits the events of `dx test` and a `coverage` event with the totals, such 
 
 ## Reports
 
-| Report | Content |
-| --- | --- |
-| `lcov` | The coverage of all tests in LCOV, the line coverage format most coverage tools read. |
-| `sources` | JSON with how dx counted each source file. |
-| `results` | JSON with every test result. See [Results report](test.md#results-report). |
-| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report). |
+| Report     | Content                                                                               |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `lcov`     | The coverage of all tests in LCOV, the line coverage format most coverage tools read. |
+| `sources`  | JSON with how dx counted each source file.                                            |
+| `results`  | JSON with every test result. See [Results report](test.md#results-report).            |
+| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report).      |
 
 With `--output json` and no `results` report, dx writes the results to `.cache/dx/results.json`. See [Reports](README.md#reports) for how to name a file.
 
 In the `sources` report, `owned` gives each source file one of these values:
 
-| Value | Meaning |
-| --- | --- |
-| `eligible` | Its lines count. |
-| `support` | It does not count, for example because it is test code. |
-| `excluded` | [Markers](#exclude-code-from-coverage) exclude the whole file. |
-| `unsupported` | dx does not measure this kind of file. |
-| `absent` | It should count, but no test reported it. |
+| Value         | Meaning                                                        |
+| ------------- | -------------------------------------------------------------- |
+| `eligible`    | Its lines count.                                               |
+| `support`     | It does not count, for example because it is test code.        |
+| `excluded`    | [Markers](#exclude-code-from-coverage) exclude the whole file. |
+| `unsupported` | dx does not measure this kind of file.                         |
+| `absent`      | It should count, but no test reported it.                      |
 
 `absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes. `covered_lines` and `eligible_lines` are the totals, and `lines` has both numbers for each measured file. `minimum` is `coverage_min`, and `status` is `pass` or `fail`, as in the `coverage` event.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | The tests passed and coverage meets the minimums. |
-| `1` | Coverage below a minimum, a test that cannot measure coverage, incomplete results, or dx could not start the run or write a report. |
-| `2` | A usage or scope error, or a file that no target uses. |
-| `3` | Tests failed. |
-| `4` | No tests in the scope. |
-| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| Bazel's code | Bazel failed in another way, for example because a target does not build. |
+| Code         | Meaning                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | The tests passed and coverage meets the minimums.                                                                                   |
+| `1`          | Coverage below a minimum, a test that cannot measure coverage, incomplete results, or dx could not start the run or write a report. |
+| `2`          | A usage or scope error, or a file that no target uses.                                                                              |
+| `3`          | Tests failed.                                                                                                                       |
+| `4`          | No tests in the scope.                                                                                                              |
+| `36`         | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace.                |
+| Bazel's code | Bazel failed in another way, for example because a target does not build.                                                           |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
@@ -169,10 +169,10 @@ When every test passes and none of them reports a line, for example because the 
 
 Zig and Fortran depend on the platform:
 
-| Language | Linux | macOS and Windows |
-| --- | --- | --- |
-| Zig | Measured with kcov, where rules_dx has a kcov release for the processor. | Measured with sancov. |
-| Fortran | Measured with kcov, where rules_dx has a kcov release for the processor. | Not measured. |
+| Language | Linux                                                                    | macOS and Windows     |
+| -------- | ------------------------------------------------------------------------ | --------------------- |
+| Zig      | Measured with kcov, where rules_dx has a kcov release for the processor. | Measured with sancov. |
+| Fortran  | Measured with kcov, where rules_dx has a kcov release for the processor. | Not measured.         |
 
 For both, the sources of the libraries in `deps` and of the test itself are in the LCOV.
 
@@ -193,13 +193,13 @@ Each marker, also `LCOV_EXCL_STOP`, needs both of these on its own line or the l
 
 Write the marker in a comment of the file's language:
 
-| Comment | Languages |
-| --- | --- |
-| `//` | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, C and C++ |
-| `#` | Python, Ruby, Perl, PowerShell and Julia |
-| `%` | Erlang |
-| `--` | Haskell and Lua |
-| `(* *)` | OCaml |
+| Comment | Languages                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------- |
+| `//`    | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, C and C++ |
+| `#`     | Python, Ruby, Perl, PowerShell and Julia                                                     |
+| `%`     | Erlang                                                                                       |
+| `--`    | Haskell and Lua                                                                              |
+| `(* *)` | OCaml                                                                                        |
 
 A marker that covers no measured line is a problem, and so are markers that exclude every measured line of a file. With `coverage_min` set, both fail the run. In Rust, a marker on code that this platform does not compile is fine.
 

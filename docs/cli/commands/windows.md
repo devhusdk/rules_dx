@@ -92,11 +92,14 @@ Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
 
 ## Long paths
 
-Use a short output root. Add this to `.bazelrc`:
+The consumer preset keeps Bazel output in `C:/bz`, a short folder, so you have nothing to set
+for it. To use another folder, add a line like this to `.bazelrc`, below the preset import:
 
 ```text
-startup:windows --output_user_root=C:/bz
+startup:windows --output_user_root=D:/bz
 ```
+
+Without the preset, add `startup:windows --output_user_root=C:/bz` yourself.
 
 Turn on long paths in Windows (administrator):
 

@@ -4,7 +4,7 @@ load("//android/tests:ndk_runtime_libs_tests.bzl", "ndk_stages_runtime_libs_test
 load("//cc:defs.bzl", "cc_binary", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//rust:defs.bzl", "rust_static_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
 
 package(
     default_testonly = True,
@@ -142,4 +142,11 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+rust_binary(
+    name = "build_probe",
+    srcs = ["build.rs"],
+    crate_root = "build.rs",
+    edition = "2021",
 )

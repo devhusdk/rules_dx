@@ -12,13 +12,13 @@ pub use update_set::UpdateSet;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
-const CLASS_ATTRIBUTES: &str = include_str!("../class_attributes.json");
+const HOLDING_ATTRIBUTES: &str = include_str!("../holding_attributes.json");
 
 const LOCK_FILES: &str = include_str!("../lock_files.json");
 
 const SOURCE_NAMES: &str = include_str!("../source_extensions.json");
 
-pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep, terraform";
+pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep, terraform, apt";
 
 const TABLE: &str = include_str!("../ecosystems.json");
 
@@ -47,6 +47,7 @@ pub enum Ecosystem {
     Ruby,
     SwiftPm,
     Terraform,
+    Apt,
     Uv,
     Zig,
 }
@@ -277,7 +278,7 @@ impl PartialOrd for Ecosystem {
 }
 
 impl Ecosystem {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Uv,
         Self::Npm,
         Self::Bazel,
@@ -299,6 +300,7 @@ impl Ecosystem {
         Self::Opam,
         Self::SwiftPm,
         Self::Terraform,
+        Self::Apt,
         Self::Cabal,
         Self::Ansible,
         Self::Bicep,
@@ -550,9 +552,9 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn class_attributes() -> &'static [String] {
+pub fn holding_attributes() -> &'static [String] {
     static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    NAMES.get_or_init(|| serde_json::from_str(CLASS_ATTRIBUTES).unwrap_or_default())
+    NAMES.get_or_init(|| serde_json::from_str(HOLDING_ATTRIBUTES).unwrap_or_default())
 }
 
 #[must_use]

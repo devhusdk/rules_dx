@@ -25,6 +25,7 @@ run it, so an `if` or a variable is an error that names the line. Run
 
    `@cpan` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
 3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
@@ -70,10 +71,10 @@ A wrong digest fails the fetch.
 
 `perltidy` formats Perl, and `perlcritic` and `typos` lint it by default.
 
-| Role | Tool | Settings |
-| --- | --- | --- |
-| Formatter | perltidy 20260826 | default style, LF line endings |
-| Linter | Perl::Critic 1.156 | the shipped profile, severity 1 |
+| Role      | Tool               | Settings                        |
+| --------- | ------------------ | ------------------------------- |
+| Formatter | perltidy 20260826  | default style, LF line endings  |
+| Linter    | Perl::Critic 1.156 | the shipped profile, severity 1 |
 
 perltidy reads no profile, and perlcritic reads only the profile dx binds:
 `.perltidyrc`, `$PERLTIDY`, `.perlcriticrc` and `$PERLCRITIC` are ignored.

@@ -269,6 +269,12 @@ fn located(name: &str) -> Result<String, Error> {
 impl PackageSwift {
     #[inline]
     #[must_use]
+    pub fn moved(requirement: &str, version: &str) -> Option<String> {
+        requirement::moved(requirement, version)
+    }
+
+    #[inline]
+    #[must_use]
     pub fn template(project: &str) -> String {
         let name: String = project
             .chars()

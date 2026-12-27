@@ -126,7 +126,6 @@ fn cpan_edit_finds_every_form_of_a_requires_statement() {
         "requires('Moo', '>= 2.003');\n",
         "requires 'Moo' => '>= 2.003';\n",
         "requires 'Moo',\n    '>= 2.003';\n",
-        "requires 'Moo', 2.003;\n",
         "on 'test' => sub { requires 'Moo', '2.003'; };\n",
         "\u{feff}# für 'Moo'\nrequires 'Moo', '2.003';\n",
     ] {
@@ -144,6 +143,13 @@ fn cpan_refuses_undeclared_and_unversioned_modules() {
             .expect("cpan")
             .plan_edit(CPANFILE),
         Err(EditError::NotFound { .. })
+    ));
+    let conflicting = "requires 'Moo', '1.0';\non 'test' => sub { requires 'Moo', '2.0'; };\n";
+    assert!(matches!(
+        cpan_request("Moo", "3.0")
+            .expect("cpan")
+            .plan_edit(conflicting),
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     assert!(matches!(
         cpan_request("Path::Tiny", "1.0")

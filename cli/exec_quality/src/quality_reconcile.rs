@@ -10,6 +10,7 @@ use std::path::Path;
 pub(crate) struct Producer {
     pub changes: Vec<FileChange>,
     pub digests: Vec<(String, [u8; 32])>,
+    pub formatted: BTreeSet<(String, String)>,
     pub label: String,
     pub originals: Vec<(String, [u8; 32])>,
     pub terminal: Vec<DiagnosticEvent>,
@@ -126,6 +127,20 @@ fn compose_disagreeing(
     }
 }
 
+fn formatters_disagree(producers: &[Producer], path: &str, digests: &[(usize, [u8; 32])]) -> bool {
+    let mut answers: BTreeMap<Vec<&str>, [u8; 32]> = BTreeMap::new();
+    digests.iter().any(|(index, digest)| {
+        let tools: Vec<&str> = producers
+            .get(*index)
+            .into_iter()
+            .flat_map(|producer| &producer.formatted)
+            .filter(|(_, formatted)| formatted == path)
+            .map(|(tool, _)| tool.as_str())
+            .collect();
+        !tools.is_empty() && answers.entry(tools).or_insert(*digest) != digest
+    })
+}
+
 fn retag_terminals(
     producers: &mut [Producer],
     retag: &BTreeSet<(usize, String)>,
@@ -212,9 +227,10 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         }
         let reason = if originals.len() > 1 || terminals.len() > 1 {
             Some(REASON_CONFLICTING_DIGESTS)
-        } else if composed.is_none()
-            && !path_changes.is_empty()
-            && !candidates_agree(workspace, &path, path_changes)
+        } else if formatters_disagree(&producers, &path, path_digests)
+            || (composed.is_none()
+                && !path_changes.is_empty()
+                && !candidates_agree(workspace, &path, path_changes))
         {
             Some(REASON_CONFLICTING_CANDIDATES)
         } else {
@@ -290,6 +306,7 @@ mod tests {
             tools: vec!["ruff".to_owned()],
             changes: vec![change()],
             digests: vec![("a.py".to_owned(), FIXED)],
+            formatted: BTreeSet::new(),
             originals: vec![("a.py".to_owned(), ORIGINAL)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -301,6 +318,7 @@ mod tests {
             tools: vec!["pydoclint".to_owned()],
             changes: vec![],
             digests: vec![("a.py".to_owned(), terminal)],
+            formatted: BTreeSet::new(),
             originals: vec![("a.py".to_owned(), original)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -379,6 +397,7 @@ mod tests {
                 edits,
             }],
             digests: vec![("a.py".to_owned(), dx_digest::blake3(&fixed))],
+            formatted: BTreeSet::new(),
             originals: vec![("a.py".to_owned(), original)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -483,5 +502,64 @@ mod tests {
         let out = reconcile(dir.path(), vec![first, second]);
         assert_eq!(out.conflicts.len(), 1);
         assert!(out.changes.is_empty());
+    }
+
+    fn formatted(producer: Producer, tools: &[&str]) -> Producer {
+        Producer {
+            formatted: tools
+                .iter()
+                .map(|&tool| (tool.to_owned(), "a.py".to_owned()))
+                .collect(),
+            ..producer
+        }
+    }
+
+    #[test]
+    fn a_formatter_that_finds_a_file_clean_conflicts_with_one_that_changes_it() {
+        for editor_first in [true, false] {
+            let mut producers = vec![
+                formatted(editor(), &["scalafmt"]),
+                formatted(observer(ORIGINAL, ORIGINAL), &["scalafmt"]),
+            ];
+            if !editor_first {
+                producers.reverse();
+            }
+            let out = reconcile(Path::new("."), producers);
+            assert!(out.changes.is_empty());
+            assert_eq!(out.conflicts[0].reason, REASON_CONFLICTING_CANDIDATES);
+            assert_eq!(out.conflicts[0].producers.len(), 2);
+        }
+    }
+
+    #[test]
+    fn two_answers_of_one_formatter_are_never_merged() {
+        let source = "aa bb cc\n";
+        let dir = workspace_with(source);
+        let producers = [(0, 2, "AA"), (6, 8, "CC")].map(|(start, end, text)| {
+            formatted(
+                editor_of(source, vec![(start, end, text.to_owned())], "scalafmt"),
+                &["scalafmt"],
+            )
+        });
+        let out = reconcile(dir.path(), producers.into());
+        assert!(out.changes.is_empty());
+        assert_eq!(out.conflicts[0].reason, REASON_CONFLICTING_CANDIDATES);
+    }
+
+    #[test]
+    fn formatters_that_agree_or_are_not_the_same_do_not_conflict() {
+        let source = "aa bb cc\n";
+        let dir = workspace_with(source);
+        let digest = dx_digest::blake3(source.as_bytes());
+        let edit = || editor_of(source, vec![(0, 2, "AA".to_owned())], "scalafmt");
+        for other in [
+            formatted(edit(), &["scalafmt"]),
+            formatted(observer(digest, digest), &["other"]),
+            observer(digest, digest),
+        ] {
+            let out = reconcile(dir.path(), vec![formatted(edit(), &["scalafmt"]), other]);
+            assert!(out.conflicts.is_empty(), "{}", out.conflicts[0].reason);
+            assert_eq!(out.changes.len(), 1);
+        }
     }
 }

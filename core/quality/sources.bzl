@@ -329,8 +329,6 @@ _INERT_NATIVE_KINDS = {kind: True for kind in QUALITY_INERT["kinds"]}
 
 _INERT_RULE_FILES = {Label(f): True for f in QUALITY_INERT["rule_files"]}
 
-_FIXTURE_RULE_FILE = Label("//core/quality:fixtures.bzl")
-
 OWN_REPO = Label("//core").repo_name
 
 def _is_inert(kind):
@@ -339,13 +337,8 @@ def _is_inert(kind):
     return kind.file_label in _INERT_RULE_FILES
 
 def quality_admits(ctx):
-    """Propagation predicate for the bundle aspects: visits every rule kind except those known to carry no sources."""
+    """Propagation predicate for the bundle and docs aspects: visits every rule kind except those known to carry no sources."""
     return not _is_inert(ctx.rule.qualified_kind)
-
-def helper_admits(ctx):
-    """Propagation predicate for docs aspects: visits every rule kind except those known to carry no sources and the QualitySourcesInfo fixtures."""
-    kind = ctx.rule.qualified_kind
-    return not _is_inert(kind) and kind.file_label != _FIXTURE_RULE_FILE
 
 _HELPER_LANGUAGES = {
     "cc": "cc",
@@ -379,7 +372,7 @@ def language_helper_admits(language):
     """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""
 
     def admits(ctx):
-        return helper_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
+        return quality_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
 
     return admits
 

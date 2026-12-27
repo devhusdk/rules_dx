@@ -1,10 +1,11 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
-load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//asciidoc:defs.bzl", "asciidoc_library")
+load("@rules_dx//core:defs.bzl", "html_library", "markdown_library", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//rst:defs.bzl", "rst_library")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
 load("//core/quality:tools.bzl", "TOOLS")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test", "testdata_files")
@@ -127,23 +128,48 @@ language_generation_test(
     ],
 )
 
-real_source_target(
-    name = "linked_files_pages",
-    asciidoc_srcs = ["testdata/markup_links/docs/guide.adoc"],
-    html_srcs = [
+asciidoc_library(
+    name = "linked_asciidoc_pages",
+    srcs = ["testdata/markup_links/docs/guide.adoc"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+html_library(
+    name = "linked_html_pages",
+    srcs = [
         "testdata/html_links/configured/index.html",
         "testdata/html_links/no_root/index.html",
         "testdata/html_links/site/guide/index.html",
         "testdata/html_links/site/index.html",
     ],
-    markdown_srcs = [
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+markdown_library(
+    name = "linked_markdown_pages",
+    srcs = [
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
     ],
-    rst_srcs = ["testdata/markup_links/docs/index.rst"],
     tags = [
         "negative-fixture",
+        "no-lint",
+    ],
+)
+
+rst_library(
+    name = "linked_rst_pages",
+    srcs = ["testdata/markup_links/docs/index.rst"],
+    tags = [
+        "negative-fixture",
+        "no-format",
         "no-lint",
     ],
 )

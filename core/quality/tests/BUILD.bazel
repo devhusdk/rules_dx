@@ -9,7 +9,6 @@ load("//core/quality:compile_check_tests.bzl", "compile_check_unit_tests")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_sources_analysis_tests")
 load("//core/quality:curated_defaults_tests.bzl", "curated_defaults_unit_tests")
 load("//core/quality:dart_context_tests.bzl", "dart_context_unit_tests")
-load("//core/quality:fixtures_tests.bzl", "fixtures_unit_tests")
 load("//core/quality:link_requests_tests.bzl", "link_requests_analysis_tests")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:native_config_tests.bzl", "native_config_analysis_tests", "native_config_unit_tests")
@@ -195,8 +194,6 @@ unset_upstream_analysis_tests(
     name = "unset_upstream_analysis",
     size = "small",
 )
-
-fixtures_unit_tests(name = "fixtures_unit")
 
 genquery(
     name = "fixture_real_rust_converters",

@@ -348,3 +348,34 @@ func TestGenerateBOMKeepsUsing(t *testing.T) {
 		t.Errorf("imports = %+v, want [Acme.Shared]", got.Names)
 	}
 }
+
+func TestGenerateMainReportsUnresolvedImportsOfAGeneratedBinary(t *testing.T) {
+	for _, tc := range []struct {
+		name, deps string
+		optional   bool
+	}{
+		{"deps dx wrote", `deps = ["//other"]`, false},
+		{"deps with a select", `deps = select({"//conditions:default": ["//other"]})`, true},
+		{"a kept dep", "deps = [\n        \"//other\",  # keep\n    ]", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := "csharp_binary(\n    name = \"Program\",\n    srcs = [\"Program.cs\"],\n    " + tc.deps + ",\n)\n"
+			args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/Program.cs": "using Humanizer;\n\nreturn 0;\n"}, []string{"Program.cs"})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			result := NewLanguage().GenerateRules(args)
+			for i, r := range result.Gen {
+				if r.Name() == "Program" {
+					if got := common.MustAs[common.ImportSet](result.Imports[i]).Optional; got != tc.optional {
+						t.Errorf("optional = %v, want %v", got, tc.optional)
+					}
+					return
+				}
+			}
+			t.Fatal("no Program rule")
+		})
+	}
+}

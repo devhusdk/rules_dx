@@ -99,7 +99,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Parse:        Parse,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
-			Implicit: []string{common.RulesDxLabel(args.Config, bootPackage, basePackage).String()},
 			Shared: func(file string, parsed common.ParsedSource) bool {
 				return imported(common.MustAs[string](parsed.Facts), file)
 			},

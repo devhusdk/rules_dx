@@ -2616,7 +2616,10 @@ toml_library(
 xml_library(
     name = "xml_files",
     testonly = True,
-    srcs = ["pmd_cfg/pmd.xml"],
+    srcs = [
+        "detekt_cfg/baseline.xml",
+        "pmd_cfg/pmd.xml",
+    ],
 )
 
 yaml_library(
@@ -2632,6 +2635,8 @@ yaml_library(
         "api_spec/schemas/pet.yaml",
         "api_spec/schemas/pet_bad.yaml",
         "cfn_lint_cfg/cfn_lint.yaml",
+        "detekt_cfg/one_rule.yml",
+        "detekt_cfg/plugin.yml",
         "latexindent_cfg/localSettings.yaml",
         "prettier_cfg/tab4.yaml",
         "redocly_cfg/plugins.yaml",

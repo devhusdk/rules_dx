@@ -144,7 +144,8 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 Kotlin target, and prints a note that names them. To check them, move them to a
 `java_library`.
 
-None of them needs a config file.
+None of them needs a config file. To use your own `detekt.yml` or a baseline, see
+[detekt config](../docs/cli/commands/config.md#detekt-config).
 
 ### Shipped config
 

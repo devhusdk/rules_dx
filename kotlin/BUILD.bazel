@@ -12,6 +12,7 @@ module_srcs(name = "module_srcs")
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
     visibility = ["//visibility:public"],
 )
 

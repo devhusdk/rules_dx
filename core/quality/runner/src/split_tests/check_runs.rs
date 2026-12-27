@@ -640,6 +640,24 @@ const DETEKT: ToolCase = ToolCase {
     ..CHECK_ONLY
 };
 
+const DETEKT_BASELINE: ToolCase = ToolCase {
+    args: &[
+        "--config",
+        "${scratch}/cfg/detekt.yml",
+        "--baseline",
+        "${scratch}/config/detekt/baseline.xml",
+        "--report",
+        "xml:${scratch}/.dx-detekt/report.xml",
+        "--input",
+        "${files_joined:,}",
+    ],
+    shard: Shard {
+        tool_files: &[("config/detekt/baseline.xml", "<SmellBaseline/>\n")],
+        ..DETEKT.shard
+    },
+    ..DETEKT
+};
+
 const CREDO: ToolCase = ToolCase {
     args: &["--config-file", "${scratch}/cfg/.credo.exs", "lib/a.ex"],
     clean: exit(0, r#"{"issues":[]}"#, "dx-credo: {\"invalid\":[]}\n"),
@@ -691,6 +709,7 @@ const CASES: &[ToolCase] = &[
     GERSEMI,
     HADOLINT,
     DETEKT,
+    DETEKT_BASELINE,
     CREDO,
     CREDO_UNPARSED,
 ];

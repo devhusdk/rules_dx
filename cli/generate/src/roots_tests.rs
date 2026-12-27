@@ -447,6 +447,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ][..],
             ["app/phpstan.neon", "phpstan-baseline.neon"],
         ),
+        (
+            "kotlin",
+            "lint",
+            "detekt",
+            &["config/detekt/detekt.yml", "detekt.yml"][..],
+            ["app/detekt.yml", "app/config/detekt/detekt.yml"],
+        ),
     ] {
         for (at, name) in names.iter().enumerate() {
             let dir = workspace(&[]);

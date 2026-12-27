@@ -213,12 +213,12 @@ starlark_library(
 
 java_library(
     name = "toolchain",
-    srcs = ["PatchJar.java"],
+    srcs = ["src/dx/toolchain/PatchJar.java"],
     visibility = ["//visibility:public"],
 )
 
 java_binary(
     name = "PatchJar",
-    main_class = "PatchJar",
+    main_class = "dx.toolchain.PatchJar",
     runtime_deps = [":toolchain"],
 )

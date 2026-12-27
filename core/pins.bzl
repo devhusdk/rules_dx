@@ -69,6 +69,10 @@ LOCK_ATTRS = {
     "name": attr.string(mandatory = True, doc = "The name of the repository."),
 }
 
+_PATCHES_ATTR = {
+    "patches": attr.label_list(doc = "Patches applied in order with strip 1 to the unpacked packages. Each path starts with the name of a package in the lock."),
+}
+
 lock_tag = tag_class(attrs = LOCK_ATTRS)
 
 def read_lock(mctx, tag, validate = None):
@@ -115,6 +119,7 @@ def _lock_hub(mctx, kind, build_file, validate, files_root, attrs):
             lock = json.encode(lock),
             builds = {package["name"]: build_file(package, **options) for package in lock["packages"]},
             files_root = files_root,
+            patches = tag.patches,
         )
         return [tag.name]
 
@@ -124,5 +129,5 @@ def lock_extension(kind, build_file, validate = None, files_root = "", attrs = {
     """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors, the archives unpack into the folder `files_root` of each package, and `build_file` gets the value of each tag attribute in `attrs`."""
     return module_extension(
         implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate, files_root, attrs),
-        tag_classes = {"lock": tag_class(attrs = LOCK_ATTRS | attrs)},
+        tag_classes = {"lock": tag_class(attrs = LOCK_ATTRS | _PATCHES_ATTR | attrs)},
     )

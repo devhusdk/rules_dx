@@ -3171,6 +3171,7 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
+    patches = ["//patches:carton/update_transitive_module.patch"],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 

@@ -2,7 +2,7 @@
   "ecosystem": "cpan",
   "inputs": {
     "cpanfile": "6ca450424aea93ab73b960103b90fae89c826ee64ce11517ba0a7d7bb2eca031",
-    "cpanfile.snapshot": "9c06f5c111a47be90e89cda566aa5764a61f405233e4f978644ed4ebe9106493"
+    "cpanfile.snapshot": "c6db3bceba9f87553fb6b25fa736d58d0ace2397bb04134c6b485064d7b4a434"
   },
   "packages": [
     {
@@ -200,10 +200,10 @@
     {
       "archives": [
         {
-          "sha256": "f17f66fec97dacca67ac9585701d2d079cfc80539fe6e8160c201c4e55f67507",
-          "strip_prefix": "Clone-0.51",
+          "sha256": "2ca900d6806fa5df15d3a90cfe4c3551378cc6789fb272d51a8e5d527c89ea26",
+          "strip_prefix": "Clone-0.53",
           "urls": [
-            "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/Clone-0.51.tar.gz"
+            "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/Clone-0.53.tar.gz"
           ]
         }
       ],
@@ -212,7 +212,7 @@
       "provides": [
         "Clone"
       ],
-      "version": "0.51"
+      "version": "0.53"
     },
     {
       "archives": [
@@ -504,30 +504,12 @@
         }
       ],
       "deps": [
-        "List-SomeUtils-XS",
         "Module-Implementation"
       ],
       "name": "List-SomeUtils",
       "provides": [
         "List::SomeUtils",
         "List::SomeUtils::PP"
-      ],
-      "version": "0.59"
-    },
-    {
-      "archives": [
-        {
-          "sha256": "1da2d21762f40b58cbc8f3ba5239e849e5c73c4dbe0a5f3c4510118e65a2eae4",
-          "strip_prefix": "List-SomeUtils-XS-0.59",
-          "urls": [
-            "https://cpan.metacpan.org/authors/id/D/DR/DROLSKY/List-SomeUtils-XS-0.59.tar.gz"
-          ]
-        }
-      ],
-      "deps": [],
-      "name": "List-SomeUtils-XS",
-      "provides": [
-        "List::SomeUtils::XS"
       ],
       "version": "0.59"
     },

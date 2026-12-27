@@ -366,10 +366,12 @@ esac
         let two = outcome(&["TestBuild", "TestRun"], 2);
         let cut = outcome(&["TestBuild"], 2);
         let silent = outcome(&[], 0);
+        let crashed = one.replace("cases_failed", "cases_error");
         let retried = r#"{"event":"test_outcome","status":"passed_after_retry","target":"//:a"}"#;
         let empty = r#"{"event":"test_outcome","status":"no_cases","target":"//:b"}"#;
         for (lines, exit, want) in [
             (vec![one.as_str(), retried, empty, red, finished], 3, None),
+            (vec![&crashed, red, finished], 3, None),
             (
                 vec![&two, red, finished],
                 3,

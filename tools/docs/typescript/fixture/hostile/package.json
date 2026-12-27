@@ -1,8 +1,10 @@
 {
-  "name": "hostile",
-  "version": "0.0.0",
-  "private": true,
-  "typedocOptions": {
-    "plugin": ["./plugins/package.mjs"]
-  }
+	"name": "hostile",
+	"version": "0.0.0",
+	"private": true,
+	"typedocOptions": {
+		"plugin": [
+			"./plugins/package.mjs"
+		]
+	}
 }

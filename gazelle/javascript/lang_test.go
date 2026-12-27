@@ -3,6 +3,7 @@ package javascript
 import (
 	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -609,7 +610,7 @@ func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
 
 func TestResolveIndexDottedAndAssets(t *testing.T) {
 	files := map[string]string{
-		"pkg/demo/app.js": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport d from \"./data.json\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
+		"pkg/demo/app.js": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
 	}
 	result := fixture.Generate(t, NewLanguage(), files, []string{"app.js"})
 	if len(result.Imports) == 0 {
@@ -799,13 +800,38 @@ func importRefs(raw any) []common.ImportRef {
 	return out
 }
 
-func TestResolveUnownedAssetSkippedSilently(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, nil)
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "pkg/app/data.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
-	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
-		t.Errorf("unowned asset: errors = %v, deps = %v, want none", l.Errors(), r.AttrStrings("deps"))
+func TestResolveUnownedAsset(t *testing.T) {
+	cases := []struct {
+		name string
+		file string
+		want []string
+	}{
+		{"style sheet is skipped", "pkg/app/theme.css", nil},
+		{"JSON file is reported with its owner", "pkg/app/data.json", []string{`unresolved import "pkg/app/data.json"`, "add data.json to the srcs of a javascript_library in //pkg/app"}},
+		{"missing JSON file is reported", "pkg/app/nope.json", []string{`unresolved import "pkg/app/nope.json"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/app/theme.css", "\n")
+			fixture.Write(t, root, "pkg/app/data.json", "{}\n")
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = root
+			l := newLang()
+			r := rule.NewRule(libraryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: tc.file, Relative: true, Ext: path.Ext(tc.file)}}), label.New("", "pkg/app", "app"))
+			if r.Attr("deps") != nil {
+				t.Errorf("deps = %v, want none", r.AttrStrings("deps"))
+			}
+			if got := len(l.Errors()); got != min(len(tc.want), 1) {
+				t.Fatalf("errors = %v", l.Errors())
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(l.Errors()[0], want) {
+					t.Errorf("error %q lacks %q", l.Errors()[0], want)
+				}
+			}
+		})
 	}
 }
 

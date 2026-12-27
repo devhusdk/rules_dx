@@ -25,8 +25,9 @@ dx add --apply npm:zod
 
 ### JSON files
 
-`dx generate` does not add an imported JSON file to a target. Put the file in a
-`javascript_library` in its own folder:
+`dx generate` does not add an imported JSON file to a target. It reports the
+import and names the folder of the file. Put the file in a `javascript_library`
+there:
 
 ```starlark
 load("@rules_dx//javascript:defs.bzl", "javascript_library")

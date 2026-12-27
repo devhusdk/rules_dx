@@ -572,7 +572,7 @@ func TestResolveParentDirImport(t *testing.T) {
 
 func TestResolveIndexDottedAndAssets(t *testing.T) {
 	files := map[string]string{
-		"pkg/demo/app.ts": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport d from \"./data.json\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
+		"pkg/demo/app.ts": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
 	}
 	result := generateFixture(t, files, []string{"app.ts"})
 	if len(result.Imports) == 0 {
@@ -855,13 +855,17 @@ func importRefs(raw any) []common.ImportRef {
 	return out
 }
 
-func TestResolveUnownedAssetSkippedSilently(t *testing.T) {
-	l := newLang()
+func TestResolveUnownedJSONImportIsReported(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "catalog/prices.json", "{}\n")
 	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	l := newLang()
 	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "pkg/app/data.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
-	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
-		t.Errorf("unowned asset: errors = %v, deps = %v, want none", l.Errors(), r.AttrStrings("deps"))
+	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "catalog/prices.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
+	want := "add prices.json to the srcs of a javascript_library in //catalog"
+	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], want) || r.Attr("deps") != nil {
+		t.Errorf("errors = %v, deps = %v, want %q", l.Errors(), r.AttrStrings("deps"), want)
 	}
 }
 

@@ -122,6 +122,13 @@ impl HubLabels {
                     .map(|label| (label, package.name.clone()))
                 })
                 .collect(),
+            Ecosystem::Terraform => parsed(&path, hub::packages)?
+                .into_iter()
+                .map(|package| {
+                    let kind = package.name.rsplit('/').next().unwrap_or_default();
+                    (format!("//:{kind}"), package.name.clone())
+                })
+                .collect(),
             Ecosystem::Uv => {
                 let locked = parsed(&path, uv::lock)?.packages;
                 local.extend(

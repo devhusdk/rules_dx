@@ -3,7 +3,7 @@
 	"name": "terraform",
 	"title": "Terraform",
 	"family": "core",
-	"ecosystems": [],
+	"ecosystems": ["terraform"],
 	"manifests": ["*.tf"],
 	"lockfiles": ["terraform.lock.json", ".terraform.lock.hcl"],
 	"setup": {

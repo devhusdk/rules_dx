@@ -265,6 +265,101 @@ fn osv_typed_sets_project_to_native_scopes() {
 }
 
 #[test]
+fn a_go_advisory_for_a_terraform_provider_covers_the_locked_provider() {
+    let advisories = |module: &str, fixed: &str| {
+        let end = if fixed.is_empty() {
+            String::new()
+        } else {
+            format!(r#", {{"fixed": "{fixed}"}}"#)
+        };
+        let text = format!(
+            r#"[{{"id": "GHSA-tf", "modified": "2026-09-18T00:00:00Z", "affected": [{{
+                "package": {{"name": "github.com/{module}", "ecosystem": "Go"}},
+                "ranges": [{{"type": "SEMVER", "events": [{{"introduced": "0"}}{end}]}}]
+            }}]}}]"#
+        );
+        parse_snapshot(&text).expect("osv parses")
+    };
+    let vault = "hashicorp/terraform-provider-vault";
+    for (module, fixed, provider, version, affected) in [
+        (
+            vault,
+            "5.5.0",
+            "registry.terraform.io/hashicorp/vault",
+            "5.4.0",
+            true,
+        ),
+        (
+            vault,
+            "5.5.0",
+            "registry.opentofu.org/HashiCorp/vault",
+            "5.4.0",
+            true,
+        ),
+        (vault, "5.5.0", "hashicorp/vault", "5.5.0", false),
+        (
+            vault,
+            "5.5.0",
+            "tf.example.com/hashicorp/vault",
+            "5.4.0",
+            false,
+        ),
+        (
+            vault,
+            "5.5.0",
+            "registry.terraform.io/hashicorp/null",
+            "3.2.4",
+            false,
+        ),
+        (vault, "", "hashicorp/vault", "1.9.0", true),
+        (vault, "", "hashicorp/vault", "2.0.0", false),
+        (
+            "hashicorp/terraform-provider-vault/v5",
+            "5.5.0",
+            "hashicorp/vault",
+            "5.4.0",
+            true,
+        ),
+        (
+            "hashicorp/terraform-provider-vault/v5",
+            "5.5.0",
+            "hashicorp/vault",
+            "4.9.0",
+            false,
+        ),
+        (
+            "hashicorp/terraform-provider-vault/v5",
+            "",
+            "hashicorp/vault",
+            "5.9.0",
+            true,
+        ),
+        (
+            "hashicorp/terraform-provider-vault/v5",
+            "",
+            "hashicorp/vault",
+            "6.0.0",
+            false,
+        ),
+        (
+            "hashicorp/vault",
+            "5.5.0",
+            "hashicorp/vault",
+            "5.4.0",
+            false,
+        ),
+    ] {
+        let package = LockedPackage::new("terraform", provider, version);
+        let (found, unassessed) = match_packages(&[package], &advisories(module, fixed));
+        assert_eq!(
+            (found.len(), unassessed.len()),
+            (usize::from(affected), 0),
+            "{module} {fixed:?} {provider}@{version}"
+        );
+    }
+}
+
+#[test]
 fn osv_typed_rubygems_projects_concrete_versions_and_intervals() {
     let text = r#"[{
         "id": "GHSA-ruby-osv-0001",

@@ -8,7 +8,6 @@ csharp_binary(
     name = "dump",
     srcs = ["Dump.cs"],
     framework_references = ["Microsoft.AspNetCore.App"],
-    target_frameworks = ["net10.0"],
     deps = ["@nuget//fsharp.core"],
 )
 
@@ -22,7 +21,6 @@ csharp_test(
         "//gazelle/common:fsharp_core_namespaces.txt",
     ],
     framework_references = ["Microsoft.AspNetCore.App"],
-    target_frameworks = ["net10.0"],
     deps = ["@nuget//fsharp.core"],
 )
 

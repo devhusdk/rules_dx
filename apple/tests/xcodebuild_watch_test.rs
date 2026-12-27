@@ -29,7 +29,7 @@ canaryvalue
     fn xcodebuild_step() -> String {
         let script = dx_testing::read(&dx_testing::env_file("DX_RUNNER_SCRIPT"));
         let start = script
-            .find("  trap 'exit 143' TERM\n")
+            .find("  trap 'wait; exit 143' TERM\n")
             .expect("the runner script starts xcodebuild under the watcher");
         let end = "|| test_exit_code=$?\n";
         let step = script.get(start..).expect("the step");

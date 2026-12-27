@@ -40,7 +40,10 @@ impl Scratch {
         P: AsRef<OsStr>,
     {
         let mut command = Command::new(program);
-        let mut configured = command.env_clear().env("PATH", "").current_dir(&self.set);
+        let mut configured = command
+            .env_clear()
+            .env("PATH", self.root.path().join("bin"))
+            .current_dir(&self.set);
         for (dir, variables) in DIRS {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));

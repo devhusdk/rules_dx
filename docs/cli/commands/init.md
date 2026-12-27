@@ -180,6 +180,7 @@ wrote pnpm-lock.yaml
 wrote pnpm-workspace.yaml
 ```
 
+- A lock without a `package.json` in its folder is left alone, such as the `kotlin-js-store/yarn.lock` that Kotlin writes.
 - A `package.json` that lists `workspaces` and has no lock is imported too. It gets the newest versions that fit its ranges.
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.

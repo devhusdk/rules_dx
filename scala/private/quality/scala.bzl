@@ -34,6 +34,10 @@ SHARD_SPECS = {
         "doc": "Additive Scala format family aspect (scalafmt with the dialect of the target).",
         "requires": [scala_dialect_aspect],
     },
+    "real_scala_lint": {
+        "doc": "Additive Scala lint family aspect (scalafix with the Scala version of the target).",
+        "requires": [scala_dialect_aspect],
+    },
     "real_scala_typecheck": {
         "doc": "Additive Scala typecheck family aspect (delegated scalac over rules_scala targets).",
         "requires": [scalac_check_aspect],
@@ -60,7 +64,7 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     inputs = []
     for index, jar in enumerate(owned):
         stage(tool_files, inputs, "dx-scalafix/owned/%d-%s" % (index, jar.basename), jar)
-    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned))
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned), options = {"args": target[ScalaDialectInfo].scalafix_args if ScalaDialectInfo in target else []})
 
 def _scalafmt_hook(target, _ctx, _resolved, _capability, _what, _shared):
     return real_context(options = {"dialect": target[ScalaDialectInfo].dialect if ScalaDialectInfo in target else "scala213"})

@@ -9,6 +9,11 @@ def _scala_dialect_case(name, source):
     """Returns the case that scalafmt reads a source with the right dialect in a target of the versions fixture."""
     return split_case("scalafmt", "format", "scala", name + "_clean", "//scala/tests/fixtures/versions:" + name, "scala/tests/fixtures/versions/" + source, "file is not formatted", config = "default")
 
+def _scalafix_dialect_case(name, source):
+    """Returns the case that scalafix reads a source with the right dialect in a target of the versions fixture."""
+    case = split_case("scalafix", "lint", "scala", name + "_clean", "//scala/tests/fixtures/versions:" + name, "scala/tests/fixtures/versions/" + source, "Patch", config = "default")
+    return case | {"absent": case["absent"] + ["error"]}
+
 JVM_CASES = [
     {
         "name": "real_result_pmd_clean",
@@ -137,4 +142,10 @@ JVM_CASES = [
         "sources": "Scala2.scala",
         "syntax_source3": "Source3.scala",
     }.items()
+] + [
+    _scalafix_dialect_case("syntax" + version_suffix(version), "Scala3.scala")
+    for version in SCALA_RELEASES
+    if version.startswith("3.")
+] + [
+    _scalafix_dialect_case("syntax_source3", "Source3.scala"),
 ]

@@ -111,6 +111,7 @@ fn scalafix_invocation(
     head.push(std::env::join_paths(context.classpath)?);
     head.push(OsString::from("--scalac-options"));
     head.push(OsString::from("-Wunused"));
+    head.extend(context.args.iter().map(OsString::from));
     Ok(assemble(binary, head, files, ""))
 }
 

@@ -29,7 +29,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let tombi_report = Path::new("/s/dx-tombi/report.json");
     let scala = Path::new("/scratch/Sample.scala");
     let jars = [Path::new("/scratch/own.jar"), Path::new("/scratch/dep.jar")];
+    let scala_version = ["--scala-version".to_owned(), "3.3.9".to_owned()];
     let scalafix = ScalafixContext {
+        args: &scala_version,
         config: Path::new("/scratch/.scalafix.conf"),
         sourceroot: Path::new("/scratch"),
         classpath: &jars,
@@ -1033,6 +1035,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 classpath.as_str(),
                 "--scalac-options",
                 "-Wunused",
+                "--scala-version",
+                "3.3.9",
                 "/scratch/Sample.scala",
             ],
             "",
@@ -1049,6 +1053,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 classpath.as_str(),
                 "--scalac-options",
                 "-Wunused",
+                "--scala-version",
+                "3.3.9",
                 "/scratch/Sample.scala",
             ],
             "",

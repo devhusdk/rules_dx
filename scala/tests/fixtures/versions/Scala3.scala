@@ -7,4 +7,6 @@ object Colors:
   given Ordering[Color] = Ordering.by(_.ordinal)
 
   extension (color: Color)
-    def next: Color = if color == Color.Red then Color.Green else Color.Red
+    def next: Color = color match
+      case Color.Red   => Color.Green
+      case Color.Green => Color.Red

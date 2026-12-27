@@ -51,6 +51,7 @@ def _checks():
         expect_equal("label main is skipped", dx_entry_quality_srcs("//pkg:runner", None), []),
         expect_equal("select main is skipped", dx_entry_quality_srcs(select({"//conditions:default": "a.rb"}), ["b.rb"]), ["b.rb"]),
         expect_equal("extra comes last without repeats", dx_entry_quality_srcs("a.php", ["b.php"], ["b.php", "c.php"]), ["a.php", "b.php", "c.php"]),
+        expect_equal("extra with a select comes last", str(dx_entry_quality_srcs("a.zig", ["b.zig"], ["a.c"] + select({"//conditions:default": ["b.c"]}))), str(["a.zig", "b.zig"] + (["a.c"] + select({"//conditions:default": ["b.c"]})))),
         expect_equal("no main and no srcs is empty", dx_entry_quality_srcs(None, None), []),
     ]
 

@@ -1,0 +1,22 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
+
+haskell_library(
+    name = "lib",
+    srcs = ["App/Text.hs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@rules_dx//haskell/lib:base",
+        "@rules_dx//haskell/lib:directory",
+    ],
+)
+
+haskell_binary(
+    name = "App/Main",
+    srcs = ["App/Main.hs"],
+    main_function = "App.Main.main",
+    deps = [
+        ":lib",
+        "@rules_dx//haskell/lib:base",
+        "@rules_dx//haskell/lib:directory",
+    ],
+)

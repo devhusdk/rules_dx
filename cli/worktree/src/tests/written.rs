@@ -215,11 +215,11 @@ fn release_names_each_file_a_person_made_or_changed() {
             append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
         }),
         ("a changed setting of dx", bazelrc, |slot| {
-            rewrite_bazelrc(slot, "1800", "7");
+            rewrite_bazelrc(slot, "10800", "7");
         }),
         ("a changed setting of dx, no record", bazelrc, |slot| {
             slot.forget_copies();
-            rewrite_bazelrc(slot, "1800", "7");
+            rewrite_bazelrc(slot, "10800", "7");
         }),
         ("a line added to user.bazelrc, no record", bazelrc, |slot| {
             slot.forget_copies();

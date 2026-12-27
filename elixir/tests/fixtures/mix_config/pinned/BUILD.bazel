@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+elixir_app(
+    name = "pinned",
+    testonly = True,
+    srcs = ["lib/pinned.ex"],
+    app_version = "0.1.0",
+    mix_config = ["config/config.exs"],
+    mix_env = "prod",
+)
+
+elixir_test(
+    name = "pinned_test",
+    srcs = [
+        "test/pinned_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = [":pinned"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "config/config.exs",
+        "mix.exs",
+    ],
+)

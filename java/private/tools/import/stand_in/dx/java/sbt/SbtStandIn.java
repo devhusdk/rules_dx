@@ -7,8 +7,8 @@ import java.nio.file.Path;
 
 /** Plays the part of the sbt launcher in tests. */
 public final class SbtStandIn {
-  /** The file of the project that holds what sbt finds or prints. */
-  private static final String ANSWER = "answer.json";
+  /** The start of the name of each file that holds what sbt finds for one project. */
+  private static final String ANSWER = "answer-";
 
   /** The list of repositories that the user has. */
   private static final String REPOSITORIES = "repositories";
@@ -31,15 +31,17 @@ public final class SbtStandIn {
     if (!Files.exists(base.resolve(SCRIPT)) || !Files.exists(base.resolve(REPOSITORIES))) {
       throw new IOException("the global settings are missing");
     }
-    final Path answer = folder.resolve(ANSWER);
-    if (!Files.exists(answer)) {
+    if (!Files.exists(folder.resolve(ANSWER + "1.json"))) {
       throw new IOException("broken\n[error] no luck");
     }
-    final String text = Files.readString(answer, StandardCharsets.UTF_8);
     final Path out = Path.of(System.getProperty("dx.import.out"));
-    Files.writeString(
-        out.resolve("project-1.json"),
-        text.replace("@folder@", folder.toString().replace('\\', '/')),
-        StandardCharsets.UTF_8);
+    for (int at = 1; Files.exists(folder.resolve(ANSWER + at + ".json")); at++) {
+      final String text =
+          Files.readString(folder.resolve(ANSWER + at + ".json"), StandardCharsets.UTF_8);
+      Files.writeString(
+          out.resolve("project-" + at + ".json"),
+          text.replace("@folder@", folder.toString().replace('\\', '/')),
+          StandardCharsets.UTF_8);
+    }
   }
 }

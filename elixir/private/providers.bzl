@@ -10,3 +10,12 @@ ElixirInfo = provider(
         "launch_root": "Tree artifact copy of the bin and lib directories, which launchers name as one runfiles key.",
     },
 )
+
+ElixirTestInfo = provider(
+    doc = "How tests use one application whose compile or run time reads a Mix configuration.",
+    fields = {
+        "app": "The application compiled for tests, as a dict of its ErlangAppInfo and DefaultInfo.",
+        "configs": "A struct of env and entry File per Mix configuration to load, dependencies first.",
+        "files": "depset of the files those configurations read.",
+    },
+)

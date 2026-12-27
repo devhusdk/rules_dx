@@ -38,8 +38,9 @@ dx add --apply opam:lwt
 
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
-builds with. When `*.opam.locked` files exist, it keeps their versions. Each
-version must be in that opam repository.
+builds with. When `*.opam.locked` files exist, it keeps their versions and
+adds only the packages that are missing. `dx update --apply` moves them to newer
+versions. Each version must be in that opam repository.
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
@@ -55,9 +56,6 @@ How each package builds:
   fails.
 - A package that builds another way, such as with `configure` and `make`,
   needs `opam.annotation(package, build_file)`.
-- A package with C stubs, such as `alcotest`, links only into native programs.
-  Without [`emitter=sys`](#native-code), the link fails with an error such as
-  `dllalcotest_stubs.so: No such file or directory`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
@@ -120,22 +118,22 @@ ocaml_dune_library(
   installed package first if there is one: `unix/lwt_unix`.
 - `deps` names other `ocaml_dune_library` targets. Their packages go on
   `OCAMLPATH`.
-- `stubs` names the C stubs to link into native programs, written like
-  `libraries`: `greet_stubs` for `libgreet_stubs.a`. Bytecode does not support
-  C stubs.
+- `stubs` names the C stubs to link, written like `libraries`: `greet_stubs`
+  for `libgreet_stubs.a`, or `dllgreet_stubs.so` in a bytecode program.
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
 
 ## Generate
 
-`dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
-`ocaml_module` for each other `.ml` file. It writes `deps` from the modules
-that the `.ml` and `.mli` files name.
+`dx generate` writes an `ocaml_test` for each `*_test.ml` file, an
+`ocaml_binary` for `main.ml`, and an `ocaml_module` for each other `.ml` file.
+It writes `deps` from the modules that the `.ml` and `.mli` files name.
 
-Generate does not write an `ocaml_binary`. To run a program, change the
-`ocaml_module` of its main file into an `ocaml_binary`, and its `src` into
-`main`. From then on, write its `deps` yourself.
+A `main.ml` gets an `ocaml_module` instead when there is a `main.mli`, or when
+another file in the directory names the module `Main`. For a program in a file
+with another name, change its `ocaml_module` into an `ocaml_binary`, and its
+`src` into `main`. Generate keeps the `deps` of that target up to date too.
 
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
@@ -401,7 +399,7 @@ A stub that includes a header of the OCaml runtime, such as
 writes that too.
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-Bytecode, the default, does not support C stubs. Run such a test natively:
+Bytecode, the default, does not support `cc_deps`. Run such a test natively:
 
 ```sh
 bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys

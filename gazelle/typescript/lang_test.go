@@ -1049,8 +1049,24 @@ func TestGenerateNearestAncestorTSConfig(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsLooseFileOutsideATypeScriptProject(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "extra/spec.ts", "export const spec = 1;\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "extra", "spec.ts")
+	fixture.WantErrors(t, l.Errors())
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v without a tsconfig", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "extra/spec.ts" {
+		t.Errorf("notices = %v, want one for extra/spec.ts", notices)
+	}
+}
+
 func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "package.json", "{}\n")
 	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
 	result, l := generateAt(t, root, "a", "lib.ts")
 	if len(result.Gen) != 0 {

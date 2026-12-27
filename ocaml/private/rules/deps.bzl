@@ -17,6 +17,7 @@ _DEPS_FIELDS = [
     "afiles",
     "ofiles",
     "cc_dsos",
+    "dllibs",
 ]
 
 def deps_depset(direct = [], transitive = []):

@@ -18,7 +18,7 @@ const MIN_OS_RESERVE: u64 = 2 << 30i32;
 
 const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
-pub const SLOT_MAX_IDLE_SECS: u64 = 1800;
+pub const SLOT_MAX_IDLE_SECS: u64 = 10800;
 
 pub const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
 

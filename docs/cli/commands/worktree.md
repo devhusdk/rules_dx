@@ -479,7 +479,7 @@ these variables are ignored.
 
 ## Memory
 
-dx starts a slot's Bazel server with an idle limit of 30 minutes, a heap limit and a worker memory limit,
+dx starts a slot's Bazel server with an idle limit of 3 hours, a heap limit and a worker memory limit,
 so several slots fit on one machine. It works them out from:
 
 - `T`: machine memory, or the cgroup limit if it is lower.
@@ -505,7 +505,7 @@ To set a value yourself:
 
 | Setting                                                 | How dx sets it                                                                                                       | Your value wins when it is in                                                                                          |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Idle limit                                              | `--max_idle_secs=1800`                                                                                               | a `startup` line of a bazelrc file.                                                                                    |
+| Idle limit                                              | `--max_idle_secs=10800`                                                                                              | a `startup` line of a bazelrc file.                                                                                    |
 | Heap                                                    | `--host_jvm_args=-Xmx<n>g`                                                                                           | a `startup --host_jvm_args` line, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS`.                          |
 | Heap shrinking                                          | `-XX:MinHeapFreeRatio=10`, `-XX:MaxHeapFreeRatio=15` and `-XX:G1PeriodicGCInterval=30000`, each in `--host_jvm_args` | the same places. When you set one of the two ratios, dx leaves out both.                                               |
 | Worker limit, for `build`, `test`, `coverage` and `run` | `--experimental_total_worker_memory_limit_mb=<W>`                                                                    | the arguments after `--`, or a bazelrc section that applies to the command, with a value other than the preset's 4096. |

@@ -43,6 +43,7 @@ defmodule DxElixirDriver do
         opts: [],
         requires: [],
         apps: [],
+        configs: [],
         package: "",
         erl_libs: []
       })
@@ -76,6 +77,7 @@ defmodule DxElixirDriver do
     ]
 
     requires = Enum.flat_map(config.requires, &["-r", &1])
+    configs = Enum.flat_map(config.configs, &configure(&1, tmp))
     starts = Enum.flat_map(config.apps, &["-e", start(&1)])
 
     port =
@@ -83,7 +85,10 @@ defmodule DxElixirDriver do
         :binary,
         :exit_status,
         args:
-          elixir_args(["-e", @write_done | config.opts ++ starts ++ requires]),
+          elixir_args([
+            "-e",
+            @write_done | config.opts ++ configs ++ starts ++ requires
+          ]),
         cd: dir,
         env:
           for(
@@ -124,6 +129,8 @@ defmodule DxElixirDriver do
   defp elixirc(out, [package | args]) do
     {erl_libs, rest} = values("--erl-libs", args, [])
     {erlang, rest} = values("--erlang", rest, [])
+    {configs, rest} = values("--mix-config", rest, [])
+    {undefined, rest} = values("--no-warn-undefined", rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     File.mkdir_p!(out)
 
@@ -136,7 +143,13 @@ defmodule DxElixirDriver do
       {"", 0}
     else
       opts = ["-pa", Path.expand(out), "-o", Path.expand(out) | opts]
-      elixirc(out, package, erl_libs, opts ++ Enum.map(srcs, &Path.expand/1))
+
+      configure =
+        Enum.flat_map(configs, &configure(&1, ".")) ++
+          allow_undefined(undefined)
+
+      args = ["+elixirc" | opts ++ Enum.map(srcs, &Path.expand/1)]
+      elixirc(out, package, erl_libs, configure ++ args)
     end
   end
 
@@ -149,7 +162,7 @@ defmodule DxElixirDriver do
         [
           "-eval",
           "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
-          | elixir_args(["+elixirc" | args])
+          | elixir_args(args)
         ],
         "\n",
         &escaped/1
@@ -207,11 +220,35 @@ defmodule DxElixirDriver do
   defp parse(["--app", app | rest], config),
     do: parse(rest, %{config | apps: [app | config.apps]})
 
+  defp parse(["--mix-config", spec | rest], config),
+    do: parse(rest, %{config | configs: [spec | config.configs]})
+
   defp parse(["--opt", opt | rest], config),
     do: parse(rest, %{config | opts: [opt | config.opts]})
 
   defp parse(["--require", file | rest], config),
     do: parse(rest, %{config | requires: [file | config.requires]})
+
+  defp configure(spec, root) do
+    [env, path] = String.split(spec, ":", parts: 2)
+
+    [
+      "-e",
+      "{:ok, _} = Application.ensure_all_started(:mix); " <>
+        "Mix.env(String.to_atom(~s(#{env}))); " <>
+        "Application.put_all_env(Config.Reader.read!(" <>
+        "~S|#{Path.expand(path, root)}|, env: Mix.env(), target: :host), " <>
+        "persistent: true)"
+    ]
+  end
+
+  defp allow_undefined([]), do: []
+
+  defp allow_undefined(references),
+    do: [
+      "-e",
+      "Code.put_compiler_option(:no_warn_undefined, [#{Enum.join(references, ", ")}])"
+    ]
 
   defp start(app),
     do: "{:ok, _} = Application.ensure_all_started(String.to_atom(~s(#{app})))"
@@ -248,7 +285,10 @@ defmodule DxElixirDriver do
   defp elixir_args(args) do
     lib = Path.join(elixir_root(), "lib")
 
-    ["-noshell", "-elixir_root", lib, "-pa", Path.join([lib, "elixir", "ebin"])] ++
+    paths =
+      Enum.flat_map(["elixir", "mix"], &["-pa", Path.join([lib, &1, "ebin"])])
+
+    ["-noshell", "-elixir_root", lib | paths] ++
       [
         "+fnu",
         "-kernel",

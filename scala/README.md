@@ -212,9 +212,11 @@ scala.toolchain(
 sets up a compiler and a test toolchain for each one. Only your root module's
 `toolchain` tag counts, and it may appear once.
 
-rules_dx accepts one exact version of each release line it supports. With any
-other version, such as `2.13.0`, the build stops and the error lists the accepted
-ones.
+rules_dx accepts one exact version of each release line it supports. Write the
+line, such as `3.3`, to get that version. With any other version, such as
+`2.13.0`, the build stops and the error lists the accepted ones.
+`dx init` adds the `toolchain` tag for an sbt or Maven project that uses
+another line.
 Scala 3.1 and 3.2 cannot read the class files of the JDK rules_dx uses.
 
 To build one target with another version, set its `scala_version`:

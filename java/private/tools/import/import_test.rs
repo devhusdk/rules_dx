@@ -338,7 +338,7 @@ part = { module = "org.bom:part", version = "2.5" }
                 "sbt.version = 1.11.7\n".to_owned(),
             ),
             ("other/build.sbt", String::new()),
-            ("answer.json", answer.to_owned()),
+            ("answer-1.json", answer.to_owned()),
         ])
         .expect("import");
         let catalog = &found.manifest;
@@ -350,6 +350,42 @@ part = { module = "org.bom:part", version = "2.5" }
                 "build.sbt: other repositories: https://repo.example.com/; the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
                 "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
             ]
+        );
+    }
+
+    #[test]
+    fn libraries_built_for_another_scala_version_are_left_out() {
+        let project = |module: &str, listed: bool, scala: &str, artifact: &str| {
+            format!(
+                r#"{{"file": "@folder@/build.sbt", "libraries": [{{"artifact": "{artifact}", "group": "org.typelevel", "version": "2.13.0"}}], "listed": {listed}, "module": "org.app:{module}", "scala": "{scala}"}}"#
+            )
+        };
+        let found = run(&[
+            ("build.sbt", String::new()),
+            (
+                "answer-1.json",
+                project("core_3", true, "3.3.6", "cats-core_3"),
+            ),
+            (
+                "answer-2.json",
+                project("extra_3", true, "3.3.6", "cats-core_3"),
+            ),
+            (
+                "answer-3.json",
+                project("legacy_2.12", true, "2.12.20", "kittens_2.12"),
+            ),
+        ])
+        .expect("import");
+        assert_eq!(
+            found.toolchains,
+            [("scala".to_owned(), "3.3".to_owned())].into()
+        );
+        assert!(!found.manifest.contains("kittens"), "{}", found.manifest);
+        assert!(
+            unmoved(&found).iter().any(|note| note
+                .contains("builds with Scala 2.12.20, and the workspace builds with Scala 3.3")),
+            "{:?}",
+            unmoved(&found)
         );
     }
 

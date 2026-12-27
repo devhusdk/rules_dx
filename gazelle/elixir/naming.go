@@ -14,6 +14,7 @@ const (
 	TestKind     = "elixir_test"
 	EscriptKind  = "elixir_escript_archive"
 	LibDir       = "lib"
+	configEntry  = "config/config.exs"
 	SrcDir       = "src"
 	IncludeDir   = "include"
 	TestDir      = "test"
@@ -63,6 +64,8 @@ type Mix struct {
 	Umbrella  bool
 	Env       string
 	ExtraApps []string
+
+	NoWarnUndefined []string
 }
 
 func ParseMix(content []byte) Mix {
@@ -121,6 +124,7 @@ func ParseMix(content []byte) Mix {
 		m.Escript = main
 	}
 	m.Env, m.ExtraApps = applicationKeys(toks)
+	m.NoWarnUndefined = noWarnUndefined(toks)
 	return m
 }
 

@@ -3,7 +3,7 @@ use super::{
 };
 use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard};
-use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
+use crate::staged::{Differing, StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
@@ -642,8 +642,8 @@ fn run_staged(
             );
             return;
         }
-        RunMode::Update => match write_outputs(workspace, differing) {
-            Ok(()) => (SetStatus::Updated, success_line(set, &target.request)),
+        RunMode::Update => match write_raising(set, &target.request, workspace, differing) {
+            Ok(line) => (SetStatus::Updated, line),
             Err(error) => {
                 record_named(
                     attempted,
@@ -665,6 +665,21 @@ fn run_staged(
         return;
     }
     record_named(attempted, details, &set.name, status, message);
+}
+
+fn write_raising(
+    set: &ResolvedSet,
+    request: &Selection,
+    workspace: &Path,
+    differing: Vec<Differing>,
+) -> Result<String, DxError> {
+    let line = differing
+        .iter()
+        .filter(|(rel, _)| !set.locks.contains(rel))
+        .fold(success_line(set, request), |line, (rel, _)| {
+            format!("{line}; raised the go line in {rel}")
+        });
+    write_outputs(workspace, differing).map(|()| line)
 }
 
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {

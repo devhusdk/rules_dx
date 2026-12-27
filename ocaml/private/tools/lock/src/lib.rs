@@ -5,19 +5,28 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::write_scratch;
 use dx_lock::{
     Archive, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
+use dx_os_sys_core::fs::link_dir;
 use dx_path::without_verbatim;
 
 const CACHE: &str = "https://opam.ocaml.org/cache";
 
+const ROOT_CONFIG: &str = r#"opam-version: "2.0"
+opam-root-version: "2.6"
+repositories: "default"
+"#;
+
+const ROOT_REPOSITORIES: &str = r#"opam-version: "2.0"
+repositories: "default" {"https://opam.ocaml.org"}
+"#;
+
 const MANIFEST_SUFFIX: &str = ".opam";
 
 const SWITCH: &str = "dx";
-
-const WINDOWS_INIT: [&str; 2] = ["--no-cygwin-setup", "--no-git-location"];
 
 pub const UNPINNED: &str = "opam_unpinned";
 
@@ -76,8 +85,22 @@ impl Opam {
             .ok_or_else(|| Error::new("the opam repository has no directory"))
     }
 
+    fn write_root(&self, root: &Path) -> Result<(), Error> {
+        let failed = |error: io::Error| Error::new(format!("{}: {error}", root.display()));
+        let repositories = root.join("repo");
+        fs::create_dir_all(&repositories).map_err(failed)?;
+        write_scratch(&root.join("config"), ROOT_CONFIG.as_bytes()).map_err(failed)?;
+        write_scratch(
+            &repositories.join("repos-config"),
+            ROOT_REPOSITORIES.as_bytes(),
+        )
+        .map_err(failed)?;
+        link_dir(&self.snapshot()?, &repositories.join("default")).map_err(failed)
+    }
+
     fn solve(&self, scratch: &Scratch, manifests: &[String]) -> Result<(), Error> {
         let root = scratch.home().join("opam");
+        self.write_root(&root)?;
         let run = |args: &[&str], files: &[String]| {
             let mut command = scratch.command(&self.opam);
             let _configured = command
@@ -94,23 +117,6 @@ impl Opam {
                 .args(files);
             Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
         };
-        let address = format!(
-            "file://{}",
-            self.snapshot()?.display().to_string().replace('\\', "/")
-        );
-        let mut init = vec![
-            "init",
-            "--bare",
-            "--bypass-checks",
-            "--disable-sandboxing",
-            "--kind=local",
-            "--no-setup",
-        ];
-        if cfg!(windows) {
-            init.extend(WINDOWS_INIT);
-        }
-        init.push(&address);
-        run(&init, &[])?;
         let compiler = format!("ocaml-base-compiler.{}", self.compiler);
         run(
             &[

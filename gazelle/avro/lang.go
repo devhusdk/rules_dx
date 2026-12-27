@@ -24,6 +24,10 @@ func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, false)
 }
 
+func generated(source common.IDLSource) common.GeneratedNames {
+	return common.GeneratedNames{Headers: []string{source.Library + ".hh"}, Java: definedTypes(source.Content)}
+}
+
 func NewLanguage() language.Language {
 	return common.NewIDLLanguage(common.IDLSpec{
 		Name:        languageName,
@@ -33,6 +37,7 @@ func NewLanguage() language.Language {
 		StdPrefix:   "",
 		Bindings:    common.IDLBindings("avro", false),
 		AbsoluteDep: false,
+		Generated:   generated,
 		TypeNames:   typeNames,
 	}, ParseImports, "add an avro_library that owns that file or type, or an exact # gazelle:resolve avro mapping")
 }

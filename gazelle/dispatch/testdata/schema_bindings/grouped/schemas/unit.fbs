@@ -1,0 +1,5 @@
+namespace dx.fbs;
+
+table Unit {
+  name: string;
+}

@@ -1,0 +1,1 @@
+{ "type": "enum", "name": "dx.avro.Color", "symbols": ["RED"] }

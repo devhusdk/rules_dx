@@ -1239,6 +1239,7 @@ type ResolveSpec struct {
 	Unqualified         []Unqualified
 	DefaultImport       func(name string) string
 	SourceSets          SourceSetPicker
+	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Peers               []string
@@ -1352,10 +1353,25 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	var ambiguous []ambiguousImport
 	var failures []failedImport
 	failed := make(map[string]bool)
+	writtenGroup := func(dep label.Label) label.Label {
+		if spec.Groups == nil || dep == from {
+			return dep
+		}
+		depended := dependedLabels(r, spec.Attr, from)
+		if slices.Contains(depended, CanonicalLabel(from, dep.String())) {
+			return dep
+		}
+		for _, group := range spec.Groups(ix, dep) {
+			if slices.Contains(depended, CanonicalLabel(from, group.String())) {
+				return group
+			}
+		}
+		return dep
+	}
 	place := func(ref ImportRef, groups ...[]resolve.FindResult) {
 		for _, matches := range groups {
 			if len(matches) == 1 {
-				add(matches[0].Label)
+				add(writtenGroup(matches[0].Label))
 			} else {
 				ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
 			}
@@ -1521,7 +1537,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
 		if !found && len(chosen) == 0 {
 			var external bool
-			chosen, external = preferred(spec, from, imp)
+			chosen, external = preferred(c, ix, spec, from, imp)
 			found = len(chosen) == 1
 			if external {
 				locked = append(locked, chosen[0].Rel(from.Repo, from.Pkg).String())
@@ -1604,7 +1620,7 @@ func settleAmbiguous(r *rule.Rule, spec ResolveSpec, from label.Label, matches [
 	return written, len(written) == 1
 }
 
-func preferred(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
+func preferred(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
 	if spec.OwnPackageFirst {
 		for _, m := range imp.matches {
 			if m.Label.Pkg == from.Pkg && !slices.Contains(chosen, m.Label) {
@@ -1613,6 +1629,16 @@ func preferred(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen 
 		}
 		if len(chosen) == 1 {
 			return chosen, false
+		}
+	}
+	names := []string{imp.ref.Root}
+	if spec.Find == nil && spec.Lookups != nil {
+		names = spec.Lookups(from.Pkg, imp.ref.Root)
+	}
+	for _, name := range names {
+		own := resolve.ImportSpec{Lang: spec.LanguageName, Imp: closestBinding + name}
+		if matches := ix.FindRulesByImportWithConfig(c, own, spec.LanguageName); len(matches) == 1 {
+			return matchedLabels(matches), false
 		}
 	}
 	if spec.NearestLocked != nil && !imp.ref.Relative {

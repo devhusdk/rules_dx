@@ -135,7 +135,9 @@ func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (wr
 	for _, holder := range []*rule.Rule{r, subject} {
 		if aliases := holder.Attr("aliases"); aliases != nil {
 			aliased = true
-			maps.Copy(renames, aliasNames(aliases))
+			for name := range aliasedDeps(aliases) {
+				renames[name] = true
+			}
 		}
 	}
 	if subject != r {
@@ -285,16 +287,17 @@ func (h handDeps) labels(file *rule.File) []string {
 
 func (h handDeps) covers() bool { return h.call != nil || h.callInRest || len(h.unread) > 0 }
 
-func aliasNames(aliases bzl.Expr) map[string]bool {
-	names := make(map[string]bool)
+func aliasedDeps(aliases bzl.Expr) map[string]string {
+	deps := make(map[string]string)
 	if dict, ok := aliases.(*bzl.DictExpr); ok {
 		for _, entry := range dict.List {
-			if name, literal := entry.Value.(*bzl.StringExpr); literal {
-				names[name.Value] = true
+			dep, literal := entry.Key.(*bzl.StringExpr)
+			if name, named := entry.Value.(*bzl.StringExpr); literal && named {
+				deps[name.Value] = dep.Value
 			}
 		}
 	}
-	return names
+	return deps
 }
 
 func (found writtenManifest) place(written *writtenImports, kind string, aliased bool) map[string]bool {

@@ -1,8 +1,10 @@
 package common
 
 import (
+	"cmp"
 	"maps"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,7 +26,33 @@ type IDLSpec struct {
 	StdPrefix   string
 	AbsoluteDep bool
 	Bindings    []IDLBinding
+	Generated   func(source IDLSource) GeneratedNames
+	RustRuntime string
 	TypeNames   func(path string) ([]string, error)
+}
+
+type IDLSource struct {
+	Library string
+	Path    string
+	Content []byte
+}
+
+func (s IDLSource) Stem() string { return strings.TrimSuffix(s.Path, path.Ext(s.Path)) }
+
+type GeneratedNames struct {
+	Headers []string
+	Java    []string
+}
+
+func (n GeneratedNames) imports() []resolve.ImportSpec {
+	var specs []resolve.ImportSpec
+	for _, header := range n.Headers {
+		specs = append(specs, resolve.ImportSpec{Lang: "cc", Imp: header})
+	}
+	for _, name := range n.Java {
+		specs = append(specs, resolve.ImportSpec{Lang: "java", Imp: name})
+	}
+	return specs
 }
 
 type IDLBinding struct {
@@ -208,15 +236,15 @@ func (m crateMerger) Merge(old build.Expr) build.Expr {
 
 type idlLang struct {
 	*SingleLang
-	bindings []IDLBinding
+	spec IDLSpec
 }
 
 func (l idlLang) binding(kind string) (IDLBinding, bool) {
-	i := slices.IndexFunc(l.bindings, func(b IDLBinding) bool { return b.Kind == kind && b.Attr == "library" })
+	i := slices.IndexFunc(l.spec.Bindings, func(b IDLBinding) bool { return b.Kind == kind })
 	if i < 0 {
 		return IDLBinding{}, false
 	}
-	return l.bindings[i], true
+	return l.spec.Bindings[i], true
 }
 
 func (l idlLang) bindingImport(b IDLBinding, from label.Label, library string) resolve.ImportSpec {
@@ -229,17 +257,139 @@ func (l idlLang) crateImport(b IDLBinding, crate label.Label) resolve.ImportSpec
 
 func (l idlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	b, ok := l.binding(r.Kind())
-	if !ok || f == nil || r.AttrString("library") == "" {
-		return l.SingleLang.Imports(c, r, f)
+	if !ok || f == nil {
+		specs := l.SingleLang.Imports(c, r, f)
+		if f == nil || r.Kind() != l.spec.Kind {
+			return specs
+		}
+		return append(specs, l.generatedImports(r, f)...)
 	}
 	from := label.New(c.RepoName, f.Pkg, r.Name())
-	return []resolve.ImportSpec{l.bindingImport(b, from, r.AttrString("library")), l.crateImport(b, CanonicalLabel(from, ":"+r.Name()))}
+	if b.Attr != "library" {
+		var specs []resolve.ImportSpec
+		for _, dep := range r.AttrStrings(b.Attr) {
+			specs = append(specs, l.bindingImport(b, from, dep))
+		}
+		return specs
+	}
+	if r.AttrString("library") == "" {
+		return nil
+	}
+	crate := strings.ReplaceAll(cmp.Or(r.AttrString("crate_name"), r.Name()), "-", "_")
+	return []resolve.ImportSpec{
+		l.bindingImport(b, from, r.AttrString("library")),
+		l.crateImport(b, CanonicalLabel(from, ":"+r.Name())),
+		{Lang: "rust", Imp: crate},
+		{Lang: "rust", Imp: l.spec.RustRuntime},
+	}
+}
+
+func (l idlLang) generatedImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	var specs []resolve.ImportSpec
+	from := label.New("", f.Pkg, r.Name())
+	for _, dep := range r.AttrStrings("deps") {
+		specs = append(specs, userImport(l.Name(), anyUser, from, dep))
+		if r.Attr("srcs") == nil {
+			specs = append(specs, userImport(l.Name(), groupUser, from, dep))
+		}
+	}
+	for _, src := range LocalSources(f, r, "srcs") {
+		if !HasExt(src, l.spec.Exts) {
+			continue
+		}
+		content, err := ReadOptional(filepath.Join(filepath.Dir(f.Path), src))
+		if err != nil {
+			l.FailRead(f.Pkg, src, err)
+		}
+		source := IDLSource{Library: path.Join(f.Pkg, r.Name()), Path: ModuleIdentity(f.Pkg, src), Content: content}
+		for _, spec := range l.spec.Generated(source).imports() {
+			if !slices.Contains(specs, spec) {
+				specs = append(specs, spec)
+			}
+		}
+	}
+	return specs
+}
+
+const closestBinding = "dx_closest_binding "
+
+func (l idlLang) CrossResolve(c *config.Config, ix *resolve.RuleIndex, imp resolve.ImportSpec, lang string) []resolve.FindResult {
+	if imp.Lang != lang {
+		return nil
+	}
+	if lang == "rust" {
+		crates := ix.FindRulesByImport(imp, l.Name())
+		if imp.Imp == l.spec.RustRuntime && len(crates) > 0 {
+			return []resolve.FindResult{{Label: RulesDxLabel(c, l.Name(), "runtime_rust")}}
+		}
+		return crates
+	}
+	i := slices.IndexFunc(l.spec.Bindings, func(b IDLBinding) bool { return b.Infix == "_"+lang })
+	if i < 0 {
+		return nil
+	}
+	b := l.spec.Bindings[i]
+	name, closest := strings.CutPrefix(imp.Imp, closestBinding)
+	var found []label.Label
+	add := func(libraries []resolve.FindResult) {
+		for _, library := range libraries {
+			for _, match := range ix.FindRulesByImport(l.bindingImport(b, library.Label, ":"+library.Label.Name), l.Name()) {
+				if !slices.Contains(found, match.Label) {
+					found = append(found, match.Label)
+				}
+			}
+		}
+	}
+	libraries := ix.FindRulesByImport(resolve.ImportSpec{Lang: lang, Imp: name}, l.Name())
+	add(libraries)
+	if closest {
+		for _, library := range libraries {
+			if own := label.New(library.Label.Repo, library.Label.Pkg, library.Label.Name+b.Infix); slices.Contains(found, own) {
+				return []resolve.FindResult{{Label: own}}
+			}
+		}
+	} else {
+		add(usersOf(ix, l.Name(), groupUser, libraries))
+	}
+	// The binding of a library has the headers and classes of all its deps too.
+	if len(found) == 0 {
+		add(usersOf(ix, l.Name(), anyUser, libraries))
+	}
+	var results []resolve.FindResult
+	for _, binding := range found {
+		results = append(results, resolve.FindResult{Label: binding})
+	}
+	return results
+}
+
+const (
+	groupUser = "group of "
+	anyUser   = "user of "
+)
+
+func userImport(lang, kind string, from label.Label, library string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: lang, Imp: kind + CanonicalLabel(from, library).String()}
+}
+
+func usersOf(ix *resolve.RuleIndex, lang, kind string, libraries []resolve.FindResult) []resolve.FindResult {
+	var users []resolve.FindResult
+	seen := make(map[label.Label]bool)
+	for queue := libraries; len(queue) > 0; queue = queue[1:] {
+		for _, user := range ix.FindRulesByImport(userImport(lang, kind, queue[0].Label, ":"+queue[0].Label.Name), lang) {
+			if !seen[user.Label] {
+				seen[user.Label] = true
+				users = append(users, user)
+				queue = append(queue, user)
+			}
+		}
+	}
+	return users
 }
 
 func (l idlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	library, ok := raw.(boundLibrary)
 	b, bound := l.binding(r.Kind())
-	if !ok || !bound {
+	if !ok || !bound || b.Attr != "library" {
 		l.SingleLang.Resolve(c, ix, rc, r, raw, from)
 		return
 	}
@@ -320,7 +470,7 @@ func ParseIDLStatements(content []byte, statement *regexp.Regexp, hash bool) []s
 
 func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) language.Language {
 	isSource := func(name string) bool { return HasExt(name, spec.Exts) }
-	return idlLang{bindings: spec.Bindings, SingleLang: NewSingleLang(SingleLangSpec{
+	return idlLang{spec: spec, SingleLang: NewSingleLang(SingleLangSpec{
 		LanguageName:   spec.Name,
 		LibraryKind:    spec.Kind,
 		Kinds:          idlBindingKinds(spec),
@@ -332,6 +482,13 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 		PathIdentity:   true,
 		IsImportSource: isSource,
 		QualifiedIDs:   spec.TypeNames,
+		Groups: func(ix *resolve.RuleIndex, dep label.Label) []label.Label {
+			var groups []label.Label
+			for _, group := range usersOf(ix, spec.Name, groupUser, []resolve.FindResult{{Label: dep}}) {
+				groups = append(groups, group.Label)
+			}
+			return groups
+		},
 		IsStdLib: func(name string) bool {
 			return spec.StdPrefix != "" && strings.HasPrefix(name, spec.StdPrefix)
 		},

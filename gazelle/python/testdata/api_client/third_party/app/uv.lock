@@ -1,0 +1,9 @@
+version = 1
+
+[[package]]
+name = "attrs"
+version = "1.0.0"
+
+[[package]]
+name = "httpx"
+version = "1.0.0"

@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library")
@@ -63,7 +62,10 @@ cc_test(
     ),
     linkstatic = True,
     visibility = ["//avro/tests/conformance:__pkg__"],
-    deps = [":shapes_cc"],
+    deps = [
+        ":point_cc",
+        ":shapes_cc",
+    ],
 )
 
 avro_cc_library(

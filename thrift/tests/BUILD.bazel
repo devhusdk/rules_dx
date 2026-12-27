@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -14,15 +12,33 @@ load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
+thrift_library(
+    name = "closure_base",
+    srcs = ["fixtures/closure/base.thrift"],
+)
+
+thrift_library(
+    name = "closure_top",
+    srcs = ["fixtures/closure/top.thrift"],
+    deps = [":closure_base"],
+)
+
+thrift_library(
+    name = "closure_leaf",
+    srcs = ["fixtures/closure/leaf.thrift"],
+    deps = [":closure_top"],
+)
+
 thrift_library_tests(
     name = "thrift_library_tests",
-    base = "fixtures/closure/base.thrift",
+    base = ":closure_base",
+    base_schema = "fixtures/closure/base.thrift",
     camel = "fixtures/naming/SharedTypes.thrift",
     common = "fixtures/naming/common.thrift",
     dotted = "fixtures/naming/v1.2.thrift",
-    leaf = "fixtures/closure/leaf.thrift",
+    leaf = ":closure_leaf",
     nested_common = "fixtures/naming/nested/common.thrift",
-    top = "fixtures/closure/top.thrift",
+    top = ":closure_top",
 )
 
 thrift_cc_library(
@@ -174,17 +190,19 @@ thrift_undeclared_rust_test(
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    crate_name = "rs_roundtrip_test",
     visibility = ["//thrift/tests/conformance:__pkg__"],
     deps = [
         ":base_rs",
         ":shapes_rs",
-        "@dx_thrift//:rust_runtime",
+        "//thrift:runtime_rust",
     ],
 )
 
 rust_test(
     name = "rust_shared_types_test",
     srcs = ["rs_shared_types_test.rs"],
+    crate_name = "rs_shared_types_test",
     deps = [
         ":base_rs",
         ":shapes_rs",
@@ -196,17 +214,18 @@ rust_test(
 rust_test(
     name = "rust_uuid_test",
     srcs = ["rs_uuid_test.rs"],
+    crate_name = "rs_uuid_test",
     deps = [
+        "//thrift:runtime_rust",
         "//thrift/tests/fixtures/ids:ids_rs",
         "//thrift/tests/fixtures/ids:tagged_rs",
-        "@dx_thrift//:rust_runtime",
     ],
 )
 
 thrift_library(
     name = "group",
     deps = [
-        ":thrift_library_tests_leaf",
+        ":closure_leaf",
         "//thrift/tests/fixtures/api",
         "//thrift/tests/fixtures/base",
     ],

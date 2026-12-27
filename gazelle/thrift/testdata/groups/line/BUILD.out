@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "line",
+    srcs = ["line.thrift"],
+    visibility = ["//visibility:public"],
+    deps = ["//base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

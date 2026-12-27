@@ -1,0 +1,8 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "cc_group",
+    srcs = ["app.cc"],
+    visibility = ["//visibility:public"],
+    deps = ["//fbs:group_cc"],
+)

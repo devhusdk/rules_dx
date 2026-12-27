@@ -25,6 +25,7 @@ import (
 const (
 	languageName = "python"
 	libraryKind  = "python_library"
+	clientKind   = "api_spec_python_client"
 	testKind     = "python_test"
 	binaryKind   = "python_binary"
 
@@ -35,8 +36,12 @@ const (
 	runfilesImport = "python.runfiles"
 )
 
+// The rule gives no deps of its own, so the importing target lists what the generated code imports.
+var clientImports = []string{"attrs", "httpx"}
+
 var pythonKinds = map[string]rule.KindInfo{
 	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	clientKind:  {},
 	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
@@ -72,8 +77,8 @@ func newLang() *pythonLang {
 	return &pythonLang{common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
-		ExtraKinds:     []string{testKind, binaryKind, ruffKind},
-		KindDefs:       map[string]string{ruffKind: nativeDefs},
+		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind},
+		KindDefs:       map[string]string{ruffKind: nativeDefs, clientKind: "api_spec:defs.bzl"},
 		ConfigureExt:   configureRuff,
 		Kinds:          pythonKinds,
 		DefsPackage:    "python:defs.bzl",
@@ -89,6 +94,10 @@ func newLang() *pythonLang {
 }
 
 func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if r.Kind() == clientKind {
+		module := cmp.Or(r.AttrString("out"), r.Name())
+		return []resolve.ImportSpec{{Lang: languageName, Imp: module}, clientSpec(module)}
+	}
 	if r.Kind() != libraryKind {
 		return nil
 	}
@@ -161,6 +170,13 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 		if !found.HasOverride && len(found.Matches) == 0 && !locked(ref) {
 			found.Matches = findStub(c, ix, ref)
+		}
+		if external != nil && len(ix.FindRulesByImportWithConfig(c, clientSpec(found.Matched), languageName)) > 0 {
+			for _, name := range clientImports {
+				if labels, _ := external(name); len(labels) == 1 {
+					found.With = append(found.With, labels[0])
+				}
+			}
 		}
 		return found
 	}
@@ -251,6 +267,10 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 
 func importsConftest(ref common.ImportRef) bool {
 	return ref.Root == conftestImport && !ref.Relative
+}
+
+func clientSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: clientKind + " " + module}
 }
 
 func conftestSpec(dir string) resolve.ImportSpec {

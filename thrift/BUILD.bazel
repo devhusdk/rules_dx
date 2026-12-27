@@ -5,6 +5,12 @@ exports_files([
     "pins.json",
 ])
 
+alias(
+    name = "runtime_rust",
+    actual = "@dx_thrift//:rust_runtime",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "defs.bzl",
     "lang.json",

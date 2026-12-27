@@ -107,7 +107,7 @@ fn namespace(app: &str, names: &BTreeSet<String>) -> Option<String> {
         .then_some(name)
 }
 
-pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
+pub(crate) fn in_release(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
     let failed = |error: io::Error| Error::new(error.to_string());
     let mut metadata = None;
     let mut contents = None;
@@ -127,15 +127,31 @@ pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
     .map_err(failed)?;
     let missing = |name: &str| Error::new(format!("the package has no {name}"));
     let app = application(&metadata.ok_or_else(|| missing(METADATA))?)?;
+    provided(&app, &contents.ok_or_else(|| missing(CONTENTS))?, |path| {
+        Some(path)
+    })
+}
+
+pub(crate) fn in_repository(app: &str, archive: &[u8]) -> Result<BTreeSet<String>, Error> {
+    provided(app, archive, |path| {
+        path.split_once('/').map(|(_, inside)| inside)
+    })
+}
+
+fn provided(
+    app: &str,
+    archive: &[u8],
+    inside: impl Fn(&str) -> Option<&str>,
+) -> Result<BTreeSet<String>, Error> {
     let mut names = BTreeSet::from([format!("{APP_IMPORT}{app}")]);
     visit(
-        Cursor::new(contents.ok_or_else(|| missing(CONTENTS))?),
+        Cursor::new(archive),
         Format::TarGz,
         limits(),
         |path, kind, body| {
-            if kind != EntryKind::File {
+            let Some(path) = inside(path).filter(|_| kind == EntryKind::File) else {
                 return Ok(());
-            }
+            };
             if let Some(module) = erlang_module(path) {
                 let _new: bool = names.insert(module.to_owned());
             } else if is_elixir_source(path) {
@@ -144,8 +160,8 @@ pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
             Ok(())
         },
     )
-    .map_err(failed)?;
-    names.extend(namespace(&app, &names));
+    .map_err(|error| Error::new(error.to_string()))?;
+    names.extend(namespace(app, &names));
     Ok(names)
 }
 

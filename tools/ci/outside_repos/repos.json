@@ -159,7 +159,19 @@
 	{
 		"url": "https://github.com/mirage/alcotest",
 		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
-		"languages": ["ocaml"]
+		"languages": ["ocaml"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
+			},
+			{
+				"path": "test/e2e/alcotest-mirage/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import ocaml Mirage",
+				"reason": "config.ml is read by the mirage tool, which no opam file declares"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/mojolicious/mojo",
@@ -198,7 +210,24 @@
 	{
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
-		"languages": ["erlang"]
+		"languages": ["erlang"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import erlang horse",
+				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import erlang quicer",
+				"reason": "the QUIC code under ifdef uses quicer, which rebar.config does not declare"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/pallets/flask",

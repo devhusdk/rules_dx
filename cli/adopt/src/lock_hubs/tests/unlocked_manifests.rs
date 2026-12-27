@@ -103,7 +103,7 @@ fn a_mix_lock_dx_cannot_turn_into_a_lock_gets_a_note() {
     for (text, reason) in [
         (
             "%{\"own\": {:git, \"https://git.example/own.git\", \"abc\", []}}\n",
-            "entry own is a git dependency; only hex entries are supported",
+            "entry own is not from https://github.com/, and dx locks git packages only from there",
         ),
         (
             "%{\"own\": {:hex, :own, \"1.0.0\", \"\", [:mix], [], \"acme\", \"\"}}\n",

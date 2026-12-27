@@ -168,21 +168,99 @@ end
         );
     }
 
+    const COMMIT: &str = "aca0ad953417b29bab2c41eeb4c37c98606c848b";
+
+    fn git_lock(source: &str, options: &str) -> String {
+        format!(
+            "%{{\n  \"cowlib\": {{:git, \"{source}\", \"{COMMIT}\", [{options}]}},\n  \"ranch\": {{:git, \"https://github.com/a/ranch.git\", \"{COMMIT}\", []}},\n}}\n"
+        )
+    }
+
+    fn repository() -> OneRelease {
+        let top = format!("cowlib-{COMMIT}");
+        let sources: [(&str, &[u8]); 3] = [
+            ("src/cow_http.erl", b"-module(cow_http).\n"),
+            ("test/cow_tests.erl", b"-module(cow_tests).\n"),
+            ("lib/cow.ex", b"defmodule Cow do\nend\n"),
+        ];
+        let named = sources.map(|(name, text)| (format!("{top}/{name}"), text));
+        let files: Vec<(&str, &[u8])> = named
+            .iter()
+            .map(|(name, text)| (name.as_str(), *text))
+            .collect();
+        OneRelease(gzip(&tar(&files)).expect("archive"))
+    }
+
     #[test]
-    fn a_git_mix_entry_fails() {
-        let text = MIX_LOCK.replace(
-            "\"deep_merge\": {:hex, :deep_merge,",
-            "\"deep_merge\": {:git, :deep_merge,",
-        );
+    fn a_git_package_is_locked_as_the_archive_of_its_commit() {
+        let text = git_lock("https://github.com/ninenines/cowlib", "tag: \"v2.16.0\"");
         let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &text)]);
-        let error = lock(dir.path()).expect_err("refused");
-        assert!(
-            error.to_string().contains(
-                "mix.lock: entry deep_merge is a git dependency; only hex entries are supported"
-            ),
-            "{error}"
+        let served = repository();
+        let read_by_mix = |scratch: &Scratch| {
+            dx_test_scratch::write_file(
+                &scratch.tmp(),
+                "git_deps.json",
+                "{\"cowlib\": [\"ranch\"], \"ranch\": []}",
+            );
+            Ok(())
+        };
+        assert_eq!(
+            lock_from(dir.path(), &served, read_by_mix),
+            Ok(Outcome::Written)
         );
-        assert!(!dir.path().join(spec().lock_name()).exists());
+        let written = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        let packages = Lock::from_json(&written).expect("lock").packages;
+        let [cowlib, ranch] = packages.as_slice() else {
+            panic!("{written}");
+        };
+        assert_eq!(
+            (cowlib.version.as_str(), ranch.version.as_str()),
+            ("2.16.0", COMMIT)
+        );
+        assert_eq!(cowlib.deps, ["ranch"]);
+        assert_eq!(cowlib.provides, ["Cow", "app:cowlib", "cow_http"]);
+        let [archive] = cowlib.archives.as_slice() else {
+            panic!("{written}");
+        };
+        assert_eq!(
+            archive.urls,
+            [format!(
+                "https://github.com/ninenines/cowlib/archive/{COMMIT}.tar.gz"
+            )]
+        );
+        assert_eq!(archive.strip_prefix, format!("cowlib-{COMMIT}"));
+        assert_eq!(archive.sha256, dx_digest::sha256_hex(&served.0));
+
+        dx_test_scratch::write_file(dir.path(), "mix.exs", &format!("{MIX_EXS}\n"));
+        assert_eq!(lock(dir.path()), Ok(Outcome::Written));
+        let again = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        assert_eq!(
+            Lock::from_json(&again).expect("lock").packages,
+            packages,
+            "an unchanged commit is not read again"
+        );
+    }
+
+    #[test]
+    fn a_git_package_that_is_no_whole_github_repository_fails() {
+        for (source, options, reason) in [
+            (
+                "https://git.example/cowlib.git",
+                "",
+                "entry cowlib is not from https://github.com/",
+            ),
+            (
+                "https://github.com/a/cowlib.git",
+                "sparse: \"apps/cowlib\"",
+                "entry cowlib sets sparse, which dx can't lock",
+            ),
+        ] {
+            let text = git_lock(source, options);
+            let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &text)]);
+            let error = lock(dir.path()).expect_err("refused").to_string();
+            assert!(error.contains(&format!("mix.lock: {reason}")), "{error}");
+            assert!(!dir.path().join(spec().lock_name()).exists());
+        }
     }
 
     #[test]

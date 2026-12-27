@@ -32,7 +32,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. The `pnpm` hub has no lock.
 - The others are dx class. Their lock is `<ecosystem>.lock.json`.
-- `hex` reads `mix.exs` and `mix.lock`, for Elixir and Erlang.
+- `hex` reads `mix.exs` and `mix.lock`, for Elixir and Erlang. It locks a git package as the GitHub archive of its commit, and never runs `git`.
 
 ## Manifest
 

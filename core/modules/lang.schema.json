@@ -90,6 +90,7 @@
 								"required": ["files", "tool"],
 								"properties": {
 									"files": { "$ref": "#/$defs/strings" },
+									"together": { "const": true },
 									"tool": { "type": "string", "minLength": 1 }
 								}
 							}

@@ -145,6 +145,7 @@ pub struct Hub {
 #[serde(default)]
 pub struct Import {
     pub files: Vec<String>,
+    pub together: bool,
     pub tool: String,
 }
 

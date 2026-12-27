@@ -3,6 +3,7 @@ use std::path::Path;
 
 use alloc::collections::BTreeSet;
 use dx_adopt::SourceTree;
+use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
@@ -59,13 +60,18 @@ fn kept_as(file: &str) -> String {
     format!("{file}.old")
 }
 
-fn dx_reads(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
-    let Some(format) = dx_code_manifests::format_of(&hub.ecosystem) else {
-        return Ok(true);
-    };
+fn content(root: &Path, hub: &Hub, file: &str) -> Result<Content, DxError> {
     let text = fs::read(root.join(file))
         .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
-    Ok(core::str::from_utf8(&text).is_ok_and(|text| format.read(text).is_ok()))
+    Ok(dx_code_manifests::content(&hub.ecosystem, &text))
+}
+
+fn is_below(file: &str, manifest: &str) -> bool {
+    file.strip_suffix(base(file)).is_some_and(|dir| {
+        manifest
+            .strip_suffix(base(manifest))
+            .is_some_and(|owned| dir.starts_with(owned))
+    })
 }
 
 fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
@@ -102,17 +108,35 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             continue;
         };
         let mut files = Vec::new();
+        let mut plain = Vec::new();
         let mut renamed = Vec::new();
-        for file in dx_adopt::old_formats(&tree, &import.files)
+        let mut settings = None;
+        for file in dx_adopt::old_formats(&tree, &import.files, import.together)
             .map_err(|error| DxError::infra(error.to_string()))?
         {
-            if name_matches(base(&hub.manifest), base(&file)) {
-                if dx_reads(root, hub, &file)? {
-                    continue;
-                }
-                renamed.push(file.clone());
+            if !name_matches(base(&hub.manifest), base(&file)) {
+                files.push(file);
+                continue;
             }
+            match content(root, hub, &file)? {
+                Content::Code => {
+                    renamed.push(file.clone());
+                    files.push(file);
+                }
+                Content::Plain => plain.push(file),
+                Content::Settings if file == hub.manifest => settings = Some(file),
+                Content::Settings => {}
+            }
+        }
+        files.retain(|file| !plain.iter().any(|manifest| is_below(file, manifest)));
+        renamed.retain(|file| files.contains(file));
+        if files.is_empty() {
+            continue;
+        }
+        if let Some(file) = settings {
+            renamed.push(file.clone());
             files.push(file);
+            files.sort();
         }
         let there = root_manifests(root, &hub.manifest)?;
         if there.iter().any(|name| !renamed.contains(name)) {
@@ -192,6 +216,15 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 
 impl Done {
     fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+        if !imported.manifest.is_empty() {
+            self.place(root, found, imported)?;
+        }
+        self.notes
+            .extend(imported.unmoved.iter().map(ToString::to_string));
+        Ok(())
+    }
+
+    fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         for file in &found.renamed {
             let kept = kept_as(file);
@@ -222,8 +255,6 @@ impl Done {
                 .map_err(|error| format!("{rel}: {error}"))?;
             self.wrote.push(rel);
         }
-        self.notes
-            .extend(imported.unmoved.iter().map(ToString::to_string));
         Ok(())
     }
 
@@ -389,7 +420,9 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    #[derive(Clone, Copy, Default)]
     struct Adapter {
+        empty: bool,
         fails: &'static str,
     }
 
@@ -423,7 +456,11 @@ mod tests {
                 .collect();
             Imported {
                 extra: [("notes.txt".to_owned(), "extra\n".to_owned())].into(),
-                manifest: files.join("\n"),
+                manifest: if self.empty {
+                    String::new()
+                } else {
+                    files.join("\n")
+                },
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),
@@ -437,12 +474,24 @@ mod tests {
         }
     }
 
+    fn pyprojects() -> Vec<Hub> {
+        let mut python = hub(
+            "pyproject.toml",
+            &["pyproject.toml", "setup.py", "requirements*.txt"],
+            "//python:import",
+        );
+        python.ecosystem = "uv".to_owned();
+        python.import.as_mut().unwrap().together = true;
+        vec![python]
+    }
+
     fn hub(manifest: &str, files: &[&str], tool: &str) -> Hub {
         let mut hub = Hub::default();
         hub.manifest = manifest.to_owned();
         hub.import = Some(Import {
             files: files.iter().map(|file| (*file).to_owned()).collect(),
             tool: tool.to_owned(),
+            ..Import::default()
         });
         hub
     }
@@ -488,7 +537,19 @@ mod tests {
         fails: &'static str,
         hubs: &[Hub],
     ) -> (i32, String, String) {
-        let adapter = Adapter { fails };
+        let adapter = Adapter {
+            fails,
+            ..Adapter::default()
+        };
+        import_as(adapter, root, words, hubs)
+    }
+
+    fn import_as(
+        adapter: Adapter,
+        root: &Path,
+        words: &[&str],
+        hubs: &[Hub],
+    ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = import_with(
             &invocation(words),
@@ -594,6 +655,65 @@ mod tests {
             }
             assert_eq!(planned(dir.path(), "", &gemfiles()).unwrap(), planned_lines);
         }
+    }
+
+    #[test]
+    fn a_manifest_with_only_tool_settings_joins_an_import_at_the_root() {
+        const PLAIN: &str = "[project]\nname = \"a\"\n";
+        const POETRY: &str = "[tool.poetry]\nname = \"a\"\n";
+        const SETTINGS: &str = "[tool.ruff]\n";
+        for (files, planned_lines) in [
+            (
+                &[
+                    ("pyproject.toml", SETTINGS),
+                    ("requirements.txt", ""),
+                    ("requirements-dev.txt", ""),
+                    ("lib/pyproject.toml", SETTINGS),
+                    ("lib/setup.py", ""),
+                ][..],
+                &[
+                    "would import lib/setup.py, pyproject.toml, requirements-dev.txt, requirements.txt into pyproject.toml; pyproject.toml becomes pyproject.toml.old",
+                ][..],
+            ),
+            (&[("pyproject.toml", SETTINGS)], &[]),
+            (&[("pyproject.toml", PLAIN), ("lib/setup.py", "")], &[]),
+            (
+                &[
+                    ("lib/pyproject.toml", PLAIN),
+                    ("lib/setup.py", ""),
+                    ("lib/docs/requirements.txt", ""),
+                    ("app/pyproject.toml", POETRY),
+                ],
+                &[
+                    "would import app/pyproject.toml into pyproject.toml; app/pyproject.toml becomes app/pyproject.toml.old",
+                ],
+            ),
+        ] {
+            let dir = tempdir("dx-import-settings-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            assert_eq!(
+                planned(dir.path(), "", &pyprojects()).unwrap(),
+                planned_lines
+            );
+        }
+    }
+
+    #[test]
+    fn an_adapter_that_finds_nothing_leaves_every_file_alone() {
+        let dir = tempdir("dx-import-empty-");
+        let root = dir.path();
+        write(root, "pyproject.toml", "[tool.ruff]\n").unwrap();
+        write(root, "setup.py", "").unwrap();
+        let adapter = Adapter {
+            empty: true,
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &pyprojects());
+        assert_eq!((code, out.as_str()), (0i32, ""));
+        assert_eq!(err, "dx: pyproject.toml:4: a plugin; write it by hand\n");
+        assert!(root.join("pyproject.toml").exists());
     }
 
     #[test]

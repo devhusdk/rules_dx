@@ -16,6 +16,7 @@ def row(state = "supported", transport = "batched", context = "owned", platforms
 def config(
         suffixes = [],
         files = [],
+        beside = [],
         ext = "",
         config_dir = "",
         comment = "",
@@ -40,7 +41,7 @@ def config(
         lists_findings = False,
         unread = [],
         format_needs_config = False):
-    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
+    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -52,6 +53,7 @@ def config(
     return struct(
         base_file = base_file,
         base_files = base_files,
+        beside = beside,
         comment = comment,
         ext = ext,
         extend_base = extend_base,

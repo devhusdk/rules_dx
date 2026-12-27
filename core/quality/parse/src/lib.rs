@@ -36,7 +36,7 @@ use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
-use quality_adapter::parsers::detekt::parse_detekt;
+use quality_adapter::parsers::detekt::{detekt_took_config, parse_detekt};
 use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::elvis::parse_elvis;
@@ -286,6 +286,7 @@ pub fn parse_output(
         }
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
+            detekt_took_config(&out.stdout, out.code).map_err(|err| failure(tool_id, err))?;
             let report = report(tool_id, out, batch, DETEKT_REPORT_REL)?;
             parse_detekt(&report, out.code, names)
         }

@@ -12,6 +12,7 @@ dx = use_extension("//core:extensions.bzl", "dx")
 dx.tools(language = "css", format = [], lint = ["ast_grep"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
+dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
@@ -33,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,php,python,ruby";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,kotlin,markdown,php,python,ruby";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -326,6 +327,51 @@ def dx_generated_policy(name, **_kwargs):
                     "no {want}:\n{}",
                     failed.combined()
                 );
+            }
+        }
+
+        let owned = "config/detekt/detekt.yml,detekt.yml";
+        let baselines: [(&str, &str, &[&str]); 5] = [
+            ("no config and no baseline", "", &[]),
+            (
+                "config/detekt/baseline.xml",
+                "",
+                &[
+                    ".cache/dx/config/detekt/base.yml",
+                    "config/detekt/baseline.xml",
+                ],
+            ),
+            (
+                "detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "detekt.yml"],
+            ),
+            (
+                "config/detekt/detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "config/detekt/detekt.yml"],
+            ),
+            (
+                "detekt-baseline.xml",
+                owned,
+                &["config/detekt/detekt.yml", "detekt-baseline.xml"],
+            ),
+        ];
+        for (added, configs, want) in baselines {
+            if !want.is_empty() {
+                case.write(added, "");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let targets = case.bazel(&["query", FAMILIES, &listing, "@dx_workspace//:all"]);
+            assert!(targets.status.success(), "{added}:\n{}", targets.combined());
+            let binds = targets
+                .stdout
+                .lines()
+                .any(|line| line.ends_with("//:detekt"));
+            assert_eq!(binds, !want.is_empty(), "{added}");
+            if binds {
+                let files = bound(&case, &listing, "detekt", added);
+                assert_eq!(files, set(want), "{added}");
             }
         }
 

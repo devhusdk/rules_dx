@@ -75,6 +75,28 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.
 - `dx check` skips the files that `excludePaths` lists. The targets to check come from your `BUILD.bazel` files, not from `paths`.
 
+### detekt config
+
+When your repo has a `config/detekt/detekt.yml` or a `detekt.yml`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override detekt
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- detekt cannot extend a config, and `dx check` does not add detekt's own defaults to yours. Only the rules you make active run.
+- When both files exist, dx uses `config/detekt/detekt.yml`. It uses none in a subfolder.
+- The detekt of dx has no plugins, so it refuses a section such as `formatting` or `Compose`. Remove the section, or tell detekt to accept it:
+
+  ```yaml
+  config:
+    excludes: "formatting,Compose"
+  ```
+
+- Leave detekt's `XmlOutputReport` on. `dx check` reads that report, and fails without it.
+- `dx check` hides the findings that your baseline lists, with or without your own config. It uses the first of `detekt-baseline.xml` and `config/detekt/baseline.xml`.
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

@@ -539,20 +539,32 @@ def owned_folders(names, owned):
                 folders.setdefault(folder, path)
     return folders
 
+def _beside(rctx, config):
+    """Lists the first file present of those that a tool takes next to its config, and watches the absent ones before it."""
+    for path in config.beside:
+        file = rctx.workspace_root.get_child(path)
+        rctx.watch(file)
+        if file.exists and not file.is_dir:
+            return [path]
+    return []
+
 def _bind(rctx, tool, owned):
-    """Returns the tool_binding() of a tool, or None when the user owns no config of it. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
+    """Returns the tool_binding() of a tool, or None when the user owns no config of it and no file beside one. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
     names = config_candidates(tool.config)
     root = owned_root(names, owned)
     folders = owned_folders(names, owned) if tool.config.extend_base and not tool.config.root_only else {}
-    if not root and not folders and not tool.config.root_key:
+    beside = _beside(rctx, tool.config)
+    if not root and not folders and not beside and not tool.config.root_key:
         return None
     given = [] if root else [root_name(tool)]
     nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
     if root:
         binding = _binding(rctx, tool, root, given)
-        return tool_binding(root, binding.data, binding.problems, nested, binding.packages)
+        return tool_binding(root, binding.data + beside, binding.problems, nested, binding.packages)
+    if not root_name(tool):
+        return tool_binding(base_path(tool), beside)
     rctx.file(root_name(tool), root_text(tool))
-    return tool_binding(root_name(tool), [base_path(tool)], [], nested)
+    return tool_binding(root_name(tool), [base_path(tool)] + beside, [], nested)
 
 def _link(rctx, path):
     """Puts a file at its workspace path in this repo: a shipped base, or the user's file."""

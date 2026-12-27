@@ -1,9 +1,6 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude tests/tags
-# gazelle:exclude tests/fixtures/declarations
-
 exports_files([
     "defs.bzl",
     "proto.bzl",

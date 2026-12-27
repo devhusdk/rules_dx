@@ -6,12 +6,14 @@ javascript_library(
     name = "format",
     testonly = True,
     srcs = ["format.js"],
+    visibility = ["//visibility:public"],
 )
 
 javascript_library(
     name = "greet",
     testonly = True,
     srcs = ["greet.js"],
+    visibility = ["//visibility:public"],
     deps = [":format"],
 )
 
@@ -28,6 +30,7 @@ javascript_library(
     name = "jest_config",
     testonly = True,
     srcs = ["jest.config.cjs"],
+    visibility = ["//visibility:public"],
 )
 
 javascript_test(
@@ -43,6 +46,7 @@ javascript_library(
     name = "test_helpers",
     testonly = True,
     srcs = ["test_helpers.js"],
+    visibility = ["//visibility:public"],
     deps = [":format"],
 )
 
@@ -50,10 +54,12 @@ vue_library(
     name = "widget",
     testonly = True,
     srcs = ["widget.vue"],
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -45,6 +45,15 @@ func (n JSNaming) Kind(source JSSource) string {
 	return n.LibraryKind
 }
 
+// Why: a library or test of the wrong kind for its file is replaced by a target with the same name.
+func (n JSNaming) WithoutNameHolder(owners *Owners, sources []JSSource) []JSSource {
+	return slices.DeleteFunc(sources, func(source JSSource) bool {
+		return slices.ContainsFunc(owners.Of(source.Src), func(o Owner) bool {
+			return o.Ours() && o.Name == source.Name && o.Kind != n.LibraryKind && o.Kind != n.TestKind
+		})
+	})
+}
+
 func (n JSNaming) FindHolders(args language.GenerateArgs, owners *Owners, sources []JSSource) {
 	for i := range sources {
 		source := &sources[i]

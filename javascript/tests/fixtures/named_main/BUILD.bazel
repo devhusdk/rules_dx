@@ -1,7 +1,7 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//core/tests:entry_point.bzl", "entry_point_test")
-load("//javascript:defs.bzl", "javascript_binary")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library")
 
 package(
     default_testonly = True,
@@ -42,4 +42,9 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "format",
+    srcs = ["format.js"],
 )

@@ -265,6 +265,7 @@ kotlin_library(
 When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps = [":model"]` to `ui`.
 
 - A new file that no target lists goes to the library with the name dx would choose. dx creates that library when you have none.
+- When a target from `@rules_dx` that is no library or test, such as a `typescript_bench`, has that name and lists the file, dx keeps it and writes no library or test for the file.
 - When you delete a file, dx removes it from the `srcs` of a library or test. An entry marked `# keep` stays.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
@@ -283,7 +284,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Dart: a file outside `lib/` that your library, program or test imports and that no library lists joins its `srcs`. A file in `lib/` becomes a dependency.
 - OCaml: dx updates the `ocaml_module` and `ocaml_test` targets you wrote. A new `.ml` file always gets a target of its own, because each target has one file. dx sets `sig` when you add the `.mli` file and removes it when you delete that file. It leaves `ocaml_binary` and `ocaml_bench` as you wrote them.
 - PowerShell: when one library you wrote lists the modules of the folder, a new module joins it. With more than one, a new module goes to the library with the name dx would choose. A script that a module dot-sources joins the library of that module. If another library lists the script, dx prints a line that names the dependency to add. A module also counts as used when a source has the name of a command it defines.
-- JavaScript and TypeScript: dx writes tests for Jest, Vitest and `node:test`. An import of `node:test`, `vitest` or `@jest/globals` picks the runner of a test file. Otherwise the nearest `package.json` picks it. If dx wrote a Jest test for the file before, dx changes that test. A test in which you set `runner` or a Jest option keeps it. A `node:test` test needs no Jest packages. For a TypeScript file that imports `node:test`, `vitest` or `vite`, dx adds `@types/node` to `deps` when `package.json` lists it.
+- JavaScript and TypeScript: dx writes tests for Jest, Vitest and `node:test`. An import of `node:test`, `vitest` or `@jest/globals` picks the runner of a test file. Otherwise the nearest `package.json` picks it. If dx wrote a Jest test for the file before, dx changes that test. A test in which you set `runner` or a Jest option keeps it. A `node:test` test needs no Jest packages. For a TypeScript file that imports `node:test`, `vitest` or `vite`, dx adds `@types/node` to `deps` when `package.json` lists it. For a package with its types in `@types`, dx also looks in the `package.json` of the folders above.
 - JavaScript and TypeScript: a file can import its own package by name, as in Node, when the nearest `package.json` has that `name` and an `exports` entry for the import. dx adds the target of the source file, and the `package_json` target, to the dependencies.
 - JavaScript and TypeScript: a test file that none of these can run gets no test, for example because it imports `bun:test` or because `package.json` lists no runner. dx prints one line that says what to change and generates the rest of the package.
 - To stop dx from changing a target at all, put `# keep` above it.
@@ -367,7 +368,7 @@ Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub 
 - The run fails when a hub has two lockfiles, except with `uv.project`, or when a lockfile is missing or unreadable.
 - Write the lockfile, the hub name, the names in `use_repo` and the arguments of `use_extension` as plain strings. Call the tags on the name you give `use_extension`. The run fails at anything it cannot read.
 
-When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it. The run fails when one of these files is there but Gazelle cannot read or parse it, for example a link that leads nowhere or a folder with that name. The same goes for a `pnpm-lock.yaml` it cannot read, even with `dx_external npm off`, because Gazelle also uses that lock to decide where `npm_link_all_packages` goes.
+When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it. The run fails when one of these files is there but Gazelle cannot read or parse it, for example a link that leads nowhere or a folder with that name. The same goes for a `pnpm-lock.yaml` it cannot read, even with `dx_external npm off`, because Gazelle also uses that lock to decide where `npm_link_all_packages` goes. When tags name npm lockfiles, a `pnpm-lock.yaml` that no tag names gets no `npm_link_all_packages`.
 
 | Ecosystem | File | Default `<repo>` |
 | --- | --- | --- |

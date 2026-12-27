@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:defs.bzl", "starlark_library")

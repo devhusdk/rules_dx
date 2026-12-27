@@ -7,6 +7,7 @@ PROGRAMS = [
     "//javascript/private/quality/bin:asciidoctor.mjs",
     "//javascript/private/quality/bin:astro_component_meta.mjs",
     "//javascript/private/quality/bin:astro_tsc.mjs",
+    "//javascript/private/quality/bin:component_meta_common.mjs",
     "//javascript/private/quality/bin:eslint.mjs",
     "//javascript/private/quality/bin:eslint_hooks.mjs",
     "//javascript/private/quality/bin:eslint_rules.mjs",
@@ -23,6 +24,7 @@ PROGRAMS = [
     "//javascript/private/quality/bin:typedoc.mjs",
     "//javascript/private/quality/bin:vue_component_meta.mjs",
     "//javascript/private/quality/bin:vue_tsc.mjs",
+    "//typescript/private/quality:tsc_gate.mjs",
 ]
 
 # Why: this holds only the check targets of the files. In their own package, every formatter and linter there would load the JavaScript rules, and with them the Rust rules.

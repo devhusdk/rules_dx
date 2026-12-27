@@ -22,10 +22,7 @@ javascript_test(
     size = "small",
     srcs = ["greet_test.js"],
     config = "jest.config.cjs",
-    data = [
-        ":greet",
-        ":jest_config",
-    ],
+    data = [":greet"],
     node_options = ["--experimental-vm-modules"],
     package_json = "package.json",
 )

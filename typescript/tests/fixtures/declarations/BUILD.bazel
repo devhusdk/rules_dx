@@ -1,6 +1,6 @@
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
-load("//typescript:defs.bzl", "typescript_binary", "typescript_library")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
 
 package(
     default_testonly = True,
@@ -20,6 +20,7 @@ typescript_binary(
     name = "main_bin",
     testonly = True,
     srcs = ["main.ts"],
+    main = "main.ts",
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
     deps = [":greet"],
@@ -45,7 +46,7 @@ typescript_library(
 typescript_library(
     name = "missing_import",
     testonly = True,
-    srcs = ["missing_import.ts"],
+    srcs = ["absent_user.ts"],
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
@@ -100,7 +101,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

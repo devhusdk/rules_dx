@@ -192,7 +192,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if locked || member {
+	if locked && common.NpmHubReads(args.Config.RepoRoot, path.Join(args.Rel, npmLockFile)) || member {
 		link := rule.NewRule(linkKind, linkName)
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -242,6 +242,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
 		return owners.Hidden(p.Src, naming.Kind(p), p.Name) || slices.ContainsFunc(owners.Of(p.Src), func(o common.Owner) bool { return o.Ours() && o.Attr == qmlSourcesAttr })
 	})
+	plans = naming.WithoutNameHolder(owners, plans)
 	naming.FindHolders(args, owners, plans)
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {

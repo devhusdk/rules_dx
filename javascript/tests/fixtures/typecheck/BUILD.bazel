@@ -44,6 +44,7 @@ typescript_config(
 typescript_config(
     name = "loose_config",
     src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )
 
 typescript_config(
@@ -127,7 +128,7 @@ javascript_library(
 
 javascript_library(
     name = "shipped_base",
-    srcs = ["shipped_base.mjs"],
+    srcs = ["dx_config.mjs"],
     tags = ["manual"],
 )
 
@@ -286,7 +287,7 @@ typescript_library(
 """,
             "npm_import": """npm_import.js(5,14): error TS2322: Type 'number' is not assignable to type 'string'.
 """,
-            "shipped_base": """shipped_base.mjs(3,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
+            "shipped_base": """dx_config.mjs(3,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
 """,
             "ts_dep": """use_typed.js(4,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 """,

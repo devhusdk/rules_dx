@@ -12,7 +12,7 @@ mod tests {
     use std::env::consts::{ARCH, OS};
     use std::fs;
     use std::iter;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::Stdio;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -62,8 +62,6 @@ dx_licenses.accept(ids = ["visual-studio-build-tools"])
     const LUA_FORMATTER: &str = r#"dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "lua", format = ["+stylua"])
 "#;
-
-    const PREBUILT: [&str; 1] = ["root_only_tag"];
 
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
 
@@ -203,6 +201,34 @@ rust_binary(
 
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
+    struct Setup {
+        name: &'static str,
+        workspaces: &'static [&'static str],
+        rules: fn() -> Result<PathBuf, String>,
+        assets: fn() -> String,
+    }
+
+    const SOURCE_GAZELLE: Setup = Setup {
+        name: "e2e_source_gazelle",
+        workspaces: &[""],
+        rules: dx_testing::rules_dx_source,
+        assets: dx_asset,
+    };
+
+    const SOURCE_TOOLS: Setup = Setup {
+        name: "e2e_source",
+        workspaces: &[""],
+        rules: dx_testing::rules_dx_source,
+        assets: dx_and_gazelle_assets,
+    };
+
+    const PREBUILT: Setup = Setup {
+        name: "e2e",
+        workspaces: &["root_only_tag"],
+        rules: dx_testing::rules_dx_runfiles,
+        assets: prebuilt_assets,
+    };
+
     struct Consumer {
         case: Case,
         flags: Vec<String>,
@@ -210,16 +236,11 @@ rust_binary(
     }
 
     impl Consumer {
-        fn new(prebuilt: &[&str]) -> Self {
-            let name = if prebuilt.is_empty() {
-                "e2e_source"
-            } else {
-                "e2e"
-            };
-            let (case, fresh) = shared_case(name);
+        fn new(setup: &Setup) -> Self {
+            let (case, fresh) = shared_case(setup.name);
             let mut kept = BTreeMap::new();
             if fresh {
-                kept = consumer_files(prebuilt);
+                kept = consumer_files(setup);
                 for (rel, text) in &kept {
                     case.write(rel, text);
                 }
@@ -230,19 +251,10 @@ rust_binary(
                 .collect();
             let consumer = Self { case, flags, kept };
             if fresh {
-                if prebuilt.is_empty() {
-                    consumer.generate("");
-                    let changed = consumer.changed_kept_files();
-                    assert!(
-                        changed.is_empty(),
-                        "dx generate changed files git keeps:\n{}",
-                        changed.join("\n")
-                    );
-                }
-                for workspace in prebuilt {
+                for workspace in setup.workspaces {
                     consumer.generate(workspace);
                 }
-                consumer.case.keep(name);
+                consumer.case.keep(setup.name);
             }
             consumer
         }
@@ -391,9 +403,20 @@ rust_binary(
         )
     }
 
-    fn prebuilt_assets() -> String {
+    fn gazelle_asset() -> String {
         let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
         let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
+        format!(
+            "\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
+            asset_tag("dx_gazelle", "gazelle", &gazelle),
+        )
+    }
+
+    fn dx_and_gazelle_assets() -> String {
+        [dx_asset(), gazelle_asset()].concat()
+    }
+
+    fn prebuilt_assets() -> String {
         let release_tools: String = dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
             .split_whitespace()
             .map(|entry| {
@@ -402,20 +425,12 @@ rust_binary(
                 asset_tag("dx_prebuilt", name, &path)
             })
             .collect();
-        format!(
-            "{}{release_tools}\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
-            dx_asset(),
-            asset_tag("dx_gazelle", "gazelle", &gazelle),
-        )
+        [dx_asset(), release_tools, gazelle_asset()].concat()
     }
 
-    fn consumer_files(prebuilt: &[&str]) -> BTreeMap<String, String> {
-        let (rules, assets) = if prebuilt.is_empty() {
-            (dx_testing::rules_dx_source(), dx_asset())
-        } else {
-            (dx_testing::rules_dx_runfiles(), prebuilt_assets())
-        };
-        let rules = rules.expect("rules_dx");
+    fn consumer_files(setup: &Setup) -> BTreeMap<String, String> {
+        let rules = (setup.rules)().expect("rules_dx");
+        let assets = (setup.assets)();
         let key = dx_testing::env_text("DX_E2E_JSON");
         let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
         let files: BTreeMap<String, String> =
@@ -424,21 +439,15 @@ rust_binary(
             .into_iter()
             .map(|(rel, text)| {
                 let mut text = with_local_rules_dx(&rel, &text, &rules);
-                if module_files(prebuilt).contains(&rel) {
+                if setup
+                    .workspaces
+                    .iter()
+                    .any(|workspace| Path::new(workspace).join("MODULE.bazel") == Path::new(&rel))
+                {
                     text.push_str(&assets);
                 }
                 (rel, text)
             })
-            .collect()
-    }
-
-    fn module_files(prebuilt: &[&str]) -> Vec<String> {
-        if prebuilt.is_empty() {
-            return vec!["MODULE.bazel".to_owned()];
-        }
-        prebuilt
-            .iter()
-            .map(|workspace| format!("{workspace}/MODULE.bazel"))
             .collect()
     }
 
@@ -456,8 +465,19 @@ rust_binary(
     }
 
     #[test]
+    fn generate_with_a_gazelle_from_source_changes_no_kept_file() {
+        let consumer = Consumer::new(&SOURCE_GAZELLE);
+        let changed = consumer.changed_kept_files();
+        assert!(
+            changed.is_empty(),
+            "dx generate changed files git keeps:\n{}",
+            changed.join("\n")
+        );
+    }
+
+    #[test]
     fn dx_check_passes_on_the_generated_consumer() {
-        let consumer = Consumer::new(&[]);
+        let consumer = Consumer::new(&SOURCE_TOOLS);
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);
@@ -470,7 +490,7 @@ rust_binary(
 
     #[test]
     fn schemas_are_checked_without_a_setting() {
-        let consumer = Consumer::new(&[]);
+        let consumer = Consumer::new(&SOURCE_TOOLS);
         for (rel, text) in SCHEMA_FILES {
             consumer.case.write(rel, text);
         }
@@ -508,7 +528,7 @@ rust_binary(
 
     #[test]
     fn check_apply_settles_a_file_that_two_toml_tools_lay_out_differently() {
-        let consumer = Consumer::new(&[]);
+        let consumer = Consumer::new(&SOURCE_TOOLS);
         consumer.case.write("toml_check/BUILD.bazel", TOML_BUILD);
         consumer.case.write("toml_check/tables.toml", TOML_WRITTEN);
         let runs = ["first", "second"].map(|name| {
@@ -533,7 +553,7 @@ rust_binary(
 
     #[test]
     fn a_windows_link_drops_the_build_directory() {
-        let consumer = Consumer::new(&[]);
+        let consumer = Consumer::new(&SOURCE_TOOLS);
         consumer.case.write("linked/BUILD.bazel", LINKED_BUILD);
         consumer.case.write(
             "linked/main.rs",
@@ -595,7 +615,7 @@ rust_binary(
 
     #[test]
     fn a_failed_validation_keeps_the_findings_and_fails_the_lint() {
-        let consumer = Consumer::new(&[]);
+        let consumer = Consumer::new(&SOURCE_TOOLS);
         for (rel, text) in FAILED_VALIDATION_FILES {
             consumer.case.write(rel, text);
         }

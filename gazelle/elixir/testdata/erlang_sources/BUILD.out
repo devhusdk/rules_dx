@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
+
+elixir_app(
+    name = "hello",
+    srcs = [
+        "include/hello_words.hrl",
+        "lib/hello.ex",
+        "lib/name.ex",
+        "src/hello_words.erl",
+    ],
+    app_version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@hex//hello_crypto",
+        "@hex//jsx",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
+    visibility = ["//visibility:public"],
+)

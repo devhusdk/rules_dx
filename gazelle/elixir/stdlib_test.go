@@ -26,12 +26,12 @@ func TestStdlibList(t *testing.T) {
 			t.Fatalf("duplicate %s", names[i])
 		}
 	}
-	for _, want := range []string{"Kernel", "GenServer", "ExUnit.Case", "Logger", "Mix.Project", "String.Chars"} {
+	for _, want := range []string{"Kernel", "GenServer", "ExUnit.Case", "Logger", "Mix.Project", "String.Chars", "crypto", "elixir_utils", "erlang"} {
 		if !IsStdLib(want) {
 			t.Errorf("IsStdLib(%q) = false", want)
 		}
 	}
-	for _, not := range []string{"String.Utils", "Jason", "Elixir.Kernel"} {
+	for _, not := range []string{"String.Utils", "Jason", "Elixir.Kernel", "jsx"} {
 		if IsStdLib(not) {
 			t.Errorf("IsStdLib(%q) = true", not)
 		}

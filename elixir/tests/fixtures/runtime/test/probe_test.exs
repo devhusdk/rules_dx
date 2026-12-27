@@ -15,7 +15,9 @@ defmodule DxRuntimeProbeTest do
              DxRuntimeProbe.Paths,
              DxRuntimeProbe.Priv,
              DxRuntimeProbe.Templates,
-             DxRuntimeProbe.Versioned
+             DxRuntimeProbe.Versioned,
+             DxRuntimeProbe.Words,
+             :dx_runtime_words
            ]
 
     ebin = Application.app_dir(:dx_runtime_probe, "ebin")
@@ -42,6 +44,15 @@ defmodule DxRuntimeProbeTest do
 
     assert to_string(place[:file]) ==
              "elixir/tests/fixtures/runtime/lib/dx_runtime_templates.ex"
+  end
+
+  test "calls its own Erlang module while it compiles and while it runs" do
+    assert DxRuntimeProbe.Words.compiled() == [:hello, :world]
+    assert DxRuntimeProbe.Words.loaded() == [:hello, :world]
+
+    assert :code.lib_dir(:dx_runtime_probe)
+           |> Path.join("include/dx_runtime_words.hrl")
+           |> File.exists?()
   end
 
   test "loads a test-only app" do

@@ -436,7 +436,7 @@ write_source_files(
         "//python/tests:update_stdlib_bytecode",
         "//tools/ci/maintenance:update",
     ] + select({
-        "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
+        "//core/platforms:erlang": ["//gazelle/erlang/otp:update_modules"],
         "//conditions:default": [],
     }) + select({
         "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],

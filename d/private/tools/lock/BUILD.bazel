@@ -9,6 +9,7 @@ rust_library(
     name = "d_lock_lib",
     srcs = [
         "src/lib.rs",
+        "src/provides.rs",
         "src/settings.rs",
     ],
     clippy_config = "//cli:clippy.toml",

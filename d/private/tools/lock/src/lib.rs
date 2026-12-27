@@ -9,8 +9,10 @@ use std::fs;
 use std::io::{Cursor, ErrorKind};
 use std::path::Path;
 
+mod provides;
 mod settings;
 
+use provides::{roots, told_apart};
 use settings::{
     Picks, Recipe, configurations, has_configuration, layers, package_path, platforms,
     sub_configurations,
@@ -137,6 +139,7 @@ struct Fetched {
 struct Described {
     kept: bool,
     missing: Option<String>,
+    modules: BTreeSet<String>,
     needs: Needs,
     package: Package,
 }
@@ -261,6 +264,7 @@ impl<'input> Dub<'input> {
         Ok(Described {
             kept: false,
             missing,
+            modules: layout.modules,
             package: Package {
                 name: name.to_owned(),
                 version: version.to_owned(),
@@ -273,7 +277,7 @@ impl<'input> Dub<'input> {
                     kind: String::new(),
                 }],
                 deps: needs.ranges.keys().cloned().collect(),
-                provides: layout.provides.into_iter().collect(),
+                provides: Vec::new(),
                 dev: false,
                 extra: layout.extra,
             },
@@ -448,6 +452,7 @@ impl Resolver for Dub<'_> {
                         Described {
                             kept: true,
                             missing: None,
+                            modules: BTreeSet::new(),
                             needs: Needs {
                                 picks: Picks::new(),
                                 ranges: package
@@ -494,24 +499,80 @@ impl Resolver for Dub<'_> {
         let state = selections_text(&chosen);
         dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let mut settled_packages = Vec::new();
+        for id in packages {
+            let found = described
+                .remove(&id)
+                .ok_or_else(|| Error::new(format!("{} was chosen but not described", id.0)))?;
+            if let Some(configuration) = found.missing {
+                return Err(Error::new(format!(
+                    "package {} {}: has no configuration {configuration}, which subConfigurations names",
+                    id.0, id.1
+                )));
+            }
+            settled_packages.push((id, found));
+        }
+        while let Some(index) = stale_provides(&settled_packages, old) {
+            if let Some((id, found)) = settled_packages.get_mut(index) {
+                found.modules = self.describe(&id.0, &id.1, &id.2, &mut fetched)?.modules;
+                found.kept = false;
+            }
+        }
+        let modules: Vec<&BTreeSet<String>> = settled_packages
+            .iter()
+            .map(|(_, found)| &found.modules)
+            .collect();
+        let provides = told_apart(&modules);
         Ok(Resolution {
-            packages: packages
+            packages: settled_packages
                 .into_iter()
-                .map(|id| {
-                    let found = described
-                        .remove(&id)
-                        .ok_or_else(|| Error::new(format!("{} was chosen but not described", id.0)))?;
-                    match found.missing {
-                        Some(configuration) => Err(Error::new(format!(
-                            "package {} {}: has no configuration {configuration}, which subConfigurations names",
-                            id.0, id.1
-                        ))),
-                        None => Ok(found.package),
-                    }
+                .zip(provides)
+                .map(|((_, found), names)| Package {
+                    provides: if found.kept {
+                        found.package.provides
+                    } else {
+                        names.into_iter().collect()
+                    },
+                    ..found.package
                 })
-                .collect::<Result<_, _>>()?,
+                .collect(),
         })
     }
+}
+
+fn stale_provides(packages: &[(Key, Described)], old: Option<&Lock>) -> Option<usize> {
+    let known = |found: &Described| -> BTreeSet<String> {
+        let names: BTreeSet<&str> = if found.kept {
+            roots(&found.package.provides)
+        } else {
+            roots(&found.modules)
+        };
+        names.into_iter().map(str::to_owned).collect()
+    };
+    let mut now: BTreeMap<String, BTreeSet<(&str, bool)>> = BTreeMap::new();
+    for (id, found) in packages {
+        for root in known(found) {
+            let _new = now
+                .entry(root)
+                .or_default()
+                .insert((id.0.as_str(), found.kept));
+        }
+    }
+    let mut before: BTreeMap<&str, BTreeSet<(&str, bool)>> = BTreeMap::new();
+    for package in old.iter().flat_map(|lock| &lock.packages) {
+        for root in roots(&package.provides) {
+            let _new = before
+                .entry(root)
+                .or_default()
+                .insert((package.name.as_str(), true));
+        }
+    }
+    packages.iter().position(|(_, found)| {
+        found.kept
+            && known(found)
+                .iter()
+                .any(|root| now.get(root) != before.get(root.as_str()))
+    })
 }
 
 #[must_use]

@@ -1,3 +1,4 @@
+---
 name: linux-runner
 description: Allow unprivileged user namespaces on a Linux runner and delete preinstalled SDKs in the background.
 inputs:

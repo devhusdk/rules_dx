@@ -153,6 +153,14 @@ pub(crate) fn text(mut doc: DocumentMut, merged: &Merged) -> Result<String, Erro
         let settings = table_in(tool, "uv")?;
         settings.set_implicit(true);
         uv(settings, merged)?;
+        if !merged.conflicts.is_empty() {
+            let dx = table_in(tool, "dx")?;
+            dx.set_implicit(true);
+            let owners = table_in(dx, "dep-group-folders")?;
+            for (name, folders) in &merged.conflicts {
+                let _folders = owners.insert(name, value(Array::from_iter(folders)));
+            }
+        }
     }
     code::checked(&Pyproject, doc.to_string().trim_start().to_owned())
 }
@@ -166,7 +174,7 @@ fn uv(uv: &mut Table, merged: &Merged) -> Result<(), Error> {
     }
     if !merged.conflicts.is_empty() {
         let mut groups = Array::new();
-        for name in &merged.conflicts {
+        for (name, _) in &merged.conflicts {
             let mut group = InlineTable::new();
             let _name = group.insert("group", name.as_str().into());
             groups.push(group);

@@ -12,7 +12,7 @@ pub(crate) struct Index {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Merged {
-    pub(crate) conflicts: Vec<String>,
+    pub(crate) conflicts: Vec<(String, Vec<String>)>,
     pub(crate) constraints: BTreeSet<String>,
     pub(crate) default_index: Option<String>,
     pub(crate) indexes: BTreeMap<String, Index>,

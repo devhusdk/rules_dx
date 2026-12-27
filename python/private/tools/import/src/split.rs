@@ -84,13 +84,19 @@ fn groups(settings: &Merged, sets: Vec<Set>) -> (Merged, Vec<Unmoved>) {
             package.groups = [name.clone()].into();
             merged.packages.push(package);
         }
-        let folders: Vec<&str> = set
+        let folders: Vec<String> = set
             .folders
-            .iter()
-            .map(|folder| if folder.is_empty() { "." } else { folder })
+            .into_iter()
+            .map(|folder| {
+                if folder.is_empty() {
+                    ".".to_owned()
+                } else {
+                    folder
+                }
+            })
             .collect();
         made.push(format!("{name} ({})", folders.join(", ")));
-        merged.conflicts.push(name);
+        merged.conflicts.push((name, folders));
     }
     unmoved.push(Unmoved {
         file: MANIFEST.to_owned(),
@@ -104,7 +110,7 @@ fn groups(settings: &Merged, sets: Vec<Set>) -> (Merged, Vec<Unmoved>) {
     (merged, unmoved)
 }
 
-fn group_name(folders: &[String], taken: &[String]) -> String {
+fn group_name(folders: &[String], taken: &[(String, Vec<String>)]) -> String {
     let words = match folders {
         [folder] => folder
             .rsplit('/')
@@ -120,7 +126,7 @@ fn group_name(folders: &[String], taken: &[String]) -> String {
     let base = if words.is_empty() { ROOT } else { &words };
     let mut name = base.to_owned();
     let mut count = 2u32;
-    while taken.contains(&name) {
+    while taken.iter().any(|(other, _)| *other == name) {
         name = format!("{base}-{count}");
         count += 1;
     }

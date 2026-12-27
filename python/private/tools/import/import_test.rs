@@ -513,7 +513,7 @@ dependencies = { file = ["deps.txt"] }
         );
         assert_eq!(
             imported.manifest,
-            "[project]\nname = \"workspace\"\nHEAD\ndependencies = []\n\n[dependency-groups]\nads = [\n    \"newer==1.0\",\n]\nshared = [\n    \"kept\",\n    \"older==1.0\",\n]\n\n[tool.uv]\nconflicts = [[{ group = \"shared\" }, { group = \"ads\" }]]\n"
+            "[project]\nname = \"workspace\"\nHEAD\ndependencies = []\n\n[dependency-groups]\nads = [\n    \"newer==1.0\",\n]\nshared = [\n    \"kept\",\n    \"older==1.0\",\n]\n\n[tool.uv]\nconflicts = [[{ group = \"shared\" }, { group = \"ads\" }]]\n\n[tool.dx.dep-group-folders]\nshared = [\"src/Shop_Help\", \"src/mail\"]\nads = [\"src/ads\"]\n"
                 .replace("HEAD\n", HEAD)
         );
         let lock: toml_edit::DocumentMut = imported.extra.get("uv.lock").unwrap().parse().unwrap();

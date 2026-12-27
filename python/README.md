@@ -66,7 +66,8 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 - When the packages of some folders exclude each other on every Python, dx makes
   a dependency group for each set of folders that fits together, and lists the
   groups under `conflicts` in `[tool.uv]`. Such a group also holds the
-  development packages and extras of its folders.
+  development packages and extras of its folders. dx writes which folder belongs
+  to which group in `[tool.dx.dep-group-folders]`.
 - Development packages become dependency groups. Extras stay extras.
 - dx names what it can't move, such as conda packages, scripts and the login of
   a private package index, and says what to do about it.
@@ -81,10 +82,19 @@ one group with the name of the project.
 
 `dx generate --apply` writes the `dep_group` of each `python_binary` and
 `python_test` that has none, also of those you wrote yourself. It takes the
-group that has all the packages the target uses, and the one with the most
-packages when several do. A group you wrote stays, unless no project has it any
-more. When no group fits, dx prints which packages are missing. Bazel skips
-such a target in `//...`. Put the packages in one group, then run dx again.
+group that has all the packages the target uses. When several do, it takes the
+group you name for the folder, else the one with the most packages:
+
+```toml
+[tool.dx.dep-group-folders]
+ads = ["src/ads"]
+shared = ["src/mail", "src/shop"]
+```
+
+The folders are relative to `pyproject.toml`, and also count for the folders in
+them. A group you wrote stays, unless no project has it any more. When no group
+fits, dx prints which packages are missing. Bazel skips such a target in
+`//...`. Put the packages in one group, then run dx again.
 
 A library has no `dep_group`. `dx check` checks it with each package from the
 first group, by name, that has the package.

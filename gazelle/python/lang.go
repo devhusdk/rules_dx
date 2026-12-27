@@ -188,7 +188,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 				return labels, hint
 			}
 			return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool {
-				_, problem := common.PythonDepGroup(c, group, []label.Label{l})
+				_, problem := common.PythonDepGroup(c, from.Pkg, group, []label.Label{l})
 				return problem != ""
 			}), hint
 		}

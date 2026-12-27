@@ -1,6 +1,6 @@
 """The BenchmarkDotNet packages and the runner the bench macros add to deps."""
 
-visibility(["//csharp/private", "//dotnet/private/bench", "//fsharp/private"])
+visibility(["//csharp/private", "//dotnet/private/bench", "//dotnet/private/quality", "//fsharp/private"])
 
 BENCHMARKDOTNET_CLOSURE = [
     Label("@nuget//benchmarkdotnet"),

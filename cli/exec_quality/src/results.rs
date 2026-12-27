@@ -23,6 +23,7 @@ struct Staged {
     changes: Vec<FileChange>,
     checked: Checked,
     digests: Vec<(String, [u8; 32])>,
+    formatted: Checked,
     initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
     terminal: Vec<DiagnosticEvent>,
@@ -363,6 +364,8 @@ fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Op
             rounds: result.completed_rounds,
             tools: staged.tools.clone(),
         });
+    } else if result.capability == i32::from(proto::Capability::Format) {
+        staged.formatted.clone_from(&staged.checked);
     }
     for snapshot in &result.terminal_snapshot {
         let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
@@ -555,6 +558,7 @@ fn build_dep_producer(
         tools: keys.keys().map(|key| key.3.clone()).collect(),
         changes: Vec::new(),
         digests: Vec::new(),
+        formatted: BTreeSet::new(),
         originals: Vec::new(),
         terminal: Vec::new(),
     };
@@ -832,6 +836,7 @@ pub(crate) fn collect_results(
                 tools: staged.tools,
                 changes: staged.changes,
                 digests: staged.digests,
+                formatted: staged.formatted,
                 originals: staged.originals.clone(),
                 terminal: staged.terminal,
             });

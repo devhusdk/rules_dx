@@ -2,7 +2,7 @@
 
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:pipeline.bzl", "restrict_pipeline_classes")
+load("//core/quality:pipeline.bzl", "real_request_tool_env", "restrict_pipeline_classes")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
@@ -195,10 +195,24 @@ def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
         kept.append(stage)
     return real_context(resolved = kept, resolve_lists = _schema_lists(ctx))
 
-HOOK_ORDER = ["actionlint", "schema_check", "taplo", "tombi", "vale"]
+def _lychee_hook(_target, ctx, resolved, _capability, _what, shared):
+    site_root = getattr(ctx.rule.attr, "site_root", "")
+    classes = [class_id for stage in resolved if stage["tool"] == "lychee" for class_id in stage["classes"]]
+    if "html" not in classes:
+        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)] if site_root else [])
+    if hasattr(ctx.rule.attr, "links"):
+        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)])
+    direct_paths = {class_id: [f.short_path for f in files] for class_id, files in shared.direct_files.items()}
+    return real_context(
+        resolved = restrict_pipeline_classes(resolved, {"lychee": [class_id for class_id in classes if class_id != "html"]}, direct_paths),
+        notes = ["lychee on " + " ".join(direct_paths["html"]) + ": skipped, this rule cannot list the files a page links to; own them with html_library from @rules_dx//core:defs.bzl to check their links"],
+    )
+
+HOOK_ORDER = ["actionlint", "lychee", "schema_check", "taplo", "tombi", "vale"]
 
 HOOKS = {
     "actionlint": _actionlint_hook,
+    "lychee": _lychee_hook,
     "schema_check": _schema_check_hook,
     "taplo": _taplo_hook,
     "tombi": _tombi_hook,

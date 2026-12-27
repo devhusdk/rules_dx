@@ -63,7 +63,9 @@ To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-ty
 Each app also declares its checks as targets: `<name>.format`, `<name>.lint` and
 `<name>.typecheck`. An `apple_ios_app_test` with `srcs` declares them as
 `<name>_sources.format`, `<name>_sources.lint` and `<name>_sources.typecheck`.
-`dx lint //...` runs them too, unless you tag the test `manual`.
+An `apple_ios_xcframework` with `hdrs` declares them as `<name>_headers.format`,
+`<name>_headers.lint` and `<name>_headers.typecheck`.
+`dx lint //...` runs them too, unless you tag the target `manual`.
 
 These names are reserved. If your `BUILD` file already has a target with one of
 them, Bazel stops with an error that the name is already used. Rename your

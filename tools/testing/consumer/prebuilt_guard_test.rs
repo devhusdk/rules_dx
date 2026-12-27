@@ -413,6 +413,12 @@ pub fn commands_analyse_without_cc(var: &str) {
         Vec::<String>::new(),
         "a build without C fetches a C++ toolchain"
     );
+    let resolved = released.bazel(&["mod", "deps"]);
+    assert!(
+        resolved.status.success(),
+        "an extension does not declare what it exports: {}",
+        resolved.combined()
+    );
     let case = consumer("without_cc", GAZELLE_TOOLS);
     let external = external_dir(&case);
     let commands = command_roots("@rules_dx", &guard.commands);

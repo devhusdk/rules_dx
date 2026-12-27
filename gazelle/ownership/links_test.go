@@ -25,7 +25,7 @@ func TestLinkedPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
 			for _, link := range markdownLinks([]byte(tc.markdown)) {
-				if file, inside := linkedPath(tc.page, link); inside && !slices.Contains(got, file) {
+				if file, inside := linkedPath(tc.page, link, "."); inside && !slices.Contains(got, file) {
 					got = append(got, file)
 				}
 			}

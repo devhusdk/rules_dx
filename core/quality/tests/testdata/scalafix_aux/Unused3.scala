@@ -1,8 +1,9 @@
-import scala.collection.mutable.ListBuffer
+import scala.collection.mutable.{ListBuffer as Buffer}
 
-object Unused {
-  def twice(n: Int): Int = {
+enum Unused:
+  case Once, Twice
+
+object Unused:
+  def twice(n: Int): Int =
     val spare = n
     n * 2
-  }
-}

@@ -822,6 +822,7 @@
           "prettier"
         ],
         "lint": [
+          "lychee",
           "typos"
         ],
         "typecheck": []

@@ -27,7 +27,9 @@ You need a directory with `.cabal` files and a `cabal.project`. Then:
    Cabal compiles the packages with `-O1`. For tools that take longer to build
    than to run, set `unoptimized = True` on `cabal.lock`: a `fastbuild` build
    then compiles them with `-O0`.
-2. Depend on `@hackage//:<package>` for a library, or on
+2. Import a module of the package and run `dx generate --apply`: it finds the
+   package in the lock and adds it to `deps`. By hand, depend on
+   `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
 
 dx chooses from the packages that Hackage had at the `index-state:` of
@@ -38,7 +40,7 @@ dx chooses from the packages that Hackage had at the `index-state:` of
 and `dx update` read `cabal.project.freeze`.
 
 `cabal.lock.json` lists each package with its version, sdist sha256,
-`.cabal` revision and sha256, components and dependencies. A public
+`.cabal` revision and sha256, components, modules and dependencies. A public
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
 `<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
 

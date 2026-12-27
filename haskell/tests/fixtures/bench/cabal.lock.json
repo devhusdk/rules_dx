@@ -36,7 +36,9 @@
         }
       },
       "name": "ansi-terminal",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI"
+      ],
       "version": "1.1.5"
     },
     {
@@ -66,7 +68,10 @@
         }
       },
       "name": "ansi-terminal-types",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI.Codes",
+        "System.Console.ANSI.Types"
+      ],
       "version": "1.1.3"
     },
     {
@@ -93,7 +98,18 @@
         }
       },
       "name": "colour",
-      "provides": [],
+      "provides": [
+        "Data.Colour",
+        "Data.Colour.CIE",
+        "Data.Colour.CIE.Illuminant",
+        "Data.Colour.Names",
+        "Data.Colour.Ok",
+        "Data.Colour.RGBSpace",
+        "Data.Colour.RGBSpace.HSL",
+        "Data.Colour.RGBSpace.HSV",
+        "Data.Colour.SRGB",
+        "Data.Colour.SRGB.Linear"
+      ],
       "version": "2.3.7"
     },
     {
@@ -128,7 +144,25 @@
         }
       },
       "name": "optparse-applicative",
-      "provides": [],
+      "provides": [
+        "Options.Applicative",
+        "Options.Applicative.Arrows",
+        "Options.Applicative.BashCompletion",
+        "Options.Applicative.Builder",
+        "Options.Applicative.Builder.Completer",
+        "Options.Applicative.Builder.Internal",
+        "Options.Applicative.Common",
+        "Options.Applicative.Extra",
+        "Options.Applicative.Help",
+        "Options.Applicative.Help.Chunk",
+        "Options.Applicative.Help.Core",
+        "Options.Applicative.Help.Levenshtein",
+        "Options.Applicative.Help.Pretty",
+        "Options.Applicative.Help.Types",
+        "Options.Applicative.Internal",
+        "Options.Applicative.NonEmpty",
+        "Options.Applicative.Types"
+      ],
       "version": "0.19.0.0"
     },
     {
@@ -156,7 +190,36 @@
         }
       },
       "name": "prettyprinter",
-      "provides": [],
+      "provides": [
+        "Data.Text.Prettyprint.Doc",
+        "Data.Text.Prettyprint.Doc.Internal",
+        "Data.Text.Prettyprint.Doc.Internal.Debug",
+        "Data.Text.Prettyprint.Doc.Internal.Type",
+        "Data.Text.Prettyprint.Doc.Render.String",
+        "Data.Text.Prettyprint.Doc.Render.Text",
+        "Data.Text.Prettyprint.Doc.Render.Tutorials.StackMachineTutorial",
+        "Data.Text.Prettyprint.Doc.Render.Tutorials.TreeRenderingTutorial",
+        "Data.Text.Prettyprint.Doc.Render.Util.Panic",
+        "Data.Text.Prettyprint.Doc.Render.Util.SimpleDocTree",
+        "Data.Text.Prettyprint.Doc.Render.Util.StackMachine",
+        "Data.Text.Prettyprint.Doc.Symbols.Ascii",
+        "Data.Text.Prettyprint.Doc.Symbols.Unicode",
+        "Data.Text.Prettyprint.Doc.Util",
+        "Prettyprinter",
+        "Prettyprinter.Internal",
+        "Prettyprinter.Internal.Debug",
+        "Prettyprinter.Internal.Type",
+        "Prettyprinter.Render.String",
+        "Prettyprinter.Render.Text",
+        "Prettyprinter.Render.Tutorials.StackMachineTutorial",
+        "Prettyprinter.Render.Tutorials.TreeRenderingTutorial",
+        "Prettyprinter.Render.Util.Panic",
+        "Prettyprinter.Render.Util.SimpleDocTree",
+        "Prettyprinter.Render.Util.StackMachine",
+        "Prettyprinter.Symbols.Ascii",
+        "Prettyprinter.Symbols.Unicode",
+        "Prettyprinter.Util"
+      ],
       "version": "1.7.2"
     },
     {
@@ -189,7 +252,12 @@
         }
       },
       "name": "prettyprinter-ansi-terminal",
-      "provides": [],
+      "provides": [
+        "Data.Text.Prettyprint.Doc.Render.Terminal",
+        "Data.Text.Prettyprint.Doc.Render.Terminal.Internal",
+        "Prettyprinter.Render.Terminal",
+        "Prettyprinter.Render.Terminal.Internal"
+      ],
       "version": "1.1.4"
     },
     {
@@ -217,7 +285,9 @@
         }
       },
       "name": "tagged",
-      "provides": [],
+      "provides": [
+        "Data.Tagged"
+      ],
       "version": "0.9"
     },
     {
@@ -265,7 +335,20 @@
         }
       },
       "name": "tasty",
-      "provides": [],
+      "provides": [
+        "Test.Tasty",
+        "Test.Tasty.Ingredients",
+        "Test.Tasty.Ingredients.Basic",
+        "Test.Tasty.Ingredients.ConsoleReporter",
+        "Test.Tasty.Options",
+        "Test.Tasty.Patterns.Eval",
+        "Test.Tasty.Patterns.Parser",
+        "Test.Tasty.Patterns.Printer",
+        "Test.Tasty.Patterns.Types",
+        "Test.Tasty.Providers",
+        "Test.Tasty.Providers.ConsoleFormat",
+        "Test.Tasty.Runners"
+      ],
       "version": "1.5.4"
     },
     {
@@ -298,7 +381,9 @@
         }
       },
       "name": "tasty-bench",
-      "provides": [],
+      "provides": [
+        "Test.Tasty.Bench"
+      ],
       "version": "0.4"
     }
   ],

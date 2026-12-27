@@ -34,7 +34,13 @@
         }
       },
       "name": "HUnit",
-      "provides": [],
+      "provides": [
+        "Test.HUnit",
+        "Test.HUnit.Base",
+        "Test.HUnit.Lang",
+        "Test.HUnit.Terminal",
+        "Test.HUnit.Text"
+      ],
       "version": "1.6.2.0"
     },
     {
@@ -70,7 +76,25 @@
         }
       },
       "name": "QuickCheck",
-      "provides": [],
+      "provides": [
+        "Test.QuickCheck",
+        "Test.QuickCheck.All",
+        "Test.QuickCheck.Arbitrary",
+        "Test.QuickCheck.Exception",
+        "Test.QuickCheck.Features",
+        "Test.QuickCheck.Function",
+        "Test.QuickCheck.Gen",
+        "Test.QuickCheck.Gen.Unsafe",
+        "Test.QuickCheck.Modifiers",
+        "Test.QuickCheck.Monadic",
+        "Test.QuickCheck.Monoids",
+        "Test.QuickCheck.Poly",
+        "Test.QuickCheck.Property",
+        "Test.QuickCheck.Random",
+        "Test.QuickCheck.State",
+        "Test.QuickCheck.Test",
+        "Test.QuickCheck.Text"
+      ],
       "version": "2.16.0.0"
     },
     {
@@ -102,7 +126,9 @@
         }
       },
       "name": "ansi-terminal",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI"
+      ],
       "version": "1.1.5"
     },
     {
@@ -132,7 +158,10 @@
         }
       },
       "name": "ansi-terminal-types",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI.Codes",
+        "System.Console.ANSI.Types"
+      ],
       "version": "1.1.3"
     },
     {
@@ -160,7 +189,138 @@
         }
       },
       "name": "base-compat",
-      "provides": [],
+      "provides": [
+        "Control.Concurrent.Compat",
+        "Control.Concurrent.Compat.Repl",
+        "Control.Concurrent.MVar.Compat",
+        "Control.Concurrent.MVar.Compat.Repl",
+        "Control.Exception.Compat",
+        "Control.Exception.Compat.Repl",
+        "Control.Monad.Compat",
+        "Control.Monad.Compat.Repl",
+        "Control.Monad.Fail.Compat",
+        "Control.Monad.Fail.Compat.Repl",
+        "Control.Monad.IO.Class.Compat",
+        "Control.Monad.IO.Class.Compat.Repl",
+        "Control.Monad.ST.Lazy.Unsafe.Compat",
+        "Control.Monad.ST.Lazy.Unsafe.Compat.Repl",
+        "Control.Monad.ST.Unsafe.Compat",
+        "Control.Monad.ST.Unsafe.Compat.Repl",
+        "Data.Bifoldable.Compat",
+        "Data.Bifoldable.Compat.Repl",
+        "Data.Bifoldable1.Compat",
+        "Data.Bifoldable1.Compat.Repl",
+        "Data.Bifunctor.Compat",
+        "Data.Bifunctor.Compat.Repl",
+        "Data.Bitraversable.Compat",
+        "Data.Bitraversable.Compat.Repl",
+        "Data.Bits.Compat",
+        "Data.Bits.Compat.Repl",
+        "Data.Bool.Compat",
+        "Data.Bool.Compat.Repl",
+        "Data.Complex.Compat",
+        "Data.Complex.Compat.Repl",
+        "Data.Either.Compat",
+        "Data.Either.Compat.Repl",
+        "Data.Foldable.Compat",
+        "Data.Foldable.Compat.Repl",
+        "Data.Foldable1.Compat",
+        "Data.Foldable1.Compat.Repl",
+        "Data.Function.Compat",
+        "Data.Function.Compat.Repl",
+        "Data.Functor.Compat",
+        "Data.Functor.Compat.Repl",
+        "Data.Functor.Compose.Compat",
+        "Data.Functor.Compose.Compat.Repl",
+        "Data.Functor.Const.Compat",
+        "Data.Functor.Const.Compat.Repl",
+        "Data.Functor.Contravariant.Compat",
+        "Data.Functor.Contravariant.Compat.Repl",
+        "Data.Functor.Identity.Compat",
+        "Data.Functor.Identity.Compat.Repl",
+        "Data.Functor.Product.Compat",
+        "Data.Functor.Product.Compat.Repl",
+        "Data.Functor.Sum.Compat",
+        "Data.Functor.Sum.Compat.Repl",
+        "Data.IORef.Compat",
+        "Data.IORef.Compat.Repl",
+        "Data.List.Compat",
+        "Data.List.Compat.Repl",
+        "Data.List.NonEmpty.Compat",
+        "Data.List.NonEmpty.Compat.Repl",
+        "Data.Monoid.Compat",
+        "Data.Monoid.Compat.Repl",
+        "Data.Proxy.Compat",
+        "Data.Proxy.Compat.Repl",
+        "Data.Ratio.Compat",
+        "Data.Ratio.Compat.Repl",
+        "Data.STRef.Compat",
+        "Data.STRef.Compat.Repl",
+        "Data.Semigroup.Compat",
+        "Data.Semigroup.Compat.Repl",
+        "Data.String.Compat",
+        "Data.String.Compat.Repl",
+        "Data.Traversable.Compat",
+        "Data.Traversable.Compat.Repl",
+        "Data.Tuple.Compat",
+        "Data.Tuple.Compat.Repl",
+        "Data.Type.Coercion.Compat",
+        "Data.Type.Coercion.Compat.Repl",
+        "Data.Type.Equality.Compat",
+        "Data.Type.Equality.Compat.Repl",
+        "Data.Typeable.Compat",
+        "Data.Typeable.Compat.Repl",
+        "Data.Version.Compat",
+        "Data.Version.Compat.Repl",
+        "Data.Void.Compat",
+        "Data.Void.Compat.Repl",
+        "Data.Word.Compat",
+        "Data.Word.Compat.Repl",
+        "Debug.Trace.Compat",
+        "Debug.Trace.Compat.Repl",
+        "Foreign.Compat",
+        "Foreign.Compat.Repl",
+        "Foreign.ForeignPtr.Compat",
+        "Foreign.ForeignPtr.Compat.Repl",
+        "Foreign.ForeignPtr.Safe.Compat",
+        "Foreign.ForeignPtr.Safe.Compat.Repl",
+        "Foreign.ForeignPtr.Unsafe.Compat",
+        "Foreign.ForeignPtr.Unsafe.Compat.Repl",
+        "Foreign.Marshal.Alloc.Compat",
+        "Foreign.Marshal.Alloc.Compat.Repl",
+        "Foreign.Marshal.Array.Compat",
+        "Foreign.Marshal.Array.Compat.Repl",
+        "Foreign.Marshal.Compat",
+        "Foreign.Marshal.Compat.Repl",
+        "Foreign.Marshal.Safe.Compat",
+        "Foreign.Marshal.Safe.Compat.Repl",
+        "Foreign.Marshal.Unsafe.Compat",
+        "Foreign.Marshal.Unsafe.Compat.Repl",
+        "Foreign.Marshal.Utils.Compat",
+        "Foreign.Marshal.Utils.Compat.Repl",
+        "Numeric.Compat",
+        "Numeric.Compat.Repl",
+        "Numeric.Natural.Compat",
+        "Numeric.Natural.Compat.Repl",
+        "Prelude.Compat",
+        "Prelude.Compat.Repl",
+        "System.Environment.Compat",
+        "System.Environment.Compat.Repl",
+        "System.Exit.Compat",
+        "System.Exit.Compat.Repl",
+        "System.IO.Compat",
+        "System.IO.Compat.Repl",
+        "System.IO.Error.Compat",
+        "System.IO.Error.Compat.Repl",
+        "System.IO.Unsafe.Compat",
+        "System.IO.Unsafe.Compat.Repl",
+        "Text.Read.Compat",
+        "Text.Read.Compat.Repl",
+        "Text.Read.Lex.Compat",
+        "Text.Read.Lex.Compat.Repl",
+        "Type.Reflection.Compat",
+        "Type.Reflection.Compat.Repl"
+      ],
       "version": "0.15.0"
     },
     {
@@ -192,7 +352,9 @@
         }
       },
       "name": "call-stack",
-      "provides": [],
+      "provides": [
+        "Data.CallStack"
+      ],
       "version": "0.4.0"
     },
     {
@@ -219,7 +381,18 @@
         }
       },
       "name": "colour",
-      "provides": [],
+      "provides": [
+        "Data.Colour",
+        "Data.Colour.CIE",
+        "Data.Colour.CIE.Illuminant",
+        "Data.Colour.Names",
+        "Data.Colour.Ok",
+        "Data.Colour.RGBSpace",
+        "Data.Colour.RGBSpace.HSL",
+        "Data.Colour.RGBSpace.HSV",
+        "Data.Colour.SRGB",
+        "Data.Colour.SRGB.Linear"
+      ],
       "version": "2.3.7"
     },
     {
@@ -246,7 +419,9 @@
         }
       },
       "name": "haskell-lexer",
-      "provides": [],
+      "provides": [
+        "Language.Haskell.Lexer"
+      ],
       "version": "1.2.1"
     },
     {
@@ -272,7 +447,11 @@
         ]
       },
       "name": "hspec-discover",
-      "provides": [],
+      "provides": [
+        "Test.Hspec.Discover.Config",
+        "Test.Hspec.Discover.Run",
+        "Test.Hspec.Discover.Sort"
+      ],
       "version": "2.11.12"
     },
     {
@@ -304,7 +483,10 @@
         }
       },
       "name": "hspec-expectations",
-      "provides": [],
+      "provides": [
+        "Test.Hspec.Expectations",
+        "Test.Hspec.Expectations.Contrib"
+      ],
       "version": "0.8.4"
     },
     {
@@ -360,7 +542,10 @@
         }
       },
       "name": "hspec-meta",
-      "provides": [],
+      "provides": [
+        "Test.Hspec.Discover",
+        "Test.Hspec.Meta"
+      ],
       "version": "2.11.12"
     },
     {
@@ -391,7 +576,12 @@
         }
       },
       "name": "logging-facade",
-      "provides": [],
+      "provides": [
+        "System.Logging.Facade",
+        "System.Logging.Facade.Class",
+        "System.Logging.Facade.Sink",
+        "System.Logging.Facade.Types"
+      ],
       "version": "0.3.1"
     },
     {
@@ -428,7 +618,11 @@
         }
       },
       "name": "mockery",
-      "provides": [],
+      "provides": [
+        "Test.Mockery.Directory",
+        "Test.Mockery.Environment",
+        "Test.Mockery.Logging"
+      ],
       "version": "0.3.5"
     },
     {
@@ -458,7 +652,20 @@
         }
       },
       "name": "primitive",
-      "provides": [],
+      "provides": [
+        "Control.Monad.Primitive",
+        "Data.Primitive",
+        "Data.Primitive.Array",
+        "Data.Primitive.ByteArray",
+        "Data.Primitive.MVar",
+        "Data.Primitive.MachDeps",
+        "Data.Primitive.MutVar",
+        "Data.Primitive.PrimArray",
+        "Data.Primitive.PrimVar",
+        "Data.Primitive.Ptr",
+        "Data.Primitive.SmallArray",
+        "Data.Primitive.Types"
+      ],
       "version": "0.9.1.0"
     },
     {
@@ -490,7 +697,9 @@
         }
       },
       "name": "quickcheck-io",
-      "provides": [],
+      "provides": [
+        "Test.QuickCheck.IO"
+      ],
       "version": "0.2.0"
     },
     {
@@ -524,7 +733,11 @@
         }
       },
       "name": "random",
-      "provides": [],
+      "provides": [
+        "System.Random",
+        "System.Random.Internal",
+        "System.Random.Stateful"
+      ],
       "version": "1.3.1"
     },
     {
@@ -552,7 +765,10 @@
         }
       },
       "name": "splitmix",
-      "provides": [],
+      "provides": [
+        "System.Random.SplitMix",
+        "System.Random.SplitMix32"
+      ],
       "version": "0.1.3.2"
     },
     {
@@ -597,7 +813,9 @@
         }
       },
       "name": "temporary",
-      "provides": [],
+      "provides": [
+        "System.IO.Temp"
+      ],
       "version": "1.3"
     },
     {
@@ -630,7 +848,12 @@
         }
       },
       "name": "tf-random",
-      "provides": [],
+      "provides": [
+        "System.Random.TF",
+        "System.Random.TF.Gen",
+        "System.Random.TF.Init",
+        "System.Random.TF.Instances"
+      ],
       "version": "0.5"
     }
   ],

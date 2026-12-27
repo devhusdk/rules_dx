@@ -447,6 +447,9 @@ write_source_files(
     }) + select({
         "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],
         "//conditions:default": [],
+    }) + select({
+        "@platforms//os:linux": ["//gazelle/haskell:update_boot_modules"],
+        "//conditions:default": [],
     }),
     visibility = ["//visibility:private"],
 )

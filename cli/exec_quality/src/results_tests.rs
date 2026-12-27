@@ -1064,3 +1064,42 @@ fn editor_and_observer_artifacts_of_one_target_do_not_conflict() {
     assert_eq!(collected.changes.len(), 1);
     assert_eq!(collected.terminal_digests["src/App.vue"], fixed.as_slice());
 }
+
+#[test]
+fn only_a_settled_formatter_that_finds_a_file_clean_conflicts_with_a_change() {
+    use proto::{Capability, Convergence};
+
+    let harness = QualityWorkspace::new("clean-in-one-target");
+    harness.write_source("src/a.py", "ab\n");
+    let snapshot = |text: &[u8]| proto::FileSnapshot {
+        path: "src/a.py".to_owned(),
+        digest: dx_digest::blake3(text).to_vec(),
+    };
+    for (capability, convergence, conflicts) in [
+        (Capability::Format, Convergence::Stable, 1),
+        (Capability::Format, Convergence::Oscillation, 0),
+        (Capability::Lint, Convergence::Stable, 0),
+    ] {
+        let result = |replacements, terminal, ended: Convergence| {
+            let bytes = result_full(vec![], vec![], replacements, vec![snapshot(b"ab\n")]);
+            let mut decoded = decode_validated(&bytes).expect("result");
+            decoded.capability = capability.into();
+            decoded.convergence = ended.into();
+            decoded.terminal_snapshot = vec![snapshot(terminal)];
+            encode_validated(&decoded).expect("encode")
+        };
+        let change = harness.replacement_in("src/a.py", b"X");
+        let collected = collect_artifacts(
+            &harness,
+            &[
+                (
+                    "//a:three",
+                    result(vec![change], b"Xb\n", Convergence::Stable),
+                ),
+                ("//a:two", result(vec![], b"ab\n", convergence)),
+            ],
+        );
+        assert_eq!(collected.conflicts.len(), conflicts);
+        assert_eq!(collected.changes.len(), 1 - conflicts);
+    }
+}

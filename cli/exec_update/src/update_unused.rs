@@ -654,10 +654,13 @@ pub(super) fn find_missing(
             missing_hubs(&graph, target, eco, &excepted, &mut out)?;
         }
         let lock_name = lock_file_name(&target.set)?;
+        let is_named =
+            |lock: &String| lock_name.is_some_and(|name| Path::new(lock).ends_with(name));
         let lock = target.set.locks.iter().find(|lock| {
-            !ecosystem.graph_only()
-                && lock_name.is_some_and(|name| Path::new(lock).ends_with(name))
-                && workspace.join(lock.as_str()).is_file()
+            if ecosystem == Ecosystem::SwiftPm {
+                return !is_named(lock);
+            }
+            !ecosystem.graph_only() && is_named(lock) && workspace.join(lock.as_str()).is_file()
         });
         if ecosystem != Ecosystem::Go && lock.is_none() {
             continue;
@@ -2114,6 +2117,34 @@ snapshots:
         let found = find_missing(root, &[resolved], &NoBazel, &[]).expect("missing");
         let named: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
         assert_eq!(named, ["semver"]);
+    }
+
+    #[test]
+    fn lists_a_swift_import_by_the_module_name_in_the_dx_lock() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = format!("s/{}", manifest_of(Ecosystem::SwiftPm));
+        let locks = ["s/Package.resolved", "s/deps.lock.json"];
+        write_file(root, &manifest, "let package = Package(name: \"App\")\n");
+        write_file(root, locks[0], "{\"pins\": [], \"version\": 3}\n");
+        write_file(root, "s/Sources/App/main.swift", "import NIO\n");
+        let mut resolved = target("s", Ecosystem::SwiftPm, &manifest);
+        resolved.set.locks = locks.map(str::to_owned).to_vec();
+        let resolved = [resolved];
+        let named = |lock: &str| {
+            write_file(root, locks[1], lock);
+            find_missing(root, &resolved, &NoBazel, &[])
+                .map(|found| found.into_iter().map(|dep| dep.name).collect::<Vec<_>>())
+        };
+        let absent = find_missing(root, &resolved, &NoBazel, &[]).expect_err("no lock");
+        assert_eq!(absent.location().map(Location::file), Some(locks[1]));
+        assert_eq!(
+            named(r#"{"packages": [{"name": "swift-nio", "provides": ["NIO"]}]}"#),
+            Ok(vec!["NIO".to_owned()])
+        );
+        let error = named(r#"{"packages": [{"name": "swift-nio"}]}"#).expect_err("no names");
+        assert_eq!(error.location().map(Location::file), Some(locks[1]));
+        assert!(error.to_string().contains("swift-nio"), "{error}");
     }
 
     #[test]

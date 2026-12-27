@@ -29,6 +29,26 @@ zig_binary(
     tags = ["manual"],
 )
 
+zig_binary(
+    name = "c_clean_bin",
+    copts = ["-DFACTOR=2"],
+    csrcs = [
+        "twice.c",
+        "twice.h",
+    ],
+    main = "twice_main.zig",
+)
+
+zig_binary(
+    name = "c_dirty_bin",
+    csrcs = [
+        "dirty_twice.c",
+        "twice.h",
+    ],
+    main = "twice_main.zig",
+    tags = ["manual"],
+)
+
 check_target_result_test(
     name = "zig_check_target_test",
     config = "default",

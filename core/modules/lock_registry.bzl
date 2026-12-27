@@ -17,7 +17,7 @@ LOCK_REGISTRY = {
     },
     "cabal": {
         "hub": "hackage",
-        "imports": "name",
+        "imports": "provides",
         "lock": "cabal.lock.json",
         "manifest": "cabal.project",
         "sources": ["*.cabal"],

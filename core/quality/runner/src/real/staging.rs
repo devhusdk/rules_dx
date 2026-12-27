@@ -37,6 +37,10 @@ pub(crate) const BASE_TOOLS: &[&str] = &[
 
 const SCALAFMT_SHIPPED_REL: &str = "core/quality/configs/scalafmt/config.conf";
 
+const SCALAFIX_SHIPPED_REL: &str = "core/quality/configs/scalafix/config.conf";
+
+const SCALAFIX_SCALA2_RULE: &[u8] = b"ExplicitResultTypes";
+
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
 const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n";
@@ -260,6 +264,12 @@ pub(super) fn written_config<'tool>(
             pin_bicep_cache(bound.map(<[u8]>::to_vec), root),
         )),
         "fantomas" => Some((FANTOMAS_CONFIG_REL, FANTOMAS_EDITORCONFIG.to_vec())),
+        "scalafix" => {
+            let rel = tool.config_rel.as_deref()?;
+            let scala3 = tool.args.iter().any(|arg| arg == "--scala-version");
+            (scala3 && Path::new(rel).ends_with(SCALAFIX_SHIPPED_REL))
+                .then(|| bound.map(|conf| (rel, scala3_rules(conf))))?
+        }
         "scalafmt" => {
             let rel = tool.config_rel.as_deref()?;
             Some((rel, scalafmt_config(rel, bound?, tool.dialect.as_deref()?)))
@@ -283,6 +293,14 @@ fn scalafmt_config(rel: &str, bound: &[u8], dialect: &str) -> Vec<u8> {
         settings,
     ]
     .concat()
+}
+
+fn scala3_rules(conf: &[u8]) -> Vec<u8> {
+    conf.split_inclusive(|byte| *byte == b'\n')
+        .filter(|line| line.trim_ascii() != SCALAFIX_SCALA2_RULE)
+        .flatten()
+        .copied()
+        .collect()
 }
 
 fn first_setting(hocon: &[u8]) -> usize {

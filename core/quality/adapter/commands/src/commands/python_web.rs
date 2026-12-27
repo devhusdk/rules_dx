@@ -201,9 +201,15 @@ fn biome_base(binary: &Path, subcommand: &str, config_dir: &Path) -> Vec<OsStrin
     head
 }
 
-pub fn biome_lint_check(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
+pub fn biome_lint_check(
+    binary: &Path,
+    files: &[&Path],
+    config_dir: &Path,
+    args: &[String],
+) -> Invocation {
     let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND, config_dir);
     head.extend(BIOME_LINT_TAIL.iter().map(OsString::from));
+    head.extend(args.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
 
@@ -223,10 +229,12 @@ pub fn biome_lint_fix(
     binary: &Path,
     files: &[&Path],
     config_dir: &Path,
+    args: &[String],
     unsafe_fixes: bool,
 ) -> Invocation {
     let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND, config_dir);
     head.extend(BIOME_LINT_FIX_TAIL.iter().map(OsString::from));
+    head.extend(args.iter().map(OsString::from));
     if unsafe_fixes {
         head.extend(BIOME_UNSAFE_FIX_TAIL.iter().map(OsString::from));
     }

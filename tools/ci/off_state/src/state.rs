@@ -176,7 +176,7 @@ fn is_green(
 
 fn issues(listed: &[Value], pending: &[u64]) -> Result<Users, String> {
     let mut named = Users::new();
-    for entry in listed {
+    for entry in listed.iter().filter(|entry| !ci_workflow::stays_off(entry)) {
         let issue = entry
             .get("issue")
             .and_then(Value::as_u64)

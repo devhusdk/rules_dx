@@ -9,7 +9,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -999,14 +999,15 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
-    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to a folder, at any depth, whose files have that class instead."""
+def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, generated_links = False, folders = {}):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attributes for the files the sources link to, which generated_links lets a build make, and folders maps a file class to a folder, at any depth, whose files have that class instead."""
     specs = [(language, extensions)] + variants.items()
     allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
         if links:
-            error = links_error(language + "_library " + str(ctx.label), ctx.files.links, ctx.files.srcs, "srcs")
+            what = language + "_library " + str(ctx.label)
+            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root)
             if error != "":
                 fail(error)
         by_folder = {folder: [] for folder in folders.values()}

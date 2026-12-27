@@ -1,12 +1,9 @@
-use alloc::collections::BTreeMap;
-use regex::Regex;
-use std::fs;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use dx_ecosystems::Ecosystem;
-use dx_lockfiles::package_resolved;
+use dx_lockfiles::{hub, package_resolved};
 
 use super::put;
 
@@ -89,42 +86,20 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
         .collect())
 }
 
-#[inline]
-#[must_use]
-pub fn module_candidates(lock: &Path, package: &str) -> Vec<String> {
-    let manifest = lock.parent().map(|dir| {
-        dir.join(".build/checkouts")
-            .join(package)
-            .join(Ecosystem::SwiftPm.manifest_name())
-    });
-    let text = manifest
-        .and_then(|path| fs::read_to_string(path).ok())
-        .unwrap_or_default();
-    let from_checkout: Vec<String> = Regex::new(r#"\.library\(\s*name:\s*"([^"]+)""#).map_or_else(
-        |_| Vec::new(),
-        |re| {
-            re.captures_iter(&text)
-                .map(|caps| caps[1].to_owned())
-                .collect()
-        },
-    );
-    if !from_checkout.is_empty() {
-        return from_checkout;
-    }
-    let camel = |name: &str| -> String {
-        name.split(['-', '_', '.'])
-            .map(|word| {
-                let mut chars = word.chars();
-                chars
-                    .next()
-                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-                    .unwrap_or_default()
-            })
-            .collect()
-    };
-    let mut names = vec![camel(package)];
-    if let Some(rest) = package.strip_prefix("swift-") {
-        names.push(camel(rest));
-    }
-    names
+pub(crate) fn undeclared_modules(
+    lock: &Path,
+    declared: &BTreeMap<String, DepInfo>,
+) -> Result<Vec<String>, DepcheckError> {
+    let text = dx_conflict::read_to_string(lock).map_err(DepcheckError::LockIo)?;
+    let taken: BTreeSet<&str> = declared.values().map(|dep| dep.package.as_str()).collect();
+    let (known, undeclared): (Vec<_>, Vec<_>) = hub::provides(&text)
+        .map_err(DepcheckError::LockFile)?
+        .into_iter()
+        .partition(|entry| taken.contains(identity(&entry.0).as_str()));
+    let covered: BTreeSet<String> = known.into_iter().flat_map(|entry| entry.1).collect();
+    Ok(undeclared
+        .into_iter()
+        .flat_map(|entry| entry.1)
+        .filter(|module| !covered.contains(module))
+        .collect())
 }

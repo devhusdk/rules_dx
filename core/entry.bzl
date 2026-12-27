@@ -49,8 +49,9 @@ def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False, own_fil
     fail(dx_main_rejection(kind, name, candidates))
 
 def dx_entry_quality_srcs(main, srcs, extra = None):
-    """Returns the sources an executable owns: main, then srcs, then extra, once each."""
+    """Returns the sources an executable owns: main, then srcs, then extra, once each; an extra with a select is added as it is."""
+    selected = extra if type(extra) == "select" else []
     owned = {}
-    for src in ([main] if main != None and not _external(main) else []) + list(srcs or []) + list(extra or []):
+    for src in ([main] if main != None and not _external(main) else []) + list(srcs or []) + list([] if selected else extra or []):
         owned.setdefault(_without_colon(src), src)
-    return owned.values()
+    return owned.values() + selected

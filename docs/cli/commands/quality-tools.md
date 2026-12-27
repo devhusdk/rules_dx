@@ -470,4 +470,23 @@ flatbuffers_conform_test(
 
 `vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
+`lychee` never uses the network in `dx lint` and `dx check`: it checks links to files in the repository and leaves out links to other sites. The file a page links to must be in `srcs` or `links` of the same target. [`dx generate`](generate.md#files-that-are-only-checked) fills `links`.
+
+A link in an HTML page that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the `html_library`, as a path from the workspace root:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "html_library")
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = ["img/logo.svg"],
+    site_root = "docs/site",
+)
+```
+
+`dx generate` keeps the `site_root` you write. You can also set `root_dir = "docs/site"` in `lychee.toml`, for every page that uses this config. Without either, `dx lint` prints an `info` finding, `no-site-root`, for each such link. It does not fail the run. In Markdown such a link is relative to the workspace root, unless the `markdown_library` sets `site_root`.
+
+`lychee` skips a page that a JavaScript rule lists, such as the `html` of a `javascript_web_app`, because these rules have no `links`. `dx lint` prints which pages it skipped.
+
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.

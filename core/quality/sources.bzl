@@ -261,16 +261,25 @@ SCHEMAS_ATTRS = {
 }
 
 LINKS_ATTRS = {
-    "links": attr.label_list(allow_files = True, doc = "The files that the Markdown files link to. They are never checked as sources."),
+    "links": attr.label_list(allow_files = True, doc = "The files that the checked pages link to. They are never checked as sources."),
+    "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and an HTML page has no root unless root_dir in lychee.toml names one."),
 }
 
-def links_error(what, links, markdown_srcs, srcs_attr):
-    """Returns the error for the links attribute of a target whose Markdown files are in srcs_attr, or ""."""
+def links_error(what, links, pages, srcs_attr, generated_links = False):
+    """Returns the error for the links attribute of a target whose linking files are in srcs_attr, or ""; generated_links accepts files that a build makes."""
     generated = [link.short_path for link in links if not link.is_source]
-    if generated:
+    if generated and not generated_links:
         return what + ": links holds generated files, which are missing when the source is read on GitHub; link to the page's site URL instead of " + ", ".join(generated)
-    if links and not markdown_srcs:
-        return "%s: links needs %s; links are the targets of links in checked markdown, never sources" % (what, srcs_attr)
+    if links and not pages:
+        return "%s: links needs %s; links are the targets of links in checked pages, never sources" % (what, srcs_attr)
+    return ""
+
+def site_root_error(what, site_root):
+    """Returns the error for a site_root that is not a clean path from the workspace root, or ""."""
+    if site_root in ["", "."]:
+        return ""
+    if "\\" in site_root or any([part in ["", ".", ".."] for part in site_root.split("/")]):
+        return "%s: site_root is a folder's path from the workspace root, such as docs/site, or . for the workspace root; got '%s'" % (what, site_root)
     return ""
 
 def sources_schema_error(classes = None):

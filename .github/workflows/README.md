@@ -27,7 +27,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 `.github/rulesets/main.json` names the check jobs that main requires.
 
-`tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a job, a host, a step that may fail, or an input that is off. The test cannot read repository variables, so it counts each one as unset. Each entry gives a reason and an open issue. `ci_layout_test` fails when the list and the workflows differ.
+`tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a job, a host, a step that may fail, or an input that is off. The test cannot read repository variables, so it counts each one as unset. Each entry gives a reason and either the open issue that will switch it on again or `"stays_off": true`, a decision to leave it off. `ci_layout_test` fails when the list and the workflows differ.
 
 Three kinds of entry are only visible on GitHub, so `switched-off.yml` checks them: `disabled`, a workflow that is switched off there; `event`, a `push`, `schedule`, `pull_request` or `pull_request_target` trigger that once ran and that the workflow no longer has, while another trigger still starts it (runs of `push` and `schedule` count only on `main`); and `green run`, a workflow whose last green run on `main` is more than 7 days old for a push trigger, or older than twice the longest wait between two runs of its schedule. A schedule cannot name a day of the month or a month. A new trigger counts as red until its first green run, except in `switched-off.yml` itself, which could otherwise never turn green.
 

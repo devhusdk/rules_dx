@@ -79,15 +79,17 @@ that `dx config override scalafmt` makes sets `scala213`, so for Scala 3 change 
 there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
-`scalafix` cannot read syntax that only Scala 3 has, such as `enum`, so
-`dx lint` fails on such a file. To turn lint off for a target, add the tag
-`no-lint`.
+`scalafix` gets the Scala version and the `-Xsource:3` option of the target too.
+Its rule `ExplicitResultTypes` does not work on Scala 3, so the shipped config
+leaves it out there. With the rule in your own config, `dx lint` fails on a
+Scala 3 target: take the rule out, or give the Scala 3 targets a
+`dx_tool_config` without it in `aspect_hints`.
 
 ### Shipped config
 
 | `scalac` | `scalafix` | `wartremover` |
 | --- | --- | --- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes` (Scala 2 only), `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
 `SynchronizedValueBasedClasses` wart, so it is not checked there.
@@ -148,7 +150,6 @@ scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
-use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
@@ -175,7 +176,7 @@ scala_library(
 To build everything in one command with another version, pass the flag:
 
 ```sh
-bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+bazel build --@rules_dx//scala:scala_version=2.12.21 //...
 ```
 
 ## Platforms

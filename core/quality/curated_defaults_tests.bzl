@@ -12,7 +12,6 @@ visibility(["//core/quality/tests"])
 LINT_DEBT = {
     "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
-    "html": "no plain HTML linter is pinned",
 }
 
 def _families():

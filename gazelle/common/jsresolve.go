@@ -168,6 +168,7 @@ func JSImportRefs(refs []ImportRef) []ImportRef {
 	for _, ref := range refs {
 		if i, ok := index[ref.Root]; ok {
 			out[i].Relative = out[i].Relative || ref.Relative
+			out[i].Optional = out[i].Optional && ref.Optional
 			if out[i].Ext == "" {
 				out[i].Ext = ref.Ext
 			}

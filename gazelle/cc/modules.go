@@ -171,3 +171,20 @@ func moduleLibrary(c *config.Config, include string) (string, bool) {
 	}
 	return declaredLibrary(c, moduleHeaders()[include])
 }
+
+func modulesProviding(include string) []string {
+	var libraries []string
+	for name := include; name != "" && len(libraries) == 0; name = name[:strings.LastIndex(strings.TrimSuffix(name, "/"), "/")+1] {
+		libraries = slices.Concat(headerLibraries()[name], headerMains()[name])
+	}
+	if exact, ok := moduleHeaders()[include]; ok && len(libraries) == 0 {
+		libraries = []string{exact}
+	}
+	var modules []string
+	for _, library := range libraries {
+		if lbl, err := label.Parse(library); err == nil && !slices.Contains(modules, lbl.Repo) {
+			modules = append(modules, lbl.Repo)
+		}
+	}
+	return modules
+}

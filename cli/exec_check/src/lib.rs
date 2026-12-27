@@ -1,6 +1,7 @@
 #[cfg(test)]
 extern crate alloc;
 
+pub mod pass;
 mod relay;
 #[cfg(test)]
 mod test_support;

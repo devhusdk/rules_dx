@@ -37,7 +37,7 @@ def _declare_image(name, image_rule, structure_tests, tags, target_compatible_wi
         tags = [tag for tag in tags if tag != HAS_CHECKS_TAG],
         target_compatible_with = target_compatible_with,
         testonly = testonly,
-        **kwargs
+        **kwargs,
     )
     _oci_image_quality(
         name = name + IMAGE_OWNER_SUFFIX,
@@ -59,7 +59,7 @@ def checked_image(name, image_rule, structure_tests = [], **kwargs):
         checked_target = name + IMAGE_OWNER_SUFFIX,
         image_rule = image_rule,
         structure_tests = structure_tests,
-        **kwargs
+        **kwargs,
     )
 
 def oci_image(name, structure_tests = [], **kwargs):

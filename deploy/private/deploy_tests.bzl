@@ -30,7 +30,7 @@ def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "
             app = app,
             artifacts = artifacts,
             build_mode = build_mode,
-            files = [file] if file else ["deploy_tool", subject + ".spdx.json"],
+            files = [file or "deploy_tool"] + ([subject + ".spdx.json"] if artifacts and not file else []),
         ),
     )
 

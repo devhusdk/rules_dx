@@ -624,10 +624,7 @@ fn a_test_suite_names_the_kinds_of_the_tests_it_expands_to() {
     let root = scratch.path();
     let graph = GraphQuery::new();
     for (name, node) in [
-        (
-            "//app:image_test",
-            Node::Rule("oci_image", Vec::new()),
-        ),
+        ("//app:image_test", Node::Rule("oci_image", Vec::new())),
         (
             "//app:suite",
             Node::Rule("test_suite", strings(&["//app:image_test"])),

@@ -1061,7 +1061,8 @@ linux_package_unit_tests(name = "linux_package_unit")
 deploy_verify_test(
     name = "linux_package_demo_verify",
     env = {
-        "DX_GITHUB_ASSETS": "demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
+        "DX_GITHUB_ASSETS": "demo.spdx.json demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
+        "DX_GITHUB_SBOM": "demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
         "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
     },

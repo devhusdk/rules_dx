@@ -117,6 +117,8 @@ module_srcs(
 real_source_target(
     name = "corpus_sources",
     links = [
+        "//cc:README.md",
+        "//deploy:README.md",
         "//docs:cli/commands/fuzz.md",
         "//docs:cli/commands/quality-tools.md",
     ],

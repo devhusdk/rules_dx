@@ -1,7 +1,7 @@
 """The automatic <name>.sbom of whatever can be deployed."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
-load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_with_tag")
+load("//core:wrapper.bzl", "dx_output_tags", "dx_pick_kwargs")
 
 visibility(["//deploy/private/sbom_demo", "//rust/private", "//rust/tests"])
 
@@ -47,8 +47,6 @@ _EDGES = [
 ]
 
 _LOCKS = {"go_mod": "go", "maven_lock": "maven", "pip_lock": "pip", "pnpm_lock": "npm"}
-
-_NO_SBOM_TAG = "no-sbom"
 
 def sbom_crate_line(name, repo):
     """Returns the inventory line for one crate; `repo` is the label's repository name."""
@@ -157,10 +155,10 @@ _sbom = rule(
 
 def deploy_sbom(name, artifacts, tags):
     """Returns the label of the deploy's automatic SBOM, or None when it ships no files or is tagged no-sbom."""
-    return ":" + name + ".sbom" if artifacts and _NO_SBOM_TAG not in (tags or []) else None
+    return ":" + name + ".sbom" if artifacts and dx_output_tags("sbom", tags) != None else None
 
 def dx_sbom(name, artifacts, kwargs, options = None, visibility = None):
-    """Declares <name>.sbom for `artifacts`, from the kwargs its user gave. It is manual, so only a build or deploy that needs it does the work."""
+    """Declares <name>.sbom for `artifacts`, from the kwargs its user gave. Only a build or deploy that needs it does the work."""
     where = " (in " + native.package_name() + ":" + name + ")"
     options = options or {}
     if type(options) != "dict":
@@ -171,12 +169,12 @@ def dx_sbom(name, artifacts, kwargs, options = None, visibility = None):
             fail("sbom has no option %r; use %s%s" % (option, ", ".join(sorted(known)), where))
     if not deploy_sbom(name, artifacts, kwargs.get("tags")):
         if options:
-            fail("sbom options are set, but there is no SBOM: the target ships no files or is tagged %s%s" % (_NO_SBOM_TAG, where))
+            fail("sbom options are set, but there is no SBOM: the target ships no files or is tagged no-sbom%s" % where)
         return
     _sbom(
         name = name + ".sbom",
         artifacts = artifacts,
-        tags = dx_with_tag(kwargs.get("tags"), "manual"),
+        tags = dx_output_tags("sbom", kwargs.get("tags")),
         visibility = visibility,
-        **({"package_name": name} | options | dx_pick_kwargs(kwargs, ("target_compatible_with", "testonly")))
+        **({"package_name": name} | options | dx_pick_kwargs(kwargs, ("target_compatible_with", "testonly"))),
     )

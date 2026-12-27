@@ -4,7 +4,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load(":native_coverage.bzl", "dx_native_coverage_toolchains", "dx_optional_cc_toolchain", "dx_toolchain_tool")
 load(":platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load(":platform_key.bzl", "on_os", "only_on")
-load(":wrapper.bzl", "dx_pick_kwargs", "dx_platform_kwargs", "dx_with_tag")
+load(":wrapper.bzl", "dx_output_tags", "dx_pick_kwargs", "dx_platform_kwargs")
 
 visibility(["//cc/private", "//cuda/private", "//fortran/private", "//rust/private"])
 
@@ -188,13 +188,16 @@ _debug_symbols = rule(
 _SYSTEMS = [Label("@platforms//os:" + system) for system in ["linux", "macos", "windows"]]
 
 def dx_debug_symbols(name, kwargs, visibility = None):
-    """Declares <name>.debug_symbols for the native binary name, from the kwargs its user gave. It is manual, so only a build that names it does the work."""
+    """Declares <name>.debug_symbols for the native binary name, from the kwargs its user gave. Only a build that names it does the work, and the tag no-debug_symbols turns it off."""
+    tags = dx_output_tags("debug_symbols", kwargs.get("tags"))
+    if tags == None:
+        return
     platform = dx_platform_kwargs(kwargs)
     _debug_symbols(
         name = name + ".debug_symbols",
         binary = ":" + name,
         form = on_os("", linux = "split", macos = "dsym", windows = "pdb"),
-        tags = dx_with_tag(kwargs.get("tags"), "manual"),
+        tags = tags,
         visibility = visibility,
-        **(dx_pick_kwargs(kwargs, ("testonly",)) | platform | {"target_compatible_with": (platform.get("target_compatible_with") or []) + only_on(_SYSTEMS)})
+        **(dx_pick_kwargs(kwargs, ("testonly",)) | platform | {"target_compatible_with": (platform.get("target_compatible_with") or []) + only_on(_SYSTEMS)}),
     )

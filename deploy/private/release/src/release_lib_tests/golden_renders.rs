@@ -1,9 +1,9 @@
 use super::{scratch_dir, write_artifact};
 use crate::{
-    BcrError, PROVENANCE_BUILDER_RELEASE, SbomEntry, SbomError, SbomFile, SbomSubject, basename, lock_entries,
-    parse_notice_manifest, pretty_json, render_bcr_source, render_provenance, render_spdx,
-    render_spdx_full, render_spdx_with_crates, runtimes, write_bcr_source, write_provenance,
-    write_spdx_locked,
+    BcrError, PROVENANCE_BUILDER_RELEASE, SbomEntry, SbomError, SbomFile, SbomSubject, basename,
+    lock_entries, parse_notice_manifest, pretty_json, render_bcr_source, render_provenance,
+    render_spdx, render_spdx_full, render_spdx_with_crates, runtimes, write_bcr_source,
+    write_provenance, write_spdx_locked,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -353,18 +353,19 @@ fn artifact() -> SbomSubject {
 #[test]
 fn a_file_list_describes_every_file_of_a_deploy() {
     let scratch = scratch_dir();
-    let listed = [
-        ("pkg/app.tar.gz", "app"),
-        ("pkg/app.tar.gz.sha256", "sum"),
-    ]
-    .map(|(name, body)| {
-        let path = write_artifact(scratch.path(), &format!("{body}.bin"), body.as_bytes());
-        (name, path)
-    });
+    let listed =
+        [("pkg/app.tar.gz", "app"), ("pkg/app.tar.gz.sha256", "sum")].map(|(name, body)| {
+            let path = write_artifact(scratch.path(), &format!("{body}.bin"), body.as_bytes());
+            (name, path)
+        });
     let out = scratch.path().join("out.spdx.json");
     for (files, names, package_digests) in [
         (&listed[..1], &["app.tar.gz"][..], 1),
-        (&listed[..], &["pkg/app.tar.gz", "pkg/app.tar.gz.sha256"][..], 0),
+        (
+            &listed[..],
+            &["pkg/app.tar.gz", "pkg/app.tar.gz.sha256"][..],
+            0,
+        ),
     ] {
         let listing = files
             .iter()
@@ -437,8 +438,7 @@ fn spdx_lists_runtimes_with_file_hashes() {
             }],
         ),
     ];
-    let text =
-        render_spdx_full(&artifact(), "dx", "rules_dx", &[], &records).expect("render");
+    let text = render_spdx_full(&artifact(), "dx", "rules_dx", &[], &records).expect("render");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");
     let packages = value["packages"].as_array().expect("packages");
     assert_eq!(packages.len(), 3);

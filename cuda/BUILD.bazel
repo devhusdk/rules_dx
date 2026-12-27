@@ -95,6 +95,7 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
+    links = ["//cc:README.md"],
     markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",

@@ -211,6 +211,7 @@ To build one part, use `--output_groups=binary` or `--output_groups=symbols`.
 
 The build fails when the binary has no debug symbols, or when the symbols belong
 to another binary. A build of `//...` skips the target.
+Turn the target off with the tag `no-debug_symbols`.
 
 Look up an address with `llvm-symbolizer`:
 

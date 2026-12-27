@@ -177,6 +177,36 @@ mod tests {
     }
 
     #[test]
+    fn run_file_finds_the_escript_that_packs_its_application() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-escript-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "src/kv.erl", "-module(kv).\n").unwrap();
+        let packs = |name: &str, kind: &str| {
+            serde_json::json!({"type": "RULE", "rule": {
+                "name": name,
+                "ruleClass": kind,
+                "ruleInput": ["//:kv_app"],
+                "attribute": [{"name": "apps", "stringListValue": ["//:kv_app"]}],
+            }})
+            .to_string()
+        };
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//:kv_app", &["//:src/kv.erl"], &[]),
+                packs("//:kv", "_escript_binary"),
+                packs("//:kv_suite", "_ct_test"),
+            ])),
+            FakeQuery::ok("@@//:kv_app|False\n"),
+            FakeQuery::ok("@@//:kv|True\n"),
+        ]);
+        let got = resolve_run(&strings(&["src/kv.erl"]), &workspace, &query, &[]).expect("resolve");
+        assert_eq!(got, strings(&["//:kv"]));
+        let asked = query.calls()[2].0.join(" ");
+        assert!(!asked.contains("kv_suite"), "{asked}");
+    }
+
+    #[test]
     fn run_file_without_binary_reports_no_runnable() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-no-bin-");
         let workspace = scratch.path().to_path_buf();
@@ -802,8 +832,10 @@ pub fn resolve_run(
         return Ok(targets);
     }
     let mut rules: Vec<String> = Vec::new();
+    let mut bundles: Vec<String> = Vec::new();
     if !classified.files.is_empty() {
         let (graph, owners) = files_graph(&classified.files, workspace, runner, startup_options)?;
+        bundles = graph.bundling(&owners);
         rules.extend(graph.without_forwarded(owners));
     }
     if !classified.patterns.is_empty() {
@@ -821,6 +853,9 @@ pub fn resolve_run(
         runner,
         startup_options,
     )?);
+    if candidates.is_empty() && !bundles.is_empty() {
+        candidates = filter_executables(&bundles, workspace, runner, startup_options)?;
+    }
     candidates.sort();
     candidates.dedup();
     if candidates.is_empty() {

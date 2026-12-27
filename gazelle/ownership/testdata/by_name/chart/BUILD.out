@@ -1,9 +1,23 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("@rules_dx//helm:defs.bzl", "helm_library")
 
 helm_library(
     name = "helm",
-    srcs = ["Chart.yaml"],
+    srcs = [
+        "Chart.yaml",
+        "README.md",
+        "charts/sub/Chart.yaml",
+        "charts/sub/templates/a.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
+    subcharts = ["charts/redis-1.0.0.tgz"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
     visibility = ["//visibility:public"],
 )
 

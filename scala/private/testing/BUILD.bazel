@@ -30,6 +30,7 @@ java_library(
     visibility = ["//visibility:public"],
     deps = [
         ":test_jar",
+        "//java/private/junit:report",
         "@dx_sbt_test_interface//jar",
     ],
 )

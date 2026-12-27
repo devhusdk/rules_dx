@@ -58,10 +58,21 @@ func entriesHeld(c *config.Config, dir string, file *rule.File) map[string]HeldE
 	return held
 }
 
+var folderOwners []func(c *config.Config, rel string) (string, bool)
+
+func RegisterFolderOwner(owner func(c *config.Config, rel string) (string, bool)) {
+	folderOwners = append(folderOwners, owner)
+}
+
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
 	for dir := range Parents(rel) {
 		if name, ok := claimedDirs(c, dir)[rel]; ok {
 			return fmt.Sprintf("//%s:%s", dir, name), true
+		}
+	}
+	for _, owner := range folderOwners {
+		if name, ok := owner(c, rel); ok {
+			return name, true
 		}
 	}
 	return projectOwner(c, rel)

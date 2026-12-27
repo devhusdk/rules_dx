@@ -109,6 +109,7 @@ impl RuleGraph {
         let rules_dx_root = is_rules_dx_root(workspace)?;
         let mut file_owners: HashMap<String, RuleOwners<'static>> = HashMap::new();
         let mut graph = Self {
+            app_users: HashMap::new(),
             aspect_only: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
@@ -127,6 +128,7 @@ impl RuleGraph {
             .flatten()
         {
             let Record {
+                apps,
                 aspect_only,
                 name,
                 inputs,
@@ -150,6 +152,9 @@ impl RuleGraph {
             }
             for source in &sources_of {
                 add_user(&mut graph.source_users, source, &shared);
+            }
+            for app in &apps {
+                add_user(&mut graph.app_users, app, &shared);
             }
             for wrapped in &upstream {
                 add_user(&mut graph.upstream_users, wrapped, &shared);

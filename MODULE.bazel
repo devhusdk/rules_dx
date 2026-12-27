@@ -355,6 +355,7 @@ single_version_override(
         "//patches:rules_go/go_sdk_from_any_module.patch",
         "//patches:rules_go/nogo_from_rules_dx.patch",
         "//patches:rules_go/extensions_bzl_library.patch",
+        "//patches:rules_go/test_embed_archive_label.patch",
     ],
     version = "0.66.0",
 )
@@ -3715,6 +3716,7 @@ single_version_override(
         "//patches:rules_js/windows_shell_runfiles.patch",
         "//patches:rules_js/libc_select.patch",
         "//patches:rules_js/optional_platform_sources.patch",
+        "//patches:rules_js/kit_package_contents.patch",
         "//patches:rules_js/windows_extract_in_repo.patch",
         "//patches:rules_js/coverage_report_dat.patch",
         "//patches:rules_js/coverage_source_maps.patch",
@@ -3789,10 +3791,6 @@ pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
-npm.npm_exclude_package_contents(
-    package = "@sveltejs/kit",
-    presets = [],
-)
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {

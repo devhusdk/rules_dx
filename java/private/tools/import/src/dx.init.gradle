@@ -31,26 +31,35 @@ def isFixed = { String version ->
     version && !version.endsWith('+') && !version.startsWith('latest.') && !(version[0] in ['[', '(', ']'])
 }
 
+def platformOf = { result ->
+    if (!result.hasProperty('resolvedVariant') || !result.resolvedVariant.metaClass.respondsTo(result.resolvedVariant, 'getExternalVariant')) {
+        return null
+    }
+    def external = result.resolvedVariant.externalVariant
+    def owner = external.present ? external.get().owner : null
+    owner?.hasProperty('module') && owner.group == result.requested.group ? owner.module : null
+}
+
 def chosen = { Map cache, configuration ->
     cache.computeIfAbsent(configuration.name) {
-        def versions = [:]
+        def found = [:]
         try {
             configuration.incoming.resolutionResult.root.dependencies.each {
                 if (it.hasProperty('selected') && it.requested.hasProperty('module')) {
-                    versions["${it.requested.group}:${it.requested.module}".toString()] = it.selected.moduleVersion.version
+                    found["${it.requested.group}:${it.requested.module}".toString()] = [artifact: platformOf(it), version: it.selected.moduleVersion.version]
                 }
             }
         } catch (Exception ignored) {
-            versions.clear()
+            found.clear()
         }
-        versions
+        found
     }
 }
 
-def libraryOf = { dependency, String version ->
+def libraryOf = { dependency, String name, String version ->
     def artifact = dependency.artifacts.find()
     [
-        artifact: dependency.name,
+        artifact: name,
         classifier: artifact?.classifier,
         exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
         group: dependency.group ?: '',
@@ -96,13 +105,11 @@ def describe = { project ->
                     }
                     return
                 }
-                def version = dependency.version
-                if (!isFixed(version)) {
-                    version = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
-                        .findResult { chosen(cache, it)[name] } ?: version
-                }
+                def resolved = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
+                    .findResult { chosen(cache, it)[name] }
+                def version = isFixed(dependency.version) ? dependency.version : resolved?.version ?: dependency.version
                 def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
-                (isBom ? boms : libraries).add(libraryOf(dependency, version))
+                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version))
             }
         }
         if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {

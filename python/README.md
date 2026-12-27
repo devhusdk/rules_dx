@@ -144,6 +144,19 @@ the test, or from a `pyproject.toml`, `tox.ini` or `setup.cfg` with a pytest
 section. `dx generate` makes a `pytest_config` target for that file and adds it
 to the `data` of each `python_test` under it that runs pytest.
 
+`dx generate` finds dependencies by their imports. A test uses a pytest plugin
+through a fixture, a marker or a setting such as `timeout`, so dx does not find
+it. Add the plugin to `deps` yourself. Without `# keep`, the next
+`dx generate --apply` removes it:
+
+```starlark
+deps = [
+    "@pypi//pytest",
+    "@pypi//pytest_mock",  # keep
+    "@pypi//pytest_timeout",  # keep
+]
+```
+
 A pytest test under a `tests` or `test` folder gets each package below it that
 has data files, so it can open them by path.
 

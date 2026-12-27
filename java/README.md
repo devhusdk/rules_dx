@@ -213,22 +213,6 @@ common --@rules_dx//config:warnings_as_errors=false
 Builds, tests and `java_binary` programs run on Eclipse Temurin 25. Windows on
 Arm uses Azul Zulu 25, because Temurin has no build for it.
 
-### Compile for Java 17
-
-Add this line to `.bazelrc`:
-
-```text
-build --java_language_version=17
-```
-
-`javac` then compiles with `--release 17`, as Maven does with its `release`
-setting. A newer JDK API is an error. Code that uses `sun.misc.Unsafe` or
-`sun.reflect` compiles.
-
-A target whose `javacopts` list has `--add-exports` compiles with `-source 17
--target 17` instead, because `javac` refuses both together. That target can then
-also call newer JDK APIs. Write the flag in a plain list, not in `select()`.
-
 ### Add a root certificate
 
 Temurin trusts the root certificates of Mozilla's list. It leaves out some old

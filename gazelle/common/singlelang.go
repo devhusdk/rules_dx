@@ -546,14 +546,18 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		FailConflict: func(from label.Label, name string) {
 			l.fail(InPackage(from.Pkg), "%s: %s: import %q has both an exact resolve mapping and ignore", l.spec.LanguageName, from, name)
 		},
-		FailUnresolved: func(from label.Label, name string, hint string) {
+		FailUnresolved: func(from label.Label, name, module, hint string) {
 			if hint == "" && l.spec.External != "" {
 				hint = ExternalElsewhere(c, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "
 			}
-			report(UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint))
+			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
+			if module != "" && module != name {
+				failure.Modules = []string{module}
+			}
+			report(failure)
 		},
 		FailAmbiguous: func(from label.Label, name string, matches string) {
 			report(AmbiguousImportError(c, l.spec.LanguageName, from, name, matches))

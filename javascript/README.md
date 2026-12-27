@@ -33,11 +33,11 @@ with Jest.
 
 ## Quality
 
-| Check | Tools |
-| --- | --- |
-| Format | `biome` |
-| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
-| Typecheck | `tsc` |
+| Check     | Tools                                  |
+| --------- | -------------------------------------- |
+| Format    | `biome`                                |
+| Lint      | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc`                                  |
 
 `biome` reads `biome.json` at the workspace root, and `eslint` reads
 `eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,

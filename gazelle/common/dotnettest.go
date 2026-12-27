@@ -128,7 +128,7 @@ func keepLibrarySettings(args language.GenerateArgs, test *rule.Rule, libraryKin
 	}
 }
 
-func (s ImportSet) withOptional(names ...string) ImportSet {
+func (s ImportSet) WithOptional(names ...string) ImportSet {
 	optional := make(map[string]bool, len(s.Conditional)+len(names))
 	maps.Copy(optional, s.Conditional)
 	for _, name := range names {

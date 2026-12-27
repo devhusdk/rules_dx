@@ -1,6 +1,7 @@
 """The checks on the dub hub BUILD file."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//d/private/lock:hub.bzl", "build_file")
 
 visibility("private")
@@ -46,27 +47,51 @@ _SETTINGS = build_file({
     "version": "1.0.0",
 })
 
-def _case(platform, value):
-    return '"%s": %s' % (str(Label("//d/private/toolchain:cell_" + platform)), value)
+def _links(layout):
+    """Returns the BUILD file of a package with `layout` in a hub that knows only the library ssl."""
+    return build_file(
+        {"deps": ["base"], "extra": {"d_library": layout}, "name": "tls", "version": "1.0.0"},
+        libs = {"ssl": Label("//third_party/ssl")},
+    )
+
+_SSL = str(Label("//third_party/ssl"))
+
+_SSL_ON_LINUX = {"settings": [{"libs": ["ssl"], "platforms": ["linux_x86_64"]}]}
+
+def _library(text):
+    return [call for call in build_targets(text).values() if call.kind == "d_library"][0]
+
+def _globbed(call):
+    return (call.args[0], call.kwargs.get("exclude"), call.kwargs["allow_empty"])
+
+def _on(value, platform):
+    selects = value.args if value.kind == "+" else [value]
+    cell = str(Label("//d/private/toolchain:cell_" + platform))
+    return [item for part in selects if type(part) == "struct" for item in part.args[0][cell]]
 
 def _checks():
     return [
-        expect_contains("a package is a d_library of its name", _FULL, 'd_library(\n    name = "silly",'),
-        expect_contains("the sources are globs", _FULL, 'srcs = glob(["source/**/*.d"], allow_empty = True),'),
-        expect_contains("a dependency is a label of the hub", _FULL, 'deps = ["//base"],'),
-        expect_contains("the import paths are kept", _FULL, 'imports = ["source"],'),
-        expect_contains("string imports bring their files", _FULL, 'string_srcs = glob(["source/**/*.di", "views/**"], allow_empty = True),'),
-        expect_contains("a package without dependencies has an empty list", _PLAIN, "    deps = [],"),
-        expect_contains("a package without string imports reads only interface files", _PLAIN, '    versions = ["Have_base"] + [],\n    string_srcs = glob(["lib/**/*.di"], allow_empty = True),'),
-        expect_contains("a package is public", _PLAIN, 'visibility = ["//visibility:public"],'),
-        expect_contains("a package keeps its warnings as warnings", _PLAIN, "    warnings_as_errors = False,\n)"),
-        expect_contains("a package of only dependencies builds one empty module", _GROUP, 'srcs = ["package_group.d"],'),
-        expect_contains("an excluded file is no source", _SETTINGS, 'srcs = glob(["source/**/*.d"], exclude = ["source/app.d"], allow_empty = True),'),
-        expect_contains("the versions follow the one of the package", _SETTINGS, 'versions = ["Have_web_d_http"] + ["Static"],'),
-        expect_contains("a platform has its own link options", _SETTINGS, _case("linux_arm64", '["-ldl"]')),
-        expect_contains("a platform without the field has none", _SETTINGS, _case("macos_arm64", "[]")),
-        expect_contains("a platform has its own dependencies", _SETTINGS, _case("windows_x86_64", '["//base", "//winapi"]')),
-        expect_equal("the load is the d defs", _PLAIN.split("\n")[0], 'load("%s", "d_library")' % str(Label("//d:defs.bzl"))),
+        expect_equal("a package is a d_library of its name", _library(_FULL).kind, "d_library"),
+        expect_equal("the sources are globs", _globbed(_library(_FULL).kwargs["srcs"]), (["source/**/*.d"], None, True)),
+        expect_equal("a dependency is a label of the hub", _library(_FULL).kwargs["deps"], ["//base"]),
+        expect_equal("the import paths are kept", _library(_FULL).kwargs["imports"], ["source"]),
+        expect_equal("string imports bring their files", _globbed(_library(_FULL).kwargs["string_srcs"]), (["source/**/*.di", "views/**"], None, True)),
+        expect_equal("a package without dependencies has an empty list", _library(_PLAIN).kwargs["deps"], []),
+        expect_equal("a package without string imports reads only interface files", _globbed(_library(_PLAIN).kwargs["string_srcs"]), (["lib/**/*.di"], None, True)),
+        expect_equal("a package without settings versions only itself", _library(_PLAIN).kwargs["versions"].args, [["Have_base"], []]),
+        expect_equal("a package is public", _library(_PLAIN).kwargs["visibility"], ["//visibility:public"]),
+        expect_equal("a package keeps its warnings as warnings", _library(_PLAIN).kwargs["warnings_as_errors"], False),
+        expect_equal("a package of only dependencies builds one empty module", _library(_GROUP).kwargs["srcs"], ["package_group.d"]),
+        expect_equal("an excluded file is no source", _globbed(_library(_SETTINGS).kwargs["srcs"]), (["source/**/*.d"], ["source/app.d"], True)),
+        expect_equal("the versions follow the one of the package", _library(_SETTINGS).kwargs["versions"].args, [["Have_web_d_http"], ["Static"]]),
+        expect_equal("a platform has its own link options", _on(_library(_SETTINGS).kwargs["linkopts"], "linux_arm64"), ["-ldl"]),
+        expect_equal("a platform without the field has none", _on(_library(_SETTINGS).kwargs["linkopts"], "macos_arm64"), []),
+        expect_equal("a platform has its own dependencies", _on(_library(_SETTINGS).kwargs["deps"], "windows_x86_64"), ["//base", "//winapi"]),
+        expect_equal("a named library is a dependency", _library(_links({"libs": ["ssl", "crypto"]})).kwargs["deps"].args, [["//base"], [_SSL]]),
+        expect_equal("a library without a label is left out", _library(_links({"libs": ["crypto"]})).kwargs["deps"], ["//base"]),
+        expect_equal("a platform has its own libraries", _on(_library(_links(_SSL_ON_LINUX)).kwargs["deps"], "linux_x86_64"), [_SSL]),
+        expect_equal("another platform has none", _on(_library(_links(_SSL_ON_LINUX)).kwargs["deps"], "macos_arm64"), []),
+        expect_equal("the load is the d defs", parse_build(_PLAIN).calls[0].args, [str(Label("//d:defs.bzl")), "d_library"]),
     ]
 
 dub_hub_tests = load_tests(_checks)

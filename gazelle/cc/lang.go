@@ -205,13 +205,22 @@ var wellKnownHeaders = map[string]string{
 	"rules_cc/cc/runfiles/runfiles.h": "@rules_cc//cc/runfiles",
 }
 
-func isOCamlHeader(name string) bool { return strings.HasPrefix(name, "caml/") }
+func languageHeaders(name string) (pkg, target string, ok bool) {
+	switch {
+	case strings.HasPrefix(name, "caml/"):
+		return "ocaml", "headers", true
+	case name == "jni.h":
+		return "java", "jni", true
+	default:
+		return "", "", false
+	}
+}
 
 func wellKnown(c *config.Config, includes []string) map[string]string {
 	known := maps.Clone(wellKnownHeaders)
 	for _, name := range includes {
-		if isOCamlHeader(name) {
-			known[name] = common.RulesDxLabel(c, "ocaml", "headers").String()
+		if pkg, target, found := languageHeaders(name); found {
+			known[name] = common.RulesDxLabel(c, pkg, target).String()
 		} else if library, ok := moduleLibrary(c, name); ok {
 			known[name] = library
 		}
@@ -305,7 +314,7 @@ func (l lexed) resolvableIncludes(c *config.Config) []string {
 }
 
 func comesFromTarget(c *config.Config, include string) bool {
-	if isOCamlHeader(include) || common.MappedByOverride(c, languageName, include) {
+	if _, _, ok := languageHeaders(include); ok || common.MappedByOverride(c, languageName, include) {
 		return true
 	}
 	_, ok := moduleLibrary(c, include)

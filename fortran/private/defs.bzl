@@ -105,7 +105,7 @@ def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])} | _hdrs(kwargs), **fortran_with_defaults(kwargs))
 
-def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], preprocess = False):
+def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], libs = [], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""
     srcs = native.glob([source_dir + "/**/*" + ext for ext in _SOURCE_EXTS], allow_empty = True)
     c_srcs = native.glob([source_dir + "/**/*.c"], allow_empty = True)
@@ -118,6 +118,7 @@ def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["incl
             srcs = c_srcs,
             hdrs = native.glob([directory + "/**/*.h" for directory in directories], allow_empty = True),
             includes = directories,
+            deps = libs,
             linkopts = ["-ldl"],
             target_compatible_with = FORTRAN_COMPATIBLE_WITH,
         )
@@ -132,7 +133,7 @@ def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["incl
         **fortran_package_kwargs({
             "copts": ["-cpp"] if preprocess else [],
             "defines": defines if preprocessed else [],
-            "deps": deps + c_deps,
+            "deps": deps + libs + c_deps,
             "hdrs": native.glob([directory + "/**" for directory in directories], allow_empty = True, exclude = srcs + c_srcs),
             "includes": directories,
         }),

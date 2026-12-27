@@ -15,7 +15,7 @@ use crate::module_pin::ModuleEdit;
 pub use lookup::{lock_of, manifest_of, sources_of, state_of};
 pub(crate) use paths::{Excludes, hub_name, in_dir, joined, root_match, skipped_dir};
 pub use planner::{
-    plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, wires_npm_folder,
+    plan_lock_hubs, plan_lock_hubs_for_init, plan_pnpm_settings, plan_pnpm_tool, wires_npm_folder,
 };
 pub use resolvers::{lock_inputs, resolver_sets};
 pub(crate) use resolvers::{pinned_by_rules_jvm_external, sets_refused};

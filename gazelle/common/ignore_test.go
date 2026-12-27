@@ -110,7 +110,7 @@ func TestStaleIgnoresReportsUnusedEntriesOnly(t *testing.T) {
 		Package:  InPackage("pkg"),
 		Message:  "lang: //pkg: stale # gazelle:dx_ignore_import lang Stale matches no literal reference",
 	}}
-	if len(got) != len(want) || got[0] != want[0] {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("stale = %+v, want %+v", got, want)
 	}
 }

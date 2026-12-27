@@ -56,7 +56,7 @@ pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, ResolverSet, Unlocked, UnlockedManifest, lock_inputs, plan_lock_hubs,
-    plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    plan_lock_hubs_for_init, plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
     wires_npm_folder,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};

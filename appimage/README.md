@@ -84,10 +84,10 @@ APPDIR="$PWD/squashfs-root" squashfs-root/AppRun
 
 #### Supported tuples
 
-| Build host | Target platform | Run host |
-| --- | --- | --- |
-| Linux, macOS or Windows | `linux_x86_64` | Linux x86_64 |
-| Linux, macOS or Windows | `linux_arm64` | Linux arm64 |
+| Build host              | Target platform | Run host     |
+| ----------------------- | --------------- | ------------ |
+| Linux, macOS or Windows | `linux_x86_64`  | Linux x86_64 |
+| Linux, macOS or Windows | `linux_arm64`   | Linux arm64  |
 
 The run host needs at least the glibc in `min_glibc` of the identity file.
 Images are unsigned. On macOS and Windows `bazel build //...` skips the
@@ -110,9 +110,9 @@ two-package C app and runs it without FUSE.
 
 Bazel downloads this tool on first use:
 
-| Tool | License |
-| --- | --- |
-| type 2 runtime (x86_64, aarch64) | MIT |
+| Tool                             | License |
+| -------------------------------- | ------- |
+| type 2 runtime (x86_64, aarch64) | MIT     |
 
 ## Platforms
 

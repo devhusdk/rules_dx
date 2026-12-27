@@ -2,7 +2,9 @@
 mod tests {
     use core::time::Duration;
     use dx_testing::{read_json, shell_script, write};
-    use outside_repos::{ExpectFindings, Repo, Runner, UserStep, count_repos, parse_list, select};
+    use outside_repos::{
+        ExpectFindings, FailedTest, Repo, Runner, UserStep, count_repos, parse_list, select,
+    };
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -75,6 +77,7 @@ esac
                 url: source.display().to_string(),
                 commit,
                 languages: vec!["python".to_owned()],
+                expect_failed_tests: Vec::new(),
                 expect_findings: None,
                 user_steps: Vec::new(),
             },
@@ -326,6 +329,63 @@ esac
             let mut fixture = fixture("outside-baseline", &only("check", &lines, exit));
             fixture.repo.expect_findings = Some(expect("finds an import"));
             assert_fails(&report_of(&fixture), "baseline", want);
+        }
+    }
+
+    #[test]
+    fn only_the_named_test_cases_may_fail() {
+        let outcome = |cases: &[&str], failed: usize| {
+            let failing: Vec<Value> = cases.iter().map(|case| json!({"name": case})).collect();
+            json!({"event": "test_outcome", "status": "failed", "target": "//:cli_test", "cases_failed": failed, "failing_cases": failing})
+                .to_string()
+        };
+        let red = r#"{"event":"error","code":"tests_failed","message":"1 test failed"}"#;
+        let crash = r#"{"event":"error","code":"bazel_failed","message":"no route"}"#;
+        let finished = r#"{"event":"command_finished","exit_code":3,"results_complete":true}"#;
+        let one = outcome(&["TestBuild"], 1);
+        let two = outcome(&["TestBuild", "TestRun"], 2);
+        let cut = outcome(&["TestBuild"], 2);
+        let silent = outcome(&[], 0);
+        let retried = r#"{"event":"test_outcome","status":"passed_after_retry","target":"//:a"}"#;
+        let empty = r#"{"event":"test_outcome","status":"no_cases","target":"//:b"}"#;
+        for (lines, exit, want) in [
+            (vec![one.as_str(), retried, empty, red, finished], 3, None),
+            (
+                vec![&two, red, finished],
+                3,
+                Some("does not name //:cli_test TestRun"),
+            ),
+            (
+                vec![&cut, red, finished],
+                3,
+                Some("does not name every case"),
+            ),
+            (
+                vec![&silent, red, finished],
+                3,
+                Some("does not name every case"),
+            ),
+            (vec![&one, crash, finished], 3, Some("no route")),
+            (vec![&one, red], 3, Some("before command_finished")),
+            (vec![FINISHED], 0, Some("TestBuild does not fail")),
+        ] {
+            let mut fixture = fixture("outside-failed-test", &only("test", &lines, exit));
+            fixture.repo.expect_failed_tests = vec![FailedTest {
+                target: "//:cli_test".to_owned(),
+                case: "TestBuild".to_owned(),
+                reason: "runs go build".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "test", want);
+                continue;
+            }
+            assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+            let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
+            assert!(
+                summary.contains("//:cli_test TestBuild: runs go build"),
+                "{summary}"
+            );
         }
     }
 
@@ -774,6 +834,10 @@ esac
         let step = json!([{"path": "BUILD.bazel", "line": DIRECTIVE, "reason": " "}]);
         for (key, value) in [
             ("expect_findings", json!({"tools": ["ruff"], "reason": ""})),
+            (
+                "expect_failed_tests",
+                json!([{"target": "//:cli_test", "case": "TestBuild", "reason": ""}]),
+            ),
             ("user_steps", step),
         ] {
             let mut unexplained = entry(COMMIT, &["go"]);

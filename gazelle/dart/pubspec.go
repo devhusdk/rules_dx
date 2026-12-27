@@ -4,16 +4,65 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 type Pubspec struct {
-	Name         string
-	Deps         map[string]bool
-	DevDeps      map[string]bool
-	Workspace    []string
-	Resolution   string
-	Flutter      bool
-	hasWorkspace bool
+	Name    string
+	Deps    map[string]bool
+	DevDeps map[string]bool
+	Flutter bool
+	Bundle  Bundle
+}
+
+type Bundle struct {
+	Material bool
+	Assets   []BundledFile
+	Shaders  []BundledFile
+	Families []FontFamily
+}
+
+type BundledFile struct {
+	Path    string
+	Limited bool
+}
+
+type FontFamily struct {
+	Name  string `yaml:"family"`
+	Fonts []Font `yaml:"fonts"`
+}
+
+type Font struct {
+	Asset  string `yaml:"asset"`
+	Weight int    `yaml:"weight"`
+	Style  string `yaml:"style"`
+}
+
+type manifest struct {
+	Name            string    `yaml:"name"`
+	Dependencies    yaml.Node `yaml:"dependencies"`
+	DevDependencies yaml.Node `yaml:"dev_dependencies"`
+	Flutter         struct {
+		Material bool          `yaml:"uses-material-design"`
+		Assets   []BundledFile `yaml:"assets"`
+		Shaders  []BundledFile `yaml:"shaders"`
+		Fonts    []FontFamily  `yaml:"fonts"`
+	} `yaml:"flutter"`
+}
+
+func (f *BundledFile) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		f.Path = node.Value
+		return nil
+	}
+	fields := map[string]yaml.Node{}
+	if err := node.Decode(&fields); err != nil {
+		return err
+	}
+	name := fields["path"]
+	f.Path, f.Limited = name.Value, len(fields) > 1
+	return nil
 }
 
 var packageNameRE = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
@@ -36,165 +85,56 @@ func ValidPackageName(name string) error {
 	return nil
 }
 
-type yamlLine struct {
-	indent int
-	text   string
-	num    int
+func declared(key string, node yaml.Node) (map[string]yaml.Node, error) {
+	packages := map[string]yaml.Node{}
+	if node.IsZero() || node.ShortTag() == "!!null" {
+		return packages, nil
+	}
+	if err := node.Decode(&packages); err != nil {
+		return nil, fmt.Errorf("line %d: %s must map package names to versions", node.Line, key)
+	}
+	return packages, nil
 }
 
-func (l yamlLine) isListItem() bool {
-	return l.text == "-" || strings.HasPrefix(l.text, "- ")
+func names(packages map[string]yaml.Node) map[string]bool {
+	out := make(map[string]bool, len(packages))
+	for name := range packages {
+		out[name] = true
+	}
+	return out
 }
 
-func stripComment(s string) string {
-	quote := byte(0)
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
-			return s[:i]
-		}
+func isFlutterSDK(node yaml.Node) bool {
+	var source struct {
+		SDK string `yaml:"sdk"`
 	}
-	return s
-}
-
-func yamlLines(content []byte) ([]yamlLine, error) {
-	var out []yamlLine
-	for i, raw := range strings.Split(string(content), "\n") {
-		raw = strings.TrimRight(stripComment(raw), " \t\r")
-		if strings.TrimSpace(raw) == "" || raw == "---" {
-			continue
-		}
-		if strings.Contains(raw, "\t") && strings.TrimLeft(raw, " ") != strings.TrimLeft(raw, " \t") {
-			return nil, fmt.Errorf("line %d: tab indentation", i+1)
-		}
-		text := strings.TrimLeft(raw, " ")
-		out = append(out, yamlLine{indent: len(raw) - len(text), text: text, num: i + 1})
-	}
-	return out, nil
-}
-
-func unquote(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
-		return s[1 : len(s)-1]
-	}
-	return s
-}
-
-func splitKey(text string) (key, value string, ok bool) {
-	i := strings.Index(text, ":")
-	for i >= 0 && i+1 < len(text) && text[i+1] != ' ' {
-		next := strings.Index(text[i+1:], ":")
-		if next < 0 {
-			return "", "", false
-		}
-		i += 1 + next
-	}
-	if i < 0 {
-		return "", "", false
-	}
-	return unquote(text[:i]), strings.TrimSpace(text[i+1:]), true
-}
-
-func isFlutterSDK(children []yamlLine) bool {
-	for i, c := range children {
-		if name, _, ok := splitKey(c.text); !ok || name != "flutter" || i+1 >= len(children) {
-			continue
-		}
-		for _, d := range children[i+1:] {
-			if d.indent <= c.indent {
-				break
-			}
-			if key, value, ok := splitKey(d.text); ok && key == "sdk" && value == "flutter" {
-				return true
-			}
-		}
-	}
-	return false
+	return node.Decode(&source) == nil && source.SDK == "flutter"
 }
 
 func ParsePubspec(content []byte) (*Pubspec, error) {
-	lines, err := yamlLines(content)
+	var m manifest
+	if err := yaml.Unmarshal(content, &m); err != nil {
+		return nil, err
+	}
+	if m.Name == "" {
+		return nil, fmt.Errorf("the pub manifest has no name")
+	}
+	if err := ValidPackageName(m.Name); err != nil {
+		return nil, err
+	}
+	deps, err := declared("dependencies", m.Dependencies)
 	if err != nil {
 		return nil, err
 	}
-	p := &Pubspec{Deps: map[string]bool{}, DevDeps: map[string]bool{}}
-	for i := 0; i < len(lines); i++ {
-		l := lines[i]
-		if l.indent != 0 {
-			continue
-		}
-		key, value, ok := splitKey(l.text)
-		if !ok {
-			return nil, fmt.Errorf("line %d: expected a top-level key", l.num)
-		}
-		j := i + 1
-		for j < len(lines) && (lines[j].indent > 0 || lines[j].isListItem()) {
-			j++
-		}
-		children := lines[i+1 : j]
-		switch key {
-		case "name":
-			p.Name = unquote(value)
-		case "resolution":
-			p.Resolution = unquote(value)
-		case "dependencies", "dev_dependencies":
-			target := p.Deps
-			if key == "dev_dependencies" {
-				target = p.DevDeps
-			}
-			if value != "" && value != "{}" {
-				return nil, fmt.Errorf("line %d: %s must be a block mapping", l.num, key)
-			}
-			indent := -1
-			for _, c := range children {
-				if indent < 0 {
-					indent = c.indent
-				}
-				if c.indent != indent {
-					continue
-				}
-				name, _, nameOK := splitKey(c.text)
-				if !nameOK {
-					return nil, fmt.Errorf("line %d: expected a package name in %s", c.num, key)
-				}
-				target[name] = true
-			}
-			if key == "dependencies" && isFlutterSDK(children) {
-				p.Flutter = true
-			}
-		case "workspace":
-			p.hasWorkspace = true
-			if strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]") {
-				for item := range strings.SplitSeq(value[1:len(value)-1], ",") {
-					if item = unquote(item); item != "" {
-						p.Workspace = append(p.Workspace, item)
-					}
-				}
-			} else if value != "" {
-				return nil, fmt.Errorf("line %d: workspace must be a list", l.num)
-			}
-			for _, c := range children {
-				if !strings.HasPrefix(c.text, "- ") {
-					return nil, fmt.Errorf("line %d: workspace must be a list of paths", c.num)
-				}
-				p.Workspace = append(p.Workspace, unquote(c.text[2:]))
-			}
-		}
-		i = j - 1
+	devDeps, err := declared("dev_dependencies", m.DevDependencies)
+	if err != nil {
+		return nil, err
 	}
-	if p.Name == "" {
-		return nil, fmt.Errorf("the pub manifest has no name")
-	}
-	if validErr := ValidPackageName(p.Name); validErr != nil {
-		return nil, validErr
-	}
-	return p, nil
+	return &Pubspec{
+		Name:    m.Name,
+		Deps:    names(deps),
+		DevDeps: names(devDeps),
+		Flutter: isFlutterSDK(deps["flutter"]),
+		Bundle:  Bundle{Material: m.Flutter.Material, Assets: m.Flutter.Assets, Shaders: m.Flutter.Shaders, Families: m.Flutter.Fonts},
+	}, nil
 }

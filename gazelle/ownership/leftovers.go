@@ -24,6 +24,9 @@ type nameList struct {
 }
 
 func (l nameList) has(name string) bool {
+	if common.IsTwirlTemplate(name) {
+		return false
+	}
 	return slices.Contains(l.Names, name) || slices.ContainsFunc(l.Suffixes, func(suffix string) bool {
 		return strings.HasSuffix(name, suffix) && name != suffix
 	})

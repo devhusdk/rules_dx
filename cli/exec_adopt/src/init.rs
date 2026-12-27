@@ -277,7 +277,7 @@ fn plan_module(
     let mut text = old.clone();
     if root.is_dir() {
         let tree = SourceTree::changing(root);
-        let hubs = dx_adopt::plan_lock_hubs_over(&tree, text.clone())?;
+        let hubs = dx_adopt::plan_lock_hubs_for_init(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
         if let Some(edit) = hubs.edit {
             text = edit.new;

@@ -198,6 +198,13 @@ func Exists(c *config.Config, rel string) bool {
 	return err == nil && exists
 }
 
+func HasFileWithExt(c *config.Config, rel, ext string) bool {
+	entries, err := readDir(c, rel)
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
+	})
+}
+
 func HasBuildFile(c *config.Config, rel string) bool {
 	return slices.ContainsFunc(c.ValidBuildFileNames, func(name string) bool { return IsFile(c, path.Join(rel, name)) })
 }

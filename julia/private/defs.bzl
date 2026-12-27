@@ -93,11 +93,14 @@ def julia_binary(name, *, srcs = None, main = None, visibility = None, **kwargs)
 
 def julia_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over julia_test. main is name.jl, else the single src; depwarn is an error; under coverage it adds --code-coverage=user."""
+    _dx_julia_test(name, ["--code-coverage=user"], srcs = srcs, main = main, visibility = visibility, **kwargs)
+
+def _dx_julia_test(name, coverage_flags, *, srcs, main = None, visibility = None, **kwargs):
     main = dx_infer_main("julia_test", name, main, srcs, dx_main_candidates(name, ".jl"))
     kwargs = julia_run_kwargs(kwargs)
     upstream = dict(kwargs)
     upstream["julia_flags"] = kwargs["julia_flags"] + select({
-        Label("//core:coverage_on"): ["--code-coverage=user"],
+        Label("//core:coverage_on"): coverage_flags,
         "//conditions:default": [],
     })
     upstream["main"] = main
@@ -126,7 +129,7 @@ _julia_package_checks_lib = dx_private_dep_rule(
 )
 
 def julia_package_test(name, library, *, module = None, size = "medium", tags = None, **kwargs):
-    """A julia_test that runs the Aqua and ExplicitImports checks on library, a julia_library with its Project.toml in data. module defaults to the name of library."""
+    """A julia_test that runs the Aqua and ExplicitImports checks on library, a julia_library with its Project.toml in data. module defaults to the name of library; coverage does not instrument it, as the checks run no library function."""
     _julia_package_checks_lib(
         name = name + "_dx_package_checks",
         testonly = True,
@@ -134,8 +137,9 @@ def julia_package_test(name, library, *, module = None, size = "medium", tags = 
         visibility = ["//visibility:private"],
     )
     main = Label("//julia/private/package_checks:main.jl")
-    julia_test(
-        name = name,
+    _dx_julia_test(
+        name,
+        [],
         size = size,
         srcs = [main],
         main = main,

@@ -113,7 +113,7 @@ func sourceFamilies() []family {
 
 func hasExtension(language string) func(string) bool {
 	return func(name string) bool {
-		return slices.ContainsFunc(sourceExtensions.Languages[language], func(extension string) bool { return strings.HasSuffix(name, "."+extension) })
+		return !common.IsTwirlTemplate(name) && slices.ContainsFunc(sourceExtensions.Languages[language], func(extension string) bool { return strings.HasSuffix(name, "."+extension) })
 	}
 }
 

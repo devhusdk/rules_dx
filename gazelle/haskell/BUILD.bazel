@@ -11,12 +11,14 @@ go_library(
     name = "haskell",
     srcs = [
         "boot.go",
+        "cabal_deps.go",
         "cabal_paths.go",
         "doc.go",
         "imported.go",
         "lang.go",
         "naming.go",
         "parser.go",
+        "roots.go",
     ],
     embedsrcs = ["boot_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/haskell",
@@ -62,6 +64,7 @@ go_test(
     name = "haskell_test",
     size = "small",
     srcs = [
+        "cabal_deps_test.go",
         "lang_test.go",
         "parser_test.go",
     ],

@@ -1,0 +1,3 @@
+@import com.acme.model.Item
+@(items: Seq[Item])
+@for(item <- items) { @row(item) }

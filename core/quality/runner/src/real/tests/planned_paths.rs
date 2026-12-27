@@ -1,7 +1,8 @@
 use crate::real::RealTool;
-use crate::real::explicit_steps::{staged_path, ty_search_dirs};
+use crate::real::explicit_steps::{staged_import_root, staged_path, ty_search_dirs};
 use crate::real::tool_env;
 use dx_host::Os;
+use quality_exec_schema::schema::EXECROOT;
 use quality_exec_schema::scratch::Scratch;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -87,4 +88,81 @@ fn ty_search_dirs_order_mixed_separator_resolves_the_same_whatever_the_input_ord
             extras[0].clone(),
         ]
     );
+}
+
+struct SearchCase<'a> {
+    name: &'a str,
+    checked: &'a [&'a str],
+    resolved: &'a [&'a str],
+    roots: &'a [&'a str],
+    wanted: &'a [&'a str],
+}
+
+#[test]
+fn ty_search_dirs_never_hold_a_folder_inside_a_package() {
+    let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+    for case in [
+        SearchCase {
+            name: "a package is imported from the folder above it",
+            checked: &["s/src/flask/typing.py", "s/src/flask/__init__.py"],
+            resolved: &[],
+            roots: &[],
+            wanted: &["s/src"],
+        },
+        SearchCase {
+            name: "nested packages lift to the outermost",
+            checked: &["s/app/a.py"],
+            resolved: &["s/lib/pkg/sub/__init__.pyi", "s/lib/pkg/__init__.py"],
+            roots: &[],
+            wanted: &["s/app", "s/lib"],
+        },
+        SearchCase {
+            name: "a declared import root covers the folders below it",
+            checked: &["s/src/flask/typing.py"],
+            resolved: &["s/src/flask/json/tag.py"],
+            roots: &["s/src"],
+            wanted: &["s/src"],
+        },
+        SearchCase {
+            name: "a nested import root stays",
+            checked: &["s/src/tools/a.py"],
+            resolved: &["s/src/flask/typing.py"],
+            roots: &["s/src", "s/src/tools"],
+            wanted: &["s/src/tools", "s/src"],
+        },
+        SearchCase {
+            name: "a plain script folder is searched",
+            checked: &["s/scripts/a.py"],
+            resolved: &[],
+            roots: &["s/src"],
+            wanted: &["s/scripts", "s/src"],
+        },
+    ] {
+        assert_eq!(
+            ty_search_dirs(
+                &paths(case.checked),
+                &paths(case.resolved),
+                &paths(case.roots)
+            ),
+            paths(case.wanted),
+            "{}",
+            case.name
+        );
+    }
+}
+
+#[test]
+fn staged_import_roots_move_only_main_repository_sources_into_the_scratch() {
+    let scratch = Path::new("scratch");
+    let inside = |rel: &str| Path::new(EXECROOT).join(rel);
+    assert_eq!(
+        staged_import_root(scratch, &inside("app/src")),
+        staged_path(scratch, "app/src")
+    );
+    for kept in [
+        inside("bazel-out/k8-fastbuild/bin/app"),
+        inside("external/pypi+/click"),
+    ] {
+        assert_eq!(staged_import_root(scratch, &kept), kept);
+    }
 }

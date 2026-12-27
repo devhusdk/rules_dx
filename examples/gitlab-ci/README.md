@@ -35,16 +35,16 @@ include:
       fuzz: true
 ```
 
-| Input | Meaning |
-|---|---|
-| `buf_breaking_on_pr` | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`. |
-| `link_check_online` | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`. |
-| `deploy_dry_run` | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside folders with `# dx:exclude`. The log is `reports/deploy.log`. |
-| `fuzz` | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.cache/dx/fuzz` under `reports/`. |
-| `fuzz_time` | Default `300s`. Time budget per fuzz target: `90s`, `5m` or `1h`. |
-| `bench` | Default `false`. Adds a `bench` job that runs `dx bench`. On merge requests it first benchmarks the merge base in a worktree under `.cache/`, then runs `dx bench --compare` against it. The table is `reports/bench.txt` and the results are `reports/last.json`. |
-| `bench_max_regression` | Default `20`. Percent a benchmark may be slower than the merge base before the `bench` job fails. |
-| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `.gitlab-ci.yml` it creates. |
+| Input                  | Meaning                                                                                                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `buf_breaking_on_pr`   | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`.                                                                                                                                                                                |
+| `link_check_online`    | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`.                                                                                                                                                                               |
+| `deploy_dry_run`       | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside folders with `# dx:exclude`. The log is `reports/deploy.log`.                                                                 |
+| `fuzz`                 | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.cache/dx/fuzz` under `reports/`.                                                                                     |
+| `fuzz_time`            | Default `300s`. Time budget per fuzz target: `90s`, `5m` or `1h`.                                                                                                                                                                                                  |
+| `bench`                | Default `false`. Adds a `bench` job that runs `dx bench`. On merge requests it first benchmarks the merge base in a worktree under `.cache/`, then runs `dx bench --compare` against it. The table is `reports/bench.txt` and the results are `reports/last.json`. |
+| `bench_max_regression` | Default `20`. Percent a benchmark may be slower than the merge base before the `bench` job fails.                                                                                                                                                                  |
+| `rules_dx_repo`        | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `.gitlab-ci.yml` it creates.                                                                                                                                |
 
 The coverage minimums come from `dx.settings` in `MODULE.bazel`
 (`coverage_min` and `coverage_min_changed_lines`).

@@ -470,6 +470,21 @@ fn notify_bound_configs(
     Ok(())
 }
 
+const LISTED_LABELS: usize = 10;
+
+fn listed_labels(labels: &[String]) -> String {
+    let shown: Vec<&str> = labels
+        .iter()
+        .take(LISTED_LABELS)
+        .map(String::as_str)
+        .collect();
+    let text = shown.join(" ");
+    match labels.len().saturating_sub(shown.len()) {
+        0 => text,
+        more => format!("{text} and {more} more (--output=json lists all)"),
+    }
+}
+
 fn notify_left_out(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -523,8 +538,14 @@ fn notify_unchecked_targets(
     if fresh.is_empty() || request.common.output == (OutputMode::Text { quiet: true }) {
         return Ok(());
     }
-    let message = format!("did not check targets {which}: {}{next}", fresh.join(" "));
-    if request.common.output == OutputMode::Json {
+    let is_json = request.common.output == OutputMode::Json;
+    let labels = if is_json {
+        fresh.join(" ")
+    } else {
+        listed_labels(&fresh)
+    };
+    let message = format!("did not check targets {which}: {labels}{next}");
+    if is_json {
         let notice = NoticeEvent {
             labels: Some(fresh),
             related_command: Some(request.command.name().to_owned()),

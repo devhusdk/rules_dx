@@ -293,7 +293,12 @@ save the spec of a connected device with
 `bundletool get-device-spec --output=device.json`:
 
 ```json
-{"supportedAbis": ["x86_64"], "supportedLocales": ["en"], "screenDensity": 420, "sdkVersion": 34}
+{
+  "supportedAbis": ["x86_64"],
+  "supportedLocales": ["en"],
+  "screenDensity": 420,
+  "sdkVersion": 34
+}
 ```
 
 The rule runs `bundletool build-apks` and `extract-apks` with the

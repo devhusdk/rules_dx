@@ -1,0 +1,45 @@
+Upstream: held (tweag/rules_haskell)
+Why: Cabal reads only the Setup script next to the .cabal file, and a configure script calls a shell and other programs of the system
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -107,14 +107,20 @@
+         fail("A .cabal file was not found in the srcs attribute.")
+     return cabal
+ 
++def _configure_path(hs, cabal, srcs):
++    """Directories of the programs a package's configure script calls."""
++    if hs.toolchain.is_windows:
++        return []
++    scripts = [f for f in srcs if f.basename == "configure" and f.dirname == cabal.dirname]
++    return ["/usr/bin", "/bin"] if scripts else []
++
+ def _find_setup(hs, cabal, srcs, ignore_setup = False):
+     """Check that a Setup script exists. If not, create a default one."""
+     setup = None
+     if not ignore_setup:
+         for f in srcs:
+-            if f.basename in ["Setup.hs", "Setup.lhs"]:
+-                if not setup or f.dirname < setup.dirname:
+-                    setup = f
++            if f.basename in ["Setup.hs", "Setup.lhs"] and f.dirname == cabal.dirname:
++                setup = f
+     if not setup:
+         setup = hs.actions.declare_file("Setup.hs", sibling = cabal)
+         hs.actions.write(
+@@ -682,6 +688,7 @@
+     if "PATH" in c.env:
+         paths.append(c.env["PATH"])
+     paths.extend([t.executable.dirname for t in attr_tools])
++    paths.extend(_configure_path(hs, cabal, ctx.files.srcs))
+     c.env["PATH"] = join_path_list(hs.toolchain.is_windows, paths)
+     execution_requirements = _xcode_execution_info(ctx, darwin_tools, c.env)
+ 
+@@ -1048,7 +1055,7 @@
+     ctx.actions.write(json_args, json.encode(c.args))
+     c.env["PATH"] = join_path_list(
+         hs.toolchain.is_windows,
+-        [_python_dir(ctx)] + ([c.env["PATH"]] if "PATH" in c.env else []),
++        [_python_dir(ctx)] + ([c.env["PATH"]] if "PATH" in c.env else []) + _configure_path(hs, cabal, ctx.files.srcs),
+     )
+     execution_requirements = _xcode_execution_info(ctx, darwin_tools, c.env)
+     ctx.actions.run(

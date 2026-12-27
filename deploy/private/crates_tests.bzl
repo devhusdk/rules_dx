@@ -68,8 +68,9 @@ def crates_unit_tests(name):
 def _fail_config_test_impl(ctx):
     env = analysistest.begin(ctx)
     content = sole_file_write(env)
-    asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
-    asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
+    config = json.decode(content)["config"]
+    asserts.equals(env, "fail", config["api_compat"], "config must default api_compat to fail")
+    asserts.equals(env, "registry", config["api_baseline"], "config must default api_baseline to registry")
     return analysistest.end(env)
 
 _fail_config_test = analysistest.make(_fail_config_test_impl)
@@ -77,7 +78,7 @@ _fail_config_test = analysistest.make(_fail_config_test_impl)
 def _warn_config_test_impl(ctx):
     env = analysistest.begin(ctx)
     content = sole_file_write(env)
-    asserts.true(env, "\"api_compat\":\"warn\"" in content, "config must carry api_compat warn: " + content)
+    asserts.equals(env, "warn", json.decode(content)["config"]["api_compat"])
     return analysistest.end(env)
 
 _warn_config_test = analysistest.make(_warn_config_test_impl)

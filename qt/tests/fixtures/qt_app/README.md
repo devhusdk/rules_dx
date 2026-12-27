@@ -3,10 +3,10 @@
 A headless Qt 6 app with a QML module, a C++ QML type, a Qt resource, a
 Widgets form and QtTest and Qt Quick Test suites. It builds against the pinned `@dx_qt` SDK on Linux x86_64 and Linux arm64.
 
-| Package | Role |
-| --- | --- |
-| `tally` | `qt_qml_module` with URI `Tally`: `Counter` C++ type, `Main.qml` and `Badge.qml` |
-| `app` | `tally` binary, `counter_test` and `panel_test` QtTest suites, `tally_quick_test` Qt Quick Test suite |
+| Package | Role                                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------- |
+| `tally` | `qt_qml_module` with URI `Tally`: `Counter` C++ type, `Main.qml` and `Badge.qml`                      |
+| `app`   | `tally` binary, `counter_test` and `panel_test` QtTest suites, `tally_quick_test` Qt Quick Test suite |
 
 ```sh
 bazel build //qt/tests/fixtures/qt_app/...

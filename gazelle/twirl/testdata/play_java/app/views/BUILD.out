@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "twirl_library")
+
+twirl_library(
+    name = "views",
+    srcs = ["index.scala.html"],
+    imports = [
+        "controllers._",
+        "java.lang._",
+        "java.util._",
+        "models._",
+        "play.api.data.Field",
+        "play.api.i18n._",
+        "play.api.templates.PlayMagic._",
+        "play.core.j.PlayFormsMagicForJava._",
+        "play.core.j.PlayMagicForJava._",
+        "play.data._",
+        "play.mvc._",
+        "views.%format%._",
+    ],
+    template_package = "views",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@maven//:org_playframework_play_2_13",
+        "@maven//:org_playframework_play_java_forms_2_13",
+        "@maven//:org_playframework_twirl_twirl_api_2_13",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -71,10 +71,9 @@ pub fn placeable_files(
     let packages = package_dirs(&listing.files);
     let mut found = Placeable::default();
     let mut denied = Vec::new();
-    for path in &listing.files {
+    for path in listing.files.iter().filter(|path| is_wanted(path)) {
         if !locks.contains(path)
             && let Some(kind) = named(path, &packages)
-            && is_wanted(path)
         {
             let is_program = matches!(kind, Named::Program);
             let files = if is_program {

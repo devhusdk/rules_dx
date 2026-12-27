@@ -103,11 +103,11 @@ func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.R
 	spec := l.ResolveSpecFor(c, r, from)
 	hints := common.As[map[string]string](r.PrivateAttr(hintsKey))
 	fail := spec.FailUnresolved
-	spec.FailUnresolved = func(from label.Label, name, hint string) {
+	spec.FailUnresolved = func(from label.Label, name, module, hint string) {
 		if own := hints[name]; own != "" {
 			hint = own
 		}
-		fail(from, name, hint)
+		fail(from, name, module, hint)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }

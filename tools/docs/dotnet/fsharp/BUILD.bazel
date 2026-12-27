@@ -29,14 +29,20 @@ framework_pinned(
 sh_binary(
     name = "fsharp_api_pinned",
     srcs = ["//tools/docs/dotnet:pinned_driver.sh"],
-    data = [":fsharp_api_pinned_files"],
+    data = [
+        ":fsharp_api_pinned_files",
+        "//dotnet:target_framework_file",
+    ],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
 sh_binary(
     name = "fsharp_api_runfiles_only",
     srcs = ["//tools/docs/dotnet:runfiles_only_driver.sh"],
-    data = [":fsharp_api_upstream"],
+    data = [
+        ":fsharp_api_upstream",
+        "//dotnet:target_framework_file",
+    ],
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )

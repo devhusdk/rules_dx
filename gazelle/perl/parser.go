@@ -18,7 +18,7 @@ func ParseImports(content []byte) []string {
 	defer tree.Release()
 	set := make(map[string]struct{})
 	declared := make(map[string]bool)
-	var inherited []string
+	var inherited, tested []string
 	if tree.Root != nil {
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
@@ -42,6 +42,10 @@ func ParseImports(content []byte) []string {
 				for _, path := range literalArgs(tree, n) {
 					addModuleFile(set, path)
 				}
+			case "method_call_expression":
+				if tree.Text(tree.FirstChild(n, "bareword")) == mojoTester && tree.Text(tree.FirstChild(n, "method")) == "new" {
+					tested = append(tested, firstName(tree, n)...)
+				}
 			case "function_call_expression", "ambiguous_function_call_expression":
 				args := literalArgs(tree, n)
 				switch tree.Text(tree.FirstChild(n, "function")) {
@@ -57,17 +61,21 @@ func ParseImports(content []byte) []string {
 			return true
 		})
 	}
+	named := tested
 	if slices.ContainsFunc(objectSystems, func(name string) bool { _, ok := set[name]; return ok }) {
-		for _, name := range inherited {
-			if !declared[name] {
-				addModule(set, name)
-			}
+		named = append(named, inherited...)
+	}
+	for _, name := range named {
+		if !declared[name] {
+			addModule(set, name)
 		}
 	}
 	return slices.Sorted(maps.Keys(set))
 }
 
 var objectSystems = []string{"Moo", "Moo::Role", "Moose", "Moose::Role", "Mouse", "Mouse::Role", "Role::Tiny", "Role::Tiny::With"}
+
+const mojoTester = "Test::Mojo"
 
 var parentLoaders = []string{"Mojo::Base", "base", "parent"}
 
@@ -82,6 +90,20 @@ func literalArgs(tree *treesitter.Tree, n *treesitter.Node) []string {
 		}
 	}
 	return out
+}
+
+func firstName(tree *treesitter.Tree, call *treesitter.Node) []string {
+	arg := tree.Following(call, "(")
+	if tree.Type(arg) == "list_expression" {
+		arg = arg.Children()[0]
+	}
+	switch tree.Type(arg) {
+	case "autoquoted_bareword":
+		return []string{tree.Text(arg)}
+	case "string_literal", "interpolated_string_literal":
+		return []string{tree.Text(tree.FirstChild(arg, "string_content"))}
+	}
+	return nil
 }
 
 func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct{}) {

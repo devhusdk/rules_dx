@@ -17,6 +17,15 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.android",
     "com.google.firebase",
 ];
+const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
+const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
+    (JUPITER_API, "org.junit.jupiter", "junit-jupiter-engine"),
+    (
+        "org.junit.platform:junit-platform-commons",
+        "org.junit.platform",
+        "junit-platform-launcher",
+    ),
+];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -259,7 +268,11 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let config = config(&manifest, &request.repositories)?;
-    let (resolved, index) = resolve(tools, &config)?;
+    let first = resolve(tools, &config)?;
+    let (resolved, index) = match with_junit_runner(&config, &first.0)? {
+        Some(config) => resolve(tools, &config)?,
+        None => first,
+    };
     let Some(body) = resolved.strip_prefix(b"{\n") else {
         return Err("the maven resolver output does not start with {".to_owned());
     };
@@ -272,6 +285,38 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     dx_atomic_fs::write_atomic(&lock_path, &marked)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
+}
+
+#[inline]
+pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>, String> {
+    let resolved: Value = serde_json::from_slice(resolved)
+        .map_err(|error| format!("the maven resolver output: {error}"))?;
+    let artifacts = resolved.get("artifacts");
+    if artifacts.and_then(|all| all.get(JUPITER_API)).is_none() {
+        return Ok(None);
+    }
+    let missing: Vec<Value> = JUNIT_RUNNER
+        .into_iter()
+        .filter_map(|(api, group, artifact)| {
+            let version = artifacts?.get(api)?.get("version")?;
+            artifacts?
+                .get(format!("{group}:{artifact}"))
+                .is_none()
+                .then(|| json!({"group": group, "artifact": artifact, "version": version}))
+        })
+        .collect();
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
+    config
+        .get_mut("artifacts")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?
+        .extend(missing);
+    serde_json::to_string_pretty(&config)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 fn parse_index(content: &[u8]) -> serde_json::Result<Index> {

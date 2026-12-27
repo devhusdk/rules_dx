@@ -27,15 +27,10 @@ oci_image_from_binary(
     structure_tests = ["image_structure_test.yaml"],
 )
 
-rust_binary(
-    name = "hello_static",
-    srcs = ["hello.rs"],
-    platforms = ["//tools/platforms:linux_x86_64_musl"],
-)
-
 oci_image_from_binary(
     name = "image_static",
-    binary = ":hello_static",
+    binary = ":hello",
+    platforms = ["linux_x86_64_musl"],
 )
 
 oci_deploy(

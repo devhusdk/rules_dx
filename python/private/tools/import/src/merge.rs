@@ -15,6 +15,7 @@ pub(crate) struct Merged {
     pub(crate) indexes: BTreeMap<String, Index>,
     pub(crate) locked: BTreeMap<String, String>,
     pub(crate) names: BTreeMap<String, String>,
+    pub(crate) only_this_python: bool,
     pub(crate) packages: Vec<Package>,
     pub(crate) python: String,
     pub(crate) python_version: String,
@@ -44,6 +45,14 @@ impl Merged {
         merged.packages = packages;
         unmoved.extend(left);
         (merged, unmoved)
+    }
+
+    pub(crate) fn python_range(&self) -> String {
+        if self.only_this_python {
+            format!("=={}.*", self.python_version)
+        } else {
+            format!(">={}", self.python_version)
+        }
     }
 
     fn set(&mut self, file: &str, key: &str, value: String) -> Option<Unmoved> {

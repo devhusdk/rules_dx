@@ -4,7 +4,7 @@ load(":real_result_case_kinds.bzl", "split_case")
 
 visibility("private")
 
-def _iac_dirty_case(tool, cls, package, target, contains, config = "default", windows_x86_64 = True):
+def _iac_dirty_case(tool, cls, package, target, contains, config = "default"):
     return {
         "name": "real_result_%s_dirty" % tool,
         "target": "//%s:%s" % (package, target),
@@ -16,13 +16,13 @@ def _iac_dirty_case(tool, cls, package, target, contains, config = "default", wi
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
-        "windows_x86_64": windows_x86_64,
+        "windows_x86_64": True,
     }
 
 IAC_CASES = [
-    _iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "dirty", ["command-instead-of-shell"], windows_x86_64 = False),
-    dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "strict", ["strict/site.yml", "no-prompting", "complexity"], windows_x86_64 = False), name = "real_result_ansible_lint_strict"),
-    dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "become_method", ["become_method/site.yml", "schema[playbook]"], windows_x86_64 = False), name = "real_result_ansible_lint_become_method"),
+    _iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "dirty", ["command-instead-of-shell"]),
+    dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "strict", ["strict/site.yml", "no-prompting", "complexity"]), name = "real_result_ansible_lint_strict"),
+    dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "become_method", ["become_method/site.yml", "schema[playbook]"]), name = "real_result_ansible_lint_become_method"),
     dict(_iac_dirty_case("hadolint", "dockerfile", "dockerfile/tests", "ignored", ["ignored.Dockerfile", "DL4006"]), name = "real_result_hadolint_ignored"),
     _iac_dirty_case("bicep", "bicep", "bicep/tests", "dirty", ["no-unused-params", "BCP033"], "shared"),
     dict(_iac_dirty_case("bicep", "bicep", "bicep/tests", "strict_dirty", ["strict_dirty.bicep", "use-description-params", "use-description-vars", "use-description-outputs"], "shared"), name = "real_result_bicep_strict_dirty"),

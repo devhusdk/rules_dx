@@ -219,10 +219,6 @@ services:
         tags:
             - phpstan.rules.rule
     -
-        class: PHPStan\Rules\StrictCalls\DynamicCallOnStaticMethodsRule
-        tags:
-            - phpstan.rules.rule
-    -
         class: PHPStan\Rules\StrictCalls\DynamicCallOnStaticMethodsCallableRule
         tags:
             - phpstan.rules.rule

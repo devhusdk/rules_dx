@@ -3,6 +3,7 @@ load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//php:defs.bzl", "php_bench")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -28,9 +29,24 @@ check_results_tests(
             "php",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["php"],
     },
     owner = "sum_bench",
+)
+
+php_bench(
+    name = "type_dirty_bench",
+    srcs = ["TypeDirtyBench.php"],
+    tags = ["manual"],
+)
+
+dx_typecheck_error_test(
+    name = "bench_typecheck_error_test",
+    lang = "php",
+    line = 12,
+    rule = "phpstan/argument.type",
+    source = "TypeDirtyBench.php",
+    target = ":type_dirty_bench.typecheck",
 )
 
 dx_runner_attr_test(

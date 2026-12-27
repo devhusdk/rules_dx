@@ -33,6 +33,7 @@ ClangSyntaxInfo = provider(
         "tidy_inputs": "list of depset of File: the clang-tidy action inputs, one per clang-tidy action.",
         "tidy_sources": "list of string: the source path of each tidy_diagnostics entry.",
         "tidy_disabled_checks": "list of string: checks turned off on top of the clang-tidy config.",
+        "tidy_unsupported": "string: why clang-tidy skips the CUDA sources of this target, or \"\".",
         "tidy_error": "string: why clang-tidy cannot run on this target, empty when a clang_tidy config is bound.",
     },
 )
@@ -262,9 +263,9 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
 def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = [], resource_dir = ""):
     """Projects an nvcc compile command line into a clang-tidy command line (`-x cuda`)."""
     if len(argv) == 0 or argv[0].replace("\\", "/").rpartition("/")[2] not in ["nvcc", "nvcc.exe"]:
-        return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy")
+        return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy", unsupported = "")
     if src == "" or src not in argv:
-        return struct(argv = [], error = "the source " + src + " is not on the compile command line")
+        return struct(argv = [], error = "the source " + src + " is not on the compile command line", unsupported = "")
     root = argv[0].replace("\\", "/").rpartition("/")[0].rpartition("/")[0]
 
     flags = ["-x", "cuda", "--cuda-host-only", "-nocudalib", "-Wno-unknown-cuda-version", "-Wno-builtin-macro-redefined"]
@@ -296,7 +297,7 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
                     flags += ["-Xclang", part]
                     host_value = True
                 elif part.startswith("/"):
-                    return struct(argv = [], error = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s)" % part)
+                    return struct(argv = [], error = "", unsupported = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s)" % part)
                 elif part in _CUDA_HOST_VALUE_FLAGS:
                     flags.append(part)
                     host_value = True
@@ -310,11 +311,11 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
         elif arg in ["-ccbin", "--compiler-bindir"] and i < len(argv):
             host = argv[i].replace("\\", "/").rpartition("/")[2].lower()
             if host in ["cl", "cl.exe", "clang-cl", "clang-cl.exe"]:
-                return struct(argv = [], error = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s %s)" % (arg, argv[i]))
+                return struct(argv = [], error = "", unsupported = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s %s)" % (arg, argv[i]))
             i += 1
         elif arg in ["-o", "-MF", "-MT", "-arch", "-code", "-gencode", "--output-file"] and i < len(argv):
             i += 1
-    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "", unsupported = "")
 
 def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
@@ -614,6 +615,7 @@ def _clang_syntax_impl(target, ctx):
     tidy_config = ""
     tidy_closure = depset()
     tidy_error = ""
+    tidy_unsupported = ""
     tidy_disabled = []
     if tidy_target:
         tidy_config = tidy_target[DxNativeConfigInfo].config.path
@@ -662,6 +664,9 @@ def _clang_syntax_impl(target, ctx):
                 continue
             src = nvcc_syntax_source(list(argv))
             tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled, tidy_resources.path)
+            if tidy_argv.unsupported:
+                tidy_unsupported = tidy_argv.unsupported
+                continue
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s_%d.log" % (target.label.name, i))
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
@@ -751,7 +756,7 @@ def _clang_syntax_impl(target, ctx):
         sources.append(src)
         diagnostics.append(log)
         statuses.append(status)
-    info = ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, driver = driver, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs)
+    info = ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, driver = driver, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs, tidy_unsupported = tidy_unsupported)
     return [info, _syntax_outputs(info)]
 
 clang_syntax_aspect = aspect(

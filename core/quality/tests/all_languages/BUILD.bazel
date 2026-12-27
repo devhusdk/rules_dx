@@ -373,7 +373,6 @@ consumer_policy_tests(
             "config": "shared",
             "macos_x86_64_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_ansible",
-            "windows_arm64_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
         },
         {
             "case": "cloudformation_linted",

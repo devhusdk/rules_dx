@@ -55,7 +55,9 @@ IMAGE_RUNTIMES = {
 
 _IMAGE_PLATFORMS = {
     "linux_arm64": "linux/arm64",
+    "linux_arm64_musl": "linux/arm64",
     "linux_x86_64": "linux/amd64",
+    "linux_x86_64_musl": "linux/amd64",
 }
 
 IMAGE_LABEL_PLATFORMS = {str(PLATFORM_LABELS[name]): platform for name, platform in _IMAGE_PLATFORMS.items()}
@@ -73,8 +75,8 @@ def image_options_error(binary, base, platforms, main = None, main_class = None,
         if platform not in IMAGE_LABEL_PLATFORMS:
             return ("oci_image_from_binary: invalid platform '" + str(platform) +
                     "': want one of " + ", ".join(_IMAGE_PLATFORMS))
-    if len(depset(platforms).to_list()) != len(platforms):
-        return "oci_image_from_binary: want each platform once, got " + ", ".join(platforms)
+    if len({IMAGE_LABEL_PLATFORMS[platform]: True for platform in platforms}) != len(platforms):
+        return "oci_image_from_binary: want one platform per architecture, got " + ", ".join(platforms)
     if runtime and base not in IMAGE_RUNTIMES:
         return "oci_image_from_binary: runtime only applies to the python, java, node and dotnet bases"
     if base in ("python", "node", "dotnet") and not main:

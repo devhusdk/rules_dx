@@ -61,6 +61,7 @@ func NewLanguage() language.Language {
 		QualifiedIDs:   declaredModule,
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
+		SharedTests:    true,
 		IsStdLib:       IsStdLib,
 		ImplicitDeps:   []string{preludeDep},
 		CompileDeps:    []string{"exports", "narrowed_deps"},
@@ -75,18 +76,20 @@ func NewLanguage() language.Language {
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	setups := cabalSetups(args, rep)
 	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
-	imported := common.ImportedInDir(args, languageName, compiled, func(content []byte) []string { return Parse(content).Imports }, rep)
+	imported := importedElsewhere(args, rep)
+	shared := sharedTests(args, common.FileOwners(args, kinds), imported, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(file string) bool { return compiled(file) && !IsTestSource(file) },
+		IsSource:     func(file string) bool { return compiled(file) && (!IsTestSource(file) || shared[file]) },
+		IsMainFile:   func(file string) bool { return !IsTestSource(file) },
 		DirName:      DirTargetName,
 		Parse:        Parse,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
 			Implicit: []string{preludeDep},
-			Shared: func(_ string, parsed common.ParsedSource) bool {
-				return imported(common.MustAs[string](parsed.Facts))
+			Shared: func(file string, parsed common.ParsedSource) bool {
+				return imported(common.MustAs[string](parsed.Facts), file)
 			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, _ string, _ []byte, parsed common.ParsedSource) error {
 				setMainFunction(r, existing.Rule, common.MustAs[string](parsed.Facts))

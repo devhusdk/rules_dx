@@ -67,6 +67,11 @@ An `apple_ios_xcframework` with `hdrs` declares them as `<name>_headers.format`,
 `<name>_headers.lint` and `<name>_headers.typecheck`.
 `dx lint //...` runs them too, unless you tag the target `manual`.
 
+The checks run on a Mac only. The sources of `entry` belong to the library you name there, so
+its own checks cover them and the app does not check them again. If that library builds only for
+iOS, give it `target_compatible_with = ["@platforms//os:ios"]`. The checks of a
+`swift_library` or `cc_objc_library` with that line build for the iOS simulator.
+
 These names are reserved. If your `BUILD` file already has a target with one of
 them, Bazel stops with an error that the name is already used. Rename your
 target, or turn that check off with its tag.

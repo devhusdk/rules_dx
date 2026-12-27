@@ -45,6 +45,7 @@ def _setup_test(aspect, flags):
 _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
 _clang_syntax_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default"])
 _clang_tidy_setup_test = _setup_test(real_cc_lint_aspect, TEST_CONFIGS["default"])
+_clang_tidy_msvc_setup_test = _setup_test(real_cc_lint_aspect, TEST_CONFIGS["default_msvc"])
 _lychee_setup_test = _setup_test(real_lint_aspect, TEST_CONFIGS["default"])
 _nvcc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default"])
 _nvcc_msvc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default_msvc"])
@@ -80,6 +81,15 @@ _CLANG_TIDY_CASES = {
     "clang_tidy_textual_only": dict(target = "//core/quality/testdata/clang_syntax:textual_only", tool = "clang_tidy", skipped = ["clang_tidy on " + _TEXTUAL_CC], fix = "include as text"),
 }
 
+_CUDA_TIDY_CASES = {
+    "clang_tidy_cuda_msvc_flag": dict(target = "//core/quality/testdata/nvcc_syntax:msvc_flag", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/clean.cu"], fix = "MSVC host compiler"),
+}
+
+_CUDA_TIDY_MSVC_CASES = {
+    "msvc_clang_tidy_cuda": dict(target = "//core/quality/testdata/nvcc_syntax:clean", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/clean.cu core/quality/testdata/nvcc_syntax/clean.cuh"], fix = "MSVC host compiler", target_compatible_with = ["@platforms//os:windows"]),
+    "msvc_clang_tidy_cuda_with_only_headers": dict(target = "//core/quality/testdata/nvcc_syntax:dep", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/dep.cuh core/quality/testdata/nvcc_syntax/host_only.cuh"], fix = "MSVC host compiler", target_compatible_with = ["@platforms//os:windows"]),
+}
+
 _WEB_APP_PAGE = "javascript/tests/fixtures/web_app/index.html"
 
 _LYCHEE_CASES = {
@@ -90,6 +100,7 @@ _LYCHEE_CASES = {
 _NVCC_CASES = {
     "cuda_with_compile_command": dict(target = "//core/quality/testdata/nvcc_syntax:clean", tool = "nvcc_syntax", checked = ["core/quality/testdata/nvcc_syntax/" + name for name in ["clean.cu", "clean.cuh"]]),
     "cuda_with_only_headers": dict(target = "//core/quality/testdata/nvcc_syntax:dep", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/dep.cuh core/quality/testdata/nvcc_syntax/host_only.cuh"], fix = "compiles no CUDA source"),
+    "cuda_with_empty_source": dict(target = "//core/quality/testdata/nvcc_syntax:empty_source", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/dep.cuh"], fix = "compiles no CUDA source"),
     "cuda_with_options_file": dict(target = "//core/quality/testdata/nvcc_syntax:options_file", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/clean.cu"], fix = "--options-file=nvcc.opts"),
 }
 
@@ -113,7 +124,7 @@ _VALE_CASES = {
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_lychee_setup_test, _LYCHEE_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
+    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES | _CUDA_TIDY_CASES), (_clang_tidy_msvc_setup_test, _CUDA_TIDY_MSVC_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_lychee_setup_test, _LYCHEE_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(

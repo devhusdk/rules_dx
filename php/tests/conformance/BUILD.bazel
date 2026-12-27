@@ -168,7 +168,7 @@ dx_conformance_suite(
     for owner, typecheck in {
         "conformance": ["php"],
         "hello": ["php"],
-        "pass_subject_test": [],
+        "pass_subject_test": ["php"],
     }.items()
 ]
 

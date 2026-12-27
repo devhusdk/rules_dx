@@ -75,7 +75,27 @@ Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
 
 ## Tests
 
-A `kotlin_test` whose `main_class` is the JUnit console launcher,
+Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+
+```starlark
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "greet_test",
+    srcs = ["GreetTest.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+```
+
+`dx generate` writes all of this for you, and adds the engine and
+the launcher to your lock.
+
+A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.
 

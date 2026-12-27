@@ -19,6 +19,7 @@ load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
 load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
+load(":gcc_releases_tests.bzl", "gcc_releases_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
 load(":msvc_exec_tests.bzl", "msvc_exec_tests")
@@ -213,6 +214,11 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+gcc_releases_tests(
+    name = "gcc_releases",
+    size = "small",
 )
 
 cc_hub_tests(
@@ -805,7 +811,6 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//cc/tests/fixtures/custom_gcc",
         "//cc/tests/fixtures/googletest:greeter_test",
         "//cc/tests/fixtures/lcov_accounting:accounting_test",
         "//cc/tests/fixtures/lcov_accounting:partial_test",
@@ -917,6 +922,7 @@ starlark_library(
         "cuda_sdk_version.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
+        "gcc_releases_tests.bzl",
         "gcc_unused_files.bzl",
         "header_language_tests.bzl",
         "hub_tests.bzl",

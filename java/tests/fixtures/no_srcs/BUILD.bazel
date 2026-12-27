@@ -49,3 +49,10 @@ starlark_library(
     testonly = True,
     srcs = ["BUILD.bazel"],
 )
+
+java_test(
+    name = "test_suite",
+    srcs = ["TestSuite.java"],
+    test_class = "no_srcs.TestSuite",
+    deps = [":impl"],
+)

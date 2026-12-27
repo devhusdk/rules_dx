@@ -2197,7 +2197,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_clean/playbooks/site.yml": "---\n- name: Clean play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: Report readiness\n      ansible.builtin.debug:\n        msg: ready\n",
             "matrix/ansible_clean/roles/web/tasks/main.yml": "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fail",
@@ -2209,7 +2209,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_dirty/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
             "matrix/ansible_dirty/roles/web/tasks/main.yml": "---\n- debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_syntax_error",
@@ -2220,7 +2220,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_broken/playbooks/site.yml": "---\n- name: Broken play\n  hosts: all\n  bogus_key: true\n  tasks:\n    - name: Report\n      ansible.builtin.debug:\n        msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fix",
@@ -2231,7 +2231,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_fix/playbooks/site.yml": "---\n- name: Fixable play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_config",
@@ -2242,7 +2242,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_config/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":ansible_lint_cfg/ansible_lint.yml",
     ),
     matrix_case(
@@ -2254,7 +2254,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_profile_strict/playbooks/site.yml": "---\n- name: Profile play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
     ),
     matrix_case(
@@ -2539,7 +2539,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.tiny.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2563,7 +2563,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections_missing/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.absent.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",

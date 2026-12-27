@@ -26,10 +26,7 @@ fn wanted(merged: &Merged) -> String {
     }
     let mut doc = DocumentMut::new();
     let _format = doc.insert("version", value(1));
-    let _python = doc.insert(
-        "requires-python",
-        value(format!(">={}", merged.python_version)),
-    );
+    let _python = doc.insert("requires-python", value(merged.python_range()));
     let _packages = doc.insert("package", Item::ArrayOfTables(packages));
     doc.to_string()
 }
@@ -62,6 +59,10 @@ pub(crate) fn uv_lock(
     fs::read_to_string(folder.join(FILE))
         .map(Some)
         .map_err(failed)
+}
+
+pub(crate) fn has_no_solution(error: &Error) -> bool {
+    reason(error).contains("No solution found")
 }
 
 pub(crate) fn reason(error: &Error) -> String {

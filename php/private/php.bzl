@@ -218,7 +218,7 @@ def _php_test_impl(ctx):
     extra = [phpunit] + ([ctx.file.config] if ctx.file.config else [])
     return [
         info,
-        PhpTestInfo(autoload_root = root, ini = ctx.attr.ini, tokens = tokens),
+        PhpTestInfo(autoload_root = root, framework_phars = [phpunit] + ctx.files.framework_phars, ini = ctx.attr.ini, tokens = tokens),
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, [tree] + extra, [], base)),
         OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = depset([tree])),
         _instrumented(ctx),
@@ -262,6 +262,7 @@ php_test = rule(
     doc = "Runs PHPUnit test files on the pinned PHP and PHPUnit. An empty suite, a risky test, test output and any PHP deprecation, notice or warning fail it.",
     attrs = _RUN_ATTRS | {
         "config": attr.label(allow_single_file = [".xml", ".dist"], doc = "A phpunit.xml; without it PHPUnit runs with --no-configuration."),
+        "framework_phars": attr.label_list(allow_files = [".phar"], doc = "More phars whose classes the checked files use, for the type check."),
         "srcs": attr.label_list(mandatory = True, allow_files = PHP_SOURCE_EXTS, doc = "PHPUnit test files PHPUnit runs."),
         "_phpunit": attr.label(default = _PHPUNIT, allow_single_file = True, doc = "The pinned PHPUnit phar."),
     },

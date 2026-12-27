@@ -47,19 +47,19 @@ def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["wind
 _PYTHON_SOURCE = "@rules_dx//core/quality/tools/python:"
 
 PYTHON_BUNDLE_TOOLS = {
-    "ansible_lint_tool": struct(launcher = "ansible_lint", source = _PYTHON_SOURCE + "ansible_lint_tool", missing = ["windows_arm64"]),
-    "cfn_lint": struct(launcher = "cfn_lint", source = _PYTHON_SOURCE + "cfn_lint", missing = []),
-    "cmakelint": struct(launcher = "cmakelint", source = _PYTHON_SOURCE + "cmakelint", missing = []),
-    "djlint": struct(launcher = "djlint", source = _PYTHON_SOURCE + "djlint", missing = []),
-    "docstrfmt": struct(launcher = "docstrfmt", source = _PYTHON_SOURCE + "docstrfmt", missing = []),
-    "mbake": struct(launcher = "mbake", source = _PYTHON_SOURCE + "mbake", missing = []),
-    "sqlfluff": struct(launcher = "sqlfluff", source = _PYTHON_SOURCE + "sqlfluff", missing = []),
-    "yamllint": struct(launcher = "yamllint", source = _PYTHON_SOURCE + "yamllint", missing = []),
+    "ansible_lint_tool": struct(launcher = "ansible_lint", source = _PYTHON_SOURCE + "ansible_lint_tool"),
+    "cfn_lint": struct(launcher = "cfn_lint", source = _PYTHON_SOURCE + "cfn_lint"),
+    "cmakelint": struct(launcher = "cmakelint", source = _PYTHON_SOURCE + "cmakelint"),
+    "djlint": struct(launcher = "djlint", source = _PYTHON_SOURCE + "djlint"),
+    "docstrfmt": struct(launcher = "docstrfmt", source = _PYTHON_SOURCE + "docstrfmt"),
+    "mbake": struct(launcher = "mbake", source = _PYTHON_SOURCE + "mbake"),
+    "sqlfluff": struct(launcher = "sqlfluff", source = _PYTHON_SOURCE + "sqlfluff"),
+    "yamllint": struct(launcher = "yamllint", source = _PYTHON_SOURCE + "yamllint"),
 }
 
 def _python(name, tool):
     """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {}, job = "python")
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = _PYTHON_BUNDLE_HOSTS, fallbacks = {}, job = "python")
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",

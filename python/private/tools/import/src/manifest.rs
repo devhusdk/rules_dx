@@ -133,10 +133,7 @@ pub(crate) fn text(mut doc: DocumentMut, merged: &Merged) -> Result<String, Erro
         root.map_or(NAMELESS, |(name, _)| name.as_str()),
     );
     default_to(project, "version", UNVERSIONED);
-    let _python = project.insert(
-        "requires-python",
-        value(format!(">={}", merged.python_version)),
-    );
+    let _python = project.insert("requires-python", value(merged.python_range()));
     let main = groups.remove("").unwrap_or_default();
     let _dependencies = project.insert("dependencies", list(main));
     for (group, lines) in groups {

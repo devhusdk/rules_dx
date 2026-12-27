@@ -27,7 +27,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let (files, mut unmoved) = sources::chosen(request);
     let (projects, failed) = read(tools, request, files)?;
     unmoved.extend(failed);
-    let (merged, left) = Merged::new(projects);
+    let (mut merged, left) = Merged::new(projects);
     unmoved.extend(left);
     if merged.is_empty() {
         return Ok(Imported {
@@ -35,8 +35,26 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
             ..Imported::default()
         });
     }
-    let manifest = manifest::text(base, &merged)?;
-    let extra = match lock::uv_lock(tools, &merged, &manifest) {
+    let mut manifest = manifest::text(base.clone(), &merged)?;
+    let mut locked = lock::uv_lock(tools, &merged, &manifest);
+    if locked.as_ref().is_err_and(lock::has_no_solution) {
+        merged.only_this_python = true;
+        let narrow = manifest::text(base, &merged)?;
+        if let Ok(lock) = lock::uv_lock(tools, &merged, &narrow) {
+            unmoved.push(Unmoved {
+                file: MANIFEST.to_owned(),
+                line: None,
+                next: format!(
+                    "no versions of the packages fit there; dx runs Python {}",
+                    merged.python_version
+                ),
+                what: format!("Python versions after {}", merged.python_version),
+            });
+            manifest = narrow;
+            locked = Ok(lock);
+        }
+    }
+    let extra = match locked {
         Ok(lock) => lock
             .map(|text| (lock::FILE.to_owned(), text))
             .into_iter()

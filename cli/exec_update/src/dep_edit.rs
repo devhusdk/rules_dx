@@ -15,6 +15,7 @@ use dx_exec_core::common::{
     report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
+use dx_exec_core::module_graph;
 use dx_exec_reports::uv_tools;
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_path_resolve::workspace;
@@ -35,7 +36,10 @@ use dx_update::pins::DigestSources;
 use std::env;
 use std::io;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+const MODULE_BAZEL: &str = "MODULE.bazel";
+const MODULE_BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
 pub(crate) struct EditVerb {
     pub command: &'static str,
@@ -64,10 +68,35 @@ impl EditVerb {
     }
 }
 
+pub(crate) struct ModulePin {
+    pub directory: PathBuf,
+    pub module: String,
+    pub version: String,
+}
+
+impl ModulePin {
+    pub(crate) fn of(target: &DepTarget, version: &str) -> Option<Self> {
+        let is_bazel = target.is_configured_bazel()
+            || (target.configured.is_none() && target.set == UpdateSet::Bazel);
+        let manifest = Path::new(target.target_manifest());
+        let name = manifest.file_name()?.to_str()?;
+        (is_bazel && name.ends_with(MODULE_BAZEL)).then(|| Self {
+            directory: manifest
+                .parent()
+                .filter(|_| name == MODULE_BAZEL)
+                .unwrap_or_else(|| Path::new(""))
+                .to_owned(),
+            module: target.package.clone(),
+            version: version.to_owned(),
+        })
+    }
+}
+
 pub(crate) struct DepEdit<'input> {
     pub digest_sources: DigestSources,
     pub edited: String,
     pub kept: String,
+    pub pin: Option<ModulePin>,
     pub selector: &'input str,
     pub target: &'input DepTarget,
     pub verb: &'input EditVerb,
@@ -405,12 +434,35 @@ pub(crate) fn write_and_refresh(
     } else {
         None
     };
+    let module_guard = edit.pin.as_ref().map(|pin| {
+        let lock = pin.directory.join(MODULE_BAZEL_LOCK);
+        let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
+        FileGuard::take(
+            workspace,
+            manifests.chain([lock.to_string_lossy().as_ref()]),
+        )
+    });
     if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)
             .map(|&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest, &error);
+    }
+    if let (Some(pin), Some(guard)) = (&edit.pin, module_guard)
+        && let Err(problem) = graph_takes(pin, &invocation.bazel_head(), query_runner, workspace)
+    {
+        let failure = with_rollback(DxError::failure(problem), &guard.restore(workspace));
+        return report_dx_error(
+            invocation.output,
+            out,
+            err,
+            verb.failure_code,
+            &failure.reworded(format!(
+                "failed to {} {}: {failure}",
+                verb.noun, edit.selector
+            )),
+        );
     }
     let mut sources = edit.digest_sources.clone();
     if let Some(guard) = pins_guard {
@@ -494,6 +546,26 @@ pub(crate) fn write_and_refresh(
         plan,
         verbose,
     )
+}
+
+fn graph_takes(
+    pin: &ModulePin,
+    head: &dx_process::BazelHead,
+    query_runner: &dyn QueryRunner,
+    workspace: &Path,
+) -> Result<(), String> {
+    let ModulePin {
+        directory,
+        module,
+        version,
+    } = pin;
+    let root = workspace.join(directory);
+    match module_graph::versions(head, query_runner, &root)?.get(module) {
+        Some(needed) if !needed.is_empty() && needed != version => Err(format!(
+            "the module graph needs {module} {needed}, not {version}; use {needed} or a newer version"
+        )),
+        Some(_) | None => Ok(()),
+    }
 }
 
 pub(crate) fn regenerate_pins(
@@ -1094,6 +1166,91 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 
 #[cfg(test)]
 mod tests {
+    mod module_pins {
+        use super::*;
+        use dx_plan::resolve::QueryResult;
+        use std::fs;
+
+        struct Resolves(&'static str);
+
+        impl QueryRunner for Resolves {
+            fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                assert!(
+                    !argv.iter().any(|arg| arg.starts_with("--config")),
+                    "`bazel mod` takes no build config: {argv:?}"
+                );
+                fs::write(cwd.join(MODULE_BAZEL_LOCK), "relocked")?;
+                let graph =
+                    serde_json::json!({"dependencies": [{"name": "fmt", "version": self.0}]});
+                Ok(QueryResult {
+                    code: Some(i32::from(self.0.is_empty())),
+                    stdout: graph.to_string().into_bytes(),
+                    stderr: Vec::new(),
+                })
+            }
+        }
+
+        #[test]
+        fn a_module_version_the_graph_overrules_leaves_the_files_as_they_were() {
+            let before = "module(name = \"m\")\n";
+            let added = "module(name = \"m\")\nbazel_dep(name = \"fmt\", version = \"11.0.2\")\n";
+            for (needed, refusal) in [
+                ("11.0.2", None),
+                ("12.2.0", Some("needs fmt 12.2.0, not 11.0.2")),
+                ("", Some("`bazel mod graph` failed")),
+            ] {
+                let env = TestEnv::new("module-pin");
+                fs::write(env.workspace.join("MODULE.bazel"), before).unwrap();
+                let words = ["add", "bazel:fmt", "11.0.2", "--apply"];
+                let invocation = args::parse(&cli::strings(&words)).expect("parse");
+                let target = DepTarget {
+                    set: UpdateSet::Bazel,
+                    package: "fmt".to_owned(),
+                    manifest: None,
+                    configured: None,
+                };
+                let verb = EditVerb {
+                    command: "add",
+                    failure_code: ErrorCode::PackageEditFailed,
+                    noop_note: "already declared",
+                    notice_code: NoticeCode::AddDeclared,
+                    noun: "add",
+                    whole_set: false,
+                };
+                let edit = DepEdit {
+                    digest_sources: DigestSources::default(),
+                    edited: "added".to_owned(),
+                    kept: "kept".to_owned(),
+                    pin: ModulePin::of(&target, "11.0.2"),
+                    selector: "bazel:fmt",
+                    target: &target,
+                    verb: &verb,
+                };
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let io = EditIo {
+                    err: &mut err,
+                    out: &mut out,
+                    query_runner: &Resolves(needed),
+                    runner: &ExitZero,
+                    workspace: &env.workspace,
+                };
+                let planned = [("MODULE.bazel".to_owned(), added.to_owned())];
+                let code = write_and_refresh(&edit, &invocation, io, &planned, false);
+                let said = String::from_utf8_lossy(&err);
+                let module = fs::read_to_string(env.workspace.join("MODULE.bazel")).unwrap();
+                let has_lock = env.workspace.join(MODULE_BAZEL_LOCK).exists();
+                if let Some(refusal) = refusal {
+                    assert_ne!(code, 0i32, "{needed}: {said}");
+                    assert!(said.contains(refusal), "{needed}: {said}");
+                    assert_eq!((module.as_str(), has_lock), (before, false), "{needed}");
+                } else {
+                    assert_eq!(code, 0i32, "{needed}: {said}");
+                    assert_eq!(module, added, "{needed}");
+                }
+            }
+        }
+    }
+
     mod pins_regeneration {
         use super::*;
         use crate::test_env::{CannotStart, LAUNCH_ERRORS, generator_of};
@@ -1476,6 +1633,7 @@ mod tests {
             digest_sources: DigestSources::default(),
             verb: &VERB,
             target,
+            pin: None,
             selector: "cargo:anyhow",
             edited: "widened cargo:anyhow to 1.2.3 in the manifest".to_owned(),
             kept: "widen kept in the manifest".to_owned(),

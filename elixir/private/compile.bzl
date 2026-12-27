@@ -39,13 +39,14 @@ def add_mix_config(args, config):
     """Adds the argument that makes the Elixir driver load one Mix configuration."""
     args.add_all([config.entry], before_each = "--mix-config", format_each = config.env + ":%s")
 
-def elixirc_arguments(args, label, erl_libs, erlang, opts, srcs, config = None):
+def elixirc_arguments(args, label, erl_libs, erlang, opts, srcs, config = None, no_warn_undefined = []):
     """Adds the arguments both commands of the Elixir driver that run elixirc end with; the compiler runs in the package of label."""
     args.add("/".join([part for part in [label.workspace_root, label.package] if part]) or ".")
     args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
     args.add_all(erlang, before_each = "--erlang")
     if config:
         add_mix_config(args, config)
+    args.add_all(no_warn_undefined, before_each = "--no-warn-undefined")
     args.add_all(opts)
     args.add("--")
     args.add_all(srcs)
@@ -64,7 +65,7 @@ def _compile(ctx, dest, deps, config, libs_name):
     args.add_all([out], expand_directories = False)
     args.add(erl_libs.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
-    elixirc_arguments(args, ctx.label, erl_libs, ctx.files.erlang, ctx.attr.elixirc_opts, ctx.files.srcs, config)
+    elixirc_arguments(args, ctx.label, erl_libs, ctx.files.erlang, ctx.attr.elixirc_opts, ctx.files.srcs, config, ctx.attr.no_warn_undefined)
     ctx.actions.run(
         mnemonic = "ELIXIRC",
         progress_message = "Compiling %{label} with elixirc" + (" for " + config.env if config else ""),
@@ -107,6 +108,7 @@ elixir_bytecode = rule(
         "erlang": attr.label_list(allow_files = [".beam"], doc = "The compiled Erlang modules of the same application, which the sources can call at compile time."),
         "mix_config": attr.label_list(allow_files = [".exs"], doc = "config.exs and the files it imports, loaded before the compile."),
         "mix_env": attr.string(values = ["", "dev", "prod", "test"], doc = "The Mix environment of builds and tests; empty is prod under -c opt, dev otherwise, and test for tests."),
+        "no_warn_undefined": attr.string_list(doc = "Modules and functions, written as in Elixir, whose absence is no warning."),
         "priv": attr.label_list(allow_files = True, doc = "Files of the priv directory, which the sources can read at compile time."),
         "srcs": attr.label_list(allow_files = [".ex"], doc = "Elixir sources."),
         "_driver": _DRIVER_ATTR,
@@ -180,7 +182,7 @@ elixir_app_info = rule(
     provides = [ErlangAppInfo],
 )
 
-def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = [], erlc_opts = [], deps = [], priv = [], mix_config = [], mix_env = "", target_compatible_with = None, testonly = False, tags = None, **kwargs):
+def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = [], erlc_opts = [], deps = [], priv = [], mix_config = [], mix_env = "", no_warn_undefined = [], target_compatible_with = None, testonly = False, tags = None, **kwargs):
     """Compiles `srcs` into the application `app_name`; kwargs go to its .app file."""
     common = dict(target_compatible_with = target_compatible_with, testonly = testonly, tags = tags)
     app_file(
@@ -219,6 +221,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         erlang = erlang,
         mix_config = mix_config,
         mix_env = mix_env,
+        no_warn_undefined = no_warn_undefined,
         priv = priv,
         deps = deps,
         **common,

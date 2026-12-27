@@ -58,10 +58,10 @@
 			}
 		},
 		"julia_internal": {
-			"release": "prebuilt-julia_internal-ae23019e242f",
+			"release": "prebuilt-julia_internal-a487cb6b8bef",
 			"sha256": {
-				"linux_arm64": "73826ee0abaf23914726e72ab3c92a835810b1ce1140919a3d4c3150c9418761",
-				"linux_x86_64": "61614c282acc5128e8c269078cad68ac955f158e6e3893f315a62c380089c674"
+				"linux_arm64": "5f54d5ffa04150358a47bbff474023347f1be9a96cc24a5a41fbbbea084305c9",
+				"linux_x86_64": "09972b6942c6c204b7c569ec07664213886704d4e6a0212bb5c57ed781a6e305"
 			}
 		},
 		"kcov": {

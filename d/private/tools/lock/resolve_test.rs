@@ -1,12 +1,12 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
-    use serde_json::json;
+    use serde_json::{Value, json};
     use std::fs;
     use std::io;
     use std::path::Path;
 
-    use d_lock::{Dub, archive_url, versions_url};
+    use d_lock::{Dub, archive_url, info_url};
     use dx_archive::ZipWriter;
     use dx_lock::{Download, Error, Lock, Outcome, Spec};
     use dx_lock_testing::NoFetch;
@@ -16,18 +16,25 @@ mod tests {
 
     const MANIFEST: &str = "{\"name\": \"app\", \"dependencies\": {\"silly\": \"~>1.1.0\"}}\n";
 
+    fn info(versions: &[Value]) -> Result<Vec<u8>, Error> {
+        serde_json::to_vec(&json!({"versions": versions}))
+            .map_err(|error| Error::new(error.to_string()))
+    }
+
     struct Registry(RefCell<Vec<String>>);
 
     impl Download for Registry {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.0.borrow_mut().push(url.to_owned());
             match url {
-                "https://code.dlang.org/api/packages/silly/versions" => Ok(
-                    br#"["~master", "1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0-rc.1"]"#.to_vec(),
+                "https://code.dlang.org/api/packages/silly/info" => info(
+                    &["~master", "1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0-rc.1"]
+                        .map(|version| json!({"version": version})),
                 ),
-                "https://code.dlang.org/api/packages/base/versions" => {
-                    Ok(br#"["0.1.0", "0.2.0", "0.2.3", "0.3.0"]"#.to_vec())
-                }
+                "https://code.dlang.org/api/packages/base/info" => info(
+                    &["0.1.0", "0.2.0", "0.2.3", "0.3.0"]
+                        .map(|version| json!({"version": version})),
+                ),
                 SILLY => fs::read(dx_testing::env_file("SILLY"))
                     .map_err(|error| Error::new(error.to_string())),
                 BASE => fs::read(dx_testing::env_file("BASE"))
@@ -36,6 +43,8 @@ mod tests {
             }
         }
     }
+
+    const REGISTRY_RECIPE: &str = "registry recipe";
 
     type Files<'text> = &'text [(&'text str, &'text str)];
 
@@ -47,7 +56,7 @@ mod tests {
             for &(name, version, files) in self.0 {
                 if url == archive_url(name, version) {
                     let mut writer = ZipWriter::new();
-                    for &(file, text) in files {
+                    for &(file, text) in files.iter().filter(|file| file.0 != REGISTRY_RECIPE) {
                         writer
                             .add_file(&format!("{name}-{version}/{file}"), text.as_bytes(), 0o644)
                             .map_err(failed)?;
@@ -55,16 +64,27 @@ mod tests {
                     return writer.finish().map_err(failed);
                 }
             }
-            let versions: Vec<&str> = self
+            let versions: Vec<Value> = self
                 .0
                 .iter()
-                .filter(|release| url == versions_url(release.0))
-                .map(|release| release.1)
+                .filter(|release| url == info_url(release.0))
+                .map(|release| {
+                    let mut recipe = release
+                        .2
+                        .iter()
+                        .find(|file| file.0 == REGISTRY_RECIPE)
+                        .map_or_else(
+                            || json!({}),
+                            |file| serde_json::from_str(file.1).expect("recipe"),
+                        );
+                    recipe["version"] = json!(release.1);
+                    recipe
+                })
                 .collect();
             if versions.is_empty() {
                 return Err(Error::new("not found"));
             }
-            serde_json::to_vec(&versions).map_err(|error| Error::new(error.to_string()))
+            info(&versions)
         }
     }
 
@@ -252,8 +272,15 @@ mod tests {
     fn a_package_that_cannot_be_built_says_why() {
         for (files, want) in [
             (
-                &[("dub.sdl", "name \"lib\""), ("source/lib.d", "")][..],
-                "package lib 1.0.0: uses dub.sdl, which is not supported yet; only dub.json packages can be locked",
+                &[
+                    ("dub.sdl", "dependency \"near\" path=\"near\""),
+                    (
+                        REGISTRY_RECIPE,
+                        "{\"dependencies\": {\"near\": {\"path\": \"near\"}}}",
+                    ),
+                    ("source/lib.d", ""),
+                ][..],
+                "package lib 1.0.0: dependency near is selected by path or repository; only registry versions are supported",
             ),
             (
                 &[("source/lib.d", "")][..],
@@ -327,6 +354,18 @@ mod tests {
                 &["only"][..],
                 json!({"imports": ["."], "srcs": ["only.d"]}),
             ),
+            (
+                &[
+                    ("dub.sdl", "sourcePaths \"code\""),
+                    (REGISTRY_RECIPE, "{\"sourcePaths\": [\"code\"]}"),
+                    ("code/one.d", ""),
+                ][..],
+                &["one"][..],
+                json!({
+                    "imports": ["code"],
+                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                }),
+            ),
         ] {
             let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
             let catalog = Catalog(&[("lib", "1.0.0", files)]);
@@ -339,6 +378,34 @@ mod tests {
             assert_eq!(package.provides, provides);
             assert_eq!(package.extra.get("d_library"), Some(&layout));
         }
+    }
+
+    #[test]
+    fn a_selected_dub_sdl_package_brings_the_dependencies_of_its_registry_recipe() {
+        let catalog = Catalog(&[
+            (
+                "base",
+                "1.0.0",
+                &[("dub.json", "{}"), ("source/base.d", "")],
+            ),
+            (
+                "lib",
+                "1.0.0",
+                &[
+                    ("dub.sdl", "dependency \"base\" version=\"~>1.0\""),
+                    (REGISTRY_RECIPE, r#"{"dependencies": {"base": "~>1.0"}}"#),
+                    ("source/lib.d", ""),
+                ],
+            ),
+        ]);
+        let dir = set(r#"{"dependencies": {"lib": "*"}}"#);
+        fs::write(
+            dir.path().join("dub.selections.json"),
+            r#"{"fileVersion": 1, "versions": {"lib": "1.0.0"}}"#,
+        )
+        .expect("state");
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), ["base 1.0.0", "lib 1.0.0"]);
     }
 
     #[test]

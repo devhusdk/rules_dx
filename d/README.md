@@ -25,8 +25,8 @@ How each package builds:
 - Without `sourcePaths`, the `source` or `src` directory is used.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
 
-Only registry versions work. A `path` or `repository` dependency fails, and
-so does a package that has a `dub.sdl` instead of a `dub.json`.
+Only registry versions work. A `path` or `repository` dependency fails. A
+package that has a `dub.sdl` instead of a `dub.json` works.
 
 ## Generate
 

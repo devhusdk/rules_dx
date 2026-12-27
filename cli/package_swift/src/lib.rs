@@ -274,6 +274,11 @@ fn located(name: &str) -> Result<(&'static str, String), Error> {
 
 impl PackageSwift {
     #[inline]
+    pub fn requirement_code(requirement: &str) -> Result<String, Error> {
+        requirement::write(requirement).map(|(_, code)| code)
+    }
+
+    #[inline]
     #[must_use]
     pub fn template(project: &str) -> String {
         let name: String = project

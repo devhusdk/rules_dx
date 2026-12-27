@@ -9,22 +9,10 @@ The [Zig page](https://devhusdk.github.io/rules_dx/docs/languages/zig.html) show
 
 List your packages in the `.dependencies` of `build.zig.zon`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")
-   zig.lock(
-       name = "zig",
-       lock = "//:zig.lock.json",
-   )
-   use_repo(zig, "zig")
-   ```
-
-   `@zig` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It writes `zig.lock.json` beside
-   `build.zig.zon`.
-3. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
+1. Run `dx generate --apply`. It writes `zig.lock.json` beside `build.zig.zon`
+   and adds the hub to `MODULE.bazel`. `@zig` is a hub: one Bazel repository
+   that holds a target for every locked package.
+2. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
 
 The root module of a package is the first of these files that exists:
 `src/<name>.zig`, `src/root.zig`, `<name>.zig`, `src/main.zig`, `root.zig`,

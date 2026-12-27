@@ -1,0 +1,68 @@
+load("@dx_crates//swift_import:data.bzl", "all_crate_deps")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:platform_key.bzl", "only_on")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+_HOSTS = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+])
+
+rust_library(
+    name = "swift_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "swift_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
+        "//cli/package_swift:dx_package_swift",
+    ],
+)
+
+rust_binary(
+    name = "swift_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":swift_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--swift": "//swift/private/tools:swift"},
+    subcommand = "swift_import",
+    target_compatible_with = _HOSTS,
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = ["//swift/private/tools:swift"],
+    env = {"SWIFT": "$(rootpath //swift/private/tools:swift)"},
+    tags = ["block-network"],
+    target_compatible_with = _HOSTS,
+    deps = [
+        ":swift_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

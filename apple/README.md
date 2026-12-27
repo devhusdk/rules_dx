@@ -356,12 +356,18 @@ first fails. Without the preset, also add
 common --@rules_dx//apple:simulator_runtime=18.5
 ```
 
-Create and boot the simulator the tests run in. Its name must be
+Create the simulator the tests run in. Its name must be
 `dx-template iPhone 16 iOS <runtime>`:
 
 ```sh
 udid=$(xcrun simctl create "dx-template iPhone 16 iOS 18.5" "iPhone 16" \
     com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+```
+
+The tests run without booting it. To run `apple_ios_app_test` in it too,
+boot it first:
+
+```sh
 xcrun simctl bootstatus "$udid" -b
 ```
 
@@ -374,8 +380,8 @@ bazel test //:ledger_test
 Without the runtime flag, or on another host, Bazel skips the test.
 
 The test gets its `env`, `args`, runfiles and working directory as on
-macOS. It has no app around it, so test code that needs `UIApplication`
-with `apple_ios_app_test`.
+macOS. It has no app around it and no booted system, so test code that
+needs `UIApplication` or a system service with `apple_ios_app_test`.
 
 `shard_count` above 1 and coverage fail with an error that names the
 test.

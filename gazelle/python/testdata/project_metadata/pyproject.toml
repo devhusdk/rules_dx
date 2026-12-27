@@ -1,0 +1,10 @@
+[project]
+name = "min"
+version = "1.0.0"
+
+[project.scripts]
+min = "min.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

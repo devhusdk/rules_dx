@@ -1,10 +1,14 @@
 load("@rules_dx//core:defs.bzl", "html_library", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
 
 javascript_types_sources(
     name = "types_srcs",
     testonly = True,
-    data = ["app.html"],
+    data = [
+        "app.html",
+        "params.ts",
+    ],
     visibility = ["//svelte/tests/fixtures/kit_types:__pkg__"],
 )
 
@@ -16,4 +20,13 @@ starlark_library(
 html_library(
     name = "html_files",
     srcs = ["app.html"],
+)
+
+typescript_library(
+    name = "params",
+    testonly = True,
+    srcs = ["params.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//svelte/tests/fixtures/kit_types:tsconfig",
+    deps = ["//:node_modules/@sveltejs/kit"],
 )

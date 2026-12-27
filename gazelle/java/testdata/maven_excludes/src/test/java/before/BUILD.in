@@ -1,0 +1,8 @@
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "before_benchmark_test",
+    srcs = ["BeforeBenchmarkTest.java"],
+    test_class = "before.BeforeBenchmarkTest",
+    deps = ["//src/main/java/demo"],
+)

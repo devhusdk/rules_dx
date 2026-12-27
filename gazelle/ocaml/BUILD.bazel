@@ -1,9 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -18,7 +16,7 @@ go_library(
         "stdlib.go",
         "stubs.go",
     ],
-    embedsrcs = ["stdlib_modules.txt"],
+    embedsrcs = [":stdlib_modules"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -28,10 +26,9 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "//gazelle/ocaml/syntax",
         "@com_github_bazelbuild_buildtools//build",
-        "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/cpp",
-        "@com_github_odvcencio_gotreesitter//grammars/ocaml",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -42,21 +39,14 @@ go_library(
 )
 
 run_binary(
-    name = "stdlib_modules_generated",
-    srcs = ["@dx_ocaml_toolchains//:stdlib_mlis"],
-    outs = ["generated/stdlib_modules.txt"],
+    name = "stdlib_modules",
+    srcs = ["@dx_ocaml_src//:stdlib_mlis"],
+    outs = ["stdlib_modules.txt"],
     args = [
-        "$(execpath generated/stdlib_modules.txt)",
-        "$(execpaths @dx_ocaml_toolchains//:stdlib_mlis)",
+        "$(execpath stdlib_modules.txt)",
+        "$(execpaths @dx_ocaml_src//:stdlib_mlis)",
     ],
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
     tool = "//gazelle/ocaml/stdlib_modules",
-)
-
-write_source_files(
-    name = "update_stdlib_modules",
-    files = {"stdlib_modules.txt": "generated/stdlib_modules.txt"},
-    visibility = ["//core/modules:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")

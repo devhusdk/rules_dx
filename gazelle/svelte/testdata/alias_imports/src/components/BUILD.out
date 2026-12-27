@@ -5,6 +5,7 @@ svelte_library(
     name = "Button",
     srcs = ["Button.svelte"],
     visibility = ["//visibility:public"],
+    deps = ["//:tsconfig"],
 )
 
 starlark_library(

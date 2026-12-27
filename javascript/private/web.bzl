@@ -1,8 +1,8 @@
 """Relocatable browser applications with a managed development server."""
 
-load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWasmBindgenInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:resources.bzl", "dx_bundler_resources")
+load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
@@ -44,9 +44,9 @@ def _javascript_web_app_impl(ctx):
     ctx.actions.symlink(output = index, target_file = html)
     staged.append(index)
     bindgen = ctx.attr.bindgen
-    if _RustWasmBindgenInfo not in bindgen:
-        fail("javascript_web_app " + str(ctx.label) + ": requires bindgen to provide RustWasmBindgenInfo")
-    info = bindgen[_RustWasmBindgenInfo]
+    if DxWasmBindgenInfo not in bindgen:
+        fail("javascript_web_app " + str(ctx.label) + ": requires bindgen to be a rust_wasm_bindgen_binary")
+    info = bindgen[DxWasmBindgenInfo]
     modules = info.js.to_list()
     entry = _web_bindgen_entry(ctx, modules)
     if info.wasm == None:

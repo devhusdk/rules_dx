@@ -352,3 +352,9 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+filegroup(
+    name = "pytest_config",
+    srcs = ["pytest.ini"],
+    visibility = ["//python/tests/conformance:__subpackages__"],
+)

@@ -1,8 +1,11 @@
 package cc
 
 import (
+	"fmt"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -258,12 +261,40 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	parsed := lexCache{}
 	res := generateCc(args, owned, parsed, rep)
+	noticeUndeclaredModules(args, parsed)
 	args.OtherGen = slices.Concat(args.OtherGen, res.Gen)
 	cuda := generateCuda(args, parsed, rep)
 	res.Gen = append(res.Gen, cuda.Gen...)
 	res.Imports = append(res.Imports, cuda.Imports...)
 	res.Empty = append(res.Empty, cuda.Empty...)
 	return res
+}
+
+func noticeUndeclaredModules(args language.GenerateArgs, parsed lexCache) {
+	if args.Config == nil || args.Config.ModuleToApparentName == nil {
+		return
+	}
+	for _, name := range args.RegularFiles {
+		if !isCudaLibraryHeader(name) && !IsSource(name) {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(args.Dir, name))
+		if err != nil {
+			continue
+		}
+		for _, include := range parsed.get(content).systemPaths() {
+			if comesFromTarget(args.Config, include) {
+				continue
+			}
+			modules := modulesProviding(include)
+			if len(modules) == 0 {
+				continue
+			}
+			common.NoticeSkippedFile(path.Join(args.Rel, name), fmt.Sprintf(
+				"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:%s <version>`",
+				include, strings.Join(modules, " or "), modules[0]))
+		}
+	}
 }
 
 func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[string][]byte, standard ...string) error {

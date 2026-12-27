@@ -31,6 +31,7 @@ fn ty_diagnostic<'input>(
     let severity = match severity_text {
         "error" => ToolSeverity::Error,
         "warning" => ToolSeverity::Warning,
+        "info" => ToolSeverity::Info,
         _ => {
             return Err(ParseError::Shape {
                 detail: format!("unknown severity in {line:?}"),
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn ty_grammar_mismatches_are_fail_closed() {
         assert!(
-            parse_ty(b"/s/a.py:1:1: info[rule] msg\n", Some(1i32), &["/s/a.py"])
+            parse_ty(b"/s/a.py:1:1: fatal[rule] msg\n", Some(1i32), &["/s/a.py"])
                 .err()
                 .is_some()
         );
@@ -166,6 +167,19 @@ mod tests {
                 .is_some()
         );
         assert!(parse_ty(&[0xff], Some(1i32), &["/s/a.py"]).err().is_some());
+    }
+
+    #[test]
+    fn ty_reports_revealed_types_as_info() {
+        let findings = parse_ty(
+            b"/s/a.py:2:13: info[revealed-type] Revealed type: `int`\nFound 1 diagnostic\n",
+            Some(0i32),
+            &["/s/a.py"],
+        )
+        .expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].finding.rule_id, "revealed-type");
+        assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
     }
 
     #[test]

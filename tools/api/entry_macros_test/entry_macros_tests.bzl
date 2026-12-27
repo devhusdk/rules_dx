@@ -48,7 +48,7 @@ load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test"
 load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_test")
+load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python:proto.bzl", "python_proto_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
@@ -247,6 +247,7 @@ ENTRY_MACROS = {
     "python_fuzz_test": _takes(python_fuzz_test, on = "_bin", srcs = ["a.py"], main = "a.py"),
     "python_grpc_library": _takes(python_grpc_library, proto = ":a_proto", py_proto = ":a_py_proto"),
     "python_library": _takes(python_library, srcs = ["a.py"]),
+    "python_metadata": _refuses(python_metadata, distribution = "a", version = "1"),
     "python_proto_library": _refuses(python_proto_library, proto = ":a_proto"),
     "python_test": _takes(python_test, srcs = ["a.py"], main = "a.py", runner = "plain"),
     "qt_bundle": _refuses(qt_bundle, binary = ":a"),

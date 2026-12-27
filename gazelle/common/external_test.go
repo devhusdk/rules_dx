@@ -622,6 +622,31 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	}
 }
 
+func TestIsPnpmPackage(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pnpm-lock.yaml", `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      tool:
+        specifier: file:./tool
+        version: file:tool
+  docs:
+    devDependencies:
+      app:
+        specifier: ^1
+        version: link:..
+`)
+	for _, rel := range []string{"", "docs", "tool", "other"} {
+		dotFile(t, root, path.Join(rel, "package.json"), "{}")
+	}
+	for rel, want := range map[string]bool{"": true, "tool": true, "docs": false, "other": false} {
+		if got, err := IsPnpmPackage(&config.Config{RepoRoot: root}, rel); got != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", rel, got, err, want)
+		}
+	}
+}
+
 func TestExternalNpmBOM(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "package.json", "\xEF\xBB\xBF"+`{"dependencies":{"react":"1"}}`)

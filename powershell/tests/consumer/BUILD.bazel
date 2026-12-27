@@ -1,7 +1,7 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
-load("@rules_dx//powershell:defs.bzl", "powershell_library", "powershell_source_library", "powershell_test")
+load("@rules_dx//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 
 powershell_library(
     name = "my_project",
@@ -18,6 +18,12 @@ powershell_test(
     deps = [":my_project"],
 )
 
+powershell_binary(
+    name = "hello_bin",
+    srcs = ["Hello.ps1"],
+    deps = [":my_project"],
+)
+
 markdown_library(
     name = "markdown_files",
     srcs = ["AGENTS.md"],
@@ -31,12 +37,6 @@ starlark_library(
         "MODULE.bazel",
         "REPO.bazel",
     ],
-    visibility = ["//visibility:public"],
-)
-
-powershell_source_library(
-    name = "powershell_files",
-    srcs = ["Hello.ps1"],
     visibility = ["//visibility:public"],
 )
 

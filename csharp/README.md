@@ -24,25 +24,12 @@ versions:
 
 A plain version such as `3.37.1` is the lowest one you accept. A version in
 brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
-the exact version of every package. Then:
+the exact version of every package.
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-   nuget.lock(
-       name = "nuget",
-       lock = "//:nuget.lock.json",
-   )
-   use_repo(nuget, "nuget")
-   ```
-
-   `@nuget` is a hub: one Bazel repository that holds a target for every
-   locked package.
-
-2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
-   `Directory.Packages.props`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+Then run `dx generate --apply`. It writes `nuget.lock.json`, adds the `@nuget`
+hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
+Bazel repository that holds a target for every locked package. Each package is
+the label `@nuget//<lowercase package id>`.
 
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a
@@ -96,6 +83,16 @@ A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
 `Microsoft.AspNetCore` namespace that no package provides, gets
 `framework_references = ["Microsoft.AspNetCore.App"]`. A `GlobalUsings.cs` file
 with only `global using` lines goes to every target of the project.
+
+The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
+of a `.csproj`. Write them in a `GlobalUsings.cs` file in the folder of the
+project:
+
+```csharp
+global using System;
+global using System.Collections.Generic;
+global using Xunit;
+```
 
 The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
 `fsharp.core`. A `using System.…` inside an `#if` that matches nothing is

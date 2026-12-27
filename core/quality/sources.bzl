@@ -115,6 +115,14 @@ def language_source_class(extension):
     """Returns a class of the language the extension names, or "" when the extension does not name one."""
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
 
+def is_twirl_template(basename):
+    """Reports whether a name is that of a Twirl template, such as page.scala.html, which holds Scala code between the markup."""
+    return basename.rpartition(".")[0].endswith(".scala")
+
+def plain_source_class(basename):
+    """Returns the class of the language a file of a plain target holds, or "" when its name does not tell or it is a Twirl template."""
+    return "" if is_twirl_template(basename) else language_source_class(basename.rpartition(".")[2])
+
 def spec_extensions(spec):
     """Returns the extensions that a (class, extension or extensions) spec names."""
     return spec[1] if type(spec[1]) == "list" else [spec[1]]
@@ -124,7 +132,7 @@ def spec_source_files(files, spec):
     if len(spec) == 1:
         return [f for f in files if f.is_source and is_named_source(spec[0], f.basename)]
     extensions = spec_extensions(spec)
-    return [f for f in files if f.is_source and f.extension in extensions]
+    return [f for f in files if f.is_source and f.extension in extensions and not is_twirl_template(f.basename)]
 
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""

@@ -1,7 +1,6 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_test")
-load("@rules_py//py:defs.bzl", "py_binary")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -117,14 +116,14 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
-py_binary(
+python_binary(
     name = "upstream",
     srcs = ["upstream.py"],
     main = "upstream.py",
 )
 
 python_test(
-    name = "upstream_unit_test",
+    name = "upstream_test",
     srcs = [
         "upstream.py",
         "upstream_test.py",

@@ -1820,6 +1820,7 @@ dx_pins.archive(
         "//patches:rules_d/toolchain_macos_minimum_os.patch",
         "//patches:rules_d/interface_only_library.patch",
         "//patches:rules_d/compile_path_mapping.patch",
+        "//patches:rules_d/library_member_names.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",

@@ -205,11 +205,14 @@ scala.annotation.meta.beanSetter
 scala.annotation.meta.companionClass
 scala.annotation.meta.companionMethod
 scala.annotation.meta.companionObject
+scala.annotation.meta.defaultArg
 scala.annotation.meta.field
 scala.annotation.meta.getter
 scala.annotation.meta.languageFeature
 scala.annotation.meta.param
 scala.annotation.meta.setter
+scala.annotation.meta.superArg
+scala.annotation.meta.superFwdArg
 scala.annotation.migration
 scala.annotation.newMain
 scala.annotation.nowarn
@@ -224,6 +227,7 @@ scala.annotation.targetName
 scala.annotation.threadUnsafe
 scala.annotation.transparentTrait
 scala.annotation.unchecked.uncheckedCaptures
+scala.annotation.unchecked.uncheckedOverride
 scala.annotation.unchecked.uncheckedStable
 scala.annotation.unchecked.uncheckedVariance
 scala.annotation.unspecialized
@@ -269,6 +273,7 @@ scala.collection.GenTraversableOnce
 scala.collection.Hashing
 scala.collection.IndexedSeq
 scala.collection.IndexedSeqOps
+scala.collection.IndexedSeqSlidingIterator
 scala.collection.IndexedSeqView
 scala.collection.IntStepper
 scala.collection.Iterable

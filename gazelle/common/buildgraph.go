@@ -22,6 +22,10 @@ var textAttrs = []string{
 	"strip_include_prefix", "tags", "target_frameworks", "test_class", "version", "visibility",
 }
 
+var reexports = map[string]string{"alias": "actual"}
+
+func RegisterReexport(kind, attr string) { reexports[kind] = attr }
+
 type buildGraph struct {
 	packages map[string]bool
 	edges    map[label.Label][]label.Label
@@ -62,8 +66,8 @@ func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 		for _, attr := range r.AttrKeys() {
 			g.add(from, attrLabels(f, r, attr))
 		}
-		if r.Kind() == "alias" {
-			for _, actual := range attrLabels(f, r, "actual") {
+		if attr := reexports[r.Kind()]; attr != "" {
+			for _, actual := range attrLabels(f, r, attr) {
 				g.aliases[inRepo(from)] = append(g.aliases[inRepo(from)], CanonicalLabel(from, actual))
 			}
 		}
@@ -203,6 +207,16 @@ func (g *buildGraph) actual(target label.Label) []label.Label {
 		}
 	}
 	return out
+}
+
+func (g *buildGraph) writtenReexport(depended, targets []label.Label) (label.Label, bool) {
+	covers := slices.DeleteFunc(slices.Clone(depended), func(dep label.Label) bool {
+		return len(g.aliases[dep]) == 0 || !slices.ContainsFunc(g.actual(dep), func(actual label.Label) bool { return slices.Contains(targets, actual) })
+	})
+	if len(covers) == 0 {
+		return label.NoLabel, false
+	}
+	return slices.MinFunc(covers, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) }), true
 }
 
 func (g *buildGraph) actuals(from label.Label, deps []string) map[label.Label]bool {

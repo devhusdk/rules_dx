@@ -1,8 +1,29 @@
-# gazelle:ignore
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
+
+filegroup(
+    name = "broken",
+    srcs = [
+        "syntax_error.zig",
+        "type_error.zig",
+        "unformatted.zig",
+        "unused_error.zig",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+zig_library(
+    name = "clean",
+    main = "clean.zig",
+)
 
 rust_test(
     name = "diagnostics_test",
@@ -51,4 +72,9 @@ rust_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+zig_test(
+    name = "clean_test",
+    module = ":clean",
 )

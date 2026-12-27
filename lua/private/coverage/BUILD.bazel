@@ -1,8 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:dx_ignore_import lua luacov.runner
-# gazelle:dx_ignore_import lua luacov.reporter
-# gazelle:dx_ignore_import lua luacov.reporter.lcov
 load("//lua:defs.bzl", "lua_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

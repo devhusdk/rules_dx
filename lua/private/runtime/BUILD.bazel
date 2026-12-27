@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_dx//lua:defs.bzl", "lua_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
@@ -14,8 +15,8 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "launcher.cc",
-        "launcher_test.lua",
-        "launcher_test_helper.lua",
+        "launcher_script.lua",
+        "launcher_script_helper.lua",
     ],
 )
 
@@ -33,9 +34,9 @@ write_file(
     testonly = True,
     out = "launcher_test.luaentry",
     content = [
-        "_main/lua/private/runtime/launcher_test.lua",
+        "_main/lua/private/runtime/launcher_script.lua",
         "",
-        "helper\t_main/lua/private/runtime/launcher_test_helper.lua",
+        "lua.private.runtime.launcher_script_helper\t_main/lua/private/runtime/launcher_script_helper.lua",
         "",
     ],
     newline = "unix",
@@ -47,8 +48,8 @@ cc_test(
     srcs = ["launcher.cc"],
     args = ["one"],
     data = [
-        "launcher_test.lua",
-        "launcher_test_helper.lua",
+        "launcher_script.lua",
+        "launcher_script_helper.lua",
         ":launcher_test_entry",
     ],
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -62,4 +63,12 @@ cc_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+lua_library(
+    name = "runtime",
+    srcs = [
+        "launcher_script.lua",
+        "launcher_script_helper.lua",
+    ],
 )

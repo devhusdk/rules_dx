@@ -1342,6 +1342,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test file of a handwritten test stays out of the library", lang: "d",
+			build: "d_test(\n    name = \"by_hand\",\n    srcs = [\"a_test.d\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"a.d": "module pkg.demo.a;\n", "a_test.d": "module pkg.demo.a_test;\nunittest {}\n"},
+				Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "", "by_hand": "d_test"},
+			}},
+		},
+		{
 			name: "a generated binary keeps its source without a main and goes with the file", lang: "d",
 			steps: []fixture.Step{
 				{

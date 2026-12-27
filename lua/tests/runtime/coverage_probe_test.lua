@@ -2,8 +2,8 @@ local lib = require("lib")
 
 local dir = os.getenv("COVERAGE_DIR")
 if dir then
-	local runner = require("luacov.runner")
-	assert(runner.initialized, "luacov runs under coverage")
+	local runner = package.loaded["luacov.runner"]
+	assert(runner and runner.initialized, "luacov runs under coverage")
 	assert(package.loaded["luacov.reporter.lcov"], "the lcov reporter is loaded")
 	local covered = {}
 	for _, name in pairs(require("dx_coverage")) do

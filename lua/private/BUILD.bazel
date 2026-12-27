@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "lua_library")
 
-# gazelle:exclude runtime
-
 package(default_visibility = ["//lua:__subpackages__"])
 
 exports_files([

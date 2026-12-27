@@ -96,7 +96,7 @@ func testsWithoutSources(file *rule.File, t *TestSpec) map[string]bool {
 func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests []string) map[string]bool {
 	generated := generatedTestNames(args.File, t)
 	owned := owners.Where(func(o Owner) bool {
-		return o.Ours() && o.Attr == "srcs" && isTestKind(t, o.Kind) && !generated[o.Name]
+		return o.Ours() && (o.Attr == "srcs" || o.Attr == "main") && isTestKind(t, o.Kind) && !generated[o.Name]
 	})
 	unread := slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Kind == t.Kind })
 	for _, r := range args.OtherGen {

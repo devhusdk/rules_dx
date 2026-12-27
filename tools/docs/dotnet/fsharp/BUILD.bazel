@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "fsharp_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_common")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
@@ -31,6 +32,11 @@ def _browser_test_crate_impl(env, target):
     asserts.equals(env, ["web_test.rs"], [f.basename for f in crate.srcs.to_list()])
 
 _browser_test_crate_test = target_test(_browser_test_crate_impl)
+
+def _browser_bundle_sources_impl(env, target):
+    asserts.equals(env, {}, target[QualitySourcesInfo].direct_sources, "Clippy without cfg(test) reports the deps of the test as unused")
+
+_browser_bundle_sources_test = target_test(_browser_bundle_sources_impl)
 
 def rust_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
@@ -90,6 +96,12 @@ def rust_checks_tests(name):
         name = tests[-1],
         size = "small",
         target_under_test = ":" + name + "_web_unit_test_crate",
+    )
+    tests.append(name + "_web_unit_bundle_sources")
+    _browser_bundle_sources_test(
+        name = tests[-1],
+        size = "small",
+        target_under_test = ":" + name + "_web_unit_crate",
     )
     tests.append(name + "_web_unit_clippy_graph")
     clippy_graph_test(

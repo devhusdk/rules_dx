@@ -1,0 +1,238 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: only the JRuby toolchain has a Java runtime, instead of every Ruby rule asking for one, so a build with another Ruby does not download a JDK of 141 MB
+diff --git a/ruby/private/binary.bzl b/ruby/private/binary.bzl
+index ecbbf47..95bf77f 100644
+--- a/ruby/private/binary.bzl
++++ b/ruby/private/binary.bzl
+@@ -177,9 +177,8 @@ def rb_binary_impl(ctx):
+     tools.append(ctx.file._runfiles_helper)
+ 
+     if ruby_toolchain.version.startswith("jruby"):
+-        java_toolchain = ctx.toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"]
+-        tools.extend(java_toolchain.java_runtime.files.to_list())
+-        java_bin = java_toolchain.java_runtime.java_executable_runfiles_path[3:]
++        tools.extend(ruby_toolchain.java_runtime.files.to_list())
++        java_bin = ruby_toolchain.java_runtime.java_executable_runfiles_path[3:]
+ 
+     for dep in transitive_deps.to_list():
+         if BundlerInfo in dep:
+@@ -269,10 +268,7 @@ rb_binary = rule(
+         data = LIBRARY_ATTRS["data"],
+         deps = LIBRARY_ATTRS["deps"],
+     ),
+-    toolchains = [
+-        "@rules_ruby//ruby:toolchain_type",
+-        "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-    ],
++    toolchains = ["@rules_ruby//ruby:toolchain_type"],
+     doc = """
+ Runs a Ruby binary.
+ 
+diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+index cfd854a..079e0fe 100644
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -150,11 +150,10 @@ def _rb_bundle_install_impl(ctx):
+     jars_home_strip_suffix = ""
+ 
+     if toolchain.version.startswith("jruby"):
+-        java_toolchain = ctx.exec_groups["ruby"].toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"]
+-        tools.extend(java_toolchain.java_runtime.files.to_list())
++        tools.extend(toolchain.java_runtime.files.to_list())
+         env.update({
+             "JARS_SKIP": "true",  # Avoid installing extra dependencies during install.
+-            "JAVA_HOME": java_toolchain.java_runtime.java_home,
++            "JAVA_HOME": toolchain.java_runtime.java_home,
+         })
+         jars_info = _jars_home(ctx, jar_files, ctx.attr.jars_path)
+         jars_home_strip_suffix = jars_info.strip
+@@ -421,12 +420,8 @@ rb_bundle_install = rule(
+     },
+     cfg = _without_coverage,
+     fragments = ["apple"],
+-    # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+-        "ruby": exec_group(toolchains = [
+-            "@rules_ruby//ruby:toolchain_type",
+-            "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-        ]),
++        "ruby": exec_group(toolchains = ["@rules_ruby//ruby:toolchain_type"]),
+     },
+     doc = """
+ Installs Bundler dependencies from cached gems.
+diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+index 14d04c4..33dd651 100644
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -251,6 +251,7 @@ def _rb_download_impl(repository_ctx):
+             "{env}": repr(env),
+             "{bundle_build_env}": repr(bundle_build_env),
+             "{includes}": repr(includes),
++            "{java_runtime}": repr("@bazel_tools//tools/jdk:current_java_runtime" if version.startswith("jruby") else None),
+         },
+     )
+ 
+diff --git a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
+index 4dc88f8..7e6a9ff 100644
+--- a/ruby/private/download/BUILD.tpl
++++ b/ruby/private/download/BUILD.tpl
+@@ -91,6 +91,7 @@ rb_toolchain(
+         "@platforms//os:windows": "dist/bin/{gem_binary_name}.cmd",
+         "//conditions:default": "dist/bin/{gem_binary_name}",
+     }),
++    java_runtime = {java_runtime},
+     ruby = ":ruby_file",
+     version = "{version}",
+ )
+diff --git a/ruby/private/gem_build.bzl b/ruby/private/gem_build.bzl
+index f72e589..c1ebf5a 100644
+--- a/ruby/private/gem_build.bzl
++++ b/ruby/private/gem_build.bzl
+@@ -17,7 +17,6 @@ def _rb_gem_build_impl(ctx):
+     transitive_data = get_transitive_data(ctx.files.data, ctx.attr.deps).to_list()
+     transitive_deps = get_transitive_deps(ctx.attr.deps).to_list()
+     transitive_srcs = get_transitive_srcs(ctx.files.srcs, ctx.attr.deps).to_list()
+-    java_toolchain = ctx.exec_groups["ruby"].toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"]
+     ruby_toolchain = ctx.exec_groups["ruby"].toolchains["@rules_ruby//ruby:toolchain_type"]
+     if ctx.attr.ruby != None:
+         ruby_toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
+@@ -28,8 +27,8 @@ def _rb_gem_build_impl(ctx):
+     env.update(ruby_toolchain.env)
+ 
+     if ruby_toolchain.version.startswith("jruby"):
+-        env["JAVA_HOME"] = java_toolchain.java_runtime.java_home
+-        tools.extend(java_toolchain.java_runtime.files.to_list())
++        env["JAVA_HOME"] = ruby_toolchain.java_runtime.java_home
++        tools.extend(ruby_toolchain.java_runtime.files.to_list())
+         if _is_windows(ctx):
+             env["PATH"] = ruby_toolchain.ruby.dirname
+ 
+@@ -115,12 +114,8 @@ rb_gem_build = rule(
+     outputs = {
+         "gem": "%{name}.gem",
+     },
+-    # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+-        "ruby": exec_group(toolchains = [
+-            "@rules_ruby//ruby:toolchain_type",
+-            "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-        ]),
++        "ruby": exec_group(toolchains = ["@rules_ruby//ruby:toolchain_type"]),
+     },
+     doc = """
+ Builds a Ruby gem.
+diff --git a/ruby/private/gem_install.bzl b/ruby/private/gem_install.bzl
+index b7dab22..ddd6d78 100644
+--- a/ruby/private/gem_install.bzl
++++ b/ruby/private/gem_install.bzl
+@@ -26,9 +26,8 @@ def _rb_gem_install_impl(ctx):
+     tools.extend(toolchain.files)
+ 
+     if toolchain.version.startswith("jruby"):
+-        java_toolchain = ctx.exec_groups["ruby"].toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"]
+-        tools.extend(java_toolchain.java_runtime.files.to_list())
+-        env.update({"JAVA_HOME": java_toolchain.java_runtime.java_home})
++        tools.extend(toolchain.java_runtime.files.to_list())
++        env.update({"JAVA_HOME": toolchain.java_runtime.java_home})
+ 
+     if _is_windows(ctx):
+         gem_install = ctx.actions.declare_file("gem_install_{}.cmd".format(ctx.label.name))
+@@ -99,12 +98,8 @@ rb_gem_install = rule(
+         ),
+     },
+     fragments = ["apple"],
+-    # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+-        "ruby": exec_group(toolchains = [
+-            "@rules_ruby//ruby:toolchain_type",
+-            "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-        ]),
++        "ruby": exec_group(toolchains = ["@rules_ruby//ruby:toolchain_type"]),
+     },
+     doc = """
+ Installs a built Ruby gem.
+diff --git a/ruby/private/gem_push.bzl b/ruby/private/gem_push.bzl
+index e4a3337..55fa0ee 100644
+--- a/ruby/private/gem_push.bzl
++++ b/ruby/private/gem_push.bzl
+@@ -6,7 +6,6 @@ load("//ruby/private:utils.bzl", _to_rlocation_path = "to_rlocation_path")
+ 
+ def _rb_gem_push_impl(ctx):
+     env = {}
+-    java_toolchain = ctx.toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"]
+     ruby_toolchain = ctx.toolchains["@rules_ruby//ruby:toolchain_type"]
+     if ctx.attr.ruby != None:
+         ruby_toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
+@@ -16,8 +15,8 @@ def _rb_gem_push_impl(ctx):
+     java_bin = ""
+ 
+     if ruby_toolchain.version.startswith("jruby"):
+-        tools.extend(java_toolchain.java_runtime.files.to_list())
+-        java_bin = java_toolchain.java_runtime.java_executable_runfiles_path[3:]
++        tools.extend(ruby_toolchain.java_runtime.files.to_list())
++        java_bin = ruby_toolchain.java_runtime.java_executable_runfiles_path[3:]
+ 
+     env.update(ruby_toolchain.env)
+     env.update(ctx.attr.env)
+@@ -67,10 +66,7 @@ Gem file to push to RubyGems. You would usually use an output of `rb_gem_build()
+         _runfiles_library = BINARY_ATTRS["_runfiles_library"],
+         _runfiles_helper = BINARY_ATTRS["_runfiles_helper"],
+     ),
+-    toolchains = [
+-        "@rules_ruby//ruby:toolchain_type",
+-        "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-    ],
++    toolchains = ["@rules_ruby//ruby:toolchain_type"],
+     doc = """
+ Pushes a built Ruby gem.
+ 
+diff --git a/ruby/private/test.bzl b/ruby/private/test.bzl
+index efc590d..b2be23c 100644
+--- a/ruby/private/test.bzl
++++ b/ruby/private/test.bzl
+@@ -14,10 +14,7 @@ rb_test = rule(
+         data = LIBRARY_ATTRS["data"],
+         deps = LIBRARY_ATTRS["deps"],
+     ),
+-    toolchains = [
+-        "@rules_ruby//ruby:toolchain_type",
+-        "@bazel_tools//tools/jdk:runtime_toolchain_type",
+-    ],
++    toolchains = ["@rules_ruby//ruby:toolchain_type"],
+     doc = """
+ Runs a Ruby test.
+ 
+diff --git a/ruby/toolchain.bzl b/ruby/toolchain.bzl
+index a9d21fa..ddda289 100644
+--- a/ruby/toolchain.bzl
++++ b/ruby/toolchain.bzl
+@@ -1,6 +1,8 @@
+ "Define a Bazel toolchain for a Ruby interpreter"
+ 
+ def _rb_toolchain_impl(ctx):
++    if ctx.attr.version.startswith("jruby") and not ctx.attr.java_runtime:
++        fail("{} is a JRuby toolchain, so it needs a `java_runtime`".format(ctx.label))
+     return platform_common.ToolchainInfo(
+         ruby = ctx.executable.ruby,
+         bundle = ctx.executable.bundle,
+@@ -9,6 +11,7 @@ def _rb_toolchain_impl(ctx):
+         env = ctx.attr.env,
+         bundle_build_env = ctx.attr.bundle_build_env,
+         files = ctx.files.files,
++        java_runtime = ctx.attr.java_runtime[platform_common.ToolchainInfo].java_runtime if ctx.attr.java_runtime else None,
+     )
+ 
+ rb_toolchain = rule(
+@@ -51,5 +54,12 @@ runs, so no absolute path is stored in the toolchain.
+             allow_files = True,
+             doc = "All files necessary for toolchain",
+         ),
++        "java_runtime": attr.label(
++            doc = """
++Java runtime that runs JRuby, such as `@bazel_tools//tools/jdk:current_java_runtime`.
++Required for JRuby and unused for any other interpreter, which then needs no JDK.
++""",
++            providers = [platform_common.ToolchainInfo],
++        ),
+     },
+ )

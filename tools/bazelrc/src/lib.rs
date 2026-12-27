@@ -280,7 +280,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 32] = [
+const RESOURCE_FLAGS: [Flag; 33] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -328,6 +328,10 @@ const RESOURCE_FLAGS: [Flag; 32] = [
     (
         "startup --shutdown_on_low_sys_mem",
         "Stop an idle Bazel server when the host runs low on memory.",
+    ),
+    (
+        "common --noexperimental_check_external_repository_files",
+        "Trust the files of fetched external repositories between commands, so a command does not stat all of them; a hand edit under the output base is seen after `bazel shutdown`.",
     ),
     (
         "common --disk_cache_gc_max_age=14d",

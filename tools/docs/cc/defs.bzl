@@ -36,7 +36,7 @@ _PREDEFINED = {
 }
 
 def _where(ctx):
-    return ctx.attr._language + "_doc_shard " + str(ctx.label)
+    return ctx.attr._language + "_docs " + str(ctx.label)
 
 def _quote(value):
     return "\"" + value.replace("\"", "\\\"") + "\""
@@ -49,7 +49,7 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
     """Runs Doxygen over the public headers of one library, then the extractor."""
     headers = sorted({f.path: f for f in headers}.values(), key = lambda f: f.path)
     if not headers:
-        fail(_where(ctx) + ": lib lists no public headers")
+        fail(_where(ctx) + ": library lists no public headers")
     manifest = srcs_manifest(ctx, stem, headers)
 
     tree = ctx.actions.declare_directory(stem + ".doxygen")
@@ -82,8 +82,8 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
     return struct(shard = shard, xml = tree, manifest = manifest)
 
 def _shard_impl(ctx):
-    package = ctx.attr.package or ctx.attr.lib.label.name
-    headers = ctx.attr.lib[CcInfo].compilation_context.direct_public_headers
+    package = ctx.attr.package or ctx.attr.library.label.name
+    headers = ctx.attr.library[CcInfo].compilation_context.direct_public_headers
     action = cc_shard_action(ctx, ctx.attr._language, headers, package, ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.executable._extract)
     return [
         DefaultInfo(files = depset([action.shard])),
@@ -99,12 +99,12 @@ def _cc_shard_rule(language, what):
         doc = "Converts one " + what + " library's public headers into a DocIr shard with Doxygen.",
         implementation = _shard_impl,
         attrs = {
-            "lib": attr.label(
+            "library": attr.label(
                 mandatory = True,
                 providers = [CcInfo],
                 doc = "The documented library; its public hdrs are documented.",
             ),
-            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
             "_doxygen": attr.label(
                 cfg = "exec",
                 default = Label("@dx_doxygen//:tool"),
@@ -124,6 +124,6 @@ def _cc_shard_rule(language, what):
         provides = [DocsShardInfo],
     )
 
-cc_doc_shard = _cc_shard_rule("cc", "C or C++")
+cc_docs = _cc_shard_rule("cc", "C or C++")
 
-cuda_doc_shard = _cc_shard_rule("cuda", "CUDA")
+cuda_docs = _cc_shard_rule("cuda", "CUDA")

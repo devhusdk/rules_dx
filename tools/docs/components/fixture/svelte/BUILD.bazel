@@ -1,12 +1,12 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "starlark_library")
 load("//svelte:defs.bzl", "svelte_library")
-load("//tools/docs/components:defs.bzl", "svelte_doc_shard")
+load("//tools/docs/components:defs.bzl", "svelte_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-svelte_doc_shard(
+svelte_docs(
     name = "ui_docs",
     srcs = glob(["src/*.svelte"]) + ["svelte.config.js"],
     entry_points = [

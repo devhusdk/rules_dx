@@ -1,7 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
-load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_doc_shard")
+load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":uncopied.bzl", "uncopied_library")
 
@@ -21,7 +21,7 @@ uncopied_library(
     src = "src/uncopied.js",
 )
 
-typescript_doc_shard(
+typescript_docs(
     name = "declared_docs",
     srcs = ["src/index.ts"] + _BESIDE,
     entry_points = ["src/index.ts"],

@@ -1,7 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "starlark_library")
 load("//mdx:defs.bzl", "mdx_library")
-load("//tools/docs/components:defs.bzl", "mdx_doc_shard")
+load("//tools/docs/components:defs.bzl", "mdx_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -9,7 +9,7 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-mdx_doc_shard(
+mdx_docs(
     name = "ui_docs",
     srcs = glob(["src/*.mdx"]) + ["side_effect.mjs"],
     entry_points = [

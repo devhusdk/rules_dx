@@ -230,7 +230,7 @@ Tag a test `no-coverage` to skip it.
 
 ## API docs
 
-`dx docs` documents a `lua_library` with `lua_doc_shard(name, lib, package)`
+`dx docs` documents a `lua_library` with `lua_docs(name, library, package)`
 from `@rules_dx//lua:defs.bzl`. It runs LDoc over the library's own
 sources. Nothing needs to be installed.
 

@@ -45,11 +45,11 @@ def d_shard_action(ctx, info, own, package, config, stem, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "d_extract", "D", flags, depset(own + [api_json, manifest]))
     return struct(shard = shard, api_json = api_json, srcs_manifest = manifest)
 
-def _d_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _d_docs_impl(ctx):
+    lib = ctx.attr.library
     own = direct_srcs(lib, ["d", "di"])
     if not own:
-        fail("d_doc_shard " + str(ctx.label) + ": lib lists no .d srcs")
+        fail("d_docs " + str(ctx.label) + ": library lists no .d srcs")
     package = ctx.attr.package or lib.label.name
     action = d_shard_action(ctx, lib[DInfo], own, package, ctx.attr.config, ctx.label.name, ctx.executable._extract)
     return [
@@ -61,18 +61,18 @@ def _d_doc_shard_impl(ctx):
         DocsShardInfo(language = "d", package = package, shard = action.shard),
     ]
 
-d_doc_shard = rule(
+d_docs = rule(
     doc = "Converts one D library's public API into a DocIr shard with the pinned LDC's ddoc JSON.",
-    implementation = _d_doc_shard_impl,
+    implementation = _d_docs_impl,
     attrs = {
         "config": attr.string(doc = "Extra configuration identity recorded on every symbol."),
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [DInfo],
             aspects = [direct_srcs_aspect],
             doc = "The d_library to document.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the lib name."),
+        "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the library name."),
         "_extract": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:d_extract"),

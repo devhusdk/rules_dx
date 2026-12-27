@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//tools/docs/protobuf:defs.bzl", "api_spec_protobuf_doc_shard")
+load("//tools/docs/protobuf:defs.bzl", "protobuf_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -17,10 +17,10 @@ protobuf_library(
     deps = [":common_proto"],
 )
 
-api_spec_protobuf_doc_shard(
+protobuf_docs(
     name = "shop_docs",
     testonly = True,
-    lib = ":shop_proto",
+    library = ":shop_proto",
     package = "shop",
 )
 

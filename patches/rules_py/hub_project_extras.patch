@@ -1,0 +1,204 @@
+Upstream: held (aspect-build/rules_py)
+Why: No dep_group had the packages of the project's own extras, so a target that needs a package from `[project.optional-dependencies]` failed with `no such package`, and a project without `[dependency-groups]` had no way to offer it. Every dep_group with the dependencies of the project now also offers what its extras need. A target still gets only the packages it depends on. An extra listed under `conflicts` is left out, because its versions can exclude those of a group
+
+diff --git a/docs/uv.md b/docs/uv.md
+--- a/docs/uv.md
++++ b/docs/uv.md
+@@ -106,8 +106,10 @@
+ We can configure a default dependency group by setting the `dep_group` flag on
+ our hub as part of the `.bazelrc`. Each entry in `[dependency-groups]` of the
+ `pyproject.toml` is registered as a named dependency group. Requirements in
+-`project.dependencies` remain available in every named group; each dependency
+-group adds its own requirements to that shared base. Set
++`project.dependencies` remain available in every named group, and so do those of
++the project's extras in `project.optional-dependencies`; each dependency group
++adds its own requirements to that shared base. An extra listed under `conflicts`
++in `[tool.uv]` is left out: name it in a group as `project[extra]`. Set
+ `include_project_dependencies = False` on `uv.project()` when named groups
+ should expose only their own requirements. If no dependency groups are listed,
+ an implicit default group with the name of the project itself is created.
+diff --git a/uv/private/extension/defs.bzl b/uv/private/extension/defs.bzl
+--- a/uv/private/extension/defs.bzl
++++ b/uv/private/extension/defs.bzl
+@@ -1082,8 +1082,8 @@
+         ),
+         "include_project_dependencies": attr.bool(
+             default = True,
+-            doc = "Whether `project.dependencies` remain available in every explicit " +
+-                  "dependency group. Set to false to make selected groups expose only " +
++            doc = "Whether `project.dependencies` and `project.optional-dependencies` " +
++                  "remain available in every explicit dependency group. Set to false to make selected groups expose only " +
+                   "their own requirements.",
+         ),
+     },
+diff --git a/uv/private/extension/projectfile.bzl b/uv/private/extension/projectfile.bzl
+--- a/uv/private/extension/projectfile.bzl
++++ b/uv/private/extension/projectfile.bzl
+@@ -241,6 +241,45 @@
+     clauses[candidate] = 1
+     return True
+ 
++def _extra_requirements(project_data, lock_data, graph, project_dependencies):
++    """Lists what the project's own extras need.
++
++    A dep_group only decides which locked packages a hub offers, and a target
++    gets just the ones it depends on, so the code behind an extra builds in
++    every dep_group that has the project's dependencies. uv may lock an extra
++    listed under `conflicts` at versions which exclude those of a group, so
++    such an extra is left out: name it in a group as `project[extra]`.
++
++    Args:
++        project_data: The parsed content of the `pyproject.toml` file.
++        lock_data: The parsed content of the `uv.lock` file.
++        graph: The dependency graph, as returned by `build_marker_graph`.
++        project_dependencies: Whether the dep_groups have the dependencies of
++            the project.
++
++    Returns:
++        A list of `(dependency tuple, {marker: 1})` pairs.
++    """
++    if not project_dependencies or "project" not in project_data:
++        return []
++    projects = [project_data["project"]["name"]]
++    if "dependency-groups" not in project_data:
++        projects = lock_data.get("manifest", {}).get("members", projects)
++    projects = {normalize_name(name): True for name in projects}
++    conflicts = {
++        (normalize_name(item["package"]), normalize_name(item["extra"])): True
++        for conflict_set in lock_data.get("conflicts", [])
++        for item in conflict_set
++        if "extra" in item
++    }
++    return [
++        (dep, markers)
++        for node, deps in graph.items()
++        if node[1] in projects and node[3] != "__base__" and (node[1], normalize_name(node[3])) not in conflicts
++        for dep, markers in deps.items()
++        if dep[1] not in projects
++    ]
++
+ def collect_activated_extras(
+         projectfile,
+         lock_id,
+@@ -263,8 +302,8 @@
+             version dependency tuples.
+         graph: The dependency graph, as returned by `build_marker_graph`.
+         include_project_dependencies: Whether requirements from
+-            `project.dependencies` are included in every explicit dependency
+-            group. Set to false to make named groups expose only their own
++            `project.dependencies` and `project.optional-dependencies` are
++            included in every explicit dependency group. Set to false to make named groups expose only their own
+             resolved requirements.
+ 
+     Returns:
+@@ -293,6 +332,13 @@
+         include_project_dependencies and "dependency-groups" in project_data
+     ) else []
+ 
++    extra_requirements = _extra_requirements(
++        project_data,
++        lock_data,
++        graph,
++        include_project_dependencies or "dependency-groups" not in project_data,
++    )
++
+     # {configuration: {dep: {clause: 1}}}, each an antichain of minimal
+     # conjunction clauses under which dep is reachable.
+     reachable_clauses = {}
+@@ -353,6 +399,14 @@
+                 clauses = reachable_clauses.setdefault(group_name, {}).setdefault(dep, {})
+                 _add_minimal_clause(clauses, _marker_clause(marker))
+ 
++        for dep, markers in extra_requirements:
++            preferred = group_preferences.get(dep[1])
++            if preferred:
++                dep = (dep[0], dep[1], preferred[2], dep[3])
++            for marker in simplify_conflict_markers(markers, conflict):
++                clauses = reachable_clauses.setdefault(group_name, {}).setdefault(dep, {})
++                _add_minimal_clause(clauses, _marker_clause(marker))
++
+     for group_name, group_clauses in reachable_clauses.items():
+         worklist = [
+             (dep, clause)
+diff --git a/uv/private/extension/tests/projectfile_test.bzl b/uv/private/extension/tests/projectfile_test.bzl
+--- a/uv/private/extension/tests/projectfile_test.bzl
++++ b/uv/private/extension/tests/projectfile_test.bzl
+@@ -886,6 +886,72 @@
+     _collect_activated_extras_conflict_normalized_group_name_test_impl,
+ )
+ 
++def _collect_activated_extras_project_extras_test_impl(ctx):
++    env = unittest.begin(ctx)
++
++    def dep(name, extra = "__base__"):
++        return ("lock", name, "1", extra)
++
++    project = {"name": "My-App", "dependencies": ["six"]}
++    lock_data = {
++        "conflicts": [[
++            {"package": "my-app", "extra": "cpu"},
++            {"package": "my-app", "extra": "cu-124"},
++        ]],
++    }
++    graph = {
++        dep("my_app"): {dep("six"): {"": 1}},
++        dep("my_app", "test"): {dep("pytest"): {"sys_platform == 'linux'": 1}},
++        dep("my_app", "all"): {dep("my_app"): {"": 1}, dep("my_app", "cpu"): {"": 1}, dep("h2"): {"": 1}},
++        dep("my_app", "cpu"): {dep("torch"): {"": 1}},
++        dep("my_app", "cu-124"): {dep("cupy"): {"": 1}},
++        dep("other"): {},
++        dep("other", "docs"): {dep("sphinx"): {"": 1}},
++        dep("pytest"): {dep("pluggy"): {"": 1}},
++    }
++    names = ["six", "h2", "torch", "cupy", "sphinx", "pytest", "pluggy", "my_app", "other"]
++    for name in names:
++        graph.setdefault(dep(name), {})
++
++    def packages(project_data, lock_data = lock_data, **kwargs):
++        groups, activated = collect_activated_extras(
++            "//:pyproject.toml",
++            "lock",
++            project_data,
++            lock_data,
++            {name: dep(name) for name in names},
++            graph,
++            {name: {"1": 1} for name in names},
++            **kwargs
++        )
++        return {
++            group: sorted([base[1] for base, by_group in activated.items() if group in by_group])
++            for group in groups
++        }, activated
++
++    got, activated = packages({"project": project})
++    asserts.equals(env, {"My-App": ["h2", "my_app", "pluggy", "pytest", "six"]}, got)
++    asserts.equals(env, {"sys_platform == 'linux'": 1}, activated[dep("pluggy")]["My-App"][dep("pluggy")])
++
++    got, _ = packages({"project": project}, dict(lock_data, manifest = {"members": ["my-app", "other"]}))
++    asserts.equals(env, {"My-App": ["h2", "my_app", "other", "pluggy", "pytest", "six", "sphinx"]}, got)
++
++    grouped = {"project": project, "dependency-groups": {"dev": ["cupy"], "lint": []}}
++    got, _ = packages(grouped)
++    asserts.equals(env, {
++        "dev": ["cupy", "h2", "pluggy", "pytest", "six"],
++        "lint": ["h2", "pluggy", "pytest", "six"],
++    }, got)
++
++    got, _ = packages(grouped, include_project_dependencies = False)
++    asserts.equals(env, {"dev": ["cupy"], "lint": []}, got)
++
++    return unittest.end(env)
++
++collect_activated_extras_project_extras_test = unittest.make(
++    _collect_activated_extras_project_extras_test_impl,
++)
++
+ def projectfile_test_suite():
+     unittest.suite(
+         "extract_requirement_marker_pairs_tests",
+@@ -911,4 +977,5 @@
+         collect_activated_extras_conflict_virtual_root_test,
+         collect_activated_extras_conflict_no_dep_groups_test,
+         collect_activated_extras_conflict_normalized_group_name_test,
++        collect_activated_extras_project_extras_test,
+     )

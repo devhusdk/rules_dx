@@ -28,6 +28,7 @@ load(
     "dx_wrap_forward_kwargs",
     "dx_wrap_test",
 )
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
@@ -221,6 +222,7 @@ _qt_binary_forward = rule(
     cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
     attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = False), **(QT_PLATFORMS_ATTR | dx_forward_data_attr() | dx_run_env_attrs())),
+    toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )
 
 _qt_forward_test = rule(
@@ -232,7 +234,7 @@ _qt_forward_test = rule(
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
     attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | coverage_tool_attrs(dx_native_coverage_tools()) | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
     exec_groups = {"test": exec_group()},
-    toolchains = dx_native_coverage_toolchains(),
+    toolchains = dx_native_coverage_toolchains() + [COREUTILS_TOOLCHAIN_TYPE],
 )
 
 def _qt_frameworks_impl(ctx):

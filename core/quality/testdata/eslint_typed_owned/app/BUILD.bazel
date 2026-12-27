@@ -103,4 +103,5 @@ starlark_library(
 javascript_library(
     name = "javascript_files",
     srcs = ["eslint.config.mjs"],
+    aspect_hints = [":eslint"],
 )

@@ -84,7 +84,10 @@ impl fmt::Debug for Ctx<'_> {
 #[derive(Clone, Copy, Debug)]
 pub enum Needs {
     Languages(&'static [&'static str]),
-    Tool(&'static str),
+    Tool {
+        id: &'static str,
+        languages: &'static [&'static str],
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,14 +117,15 @@ impl Plugin {
     fn dir(&self) -> String {
         match self.needs {
             Needs::Languages(_) => format!("{IDE_DIR}/{}", self.name),
-            Needs::Tool(tool) => format!("{LOCAL_DIR}/{CONFIG}/{tool}"),
+            Needs::Tool { id, .. } => format!("{LOCAL_DIR}/{CONFIG}/{id}"),
         }
     }
 
     fn is_needed(&self, languages: &BTreeSet<&str>, tools: &BTreeSet<String>) -> bool {
+        let any = |own: &[&str]| own.iter().any(|language| languages.contains(language));
         match self.needs {
-            Needs::Languages(own) => own.iter().any(|language| languages.contains(language)),
-            Needs::Tool(tool) => tools.contains(tool),
+            Needs::Languages(own) => any(own),
+            Needs::Tool { id, languages: own } => tools.contains(id) && any(own),
         }
     }
 }
@@ -791,15 +795,20 @@ mod tests {
     }
 
     #[test]
-    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs() {
+    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs_on_a_language_it_lints() {
         let scratch = dx_test_scratch::tempdir("dx-ide-eslint-");
         let root = scratch.path();
         let modules = root.join("store").join(NODE_MODULES);
         let mut runner = fake(root);
         runner.lib = modules.join("eslint");
         std::fs::create_dir_all(&runner.lib).expect("package");
-        let with = |tools: &[&str]| refresh_after_build_with(root, &[], tools, &runner).0;
+        let with =
+            |tools: &[&str]| refresh_after_build_with(root, &["javascript"], tools, &runner).0;
         assert_eq!(with(&["biome"]).failed, []);
+        let (unlinted, announced) =
+            refresh_after_build_with(root, &["starlark"], &["eslint"], &runner);
+        assert_eq!(unlinted.failed, []);
+        assert_eq!(announced, Vec::<String>::new());
         assert_eq!(runner.calls.get(), 0);
         assert!(!root.join(".cache/dx/config").exists());
         assert_eq!(with(&["biome", "eslint"]).failed, []);
@@ -827,7 +836,8 @@ mod tests {
         let module = root.join(".cache/dx/ide/python/site-packages/requests/__init__.py");
         let package = root.join(".cache/dx/config/eslint/node_modules/eslint/package.json");
         let refreshed = |tools: &[&str]| {
-            let (report, announced) = refresh_after_build_with(root, &["python"], tools, &runner);
+            let (report, announced) =
+                refresh_after_build_with(root, &["javascript", "python"], tools, &runner);
             assert_eq!(report.failed, []);
             assert!(module.exists());
             announced

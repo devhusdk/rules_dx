@@ -1,5 +1,6 @@
 //! Stages the generated bindings and build probe for the native_call fixture.
 
+use cc as _;
 use std::env;
 use std::error::Error;
 use std::fs;

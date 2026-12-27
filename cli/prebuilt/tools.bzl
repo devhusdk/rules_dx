@@ -248,6 +248,11 @@ def _runtimes_platforms():
     return sorted(names)
 
 ARCHIVES = {
+    "flang_rt": struct(
+        asset = "dx-flang-rt-source.tar.gz",
+        keyed = True,
+        platforms = ["any"],
+    ),
     "llvm_runtimes": struct(
         asset = "dx-llvm-runtimes-{platform}.tar.zst",
         keyed = True,

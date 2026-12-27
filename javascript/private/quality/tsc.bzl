@@ -264,7 +264,7 @@ def _tsc_impl(target, ctx):
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % target.label.name)
     args = ctx.actions.args()
     args.add_all(attrs._options[_OptionsArgsInfo].args)
-    args.add_all(attrs.args)
+    args.add_all([arg for arg in attrs.args if arg != "--noCheck"])
     args.add("--project", tsconfig_path)
     args.add("--noEmit")
     args.add("--pretty", "false")

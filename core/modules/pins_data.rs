@@ -353,7 +353,7 @@ mod tests {
     use super::*;
 
     const MODULE: &str = r#"
-dx_pins = use_extension("//core:extensions.bzl", "dx_pins")
+dx_pins = use_extension("//core/private:pins_extension.bzl", "dx_pins")
 dx_pins.pin(name = "dx_tool", build = "//a:b", pins = "//a:pins.json", toolchain_type = "//a:type")
 dx_pins.data(name = "dx_data", pins = "//a:pins.json")
 dx_pins.data(name = "dx_quality_big", pins = "//a:pins.json")

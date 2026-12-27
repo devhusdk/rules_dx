@@ -10,7 +10,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "platforms.json",
 ])
 
@@ -81,7 +80,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
     ],
 )
 

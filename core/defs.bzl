@@ -26,7 +26,6 @@ load(
 )
 load(
     "//core/quality:native_config.bzl",
-    _DxNativeConfigInfo = "DxNativeConfigInfo",
     _dx_tool_config = "dx_tool_config",
 )
 load(
@@ -42,7 +41,6 @@ load(
     _docs_site = "docs_site",
 )
 
-DxNativeConfigInfo = _DxNativeConfigInfo
 css_library = _css_library
 cue_library = _cue_library
 docs_site = _docs_site

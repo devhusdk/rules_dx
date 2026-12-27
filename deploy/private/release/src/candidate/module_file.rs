@@ -1,9 +1,7 @@
 use super::CandidateError;
 use crate::{BCR_WANT_MODULE, bcr_candidate_version_error};
 
-#[inline]
-#[must_use]
-pub fn call_end(text: &str, open: usize) -> Option<usize> {
+fn call_end(text: &str, open: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut in_string = false;
     let mut escaped = false;
@@ -32,9 +30,7 @@ pub fn call_end(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-#[inline]
-#[must_use]
-pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usize)> {
+fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usize)> {
     let mut fields = Vec::new();
     let bytes = body.as_bytes();
     let mut at = 0;

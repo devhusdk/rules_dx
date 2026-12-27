@@ -1,0 +1,24 @@
+load("@rules_foreign_cc//toolchains/native_tools:native_tools_toolchain.bzl", "native_tool_toolchain")
+
+filegroup(
+    name = "files",
+    srcs = glob(
+        [
+            "bin/**",
+            "share/cmake-*/**",
+        ],
+        exclude = [
+            "share/cmake-*/Help/**",
+            "**/* *",
+        ],
+    ),
+)
+
+native_tool_toolchain(
+    name = "toolchain",
+    env = {"CMAKE": "$(execpath {binary})"},
+    path = "$(execpath {binary})",
+    target = "{binary}",
+    tools = [":files"],
+    visibility = ["//visibility:public"],
+)

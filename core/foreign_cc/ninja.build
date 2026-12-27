@@ -1,0 +1,9 @@
+load("@rules_foreign_cc//toolchains/native_tools:native_tools_toolchain.bzl", "native_tool_toolchain")
+
+native_tool_toolchain(
+    name = "toolchain",
+    env = {"NINJA": "$(execpath {binary})"},
+    path = "$(execpath {binary})",
+    target = "{binary}",
+    visibility = ["//visibility:public"],
+)

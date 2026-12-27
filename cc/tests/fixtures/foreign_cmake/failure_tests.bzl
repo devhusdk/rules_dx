@@ -7,7 +7,7 @@ visibility("private")
 
 unknown_generator_test = failure_test_rule()
 
-_CMAKE_TOOLCHAIN = "@rules_foreign_cc//toolchains:cmake_toolchain"
+_CMAKE_TOOLCHAIN = "@rules_dx//cmake:toolchain_type"
 
 def _cmake_toolchain_probe_impl(ctx):
     if not ctx.toolchains[_CMAKE_TOOLCHAIN]:

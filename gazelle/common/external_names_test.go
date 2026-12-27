@@ -12,27 +12,23 @@ func TestNamedLockResolvesImports(t *testing.T) {
 		unknown, manifest   string
 	}{
 		{
-			name:     "hex",
-			eco:      "hex",
-			lockText: `{"ecosystem": "hex", "packages": [{"name": "jason", "provides": ["jason"]}, {"name": "phoenix_live_view", "provides": ["phoenix_live_view"]}], "schema": 1}`,
+			name: "hex",
+			eco:  "hex",
+			lockText: `{"ecosystem": "hex", "packages": [
+				{"name": "cowlib", "provides": ["app:cowlib", "cow_http", "cow_qs"]},
+				{"name": "phoenix", "provides": ["Phoenix", "Phoenix.Channel", "app:phoenix"]},
+				{"name": "phoenix_live_view", "provides": ["Phoenix.LiveView", "app:phoenix_live_view"]},
+				{"name": "uuid_erl", "provides": ["app:uuid", "uuid"]}
+			]}`,
 			imports: map[string]string{
-				"Jason":                   "@hex//jason",
-				"Jason.Encoder":           "@hex//jason",
-				"Phoenix.LiveView.Router": "@hex//phoenix_live_view",
+				"Phoenix.Channel":        "@hex//phoenix",
+				"Phoenix.Endpoint":       "@hex//phoenix",
+				"Phoenix.LiveView.Route": "@hex//phoenix_live_view",
+				"cow_http":               "@hex//cowlib",
+				"uuid":                   "@hex//uuid_erl",
+				ErlangAppImport + "uuid": "@hex//uuid_erl",
 			},
-			unknown:  "Local",
-			manifest: ManifestName("hex"),
-		},
-		{
-			name:     "hex from erlang",
-			eco:      "hex",
-			lockText: `{"ecosystem": "hex", "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
-			imports: map[string]string{
-				"cowboy":                   "@hex//cowboy",
-				"cowboy_req":               "@hex//cowboy",
-				ErlangAppImport + "cowlib": "@hex//cowlib",
-			},
-			unknown:  "cow_http",
+			unknown:  "cow_unknown",
 			manifest: ManifestName("hex"),
 		},
 		{

@@ -221,7 +221,7 @@ func TestResolveLockedModulesAndApps(t *testing.T) {
 	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
 		Kind:    AppKind,
 		Lock:    common.LockName("hex"),
-		Content: `{"ecosystem": "hex", "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
+		Content: `{"ecosystem": "hex", "packages": [{"name": "cowboy", "provides": ["cowboy_req"]}, {"name": "cowlib", "provides": ["app:cowlib"]}]}`,
 		Imports: common.WrapRefImportSet([]common.ImportRef{
 			{Spec: "cowboy_req", Root: "cowboy_req"},
 			{Spec: appImport("cowlib"), Root: appImport("cowlib")},

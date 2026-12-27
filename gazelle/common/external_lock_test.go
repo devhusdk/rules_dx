@@ -183,7 +183,7 @@ func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 	for eco, tc := range map[string]struct{ lockText, imp, want string }{
 		"dub":   {`{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`, "silly", "@dub_tests.fixtures.my-app//silly"},
-		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason"}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
+		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason", "provides": ["Jason"]}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
 		"julia": {`{"Example": {}}`, "Example", "@julia_tests.fixtures.my-app//:Example"},
 		"nuget": {`{"ecosystem": "nuget", "packages": [{"name": "Docfx.Common", "provides": ["Docfx.Common"]}]}`, "Docfx.Common", "@nuget_tests.fixtures.my-app//docfx.common"},
 	} {

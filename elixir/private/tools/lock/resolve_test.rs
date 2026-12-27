@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Error, Outcome, Scratch, Spec};
-    use dx_lock_testing::NoFetch;
+    use dx_archive::gzip;
+    use dx_archive_testing::RawTar;
+    use dx_lock::{Download, Error, Lock, Outcome, Scratch, Spec};
+    use dx_lock_testing::{FixtureFetch, NoFetch};
     use elixir_lock::Hex;
     use std::fs;
     use std::path::Path;
@@ -36,8 +38,62 @@ end
         dir: &Path,
         get: impl Fn(&Scratch) -> Result<(), Error>,
     ) -> Result<Outcome, Error> {
+        lock_from(dir, &releases(), get)
+    }
+
+    fn lock_from(
+        dir: &Path,
+        download: &dyn Download,
+        get: impl Fn(&Scratch) -> Result<(), Error>,
+    ) -> Result<Outcome, Error> {
         let spec = spec();
-        dx_lock_testing::lock(&spec, dir, &Hex::new(&spec, get), &NoFetch)
+        dx_lock_testing::lock(&spec, dir, &Hex::new(&spec, download, get), &NoFetch)
+    }
+
+    fn releases() -> FixtureFetch {
+        FixtureFetch::new(&[
+            ("/benchee-1.5.1.tar", "BENCHEE"),
+            ("/deep_merge-1.0.2.tar", "DEEP_MERGE"),
+            ("/statistex-1.1.1.tar", "STATISTEX"),
+        ])
+    }
+
+    struct OneRelease(Vec<u8>);
+
+    impl Download for OneRelease {
+        fn bytes(&self, _: &str) -> Result<Vec<u8>, Error> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = RawTar::new();
+        for (name, data) in files {
+            writer.add_file(name, data).expect("append");
+        }
+        writer.finish().expect("tar")
+    }
+
+    fn release(metadata: &str, sources: &[(&str, &[u8])]) -> OneRelease {
+        OneRelease(tar(&[
+            ("metadata.config", metadata.as_bytes()),
+            (
+                "contents.tar.gz",
+                &gzip(&tar(sources)).expect("contents.tar.gz"),
+            ),
+        ]))
+    }
+
+    fn lock_release(metadata: &str, sources: &[(&str, &[u8])]) -> Result<Vec<String>, Error> {
+        let served = release(metadata, sources);
+        let mix_lock = format!(
+            "%{{\n  \"demo\": {{:hex, :demo, \"1.0.0\", \"\", [:rebar3], [], \"hexpm\", \"{}\"}},\n}}\n",
+            dx_digest::sha256_hex(&served.0)
+        );
+        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &mix_lock)]);
+        let _outcome: Outcome = lock_from(dir.path(), &served, |_| Err(Error::new("mix ran")))?;
+        let text = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        Ok(Lock::from_json(&text)?.packages.remove(0).provides)
     }
 
     fn get(scratch: &Scratch) -> Result<(), Error> {
@@ -139,6 +195,75 @@ end
                 .to_string()
                 .contains("mix.lock: entry deep_merge is not from the hexpm repository"),
             "{error}"
+        );
+    }
+    #[test]
+    fn a_release_provides_its_application_and_modules() {
+        let provides = lock_release(
+            "{<<\"name\">>,<<\"demo\">>}.\n{<<\"app\">>,<<\"other\">>}.\n",
+            &[
+                ("src/other.erl", b"-module(other).\n"),
+                ("src/deep/other_http.erl", b"-module(other_http).\n"),
+                ("test/other_tests.erl", b"-module(other_tests).\n"),
+                (
+                    "lib/other.ex",
+                    b"defmodule Other.Client do\n  defmodule Error do\n  end\nend\n",
+                ),
+                ("test/support.ex", b"defmodule Support do\nend\n"),
+            ],
+        );
+        let names =
+            ["Other", "Other.Client", "app:other", "other", "other_http"].map(str::to_owned);
+        assert_eq!(provides, Ok(names.to_vec()));
+    }
+
+    #[test]
+    fn a_release_without_an_application_fails() {
+        let error = lock_release("{<<\"name\">>,<<\"demo\">>}.\n", &[]).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("demo 1.0.0: metadata.config names no app"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_release_with_another_checksum_fails() {
+        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", MIX_LOCK)]);
+        let error = lock_from(dir.path(), &release("", &[]), |_| {
+            Err(Error::new("mix ran"))
+        })
+        .expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("which is not the checksum in the lock"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn only_a_changed_package_is_downloaded_again() {
+        let line = MIX_LOCK
+            .lines()
+            .find(|line| line.starts_with("  \"deep_merge\""))
+            .expect("deep_merge");
+        let without = MIX_LOCK.replace(&format!("{line}\n"), "").replace(
+            "{:deep_merge, \"~> 1.0\", [hex: :deep_merge, repo: \"hexpm\", optional: false]}, ",
+            "",
+        );
+        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &without)]);
+        assert_eq!(lock(dir.path()), Ok(Outcome::Written));
+        dx_test_scratch::write_file(dir.path(), "mix.lock", MIX_LOCK);
+        let download = releases();
+        assert_eq!(
+            lock_from(dir.path(), &download, |_| Err(Error::new("mix ran"))),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(
+            download.asked(),
+            ["https://repo.hex.pm/tarballs/deep_merge-1.0.2.tar"]
         );
     }
 }

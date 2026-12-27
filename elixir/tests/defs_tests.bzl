@@ -34,6 +34,7 @@ def elixir_wrapper_contract_tests(name):
         extra_checks = [
             expect_contains("elixir hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "elixir"), "elixir_app(\n    name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ELIXIR_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
             expect_contains("erlang hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "erlang"), "erlang_app(\n    name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ERLANG_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
+            expect_contains("a hex package keeps the name of its application", build_file({"name": "uuid_erl", "provides": ["app:uuid", "uuid"], "version": "2.0.7"}, "erlang"), "    name = \"uuid_erl\",\n    app_name = \"uuid\",\n"),
             expect_equal("elixir guard is a select by default", type(elixir_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("elixir guard stays with a user list", type(elixir_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
             expect_equal("elixir keeps user tags", elixir_kwargs({"tags": ["t"]})["tags"], ["t"]),

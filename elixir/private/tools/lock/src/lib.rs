@@ -1,9 +1,12 @@
 extern crate alloc;
 
+mod modules;
+
 use alloc::collections::BTreeMap;
+use core::fmt;
 use dx_families::Hub;
 use dx_lock::{
-    Archive, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::beam_terms::{Term, elixir, option};
 use std::fs;
@@ -15,22 +18,30 @@ const COMPLETE: usize = 8;
 
 const GET: &[&str] = &["do", "deps.get", "+", "deps.unlock", "--unused"];
 
-#[derive(Debug)]
-pub struct Hex<Get> {
+pub struct Hex<'download, Get> {
+    download: &'download dyn Download,
     get: Get,
     manifest: String,
     mix: String,
 }
 
-impl<Get> Hex<Get>
+impl<Get> fmt::Debug for Hex<'_, Get> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Hex").finish_non_exhaustive()
+    }
+}
+
+impl<'download, Get> Hex<'download, Get>
 where
     Get: Fn(&Scratch) -> Result<(), Error>,
 {
     #[inline]
     #[must_use]
-    pub fn new(spec: &Spec, get: Get) -> Self {
+    pub fn new(spec: &Spec, download: &'download dyn Download, get: Get) -> Self {
         let first = |names: &[String]| names.first().cloned().unwrap_or_default();
         Self {
+            download,
             get,
             manifest: first(&spec.manifest),
             mix: first(&spec.state),
@@ -48,12 +59,12 @@ pub fn spec(hub: &Hub) -> Spec {
     }
 }
 
-impl<Get> Resolver for Hex<Get>
+impl<Get> Resolver for Hex<'_, Get>
 where
     Get: Fn(&Scratch) -> Result<(), Error>,
 {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
         if read(mix).is_none_or(|text| is_incomplete(&text)) {
@@ -65,9 +76,12 @@ where
                 self.manifest
             ))
         })?;
-        let packages = mix_entries(&text)
+        let mut packages = mix_entries(&text)
             .and_then(|entries| mix_packages(&entries))
             .map_err(|error| Error::new(format!("{mix}: {error}")))?;
+        for package in &mut packages {
+            package.provides = provides(package, old, self.download)?;
+        }
         Ok(Resolution { packages })
     }
 
@@ -164,7 +178,7 @@ fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result
         name: name.to_owned(),
         version: version.to_owned(),
         archives: vec![Archive {
-            urls: vec![format!("{HEX_REPO}{name}-{version}.tar")],
+            urls: vec![tarball_url(name, version)],
             sha256: lowered,
             sha512: String::new(),
             strip_prefix: String::new(),
@@ -172,19 +186,48 @@ fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result
             kind: String::new(),
         }],
         deps,
-        provides: vec![name.to_owned()],
+        provides: Vec::new(),
         dev: false,
         extra: BTreeMap::new(),
     })
+}
+
+fn provides(
+    package: &Package,
+    old: Option<&Lock>,
+    download: &dyn Download,
+) -> Result<Vec<String>, Error> {
+    let (name, version) = (&package.name, &package.version);
+    let url = tarball_url(name, version);
+    if let Some(locked) = old
+        .and_then(|lock| lock.locked(name, version, &url))
+        .filter(|locked| locked.archives == package.archives)
+    {
+        return Ok(locked.provides.clone());
+    }
+    let failed = |error: Error| Error::new(format!("{name} {version}: {error}"));
+    let bytes = download.bytes(&url).map_err(failed)?;
+    let sha256 = dx_digest::sha256_hex(&bytes);
+    if package
+        .archives
+        .iter()
+        .any(|archive| archive.sha256 != sha256)
+    {
+        return Err(failed(Error::new(format!(
+            "{url} has sha256 {sha256}, which is not the checksum in the lock"
+        ))));
+    }
+    let names = modules::provided(&bytes).map_err(failed)?;
+    Ok(names.into_iter().collect())
 }
 
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_lock::with_tools("elixir_lock", ["--mix"], args, |[mix], rest| {
-        dx_lock::run_hub("hex", spec, rest, |_, spec, _| {
+        dx_lock::run_hub("hex", spec, rest, |_, spec, http| {
             let program = mix.clone();
-            Box::new(Hex::new(spec, move |scratch: &Scratch| {
+            Box::new(Hex::new(spec, http, move |scratch: &Scratch| {
                 get(&program, scratch)
             }))
         })
@@ -194,4 +237,8 @@ pub fn run_process(args: &[String]) -> i32 {
 fn get(mix: &Path, scratch: &Scratch) -> Result<(), Error> {
     let _log = Scratch::run(scratch.command(mix).args(GET), RESOLVER_TIMEOUT)?;
     Ok(())
+}
+
+fn tarball_url(name: &str, version: &str) -> String {
+    format!("{HEX_REPO}{name}-{version}.tar")
 }

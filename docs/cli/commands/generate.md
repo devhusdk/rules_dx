@@ -450,8 +450,7 @@ To choose a library, map the import to it with `# gazelle:resolve`.
 | `javascript`, `typescript`, `vue`, `svelte`, `astro`, `mdx` | `package.json`, as `//<its directory>:node_modules/<package>`. A module that a framework provides needs the package of the framework: `astro` for `astro:content`, `@astrojs/db` for `astro:db`, and `@sveltejs/kit` for `$app/state`, `$env/static/public` and `$service-worker`. |
 | `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
-| `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
-| `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
+| `csharp`, `d`, `elixir`, `erlang`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `haskell` | `cabal.lock.json`, as `@<repo>//:<package>`. A module that no locked package has, such as `Data.Map`, resolves to the library that GHC ships, as `@dx_haskell_toolchains//lib:<package>`. |
 | `ocaml` | `opam.lock.json`, as `@<repo>//<package>`, for the module with the name of the package. Any other module, such as `Lwt_list`, needs a `resolve` line. |
 | `powershell` | One `resolve` line per import. |

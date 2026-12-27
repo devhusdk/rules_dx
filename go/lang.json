@@ -64,11 +64,6 @@
 	],
 	"quality": {
 		"bzl": "go/private/quality:go.bzl",
-		"defaults": {
-			"format": ["gofumpt"],
-			"lint": ["errcheck", "govet", "staticcheck", "typos"],
-			"typecheck": ["gotype"]
-		},
 		"file_extensions": [".go"],
 		"source_edges": {
 			"embed": ["go_binary", "go_library", "go_test"]

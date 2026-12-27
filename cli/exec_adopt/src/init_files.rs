@@ -7,7 +7,7 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_atomic_fs::path_io::{PathIoError, read_if_exists};
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::{DxError, Location};
 
 use super::claude_md::State;
@@ -224,7 +224,7 @@ fn generated(
 fn detected(
     root: &Path,
     planned: &BTreeMap<String, String>,
-) -> Result<dx_generate::Detected, PathIoError> {
+) -> Result<dx_generate::Detected, dx_generate::SyncError> {
     let mut detected = if root.is_dir() {
         dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
     } else {

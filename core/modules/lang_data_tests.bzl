@@ -85,13 +85,13 @@ def lang_data_tests(name):
                 ["*.ml.locked", "ml.lock.json", "old.lock", "req.txt", "uv.lock"],
             ),
             expect_equal(
-                "core_families_keep_classes_defaults_and_file_marks",
+                "core_families_keep_classes_reasons_and_file_marks",
                 core_families({"quality": [
                     _ROW | {"aspects": {"lint": ["real_lint_aspect"]}, "file_extensions": [".yml"], "file_names": ["y"]},
-                    {"bzl": "b", "classes": ["toml"], "defaults": {"lint": ["taplo"]}, "family": "toml"},
+                    {"bzl": "b", "classes": ["toml"], "family": "toml", "no_linter": "why"},
                     {"aspects": {"lint": ["real_lint_aspect"]}, "bzl": "b", "file_names": ["x"]},
                 ]}),
-                {"toml": {"classes": ["toml"], "defaults": {"lint": ["taplo"]}}, "x": {"classes": ["x"], "file_extensions": [".yml"], "file_names": ["y"]}},
+                {"toml": {"classes": ["toml"], "no_linter": "why"}, "x": {"classes": ["x"], "file_extensions": [".yml"], "file_names": ["y"]}},
             ),
             expect_equal("a_core_family", _rows_error(_ROW), ""),
             expect_equal("a_core_family_without_classes", _rows_error({"bzl": "b", "family": "x"}), "core_aspects family x needs classes"),

@@ -41,11 +41,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
-		"defaults": {
-			"format": ["erlfmt"],
-			"lint": ["ast_grep", "elvis", "typos"],
-			"typecheck": ["dialyzer", "erlc"]
-		},
 		"file_extensions": [".erl", ".hrl"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

@@ -1,6 +1,6 @@
 """Renders the tool config table of the quality configs page from tools.bzl."""
 
-load(":curated_defaults.bzl", "CURATED_DEFAULTS")
+load(":curated_defaults.bzl", "CURATED_DEFAULTS", "off_rows")
 load(":root_config.bzl", "root_name")
 load(":tools.bzl", "TOOLS")
 load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates")
@@ -40,6 +40,18 @@ def default_tools_table():
             _tool_cell(entry["typecheck"]),
         ))
     return rows
+
+def off_tools_list(tools = TOOLS):
+    """Returns a list item for each tool that does not run by default, with the reason."""
+    return [
+        "- `%s`, %s of `%s`: %s" % (
+            record["tool"],
+            record["capability"],
+            record["family"],
+            record["off"] if "off" in record else "`%s` writes the same files." % record["collides_with"],
+        )
+        for record in off_rows(tools)
+    ]
 
 def tool_config_table():
     """Returns the tool config table, one line per element."""

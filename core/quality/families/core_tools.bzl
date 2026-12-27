@@ -282,6 +282,7 @@ TOOLS = [
             row(
                 capability = "typecheck",
                 classes = ["graphql"],
+                off = "It always needs a schema.",
                 family = "graphql",
                 fix = "check_only",
             ),
@@ -401,6 +402,7 @@ TOOLS = [
             row(
                 capability = "format",
                 classes = ["markdown"],
+                off = "The Markdown files of rules_dx itself are not formatted with it yet (#20792).",
                 family = "markdown",
                 fix = "supported",
             ),
@@ -555,6 +557,7 @@ TOOLS = [
             row(
                 capability = "format",
                 classes = ["toml"],
+                collides_with = "tombi",
                 family = "toml",
                 fix = "supported",
             ),

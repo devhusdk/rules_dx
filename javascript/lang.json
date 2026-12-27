@@ -96,11 +96,6 @@
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["javascript", "jsx"],
-		"defaults": {
-			"format": ["biome"],
-			"lint": ["ast_grep", "biome", "eslint", "typos"],
-			"typecheck": ["tsc"]
-		},
 		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"],
 		"aspects": {
 			"format": [

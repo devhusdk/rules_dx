@@ -146,11 +146,6 @@
 	"rule_files": ["@rules_perl//perl/private:perl.bzl"],
 	"quality": {
 		"bzl": "perl/private/quality:perl.bzl",
-		"defaults": {
-			"format": ["perltidy"],
-			"lint": ["perlcritic", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": [".pl", ".pm", ".t"],
 		"capabilities": ["format", "lint"]
 	},

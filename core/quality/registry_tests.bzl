@@ -1,10 +1,9 @@
 """Unit tests for the single-sourced registry."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
-load(":curated_defaults.bzl", "CURATED_DEFAULTS")
+load(":adapters.bzl", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
 load(":suppression_markers.bzl", "unguarded_classes")
-load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "taxonomy_schema_error")
+load(":taxonomy.bzl", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "taxonomy_schema_error")
 
 visibility(["//core/quality/tests"])
 
@@ -48,22 +47,6 @@ def registry_unit_tests(name):
                 ["shell"],
             ),
             expect_equal("adapter registry schema validates", adapter_registry_schema_error(), ""),
-            expect_equal(
-                "every curated family is in the taxonomy",
-                [family for family in CURATED_DEFAULTS if family not in TAXONOMY],
-                [],
-            ),
-            expect_equal(
-                "every curated tool has an adapter for a class of its family",
-                [
-                    family + " " + capability + " " + tool
-                    for family, capabilities in CURATED_DEFAULTS.items()
-                    for capability, tools in capabilities.items()
-                    for tool in tools
-                    if not [class_id for class_id in REAL_ADAPTERS.get(tool, {}).get(capability, []) if CLASS_TO_FAMILY[class_id] == family]
-                ],
-                [],
-            ),
             expect_equal(
                 "a family supports the tools with an adapter for one of its classes",
                 family_tools(

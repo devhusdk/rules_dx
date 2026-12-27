@@ -26,11 +26,6 @@
 	],
 	"quality": {
 		"bzl": "scala/private/quality:scala.bzl",
-		"defaults": {
-			"format": ["scalafmt"],
-			"lint": ["ast_grep", "scalafix", "typos"],
-			"typecheck": ["scalac"]
-		},
 		"file_extensions": [".sc", ".scala"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

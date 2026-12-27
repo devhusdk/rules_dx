@@ -18,11 +18,6 @@
 	"quality": {
 		"bzl": "core/quality:families/core.bzl",
 		"classes": ["api_spec", "api_spec_ref"],
-		"defaults": {
-			"format": ["prettier"],
-			"lint": ["redocly", "typos"],
-			"typecheck": ["schema_check"]
-		},
 		"file_extensions": []
 	}
 }

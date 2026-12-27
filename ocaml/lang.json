@@ -96,11 +96,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "ocaml/private/quality:ocaml.bzl",
-		"defaults": {
-			"format": ["topiary"],
-			"lint": ["ast_grep", "typos", "zanuda"],
-			"typecheck": ["ocaml"]
-		},
 		"file_extensions": [".ml", ".mli"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

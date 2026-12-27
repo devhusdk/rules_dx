@@ -154,19 +154,6 @@
       "classes": [
         "github_workflow"
       ],
-      "defaults": {
-        "format": [
-          "yamlfmt"
-        ],
-        "lint": [
-          "actionlint",
-          "ast_grep",
-          "zizmor"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
       "file_extensions": [
         ".yaml",
         ".yml"
@@ -265,15 +252,7 @@
       "classes": [
         "cue"
       ],
-      "defaults": {
-        "format": [
-          "cue"
-        ],
-        "lint": [],
-        "typecheck": [
-          "cue"
-        ]
-      },
+      "no_linter": "cue vet reports what CUE itself can find, and runs as the typecheck. There is no separate linter for CUE.",
       "file_extensions": [
         ".cue"
       ],
@@ -309,17 +288,6 @@
       "classes": [
         "html_template"
       ],
-      "defaults": {
-        "format": [
-          "djlint"
-        ],
-        "lint": [
-          "ast_grep",
-          "djlint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".gohtml",
         ".hbs",
@@ -357,16 +325,6 @@
       "classes": [
         "jsonnet"
       ],
-      "defaults": {
-        "format": [
-          "jsonnetfmt"
-        ],
-        "lint": [
-          "jsonnet_lint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".jsonnet",
         ".libsonnet"
@@ -421,17 +379,6 @@
       "classes": [
         "latex"
       ],
-      "defaults": {
-        "format": [
-          "latexindent"
-        ],
-        "lint": [
-          "ast_grep",
-          "chktex",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".sty",
         ".tex"
@@ -456,17 +403,6 @@
       "classes": [
         "nix"
       ],
-      "defaults": {
-        "format": [
-          "nixfmt"
-        ],
-        "lint": [
-          "ast_grep",
-          "deadnix",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".nix"
       ],
@@ -488,15 +424,10 @@
       "classes": [
         "oci_image"
       ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "trivy_image_config"
-        ],
-        "typecheck": [
-          "container_structure_test"
-        ]
-      },
+      "rules": [
+        "oci_image",
+        "oci_image_from_binary"
+      ],
       "aspect_rule_kinds": [
         "oci_image"
       ],
@@ -515,16 +446,6 @@
       "classes": [
         "pkl"
       ],
-      "defaults": {
-        "format": [
-          "pkl"
-        ],
-        "lint": [
-          "pkl_lsp",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".pkl"
       ],
@@ -560,17 +481,6 @@
       "classes": [
         "shell"
       ],
-      "defaults": {
-        "format": [
-          "shfmt"
-        ],
-        "lint": [
-          "ast_grep",
-          "shellcheck",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".bash",
         ".sh"
@@ -599,14 +509,6 @@
       "classes": [
         "text"
       ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "keep_sorted",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".txt"
       ],
@@ -622,16 +524,6 @@
       "classes": [
         "typst"
       ],
-      "defaults": {
-        "format": [
-          "typstyle"
-        ],
-        "lint": [
-          "tinymist",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".typ"
       ],
@@ -653,16 +545,6 @@
       "classes": [
         "xml"
       ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "typos",
-          "xml_check"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".wsdl",
         ".xml",
@@ -689,19 +571,6 @@
       "classes": [
         "yaml"
       ],
-      "defaults": {
-        "format": [
-          "yamlfmt"
-        ],
-        "lint": [
-          "ast_grep",
-          "typos",
-          "yamllint"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
       "file_extensions": [
         ".yaml",
         ".yml"
@@ -728,17 +597,6 @@
         "less",
         "scss"
       ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "ast_grep",
-          "stylelint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".css",
         ".less",
@@ -751,16 +609,6 @@
       "classes": [
         "gherkin"
       ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "gplint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".feature"
       ],
@@ -779,15 +627,7 @@
       "classes": [
         "go_module"
       ],
-      "defaults": {
-        "format": [
-          "modfmt"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": []
-      }
+      "no_linter": "modfmt reports a go.mod that does not parse. go mod tidy and go mod verify need the downloaded modules, so they cannot run as an offline check."
     },
     {
       "bzl": "core/quality:families/core.bzl",
@@ -795,17 +635,6 @@
       "classes": [
         "graphql"
       ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "ast_grep",
-          "graphql_eslint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".gql",
         ".graphql"
@@ -817,16 +646,6 @@
       "classes": [
         "html"
       ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "lychee",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".htm",
         ".html"
@@ -840,19 +659,6 @@
         "json5",
         "jsonc"
       ],
-      "defaults": {
-        "format": [
-          "biome",
-          "prettier"
-        ],
-        "lint": [
-          "ast_grep",
-          "biome"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
       "file_extensions": [
         ".json"
       ]
@@ -863,18 +669,9 @@
       "classes": [
         "jupyter"
       ],
-      "defaults": {
-        "format": [
-          "ruff"
-        ],
-        "lint": [
-          "notebook_outputs",
-          "ruff"
-        ],
-        "typecheck": [
-          "ty"
-        ]
-      }
+      "file_extensions": [
+        ".ipynb"
+      ]
     },
     {
       "bzl": "core/quality:families/core.bzl",
@@ -882,16 +679,6 @@
       "classes": [
         "markdown"
       ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "lychee",
-          "markdown_check",
-          "typos",
-          "vale"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".md"
       ]
@@ -902,20 +689,7 @@
       "classes": [
         "objc",
         "objcpp"
-      ],
-      "defaults": {
-        "format": [
-          "clang_format"
-        ],
-        "lint": [
-          "ast_grep",
-          "clang_tidy",
-          "typos"
-        ],
-        "typecheck": [
-          "clang_syntax"
-        ]
-      }
+      ]
     },
     {
       "bzl": "core/quality:families/core.bzl",
@@ -923,17 +697,6 @@
       "classes": [
         "rst"
       ],
-      "defaults": {
-        "format": [
-          "docstrfmt"
-        ],
-        "lint": [
-          "lychee",
-          "typos",
-          "vale"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".rst"
       ]
@@ -944,17 +707,6 @@
       "classes": [
         "starlark"
       ],
-      "defaults": {
-        "format": [
-          "buildifier"
-        ],
-        "lint": [
-          "ast_grep",
-          "buildifier",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "file_extensions": [
         ".bazel",
         ".bzl",
@@ -971,20 +723,6 @@
       "classes": [
         "toml"
       ],
-      "defaults": {
-        "format": [
-          "tombi"
-        ],
-        "lint": [
-          "ast_grep",
-          "taplo",
-          "tombi",
-          "typos"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
       "file_extensions": [
         ".toml"
       ]

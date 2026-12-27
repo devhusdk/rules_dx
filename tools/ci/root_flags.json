@@ -68,12 +68,6 @@
 		"reason": "dx init writes this line into the .bazelrc of every user, because the user owns the registry list."
 	},
 	{
-		"flags": [
-			"common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"
-		],
-		"reason": "The preset sets it for a repository with CUDA sources. dx does not count the CUDA fixtures here as such."
-	},
-	{
 		"flags": ["common --downloader_config=tools/workspace/downloader.cfg"],
 		"reason": "The file names download mirrors for this repository's CI. A user chooses which mirrors to trust."
 	},

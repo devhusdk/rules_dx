@@ -21,11 +21,6 @@
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"family": "qml",
-		"defaults": {
-			"format": ["qmlformat"],
-			"lint": ["ast_grep", "qmllint", "typos"],
-			"typecheck": ["qmllint"]
-		},
 		"file_extensions": [".qml"]
 	}
 }

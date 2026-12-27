@@ -17,11 +17,6 @@
 	"pins": [],
 	"quality": {
 		"bzl": "rego/private/quality:rego.bzl",
-		"defaults": {
-			"format": ["opa"],
-			"lint": ["ast_grep", "regal", "typos"],
-			"typecheck": ["opa"]
-		},
 		"file_extensions": [".rego"],
 		"capabilities": ["format", "lint", "typecheck"]
 	}

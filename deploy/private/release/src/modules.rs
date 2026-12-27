@@ -91,6 +91,36 @@ mod tests {
     }
 
     #[test]
+    fn an_override_of_a_dev_only_dep_passes() {
+        for function in ROOT_ONLY_OVERRIDES {
+            let text = format!(
+                "{}\nbazel_dep(name = \"fixture\", dev_dependency = True)\n{function}(module_name = \"fixture\", path = \"tests/fixture\")\n",
+                core("1.2.3")
+            );
+            root_only_override_error(&text).expect("a consumer never sees the dep");
+        }
+    }
+
+    #[test]
+    fn an_override_fails_unless_the_dep_is_surely_dev_only() {
+        for deps in [
+            "bazel_dep(name = \"fixture\", dev_dependency = False)",
+            "bazel_dep(name = \"fixture\", dev_dependency = DEV)",
+            "bazel_dep(name = \"fixture\", version = \"1.0.0\")\nbazel_dep(name = \"fixture\", dev_dependency = True, repo_name = \"dev\")",
+        ] {
+            let text = format!(
+                "{}\n{deps}\nlocal_path_override(module_name = \"fixture\", path = \"tests/fixture\")\n",
+                core("1.2.3")
+            );
+            let error = root_only_override_error(&text).expect_err(deps);
+            assert!(
+                matches!(&error, ModuleError::RootOnlyOverride { overrides } if overrides == &[("fixture".to_owned(), "local_path_override")]),
+                "{deps}: {error}"
+            );
+        }
+    }
+
+    #[test]
     fn git_override_on_a_module_that_is_no_bazel_dep_passes() {
         let text = format!(
             "{}\nbazel_dep(name = \"rules_php\", version = \"0.1.0\")\ngit_override(module_name = \"bcr_only\", remote = \"https://example.com/x.git\", commit = \"0123456789abcdef0123456789abcdef01234567\")\n",
@@ -100,12 +130,14 @@ mod tests {
     }
 }
 
-use crate::candidate::{call_end, string_fields};
+use dx_module_bazel::{Call, ModuleFile, Value};
 
 const ROOT_ONLY_OVERRIDES: [&str; 2] = ["local_path_override", "git_override"];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ModuleError {
+    #[error("release: cannot read MODULE.bazel: {0}")]
+    Parse(#[from] dx_module_bazel::ModuleError),
     #[error("release: MODULE.bazel overrides {}; depend on a released version first", override_list(.overrides))]
     RootOnlyOverride {
         overrides: Vec<(String, &'static str)>,
@@ -116,8 +148,6 @@ pub enum ModuleError {
     VersionMismatch { have: String, want: String },
 }
 
-type Call = Vec<(String, String)>;
-
 fn override_list(overrides: &[(String, &'static str)]) -> String {
     overrides
         .iter()
@@ -126,43 +156,20 @@ fn override_list(overrides: &[(String, &'static str)]) -> String {
         .join(", ")
 }
 
-fn calls(text: &str, function: &str) -> Vec<Call> {
-    let mut found = Vec::new();
-    for (at, _) in text.match_indices(&format!("{function}(")) {
-        if at != 0
-            && text
-                .as_bytes()
-                .get(..at)
-                .is_none_or(|before| before.last() != Some(&b'\n'))
-        {
-            continue;
-        }
-        let open = at + function.len();
-        if let Some(close) = call_end(text, open)
-            && let Some(body) = text.get(open + 1..close)
-        {
-            let fields = string_fields(body, open + 1);
-            found.push(fields.into_iter().map(|item| (item.0, item.1)).collect());
-        }
-    }
-    found
-}
-
-fn field<'a>(call: &'a Call, key: &str) -> Option<&'a str> {
-    call.iter()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value.as_str())
+fn is_dev(dep: &Call) -> bool {
+    dep.arg("dev_dependency").and_then(Value::as_ident) == Some("True")
 }
 
 #[inline]
 pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError> {
-    let have = calls(text, "module")
-        .iter()
-        .find_map(|call| field(call, "version").map(str::to_owned))
+    let module = ModuleFile::parse(text)?;
+    let have = module
+        .calls_named("module")
+        .find_map(|call| call.str("version"))
         .unwrap_or_default();
     if have != version {
         return Err(ModuleError::VersionMismatch {
-            have,
+            have: have.to_owned(),
             want: version.to_owned(),
         });
     }
@@ -171,16 +178,20 @@ pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError
 
 #[inline]
 pub fn root_only_override_error(text: &str) -> Result<(), ModuleError> {
-    let deps = calls(text, "bazel_dep");
+    let module = ModuleFile::parse(text)?;
+    let shipped: Vec<&str> = module
+        .calls_named("bazel_dep")
+        .filter(|dep| !is_dev(dep))
+        .filter_map(|dep| dep.str("name"))
+        .collect();
     let overrides: Vec<(String, &'static str)> = ROOT_ONLY_OVERRIDES
         .iter()
         .flat_map(|&function| {
-            calls(text, function)
-                .into_iter()
-                .filter_map(|call| field(&call, "module_name").map(str::to_owned))
-                .filter(|name| deps.iter().any(|dep| field(dep, "name") == Some(name)))
-                .map(move |name| (name, function))
-                .collect::<Vec<_>>()
+            module
+                .calls_named(function)
+                .filter_map(|call| call.str("module_name"))
+                .filter(|name| shipped.contains(name))
+                .map(move |name| (name.to_owned(), function))
         })
         .collect();
     if overrides.is_empty() {

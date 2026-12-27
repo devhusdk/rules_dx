@@ -74,6 +74,11 @@ def absolute_flag(flag):
             return prefix + "$ROOT/" + found + path
     return flag
 
+def one_resource_dir(flags):
+    """Returns the flags without the Clang resource directories that a later one overrides."""
+    last = ([None] + [flag for flag in flags if flag.startswith(_RESOURCE_DIR)])[-1]
+    return [flag for flag in flags if flag == last or not flag.startswith(_RESOURCE_DIR)]
+
 def _compile_flags(features, cc):
     return cc_common.get_memory_inefficient_command_line(
         feature_configuration = features,
@@ -153,7 +158,7 @@ def _env(ctx, tree):
     else:
         link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_executable)
         dll_link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_dynamic_library)
-        compile_flags = [absolute_flag(flag) for flag in _compile_flags(features, cc)] + ["-Qunused-arguments"] + link_flags
+        compile_flags = one_resource_dir([absolute_flag(flag) for flag in _compile_flags(features, cc)] + ["-Qunused-arguments"] + link_flags)
     env = native_cc_env(
         cc = " ".join([tool(ACTION_NAMES.c_compile)] + compile_flags),
         assembler = tool(ACTION_NAMES.assemble),

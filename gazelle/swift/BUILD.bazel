@@ -11,6 +11,7 @@ go_library(
         "apple.go",
         "doc.go",
         "lang.go",
+        "manifest.go",
         "naming.go",
         "parser.go",
         "stdlib.go",

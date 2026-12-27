@@ -1,0 +1,1 @@
+let beta = 1

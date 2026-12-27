@@ -1,0 +1,7 @@
+load("@rules_dx//swift:defs.bzl", "swift_library")
+
+swift_library(
+    name = "help",
+    srcs = ["Helpers/Help.swift"],
+    visibility = ["//visibility:public"],
+)

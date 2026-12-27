@@ -97,6 +97,20 @@ func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
 	return listing.entries, listing.err
 }
 
+func Folders(c *config.Config, rel string) []string {
+	entries, err := readDir(c, rel)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if _, dir, kindErr := pathKind(c, path.Join(rel, entry.Name())); kindErr == nil && dir {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
 func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); ok && rel != "" && !strings.Contains(rel, "..") {
 		parent, base := path.Split(rel)

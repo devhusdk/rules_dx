@@ -65,6 +65,65 @@ mod tests {
     }
 
     #[test]
+    fn artifacts_that_depend_on_each_other_get_a_lock_without_a_cycle() {
+        let jar = dx_testing::env_file("REPO").with_extension("jar");
+        for (requested, want) in [
+            (
+                &["a"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:b": ["com.example:c"]}),
+            ),
+            (
+                &["c"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:c": ["com.example:a"]}),
+            ),
+            (
+                &["c", "a"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:b": ["com.example:c"]}),
+            ),
+        ] {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let libraries = requested
+                .iter()
+                .map(|name| format!("{name} = \"com.example:{name}:1.0\""))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                &format!("[libraries]\n{libraries}\n"),
+            )]);
+            let root = dir.path().join("maven");
+            for (name, needs) in [("a", "b"), ("b", "c"), ("c", "a")] {
+                let version = root.join(format!("com/example/{name}/1.0"));
+                fs::create_dir_all(&version).expect("version directory");
+                let copied = fs::copy(&jar, version.join(format!("{name}-1.0.jar"))).expect("jar");
+                assert!(copied > 0, "{name}");
+                fs::write(
+                    version.join(format!("{name}-1.0.pom")),
+                    format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{name}</artifactId><version>1.0</version><dependencies><dependency><groupId>com.example</groupId><artifactId>{needs}</artifactId><version>1.0</version></dependency></dependencies></project>"),
+                )
+                .expect("pom");
+            }
+            let url = dx_path::posix(&root);
+            let request = Request {
+                repositories: vec![format!("file:/{}/", url.trim_start_matches('/'))],
+                ..set_request(dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            assert_eq!(
+                lock(&tools, &request),
+                Ok(Outcome::Written),
+                "{requested:?}"
+            );
+            let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+            let parsed: Value = from_str(&written).expect("json");
+            assert_eq!(parsed["dependencies"], want, "{requested:?}");
+        }
+    }
+
+    #[test]
     fn run_process_without_java_exits_2() {
         let dir = dx_lock_testing::dir_with(&[]);
         let args = [

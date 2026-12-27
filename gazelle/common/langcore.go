@@ -950,6 +950,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
 			}
+			if runElsewhere(args, spec, owners, r, src) {
+				continue
+			}
 			plans = append(plans, plannedRule{
 				name:    testName,
 				src:     src,

@@ -59,7 +59,7 @@ markdown_library(
     srcs = ["README.md"],
     links = [
         "//docs:markdown_linked_files",
-        "//haskell/tests/fixtures/haskell_app:README.md",
+        "//haskell/tests/fixtures/haskell_app:markdown_linked_files",
     ],
 )
 

@@ -14,8 +14,6 @@ load(":platform_config_tests.bzl", "swift_platform_config_test")
 load(":resolution_tests.bzl", "swift_resolution_tests")
 load(":transition_tests.bzl", "transition_test_suite")
 
-# gazelle:exclude fixtures/swift_app
-
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",

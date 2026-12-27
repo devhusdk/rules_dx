@@ -49,6 +49,10 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 
 var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig", "csrcs"}
 
+var uncheckedTags = []string{"no-format", "no-lint", "no-typecheck"}
+
+const filegroupKind = "filegroup"
+
 var checkedAttrs = []string{"html", "refs", "values"}
 
 const (
@@ -66,6 +70,7 @@ const (
 	ourRule
 	thirdPartyRule
 	externalRule
+	uncheckedGroup
 	unreadableCall
 	localMacro
 )
@@ -89,6 +94,8 @@ type Owner struct {
 }
 
 func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
+
+func (o Owner) Unchecked() bool { return o.class == uncheckedGroup }
 
 func (o Owner) Covers(kind, name string) bool {
 	return !o.Ours() && (o.Name == name || o.target == name || o.rule == kind && o.class != externalRule)
@@ -582,11 +589,17 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if slices.Contains(pureFunctions, fn.Name) && in.file.builtin(call, fn.Name) {
 			return ownerSymbol{}, fn.Name
 		}
+		if in.file.builtin(call, filegroupKind) && f.tagsUnchecked(call, in) {
+			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
+		}
 		return f.resolve(fn.Name, in.file, in.top), fn.Name
 	case *build.DotExpr:
 		if owner, ok := fn.X.(*build.Ident); ok && owner.Name == "native" {
 			if f.languageKind(fn.Name) {
 				return ownerSymbol{class: ourRule, kind: fn.Name}, fn.Name
+			}
+			if fn.Name == filegroupKind && f.tagsUnchecked(call, in) {
+				return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 			}
 			return ownerSymbol{}, fn.Name
 		}
@@ -596,6 +609,11 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		return ownerSymbol{class: unreadableCall}, build.FormatString(fn)
 	}
 	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
+}
+
+func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool {
+	tags := f.dict(call, in).keys["tags"].items
+	return !slices.ContainsFunc(uncheckedTags, func(tag string) bool { return !slices.Contains(tags, tag) })
 }
 
 func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
@@ -800,7 +818,7 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 		_, ours := kinds[o.Kind]
 		return ours && args.File != nil && ExistingRule(args.File, o.Kind, o.Name) != nil
 	}
-	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Ours() && !readable(o) }))
+	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Unchecked() || o.Ours() && !readable(o) }))
 	return held
 }
 
@@ -858,7 +876,7 @@ func (o Owner) unchecked(file string) (UncheckedFile, bool) {
 		return UncheckedFile{file, reasonThirdParty, o.label()}, true
 	case unreadableCall:
 		return UncheckedFile{file, reasonUnreadable, o.label()}, true
-	case notOwner, ourRule, localMacro:
+	case notOwner, ourRule, uncheckedGroup, localMacro:
 	}
 	return UncheckedFile{}, false
 }
@@ -867,6 +885,9 @@ func Placeable(args language.GenerateArgs, kinds map[string]rule.KindInfo, files
 	owners := FileOwners(args, kinds)
 	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
 		found := owners.Of(file)
+		if slices.ContainsFunc(found, Owner.Unchecked) {
+			return true
+		}
 		if slices.ContainsFunc(found, Owner.Ours) {
 			return false
 		}

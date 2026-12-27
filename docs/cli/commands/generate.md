@@ -593,7 +593,9 @@ When you run `dx generate` on one directory, a file that a `_files` target in a 
 
 A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.
 
-To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself. [`dx check`](check.md#scopes) then fails, because no target checks the file. The same holds for a source file of a program. To leave it out of checks too, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`, or add its directory to `ignore_directories` in `REPO.bazel`.
+To leave a file out of every target and every check, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`. This also works for a source file of a program. The next `dx generate --apply` takes the file out of its target, and removes a target in the table that lists nothing else. If you gave that target attributes or comments of your own, or if it is the library or program of a language, delete it yourself. You can also add the directory of the file to `ignore_directories` in `REPO.bazel`.
+
+`# gazelle:exclude <file>` in the `BUILD` file only takes the file out of the targets. [`dx check`](check.md#scopes) then fails, because no target checks the file.
 
 When an HTML page gets its first template tag or loses its last one, the next `dx generate --apply` moves it to the other target.
 

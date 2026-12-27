@@ -8,8 +8,6 @@ load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sour
 load("//tools/testing/hermetic:defs.bzl", "MSVC_C_PRODUCER")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
 
-# gazelle:exclude consumers/cc_fixture
-
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
@@ -84,11 +82,11 @@ compile_log_tests(
 starter_sources(
     name = "c_starter",
     files = {
-        "accepted": "c_only.c",
+        "accepted": "consumers/cc_fixture/c_only.c",
         "hdr": "hello.h",
         "lib": "hello.c",
         "main": "main.c",
-        "rejected": "cxx_in_c.c",
+        "rejected": "consumers/cc_fixture/cxx_in_c.c",
         "test": "hello_test.c",
     },
     language = "c",
@@ -97,11 +95,11 @@ starter_sources(
 starter_sources(
     name = "cpp_starter",
     files = {
-        "accepted": "cxx_only.cc",
+        "accepted": "consumers/cc_fixture/cxx_only.cc",
         "hdr": "hello.h",
         "lib": "hello.cc",
         "main": "main.cc",
-        "rejected": "c_in_cxx.cc",
+        "rejected": "consumers/cc_fixture/c_in_cxx.cc",
         "test": "hello_test.cc",
     },
     language = "cpp",

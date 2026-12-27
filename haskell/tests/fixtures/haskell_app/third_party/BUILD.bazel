@@ -1,3 +1,4 @@
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:defs.bzl", "starlark_library")
 load("//haskell:defs.bzl", "haskell_library")
 
@@ -22,4 +23,10 @@ haskell_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_lock_check(
+    name = "haskell_app_hackage_lock_check",
+    ecosystem = "cabal",
+    set = "haskell_app_hackage",
 )

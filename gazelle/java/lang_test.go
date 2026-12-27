@@ -135,6 +135,15 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	}
 }
 
+func TestGenerateTestKeepsTheTestThatRunsALibraryClass(t *testing.T) {
+	const library = "java_library(\n    name = \"tests\",\n    srcs = [\"DemoTest.java\"],\n)\n"
+	const runner = "\njava_test(\n    name = \"suite\",\n    test_class = \"demo.DemoTest\",\n    runtime_deps = [\":tests\"],\n)\n"
+	sources := map[string]string{"DemoTest.java": "package demo;\n\npublic class DemoTest {}\n"}
+	fixture.Rerun(t, NewLanguage, library+runner,
+		fixture.Step{Write: sources, Want: map[string]string{"demo_test": "", "suite.runtime_deps": `[":tests"]`}},
+		fixture.Step{Replace: "demo.DemoTest", New: "demo.Other", Want: map[string]string{"demo_test.srcs": `["DemoTest.java"]`}})
+}
+
 func TestGenerateTestMainAllowed(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",

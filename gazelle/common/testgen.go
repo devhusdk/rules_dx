@@ -8,6 +8,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+const testClassAttr = "test_class"
+
 type TestSpec struct {
 	Kind       string
 	AltKinds   []string
@@ -97,6 +99,15 @@ func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests [
 		}
 	}
 	return owned
+}
+
+func runElsewhere(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, test *rule.Rule, src string) bool {
+	class := test.AttrString(testClassAttr)
+	return class != "" && args.File != nil &&
+		slices.ContainsFunc(owners.Of(src), func(o Owner) bool { return o.Ours() && o.Kind == spec.LibraryKind }) &&
+		slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+			return isTestKind(spec.Tests, r.Kind()) && r.Name() != test.Name() && r.AttrString(testClassAttr) == class
+		})
 }
 
 func ownsGeneratedTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, t *TestSpec) func(*rule.Rule) bool {

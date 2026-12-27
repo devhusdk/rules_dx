@@ -12,9 +12,6 @@ load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
 
-# gazelle:exclude actionlint_fixtures/.github/actions/broken/action.yml
-# gazelle:exclude actionlint_fixtures/.github/workflows/invalid.yml
-
 exports_files(
     ["remote_cache_rc.sh"],
     visibility = ["//tools/ci/evidence:__pkg__"],

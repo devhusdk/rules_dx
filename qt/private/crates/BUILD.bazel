@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library", "toml_library")
-# gazelle:ignore
-
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])

@@ -10,6 +10,7 @@ lua_library(
     name = "selene",
     testonly = True,
     srcs = ["lua54_valid.lua"],
+    visibility = ["//visibility:public"],
 )
 
 filegroup(
@@ -28,4 +29,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

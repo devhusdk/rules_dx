@@ -1,9 +1,3 @@
-# gazelle:exclude RawType.java
-# gazelle:exclude SyntaxError.java
-# gazelle:exclude TypeError.java
-# gazelle:exclude Unformatted.java
-# gazelle:exclude UnusedImport.java
-
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library")
 load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
@@ -14,11 +8,11 @@ dx_diagnostics_test(
     name = "diagnostics_test",
     data = [
         "Clean.java",
-        "RawType.java",
-        "SyntaxError.java",
-        "TypeError.java",
-        "Unformatted.java",
-        "UnusedImport.java",
+        "testdata/RawType.java",
+        "testdata/SyntaxError.java",
+        "testdata/TypeError.java",
+        "testdata/Unformatted.java",
+        "testdata/UnusedImport.java",
         "//java/tests/fixtures/java_app/billing:Invoice.java",
         "//java/tests/fixtures/java_app/billing:InvoiceException.java",
         "//java/tests/fixtures/java_app/billing:InvoiceReader.java",
@@ -40,15 +34,15 @@ dx_diagnostics_test(
         ]),
         "DX_CLEAN": "$(rootpath Clean.java)",
         "DX_ANNOTATIONS": "$(rootpath @maven//:com_google_errorprone_error_prone_annotations)",
-        "DX_FORMAT": "$(rootpath Unformatted.java)",
+        "DX_FORMAT": "$(rootpath testdata/Unformatted.java)",
         "DX_FORMATTER_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:google_java_format_hosted)",
         "DX_GSON": "$(rootpath @maven//:com_google_code_gson_gson)",
         "DX_GUAVA": "$(rootpath @maven//:com_google_guava_guava)",
-        "DX_LINT": "$(rootpath UnusedImport.java)",
+        "DX_LINT": "$(rootpath testdata/UnusedImport.java)",
         "DX_PMD_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:pmd_hosted)",
-        "DX_SYNTAX": "$(rootpath SyntaxError.java)",
-        "DX_TYPE": "$(rootpath TypeError.java)",
-        "DX_WARNING": "$(rootpath RawType.java)",
+        "DX_SYNTAX": "$(rootpath testdata/SyntaxError.java)",
+        "DX_TYPE": "$(rootpath testdata/TypeError.java)",
+        "DX_WARNING": "$(rootpath testdata/RawType.java)",
     },
     language = "java",
 )

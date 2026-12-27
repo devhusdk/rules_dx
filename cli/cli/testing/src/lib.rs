@@ -434,6 +434,13 @@ impl QueryRunner for ScriptQuery {
                     .into_bytes(),
                 });
             }
+            if argv.iter().any(|arg| arg == "graph") {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: br#"{"dependencies":[]}"#.to_vec(),
+                });
+            }
             return Err(io::Error::other("unscripted query"));
         }
         Ok(outputs.remove(0))

@@ -1,0 +1,176 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: the tools of rules_dotnet build with the project's own SDK when that is .NET 10 or newer, instead of always downloading a second SDK of 211 MB
+diff --git a/dotnet/extensions.bzl b/dotnet/extensions.bzl
+index 3f7071e..6b7a2c9 100644
+--- a/dotnet/extensions.bzl
++++ b/dotnet/extensions.bzl
+@@ -7,8 +7,8 @@ load("//dotnet/private/sdk:pack_repos.bzl", "declare_pack_repos")
+ load("//dotnet/private/sdk:releases.bzl", "resolve_sdk", "sdk_fact_key")
+ load(":repositories.bzl", "dotnet_sdk_repositories", "dotnet_toolchains_repo")
+ 
+-# Only rules_dotnet may pin the bootstrap SDK, so that the SDK the user picks
+-# cannot decide what rules_dotnet's own tools are built with.
++# Only rules_dotnet may pin the bootstrap SDK, the oldest that can build
++# rules_dotnet's own tools.
+ _BOOTSTRAP_MODULE = "rules_dx"
+ 
+ _DOTNET_VERSION_DOC = """Version of the .Net SDK, such as `11.0.100`.
+@@ -55,6 +55,9 @@ def _toolchain_version(module_ctx, toolchain):
+ 
+     return global_json_sdk_version(module_ctx.read(toolchain.global_json), str(toolchain.global_json))
+ 
++def _major(version):
++    return int(version.partition(".")[0])
++
+ def _registered_versions(module_ctx):
+     """Returns the (SDK, bootstrap SDK) versions the module graph registers."""
+     sdk_version = None
+@@ -86,6 +89,11 @@ def _registered_versions(module_ctx):
+     if sdk_version == None or bootstrap_version == None:
+         fail("The dotnet extension needs {} to declare both of its SDKs.".format(_BOOTSTRAP_MODULE))
+ 
++    # An SDK of the bootstrap SDK's release or a later one also builds for the
++    # framework of the tools, so nothing needs a second SDK.
++    if _major(sdk_version) >= _major(bootstrap_version):
++        bootstrap_version = sdk_version
++
+     return (sdk_version, bootstrap_version)
+ 
+ def _toolchain_extension(module_ctx):
+diff --git a/dotnet/private/sdk/README.md b/dotnet/private/sdk/README.md
+index 136400a..eca964d 100644
+--- a/dotnet/private/sdk/README.md
++++ b/dotnet/private/sdk/README.md
+@@ -52,8 +52,9 @@ framework newer than the SDK fails saying which SDK it needs.
+ `DEFAULT_TARGET_FRAMEWORK` is the newest declared framework, so a target builds
+ for the newest of its `target_frameworks` that nothing asks it to go below.
+ 
+-rules_dotnet's own tools are compiled with the bootstrap SDK in `MODULE.bazel`,
+-for its framework. A tool runs on the bootstrap SDK's runtime, or on the
++rules_dotnet's own tools are compiled with the registered SDK, or with the
++bootstrap SDK in `MODULE.bazel` when that is of a newer release, and for the
++bootstrap SDK's framework. A tool runs on the bootstrap SDK's runtime, or on the
+ registered SDK's when that is of a newer release, since some tools load
+ assemblies from the registered SDK.
+ 
+diff --git a/dotnet/private/tools/apphost_shimmer/BUILD.bazel b/dotnet/private/tools/apphost_shimmer/BUILD.bazel
+index 6c62335..abe674b 100644
+--- a/dotnet/private/tools/apphost_shimmer/BUILD.bazel
++++ b/dotnet/private/tools/apphost_shimmer/BUILD.bazel
+@@ -11,7 +11,7 @@ bootstrap_tool_binary(
+         "SingleFileBundler.cs",
+     ],
+     include_host_model_dll = True,
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+     deps = [
+     ],
+diff --git a/dotnet/private/tools/blazor_wasm/BUILD.bazel b/dotnet/private/tools/blazor_wasm/BUILD.bazel
+index 7111683..9c40706 100644
+--- a/dotnet/private/tools/blazor_wasm/BUILD.bazel
++++ b/dotnet/private/tools/blazor_wasm/BUILD.bazel
+@@ -16,6 +16,6 @@ bootstrap_tool_binary(
+     ],
+     include_msbuild_dlls = True,
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/csharp_compiler_worker/BUILD.bazel b/dotnet/private/tools/csharp_compiler_worker/BUILD.bazel
+index 83ebe51..ac96a01 100644
+--- a/dotnet/private/tools/csharp_compiler_worker/BUILD.bazel
++++ b/dotnet/private/tools/csharp_compiler_worker/BUILD.bazel
+@@ -9,6 +9,6 @@ compiler_worker_binary(
+         "Program.cs",
+         "//dotnet/private/tools/worker:srcs",
+     ],
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/fsharp_compiler_worker/BUILD.bazel b/dotnet/private/tools/fsharp_compiler_worker/BUILD.bazel
+index 8144282..3f8de20 100644
+--- a/dotnet/private/tools/fsharp_compiler_worker/BUILD.bazel
++++ b/dotnet/private/tools/fsharp_compiler_worker/BUILD.bazel
+@@ -9,6 +9,6 @@ compiler_worker_binary(
+         "Program.cs",
+         "//dotnet/private/tools/worker:srcs",
+     ],
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/netfx_config/BUILD.bazel b/dotnet/private/tools/netfx_config/BUILD.bazel
+index 74bcb17..dd9459d 100644
+--- a/dotnet/private/tools/netfx_config/BUILD.bazel
++++ b/dotnet/private/tools/netfx_config/BUILD.bazel
+@@ -18,6 +18,6 @@ bootstrap_tool_binary(
+         "Program.cs",
+     ],
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/nuget_pack/BUILD.bazel b/dotnet/private/tools/nuget_pack/BUILD.bazel
+index 5cef938..1a7aa33 100644
+--- a/dotnet/private/tools/nuget_pack/BUILD.bazel
++++ b/dotnet/private/tools/nuget_pack/BUILD.bazel
+@@ -17,6 +17,6 @@ bootstrap_tool_binary(
+         "Validation.cs",
+     ],
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/resx/BUILD.bazel b/dotnet/private/tools/resx/BUILD.bazel
+index ffd1e39..fe5db68 100644
+--- a/dotnet/private/tools/resx/BUILD.bazel
++++ b/dotnet/private/tools/resx/BUILD.bazel
+@@ -13,6 +13,6 @@ bootstrap_tool_binary(
+     ],
+     include_msbuild_dlls = True,
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/scoped_css/BUILD.bazel b/dotnet/private/tools/scoped_css/BUILD.bazel
+index 43f0a8c..d32647c 100644
+--- a/dotnet/private/tools/scoped_css/BUILD.bazel
++++ b/dotnet/private/tools/scoped_css/BUILD.bazel
+@@ -12,6 +12,6 @@ bootstrap_tool_binary(
+     ],
+     include_msbuild_dlls = True,
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/static_web_assets/BUILD.bazel b/dotnet/private/tools/static_web_assets/BUILD.bazel
+index d86b23d..e1ac9fc 100644
+--- a/dotnet/private/tools/static_web_assets/BUILD.bazel
++++ b/dotnet/private/tools/static_web_assets/BUILD.bazel
+@@ -13,6 +13,6 @@ bootstrap_tool_binary(
+         "Program.cs",
+     ],
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )
+diff --git a/dotnet/private/tools/xaml/BUILD.bazel b/dotnet/private/tools/xaml/BUILD.bazel
+index d10be9f..5828b3c 100644
+--- a/dotnet/private/tools/xaml/BUILD.bazel
++++ b/dotnet/private/tools/xaml/BUILD.bazel
+@@ -12,6 +12,6 @@ bootstrap_tool_binary(
+     ],
+     include_msbuild_dlls = True,
+     nullable = "enable",
+-    target_frameworks = ["net11.0"],
++    target_frameworks = ["net10.0"],
+     visibility = ["//visibility:public"],
+ )

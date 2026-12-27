@@ -781,7 +781,7 @@ single_version_override(
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
 dotnet.toolchain(dotnet_version = "10.0.403")
-dotnet.bootstrap_toolchain(dotnet_version = "11.0.100")
+dotnet.bootstrap_toolchain(dotnet_version = "10.0.403")
 use_repo(
     dotnet,
     "dotnet.apphost_packs",
@@ -1577,6 +1577,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:nuget_transitive_refs.patch",
         "//patches/rules_dotnet:nuget_references.patch",
         "//patches/rules_dotnet:startup_hook.patch",
+        "//patches/rules_dotnet:tools_registered_sdk.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",

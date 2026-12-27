@@ -14,6 +14,7 @@ csharp_test(
     name = "own",
     srcs = ["nested/SecondTests.cs"],
     runner = "xunit_v2",
+    visibility = ["//visibility:public"],
     deps = [
         "//lib",
         "@nuget//xunit.assert",

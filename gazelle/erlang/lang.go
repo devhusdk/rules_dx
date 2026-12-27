@@ -39,9 +39,10 @@ func kinds() map[string]rule.KindInfo {
 	test := ruleKind("srcs")
 	test.ResolveAttrs = map[string]bool{"deps": true}
 	return map[string]rule.KindInfo{
-		AppKind:  app,
-		NifKind:  ruleKind("srcs", "hdrs"),
-		TestKind: test,
+		AppKind:     app,
+		NifKind:     ruleKind("srcs", "hdrs"),
+		TestKind:    test,
+		EscriptKind: ruleKind("app", "headers"),
 	}
 }
 
@@ -61,7 +62,7 @@ func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{NifKind, TestKind},
+		ExtraKinds:     []string{NifKind, TestKind, EscriptKind},
 		Kinds:          kinds(),
 		DefsPackage:    "erlang:defs.bzl",
 		ImportAttr:     "srcs",
@@ -242,6 +243,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName == name {
 		name += appSuffix
 	}
+	program, err := readEscript(args, meta.Name)
+	if err != nil {
+		return fail("%v", err)
+	}
+	if program != nil && program.name == name {
+		name += appSuffix
+	}
 	owners := common.FileOwners(args, kinds)
 	names := owners.AppTargets(args.File, AppKind, meta.Name, name, erls, appName)
 	testable := names
@@ -268,6 +276,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	if nifName != "" {
 		claimants = append(claimants, common.Claimant{Name: nifName, Source: args.Rel, Kind: NifKind})
+	}
+	escript := program.rule(args, names, len(ownNifs) > 0 || nifName != "")
+	if escript != nil {
+		claimants = append(claimants, common.Claimant{Name: escript.Name(), Source: args.Rel, Kind: EscriptKind})
 	}
 	tests, left := eunitSources(args, owners, testName, listed[TestDir])
 	testedApp := ""
@@ -394,6 +406,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	}
+	if escript != nil {
+		result.Gen = append(result.Gen, escript)
+		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+	}
 	if len(tests) > 0 {
 		test := eunitRule(testName, testedApp, tests)
 		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
@@ -448,11 +464,13 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 			return gone(r) || lostNif(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
 				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
+		case EscriptKind:
+			return gone(r)
 		case TestKind:
 			return gone(r) || lostTest(r)
 		}
 		return false
-	}, writtenTests(args)...)
+	}, slices.Concat(writtenTests(args), writtenEscripts(args))...)
 }
 
 func namedByApp(args language.GenerateArgs, nif string) bool {

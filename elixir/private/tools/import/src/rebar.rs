@@ -22,6 +22,7 @@ const GITHUB: &[&str] = &[
 const LOCK: &str = "rebar.lock";
 const PLUGINS: &[&str] = &["plugins", "project_plugins"];
 const SCRIPT: &str = "rebar.config.script";
+const ESCRIPT_SETTINGS: &[&str] = &["escript_emu_args", "escript_main_app", "escript_name"];
 const SETTINGS_IN_USE: &[&str] = &["deps", "erl_opts", "plugins", "profiles", "project_plugins"];
 
 pub(crate) fn is_config(file: &str) -> bool {
@@ -56,7 +57,7 @@ pub(crate) fn project(root: &Path, file: &str) -> Result<Project, Error> {
     let mut project = Project::default();
     let mut settings = BTreeSet::new();
     for (key, _) in config.iter().filter_map(pair) {
-        if !SETTINGS_IN_USE.contains(&key) {
+        if !SETTINGS_IN_USE.contains(&key) && !ESCRIPT_SETTINGS.contains(&key) {
             let _new = settings.insert(key.to_owned());
         }
     }
@@ -73,7 +74,7 @@ pub(crate) fn project(root: &Path, file: &str) -> Result<Project, Error> {
     if !settings.is_empty() {
         project.unmoved.push(Left {
             line: None,
-            next: "rebar.config keeps them, and dx reads only erl_opts there".to_owned(),
+            next: "rebar.config keeps them, and dx generate reads only erl_opts and the escript settings there".to_owned(),
             what: format!(
                 "the settings {}",
                 settings.into_iter().collect::<Vec<_>>().join(", ")

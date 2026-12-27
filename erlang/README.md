@@ -82,7 +82,8 @@ dx add --apply hex:jsx
 - rebar3 lets the version you list win over what another package asks for. mix
   stops with an error that names both. Add `override: true` to the package in
   `mix.exs` to keep your version.
-- Keep `rebar.config` when it has `erl_opts`: `dx generate` reads them.
+- Keep `rebar.config` when it has `erl_opts` or `escript_` settings:
+  `dx generate` reads them.
 - A project that lists its packages in an `erlang.mk` Makefile is not imported.
   Write the `mix.exs` yourself.
 
@@ -118,6 +119,10 @@ dx add --apply hex:jsx
 - `TEST` is on in test files. A module that `src` calls only under `TEST` goes
   to `deps` when a target or package provides it, and is no error otherwise.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
+- An application with `escript_main_app` or `escript_name` in `rebar.config`
+  also gets an `erlang_escript_archive`, named after `escript_name`. When the
+  application has the same name, the `erlang_app` is `<app>_app` with
+  `app_name = "<app>"`. See [Program](#program).
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
@@ -160,8 +165,23 @@ dx run //:kvctl
 - It runs `main/1` of the module that is named like the target.
 - To run another module, set
   `headers = ["shebang", "{emu_args, \"-escript main <module>\"}"]`.
-- `dx generate` does not write this rule. It also does not read the `escript_`
-  settings of `rebar.config`.
+- `dx run src/<module>.erl` starts the escript that packs the application of
+  that file.
+
+`dx generate` writes this rule from `rebar.config`:
+
+| Setting            | What it gives                                                                    |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `escript_main_app` | The application to pack. The escript runs `main/1` of the module with that name. |
+| `escript_name`     | The name of the target.                                                          |
+| `escript_emu_args` | The `emu_args` in `headers`.                                                     |
+
+- When a target that you wrote already has the name, the escript is named
+  `<name>_escript`.
+- An application with a NIF gets no escript, because an escript cannot load
+  native code.
+- `escript_incl_apps` is not read, because the escript always holds the
+  application and all of its `deps`.
 
 ## Test
 

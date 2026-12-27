@@ -181,6 +181,36 @@ for (const { source, declaration, specifier } of [
 	});
 }
 
+for (const { source, specifier } of [
+	{ source: "word.js", specifier: "./word.js" },
+	{ source: "word.jsx", specifier: "./word" },
+	{ source: "word.mjs", specifier: "./word.mjs" },
+	{ source: "word.cjs", specifier: "./word.cjs" },
+]) {
+	for (const { base, codes } of [
+		{ base: { allowJs: true }, codes: ["TS2322"] },
+		{ base: { checkJs: true }, codes: ["TS2322"] },
+		{ base: {}, codes: ["TS7016"] },
+	]) {
+		test(`a JavaScript dependency is typed as the config says and not written: ${source} ${JSON.stringify(base)}`, async () => {
+			const dir = project({
+				files: {
+					"greet.ts": `import { word } from "${specifier}";\nexport const count: number = word;\n`,
+				},
+				base,
+				compilerOptions: { allowJs: false, checkJs: false, jsx: "preserve" },
+			});
+			fs.writeFileSync(path.join(dir, source), 'export const word = "one";\n');
+			const built = await compile(dir);
+			assert.deepEqual(built.codes, codes);
+			assert.deepEqual(
+				fs.readdirSync(path.join(dir, "out")).filter((n) => /^word/.test(n)),
+				[],
+			);
+		});
+	}
+}
+
 test("a source of the project is compiled next to an older declaration of it", async () => {
 	const dir = project({
 		files: {

@@ -291,6 +291,7 @@ genquery(
         except attr(testonly, 1, $targets)
         except attr(tags, "[\[ ]corpus[,\]]", $targets)
         except filter(":module_srcs$", $targets)
+        except filter("^//:\.dx/", kind("source file", $targets))
         except //:MODULE.bazel.lock
     """,
     opts = [
@@ -686,6 +687,7 @@ rust_test(
         "//tools/prebuilt:release.sh",
         "//tools/prebuilt:release_repo.sh",
         "//tools/prebuilt:resolve.sh",
+        "//tools/prebuilt:stdlib.sh",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [

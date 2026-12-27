@@ -6,6 +6,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -13,6 +14,7 @@ const (
 	junit4        = "org.junit.runner"
 	junitJupiter  = "org.junit.jupiter.api"
 	junitPlatform = "junit_platform"
+	junitDepsAttr = "runtime_deps"
 )
 
 var junitPlatformPackages = []string{"org.junit.jupiter.engine", "org.junit.platform.launcher.core"}
@@ -32,31 +34,51 @@ func hasMavenPackage(c *config.Config, name string) bool {
 	return len(labels) > 0
 }
 
-func runsOnJUnitPlatform(c *config.Config, junit string) bool {
-	if junit == junit4 || junit == "" && hasMavenPackage(c, junit4) {
-		return false
+func junitPlatformLabels(c *config.Config) []string {
+	var out []string
+	for _, name := range junitPlatformPackages {
+		labels, _ := ExternalLabels(c, "maven", name)
+		if len(labels) == 0 {
+			return nil
+		}
+		out = append(out, labels[0].String())
 	}
-	return !slices.ContainsFunc(junitPlatformPackages, func(name string) bool { return !hasMavenPackage(c, name) })
+	return UnionStrings(out, nil)
 }
 
-func setJVMRunner(args language.GenerateArgs, r *rule.Rule, imports ImportSet) ImportSet {
-	junit := As[string](r.PrivateAttr(junitKey))
-	var old *rule.Rule
+func setJVMRunner(args language.GenerateArgs, r *rule.Rule) {
+	old := rule.NewRule(r.Kind(), r.Name())
 	if args.File != nil {
 		if i := slices.IndexFunc(args.File.Rules, func(old *rule.Rule) bool { return old.Kind() == r.Kind() && old.Name() == r.Name() }); i >= 0 {
 			old = args.File.Rules[i]
 		}
 	}
+	if old.Attr("main_class") != nil || old.Attr("use_testrunner") != nil {
+		return
+	}
+	labels := junitPlatformLabels(args.Config)
+	junit := As[string](r.PrivateAttr(junitKey))
 	switch {
-	case old != nil && (old.Attr("main_class") != nil || old.Attr("use_testrunner") != nil):
-		return imports
-	case runsOnJUnitPlatform(args.Config, junit):
+	case len(labels) > 0 && (junit == junitJupiter || junit == "" && !hasMavenPackage(args.Config, junit4)):
 		r.SetAttr(runnerAttr, junitPlatform)
-	case old != nil && old.Attr(runnerAttr) != nil:
+	case old.Attr(runnerAttr) != nil:
 		r.SetAttr(runnerAttr, old.Attr(runnerAttr))
 	}
-	if r.AttrString(runnerAttr) == junitPlatform {
-		imports.Names = UnionStrings(imports.Names, junitPlatformPackages)
+	if r.AttrString(runnerAttr) != junitPlatform || len(labels) == 0 {
+		return
 	}
-	return imports
+	if old.Attr(junitDepsAttr) == nil {
+		r.SetAttr(junitDepsAttr, labels)
+		return
+	}
+	list, literal := old.Attr(junitDepsAttr).(*build.ListExpr)
+	if !literal {
+		return
+	}
+	for _, label := range labels {
+		if !slices.ContainsFunc(list.List, func(item build.Expr) bool { return SameExpr(item, rule.ExprFromValue(label)) }) {
+			list.List = append(list.List, rule.ExprFromValue(label))
+			old.SetAttr(junitDepsAttr, list)
+		}
+	}
 }

@@ -84,15 +84,15 @@ kotlin_test(
     name = "greet_test",
     srcs = ["GreetTest.kt"],
     runner = "junit_platform",
-    deps = [
-        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    runtime_deps = [
         "@maven//:org_junit_jupiter_junit_jupiter_engine",
         "@maven//:org_junit_platform_junit_platform_launcher",
     ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
 )
 ```
 
-`dx generate` writes `runner` and these `deps` for you, and adds the engine and
+`dx generate` writes all of this for you, and adds the engine and
 the launcher to your lock.
 
 A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,

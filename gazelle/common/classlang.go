@@ -147,9 +147,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
-				for i, r := range result.Gen {
-					if set, ok := result.Imports[i].(ImportSet); ok && s.TestClass && r.Kind() == tests.Kind {
-						result.Imports[i] = setJVMRunner(args, r, set)
+				for _, r := range result.Gen {
+					if s.TestClass && r.Kind() == tests.Kind {
+						setJVMRunner(args, r)
 					}
 				}
 				return result

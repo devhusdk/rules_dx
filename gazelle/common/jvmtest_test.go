@@ -23,6 +23,7 @@ func TestJVMTestRunner(t *testing.T) {
 		{name: "tests inherited where the lock has only Jupiter", packages: both, imports: "acme.Base", want: junitPlatform},
 		{name: "tests inherited where the lock has both", packages: both + " org.junit.runner", imports: "acme.Base"},
 		{name: "chosen where the lock has both", packages: both + " org.junit.runner", imports: "acme.Base", attr: runnerAttr, value: junitPlatform, want: junitPlatform},
+		{name: "own runtime deps", packages: both, imports: "org.junit.jupiter.api.Test", attr: junitDepsAttr, value: "//app:driver", want: junitPlatform},
 		{name: "own main class", packages: both, imports: "org.junit.jupiter.api.Test", attr: "main_class", value: "acme.Main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,17 +35,30 @@ func TestJVMTestRunner(t *testing.T) {
 			}
 			old := rule.NewRule(kind, "app_test")
 			if tc.attr != "" {
-				old.SetAttr(tc.attr, tc.value)
+				var value any = tc.value
+				if tc.attr == junitDepsAttr {
+					value = []string{tc.value}
+				}
+				old.SetAttr(tc.attr, value)
 			}
 			args := language.GenerateArgs{Config: cfg, File: &rule.File{Rules: []*rule.Rule{old}}}
 			r := rule.NewRule(kind, "app_test")
 			r.SetPrivateAttr(junitKey, junitOf(ParsedSource{Imports: strings.Fields(tc.imports)}))
-			got := setJVMRunner(args, r, ImportSet{})
+			setJVMRunner(args, r)
 			if r.AttrString(runnerAttr) != tc.want {
 				t.Errorf("runner = %q, want %q", r.AttrString(runnerAttr), tc.want)
 			}
-			if linked := slices.Equal(got.Names, junitPlatformPackages); linked != (tc.want != "") {
-				t.Errorf("imports = %q with runner %q", got.Names, tc.want)
+			deps := UnionStrings(r.AttrStrings(junitDepsAttr), old.AttrStrings(junitDepsAttr))
+			var want []string
+			if tc.want != "" {
+				want = []string{"@maven//:acme_all"}
+			}
+			if tc.attr == junitDepsAttr {
+				want = append([]string{tc.value}, want...)
+			}
+			slices.Sort(want)
+			if !slices.Equal(deps, want) {
+				t.Errorf("runtime_deps = %q, want %q", deps, want)
 			}
 		})
 	}

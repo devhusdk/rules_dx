@@ -433,7 +433,7 @@ flag_group! {
             long,
             value_name = "PATH|REF",
             overrides_with = "compare",
-            help = "Compare with a dx-bench/v1 file, or with the dx-bench artifact of the latest CI run on a git ref"
+            help = "Compare with a dx-bench/v1 file, or with the newest dx-bench artifact CI uploaded on a branch"
         )]
         compare: Option<String>,
     }

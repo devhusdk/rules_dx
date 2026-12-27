@@ -48,6 +48,7 @@ var ScriptLanguages = []string{"typescript", "javascript"}
 
 func componentFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
 	return func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
+		typeOnly := ref.TypeOnly
 		found := moduleSearch{
 			exts:   refSetExts,
 			mapped: func(name string) (JSLookup, bool) { return findMapped(c, lang, lang, name) },
@@ -61,7 +62,7 @@ func componentFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, re
 						return found, true
 					}
 				}
-				return findScript(c, ix, ScriptLanguages, names)
+				return findScript(c, ix, ScriptLanguages, names, webFileWant{ext: ref.ext, typed: true, typeOnly: typeOnly})
 			},
 		}.run(c, moduleRef{root: ref.Root, ext: ref.ModuleExt}, ref.Relative)
 		if !found.resolved() && !slices.Contains(componentExts, ref.ModuleExt) {
@@ -69,18 +70,6 @@ func componentFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, re
 		}
 		return found
 	}
-}
-
-func findScript(c *config.Config, ix *resolve.RuleIndex, scripts, names []string) (JSLookup, bool) {
-	all := JSLookup{Matched: names[0]}
-	for _, script := range scripts {
-		found, _ := findModule(c, ix, script, script, names)
-		if found.HasOverride {
-			return found, true
-		}
-		all.Matches = append(all.Matches, found.Matches...)
-	}
-	return all, len(all.Matches) > 0
 }
 
 func ParseScriptImports(content []byte, dir string) []ImportRef {

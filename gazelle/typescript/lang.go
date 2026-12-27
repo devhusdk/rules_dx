@@ -206,6 +206,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(sources)
+	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
@@ -608,4 +609,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	}
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterStaleScripts(languageName, common.StaleRules{Kinds: typescriptKinds, Owns: staleRules})
+}

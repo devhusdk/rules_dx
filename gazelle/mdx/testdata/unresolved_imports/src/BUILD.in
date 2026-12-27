@@ -1,6 +1,12 @@
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 
 javascript_library(
+    name = "twin",
+    srcs = ["twin.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
     name = "twin_js",
     srcs = ["twin.js"],
     visibility = ["//visibility:public"],

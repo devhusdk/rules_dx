@@ -60,7 +60,6 @@ def _ocaml_library_impl(ctx):
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
             ofiles = deps_depset(transitive = deps.ofiles),
-            paths = deps_depset(transitive = deps.paths),
             cc_dsos = deps_depset(transitive = deps.cc_dsos),
         ),
         cc_info,

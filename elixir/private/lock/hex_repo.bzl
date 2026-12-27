@@ -23,7 +23,7 @@ def build_file(package, lang = "elixir"):
         "",
         "%s_app(" % lang,
         '    name = "%s",' % name,
-    ] + ['    app_name = "%s",' % app for app in apps if app != name] + ([_ELIXIR_DATA] if lang == "elixir" else []) + [
+    ] + ['    app_name = "%s",' % app for app in apps if app != name] + ([_ELIXIR_DATA, '    mix_exs = "mix.exs",'] if lang == "elixir" else []) + [
         '    app_version = "%s",' % package["version"],
         "    target_compatible_with = %s_COMPATIBLE_WITH," % lang.upper(),
         '    visibility = ["//visibility:public"],',

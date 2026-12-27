@@ -1,5 +1,6 @@
 # Downloads that a consumer of one language makes although they belong to another.
 # `<canonical repo, or a prefix ending in *> <lang>...  # reason`, or `*` for any consumer.
+# `{cpu}` in a repo stands for the host CPU, in any of its spellings.
 # A reason starting with `leak:` marks a row to remove once the download is gone.
 apple_support+ *  # leak: C++ toolchain setup loads Apple rules on Linux
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  # leak: C++ toolchain setup loads Apple rules on Linux
@@ -8,7 +9,7 @@ aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Mark
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
 protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
-protobuf++protoc+prebuilt_protoc.linux_x86_64 scala  # rules_scala compiles the .proto files of its compiler worker
+protobuf++protoc+prebuilt_protoc.linux_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # leak: C++ toolchains load without C++ sources
@@ -33,15 +34,15 @@ rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro bu
 rules_dx++dx_pins+dx_katana_code elixir  # leak: Elixir shares its quality rules file with Erlang
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix swift  # leak: cause not traced yet
-rules_dx++erlang+dx_erlang_toolchains__linux_x86_64 elixir  # Elixir runs on Erlang
+rules_dx++erlang+dx_erlang_toolchains__linux_{cpu} elixir  # Elixir runs on Erlang
 rules_dx++go+go_toolchains appimage msix  # the appimage and msix consumers build a Go binary
 rules_dx++go+io_bazel_rules_nogo appimage msix  # the appimage and msix consumers build a Go binary
-rules_dx++go+rules_dx__download_0_linux_amd64 appimage msix  # the appimage and msix consumers build a Go binary
+rules_dx++go+rules_dx__download_0_linux_{cpu} appimage msix  # the appimage and msix consumers build a Go binary
 rules_dx++nuget+dx_nuget fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++nuget+dx_nuget_fsharplint fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++python+dx_python_toolchains rst  # docstrfmt formats reST and runs on Python
 rules_dx++python+dx_python_toolchains* haskell  # leak: cause not traced yet
-rules_dx++python+python_x86_64_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
+rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
 rules_dx++quality_maven+dx_pmd kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_maven+dx_scalafix* scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_uv+dx_quality_pypi rst  # docstrfmt formats reST and runs on Python
@@ -56,7 +57,7 @@ rules_kotlin+ flutter  # rules_flutter loads its Android rules
 rules_kotlin++rules_kotlin_extensions+* flutter  # rules_flutter loads its Android rules
 rules_nodejs+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 rules_py+ *  # yamllint checks YAML and runs on Python
-rules_py++http_file+toml2json_linux_amd64 rst  # yamllint checks YAML and runs on Python
+rules_py++http_file+toml2json_linux_{cpu} rst  # yamllint checks YAML and runs on Python
 rules_py++python_config+rules_py_config *  # yamllint checks YAML and runs on Python
 rules_python+ *  # yamllint checks YAML and runs on Python
 rules_python++config+rules_python_internal *  # yamllint checks YAML and runs on Python

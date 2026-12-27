@@ -502,8 +502,9 @@ echo 'e([2])' >> sub/BUILD
         let whole = crate_named("good");
         for (files, failed, message) in [
             (
-                [
+                vec![
                     ("MODULE.bazel", "module(name = \"shop\")\n"),
+                    ("bad/package.json", "{}\n"),
                     ("bad/cart.ts", "export {};\n"),
                     ("bad/BUILD.bazel", bad_ts.as_str()),
                     ("good/tsconfig.json", "{}\n"),
@@ -514,7 +515,7 @@ echo 'e([2])' >> sub/BUILD
                 "no tsconfig.json",
             ),
             (
-                [
+                vec![
                     ("bad/Cargo.toml", broken.as_str()),
                     ("bad/src/lib.rs", ""),
                     ("bad/BUILD.bazel", bad_rust.as_str()),

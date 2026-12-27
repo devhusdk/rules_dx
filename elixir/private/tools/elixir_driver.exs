@@ -13,6 +13,7 @@ defmodule DxElixirDriver do
   end
 
   def main(["compile", out, app_file, warnings_as_errors | rest]) do
+    {mix_exs, rest} = values("--mix-exs", rest, [])
     {output, status} = elixirc(out, rest)
     IO.write(:stderr, output)
 
@@ -32,7 +33,13 @@ defmodule DxElixirDriver do
         cwd = File.cwd!()
         beams = out |> Path.join("*.beam") |> Path.wildcard() |> Enum.sort()
         Enum.each(beams, &DxBeamScrub.rewrite(&1, cwd))
-        write_app(out, app_file, beams)
+
+        write_app(
+          out,
+          app_file,
+          beams,
+          Enum.flat_map(mix_exs, &application(out, &1))
+        )
     end
   end
 
@@ -186,12 +193,71 @@ defmodule DxElixirDriver do
   defp escaped(arg),
     do: String.replace(arg, ~r/[\s\\"'#$`]/, &("\\" <> &1))
 
-  defp write_app(out, app_file, beams) do
+  defp application(out, mix_exs) do
+    result = Path.expand(out <> ".application")
+
+    code =
+      "{:ok, _} = Application.ensure_all_started(:mix); Mix.env(:prod); " <>
+        "Code.compile_file(~S|#{Path.basename(mix_exs)}|); " <>
+        "project = Mix.Project.get!(); " <>
+        "spec = if function_exported?(project, :application, 0), do: project.application(), else: []; " <>
+        "File.write!(~S|#{result}|, :erlang.term_to_binary(spec))"
+
+    case System.cmd(erl(), elixir_args(["-e", code]),
+           cd: Path.dirname(mix_exs),
+           stderr_to_stdout: true
+         ) do
+      {_, 0} ->
+        spec = result |> File.read!() |> :erlang.binary_to_term()
+        File.rm!(result)
+        spec
+
+      {output, status} ->
+        IO.write(:stderr, output)
+        System.halt(status)
+    end
+  end
+
+  defp merge_application(props, spec) do
+    {extra, spec} = Keyword.pop(spec, :extra_applications, [])
+    {listed, spec} = Keyword.pop(spec, :applications, [])
+
+    {names, optional} =
+      Enum.map_reduce(extra ++ listed, [], fn
+        {name, :optional}, optional -> {name, [name | optional]}
+        {name, _}, optional -> {name, optional}
+        name, optional -> {name, optional}
+      end)
+
+    applications = Enum.uniq(Keyword.get(props, :applications, []) ++ names)
+
+    props =
+      List.keystore(props, :applications, 0, {:applications, applications})
+
+    props =
+      if optional == [],
+        do: props,
+        else:
+          List.keystore(
+            props,
+            :optional_applications,
+            0,
+            {:optional_applications, Enum.reverse(optional)}
+          )
+
+    Enum.reduce(spec, props, fn {key, value}, acc ->
+      List.keystore(acc, key, 0, {key, value})
+    end)
+  end
+
+  defp write_app(out, app_file, beams, spec) do
     {:ok, [{:application, name, props}]} = :file.consult(app_file)
 
     modules =
       for beam <- beams,
           do: Keyword.fetch!(:beam_lib.info(String.to_charlist(beam)), :module)
+
+    props = merge_application(props, spec)
 
     app =
       {:application, name,

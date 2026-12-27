@@ -3,7 +3,7 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
+load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo", "cc_collects_coverage", "cc_coverage_mismatch")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:platform_key.bzl", "on_os", "on_windows")
@@ -34,7 +34,6 @@ load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
-load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":providers.bzl", "QtInfo")
@@ -173,12 +172,11 @@ def _qt_executable_forward_impl(ctx):
     extra = ctx.files.qml_runtime + ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
     runfiles = ctx.runfiles(files = extra, symlinks = _runtime_links(upstream, ctx.files.qml_runtime))
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
-        toolchain = dx_optional_cc_toolchain(ctx)
-        compiler = toolchain.compiler if toolchain else ""
-        reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
-        if reason:
-            fail(reason)
+    toolchain = dx_optional_cc_toolchain(ctx) if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native") else None
+    if toolchain and cc_collects_coverage(toolchain.compiler):
+        mismatch = cc_coverage_mismatch(toolchain.compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm, "qt_cc_test")
+        if mismatch:
+            fail(mismatch)
         coverage = dx_native_test_coverage(ctx, upstream)
         environment = dict(run_environment.environment)
         environment.update(coverage.env.environment)

@@ -259,6 +259,37 @@ comptime {
     }
 }
 
+const TlsDirectory = extern struct {
+    start: *const usize,
+    end: *const usize,
+    index: *const u32,
+    callbacks: *const usize,
+    zero_fill: u32 = 0,
+    characteristics: u32 = 0,
+};
+
+const single_threaded_tls = struct {
+    var index: u32 = 0;
+    var start: usize linksection(".tls") = 0;
+    var end: usize linksection(".tls$ZZZ") = 0;
+    const no_callbacks: usize = 0;
+    const directory: TlsDirectory = .{
+        .start = &start,
+        .end = &end,
+        .index = &index,
+        .callbacks = &no_callbacks,
+    };
+};
+
+comptime {
+    if (counts_coverage and builtin.object_format == .coff and builtin.single_threaded and !builtin.link_libc) {
+        @export(&single_threaded_tls.index, .{ .name = "_tls_index" });
+        @export(&single_threaded_tls.start, .{ .name = "_tls_start" });
+        @export(&single_threaded_tls.end, .{ .name = "_tls_end" });
+        @export(&single_threaded_tls.directory, .{ .name = "_tls_used" });
+    }
+}
+
 comptime {
     if (builtin.fuzz) {
         @export(&runner_test_run, .{ .name = "runner_test_run" });

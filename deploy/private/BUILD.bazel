@@ -1029,7 +1029,8 @@ github_deploy(
 deploy_verify_test(
     name = "github_demo_verify",
     env = {
-        "DX_GITHUB_ASSETS": "release_demo.tar.gz release_demo.tar.gz.sha256",
+        "DX_GITHUB_ASSETS": "github_demo.spdx.json release_demo.tar.gz release_demo.tar.gz.sha256",
+        "DX_GITHUB_SBOM": "github_demo.spdx.json 2 packages",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
     files = {
@@ -1042,7 +1043,7 @@ deploy_verify_test(
 deploy_verify_test(
     name = "github_sbom_demo_verify",
     env = {
-        "DX_GITHUB_SBOM_PACKAGES": "2",
+        "DX_GITHUB_SBOM": "app.spdx.json 2 packages",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     } | on_windows(
         {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
@@ -2005,7 +2006,6 @@ real_source_target(
         "conan_tests.bzl",
         "cpan.bzl",
         "cpan_tests.bzl",
-        "debug_info.bzl",
         "go_sdk.bzl",
         "hackage.bzl",
         "hackage_tests.bzl",

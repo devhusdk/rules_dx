@@ -626,7 +626,7 @@ fn a_test_suite_names_the_kinds_of_the_tests_it_expands_to() {
     for (name, node) in [
         (
             "//app:image_test",
-            Node::Rule("oci_image_quality", Vec::new()),
+            Node::Rule("oci_image", Vec::new()),
         ),
         (
             "//app:suite",
@@ -643,11 +643,11 @@ fn a_test_suite_names_the_kinds_of_the_tests_it_expands_to() {
     let kinds_in = |scopes: &[&str]| widened(&strings(scopes), root, &graph).rule_kinds;
     assert_eq!(
         kinds_in(&["//app:suite", "//app:image_test"]),
-        kinds(&["oci_image_quality", "test_suite"])
+        kinds(&["oci_image", "test_suite"])
     );
     assert_eq!(
         kinds_in(&["//app:suite"]),
-        kinds(&["oci_image_quality", "test_suite"])
+        kinds(&["oci_image", "test_suite"])
     );
     assert_eq!(kinds_in(&["//app:far"]), kinds(&["test_suite"]));
     assert_eq!(kinds_in(&["//app:empty"]), None);
@@ -678,11 +678,11 @@ fn a_scope_wants_the_rule_kind_marks_of_what_it_builds_or_all_when_unknown() {
     );
     drop(graph.nodes.borrow_mut().insert(
         "//app:image_test".to_owned(),
-        Node::Rule("oci_image_quality", Vec::new()),
+        Node::Rule("oci_image", Vec::new()),
     ));
     assert_eq!(
         widened(&strings(&["//app:image_test"]), root, &graph).rule_kind_marks(),
-        vec![dx_families::rule_kind_mark("oci_image_quality")]
+        vec![dx_families::rule_kind_mark("oci_image")]
     );
 }
 

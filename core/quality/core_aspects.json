@@ -492,7 +492,7 @@
         ]
       },
       "aspect_rule_kinds": [
-        "oci_image_quality"
+        "oci_image"
       ],
       "aspects": {
         "lint": [

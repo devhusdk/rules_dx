@@ -29,6 +29,7 @@ real_source_target(
         "conformance.bzl",
         "coverage_tools.bzl",
         "deb_closure.bzl",
+        "debug_symbols.bzl",
         "defs.bzl",
         "drop.bzl",
         "entry.bzl",

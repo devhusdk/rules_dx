@@ -124,7 +124,6 @@ real_source_target(
         "//deploy/private/pins:gh.BUILD.bazel",
         "//deploy/private/pins:semver_checks.BUILD.bazel",
         "//deploy/private/symbols/fixture:BUILD.bazel",
-        "//deploy/private/symbols/fixture:gate_tests.bzl",
         "//gazelle/avro:BUILD.bazel",
         "//gazelle/avro:testdata/bindings/MODULE.bazel",
         "//gazelle/capnproto:BUILD.bazel",

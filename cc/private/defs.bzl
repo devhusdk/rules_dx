@@ -8,6 +8,7 @@ load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
 load("//core:cc_driver.bzl", "on_cl")
+load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
@@ -309,6 +310,7 @@ def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwa
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""
     declare_cc_binary(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
+    dx_debug_symbols(name, kwargs, visibility = visibility)
 
 def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwargs):
     """Declares a cc_test, with check targets when checks maps each kind to its check rule."""

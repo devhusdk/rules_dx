@@ -14,7 +14,7 @@ rust_test(
     crate_root = "dsym_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
-        "//deploy/private/symbols/fixture:known_dsym",
+        "//deploy/private/symbols/fixture:known_dsym_binary",
         "//deploy/private/symbols/fixture:known_dsym_symbols",
         "@llvm//tools:dsymutil",
         "@llvm//tools:llvm-nm",
@@ -22,7 +22,7 @@ rust_test(
     ],
     env = {
         "DX_DSYMUTIL": "$(rootpath @llvm//tools:dsymutil)",
-        "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_dsym)",
+        "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_dsym_binary)",
         "DX_KNOWN_DSYM_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_dsym_symbols)",
         "DX_KNOWN_SOURCE": "$(rootpath //deploy/private/symbols/fixture:known.c)",
         "DX_LLVM_NM": "$(rootpath @llvm//tools:llvm-nm)",
@@ -46,13 +46,13 @@ rust_test(
     crate_root = "pdb_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
-        "//deploy/private/symbols/fixture:known_pdb",
+        "//deploy/private/symbols/fixture:known_pdb_binary",
         "//deploy/private/symbols/fixture:known_pdb_symbols",
         "//deploy/private/symbols/fixture:other_pdb_symbols",
         "@llvm//tools:llvm-symbolizer",
     ],
     env = {
-        "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_pdb)",
+        "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_pdb_binary)",
         "DX_KNOWN_PDB_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_pdb_symbols)",
         "DX_KNOWN_SOURCE": "$(rootpath //deploy/private/symbols/fixture:known.c)",
         "DX_LLVM_SYMBOLIZER": "$(rootpath @llvm//tools:llvm-symbolizer)",
@@ -77,7 +77,7 @@ rust_test(
     data = [
         "//deploy/private/symbols/fixture:known",
         "//deploy/private/symbols/fixture:known.c",
-        "//deploy/private/symbols/fixture:known_split",
+        "//deploy/private/symbols/fixture:known_stripped",
         "//deploy/private/symbols/fixture:known_symbols",
         "//deploy/private/symbols/fixture:no_build_id",
         "//deploy/private/symbols/fixture:other_symbols",
@@ -89,7 +89,7 @@ rust_test(
         "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known)",
         "DX_KNOWN_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_symbols)",
         "DX_KNOWN_SOURCE": "$(rootpath //deploy/private/symbols/fixture:known.c)",
-        "DX_KNOWN_STRIPPED": "$(rootpath //deploy/private/symbols/fixture:known_split)",
+        "DX_KNOWN_STRIPPED": "$(rootpath //deploy/private/symbols/fixture:known_stripped)",
         "DX_LLVM_NM": "$(rootpath @llvm//tools:llvm-nm)",
         "DX_LLVM_OBJCOPY": "$(rootpath @llvm//tools:llvm-objcopy)",
         "DX_LLVM_SYMBOLIZER": "$(rootpath @llvm//tools:llvm-symbolizer)",

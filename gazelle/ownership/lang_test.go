@@ -153,27 +153,6 @@ func TestYAMLSniff(t *testing.T) {
 	}
 }
 
-func TestOCIStale(t *testing.T) {
-	images := []string{"app"}
-	wrapper := func(name, image string) *rule.Rule {
-		r := rule.NewRule(ociQualityKind, name)
-		r.SetAttr("image", image)
-		return r
-	}
-	if ociStale(wrapper("app_quality", ":app"), images) {
-		t.Error("wrapper of a declared image should not be stale")
-	}
-	if !ociStale(wrapper("gone_quality", ":gone"), images) {
-		t.Error("wrapper of a removed image should be stale")
-	}
-	if ociStale(wrapper("gone_quality", ":other"), images) {
-		t.Error("wrapper of another target should not be stale")
-	}
-	if ociStale(wrapper("app", ":app"), images) {
-		t.Error("rule without the quality suffix should not be stale")
-	}
-}
-
 func TestLockCheckStale(t *testing.T) {
 	check := func(name, set string) *rule.Rule {
 		r := rule.NewRule(lockCheckKind, name)
@@ -239,29 +218,6 @@ func TestLockCheckRulesOwner(t *testing.T) {
 			t.Errorf("%q: got %q dir %q, want %q dir %q", tc.rel, got, dir, tc.want, tc.dir)
 		}
 	}
-}
-
-func TestOCIQualityNamesTheBuildFileByBaseName(t *testing.T) {
-	dir := t.TempDir()
-	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "images", []byte("oci_image(name = \"app\")\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: dir},
-		Dir:    dir,
-		Rel:    "images",
-		File:   f,
-	})
-	for _, r := range result.Gen {
-		if r.Kind() == ociQualityKind {
-			if got := r.AttrStrings("build_files"); len(got) != 1 || got[0] != ":BUILD.bazel" {
-				t.Errorf("build_files = %v, want [:BUILD.bazel]", got)
-			}
-			return
-		}
-	}
-	t.Fatalf("generated %d rules, want an %s", len(result.Gen), ociQualityKind)
 }
 
 const testMsixManifest = `<Package><Identity Name="Demo" Publisher="CN=Demo" Version="1.0.0.0"/><Properties><Logo>logo.png</Logo></Properties></Package>`

@@ -1,3 +1,4 @@
+load("@dx_crates//dx_ignore_insert:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,7 +13,7 @@ rust_library(
         "src/lib.rs",
         "src/python.rs",
     ],
-    deps = [],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -26,7 +27,10 @@ rust_test(
     ],
     coverage_lib = ":dx_ignore_insert",
     crate_name = "dx_ignore_insert",
-    deps = [],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 module_srcs(name = "module_srcs")

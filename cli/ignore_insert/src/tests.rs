@@ -469,6 +469,11 @@ fn a_reason_that_would_change_an_ignore_is_refused() {
             None,
         ),
         ("\u{e6}ndres n\u{e5}r Python 3.15 er ude", None),
+        (
+            "\u{92a}\u{941}\u{930}\u{93e}\u{928}\u{940} \u{938}\u{92e}\u{938}\u{94d}\u{92f}\u{93e}",
+            None,
+        ),
+        ("cafe\u{301} code", None),
         ("old noqa later", None),
         ("legacy coding later", None),
         ("see #12", Some("ruff")),

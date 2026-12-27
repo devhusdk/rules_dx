@@ -1,6 +1,7 @@
 use crate::LeftReason;
 use core::error;
 use core::fmt;
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory as _};
 
 const REASON_MARKS: &str = ".,;'()/-_!?";
 
@@ -204,14 +205,18 @@ pub(crate) fn gives_reason(after: &str) -> bool {
     own.contains(char::is_alphabetic)
 }
 
+fn is_combining(ch: char) -> bool {
+    ch.general_category_group() == GeneralCategoryGroup::Mark
+}
+
 fn is_sentence(reason: &str) -> bool {
     let first = reason.split(' ').next().unwrap_or_default();
     first.starts_with(char::is_alphabetic)
         && !first.contains(char::is_numeric)
         && !reason.ends_with(' ')
-        && reason
-            .chars()
-            .all(|ch| ch == ' ' || ch.is_alphanumeric() || REASON_MARKS.contains(ch))
+        && reason.chars().all(|ch| {
+            ch == ' ' || ch.is_alphanumeric() || REASON_MARKS.contains(ch) || is_combining(ch)
+        })
 }
 
 #[inline]

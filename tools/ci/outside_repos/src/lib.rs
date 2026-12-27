@@ -303,7 +303,7 @@ enum Rule<'run> {
     Tests(&'run [FailedTest]),
     UserFlags(&'run [UserStep]),
     UserSteps(&'run [UserStep]),
-    Baseline,
+    Baseline(&'run [FailedTest]),
     Findings(&'run Judge<'run>),
 }
 
@@ -311,7 +311,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline => true,
+            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline(_) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
         }
@@ -636,7 +636,7 @@ impl Runner {
                 workspace,
                 Step::Baseline,
                 &["check", "--output=json", "--max-findings=0"],
-                &Rule::Baseline,
+                &Rule::Baseline(&repo.expect_failed_tests),
             )?);
             save(steps)?;
             self.events(repo, Step::Baseline)?
@@ -951,7 +951,8 @@ impl Runner {
         if let Rule::Tests(expected @ [_, ..]) = rule {
             return Ok(other_failed_tests(expected, &events, status));
         }
-        if let Some(broken) = broken(&events, status) {
+        let judged_later = matches!(rule, Rule::Baseline([_, ..]));
+        if let Some(broken) = broken(&events, status, judged_later) {
             return Ok(Some(broken));
         }
         if matches!(rule, Rule::Events | Rule::Tests(_)) {
@@ -967,7 +968,11 @@ impl Runner {
             expected,
         }) = rule
         else {
-            return Ok((!matches!(status.code(), Some(0i32 | 1i32)))
+            let tests_failed = judged_later
+                && events
+                    .iter()
+                    .any(|event| event.code.as_deref() == Some("tests_failed"));
+            return Ok((!tests_failed && !matches!(status.code(), Some(0i32 | 1i32)))
                 .then(|| format!("findings do not explain the {status}")));
         };
         if let Some(refused) = refused(&events) {
@@ -1110,10 +1115,12 @@ fn unwired(events: &[Event]) -> Option<String> {
         .map(Event::text)
 }
 
-fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
+fn broken(events: &[Event], status: ExitStatus, tests_may_fail: bool) -> Option<String> {
     events
         .iter()
-        .find(|event| event.is_failure())
+        .find(|event| {
+            event.is_failure() && !(tests_may_fail && event.code.as_deref() == Some("tests_failed"))
+        })
         .map(Event::text)
         .or_else(|| unfinished(events, status))
 }
@@ -1145,11 +1152,7 @@ fn other_failed_tests(
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    let other = events
-        .iter()
-        .find(|event| event.is_failure() && event.code.as_deref() != Some("tests_failed"))
-        .map(Event::text)
-        .or_else(|| unfinished(events, status));
+    let other = broken(events, status, true);
     if other.is_some() {
         return other;
     }

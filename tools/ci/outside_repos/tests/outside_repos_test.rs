@@ -333,6 +333,26 @@ esac
     }
 
     #[test]
+    fn a_baseline_leaves_named_test_failures_to_the_test_step() {
+        let red = r#"{"event":"error","code":"tests_failed","message":"1 test failed"}"#;
+        let finished = r#"{"event":"command_finished","exit_code":3,"results_complete":true}"#;
+        let named = FailedTest {
+            target: "//:cli_test".to_owned(),
+            case: "TestBuild".to_owned(),
+            reason: "runs go build".to_owned(),
+        };
+        for (expected, want) in [
+            (vec![named], "check"),
+            (Vec::new(), "baseline"),
+        ] {
+            let mut fixture = fixture("outside-baseline-tests", &only("check", &[red, finished], 3));
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_tests = expected;
+            assert_eq!(report_of(&fixture)["repos"][0]["first_failing_step"], want);
+        }
+    }
+
+    #[test]
     fn only_the_named_test_cases_may_fail() {
         let outcome = |cases: &[&str], failed: usize| {
             let failing: Vec<Value> = cases.iter().map(|case| json!({"name": case})).collect();

@@ -26,6 +26,7 @@ _STDERR = {
     "hasher": "usage: hasher",
     "java_import": "--java is missing",
     "java_lock": "--java is missing",
+    "javascript_import": "--node is missing",
     "lua_import": "--lua is missing",
     "npm_packer": "usage: npm_pack",
     "oapi_codegen": "usage: dx oapi_codegen",

@@ -25,7 +25,12 @@
 				"tag": "npm_translate_lock",
 				"hub": "npm",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": ["yarn.lock", "npm-shrinkwrap.json", "package-lock.json"],
+					"locks": true,
+					"tool": "@rules_dx//javascript/private/tools/import"
+				}
 			},
 			{
 				"ecosystem": "pnpm",

@@ -437,12 +437,18 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
             );
         }
     };
+    let builds_before_generate = match import::planned(root, &target.prefix, dx_families::hubs()) {
+        Ok(imports) => invocation.no_generate || !imports.is_empty(),
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
+        }
+    };
     let module = match plan_module(
         root,
         &target.prefix,
         &planned,
         &licenses,
-        invocation.no_generate.then_some(patches),
+        builds_before_generate.then_some(patches),
     ) {
         Ok(module) => module,
         Err(error) => {
@@ -1822,30 +1828,36 @@ mod tests {
     }
 
     #[test]
-    fn init_without_generate_writes_the_patches_a_build_needs() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-patches-");
-        let root = scratch.path();
-        fs::write(
-            root.join("MODULE.bazel"),
-            format!(
-                "module(name = \"mine\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
-                dx_adopt::MODULE_VERSION
-            ),
-        )
-        .expect("module");
-        let (code, out, err) =
-            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
-        assert_eq!(code, 0i32, "{err}");
-        let left = dx_adopt::plan_user_patches(root).expect("plan");
-        assert!(left.edits.is_empty(), "{:?}", left.edits);
-        let reported = wrote(&out);
-        for path in ["MODULE.bazel", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
-            assert!(reported.contains(&path), "{path}: {out}");
+    fn init_writes_the_patches_when_a_build_runs_before_generate() {
+        for (old_lock, words) in [
+            (None, &["init", "--apply", "--no-generate"][..]),
+            (Some("yarn.lock"), &["init", "--apply"]),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-patches-");
+            let root = scratch.path();
+            fs::write(
+                root.join("MODULE.bazel"),
+                format!(
+                    "module(name = \"mine\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+                    dx_adopt::MODULE_VERSION
+                ),
+            )
+            .expect("module");
+            if let Some(lock) = old_lock {
+                fs::write(root.join(lock), "").expect("lock");
+            }
+            let (code, out, err) = run_shipped(&invocation(words), root);
+            assert_eq!(code, 0i32, "{err}");
+            let left = dx_adopt::plan_user_patches(root).expect("plan");
+            assert!(left.edits.is_empty(), "{:?}", left.edits);
+            let reported = wrote(&out);
+            for path in ["MODULE.bazel", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
+                assert!(reported.contains(&path), "{path}: {out}");
+            }
+            let (again, out_2, err_2) = run_shipped(&invocation(words), root);
+            assert_eq!(again, 0i32, "{err_2}");
+            assert_eq!(wrote(&out_2), Vec::<&str>::new());
         }
-        let (again, out_2, err_2) =
-            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
-        assert_eq!(again, 0i32, "{err_2}");
-        assert_eq!(wrote(&out_2), Vec::<&str>::new());
     }
 
     #[test]

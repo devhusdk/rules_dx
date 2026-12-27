@@ -16,7 +16,11 @@ toolchain_type(
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "cmake.build",
+        "pins.json",
+    ],
 )
 
 json_library(

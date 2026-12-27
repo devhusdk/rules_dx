@@ -16,22 +16,10 @@ List each PowerShell Gallery module with its exact version in
 }
 ```
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
-   powershell.lock(
-       name = "psgallery",
-       lock = "//:powershell.lock.json",
-   )
-   use_repo(powershell, "psgallery")
-   ```
-
-   `@psgallery` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It writes `powershell.lock.json` with the
-   digest of each package.
-3. Depend on a module as `@psgallery//Pester`.
+1. Run `dx generate --apply`. It writes `powershell.lock.json` with the digest
+   of each package and adds the hub to `MODULE.bazel`. `@psgallery` is a hub:
+   one Bazel repository that holds a target for every locked package.
+2. Depend on a module as `@psgallery//Pester`.
 
 A wrong digest fails the fetch.
 

@@ -47,7 +47,7 @@ func NewLanguage() language.Language {
 }
 
 func missingCollection(c *config.Config, _, name string) string {
-	if elsewhere := common.ExternalElsewhere(c, languageName, ecosystem, name); elsewhere != "" {
+	if elsewhere := common.ExternalElsewhere(c, ecosystem, name); elsewhere != "" {
 		return elsewhere
 	}
 	return "add " + name + " to " + common.ManifestName(ecosystem) + " and run dx generate --apply"

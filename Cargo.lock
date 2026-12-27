@@ -3933,6 +3933,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "npm_import"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "serde",
+ "serde_json",
+ "yaml_serde",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

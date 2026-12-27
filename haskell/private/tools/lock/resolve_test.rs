@@ -8,9 +8,9 @@ mod tests {
     use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
     use haskell_lock::{
-        Freeze, GhcTree, Revisions, boot_versions, fetch_packages, index_state, locked_ghc,
-        package_confs, packages, pins_follow_ghc, remote_packages, remote_tarballs, revisions,
-        target_settings,
+        Fetched, Freeze, GhcTree, Revisions, boot_versions, fetch_packages, index_state,
+        locked_ghc, package_confs, packages, pins_follow_ghc, remote_packages, remote_tarballs,
+        revisions, target_settings,
     };
     use serde_json::{Value, json};
     use std::env;
@@ -18,9 +18,10 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const SPLITMIX: &[u8] = b"name: splitmix\nversion: 0.1.1\n";
+    const SPLITMIX: &[u8] =
+        b"name: splitmix\nversion: 0.1.1\nlibrary\n  exposed-modules: System.Random.SplitMix\n";
     const RANDOM_0: &[u8] = b"name: random\nversion: 1.2.1\n";
-    const RANDOM_1: &[u8] = b"name: random\nversion: 1.2.1\nx-revision: 1\n";
+    const RANDOM_1: &[u8] = b"name: random\nversion: 1.2.1\nx-revision: 1\nlibrary\n  exposed-modules: System.Random, System.Random.Stateful\n";
 
     const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
 
@@ -59,7 +60,11 @@ mod tests {
 
     const SETTINGS: &str = "[(\"C compiler command\", \"cc\")\n,(\"target platform string\", \"x86_64-unknown-linux\")\n,(\"target word size\", \"8\")\n]\n";
 
-    fn lock_packages(plans: &[(&str, Value)], found: &Revisions) -> Vec<Package> {
+    fn lock_packages(
+        plans: &[(&str, Value)],
+        found: &Revisions,
+        fetched: &Fetched,
+    ) -> Vec<Package> {
         packages(
             &plans
                 .iter()
@@ -67,6 +72,7 @@ mod tests {
                 .collect(),
             &BTreeSet::from(["linux_x86_64", "windows_x86_64"]),
             found,
+            fetched,
         )
         .expect("packages")
     }
@@ -96,7 +102,7 @@ mod tests {
         let lock = Lock {
             ecosystem: "cabal".to_owned(),
             inputs: BTreeMap::new(),
-            packages: lock_packages(&both(&plan()), &found),
+            packages: lock_packages(&both(&plan()), &found, &Fetched::new()),
             schema: SCHEMA,
         };
         assert_eq!(lock.shape_problems(), Vec::<String>::new());
@@ -111,6 +117,7 @@ mod tests {
                 &BTreeMap::from([("linux_x86_64".to_owned(), plan)]),
                 &BTreeSet::from(["linux_x86_64"]),
                 &Revisions::new(),
+                &Fetched::new(),
             )
         };
         assert_refused(
@@ -171,6 +178,7 @@ mod tests {
         let found = lock_packages(
             &[("linux_x86_64", linux), ("windows_x86_64", windows)],
             &Revisions::new(),
+            &Fetched::new(),
         );
         let extra = |name: &str| {
             let package = found.iter().find(|package| package.name == name);
@@ -211,7 +219,11 @@ mod tests {
     fn a_platform_without_a_plan_is_not_a_platform_of_any_package() {
         let plan =
             json!({"install-plan": [installed("base"), configured("top", "lib", &["base"], &[])]});
-        let found = lock_packages(&[("linux_x86_64", plan)], &Revisions::new());
+        let found = lock_packages(
+            &[("linux_x86_64", plan)],
+            &Revisions::new(),
+            &Fetched::new(),
+        );
         let platforms = found
             .first()
             .and_then(|package| package.extra.get("cabal_platforms"));
@@ -402,8 +414,9 @@ mod tests {
             .and_then(|name| name.strip_suffix(".tar.gz"))
             .expect("name");
         let mut writer = dx_archive::TarWriter::new();
+        let cabal = format!("homepage: {url}\nlibrary\n  exposed-modules: Fetched\n");
         writer
-            .add_file(&format!("{name}/{name}.cabal"), url.as_bytes(), 0o644)
+            .add_file(&format!("{name}/{name}.cabal"), cabal.as_bytes(), 0o644)
             .expect("append");
         writer.finish().expect("tar.gz")
     }
@@ -438,10 +451,7 @@ mod tests {
                 .replace("https://example.com/a-1.tar.gz", &dir_a.to_string_lossy())
                 .replace("https://example.com/c-2.tar.gz", &dir_c.to_string_lossy())
         );
-        assert_eq!(
-            fs::read(dir_a.join("a-1.cabal")).expect("unpacked"),
-            b"https://example.com/a-1.tar.gz"
-        );
+        assert!(dir_a.join("a-1.cabal").exists());
         let mut plan = json!({"install-plan": [
             {"type": "configured", "pkg-name": "a", "pkg-version": "1", "component-name": "lib",
              "pkg-src": {"type": "local", "path": format!("{}/", dir_a.display())}},
@@ -449,8 +459,14 @@ mod tests {
              "pkg-src": {"type": "local", "path": "./b"}},
         ]});
         remote_tarballs(&mut plan, &fetched);
-        let found = lock_packages(&both(&plan), &Revisions::new());
-        assert_eq!(found.len(), 1);
+        let found = lock_packages(&both(&plan), &Revisions::new(), &fetched);
+        assert_eq!(
+            found
+                .iter()
+                .map(|package| package.provides.as_slice())
+                .collect::<Vec<_>>(),
+            [["Fetched"]]
+        );
         let archive = found.first().and_then(|package| package.archives.first());
         assert_eq!(
             archive.map(|entry| (entry.urls.clone(), entry.sha256.clone())),

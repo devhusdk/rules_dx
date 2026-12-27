@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
@@ -136,4 +137,16 @@ func TestGenerateMainImportedBySibling(t *testing.T) {
 			)
 		})
 	}
+}
+
+func TestImportsResolveThroughTheLockAndTheBootPackages(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind: LibraryKind,
+		Lock: common.LockName(ecosystem),
+		Content: `{"ecosystem": "cabal", "packages": [
+			{"name": "aeson", "provides": ["Data.Aeson"]},
+			{"name": "text", "provides": ["Data.Text"]}]}`,
+		Imports: common.WrapImportSet([]string{"Control.Monad.State", "Data.Aeson", "Data.List", "Data.Map", "Data.Text"}),
+		Deps:    "@dx_haskell_toolchains//lib:base,@dx_haskell_toolchains//lib:containers,@dx_haskell_toolchains//lib:mtl,@hackage//:aeson,@hackage//:text",
+	})
 }

@@ -24,6 +24,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
+use dx_lockfiles::cabal::exposed_modules;
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
@@ -37,13 +38,21 @@ const BUILT: &str = "dist-newstyle";
 
 const NO_PLAN: &str = "[Cabal-7107]";
 
-pub type Revisions = BTreeMap<(String, String, String), u64>;
+pub type Revisions = BTreeMap<(String, String, String), Revision>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Revision {
+    pub cabal: String,
+    pub number: u64,
+}
 
 pub type Fetched = BTreeMap<String, Tarball>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Tarball {
+    pub modules: BTreeSet<String>,
     pub path: PathBuf,
     pub sha256: String,
 }
@@ -221,6 +230,7 @@ impl Resolver for Cabal {
                 &plans,
                 &platforms.keys().map(String::as_str).collect(),
                 &found,
+                &fetched,
             )?,
         })
     }
@@ -297,7 +307,10 @@ where
                 pair.1.clone(),
                 dx_digest::sha256_hex(&bytes),
             ))
-            .or_insert(*ordinal);
+            .or_insert_with(|| Revision {
+                cabal: String::from_utf8_lossy(&bytes).into_owned(),
+                number: *ordinal,
+            });
         *ordinal = ordinal.saturating_add(1);
         Ok(())
     })
@@ -379,6 +392,27 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     }
 }
 
+fn modules(name: &str, cabal: &str) -> Result<BTreeSet<String>, Error> {
+    exposed_modules(cabal).map_err(|error| Error::new(format!("{name}: {error}")))
+}
+
+fn tarball_modules(dir: &Path) -> Result<BTreeSet<String>, Error> {
+    let fail = |error: io::Error| Error::new(format!("{}: {error}", dir.display()));
+    let mut found = BTreeSet::new();
+    for entry in fs::read_dir(dir).map_err(fail)? {
+        let path = entry.map_err(fail)?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "cabal")
+        {
+            let text = read(&path)?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            found.append(&mut modules(&name, &String::from_utf8_lossy(&text))?);
+        }
+    }
+    Ok(found)
+}
+
 #[inline]
 pub fn fetch_packages(
     project: &str,
@@ -413,7 +447,16 @@ pub fn fetch_packages(
         }
         let path = unpack(&bytes, &dir.join(index.to_string()))
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        drop(fetched.insert(url, Tarball { path, sha256 }));
+        let modules =
+            tarball_modules(&path).map_err(|error| Error::new(format!("{url}: {error}")))?;
+        drop(fetched.insert(
+            url,
+            Tarball {
+                modules,
+                path,
+                sha256,
+            },
+        ));
     }
     let localized = map_packages(project, |token| {
         fetched
@@ -615,21 +658,30 @@ fn lock_package(
     entry: Entry,
     cells: &BTreeSet<&str>,
     revisions: &Revisions,
+    fetched: &Fetched,
 ) -> Result<Package, Error> {
     let id = format!("{name}-{version}");
     let mut extra = BTreeMap::new();
-    let url = if entry.source == "hackage" {
+    let (url, provided) = if entry.source == "hackage" {
         let revision = revisions
             .get(&(name.clone(), version.clone(), entry.cabal.clone()))
             .ok_or_else(|| Error::new(format!("no index entry matches the .cabal of {id}")))?;
         drop(extra.insert(
             "cabal_revision".to_owned(),
-            json!({"number": revision, "sha256": entry.cabal}),
+            json!({"number": revision.number, "sha256": entry.cabal}),
         ));
-        format!("{HACKAGE}/package/{id}/{id}.tar.gz")
+        (
+            format!("{HACKAGE}/package/{id}/{id}.tar.gz"),
+            modules(&format!("{id}.cabal"), &revision.cabal)?,
+        )
     } else {
-        entry.url
+        let provided = fetched
+            .get(&entry.url)
+            .map(|tarball| tarball.modules.clone())
+            .unwrap_or_default();
+        (entry.url, provided)
     };
+    let has_library = entry.components.contains("lib");
     drop(extra.insert("cabal_components".to_owned(), json!(entry.components)));
     if entry.cells.len() < cells.len() {
         drop(extra.insert("cabal_platforms".to_owned(), json!(entry.cells)));
@@ -656,6 +708,11 @@ fn lock_package(
         deps: entry.locked_deps.into_iter().collect(),
         extra,
         name,
+        provides: if has_library {
+            provided.into_iter().collect()
+        } else {
+            Vec::new()
+        },
         version,
         ..Package::default()
     })
@@ -666,6 +723,7 @@ pub fn packages(
     plans: &BTreeMap<String, Value>,
     cells: &BTreeSet<&str>,
     revisions: &Revisions,
+    fetched: &Fetched,
 ) -> Result<Vec<Package>, Error> {
     let mut merged = BTreeMap::new();
     for (cell, plan) in plans {
@@ -673,7 +731,7 @@ pub fn packages(
     }
     merged
         .into_iter()
-        .map(|(key, entry)| lock_package(key, entry, cells, revisions))
+        .map(|(key, entry)| lock_package(key, entry, cells, revisions, fetched))
         .collect()
 }
 

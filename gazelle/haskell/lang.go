@@ -7,11 +7,20 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const preludeDep = "@dx_haskell_toolchains//lib:base"
+const (
+	bootHub     = "dx_haskell_toolchains"
+	bootPackage = "lib"
+	basePackage = "base"
+	preludeDep  = "@" + bootHub + "//" + bootPackage + ":" + basePackage
+)
 
 const (
 	languageName = "haskell"
@@ -27,8 +36,22 @@ type haskellLang struct {
 	*common.SingleLang
 }
 
+func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	spec := l.ResolveSpecFor(c, r, from)
+	locked := spec.External
+	spec.External = func(module string) ([]label.Label, string) {
+		found, hint := locked(module)
+		if boot, ok := bootLibrary(module); ok && len(found) == 0 {
+			return []label.Label{boot}, ""
+		}
+		return found, hint
+	}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
 func NewLanguage() language.Language {
-	return &haskellLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &haskellLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          haskellKinds,
@@ -42,9 +65,11 @@ func NewLanguage() language.Language {
 		ImplicitDeps:   []string{preludeDep},
 		CompileDeps:    []string{"exports", "narrowed_deps"},
 		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @" + common.HubName(ecosystem) + "//:<package>",
-		UnreadLock:     ecosystem,
+		External:       ecosystem,
 		Generate:       generateRules,
-	})}
+		Resolve:        l.Resolve,
+	})
+	return l
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

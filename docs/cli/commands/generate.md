@@ -605,12 +605,13 @@ yaml_library(
 | `powershell_source_library` | `powershell_files`    | `*.ps1`, `*.psd1`, `*.psm1`                                                                                                                                                            |
 | `shell_library`             | `shell_files`         | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash`, that are not [programs or tests](#generated-targets-by-language) |
 | `starlark_library`          | `starlark_files`      | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star`                                                                                                                                     |
+| `swift_source_library`      | `swift_files`         | `*.swift`, such as `Package.swift` and SwiftPM plugin files                                                                                                                            |
 | `toml_library`              | `toml_files`          | `*.toml`                                                                                                                                                                               |
 | `typst_library`             | `typst`               | `*.typ`                                                                                                                                                                                |
 | `xml_library`               | `xml_files`           | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl`, `*.csproj`, `*.fsproj`                                                                                                                  |
 | `yaml_library`              | `yaml_files`          | `*.yaml`, `*.yml`                                                                                                                                                                      |
 
-`elixir_library` comes from `@rules_dx//elixir:defs.bzl` and `powershell_source_library` from `@rules_dx//powershell:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.
+`elixir_library` comes from `@rules_dx//elixir:defs.bzl`, `powershell_source_library` from `@rules_dx//powershell:defs.bzl` and `swift_source_library` from `@rules_dx//swift:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.
 
 The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data`, `embedsrcs` or `string_srcs`, or that only a deployment lists, is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 

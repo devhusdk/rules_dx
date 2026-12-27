@@ -22,6 +22,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "library.bzl",
         "module_name.bzl",
         "providers.bzl",
         "source_specs.bzl",

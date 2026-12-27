@@ -97,6 +97,9 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
+`dx generate` adds a `swift_files` target for the Swift files that nothing
+compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
+cover them too.
 Turn them off in `MODULE.bazel`:
 
 ```starlark

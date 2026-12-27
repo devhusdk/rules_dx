@@ -211,7 +211,7 @@ func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		case slices.Contains(imports, "PackagePlugin"):
 			scripts[file] = true
 			if len(owners.Of(file)) == 0 {
-				common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those")
+				common.NoticeSkippedFile(path.Join(args.Rel, file), "is compiled by no target: it is part of a SwiftPM plugin, and only SwiftPM can build those")
 			}
 		case slices.ContainsFunc(flutterModules, func(module string) bool {
 			return slices.Contains(imports, module) && !common.MappedByOverride(args.Config, languageName, module)

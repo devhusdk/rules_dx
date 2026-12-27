@@ -3,7 +3,9 @@ package common
 import (
 	"cmp"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -106,6 +108,13 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 		}
 		claim := func(src string) { claimFor(r.Name(), src) }
 		held := heldBy[r.Name()]
+		if tree := r.AttrString(sourceDirAttr); tree != "" {
+			for _, owned := range treeDirs(c, dir, tree) {
+				if _, ok := claimed[owned]; !ok {
+					claimed[owned] = r.Name()
+				}
+			}
+		}
 		for _, key := range r.AttrKeys() {
 			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
 				switch x := x.(type) {
@@ -122,6 +131,32 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 		}
 	}
 	return claimed
+}
+
+// Why: a rule with this attribute globs the whole tree, and a BUILD file below it would take files out of that glob.
+const sourceDirAttr = "source_dir"
+
+func treeDirs(c *config.Config, dir, tree string) []string {
+	root, local := LocalSource(dir, tree)
+	root = path.Clean(root)
+	if !local || root == "." || !filepath.IsLocal(root) || HasBuildFile(c, path.Join(dir, root)) {
+		return nil
+	}
+	dirs := []string{path.Join(dir, root)}
+	err := WalkFollow(os.DirFS(absPath(c, dir)), root, func(name string, isDir bool) error {
+		if !isDir {
+			return nil
+		}
+		if HasBuildFile(c, path.Join(dir, name)) {
+			return fs.SkipDir
+		}
+		dirs = append(dirs, path.Join(dir, name))
+		return nil
+	})
+	if err != nil {
+		return nil
+	}
+	return dirs
 }
 
 type AncestorOwnedNotice struct {

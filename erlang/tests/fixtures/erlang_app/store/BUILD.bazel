@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_test")
 
-# gazelle:resolve erlang thoas @erlang_app_thoas//:thoas
-
 APPS = ["//erlang/tests/fixtures/erlang_app:__subpackages__"]
 
 DEPS = [

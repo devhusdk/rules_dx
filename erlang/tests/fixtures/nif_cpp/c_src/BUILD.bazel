@@ -1,8 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
-# gazelle:resolve cc erl_nif.h @dx_erlang_toolchains//:erl_nif
-
 exports_files(
     [
         "dx_cpp_a_nif.cc",

@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 
-# gazelle:dx_ignore_import powershell Pester
-
 package(default_visibility = ["//:__subpackages__"])
 
 powershell_library(
@@ -27,7 +25,10 @@ powershell_test(
     size = "medium",
     srcs = ["Greet.Tests.ps1"],
     data = ["Greet.Describe.ps1"],
-    deps = [":greet"],
+    deps = [
+        ":greet",
+        "@dx_psgallery//Pester",
+    ],
 )
 
 powershell_source_library(

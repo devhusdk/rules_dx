@@ -14,17 +14,23 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const languageName = "swift"
+const (
+	languageName = "swift"
+	importKind   = "swift_import"
+)
 
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(),
 	BinaryKind:   common.LibraryKindInfo(),
 	TestKind:     common.LibraryKindInfo(),
+	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }
 
 var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
+
+var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
 type swiftLang struct {
 	*common.SingleLang
@@ -35,9 +41,10 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          swiftKinds,
-		ExtraKinds:     []string{BinaryKind, TestKind, IOSAppKind, MacOSAppKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, IOSAppKind, MacOSAppKind, importKind},
+		IndexKinds:     []string{importKind},
 		DefsPackage:    "swift:defs.bzl",
-		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs},
+		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs, importKind: "@rules_swift//swift:swift_import.bzl"},
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
@@ -52,7 +59,7 @@ func NewLanguage() language.Language {
 }
 
 func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != LibraryKind {
+	if r.Kind() != LibraryKind && r.Kind() != importKind {
 		return nil
 	}
 	name := r.AttrString("module_name")
@@ -68,7 +75,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
 	appMain := appMainFiles(args, parsed, rep)
-	scripts := packageScripts(args, kinds, parsed, rep)
+	scripts := foreignSources(args, kinds, parsed, rep)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -114,9 +121,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	})
 }
 
-func packageScripts(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
+func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
 	owners := common.FileOwners(args, kinds)
-	scripts := make(map[string]bool)
+	scripts, flutter, written := make(map[string]bool), false, false
 	for _, file := range args.RegularFiles {
 		if !isSupported(file) {
 			continue
@@ -126,6 +133,7 @@ func packageScripts(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 			continue
 		}
 		imports := parsed.get(content).Imports
+		written = written || len(owners.Of(file)) > 0
 		switch {
 		case manifestName.MatchString(path.Base(file)) && slices.Contains(imports, "PackageDescription"):
 			scripts[file] = true
@@ -134,6 +142,20 @@ func packageScripts(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 			if len(owners.Of(file)) == 0 {
 				common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those")
 			}
+		case slices.ContainsFunc(flutterModules, func(module string) bool {
+			return slices.Contains(imports, module) && !common.MappedByOverride(args.Config, languageName, module)
+		}):
+			flutter = true
+		}
+	}
+	if !flutter || written {
+		return scripts
+	}
+	// Why: the files of one folder are one module, so a file without the import can't be built alone either.
+	for _, file := range args.RegularFiles {
+		if isSupported(file) && !scripts[file] {
+			scripts[file] = true
+			common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: its folder imports the Flutter framework, and the Flutter tool builds those files")
 		}
 	}
 	return scripts

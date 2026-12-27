@@ -95,7 +95,7 @@ Each target with your own name that has a dependency problem prints one line, an
 
 Each file that dx knows but puts in no target prints one line with the reason, such as `<file> is in no target: ...` for a Dart helper that no test imports.
 
-dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
+dx creates no `BUILD` file in a directory whose files a target in a parent package lists, and none at or below the `source_dir` of a target. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
 dx creates no target for a file that only a rule of another project lists, such as `go_library` from `@rules_go`. One line gives the count: `Not checked: <count> files in rules of other projects. To check a file, ...`. Use `--output json` to see each file and its target. To let dx check the file, list it in a target loaded from `@rules_dx`. Or delete the other project's target and run `dx generate --apply`.
 

@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "java",
+    srcs = [
+        "shop/Cart.java",
+        "shop/Main.java",
+        "shop/item/Item.java",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//src/main/java/shop/own"],
+)
+
+java_binary(
+    name = "shop/Main",
+    main_class = "shop.Main",
+    runtime_deps = [":java"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

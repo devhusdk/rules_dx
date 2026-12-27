@@ -203,13 +203,15 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `build.zig.zon` | `zig.lock.json` | `@zig` |
 | `fpm.toml` | `fpm.lock.json` | `@fpm` |
 | `PSGallery.requirements.psd1` | `powershell.lock.json` | `@psgallery` |
+| `cabal.project` | `cabal.lock.json` | `@hackage` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
-- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that; [`dx init --apply`](init.md#npm-and-yarn-locks) imports those.
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
-- `build.zig.zon`, `fpm.toml` and `PSGallery.requirements.psd1` get a lock only when they list a package. When `MODULE.bazel` already uses their extension, for example for a lock in another directory, dx writes no lock at the root.
+- `build.zig.zon`, `fpm.toml` and `PSGallery.requirements.psd1` get a lock only when they list a package.
+- When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1` or `cabal.project`, for example for a lock in another directory, dx writes no lock at the root.
 - A `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - A `pyproject.toml` or `package.json` in another directory gets its first lock by the same rules, beside the manifest. A member of a uv or pnpm workspace gets none, because it uses the lock of the workspace. When dx can't read such a manifest, it prints why and goes on.
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
@@ -235,7 +237,7 @@ When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its 
 
 Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
 
-`dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace, and beside each `go.mod` that `MODULE.bazel` names, that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
+`dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace, and in each folder whose lock or manifest a label such as `//api:uv.lock` in `MODULE.bazel` names, that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
 

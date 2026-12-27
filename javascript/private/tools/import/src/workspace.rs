@@ -12,6 +12,15 @@ use yaml_serde::{Mapping, Value};
 pub(crate) const PACKAGE_JSON: &str = "package.json";
 
 const NO_MANIFEST: &str = "{\n  \"private\": true\n}\n";
+const MOVED: [&str; 7] = [
+    "catalog",
+    "catalogs",
+    "overrides",
+    "patchedDependencies",
+    "resolutions",
+    "trustedDependencies",
+    "workspaces",
+];
 const SKIPPED: [&str; 3] = [".git", "bower_components", "node_modules"];
 const SECTIONS: [&str; 4] = [
     "dependencies",
@@ -99,7 +108,7 @@ impl Manifest {
 }
 pub(crate) fn for_pnpm(manifest: &Manifest) -> Result<String, Error> {
     let mut value = manifest.value.clone();
-    for key in ["overrides", "resolutions", "workspaces"] {
+    for key in MOVED {
         let _moved = value.shift_remove(key);
     }
     let is_other_tool = value
@@ -295,7 +304,7 @@ mod tests {
     fn the_root_manifest_loses_only_what_pnpm_reads_elsewhere() {
         for (text, want) in [
             (
-                "{\n\t\"name\": \"z\",\n\t\"workspaces\": [\"a\"],\n\t\"dependencies\": {\n\t\t\"b\": \"1\",\n\t\t\"a\": \"1\"\n\t},\n\t\"resolutions\": {},\n\t\"packageManager\": \"yarn@4.9.2\",\n\t\"private\": true\n}\n",
+                "{\n\t\"name\": \"z\",\n\t\"workspaces\": [\"a\"],\n\t\"dependencies\": {\n\t\t\"b\": \"1\",\n\t\t\"a\": \"1\"\n\t},\n\t\"resolutions\": {},\n\t\"catalog\": {},\n\t\"trustedDependencies\": [],\n\t\"patchedDependencies\": {},\n\t\"packageManager\": \"yarn@4.9.2\",\n\t\"private\": true\n}\n",
                 "{\n\t\"name\": \"z\",\n\t\"dependencies\": {\n\t\t\"b\": \"1\",\n\t\t\"a\": \"1\"\n\t},\n\t\"private\": true\n}\n",
             ),
             (

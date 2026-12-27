@@ -92,7 +92,16 @@
 									"files": { "$ref": "#/$defs/strings" },
 									"locks": { "const": true },
 									"together": { "const": true },
-									"tool": { "type": "string", "minLength": 1 }
+									"tool": { "type": "string", "minLength": 1 },
+									"unlocked": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": ["key", "not_beside"],
+										"properties": {
+											"key": { "type": "string", "minLength": 1 },
+											"not_beside": { "type": "string", "minLength": 1 }
+										}
+									}
 								}
 							}
 						}

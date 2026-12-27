@@ -21,8 +21,7 @@ log() {
   device logcat -d -s DxSharedTasks:I
 }
 device logcat -c
-bazel run --noshow_progress //examples/shared-rust:install
-bazel run --noshow_progress //examples/shared-rust:start
+bazel run --noshow_progress //examples/shared-rust:tasks_apk -- --device emulator-5554
 wait_for com.example.dxsharedtasks focus
 wait_for lifecycle=resume log
 device shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tee "${evidence}/focus-shared-rust.txt"

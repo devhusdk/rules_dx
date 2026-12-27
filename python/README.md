@@ -80,6 +80,9 @@ packages when several do. A group you wrote stays, unless no project has it any
 more. When no group fits, dx prints which packages are missing. Bazel skips
 such a target in `//...`. Put the packages in one group, then run dx again.
 
+A library has no `dep_group`. `dx check` checks it with each package from the
+first group, by name, that has the package.
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project
@@ -137,7 +140,8 @@ python_grpc_library(
 
 - It generates stubs for the `.proto` files of `proto` only. Give each
   `protobuf_library` with a service its own `python_grpc_library`.
-- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
+- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`. In a folder with its
+  own `pyproject.toml`, `dx generate` writes the target of that folder.
 
 The stubs need a `grpcio` at least as new as the `grpcio-tools` that
 generated them. With an older one, the import fails with

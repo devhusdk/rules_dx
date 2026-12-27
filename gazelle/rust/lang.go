@@ -70,12 +70,13 @@ func kindInfo() rule.KindInfo {
 		},
 		SubstituteAttrs: map[string]bool{"crate": true},
 		MergeableAttrs: map[string]bool{
-			"aliases":      true,
-			"coverage_lib": true,
-			"crate":        true,
-			"crate_name":   true,
-			"crate_root":   true,
-			"srcs":         true,
+			"aliases":         true,
+			cargoBinariesAttr: true,
+			"coverage_lib":    true,
+			"crate":           true,
+			"crate_name":      true,
+			"crate_root":      true,
+			"srcs":            true,
 		},
 		ResolveAttrs: map[string]bool{"aliases": true, "deps": true},
 	}
@@ -598,6 +599,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 	common.MarkFixtureTestonly(args, result.Gen...)
 	left := withoutStale(args, walked, edition, names, result.Gen)
 	result = yieldBinaries(args, left, result)
+	setCargoBinaries(args.Config, result.Gen)
 	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {
 		err = checkDerivedNames(args, result.Gen)
@@ -717,8 +719,10 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 		}
 		for _, r := range gen {
 			if old, ok := existing[r.Name()]; ok && r.Kind() == testKind {
-				if v := old.Attr("coverage_lib"); v != nil {
-					r.SetAttr("coverage_lib", v)
+				for _, attr := range []string{"coverage_lib", cargoBinariesAttr} {
+					if v := old.Attr(attr); v != nil {
+						r.SetAttr(attr, v)
+					}
 				}
 			}
 		}
@@ -733,6 +737,29 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	for _, r := range gen {
 		if of := unitTestOf(r); of != "" && r.Attr("crate") == nil && libs[of] {
 			r.SetAttr("coverage_lib", ":"+of)
+		}
+	}
+}
+
+func setCargoBinaries(c *config.Config, gen []*rule.Rule) {
+	if _, mapped := c.KindMap[testKind]; mapped {
+		return
+	}
+	labels := make(map[string]string)
+	for _, r := range gen {
+		if name := common.As[string](r.PrivateAttr(cargoNameAttr)); name != "" {
+			labels[name] = ":" + r.Name()
+		}
+	}
+	for _, r := range gen {
+		used := make(map[string]string)
+		for _, name := range common.As[[]string](r.PrivateAttr(namedBinariesAttr)) {
+			if binary, ok := labels[name]; ok {
+				used[name] = binary
+			}
+		}
+		if len(used) > 0 {
+			r.SetAttr(cargoBinariesAttr, used)
 		}
 	}
 }

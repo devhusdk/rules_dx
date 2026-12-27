@@ -246,16 +246,16 @@ mod tests {
 
     #[test]
     fn every_pattern_adds_its_files() {
-        let dir = dir_with(&["a.cabal", "b.cabal", "stack.yaml.lock", "README.md"]);
+        let dir = dir_with(&["a.cabal", "b.cabal", "mix.lock", "README.md"]);
         assert_eq!(
             all_matches(
                 &file_names(dir.path()).expect("list"),
-                &patterns(&["*.cabal", "stack.yaml.lock"])
+                &patterns(&["*.cabal", "mix.lock"])
             ),
             Ok(vec![
                 "a.cabal".to_owned(),
                 "b.cabal".to_owned(),
-                "stack.yaml.lock".to_owned()
+                "mix.lock".to_owned()
             ])
         );
     }

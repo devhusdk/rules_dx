@@ -7,7 +7,7 @@ load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "re
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
-load("//go/private:go_analysis.bzl", "go_lang_version")
+load("//go/private:go_analysis.bzl", "go_lang_version", "go_lint_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
@@ -583,6 +583,16 @@ def real_pipeline_unit_tests(name):
                 "gofumpt -lang keeps only the Go SDK major and minor version",
                 [go_lang_version("1.26.6"), go_lang_version("go1.26.6"), go_lang_version("1.27rc1"), go_lang_version("1.26")],
                 ["go1.26", "go1.26", "go1.27", "go1.26"],
+            ),
+            expect_equal(
+                "a package is linted with the version of the nearest go.mod, and at most the version of the SDK",
+                [go_lint_version("go1.26", {"": "1.15", "a": "1.22.3", "a/new": "1.30"}, package) for package in ["", "ab", "a", "a/b", "a/new/c"]],
+                ["go1.15", "go1.15", "go1.22", "go1.22", "go1.26"],
+            ),
+            expect_equal(
+                "a package outside every go.mod is linted with the version of the SDK",
+                [go_lint_version("go1.26", {"a": "1.15"}, "b"), go_lint_version("", {"": "1.15"}, "b")],
+                ["go1.26", "go1.15"],
             ),
             expect_equal(
                 "go_lang_version leaves an SDK version without a major and minor to its caller to name",

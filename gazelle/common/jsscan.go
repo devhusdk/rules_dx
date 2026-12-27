@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/tsx"
@@ -204,13 +205,13 @@ func ParseImportRefs(src []byte, dir string) []ImportRef {
 	return parseRefs(src, dir, Scan)
 }
 
-func ParseSourceImportRefs(name string, src []byte, dir string) []ImportRef {
+func ParseSourceImportRefs(c *config.Config, name string, src []byte, dir string) []ImportRef {
 	if !IsJSTestConfig(name) {
 		return ParseImportRefs(src, dir)
 	}
 	return parseRefs(src, dir, func(src []byte, add func(string)) {
 		Scan(src, add)
-		ScanJSTestConfig(src, add)
+		ScanJSTestConfig(src, func(spec string) bool { return IsFile(c, path.Join(dir, spec)) }, add)
 	})
 }
 

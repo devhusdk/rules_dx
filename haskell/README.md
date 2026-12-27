@@ -7,16 +7,17 @@ The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.ht
 
 ### Lock Hackage dependencies
 
-You need a directory with `.cabal` files and a `cabal.project` that sets
-`index-state:`. Then:
+You need a directory with `.cabal` files and a `cabal.project`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. For a `cabal.project` at the workspace root it
+   writes `cabal.project.freeze` and `cabal.lock.json`, and adds the lock to
+   `MODULE.bazel`. For one in another directory, first declare the lock:
 
    ```starlark
    cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
    cabal.lock(
        name = "hackage",
-       lock = "//:cabal.lock.json",
+       lock = "//api:cabal.lock.json",
    )
    use_repo(cabal, "hackage")
    ```
@@ -26,10 +27,12 @@ You need a directory with `.cabal` files and a `cabal.project` that sets
    Cabal compiles the packages with `-O1`. For tools that take longer to build
    than to run, set `unoptimized = True` on `cabal.lock`: a `fastbuild` build
    then compiles them with `-O0`.
-2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
-   `cabal.lock.json` beside `cabal.project`.
-3. Depend on `@hackage//:<package>` for a library, or on
+2. Depend on `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
+
+dx chooses from the packages that Hackage had at the `index-state:` of
+`cabal.project`. Without that line it uses the `index-state:` of
+`cabal.project.freeze`, and for the first lock the newest one.
 
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.
@@ -46,8 +49,18 @@ on every host. A package that only some platforms need lists them in
 of a package. If the packages cannot be resolved for a platform, `dx generate`
 prints the reason and the hub has no targets for that platform.
 
-rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
-lock is `stack.yaml.lock` tells you to resolve it first.
+### Import a Stack or cabal project
+
+`dx init --apply` writes `cabal.project` for a project that has a `stack.yaml`,
+a `package.yaml` or `.cabal` files and no `cabal.project` yet:
+
+- From `stack.yaml` it takes the folders, the snapshot, `extra-deps` and
+  `flags`. `cabal.project.freeze` then holds the versions that Stack chose.
+  When the snapshot is for another GHC series than the one rules_dx builds
+  with, a package that does not work with the new GHC gets another version.
+- For a `package.yaml` without a `.cabal` file it writes the `.cabal` file.
+- What it cannot move, such as the `nix` and `docker` settings of Stack, it
+  names on stderr.
 
 ### How Hackage packages build
 

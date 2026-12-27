@@ -29,6 +29,7 @@ json_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = ["//appimage/tests/fixtures/appimage_app:markdown_linked_files"],
 )

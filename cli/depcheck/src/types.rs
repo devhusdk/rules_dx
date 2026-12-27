@@ -12,8 +12,6 @@ pub type LockVersions = BTreeMap<String, Vec<String>>;
 pub enum DepcheckError {
     #[error("cc dep entry without name")]
     CcEntry,
-    #[error("jvm dep entry without group/artifact")]
-    JvmEntry,
     #[error("unreadable lock: {0}")]
     LockFile(#[source] dx_lockfiles::Error),
     #[error("unreadable lock: {0}")]
@@ -144,7 +142,6 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::LockJson(_)
             | DepcheckError::LockParse(_)
             | DepcheckError::SourcesRegex(_)
-            | DepcheckError::JvmEntry
             | DepcheckError::CcEntry
             | DepcheckError::NoMavenCoords => Self::failure(error.to_string()),
         }

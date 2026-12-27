@@ -7,7 +7,7 @@ example itself. It lives in `rules_dx`.
   floor, label, launch activity, byte-identical assets, exported symbols per
   ABI, no extra ABIs, and the signature.
 - `testdata/` holds logcat captures for `check_lifecycle.sh`. The `android`
-  workflow runs it on the emulator log of `:install` and `:start`.
+  workflow runs it on the emulator log of the app `dx run` opened.
 - `repos.bzl` defines `@shared_consumer`, a separate workspace that owns its
   HTML, board, notes, resources, features and `rustc` flags while reusing
   `tasks_core`, `shared_tasks`, and `tasks_activity`.

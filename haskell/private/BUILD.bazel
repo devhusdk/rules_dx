@@ -16,5 +16,6 @@ starlark_library(
         "defs.bzl",
         "kwargs.bzl",
         "rules_haskell.BUILD.bazel",
+        "stack.BUILD.bazel",
     ],
 )

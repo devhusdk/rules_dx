@@ -5,7 +5,7 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
+use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK};
 use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
@@ -158,8 +158,8 @@ pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySet
                 add(Ecosystem::Cargo, "cargo_toml", cargo.name, cargo.line);
             }
         }
-        for (name, line) in module.file.maven_unlocked().map_err(problem)? {
-            add(Ecosystem::Maven, "lock_file", name, line);
+        for (name, line, missing) in module.file.maven_incomplete().map_err(problem)? {
+            add(Ecosystem::Maven, missing, name, line);
         }
         for npm in module.file.npm_translate_locks().map_err(problem)? {
             if npm.pnpm_lock.is_none() {
@@ -330,17 +330,15 @@ fn cargo_maven_sets(
         let Some(lock_label) = install.lock_file else {
             continue;
         };
-        let lock = path(lock_label)?;
-        let manifest = match from_tomls.iter().find(|entry| entry.0 == install.name) {
-            Some(entry) => path(entry.1)?,
-            None => MODULE_BAZEL.to_owned(),
+        let Some(&(_, catalog)) = from_tomls.iter().find(|entry| entry.0 == install.name) else {
+            continue;
         };
         sets.push(module.hub_set(
             install.line,
             install.name,
             Ecosystem::Maven,
-            vec![manifest],
-            vec![lock],
+            vec![path(catalog)?],
+            vec![path(lock_label)?],
         )?);
     }
     Ok(())
@@ -582,7 +580,6 @@ fn opam_cabal_ansible_bicep_sets(
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
     let hub = |error: ModuleError| module.problem(&error);
-    let list = |dir: &str| files(dir).map_err(read_failed(dir));
     for opam in module.file.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
@@ -599,10 +596,7 @@ fn opam_cabal_ansible_bicep_sets(
     for haskell in module.file.haskell_packages().map_err(hub)? {
         let deps = path(haskell.lock)?;
         let dir = manifest_dir(slice::from_ref(&deps));
-        let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
-        if list(&dir)?.iter().any(|name| name == STACK_LOCK) {
-            locks.push(in_dir(&dir, STACK_LOCK));
-        }
+        let locks = vec![in_dir(&dir, cabal_freeze()?), deps];
         sets.push(module.hub_set(
             haskell.line,
             haskell.name,
@@ -852,6 +846,12 @@ pub fn unbuilt_lock_packages(
         return Ok(Vec::new());
     };
     let workspace = tree.root();
+    let modules = workspace_modules(workspace)?;
+    let own = own_repo_name(&modules);
+    let labelled: BTreeSet<String> = modules
+        .iter()
+        .flat_map(|module| module.file.main_repo_packages(own))
+        .collect();
     let mut packages = Vec::new();
     let cargo_sets = registry
         .sets
@@ -871,7 +871,7 @@ pub fn unbuilt_lock_packages(
             if has_build_file(workspace, &dir) {
                 continue;
             }
-            let holds_lock = dir != "."
+            let holds_lock = labelled.contains(&dir)
                 && set
                     .locks
                     .iter()
@@ -887,15 +887,20 @@ pub fn unbuilt_lock_packages(
             }
         }
     }
-    for manifest in registry
+    let named = registry
         .sets
         .iter()
-        .filter(|set| set.ecosystem == Ecosystem::Go)
-        .flat_map(|set| &set.manifests)
-    {
-        let dir = manifest_dir(slice::from_ref(manifest));
-        if !has_build_file(workspace, &dir) && workspace.join(manifest).is_file() {
-            packages.push(Ok(dir));
+        .filter(|set| set.ecosystem != Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks));
+    for file in named {
+        let dir = manifest_dir(slice::from_ref(file));
+        let package = Ok(dir.clone());
+        if labelled.contains(&dir)
+            && !has_build_file(workspace, &dir)
+            && workspace.join(file).is_file()
+            && !packages.contains(&package)
+        {
+            packages.push(package);
         }
     }
     Ok(packages)

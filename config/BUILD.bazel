@@ -194,6 +194,11 @@ alias(
 )
 
 alias(
+    name = "go_versions",
+    actual = "@dx_workspace//:go_versions",
+)
+
+alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
 )

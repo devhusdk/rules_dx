@@ -15,6 +15,15 @@ lua_library(
     strip_import_prefix = "/tools/docs/lua/fixture/src",
 )
 
+lua_library(
+    name = "untagged",
+    srcs = [
+        "src/geometry/bare.lua",
+        "src/geometry/words.lua",
+    ],
+    strip_import_prefix = "/tools/docs/lua/fixture/src",
+)
+
 dx_extract_test(
     name = "shapes_docs_dx_extract_test",
     size = "small",
@@ -25,7 +34,10 @@ dx_extract_test(
 
 build_test(
     name = "shards_build_test",
-    targets = [":shapes.docs"],
+    targets = [
+        ":shapes.docs",
+        ":untagged.docs",
+    ],
 )
 
 starlark_library(

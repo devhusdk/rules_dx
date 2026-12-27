@@ -165,8 +165,7 @@ pub fn settings_text(file: &HookFile) -> String {
                 object.insert("permissions".to_owned(), json!({ "allow": allow_rules() }));
         }
     }
-    let text = serde_json::to_string_pretty(&settings).unwrap_or_default();
-    format!("{text}\n")
+    dx_atomic_fs::json::render_formatted(&settings)
 }
 
 fn command_entries<'input>(

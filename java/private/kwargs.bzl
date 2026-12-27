@@ -27,12 +27,24 @@ JAVA_ERROR_PRONE_CHECKS = [
     "ThrowSpecificExceptions",
 ]
 
+_LANGUAGE_17 = Label("//java/private/toolchain/hub:language_17")
+
+def _java_exports_flags(own):
+    """Returns the flags that drop --release 17 for a target whose javacopts export a JDK module, which javac rejects with it."""
+    if type(own) != "list" or not any(["--add-exports" in flag for flag in own]):
+        return []
+    return select({
+        _LANGUAGE_17: ["-source 17", "-target 17"],
+        "//conditions:default": [],
+    })
+
 def java_javacopts_with_warnings_as_errors(kwargs):
     """Returns kwargs with -Xlint:all, the Error Prone checks and, unless turned off, -Werror on javacopts, before the user's own javacopts."""
     out, warning_flags = dx_warnings_as_errors(kwargs, ["-Werror"], ["-XepAllErrorsAsWarnings"])
     own = out.pop("javacopts", None) or []
     out = dx_append_flags(out, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS])
     out = dx_append_flags(out, "javacopts", warning_flags)
+    out = dx_append_flags(out, "javacopts", _java_exports_flags(own))
     return dx_append_flags(out, "javacopts", own)
 
 _ANDROID = Label("@platforms//os:android")

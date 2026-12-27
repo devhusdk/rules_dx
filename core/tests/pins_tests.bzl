@@ -43,7 +43,7 @@ def _checks():
             continue
         cell_entries = pins.get("cells", {}).values()
         entries = cell_entries + pins.get("archives", {}).values() + pins.get("hex", {}).values()
-        entries = [entry for entry in entries if "components" not in entry and "stub" not in entry]
+        entries = [entry for entry in entries if "components" not in entry]
         for cell in cell_entries:
             entries += cell.get("components", {}).values()
         checks += [

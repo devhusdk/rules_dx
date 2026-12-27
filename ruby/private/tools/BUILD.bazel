@@ -1,10 +1,26 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "on_os")
+load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":sorbet.bzl", "sorbet_tool")
 
 sorbet_tool(
-    name = "sorbet",
+    name = "sorbet_pinned",
     binary = "@dx_sorbet//:binary",
+)
+
+dx_unavailable_tool(
+    name = "sorbet_unsupported",
+    lang = "ruby",
+    tool = "sorbet",
+)
+
+alias(
+    name = "sorbet",
+    actual = on_os(
+        ":sorbet_pinned",
+        windows = ":sorbet_unsupported",
+    ),
 )
 
 module_srcs(name = "module_srcs")

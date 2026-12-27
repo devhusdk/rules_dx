@@ -878,6 +878,7 @@ entry_warnings_test(
 cc_objc_library(
     name = "parts_lib",
     srcs = ["part.m"],
+    hdrs = ["part.h"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 

@@ -1,19 +1,26 @@
 use crate::merge::Merged;
+use crate::sources::Files;
 use crate::{MANIFEST, Tools, lock, manifest, sources};
-use alloc::collections::BTreeMap;
 use dx_import::Unmoved;
-use dx_import::code::Project;
 use dx_lock::Error;
 use toml_edit::DocumentMut;
 
 const ROOT: &str = "root";
 const SHARED: &str = "shared";
 
-type Files = Vec<(String, Project)>;
-
 struct Set {
     files: Files,
     folders: Vec<String>,
+}
+
+pub(crate) fn fits(tools: &Tools, base: &DocumentMut, mut merged: Merged) -> Result<bool, Error> {
+    merged.only_this_python = true;
+    let text = manifest::text(base.clone(), &merged)?;
+    match lock::uv_lock(tools, &merged, &text) {
+        Ok(_) => Ok(true),
+        Err(error) if lock::has_no_solution(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) fn split(
@@ -22,11 +29,7 @@ pub(crate) fn split(
     settings: &Merged,
     projects: Files,
 ) -> Result<Option<(Merged, Vec<Unmoved>)>, Error> {
-    let mut folders: BTreeMap<String, Files> = BTreeMap::new();
-    for (file, project) in projects {
-        let folder = sources::project_folder(&file).to_owned();
-        folders.entry(folder).or_default().push((file, project));
-    }
+    let mut folders = sources::by_folder(projects);
     folders.retain(|_, files| {
         files
             .iter()
@@ -35,16 +38,7 @@ pub(crate) fn split(
     if folders.len() < 2 {
         return Ok(None);
     }
-    let fits = |files: &Files| {
-        let (mut part, _) = settings.with(files.clone());
-        part.only_this_python = true;
-        let text = manifest::text(base.clone(), &part)?;
-        match lock::uv_lock(tools, &part, &text) {
-            Ok(_) => Ok(true),
-            Err(error) if lock::has_no_solution(&error) => Ok(false),
-            Err(error) => Err(error),
-        }
-    };
+    let fits = |files: &Files| fits(tools, base, settings.with_every_requirement(files.clone()));
     let mut sets: Vec<Set> = Vec::new();
     for (folder, files) in folders {
         let mut joined = false;

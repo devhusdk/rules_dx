@@ -55,6 +55,28 @@ func replacedByFolder(replaces []*modfile.Replace) []string {
 	return local
 }
 
+func readGoWork(repoRoot, file string) (*modfile.WorkFile, error) {
+	content, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(file)))
+	if err != nil {
+		return nil, err
+	}
+	return modfile.ParseWork(file, content, nil)
+}
+
+func goWorkMembers(repoRoot, file string) ([]string, error) {
+	work, err := readGoWork(repoRoot, file)
+	if err != nil {
+		return nil, err
+	}
+	var members []string
+	for _, use := range work.Use {
+		if !path.IsAbs(use.Path) {
+			members = append(members, path.Join(path.Dir(file), use.Path, goModFile))
+		}
+	}
+	return members, nil
+}
+
 func goWorkModules(c *config.Config, dir string) ([]string, error) {
 	workDir, ok := NearestDir(c, dir, goWorkFile)
 	if !ok {
@@ -66,11 +88,7 @@ func goWorkModules(c *config.Config, dir string) ([]string, error) {
 	}
 	work := Cached(c, goWorkFile, workDir, func() goWork {
 		file := path.Join(workDir, goWorkFile)
-		content, err := ReadSource(absPath(c, file))
-		if err != nil {
-			return goWork{err: &ManifestError{Path: file, Err: err}}
-		}
-		parsed, err := modfile.ParseWork(file, content, nil)
+		parsed, err := readGoWork(c.RepoRoot, file)
 		if err != nil {
 			return goWork{err: &ManifestError{Path: file, Err: err}}
 		}

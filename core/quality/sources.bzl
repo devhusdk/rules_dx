@@ -202,7 +202,7 @@ NAMED_SOURCE_CLASSES = {
     for class_id, quality in ({lang: row.get("quality", {}) for lang, row in LANGS.items()} | CORE_FAMILIES).items()
     if "file_names" in quality
 } | {
-    "go_module": {"names": [LOCK_REGISTRY[GO]["manifest"]], "suffixes": []},
+    "go_module": {"names": [LOCK_REGISTRY[GO]["manifest"], "go.work"], "suffixes": []},
 }
 
 def is_named_source(class_id, basename):

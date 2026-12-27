@@ -204,6 +204,21 @@ const HUB_TAGS: &[HubTag] = &[
         set: "swiftpm",
     },
     HubTag {
+        ecosystem: Ecosystem::Terraform,
+        files: &[
+            ("infra/main.tf", ""),
+            ("infra/more.tf.json", "{}"),
+            ("infra/modules/net/main.tf", ""),
+        ],
+        locks: &["infra/terraform.lock.json"],
+        manifests: &["infra/main.tf", "infra/more.tf.json"],
+        module: [
+            r#"terraform = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")"#,
+            r#"terraform.lock(name = "providers", lock = "//infra:terraform.lock.json")"#,
+        ],
+        set: "providers",
+    },
+    HubTag {
         ecosystem: Ecosystem::Zig,
         files: &[],
         locks: &["app/zig.lock.json"],

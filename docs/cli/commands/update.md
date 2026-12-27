@@ -81,7 +81,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 
 - `--apply` runs the pinned tool of each set, such as cargo, pnpm or uv. [Dependency Sets](dependency-sets.md) says what runs for each.
 - `uv`, `ruby`, `cabal` and `cpan` sets run their lock tool in check mode: current, or failed when stale.
-- `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `nuget` and `zig` sets run their pinned resolver: a check passes `--check` and fails the set when the lock is stale; `--apply` rewrites the lock. `--offline` fails with `offline_required`, and a `set:package` selector is refused, except for `fpm`. For `fpm`, `--apply` also moves each git dependency without a `tag` or `rev` to the newest commit of its branch.
+- `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `nuget`, `terraform` and `zig` sets run their pinned resolver: a check passes `--check` and fails the set when the lock is stale; `--apply` rewrites the lock. `--offline` fails with `offline_required`, and a `set:package` selector is refused, except for `fpm`. For `fpm`, `--apply` also moves each git dependency without a `tag` or `rev` to the newest commit of its branch.
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
@@ -162,7 +162,7 @@ dx update --outdated github-actions bazel:.bazelversion
 
 When a manifest has merge conflict markers, the lookup of its set fails and names the file. Resolve the conflict, then run it again.
 
-Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: text prints `<set>: --outdated does not cover this set yet`, and JSON emits an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
+Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm`, `terraform` and `zig` sets are not checked: text prints `<set>: --outdated does not cover this set yet`, and JSON emits an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
 dx does not send the name of a private package to a public registry. For `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets it reads the registry of each package from the lock file. For `go` sets it reads the [Go settings](dependency-sets.md#go) of the project. A package from another registry or from Git, or one that the lock file does not list, prints `<set>:<package>: unknown (<reason>)`. For a `go` set that `dx update` does not support, such as one with `GOPRIVATE`, dx looks up nothing and reports the reason as an error. A package that neither the manifest nor the lock file lists is different: with [`dx add`](add.md) and no version, dx looks its name up in the public registry. Declare private packages by hand first. If your registry only mirrors the public one, list it under [Registry mirrors](audit.md#registry-mirrors).
 
@@ -421,7 +421,7 @@ dx update --apply bazel:rules_cc 0.3.0
 dx update --apply web:vue 3.5.42
 ```
 
-One `set:package` and one version move that requirement to the new version, which dx calls widening. To declare a new package, use [`dx add`](add.md). A version starts with a digit, or with `v` and a digit, or is a commit SHA. For `containers` it is a digest: `sha256:` and 64 hex digits. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
+One `set:package` and one version move that requirement to the new version, which dx calls widening. To declare a new package, use [`dx add`](add.md). A version starts with a digit, or with `v` and a digit, or is a commit SHA. For `containers` it is a digest: `sha256:` and 64 hex digits. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `terraform` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
 
 - Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with an `update_widen_failed` error that says `update drift`.
 - A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--offline`. Under `--offline`, `pins` and a `github-actions` tag fail with `offline_required` even then. `pins` with `--apply` also runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.

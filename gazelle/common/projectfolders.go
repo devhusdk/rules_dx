@@ -33,6 +33,15 @@ type projectSources struct {
 	err     error
 }
 
+func (s *projectSources) add(root, file string) {
+	s.files = append(s.files, file)
+	for folder := range Parents(file) {
+		if folder != "" {
+			s.folders[path.Join(root, folder)] = true
+		}
+	}
+}
+
 var projectFolders []*ProjectFolders
 
 func RegisterProjectFolders(p *ProjectFolders) { projectFolders = append(projectFolders, p) }
@@ -58,25 +67,12 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (found []project
 		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.fileExt) {
 			continue
 		}
-		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		project, readErr := readDotnetProject(filepath.Join(args.Dir, file))
 		if readErr != nil {
 			return nil, file, readErr
 		}
-		var project struct {
-			Items []struct {
-				References []struct {
-					Include string `xml:"Include,attr"`
-				} `xml:"ProjectReference"`
-			} `xml:"ItemGroup"`
-		}
-		if err = NewXMLDecoder(content).Decode(&project); err != nil {
-			return nil, file, err
-		}
-		for _, item := range project.Items {
-			for _, reference := range item.References {
-				target := path.Join(args.Rel, strings.ReplaceAll(reference.Include, "\\", "/"))
-				found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
-			}
+		for _, target := range project.referenced(args.Rel) {
+			found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
 		}
 	}
 	return found, "", nil
@@ -85,6 +81,9 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (found []project
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 	if p.Outside != nil && p.Outside(c, rel) {
 		return "", false
+	}
+	if root, mixed := p.mixedRoot(c, rel); mixed {
+		return root, true
 	}
 	for dir := range Ancestors(rel) {
 		if p.IsRoot(c, dir) {
@@ -99,6 +98,9 @@ func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 
 func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 	return Cached(c, "project"+p.Exts[0], root, func() projectSources {
+		if m := p.mixtureOfSet(c, root); m != nil {
+			return p.setSources(c, root, setRoots(c, root, m.into))
+		}
 		found := projectSources{folders: make(map[string]bool)}
 		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
 			rel := path.Join(root, name)
@@ -117,12 +119,7 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 			if !strings.Contains(name, "/") || !HasExt(name, p.Exts) {
 				return nil
 			}
-			found.files = append(found.files, name)
-			for folder := range Parents(name) {
-				if folder != "" {
-					found.folders[path.Join(root, folder)] = true
-				}
-			}
+			found.add(root, name)
 			return nil
 		})
 		return found
@@ -177,10 +174,19 @@ func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.
 		FailRead(rep.Fail, languageName, args.Rel, file, sources.err)
 		return args, false, false
 	}
-	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, sources.files))
+	files := sources.files
+	if m := p.mixtureOf(args.Config, root); m != nil && m.into == p {
+		files = slices.Clone(files)
+		for file := range m.files {
+			if strings.Contains(file, "/") {
+				files = append(files, file)
+			}
+		}
+	}
+	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, files))
 	slices.Sort(args.RegularFiles)
 	args.RegularFiles = slices.Compact(args.RegularFiles)
-	return args, len(sources.files) > 0, true
+	return args, len(files) > 0, true
 }
 
 func projectOwner(c *config.Config, rel string) (string, bool) {

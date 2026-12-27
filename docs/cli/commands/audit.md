@@ -88,7 +88,7 @@ dx security npm                 # one dependency set
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
 - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
@@ -97,7 +97,6 @@ Both commands also look at the package lists that belong to no dependency set. T
 | --- | --- |
 | Used, and its ecosystem has advisories | Finding `unowned-lock` or `unowned-manifest` |
 | Used, but the file is missing | The run fails |
-| Used, a `terraform.lock.json` | Named as not checked with its number of packages. The run fails if the lock is stale or unreadable |
 | Used, any other ecosystem without advisories | Named as not checked |
 | Not used by `MODULE.bazel` | Named as not checked |
 | A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub` |

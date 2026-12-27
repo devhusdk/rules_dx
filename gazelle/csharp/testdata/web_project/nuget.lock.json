@@ -1,0 +1,10 @@
+{
+	"ecosystem": "nuget",
+	"packages": [
+		{ "name": "Acme.Json", "provides": ["Acme.Json"] },
+		{ "name": "Acme.Swagger", "provides": ["Acme.Swagger", "Microsoft.AspNetCore.Builder", "Microsoft.Extensions.DependencyInjection"] },
+		{ "name": "Acme.Redis", "provides": ["Acme.Redis", "Microsoft.Extensions.DependencyInjection"] },
+		{ "name": "Microsoft.Extensions.DependencyInjection", "provides": ["Microsoft.Extensions.DependencyInjection"] },
+		{ "name": "System.Text.Json", "provides": ["System.Text.Json"] }
+	]
+}

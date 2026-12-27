@@ -630,9 +630,7 @@ _ON = {"warnings_as_errors": True}
 _LINT = [
     "-Xlint:all,-processing,-serial",
     "-parameters",
-]
-
-_EP_ERROR = ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS]
+] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS]
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -641,7 +639,7 @@ dx_wrapper_contract_tests(
         expect_equal(
             "empty gains lint, -parameters, -Werror and the Error Prone errors",
             java_javacopts_with_warnings_as_errors(_ON)["javacopts"],
-            _LINT + ["-Werror"] + _EP_ERROR,
+            _LINT + ["-Werror"],
         ),
         expect_true(
             "an empty catch fails the build",
@@ -653,20 +651,23 @@ dx_wrapper_contract_tests(
                 _ON,
                 javacopts = ["-Werror"],
             ))["javacopts"],
-            ["-Werror"] + _LINT + _EP_ERROR,
+            _LINT + ["-Werror"],
         ),
         expect_equal(
-            "existing lint stays and gains the dx lint set",
+            "the user's own options come last, so they win",
             java_javacopts_with_warnings_as_errors(dict(
                 _ON,
-                javacopts = ["-Xlint:all"],
+                javacopts = ["-Xep:EmptyCatch:OFF"],
             ))["javacopts"],
-            ["-Xlint:all"] + _LINT + ["-Werror"] + _EP_ERROR,
+            _LINT + [
+                "-Werror",
+                "-Xep:EmptyCatch:OFF",
+            ],
         ),
         expect_equal(
-            "turned off keeps lint and makes the Error Prone checks warnings",
+            "turned off keeps lint and makes every Error Prone check a warning",
             java_javacopts_with_warnings_as_errors({"warnings_as_errors": False})["javacopts"],
-            _LINT + ["-Xep:" + check + ":WARN" for check in JAVA_ERROR_PRONE_CHECKS],
+            _LINT + ["-XepAllErrorsAsWarnings"],
         ),
         expect_equal(
             "attribute is consumed",
@@ -1104,7 +1105,7 @@ dx_wrapper_contract_tests(
                 java_javacopts_with_warnings_as_errors(_ON),
                 "main_class",
             )["javacopts"],
-            _LINT + ["-Werror"] + _EP_ERROR,
+            _LINT + ["-Werror"],
         ),
     ],
     file_classes = ["java"],

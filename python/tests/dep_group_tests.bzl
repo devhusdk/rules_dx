@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
-visibility(["//gazelle/protobuf/tests/grpc"])
+visibility(["//gazelle/protobuf/tests/grpc", "//python/tests/fixtures/split_groups/..."])
 
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
 _BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
@@ -81,4 +81,38 @@ def hub_install_dirs_test(name, hub, packages):
         testonly = True,
         packages = packages,
         target_under_test = hub + "//:install_dirs",
+    )
+
+_CheckedFilesInfo = provider("The files of the target that a check looks at.", fields = ["files"])
+
+def _checked_files_impl(_target, ctx):
+    return [_CheckedFilesInfo(files = ctx.rule.attr._target[0][DefaultInfo].default_runfiles.files)]
+
+_checked_files = aspect(implementation = _checked_files_impl)
+
+def _checked_release_impl(ctx):
+    env = analysistest.begin(ctx)
+    paths = [f.path for f in analysistest.target_under_test(env)[_CheckedFilesInfo].files.to_list()]
+    for release, seen in {ctx.attr.release: True, ctx.attr.other_release: False}.items():
+        asserts.equals(env, seen, any([release in path for path in paths]), "%s in %s" % (release, paths))
+    return analysistest.end(env)
+
+_checked_release_test = analysistest.make(
+    _checked_release_impl,
+    attrs = {
+        "other_release": attr.string(mandatory = True),
+        "release": attr.string(mandatory = True),
+    },
+    extra_target_under_test_aspects = [_checked_files],
+)
+
+def checked_release_test(name, check, release, other_release):
+    """Asserts that a check of a library sees one release of a package, not the one of another dep_group."""
+    _checked_release_test(
+        name = name,
+        size = "small",
+        testonly = True,
+        other_release = other_release,
+        release = release,
+        target_under_test = check,
     )

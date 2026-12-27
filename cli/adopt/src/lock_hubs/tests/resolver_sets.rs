@@ -131,7 +131,7 @@ fn a_manifest_link_it_cannot_follow_keeps_its_set() {
 }
 
 #[test]
-fn a_lock_hub_without_a_dependency_set_has_a_resolver_set() {
+fn a_terraform_hub_resolves_beside_either_kind_of_file() {
     let hub = dx_families::hub("terraform").expect("hub");
     let dir = tempdir("resolver_sets_terraform");
     let module = ["infra", "json", "gone"].map(|name| lock_stanza("terraform", name, name));

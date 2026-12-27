@@ -64,13 +64,14 @@ impl Plan<'_> {
         }
         let frameworks = contents.join("Frameworks");
         if frameworks.is_dir() {
-            for item in entries(&frameworks) {
+            for item in entries(&frameworks)? {
                 if is_link(&item) {
                     continue;
                 }
                 if item.is_dir() {
-                    if let Some(inner) =
-                        descendants(&item).into_iter().find(|path| inner_code(path))
+                    if let Some(inner) = descendants(&item)?
+                        .into_iter()
+                        .find(|path| inner_code(path))
                     {
                         return Err(usage(format!(
                             "{} carries nested code at {}; signing code nested in a framework is not supported yet",
@@ -90,7 +91,7 @@ impl Plan<'_> {
             if !dir.is_dir() {
                 continue;
             }
-            for item in entries(&dir) {
+            for item in entries(&dir)? {
                 if !is_link(&item) {
                     self.nested(&item)?;
                 }
@@ -98,7 +99,7 @@ impl Plan<'_> {
         }
         let macos = contents.join("MacOS");
         if macos.is_dir() {
-            for item in entries(&macos) {
+            for item in entries(&macos)? {
                 if item != macos.join(&main) && macho(&item) {
                     self.nested(&item)?;
                 }
@@ -162,7 +163,7 @@ fn inner_code(path: &Path) -> bool {
 }
 
 fn app_in(dir: &Path, archive: &Path) -> Result<PathBuf, Failure> {
-    let apps: Vec<PathBuf> = entries(dir)
+    let apps: Vec<PathBuf> = entries(dir)?
         .into_iter()
         .filter(|path| path.extension().is_some_and(|end| end == "app") && path.is_dir())
         .collect();
@@ -383,7 +384,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         tools,
     };
     plan.bundle(&app, Step::Main)?;
-    for file in descendants(&app) {
+    for file in descendants(&app)? {
         if macho(&file) && !plan.covered(&file) {
             return Err(usage(format!(
                 "{name} carries code at {} outside the places this launcher signs; move it into Contents/Frameworks, PlugIns, XPCServices, Helpers, MacOS, or Library/LoginItems, SystemExtensions, QuickLook or Spotlight",
@@ -412,7 +413,12 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
                 declared.display()
             )));
         }
-        let xml = fs::read_to_string(&converted).unwrap_or_default();
+        let xml = fs::read_to_string(&converted).map_err(|error| {
+            usage(format!(
+                "cannot read the entitlements {}: {error}",
+                declared.display()
+            ))
+        })?;
         entitlement_keys = keys(&xml).into_iter().collect::<Vec<_>>().join(",");
         if debuggable(&xml) {
             return Err(usage(

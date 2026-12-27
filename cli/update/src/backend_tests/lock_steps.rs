@@ -147,7 +147,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
 
 #[test]
 fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
-    let cases: [(Ecosystem, &str, &str, &[&str], &str); 7] = [
+    let cases: [(Ecosystem, &str, &str, &[&str], &str); 8] = [
         (
             Ecosystem::Ansible,
             "play",
@@ -189,6 +189,13 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             "Directory.Packages.props",
             &["nuget.lock.json"],
             "@rules_dx//csharp/private/tools/lock",
+        ),
+        (
+            Ecosystem::Terraform,
+            "infra",
+            "main.tf",
+            &["terraform.lock.json"],
+            "@rules_dx//terraform/private/tools/lock",
         ),
         (
             Ecosystem::Zig,

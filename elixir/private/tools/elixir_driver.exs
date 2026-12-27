@@ -130,6 +130,7 @@ defmodule DxElixirDriver do
     {erl_libs, rest} = values("--erl-libs", args, [])
     {erlang, rest} = values("--erlang", rest, [])
     {configs, rest} = values("--mix-config", rest, [])
+    {undefined, rest} = values("--no-warn-undefined", rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     File.mkdir_p!(out)
 
@@ -142,7 +143,11 @@ defmodule DxElixirDriver do
       {"", 0}
     else
       opts = ["-pa", Path.expand(out), "-o", Path.expand(out) | opts]
-      configure = Enum.flat_map(configs, &configure(&1, "."))
+
+      configure =
+        Enum.flat_map(configs, &configure(&1, ".")) ++
+          allow_undefined(undefined)
+
       args = ["+elixirc" | opts ++ Enum.map(srcs, &Path.expand/1)]
       elixirc(out, package, erl_libs, configure ++ args)
     end
@@ -236,6 +241,14 @@ defmodule DxElixirDriver do
         "persistent: true)"
     ]
   end
+
+  defp allow_undefined([]), do: []
+
+  defp allow_undefined(references),
+    do: [
+      "-e",
+      "Code.put_compiler_option(:no_warn_undefined, [#{Enum.join(references, ", ")}])"
+    ]
 
   defp start(app),
     do: "{:ok, _} = Application.ensure_all_started(String.to_atom(~s(#{app})))"

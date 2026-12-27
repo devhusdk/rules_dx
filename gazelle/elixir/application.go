@@ -28,6 +28,80 @@ func applicationKeys(toks []token) (env string, extraApps []string) {
 	return env, extraApps
 }
 
+func noWarnUndefined(toks []token) []string {
+	var names []string
+	for i, t := range toks {
+		switch {
+		case t.is(tkKey, "no_warn_undefined"):
+			names = append(names, referenceList(toks, i+1)...)
+		case t.is(tkKey, "xref") && i+1 < len(toks) && toks[i+1].is(tkPunct, "["):
+			for j := i + 2; j < len(toks) && !toks[j].is(tkPunct, "]"); j++ {
+				if toks[j].is(tkKey, "exclude") {
+					names = append(names, referenceList(toks, j+1)...)
+					break
+				}
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func referenceList(toks []token, i int) []string {
+	if i+1 < len(toks) && toks[i].is(tkPunct, "@") {
+		name := toks[i+1].val
+		for j := 0; j+2 < len(toks); j++ {
+			if toks[j].is(tkPunct, "@") && toks[j+1].val == name && toks[j+2].is(tkPunct, "[") {
+				return referenceList(toks, j+2)
+			}
+		}
+		return nil
+	}
+	if i >= len(toks) || !toks[i].is(tkPunct, "[") {
+		return nil
+	}
+	var names []string
+	for i++; i < len(toks) && !toks[i].is(tkPunct, "]"); {
+		name, next, ok := reference(toks, i)
+		if !ok {
+			return nil
+		}
+		names = append(names, name)
+		i = next
+		if i < len(toks) && toks[i].is(tkPunct, ",") {
+			i++
+		}
+	}
+	return names
+}
+
+func reference(toks []token, i int) (string, int, bool) {
+	switch t := toks[i]; {
+	case t.kind == tkAlias && !strings.HasPrefix(t.val, moduleKeyword):
+		return t.val, i + 1, true
+	case t.kind == tkAtom:
+		return ":" + t.val, i + 1, true
+	case t.is(tkPunct, "{"):
+		var parts []string
+		for i++; i < len(toks) && !toks[i].is(tkPunct, "}"); {
+			if toks[i].kind == tkNumber {
+				parts, i = append(parts, toks[i].val), i+1
+			} else {
+				part, next, ok := reference(toks, i)
+				if !ok {
+					return "", i, false
+				}
+				parts, i = append(parts, part), next
+			}
+			if i < len(toks) && toks[i].is(tkPunct, ",") {
+				i++
+			}
+		}
+		return "{" + strings.Join(parts, ", ") + "}", i + 1, i < len(toks)
+	}
+	return "", i, false
+}
+
 func atomList(toks []token, i int) []string {
 	if i >= len(toks) || !toks[i].is(tkPunct, "[") {
 		return nil

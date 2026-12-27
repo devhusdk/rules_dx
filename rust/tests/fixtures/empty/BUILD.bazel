@@ -67,6 +67,23 @@ rust_test(
 )
 
 rust_test(
+    name = "gated_off_test",
+    size = "small",
+    srcs = ["gated_off.rs"],
+    allow_empty = True,
+    crate_root = "gated_off.rs",
+)
+
+rust_test(
+    name = "wasi_gated_off_test",
+    size = "small",
+    srcs = ["gated_off.rs"],
+    allow_empty = True,
+    crate_root = "gated_off.rs",
+    platforms = ["wasip1_wasm32"],
+)
+
+rust_test(
     name = "own_main_test",
     size = "small",
     srcs = ["own_main.rs"],

@@ -60,6 +60,7 @@ test_suite(
         "//go/tests/fixtures/warnings/cgo_select:strict_fails_test",
         "//go/tests/fixtures/wasm:modules_build_test",
         "//go/tests/fixtures/wasm:wasi_test",
+        "//go/tests/fixtures/xtest_helper:xtest_helper_test",
     ],
 )
 

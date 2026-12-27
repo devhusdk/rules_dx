@@ -12,7 +12,7 @@ load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
 load("//dart/private/quality:checks.bzl", "DART_CHECKS", "DART_SOURCE_SPECS")
 load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
-visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
+visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/private/tools/tests", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
 
 dart_config = _dart_config
 

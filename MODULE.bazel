@@ -355,6 +355,7 @@ single_version_override(
         "//patches:rules_go/go_sdk_from_any_module.patch",
         "//patches:rules_go/nogo_from_rules_dx.patch",
         "//patches:rules_go/extensions_bzl_library.patch",
+        "//patches:rules_go/test_embed_archive_label.patch",
     ],
     version = "0.66.0",
 )

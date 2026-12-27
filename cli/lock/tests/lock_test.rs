@@ -11,8 +11,8 @@ mod tests {
     use std::sync::Mutex;
 
     use dx_lock::{
-        Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution,
-        Resolver, Scratch, Spec, run,
+        Archive, Args, Download, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT,
+        Resolution, Resolver, Scratch, Spec, run,
     };
     use dx_lock_testing::{TempDir, args};
     use jsonschema::draft202012;
@@ -116,6 +116,12 @@ mod tests {
 
     impl Fetch for Archives {
         fn sha256(&self, url: &str) -> Result<String, Error> {
+            Ok(dx_digest::sha256_hex(&self.bytes(url)?))
+        }
+    }
+
+    impl Download for Archives {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.asked
                 .lock()
                 .map_err(|poisoned| Error::new(format!("asked is poisoned: {poisoned}")))?
@@ -128,10 +134,7 @@ mod tests {
                 .parent()
                 .ok_or_else(|| Error::new("the index has no directory"))?
                 .join(name);
-            fs::read(&path)
-                .map(|bytes| dx_digest::sha256_hex(&bytes))
-                .ok()
-                .ok_or_else(|| Error::new("HTTP 404"))
+            fs::read(&path).ok().ok_or_else(|| Error::new("HTTP 404"))
         }
     }
 

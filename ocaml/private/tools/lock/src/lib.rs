@@ -1,89 +1,188 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt;
 use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use dx_lockfiles::opam::{self, LOCKED_SUFFIX};
+use dx_lock::{
+    Archive, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+};
+use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
+use dx_path::without_verbatim;
 
-const REPOSITORY: &str = concat!(
-    "https://raw.githubusercontent.com/ocaml/opam-repository/",
-    env!("OPAM_REPOSITORY_COMMIT"),
-    "/packages"
-);
+const CACHE: &str = "https://opam.ocaml.org/cache";
+
+const MANIFEST_SUFFIX: &str = ".opam";
+
+const SWITCH: &str = "dx";
+
+const WINDOWS_INIT: [&str; 2] = ["--no-cygwin-setup", "--no-git-location"];
 
 pub const UNPINNED: &str = "opam_unpinned";
 
-pub struct Opam<'src> {
-    download: &'src dyn Download,
-    repository: &'src str,
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Opam {
+    pub compiler: String,
+    pub opam: PathBuf,
+    pub repository: PathBuf,
 }
 
-impl fmt::Debug for Opam<'_> {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Opam")
-            .field("repository", &self.repository)
-            .finish_non_exhaustive()
+struct Entry {
+    deps: BTreeSet<String>,
+    source: Option<Source>,
+}
+
+#[derive(Default)]
+struct Links {
+    pinned: BTreeSet<String>,
+    seen: BTreeSet<String>,
+    unpinned: BTreeSet<String>,
+}
+
+impl Links {
+    fn follow(&mut self, entry: &Entry, entries: &BTreeMap<String, Entry>) {
+        for dep in &entry.deps {
+            if !self.seen.insert(dep.clone()) {
+                continue;
+            }
+            match entries.get(dep) {
+                None => drop(self.unpinned.insert(dep.clone())),
+                Some(found) if found.source.is_some() => drop(self.pinned.insert(dep.clone())),
+                Some(found) => self.follow(found, entries),
+            }
+        }
     }
 }
 
-impl<'src> Opam<'src> {
-    #[must_use]
+impl Opam {
     #[inline]
-    pub const fn new(repository: &'src str, download: &'src dyn Download) -> Self {
+    #[must_use]
+    pub const fn new(opam: PathBuf, repository: PathBuf, compiler: String) -> Self {
         Self {
-            download,
+            compiler,
+            opam,
             repository,
         }
     }
 
-    fn opam_file(&self, name: &str, version: &str) -> Result<String, Error> {
-        let url = format!("{}/{name}/{name}.{version}/opam", self.repository);
-        let bytes = self
-            .download
-            .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
+    fn snapshot(&self) -> Result<PathBuf, Error> {
+        let failed =
+            |error: io::Error| Error::new(format!("{}: {error}", self.repository.display()));
+        let real = without_verbatim(&self.repository.canonicalize().map_err(failed)?);
+        real.parent()
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::new("the opam repository has no directory"))
+    }
+
+    fn solve(&self, scratch: &Scratch, manifests: &[String]) -> Result<(), Error> {
+        let root = scratch.home().join("opam");
+        let run = |args: &[&str], files: &[String]| {
+            let mut command = scratch.command(&self.opam);
+            let _configured = command
+                .env("OPAMNODEPEXTS", "1")
+                .env("OPAMROOT", &root)
+                .env("OPAMROOTISOK", "1")
+                .env("OPAMSWITCH", SWITCH)
+                .env("OPAMVAR_arch", "x86_64")
+                .env("OPAMVAR_os", "linux")
+                .env("OPAMVAR_os_distribution", "debian")
+                .env("OPAMVAR_os_family", "debian")
+                .env("OPAMYES", "1")
+                .args(args)
+                .args(files);
+            Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
+        };
+        let address = format!(
+            "file://{}",
+            self.snapshot()?.display().to_string().replace('\\', "/")
+        );
+        let mut init = vec![
+            "init",
+            "--bare",
+            "--bypass-checks",
+            "--disable-sandboxing",
+            "--kind=local",
+            "--no-setup",
+        ];
+        if cfg!(windows) {
+            init.extend(WINDOWS_INIT);
+        }
+        init.push(&address);
+        run(&init, &[])?;
+        let compiler = format!("ocaml-base-compiler.{}", self.compiler);
+        run(
+            &[
+                "switch",
+                "create",
+                SWITCH,
+                "--fake",
+                "--packages",
+                &compiler,
+            ],
+            &[],
+        )?;
+        let files: Vec<String> = manifests.iter().map(|name| format!("./{name}")).collect();
+        run(&["install", "--deps-only", "--fake", "--with-test"], &files)?;
+        run(&["lock"], &files)
+    }
+
+    fn entry(snapshot: &Path, name: &str, version: &str) -> Result<Entry, Error> {
+        let path = snapshot
+            .join("packages")
+            .join(name)
+            .join(format!("{name}.{version}"))
+            .join("opam");
+        let text = fs::read_to_string(&path).map_err(|error| {
+            if error.kind() == ErrorKind::NotFound {
+                Error::new(format!(
+                    "the pinned opam repository has no {name} {version}"
+                ))
+            } else {
+                Error::new(format!("{}: {error}", path.display()))
+            }
+        })?;
+        let failed = |error: dx_lockfiles::Error| Error::new(format!("{name} {version} {error}"));
+        Ok(Entry {
+            deps: opam::dependencies(&text, "depends")
+                .map_err(failed)?
+                .into_iter()
+                .filter(|dep| !dep.dev && !opam::is_toolchain(&dep.name) && dep.name != name)
+                .map(|dep| dep.name)
+                .collect(),
+            source: opam::source(&text).map_err(failed)?,
+        })
     }
 
     #[inline]
     pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
+        let snapshot = self.snapshot()?;
+        let mut entries = BTreeMap::new();
+        for (name, version) in pins {
+            if !opam::is_toolchain(name) {
+                let _new = entries.insert(name.clone(), Self::entry(&snapshot, name, version)?);
+            }
+        }
         let mut out = Vec::new();
         for (name, version) in pins {
-            if opam::is_toolchain(name) {
+            let Some((entry, source)) = entries
+                .get(name)
+                .and_then(|entry| Some((entry, entry.source.as_ref()?)))
+            else {
                 continue;
-            }
-            let text = self.opam_file(name, version)?;
-            let failed =
-                |error: dx_lockfiles::Error| Error::new(format!("{name} {version} {error}"));
-            let source = opam::source(&text).map_err(failed)?;
-            let mut deps = BTreeSet::new();
-            let mut unpinned = BTreeSet::new();
-            for item in opam::dependencies(&text, "depends").map_err(failed)? {
-                let dep = item.name;
-                if item.dev || opam::is_toolchain(&dep) || dep == *name {
-                    continue;
-                }
-                let _inserted = if pins.contains_key(&dep) {
-                    deps.insert(dep)
-                } else {
-                    unpinned.insert(dep)
-                };
-            }
+            };
+            let mut links = Links::default();
+            links.follow(entry, &entries);
+            let _itself = links.pinned.remove(name);
             let mut extra = BTreeMap::new();
-            if !unpinned.is_empty() {
-                let _previous = extra.insert(UNPINNED.to_owned(), serde_json::json!(unpinned));
+            if !links.unpinned.is_empty() {
+                let _previous =
+                    extra.insert(UNPINNED.to_owned(), serde_json::json!(links.unpinned));
             }
             out.push(Package {
-                archives: vec![Archive {
-                    sha256: source.sha256.unwrap_or_default(),
-                    strip_prefix: format!("{name}-{version}"),
-                    urls: vec![source.src],
-                    ..Archive::default()
-                }],
-                deps: deps.into_iter().collect(),
+                archives: vec![archive(source)],
+                deps: links.pinned.into_iter().collect(),
                 extra,
                 name: name.clone(),
                 provides: vec![library(name)],
@@ -95,29 +194,33 @@ impl<'src> Opam<'src> {
     }
 }
 
-impl Resolver for Opam<'_> {
+impl Resolver for Opam {
     #[inline]
     fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut names: Vec<String> = fs::read_dir(scratch.set())
-            .map_err(|error| Error::new(error.to_string()))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|name| name.ends_with(LOCKED_SUFFIX))
-            .collect();
-        names.sort();
-        if names.is_empty() {
-            return Err(Error::new(format!(
-                "the set has no {LOCKED_SUFFIX} file; run opam lock"
-            )));
+        let manifests = names(scratch, MANIFEST_SUFFIX)?;
+        let mut locked = names(scratch, LOCKED_SUFFIX)?;
+        if locked.is_empty() {
+            self.solve(scratch, &manifests)?;
+            locked = names(scratch, LOCKED_SUFFIX)?;
         }
+        let own: BTreeSet<&str> = manifests
+            .iter()
+            .filter_map(|name| name.strip_suffix(MANIFEST_SUFFIX))
+            .collect();
         let mut pins = BTreeMap::new();
-        for name in &names {
+        for name in &locked {
             let text = fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))?;
             for (package, pin) in
                 opam::pins(&text).map_err(|error| Error::new(format!("{name} {error}")))?
             {
-                if pin.dev {
+                if pin.tooling || own.contains(package.as_str()) {
                     continue;
+                }
+                if let Some(origin) = pin.origin {
+                    return Err(Error::new(format!(
+                        "{name} pins {package} to {origin}; the lock holds only packages of the opam repository"
+                    )));
                 }
                 let version = pin.version;
                 if let Some(other) = pins.insert(package.clone(), version.clone())
@@ -140,6 +243,43 @@ impl Resolver for Opam<'_> {
     }
 }
 
+fn names(scratch: &Scratch, suffix: &str) -> Result<Vec<String>, Error> {
+    let failed = |error: io::Error| Error::new(error.to_string());
+    let mut out = Vec::new();
+    for entry in fs::read_dir(scratch.set()).map_err(failed)? {
+        let name = entry.map_err(failed)?.file_name();
+        out.extend(
+            name.to_str()
+                .filter(|name| name.ends_with(suffix))
+                .map(str::to_owned),
+        );
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn archive(source: &Source) -> Archive {
+    let urls = |kind: &str, digest: &str| {
+        let folder: String = digest.chars().take(2).collect();
+        vec![
+            source.src.clone(),
+            format!("{CACHE}/{kind}/{folder}/{digest}"),
+        ]
+    };
+    match &source.checksum {
+        Checksum::Sha256(digest) => Archive {
+            sha256: digest.clone(),
+            urls: urls("sha256", digest),
+            ..Archive::default()
+        },
+        Checksum::Sha512(digest) => Archive {
+            sha512: digest.clone(),
+            urls: urls("sha512", digest),
+            ..Archive::default()
+        },
+    }
+}
+
 fn library(name: &str) -> String {
     name.replace(['-', '.'], "_")
 }
@@ -147,7 +287,18 @@ fn library(name: &str) -> String {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    dx_lock::run_hub("opam", Spec::from, args, |_, _, http| {
-        Box::new(Opam::new(REPOSITORY, http))
-    })
+    dx_lock::with_tools(
+        "ocaml_lock",
+        ["--opam", "--repository"],
+        args,
+        |[opam, repository], rest| {
+            dx_lock::run_hub("opam", Spec::from, rest, |_, _, _| {
+                Box::new(Opam::new(
+                    opam,
+                    repository,
+                    env!("OCAML_VERSION").to_owned(),
+                ))
+            })
+        },
+    )
 }

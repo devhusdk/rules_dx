@@ -7,9 +7,11 @@ The `offline_bundle` macro builds the bundle on a connected machine. A macro is 
 ```sh
 bazel build //:offline_demo
 dx security
-bazel run @rules_dx//deploy:bootstrap_offline -- --bundle bazel-bin/offline_demo
-bazel run @rules_dx//deploy:bootstrap_offline -- --bundle DIR --advisory .cache/dx/advisory/2026-01-01 --install-dir ~/bin --workspace .
+bazel run @rules_dx//deploy:bootstrap_offline -- --bundle "$PWD/bazel-bin/offline_demo"
+bazel run @rules_dx//deploy:bootstrap_offline -- --bundle /media/usb/offline_demo --advisory /media/usb/2026-01-01 --install-dir ~/bin --workspace "$PWD"
 ```
+
+Give absolute paths, because `bazel run` starts the tool in another directory.
 
 ## Macro
 
@@ -59,7 +61,7 @@ bootstrap_offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace
 | `--bundle DIR`      | Bundle tree. Required.                                                                                                                                 |
 | `--advisory DIR`    | A fetched `.cache/dx/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace.                                              |
 | `--install-dir DIR` | Where `bazel` (`bazel.exe` on Windows) is installed. Default `$HOME/.local/bin`, or `%USERPROFILE%\.local\bin`. Required when neither variable is set. |
-| `--workspace DIR`   | Workspace that receives `.cache/dx/advisory`. Default the current directory.                                                                           |
+| `--workspace DIR`   | Workspace that receives `.cache/dx/advisory`. Pass it under `bazel run`. Default the current directory.                                                                         |
 | `-h`, `--help`      | Prints the usage line and exits `0`.                                                                                                                   |
 
 It checks `bazelisk/SHA256SUMS`, installs the launcher for the host, and copies the `--advisory` day when given.
@@ -80,4 +82,4 @@ Refusals:
 - A missing `bazelisk/SHA256SUMS`, a manifest that names a missing file or no files, a manifest that does not pin the host launcher, or a checksum mismatch.
 - An install directory that cannot be created or written.
 - An `--advisory` directory that does not exist or is not named `YYYY-MM-DD`. Nothing is installed.
-- Advisory data that holds a symlink or another entry that is not a file or directory.
+- Advisory data that holds a symlink or another entry that is not a file or directory. Bazel is already installed by then.

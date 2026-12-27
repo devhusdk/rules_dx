@@ -329,7 +329,16 @@ pub fn parse_output(
             });
         }
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
-        "eslint" => parse_eslint(&out.stdout, out.code, names),
+        "eslint" => {
+            let config = batch.config.map(|config| {
+                let path = Path::new(config);
+                path.strip_prefix(cwd)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace(MAIN_SEPARATOR, "/")
+            });
+            parse_eslint(&out.stdout, out.code, names, config.as_deref())
+        }
         "fantomas" => {
             return by_rel(tool_id, batch, |rels| {
                 parse_fantomas(&out.stdout, out.code, rels, cwd)

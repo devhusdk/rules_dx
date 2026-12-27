@@ -96,7 +96,7 @@ TOOLS = [
             family = "js",
             ships_config = True,
         ),
-        severity = severity(default = "warning", categories = {"qml-script-directive": "info", "security/": "error"}),
+        severity = severity(default = "warning", categories = {"not-checked": "info", "qml-script-directive": "info", "security/": "error"}),
         support = [
             row(
                 capability = "lint",

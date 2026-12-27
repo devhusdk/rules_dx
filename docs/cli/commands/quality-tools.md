@@ -268,6 +268,16 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `remark` | Format MDX | |
 | `djlint` | Format and lint HTML templates | |
 
+### MDX
+
+When your own ESLint config has no entry for `.mdx` files, `eslint` does not check them. Each gets an `info` finding, `not-checked`, that does not fail the run. To check them, add the config of `eslint-plugin-mdx` to yours:
+
+```js
+import * as mdx from "eslint-plugin-mdx";
+
+export default [mdx.flat];
+```
+
 ### GraphQL
 
 `graphql_eslint` runs in the lint check by default. The shipped config names no schema, so it runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.

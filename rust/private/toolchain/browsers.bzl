@@ -2,38 +2,14 @@
 
 load("@apple_support//tools/http_dmg:http_dmg.bzl", "http_dmg")
 load("@rules_rust//extensions/wasm_bindgen/private/webdrivers:webdriver_repositories.bzl", "webdriver_repositories")
-load("//core:fetch.bzl", "fetch_pinned")
 load("//core:pinned_archive.bzl", "pinned_archive")
 load("//core:repo.bzl", "hub_repo")
-load("//core:seven_zip.bzl", "seven_zip_extract")
 load(":browser_pins.bzl", "BROWSER_TOOLS", "artifact_errors", "hub_build", "hub_name", "repository_name", "tool_build")
+load(":installer_files.bzl", "installer_files")
 
 visibility("private")
 
 _USED = ["chrome", "chromedriver", "safaridriver"]
-
-_INSTALLER = "installer.exe"
-
-def _installer_files_impl(rctx):
-    extractor = rctx.path(rctx.attr._seven_zip)
-    fetch_pinned(rctx, urls = rctx.attr.urls, sha256 = rctx.attr.sha256, download_as = _INSTALLER)
-    seven_zip_extract(rctx, extractor, _INSTALLER, "extracted")
-    if not rctx.path("extracted/" + rctx.attr.binary).exists:
-        fail("{} holds no {}".format(rctx.attr.urls[0], rctx.attr.binary))
-    rctx.delete(_INSTALLER)
-    rctx.file("BUILD.bazel", tool_build(rctx.attr.binary), executable = False)
-    return rctx.repo_metadata(reproducible = True)
-
-_installer_files = repository_rule(
-    implementation = _installer_files_impl,
-    doc = "Unpacks one pinned Windows installer that is a self-extracting 7-Zip archive, without running it.",
-    attrs = {
-        "binary": attr.string(mandatory = True, doc = "The browser's path inside the installer."),
-        "sha256": attr.string(mandatory = True),
-        "urls": attr.string_list(mandatory = True),
-        "_seven_zip": attr.label(default = Label("@dx_seven_zip_host//:7z.exe")),
-    },
-)
 
 def _pinned_tool(tool, pins):
     errors = artifact_errors(tool, pins)
@@ -52,8 +28,9 @@ def _pinned_tool(tool, pins):
             )
             continue
         if cell["type"] == "exe":
-            _installer_files(
+            installer_files(
                 name = repository_name(tool, platform),
+                build_file_content = tool_build(cell["binary"]),
                 binary = cell["binary"],
                 sha256 = cell["sha256"],
                 urls = cell["urls"],

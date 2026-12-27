@@ -116,17 +116,21 @@ fn a_notice_may_list_its_binaries_in_one_map() {
         records("ubuntu-22.04", "22.04", &entries(&[value]))
     };
     let payload = with_binaries(&json!([{"libc6": "2.35-2", "libc-bin": "2.35-3"}]));
-    let found: Vec<_> = parse_snapshot(&String::from_utf8(payload.expect("records")).expect("utf-8"))
-        .expect("the audit reads it")
-        .into_iter()
-        .map(|advisory| (advisory.package, advisory.versions))
-        .collect();
+    let found: Vec<_> =
+        parse_snapshot(&String::from_utf8(payload.expect("records")).expect("utf-8"))
+            .expect("the audit reads it")
+            .into_iter()
+            .map(|advisory| (advisory.package, advisory.versions))
+            .collect();
     assert_eq!(
         found,
         [("libc-bin", "<2.35-3"), ("libc6", "<2.35-2")]
             .map(|(name, versions)| (name.to_owned(), versions.to_owned()))
     );
-    for broken in [json!([{"binary_name": "libc6"}]), json!([{"binary_version": "9"}])] {
+    for broken in [
+        json!([{"binary_name": "libc6"}]),
+        json!([{"binary_version": "9"}]),
+    ] {
         assert!(matches!(
             with_binaries(&broken),
             Err(FetchError::BadEntryJson { .. })

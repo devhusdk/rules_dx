@@ -34,6 +34,8 @@ rust_test(
         ":fixture_rustdoc_json",
         ":fixture_srcs_file",
         "//tools/docs/rust/fixture:docs_fixture.docs",
+        "//tools/docs/rust/fixture:docs_fixture_shared.docs",
+        "//tools/docs/rust/fixture:docs_fixture_static.docs",
         "@dx_prebuilt//dx:rust_extract",
     ],
     env = {
@@ -41,6 +43,8 @@ rust_test(
         "DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)",
         "DX_FIXTURE_SRCS": "$(rootpath :fixture_srcs_file)",
         "DX_RUST_EXTRACT": "$(rootpath @dx_prebuilt//dx:rust_extract)",
+        "DX_SHARED_SHARD": "$(rootpath //tools/docs/rust/fixture:docs_fixture_shared.docs)",
+        "DX_STATIC_SHARD": "$(rootpath //tools/docs/rust/fixture:docs_fixture_static.docs)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",

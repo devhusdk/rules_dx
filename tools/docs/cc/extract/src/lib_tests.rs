@@ -372,3 +372,207 @@ fn parses_arguments() {
 fn splits_qualified_names_outside_templates() {
     assert_eq!(segments("a::b<c::d>::e"), ["a", "b<c::d>", "e"]);
 }
+
+const OBJC_MANIFEST: &str = "greeter.h\tgreeter.h\t0\n";
+
+const OBJC_CATEGORY_XML: &str = r#"<doxygen version="1.18.0">
+  <compounddef id="categoryDXGreeter_07Extras_08" kind="category" language="Objective-C" prot="public">
+    <compoundname>DXGreeter(Extras)</compoundname>
+    <sectiondef kind="public-func">
+      <memberdef kind="function" id="categoryDXGreeter_07Extras_08_1a7e" prot="public" static="no" virt="virtual">
+        <type>void</type><argsstring>()</argsstring><name>shout</name>
+        <qualifiedname>-[DXGreeter(Extras) shout]</qualifiedname>
+        <location file="greeter.h" line="42" column="1"/>
+      </memberdef>
+    </sectiondef>
+    <location file="greeter.h" line="40" column="12"/>
+  </compounddef>
+</doxygen>"#;
+
+const OBJC_INTERFACE_XML: &str = r#"<doxygen version="1.18.0">
+  <compounddef id="interfaceDXGreeter" kind="class" language="Objective-C" prot="public">
+    <compoundname>DXGreeter</compoundname>
+    <basecompoundref prot="public" virt="non-virtual">&lt;__covariant T&gt;</basecompoundref>
+    <basecompoundref prot="public" virt="non-virtual">NSObject</basecompoundref>
+    <basecompoundref refid="protocolDXGreeting-p" prot="public" virt="non-virtual">&lt;DXGreeting&gt;</basecompoundref>
+    <sectiondef kind="property">
+      <memberdef kind="property" id="interfaceDXGreeter_1a13" prot="public" static="no" writable="no" accessor="copy">
+        <type>NSString *</type><argsstring></argsstring><name>tone</name><read>spokenTone</read>
+        <location file="greeter.h" line="31" column="11"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="public-static-func">
+      <memberdef kind="function" id="interfaceDXGreeter_1abe" prot="public" static="yes" virt="virtual">
+        <type>instancetype</type><argsstring>(NSString *name,[tone] DXTone tone)</argsstring><name>greeterWithName:tone:</name>
+        <qualifiedname>+[DXGreeter greeterWithName:tone:]</qualifiedname>
+        <param><type>NSString *</type><declname>name</declname></param>
+        <param><attributes>[tone]</attributes><type>DXTone</type><declname>tone</declname></param>
+        <location file="greeter.h" line="35" column="1"/>
+      </memberdef>
+      <memberdef kind="function" id="interfaceDXGreeter_1abf" prot="public" static="no" virt="virtual">
+        <type>void</type><argsstring>(NSString *format,[,] ...)</argsstring><name>say:</name>
+        <qualifiedname>-[DXGreeter say:]</qualifiedname>
+        <param><type>NSString *</type><declname>format</declname></param>
+        <param><attributes>[,]</attributes><type>...</type></param>
+        <location file="greeter.h" line="36" column="1"/>
+      </memberdef>
+      <memberdef kind="function" id="interfaceDXGreeter_1a7e" prot="public" static="no" virt="virtual">
+        <type>void</type><argsstring>()</argsstring><name>shout</name>
+        <qualifiedname>-[DXGreeter shout]</qualifiedname>
+        <location file="greeter.h" line="42" column="1"/>
+      </memberdef>
+    </sectiondef>
+    <location file="greeter.h" line="29" column="12"/>
+  </compounddef>
+</doxygen>"#;
+
+const OBJC_PROTOCOL_XML: &str = r#"<doxygen version="1.18.0">
+  <compounddef id="protocolDXGreeting-p" kind="protocol" language="Objective-C" prot="public">
+    <compoundname>DXGreeting-p</compoundname>
+    <basecompoundref prot="public" virt="non-virtual">&lt;NSObject&gt;</basecompoundref>
+    <location file="greeter.h" line="18" column="11"/>
+  </compounddef>
+</doxygen>"#;
+
+const OBJC_STRUCT_XML: &str = r#"<doxygen version="1.18.0">
+  <compounddef id="structDXPoint" kind="struct" language="Objective-C" prot="public">
+    <compoundname>DXPoint</compoundname>
+    <sectiondef kind="protected-attrib">
+      <memberdef kind="variable" id="structDXPoint_1a1e" prot="protected" static="no">
+        <type>double</type><argsstring></argsstring><name>x</name>
+        <location file="greeter.h" line="4" column="1"/>
+      </memberdef>
+    </sectiondef>
+    <location file="greeter.h" line="3" column="1"/>
+  </compounddef>
+</doxygen>"#;
+
+const QT_XML: &str = r#"<doxygen version="1.18.0">
+  <compounddef id="classTicker" kind="class" language="C++" prot="public">
+    <compoundname>Ticker</compoundname>
+    <sectiondef kind="property">
+      <memberdef kind="property" id="classTicker_1aa" prot="public" static="no" writable="yes">
+        <type>int</type><argsstring></argsstring><name>count</name><read>count</read><write>setCount</write>
+        <location file="ticker.h" line="8" column="3"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="public-slot">
+      <memberdef kind="slot" id="classTicker_1a2" prot="public" static="no" virt="non-virtual">
+        <type>void</type><argsstring>()</argsstring><name>tick</name>
+        <location file="ticker.h" line="17" column="8"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="private-slot">
+      <memberdef kind="slot" id="classTicker_1ad" prot="private" static="no" virt="non-virtual">
+        <type>void</type><argsstring>()</argsstring><name>hidden</name>
+        <location file="ticker.h" line="22" column="8"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="signal">
+      <memberdef kind="signal" id="classTicker_1a4" prot="public" static="no" virt="non-virtual">
+        <type>void</type><argsstring>(int count)</argsstring><name>ticked</name>
+        <param><type>int</type><declname>count</declname></param>
+        <location file="ticker.h" line="20" column="8"/>
+      </memberdef>
+    </sectiondef>
+    <location file="ticker.h" line="4" column="1"/>
+  </compounddef>
+</doxygen>"#;
+
+fn signatures(documents: &[&str], manifest: &str) -> Vec<(String, SymbolKind, String)> {
+    convert(documents, manifest, "lib", "cc")
+        .expect("convert")
+        .symbols
+        .into_iter()
+        .map(|item| (item.id.clone(), item.kind(), item.signature_text))
+        .collect()
+}
+
+fn expected(rows: &[(&str, SymbolKind, &str)]) -> Vec<(String, SymbolKind, String)> {
+    rows.iter()
+        .map(|&(id, kind, signature)| (format!("cc:lib:{id}"), kind, signature.to_owned()))
+        .collect()
+}
+
+#[test]
+fn reads_objective_c_types_as_declared() {
+    let documents = [
+        OBJC_CATEGORY_XML,
+        OBJC_INTERFACE_XML,
+        OBJC_PROTOCOL_XML,
+        OBJC_STRUCT_XML,
+    ];
+    let extras = escape_segment("DXGreeter(Extras)");
+    let make = escape_segment("greeterWithName:tone:");
+    let say = escape_segment("say:");
+    let mut want = expected(&[
+        (
+            "DXGreeter",
+            SymbolKind::Class,
+            "@interface DXGreeter<__covariant T> : NSObject <DXGreeting>",
+        ),
+        (&extras, SymbolKind::Class, "@interface DXGreeter (Extras)"),
+        (
+            &format!("DXGreeter.{make}"),
+            SymbolKind::Method,
+            "+ (instancetype)greeterWithName:(NSString *)name tone:(DXTone)tone",
+        ),
+        (
+            &format!("DXGreeter.{say}"),
+            SymbolKind::Method,
+            "- (void)say:(NSString *)format, ...",
+        ),
+        ("DXGreeter.shout", SymbolKind::Method, "- (void)shout"),
+        (
+            "DXGreeter.tone",
+            SymbolKind::Property,
+            "@property (copy, readonly, getter=spokenTone) NSString * tone",
+        ),
+        (
+            "DXGreeting",
+            SymbolKind::Interface,
+            "@protocol DXGreeting <NSObject>",
+        ),
+        ("DXPoint", SymbolKind::Class, "struct DXPoint"),
+        ("DXPoint.x", SymbolKind::Field, "double x"),
+    ]);
+    want.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(signatures(&documents, OBJC_MANIFEST), want);
+}
+
+#[test]
+fn reads_a_category_on_a_type_of_another_library() {
+    let extras = escape_segment("DXGreeter(Extras)");
+    assert_eq!(
+        signatures(&[OBJC_CATEGORY_XML], OBJC_MANIFEST),
+        expected(&[
+            (&extras, SymbolKind::Class, "@interface DXGreeter (Extras)"),
+            (
+                &format!("{extras}.shout"),
+                SymbolKind::Method,
+                "- (void)shout"
+            ),
+        ])
+    );
+}
+
+#[test]
+fn reads_qt_properties_signals_and_public_slots() {
+    assert_eq!(
+        signatures(&[QT_XML], "ticker.h\tticker.h\t0\n"),
+        expected(&[
+            ("Ticker", SymbolKind::Class, "class Ticker"),
+            (
+                "Ticker.count",
+                SymbolKind::Property,
+                "Q_PROPERTY(int count READ count WRITE setCount)"
+            ),
+            ("Ticker.tick", SymbolKind::Method, "void tick()"),
+            (
+                "Ticker.ticked",
+                SymbolKind::Method,
+                "void ticked(int count)"
+            ),
+        ])
+    );
+}

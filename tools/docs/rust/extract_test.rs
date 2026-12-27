@@ -119,6 +119,14 @@ mod tests {
     }
 
     #[test]
+    fn shared_and_static_libraries_get_the_docs_of_their_crate() {
+        let shard = |name| fs::read(dx_testing::env_file(name)).expect("read shard");
+        let library = shard("DX_ASPECT_SHARD");
+        assert_eq!(shard("DX_SHARED_SHARD"), library);
+        assert_eq!(shard("DX_STATIC_SHARD"), library);
+    }
+
+    #[test]
     fn malformed_json_fails_without_a_shard() {
         let dir_tmp = scratch("extract-malformed", "{", &fixture_srcs());
         let dir = dir_tmp.path();

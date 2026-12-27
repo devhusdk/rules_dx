@@ -603,6 +603,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -5658,6 +5666,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]

@@ -13,6 +13,7 @@ members = [
   "capnproto/private/tools/capnpc_rust_dx",
   "capnproto/tests",
   "cc/private/tools/context",
+  "cc/private/tools/import",
   "tools/docs/cc/extract",
   "cc/tests",
   "cc/tests/gcc_linux_arm64",

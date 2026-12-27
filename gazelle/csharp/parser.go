@@ -1,7 +1,6 @@
 package csharp
 
 import (
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -19,8 +18,12 @@ var grammar = sync.OnceValue(func() *ts.Language { return c_sharp.Language() })
 func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	packages := treePackages(tree)
+	first := ""
+	if len(packages) > 0 {
+		first = packages[0]
+	}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -101,18 +104,15 @@ func targetNames(tree *treesitter.Tree, target *treesitter.Node) []string {
 	return names
 }
 
-func treePackage(tree *treesitter.Tree) (string, error) {
+func treePackages(tree *treesitter.Tree) []string {
 	var names []string
 	collectNamespaces(tree, tree.Root, "", &names)
-	if len(names) == 0 {
-		return "", nil
-	}
-	for _, name := range names {
-		if name != names[0] {
-			return "", fmt.Errorf("csharp: duplicate namespace declaration %s", names[0])
-		}
-	}
-	return names[0], nil
+	seen := make(map[string]bool, len(names))
+	return slices.DeleteFunc(names, func(name string) bool {
+		again := seen[name]
+		seen[name] = true
+		return again
+	})
 }
 
 func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) (declaresTypes bool) {

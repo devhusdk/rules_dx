@@ -65,13 +65,13 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	}
 }
 
-func TestGenerateMixedPackagesFail(t *testing.T) {
-	regular := []string{"A.cs", "B.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.cs": "namespace Alpha;\n\nclass A {}\n",
-		"pkg/demo/B.cs": "namespace Beta;\n\nclass B {}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
+func TestGenerateMixedNamespaces(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{
+			"A.cs": "namespace Alpha;\n\nclass A {}\n",
+			"B.cs": "namespace Beta { class B {} }\nnamespace Gamma { class C {} }\n",
+		}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["A.cs","B.cs"]`}},
+	)
 }
 
 func TestGenerateMainFollowsSources(t *testing.T) {

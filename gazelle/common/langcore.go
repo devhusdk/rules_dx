@@ -624,6 +624,7 @@ func ReadImports(args language.GenerateArgs, languageName string, files []string
 
 type ParsedSource struct {
 	Package    string
+	Packages   []string
 	PackageErr error
 	Main       bool
 	MainClass  string
@@ -639,34 +640,35 @@ type ParsedSource struct {
 }
 
 type SingleDirSpec struct {
-	Android      bool
-	LanguageName string
-	LibraryKind  string
-	IsSource     func(name string) bool
-	IsHeader     func(name string) bool
-	IsMainFile   func(name string) bool
-	IsEntryFile  func(name string) bool
-	DirName      func(dir string) (string, error)
-	NameSuffix   string
-	RootHint     func(args language.GenerateArgs) string
-	Parse        func(content []byte) ParsedSource
-	DefinesMain  func(content []byte) bool
-	MainRule     string
-	ParseImports func(content []byte) []string
-	IsStdLib     func(name string) bool
-	Candidates   func(name string) []string
-	OrderSrcs    func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
-	MakeRule     func(name string, sources []string, headers []string) *rule.Rule
-	Extend       func(r *rule.Rule, files []string, contents map[string][]byte) error
-	Wrap         func(imports []string) any
-	WrapFiles    func(files, imports []string) any
-	Mentions     func(content []byte) []string
-	Siblings     func(content []byte) map[string]string
-	Tests        *TestSpec
-	Binaries     *BinarySpec
-	Parsed       map[string]ParsedSource
-	Friends      bool
-	Stale        func(r *rule.Rule) bool
+	MixedPackages bool
+	Android       bool
+	LanguageName  string
+	LibraryKind   string
+	IsSource      func(name string) bool
+	IsHeader      func(name string) bool
+	IsMainFile    func(name string) bool
+	IsEntryFile   func(name string) bool
+	DirName       func(dir string) (string, error)
+	NameSuffix    string
+	RootHint      func(args language.GenerateArgs) string
+	Parse         func(content []byte) ParsedSource
+	DefinesMain   func(content []byte) bool
+	MainRule      string
+	ParseImports  func(content []byte) []string
+	IsStdLib      func(name string) bool
+	Candidates    func(name string) []string
+	OrderSrcs     func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+	MakeRule      func(name string, sources []string, headers []string) *rule.Rule
+	Extend        func(r *rule.Rule, files []string, contents map[string][]byte) error
+	Wrap          func(imports []string) any
+	WrapFiles     func(files, imports []string) any
+	Mentions      func(content []byte) []string
+	Siblings      func(content []byte) map[string]string
+	Tests         *TestSpec
+	Binaries      *BinarySpec
+	Parsed        map[string]ParsedSource
+	Friends       bool
+	Stale         func(r *rule.Rule) bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -1150,7 +1152,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if rep.Failed() {
 		return dirLibrary{}, false
 	}
-	if len(packages) > 1 {
+	if len(packages) > 1 && !spec.MixedPackages {
 		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false

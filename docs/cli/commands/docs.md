@@ -1,30 +1,30 @@
 # `dx docs`
 
-Use `dx docs` to build your documentation site or the API reference of your libraries, and to preview it in a browser.
+Use `dx docs` to turn your own pages and the API reference of your libraries into one website, and to preview it in a browser.
 
-`dx docs` only builds. It never changes your source files.
+The finished site is in `.cache/dx/docs/site`. Copy that folder to any web host. `dx docs` never changes your source files.
 
 ## Examples
 
-Build every docs site and API docs target in the repository:
+Build the site of the whole repository:
 
 ```sh
 dx docs
 ```
 
-Build one site, or everything under the current directory:
+Build the site of one directory, or of the current one:
 
 ```sh
-dx docs //lib:site
+dx docs lib
 dx docs --here
 ```
 
-Build and preview a site in your browser:
+Build and preview the site in your browser:
 
 ```sh
 dx docs --serve --open
 dx docs --serve --port 8080
-dx docs --serve --host 0.0.0.0 --open //tools/docs/site:user_site
+dx docs --serve --host 0.0.0.0 --open lib
 ```
 
 Stream JSON events, or pass options to Bazel after `--`:
@@ -44,7 +44,7 @@ dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [--
 
 | Flag | What it does |
 | --- | --- |
-| `--serve` | Preview the built site locally. The scope must build exactly one site with an `index.html`. With no site in scope, it previews the API index. |
+| `--serve` | Preview the built site locally. |
 | `--port <n>` | Preview port, `1`-`65535`. Default `8000`. Needs `--serve`. |
 | `--host <addr>` | Preview bind address. Default `127.0.0.1`. Needs `--serve`. |
 | `--open` | Open the preview in your browser. Needs `--serve`. |
@@ -62,21 +62,19 @@ Arguments after `--` go to Bazel unchanged.
 
 A scope says what to build. It is one of:
 
-- a Bazel label, such as `//lib:site`. A label names one target, the thing Bazel builds: the package directory `lib`, then the target name `site`.
+- a Bazel label, such as `//lib:mylib`. A label names one target, the thing Bazel builds: the package directory `lib`, then the target name `mylib`.
 - a pattern, such as `//lib/...` for every target under `lib/`.
 - a workspace-relative file or directory.
 
-With no scope, `dx docs` builds every docs target in the repository (`//...`). `--here` builds the current directory tree instead (`//<dir>/...`, or `//...` at the root).
+With no scope, `dx docs` covers the whole repository (`//...`). `--here` builds the current directory tree instead (`//<dir>/...`, or `//...` at the root).
 
-A scope with no docs targets builds nothing and exits `0`.
-
-When the scope has no docs site but has libraries, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
+A scope with no libraries and no pages of your own builds nothing and exits `0`.
 
 Rustdoc lints from a crate's `lint_config` apply to its docs.
 
 ## Output
 
-Text prints `Running docs build for <scope> (mdBook render)`, then Bazel's output. With `--serve` it then prints `Serving docs at <url> (<dir>)`, and `Opening <url>` with `--open`. The preview runs until you press Ctrl-C.
+Text prints `Running docs build for <scope> (mdBook render)`, then Bazel's output, then `Docs site: <path>/index.html`. With `--serve` it then prints `Serving docs at <url> (<dir>)`, and `Opening <url>` with `--open`. The preview runs until you press Ctrl-C.
 
 With `--output json`, dx streams `command_started`, two `operation` events and `command_finished`. A failure adds one `error`.
 
@@ -87,7 +85,7 @@ Reports: none.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
+| `1` | The site could not be written, such as a broken link in your pages, or the preview failed, such as a port in use. |
 | `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
 | `36` | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`). |
 | Bazel's code | Bazel failed. |
@@ -134,7 +132,42 @@ python_library(
 
 ## Your own pages
 
-Declare a docs site when you want your own pages beside the API reference. List the `.docs` targets of your libraries in it. It goes in a `BUILD.bazel` file, the file in each package directory that declares its targets:
+Write your pages in Markdown as an [mdBook](https://rust-lang.github.io/mdBook/), and `dx docs` adds them to the site by itself. You need two files and your pages:
+
+```text
+docs/book.toml
+docs/src/SUMMARY.md
+docs/src/intro.md
+```
+
+`book.toml` holds the settings of the book:
+
+```toml
+[book]
+title = "My library"
+
+[output.html]
+git-repository-url = "https://github.com/me/mylib"
+```
+
+`SUMMARY.md` lists your pages in the order of the sidebar:
+
+```markdown
+# Summary
+
+- [Introduction](intro.md)
+```
+
+The API reference comes after your last listed page. Your pages can link to it as `api.md`. Keep `api.md` and the folder `api/` free in your own pages.
+
+- `dx docs` looks for `book.toml` at the top of the repository, then in `docs/`. For a directory scope such as `dx docs lib`, it looks in `lib/`, then in `lib/docs/`. With a label, a file or several scopes it adds no pages.
+- Other settings in `book.toml`, such as a theme or more CSS files, work as in mdBook.
+- With a GitHub or GitLab address in `git-repository-url`, the API reference links to the source of each item.
+- An mdBook warning, or a broken link between your pages, fails the command and names the page.
+
+### A site as a Bazel target
+
+A rule that takes a site as input, such as `cloudflare_pages_deploy`, needs a target. Declare one with `docs_site` in a `BUILD.bazel` file, the file in each package directory that declares its targets. It writes the summary itself, so it needs no `SUMMARY.md`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "docs_site")
@@ -148,13 +181,7 @@ docs_site(
 )
 ```
 
-Then build the site:
-
-```sh
-dx docs //lib:site
-```
-
-A site can mix languages.
+`dx docs //lib:site` builds that target alone, and `--serve` previews it.
 
 ## What gets documented
 

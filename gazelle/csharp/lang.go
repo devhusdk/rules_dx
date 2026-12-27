@@ -30,6 +30,7 @@ func NewLanguage() language.Language {
 		Binaries:       &common.BinarySpec{Clashes: strings.EqualFold},
 		Friends:        true,
 		SharedNames:    true,
+		MixedPackages:  true,
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,

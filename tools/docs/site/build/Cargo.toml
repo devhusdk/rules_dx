@@ -7,6 +7,10 @@ edition = "2024"
 [dependencies]
 tempfile = "3"
 thiserror = "2"
+toml = { version = "1", default-features = false, features = [
+  "parse",
+  "serde",
+] }
 
 [lib]
 name = "dx_site_build"

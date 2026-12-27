@@ -123,6 +123,7 @@ rust_library(
         "//core/quality/portable_name:dx_portable_name",
         "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -310,6 +311,7 @@ rust_test(
         "//core/quality/portable_name:dx_portable_name",
         "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],

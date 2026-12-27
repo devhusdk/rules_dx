@@ -732,7 +732,7 @@ def real_pipeline_unit_tests(name):
                 ["a.php"],
             ),
             expect_equal(
-                "check_only_classes names the classes a tool only checks when it fixes others",
+                "check_only_classes names the classes a tool only checks",
                 check_only_classes([
                     struct(id = "mixed", adapters = {"lint": ["markdown", "php"]}, support = [
                         {"capability": "lint", "classes": ["markdown"], "fix": "supported"},
@@ -742,7 +742,7 @@ def real_pipeline_unit_tests(name):
                         {"capability": "lint", "classes": ["php"], "fix": "check_only"},
                     ]),
                 ]),
-                {"mixed": {"lint": ["php"]}},
+                {"mixed": {"lint": ["php"]}, "checker": {"lint": ["php"]}},
             ),
             expect_equal(
                 "real_request_mapping keeps workspace and exec as fields",

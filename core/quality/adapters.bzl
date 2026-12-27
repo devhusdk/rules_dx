@@ -12,16 +12,16 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
 def check_only_classes(tools):
-    """Maps each tool that fixes only some classes of a capability to the classes it only checks, per capability."""
+    """Maps each tool to the classes it checks and never fixes, per capability."""
     found = {}
     for tool in tools:
         for capability in tool.adapters:
-            by_fix = {}
+            classes = []
             for record in tool.support:
-                if record["capability"] == capability:
-                    by_fix.setdefault(record["fix"], []).extend(record["classes"])
-            if len(by_fix) > 1:
-                found.setdefault(tool.id, {})[capability] = by_fix["check_only"]
+                if record["capability"] == capability and record["fix"] == "check_only":
+                    classes.extend(record["classes"])
+            if classes:
+                found.setdefault(tool.id, {})[capability] = classes
     return found
 
 CHECK_ONLY_CLASSES = check_only_classes(TOOLS)

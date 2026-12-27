@@ -14,6 +14,17 @@ impl RuleGraph {
         })
     }
 
+    pub(crate) fn wildcard_rules_of_kind(&self, kind: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut rules: Vec<String> = self
+            .kinds
+            .iter()
+            .filter(|&(rule, class)| !self.manual.contains(rule) && kind(class))
+            .map(|(rule, _)| rule.clone())
+            .collect();
+        rules.sort();
+        rules
+    }
+
     pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()

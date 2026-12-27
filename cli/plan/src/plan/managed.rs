@@ -8,6 +8,7 @@ use crate::args::Command;
 pub fn plan_managed(
     command: Command,
     scope: &dx_setup::SetupScope,
+    repository_roots: &[String],
     bazel_options: &[String],
     bep_path: &str,
     startup_options: &[String],
@@ -17,14 +18,20 @@ pub fn plan_managed(
         return Err(unsupported());
     }
     let repo = super::rules_dx_repo();
+    let mut options = bazel_options.to_vec();
     let roots = match *scope {
-        dx_setup::SetupScope::Repository => vec![
-            dx_env_plan::repository_target(repo),
-            dx_codegen::repository_target(repo),
-        ],
+        dx_setup::SetupScope::Repository => {
+            options.push("--skip_incompatible_explicit_targets".to_owned());
+            let mut roots = vec![
+                dx_env_plan::repository_target(repo),
+                dx_codegen::repository_target(repo),
+            ];
+            roots.extend_from_slice(repository_roots);
+            roots
+        }
         dx_setup::SetupScope::Exact(ref label) => vec![label.clone()],
     };
-    let argv = managed_argv(command, &roots, bazel_options, bep_path, startup_options)?;
+    let argv = managed_argv(command, &roots, &options, bep_path, startup_options)?;
     let display = match *scope {
         dx_setup::SetupScope::Repository => "//...",
         dx_setup::SetupScope::Exact(ref label) => label,
@@ -115,6 +122,7 @@ mod tests {
         let plan = plan_managed(
             Command::Sync,
             &SetupScope::Repository,
+            &[],
             &strings(&["--jobs=4"]),
             "/tmp/bep.json",
             &[],
@@ -141,11 +149,27 @@ mod tests {
     }
 
     #[test]
+    fn a_repository_plan_builds_the_codegen_rules_it_is_given() {
+        let plan = plan_managed(
+            Command::Sync,
+            &dx_setup::SetupScope::Repository,
+            &strings(&["//gen:api_cc"]),
+            &[],
+            "/tmp/bep.json",
+            &[],
+        )
+        .expect("plan");
+        assert!(plan.argv.contains(&"//gen:api_cc".to_owned()), "{plan:?}");
+        assert_eq!(plan.summary, "Running sync for //...");
+    }
+
+    #[test]
     fn managed_plan_exact_scope_selects_label() {
         use dx_setup::SetupScope;
 
         let scope = SetupScope::Exact("//a:one".to_owned());
-        let plan = plan_managed(Command::Sync, &scope, &[], "/tmp/bep.json", &[]).expect("plan");
+        let plan =
+            plan_managed(Command::Sync, &scope, &[], &[], "/tmp/bep.json", &[]).expect("plan");
         assert_eq!(plan.argv.last(), Some(&"//a:one".to_owned()));
         assert_eq!(plan.summary, "Running sync for //a:one");
     }
@@ -199,6 +223,7 @@ mod tests {
                 plan_managed(
                     command,
                     &SetupScope::Repository,
+                    &[],
                     &options,
                     "/tmp/bep.json",
                     &[],
@@ -249,6 +274,7 @@ mod tests {
             let plan = plan_managed(
                 Command::Sync,
                 &SetupScope::Repository,
+                &[],
                 &strings(&[option]),
                 "/tmp/bep.json",
                 &[],
@@ -260,6 +286,7 @@ mod tests {
         let plan = plan_managed(
             Command::Sync,
             &SetupScope::Repository,
+            &[],
             &strings(&["--remote_download_all", "--remote_download_toplevel"]),
             "/tmp/bep.json",
             &[],
@@ -288,6 +315,7 @@ mod tests {
             let err = plan_managed(
                 Command::Sync,
                 &SetupScope::Repository,
+                &[],
                 &strings(&[conflicting]),
                 "/tmp/bep.json",
                 &[],
@@ -301,6 +329,7 @@ mod tests {
         let err = plan_managed(
             Command::Sync,
             &SetupScope::Repository,
+            &[],
             &strings(&["--home_rc"]),
             "/tmp/bep.json",
             &[],
@@ -314,8 +343,15 @@ mod tests {
         use dx_setup::SetupScope;
 
         for command in [Command::Build, Command::Lint, Command::Run] {
-            let err = plan_managed(command, &SetupScope::Repository, &[], "/tmp/bep.json", &[])
-                .expect_err("unmanaged command must fail");
+            let err = plan_managed(
+                command,
+                &SetupScope::Repository,
+                &[],
+                &[],
+                "/tmp/bep.json",
+                &[],
+            )
+            .expect_err("unmanaged command must fail");
             assert!(
                 err.kind() == ErrorKind::Failure,
                 "{command:?} produced {err:?}"

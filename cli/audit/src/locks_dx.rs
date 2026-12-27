@@ -1,5 +1,6 @@
 use crate::locks::sort_unique;
 use crate::registry::{all_sources, download_source};
+use crate::terraform_provider;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::hub;
@@ -20,6 +21,16 @@ pub fn parse_hex_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
 #[inline]
 pub fn parse_nuget_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     locked("nuget", text, |package| archive_sources(package, NUGET))
+}
+
+#[inline]
+pub fn parse_terraform_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    locked("terraform", text, |package| {
+        vec![match terraform_provider::private_host(&package.name) {
+            Some(host) => PackageSource::PrivateRegistry(host.to_owned()),
+            None => PackageSource::Registry,
+        }]
+    })
 }
 
 fn archive_sources(package: &hub::Package, public: &str) -> Vec<PackageSource> {

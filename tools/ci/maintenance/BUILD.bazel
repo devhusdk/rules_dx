@@ -1,6 +1,6 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -104,4 +104,79 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "app_token_missing_bin",
+    srcs = ["app_token_missing.sh"],
+)
+
+shell_binary(
+    name = "blocked_issues_bin",
+    srcs = ["blocked_issues.sh"],
+)
+
+shell_binary(
+    name = "check_update_bin",
+    srcs = ["check_update.sh"],
+)
+
+shell_binary(
+    name = "check_updates_bin",
+    srcs = ["check_updates.sh"],
+)
+
+shell_binary(
+    name = "export_locks_bin",
+    srcs = ["export_locks.sh"],
+)
+
+shell_binary(
+    name = "merge_tested_bin",
+    srcs = ["merge_tested.sh"],
+)
+
+shell_binary(
+    name = "missing_labels_bin",
+    srcs = ["missing_labels.sh"],
+)
+
+shell_binary(
+    name = "not_merged_bin",
+    srcs = ["not_merged.sh"],
+)
+
+shell_binary(
+    name = "publish_update_bin",
+    srcs = ["publish_update.sh"],
+)
+
+shell_binary(
+    name = "publish_updates_bin",
+    srcs = ["publish_updates.sh"],
+)
+
+shell_binary(
+    name = "refresh_locks_bin",
+    srcs = ["refresh_locks.sh"],
+)
+
+shell_binary(
+    name = "start_round_bin",
+    srcs = ["start_round.sh"],
+)
+
+shell_binary(
+    name = "testdata_fake_github_bin",
+    srcs = ["testdata/fake_github.sh"],
+)
+
+shell_binary(
+    name = "unlabelled_issues_bin",
+    srcs = ["unlabelled_issues.sh"],
+)
+
+shell_binary(
+    name = "update_paths_bin",
+    srcs = ["update_paths.sh"],
 )

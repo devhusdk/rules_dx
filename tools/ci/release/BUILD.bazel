@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -48,4 +48,39 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "go_tools_bin",
+    srcs = ["go_tools.sh"],
+)
+
+shell_binary(
+    name = "haskell_gmp_sources_bin",
+    srcs = ["haskell_gmp_sources.sh"],
+)
+
+shell_binary(
+    name = "haskell_tools_bin",
+    srcs = ["haskell_tools.sh"],
+)
+
+shell_binary(
+    name = "jvm_tools_bin",
+    srcs = ["jvm_tools.sh"],
+)
+
+shell_binary(
+    name = "python_tools_bin",
+    srcs = ["python_tools.sh"],
+)
+
+shell_binary(
+    name = "qualify_cell_bin",
+    srcs = ["qualify_cell.sh"],
+)
+
+shell_binary(
+    name = "verify_cells_bin",
+    srcs = ["verify_cells.sh"],
 )

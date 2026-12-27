@@ -186,8 +186,9 @@ mod tests {
 
     #[test]
     fn the_package_filter_limits_lookups() {
-        let found = run(&["acme/fresh".to_owned()], false);
-        assert!(found.candidates.is_empty() && found.errors.is_empty());
+        let found = run(&["psr/log".to_owned()], false);
+        assert_eq!(found.candidates.len(), 1);
+        assert!(found.errors.is_empty(), "{:?}", found.errors);
     }
 
     fn offered(installed: &str, published: &[&str], prereleases: bool) -> Findings {

@@ -222,7 +222,7 @@ ENTRY_MACROS = {
     "msix_sign": _takes(msix_sign, package = ":a"),
     "ocaml_bench": _takes(ocaml_bench, main = "a.ml"),
     "ocaml_binary": _takes(ocaml_binary, main = "a.ml"),
-    "ocaml_dune_library": _refuses(ocaml_dune_library, srcs = ["a.ml"], dune = ":a", library = "a", package = "a", workspace = "dune-project"),
+    "ocaml_dune_library": _refuses(ocaml_dune_library, srcs = ["a.ml"], dune = ":a", libraries = ["a"], package = "a", workspace = "dune-project"),
     "ocaml_fuzz_test": _takes(ocaml_fuzz_test, main = "a.ml"),
     "ocaml_library": _takes(ocaml_library, manifest = [":a"]),
     "ocaml_module": _takes(ocaml_module, src = "a.ml"),

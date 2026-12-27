@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+sh_binary(
+    name = "run",
+    srcs = ["run.sh"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = ["run.sh"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

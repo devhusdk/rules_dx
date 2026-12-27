@@ -355,6 +355,13 @@ pub struct GoModFile<'life_a> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoWorkFile<'life_a> {
+    pub go_work: &'life_a str,
+    pub isolated: Option<&'life_a str>,
+    pub line: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoRepoName<'life_a> {
     pub isolated: Option<&'life_a str>,
     pub name: &'life_a str,
@@ -432,6 +439,12 @@ pub struct AnsibleCollections<'life_a> {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BicepLock<'life_a> {
+    pub line: usize,
+    pub lock: &'life_a str,
+    pub name: &'life_a str,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerraformLock<'life_a> {
     pub line: usize,
     pub lock: &'life_a str,
     pub name: &'life_a str,

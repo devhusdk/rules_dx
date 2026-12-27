@@ -1,5 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -771,18 +771,6 @@ failure_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "check.sh",
-        "coverage_check.sh",
-        "disk_watch.sh",
-        "memory_budget.sh",
-        "remote_cache_rc.sh",
-        "test_timings.sh",
-    ],
-)
-
 python_library(
     name = "snapshot",
     srcs = ["snapshot.py"],
@@ -826,4 +814,34 @@ toml_library(
         "Cargo.toml",
         "deny.toml",
     ],
+)
+
+shell_binary(
+    name = "check_bin",
+    srcs = ["check.sh"],
+)
+
+shell_binary(
+    name = "coverage_check_bin",
+    srcs = ["coverage_check.sh"],
+)
+
+shell_binary(
+    name = "disk_watch_bin",
+    srcs = ["disk_watch.sh"],
+)
+
+shell_binary(
+    name = "memory_budget_bin",
+    srcs = ["memory_budget.sh"],
+)
+
+shell_binary(
+    name = "remote_cache_rc_bin",
+    srcs = ["remote_cache_rc.sh"],
+)
+
+shell_binary(
+    name = "test_timings_bin",
+    srcs = ["test_timings.sh"],
 )

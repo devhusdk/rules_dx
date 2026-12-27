@@ -1,6 +1,6 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, named, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
+    error_event, findings, hub_lock, manifest_of, named, results_complete, run_with,
 };
 use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
 use crate::test_support::Harness;
@@ -177,6 +177,55 @@ fn consumer_swiftpm_set_reports_a_vulnerable_pin_and_passes_the_fixed_one() {
         run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
     assert_eq!(code_8, 0i32, "{out_8}{err_6}");
     assert_eq!(findings(&out_8), [], "{out_8}");
+}
+
+#[test]
+fn a_terraform_provider_is_checked_against_the_advisories_of_its_go_module() {
+    let advisory = GO_ADVISORY.replace(
+        "github.com/example/lib",
+        "github.com/hashicorp/terraform-provider-vault",
+    );
+    let provider = "registry.terraform.io/hashicorp/vault";
+    let exception = format!(
+        "[[exception]]\nadvisory = \"GHSA-go-0001\"\npackage = \"{provider}\"\nset = \"providers\"\nversions = \"<1.2.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
+    );
+    for (name, version, accepted, want) in [
+        ("terraform-vuln", "1.1.0", "", 1i32),
+        ("terraform-accepted", "1.1.0", exception.as_str(), 0i32),
+        ("terraform-fixed", "1.2.0", "", 0i32),
+    ] {
+        let harness = consumer_harness(
+            name,
+            "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"providers\", lock = \"//infra:terraform.lock.json\")\n",
+            false,
+        );
+        harness.write_source("infra/main.tf", MANIFEST);
+        harness.write_source("infra/.terraform.lock.hcl", "");
+        harness.write_source(
+            "infra/terraform.lock.json",
+            &hub_lock(
+                Ecosystem::Terraform,
+                &serde_json::json!({ "main.tf": MANIFEST_DIGEST }),
+                (provider, version),
+            ),
+        );
+        harness.write_source("security.toml", accepted);
+        write_advisory(&harness, "go", &advisory);
+        let (code, out, err) = run_with(
+            &["security", "--output=json", "providers"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(code, want, "{name}: {out}{err}");
+        assert!(!out.contains("not checked"), "{name}: {out}");
+        let found = findings(&out);
+        if want == 0i32 {
+            assert_eq!(found, [], "{name}: {out}");
+        } else {
+            let lock = "infra/terraform.lock.json".to_owned();
+            assert_eq!(found, [("vuln/GHSA-go-0001".to_owned(), lock)], "{name}");
+        }
+    }
 }
 
 #[test]

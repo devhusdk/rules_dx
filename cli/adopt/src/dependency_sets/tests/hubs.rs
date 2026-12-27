@@ -890,6 +890,8 @@ fn a_manifest_pattern_without_a_match_is_a_missing_file() {
             "app/app-1.0-1.rockspec",
         ),
         ("ocaml", "opam", "app/*.opam", "app/app.opam"),
+        ("terraform", "terraform", "app/*.tf", "app/main.tf"),
+        ("terraform", "terraform", "app/*.tf", "app/main.tf.json"),
     ] {
         let scratch = dx_test_scratch::tempdir("manifest-pattern");
         let root = scratch.path();

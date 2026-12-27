@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_test")
@@ -104,4 +104,74 @@ python_binary(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "android_boot_emulator_bin",
+    srcs = ["android/boot_emulator.sh"],
+)
+
+shell_binary(
+    name = "android_enable_kvm_bin",
+    srcs = ["android/enable_kvm.sh"],
+)
+
+shell_binary(
+    name = "android_shared_rust_bin",
+    srcs = ["android/shared_rust.sh"],
+)
+
+shell_binary(
+    name = "android_starter_bin",
+    srcs = ["android/starter.sh"],
+)
+
+shell_binary(
+    name = "android_wait_for_boot_bin",
+    srcs = ["android/wait_for_boot.sh"],
+)
+
+shell_binary(
+    name = "apple_executor_bin",
+    srcs = ["apple_executor.sh"],
+)
+
+shell_binary(
+    name = "build_scripts_bin",
+    srcs = ["build_scripts.sh"],
+)
+
+shell_binary(
+    name = "dispatch_bin",
+    srcs = ["dispatch.sh"],
+)
+
+shell_binary(
+    name = "post_status_bin",
+    srcs = ["post_status.sh"],
+)
+
+shell_binary(
+    name = "qualify_linux_bin",
+    srcs = ["qualify_linux.sh"],
+)
+
+shell_binary(
+    name = "qualify_windows_bin",
+    srcs = ["qualify_windows.sh"],
+)
+
+shell_binary(
+    name = "release_cell_bin",
+    srcs = ["release_cell.sh"],
+)
+
+shell_binary(
+    name = "run_task_bin",
+    srcs = ["run_task.sh"],
+)
+
+shell_binary(
+    name = "validate_inputs_bin",
+    srcs = ["validate_inputs.sh"],
 )

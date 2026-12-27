@@ -8,6 +8,7 @@ use crate::exception::{
     ExceptionProblem, ExceptionTarget, FindingRef, RiskException, cargo_assess, check_expiry,
     npm_assess, validate_exception,
 };
+use crate::terraform_provider;
 use alloc::collections::BTreeMap;
 
 fn version_syntax(set: &str) -> &str {
@@ -109,6 +110,8 @@ pub fn package_identity(set: &str, name: &str) -> String {
         name.trim().to_lowercase()
     } else if set == "uv" {
         dx_ecosystems::pep503_name(name)
+    } else if set == terraform_provider::SET {
+        terraform_provider::address(name)
     } else {
         name.to_owned()
     }

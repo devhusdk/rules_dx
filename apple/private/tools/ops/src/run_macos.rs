@@ -35,7 +35,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             });
         }
     }
-    let apps = app_bundles(work.path());
+    let apps = app_bundles(work.path())?;
     let Some(app) = apps.first() else {
         return Err(reject("the archive holds no .app"));
     };

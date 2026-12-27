@@ -53,8 +53,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource)}
-	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	compiled := s.Exts
+	if s.Projects.absorbs() {
+		compiled = append(slices.Clone(s.Exts), absorbedExt)
+	}
+	identity := func(name string) string { return ClassIdentity(path.Base(name), compiled) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
 		parsed = make(map[string]ParsedSource)
@@ -94,6 +98,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		DefsPackage:    s.DefsPackage,
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
+		CompilesSource: func(name string) bool { return HasExt(name, compiled) },
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
@@ -114,6 +119,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			helpers.start(args, s.Projects)
+			var absorbed, given map[string]bool
+			if m := s.Projects.mixtureOf(args.Config, args.Rel); m != nil && m.into == s.Projects {
+				absorbed, mixed = m.files, true
+			} else if m != nil {
+				given = m.files
+			}
+			helpers.absorb(args, absorbed)
 			parseFile := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
@@ -131,7 +143,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
-					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
 				NameSuffix:  s.nameSuffix(args),
@@ -270,7 +282,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = helpers.take(content).in(filepath.Dir(path))
+				if isSource(path) {
+					src = helpers.take(content)
+				} else {
+					src = jvmProject(absorbedLanguage).circles.take(content)
+				}
+				src = src.in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

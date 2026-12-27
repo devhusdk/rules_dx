@@ -98,14 +98,15 @@ type SingleLangSpec struct {
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
 
-	KindDefs      map[string]string
-	IndexKinds    []string
-	IsIndexSource func(name string) bool
-	Directives    []string
-	External      string
-	Source        func(path string) ([]string, SourceAPI, error)
-	PackageClass  func(name string) string
-	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs       map[string]string
+	IndexKinds     []string
+	IsIndexSource  func(name string) bool
+	CompilesSource func(name string) bool
+	Directives     []string
+	External       string
+	Source         func(path string) ([]string, SourceAPI, error)
+	PackageClass   func(name string) string
+	ConfigureExt   func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -246,6 +247,9 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		return nil
 	}
 	isSource := l.spec.IsImportSource
+	if l.spec.CompilesSource != nil {
+		isSource = l.spec.CompilesSource
+	}
 	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
@@ -303,7 +307,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 		}
 	}
-	return l.Indexed(r, f, specs)
+	return l.Indexed(r, f, append(specs, webFiles(r, f)...))
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }

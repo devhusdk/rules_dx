@@ -18,6 +18,7 @@ rust_library(
     name = "dx_test_harness",
     testonly = True,
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     rustc_env = {"RUSTC_BOOTSTRAP": "1"},
 )
 

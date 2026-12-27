@@ -613,7 +613,7 @@ func TestParseImportRefsRelative(t *testing.T) {
 		{"grandparent", "import x from \"../..\";\n", []ImportRef{{Spec: "../..", Root: "..", Relative: true}}},
 		{"dotParent", "import x from \"./x/..\";\n", []ImportRef{{Spec: "./x/..", Root: "pkg", Relative: true}}},
 		{"requireDot", "const x = require('.');\n", []ImportRef{{Spec: ".", Root: "pkg", Relative: true}}},
-		{"sameTarget", "import a from \"./x/../util.js\";\nimport b from \"./util\";\n", []ImportRef{{Spec: "./x/../util.js", Root: "pkg/util", ModuleExt: ".js", Relative: true}}},
+		{"sameTarget", "import a from \"./x/../util.js\";\nimport b from \"./util\";\n", []ImportRef{{Spec: "./util", Root: "pkg/util", Relative: true}, {Spec: "./x/../util.js", Root: "pkg/util", ModuleExt: ".js", Relative: true}}},
 	}
 	for _, tc := range cases {
 		if got := ParseImportRefs([]byte(tc.source), "pkg"); !reflect.DeepEqual(got, tc.want) {

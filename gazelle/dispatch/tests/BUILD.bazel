@@ -226,15 +226,12 @@ default_attrs(
             "package_json": "//:package_json",
         },
         "typescript_binary": {
-            "declaration": True,
             "tsconfig": "//:tsconfig",
         },
         "typescript_library": {
-            "declaration": True,
             "tsconfig": "//:tsconfig",
         },
         "typescript_test": {
-            "declaration": True,
             "node_modules": "//:node_modules",
             "package_json": "//:package_json",
             "tsconfig": "//:tsconfig",

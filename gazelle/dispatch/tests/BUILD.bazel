@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_test", "starlark_library")
 load("//cc:defs.bzl", "cc_test")
 load("//csharp:defs.bzl", "csharp_test")
 load("//d:defs.bzl", "d_test")
@@ -192,6 +192,11 @@ default_attrs(
             "scala_test",
             scala_test,
             {"srcs": ["DemoTest.scala"]},
+        ),
+        (
+            "shell_test",
+            shell_test,
+            {"srcs": ["demo_test.sh"]},
         ),
         (
             "swift_test",

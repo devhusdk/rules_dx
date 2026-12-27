@@ -1,0 +1,47 @@
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test", "starlark_library")
+
+shell_binary(
+    name = "mine",
+    srcs = ["own.sh"],
+    deps = [":shell_files"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = [
+        "lib/names.sh",
+        "old.sh",
+        "setup.sh",
+        "tool.sh",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//shared:shell_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+shell_binary(
+    name = "greet_bin",
+    srcs = ["greet.sh"],
+    deps = [":shell_files"],
+)
+
+shell_binary(
+    name = "scripts_say_hi_bin",
+    srcs = ["scripts/say-hi.sh"],
+)
+
+shell_binary(
+    name = "tool_bin",
+    srcs = ["tool"],
+)
+
+shell_test(
+    name = "greet_test",
+    srcs = ["greet_test.sh"],
+    deps = [":shell_files"],
+)

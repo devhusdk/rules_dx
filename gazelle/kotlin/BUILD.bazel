@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")

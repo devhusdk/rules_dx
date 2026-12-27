@@ -33,8 +33,6 @@ load(":test_runner_tests.bzl", "ios_simulator_test_runner_test")
 load(":toolchain_tests.bzl", "apple_ios_tests")
 load(":xcode_tests.bzl", "apple_xcode_tests")
 
-# gazelle:exclude fixtures
-
 apple_ios_tests(
     name = "ios_metadata",
     size = "small",

@@ -6,6 +6,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -82,6 +83,30 @@ type ccLang struct {
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	return append(slices.Clip(l.headerImports(c, r, f)), swiftModules(r, f)...)
+}
+
+func swiftModules(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if f == nil || r.Kind() != LibraryKind {
+		return nil
+	}
+	var specs []resolve.ImportSpec
+	from := label.New("", f.Pkg, r.Name())
+	for _, written := range r.AttrStrings("aspect_hints") {
+		hint := common.CanonicalLabel(from, written)
+		for _, other := range f.Rules {
+			if other.Kind() != "swift_interop_hint" || label.New("", f.Pkg, other.Name()) != hint {
+				continue
+			}
+			if module := other.AttrString("module_name"); module != "" {
+				specs = append(specs, resolve.ImportSpec{Lang: "swift", Imp: module})
+			}
+		}
+	}
+	return specs
+}
+
+func (l *ccLang) headerImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	specs := l.SingleLang.Imports(c, r, f)
 	moc := r.Attr(mocHdrs)
 	if moc == nil {

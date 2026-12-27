@@ -471,6 +471,21 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"main.m": ""}, Want: files{"demo_app": "apple_ios_app"}}},
 		},
 		{
+			name: "an app test runs the test library in its deps", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\napple_ios_app_test(\n    name = \"app_test\",\n    app = \":app\",\n    deps = [\"//pkg/demo:tests\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": ""}}},
+		},
+		{
+			name: "a test library that no app test runs gets a test", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": "swift_test"}}},
+		},
+		{
+			name: "a test beside the app test that runs its source stays", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\napple_ios_app_test(\n    name = \"app_test\",\n    app = \":app\",\n    deps = [\"//pkg/demo:tests\"],\n)\n\nswift_test(\n    name = \"demo_tests\",\n    srcs = [\"DemoTests.swift\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": "swift_test"}}},
+		},
+		{
 			name: "a hand-written npm package outside a workspace stays", lang: "javascript",
 			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
 			steps: []fixture.Step{{Write: files{"package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},

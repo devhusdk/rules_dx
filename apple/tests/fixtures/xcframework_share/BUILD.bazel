@@ -50,4 +50,5 @@ starlark_library(
         "BUILD.bazel",
         "checks_tests.bzl",
     ],
+    visibility = ["//visibility:public"],
 )

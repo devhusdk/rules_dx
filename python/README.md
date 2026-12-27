@@ -126,7 +126,8 @@ python_grpc_library(
 
 - It generates stubs for the `.proto` files of `proto` only. Give each
   `protobuf_library` with a service its own `python_grpc_library`.
-- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
+- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`. In a folder with its
+  own `pyproject.toml`, `dx generate` writes the target of that folder.
 
 The stubs need a `grpcio` at least as new as the `grpcio-tools` that
 generated them. With an older one, the import fails with

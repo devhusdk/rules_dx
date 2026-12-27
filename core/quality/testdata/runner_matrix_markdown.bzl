@@ -251,7 +251,7 @@ MARKDOWN_CASES = [
         config_files = [":vale_test.ini"],
         runner_failure = True,
     ),
-    _vale_profile_case("matrix_markdown_lint_profile_repetition", "markdown", "matrix/vale_profile_repetition.md", "# Repetition\n\nWe ship the the build.\n"),
+    _vale_profile_case("matrix_markdown_lint_profile_repetition", "markdown", "matrix/vale_profile_repetition.md", "# Repetition\n\nWe ship the the build.\n\nIt is so\nso.\n"),
     matrix_case(
         name = "matrix_markdown_lint_clean",
         capability = "lint",

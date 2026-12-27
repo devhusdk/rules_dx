@@ -137,6 +137,7 @@ impl Related {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnEncoding {
     Scalars,
+    ScalarsAcrossLines,
     ScalarsTabs { width: u32 },
     Utf16,
     Utf8,

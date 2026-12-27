@@ -16,6 +16,12 @@ var mavenPackagingTypes = []string{
 	"maven-plugin", "orbit", "pom", "scala-jar", "so", "test-jar",
 }
 
+const kotlinTestJupiter = "kotlin.test.junit5"
+
+var kotlinTestFrameworks = []string{kotlinTestJupiter, "kotlin.test.junit", "kotlin.test.testing"}
+
+var kotlinTestAnnotations = []string{"AfterTest", "BeforeTest", "Ignore", "Test", "*"}
+
 type mavenManifest struct {
 	packages map[string][]string
 	classes  map[string][]string
@@ -54,6 +60,14 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	for _, named := range []map[string][]string{m.packages, m.classes} {
 		for _, targets := range named {
 			sort.Strings(targets)
+		}
+	}
+	for _, framework := range kotlinTestFrameworks {
+		if targets := m.packages[framework]; len(targets) > 0 {
+			for _, annotation := range kotlinTestAnnotations {
+				m.packages["kotlin.test."+annotation] = targets
+			}
+			break
 		}
 	}
 	return m, nil

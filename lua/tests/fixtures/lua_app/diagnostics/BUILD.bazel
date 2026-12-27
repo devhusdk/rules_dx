@@ -2,11 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
-# gazelle:exclude missing_dep.lua
-# gazelle:exclude runtime_error.lua
-# gazelle:exclude syntax_error.lua
-# gazelle:exclude unformatted.lua
-
 package(default_visibility = ["//lua/tests/fixtures/lua_app:__subpackages__"])
 
 [
@@ -24,8 +19,8 @@ package(default_visibility = ["//lua/tests/fixtures/lua_app:__subpackages__"])
 lua_test(
     name = "diagnostics_test",
     data = [
-        "syntax_error.lua",
-        "unformatted.lua",
+        "testdata/syntax_error.lua",
+        "testdata/unformatted.lua",
         ":missing_dep",
         ":runtime_error",
         "//lua/tests/fixtures/lua_app/catalog:catalog_test.lua",
@@ -50,8 +45,8 @@ lua_test(
             "$(rlocationpath //lua/tests/fixtures/lua_app/report:init.lua)",
             "$(rlocationpath //lua/tests/fixtures/lua_app/report:report_test.lua)",
         ]),
-        "SYNTAX_ERROR": "$(rlocationpath syntax_error.lua)",
-        "UNFORMATTED": "$(rlocationpath unformatted.lua)",
+        "SYNTAX_ERROR": "$(rlocationpath testdata/syntax_error.lua)",
+        "UNFORMATTED": "$(rlocationpath testdata/unformatted.lua)",
     },
     main = "diagnostics_test.lua",
     target_compatible_with = platform_constraints("linux_x86_64"),

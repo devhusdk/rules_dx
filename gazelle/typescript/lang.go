@@ -26,7 +26,6 @@ const (
 	configName   = "tsconfig"
 	tsconfigFile = "tsconfig.json"
 	packageName  = "pkg"
-	nodeTypes    = "@types/node"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
@@ -188,7 +187,7 @@ var naming = common.JSNaming{
 	ModuleName:  ModuleName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
-	NodeTypes:   nodeTypes,
+	Typed:       true,
 	CanRun: func(src string) bool {
 		return isSupported(src) && !IsTestFile(src) && !strings.HasSuffix(src, ".tsx")
 	},
@@ -210,15 +209,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
-		parents, err := common.TSConfigParents(args.Config, args.Rel)
+		deps, err := common.TSConfigDeps(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
-		if len(parents) > 0 {
-			cfg.SetAttr("deps", parents)
+		if len(deps) > 0 {
+			cfg.SetAttr("deps", deps)
 		}
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))

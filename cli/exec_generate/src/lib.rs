@@ -86,6 +86,8 @@ fn write_notices<S: Serializer>(notices: &[NoticeEvent], to: S) -> Result<S::Ok,
 struct RecordedNotice {
     code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    fix: Option<(String, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     import: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     labels: Option<Vec<String>>,
@@ -105,6 +107,7 @@ impl From<&NoticeEvent> for RecordedNotice {
     fn from(notice: &NoticeEvent) -> Self {
         Self {
             code: notice.code.name().to_owned(),
+            fix: notice.fix.clone(),
             import: notice.import.clone(),
             labels: notice.labels.clone(),
             language: notice.language.clone(),
@@ -121,6 +124,7 @@ impl RecordedNotice {
     fn event(self) -> Option<NoticeEvent> {
         Some(NoticeEvent {
             code: NoticeCode::parse(&self.code)?,
+            fix: self.fix,
             import: self.import,
             labels: self.labels,
             language: self.language,

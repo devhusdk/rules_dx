@@ -14,6 +14,7 @@ const (
 	junit4        = "org.junit.runner"
 	junitJupiter  = "org.junit.jupiter.api"
 	junitPlatform = "junit_platform"
+	kotlinTest    = "kotlin.test"
 	junitDepsAttr = "runtime_deps"
 )
 
@@ -25,6 +26,8 @@ func junitOf(src ParsedSource) string {
 		return junit4
 	case src.uses("org.junit.jupiter"):
 		return junitJupiter
+	case src.uses(kotlinTest):
+		return kotlinTest
 	}
 	return ""
 }
@@ -58,6 +61,12 @@ func setJVMRunner(args language.GenerateArgs, r *rule.Rule) {
 	}
 	labels := junitPlatformLabels(args.Config)
 	junit := As[string](r.PrivateAttr(junitKey))
+	if junit == kotlinTest {
+		junit = ""
+		if hasMavenPackage(args.Config, kotlinTestJupiter) {
+			junit = junitJupiter
+		}
+	}
 	switch {
 	case len(labels) > 0 && (junit == junitJupiter || junit == "" && !hasMavenPackage(args.Config, junit4)):
 		r.SetAttr(runnerAttr, junitPlatform)

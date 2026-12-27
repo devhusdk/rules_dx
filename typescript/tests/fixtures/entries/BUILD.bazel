@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")

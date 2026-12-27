@@ -152,11 +152,21 @@ func NearestTSConfig(c *config.Config, rel string) string {
 	return "//" + dir + ":tsconfig"
 }
 
-func TSConfigParents(c *config.Config, rel string) ([]string, error) {
+func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
 	var out []string
 	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), tsConfigName)
 	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
 		return nil, err
+	}
+	for _, name := range tsPathsFor(c).typeNames() {
+		for _, pkg := range []string{typesPackage(name), name} {
+			labels, _ := ExternalLabels(c, "npm", pkg)
+			for _, l := range labels {
+				if dep := l.Rel(c.RepoName, rel).String(); !slices.Contains(out, dep) {
+					out = append(out, dep)
+				}
+			}
+		}
 	}
 	return out, nil
 }

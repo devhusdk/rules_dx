@@ -81,6 +81,7 @@ _UPSTREAM_BZL = [
     "@rules_py//py:defs",
     "@rules_py//py/private/interpreter:repository",
     "@rules_py//uv:extensions",
+    "@rules_python//python/cc:py_extension",
     "@rules_ruby//ruby:defs",
     "@rules_ruby//ruby:deps",
     "@rules_rs//rs:extensions",

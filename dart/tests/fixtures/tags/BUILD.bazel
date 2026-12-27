@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:tag_probe.bzl", "tag_subject")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
@@ -71,4 +69,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

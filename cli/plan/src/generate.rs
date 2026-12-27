@@ -5,7 +5,8 @@ use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, Not
 use generation_result::{
     Error, FileText, file_text,
     proto::{
-        GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnusedDirective, WriteOutcome,
+        Fix, GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnusedDirective,
+        WriteOutcome,
     },
 };
 
@@ -299,6 +300,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         for item in items {
             let mut notice = NoticeEvent::info(code, item.message.clone());
             notice.path = Some(item.path.clone());
+            notice.fix = item.fix.as_ref().map(fix_pair);
             notices.push(notice);
         }
     }
@@ -371,10 +373,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             message: error.message.clone(),
             kind: error.kind.clone(),
             import: error.import.clone(),
-            fix: error
-                .fix
-                .as_ref()
-                .map(|fix| (fix.file.clone(), fix.directive.clone())),
+            fix: error.fix.as_ref().map(fix_pair),
         })
         .collect();
     Ok(ProjectedManifest {
@@ -386,6 +385,10 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         needs_hand_edit: manifest.unused_directives.iter().any(is_stale)
             || manifest.unchecked_files.iter().any(is_unreadable_target),
     })
+}
+
+fn fix_pair(fix: &Fix) -> (String, String) {
+    (fix.file.clone(), fix.directive.clone())
 }
 
 fn is_unreadable_target(file: &UncheckedFile) -> bool {
@@ -1104,29 +1107,44 @@ mod tests {
         let item = |message: &str| proto::BuildNotice {
             path: "pkg/BUILD.bazel".into(),
             message: message.into(),
+            fix: None,
+        };
+        let directive = "# gazelle:dx_ignore_import python gone";
+        let unplaced = proto::BuildNotice {
+            fix: Some(Fix {
+                file: "pkg/BUILD.bazel".into(),
+                directive: directive.into(),
+            }),
+            ..item("unresolved import \"gone\"")
         };
         manifest.missing_mains = vec![item(broken)];
         manifest.lost_deps = vec![item(lost)];
-        manifest.dep_notices = vec![item(unneeded)];
+        manifest.dep_notices = vec![item(unneeded), unplaced.clone()];
         manifest.skipped_files = vec![item(skipped)];
         let projected = project(&manifest).unwrap();
-        assert_eq!(text_lines(&projected), [broken, lost, unneeded, skipped]);
+        assert_eq!(
+            text_lines(&projected),
+            [broken, lost, unneeded, &*unplaced.message, skipped]
+        );
         let found: Vec<_> = projected
             .notices
             .iter()
             .map(|notice| {
-                drop(notice_event(notice).unwrap());
-                (notice.code, notice.path.as_deref(), &*notice.message)
+                let event = notice_event(notice).unwrap();
+                let fix = event.get("fix").cloned();
+                (notice.code, notice.path.as_deref(), &*notice.message, fix)
             })
             .collect();
         let path = Some("pkg/BUILD.bazel");
+        let fix = serde_json::json!({"path": "pkg/BUILD.bazel", "directive": directive});
         assert_eq!(
             found,
             [
-                (NoticeCode::MissingMain, path, broken),
-                (NoticeCode::LostDeps, path, lost),
-                (NoticeCode::DepNotice, path, unneeded),
-                (NoticeCode::SkippedFile, path, skipped)
+                (NoticeCode::MissingMain, path, broken, None),
+                (NoticeCode::LostDeps, path, lost, None),
+                (NoticeCode::DepNotice, path, unneeded, None),
+                (NoticeCode::DepNotice, path, &*unplaced.message, Some(fix)),
+                (NoticeCode::SkippedFile, path, skipped, None)
             ]
         );
     }

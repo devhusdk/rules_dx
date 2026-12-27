@@ -118,7 +118,7 @@ With `--output json`:
 - Each binary, and each Lua, Perl or PHP test, that gets no target because its name is taken, and each JavaScript file that a TypeScript file beside it compiles to, emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
 - Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone, and each `zig_library` that stays although its main file is now a program, emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
-- Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text. An import dx cannot place also has `fix`, as in the `generation_failed` error below. `dx init --apply` reports every import dx cannot place this way.
 - Each file that dx knows but puts in no target emits an `info` notice `skipped_file` with the `path` of the file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each dx target that dx cannot read the sources of emits a `warning` notice `unreadable_sources` with the `path` of the `BUILD` file. Each file that a macro or rule dx cannot read names emits it with severity `info` and the `path` of the file. `message` holds the same text.
@@ -484,7 +484,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 
 - When another target in the package already has the name of a new binary, generate leaves that target as it is and adds no binary. Every run prints both targets until you rename or delete the target, or rename the file. A Rust binary without a target gets no unit test either. A target that generate removes in the same run does not keep its name. When another language removes it, the binary can take one more run.
 - Java and Kotlin: each file whose name ends in `Test`, `Tests` or `TestCase`, such as `GreetTest.java` or `GreetTests.kt`, gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
-- Java and Kotlin: a JUnit Jupiter test gets `runner = "junit_platform"`, and the engine and launcher in `runtime_deps`. `dx generate` adds both to your lock when a library you list brings in Jupiter.
+- Java and Kotlin: a JUnit Jupiter test gets `runner = "junit_platform"`, and the engine and launcher in `runtime_deps`. `dx generate` adds both to your lock when a library you list brings in Jupiter. A Kotlin test that uses `kotlin.test` runs on the JUnit version in your lock.
 - Java, Kotlin and Scala: a file whose name starts with `Test`, such as `TestGreet.java`, gets its own test when it holds test methods or extends a test class. Otherwise it joins the library.
 - Java, Kotlin and Scala: a test class that another file under the same source root uses joins the library as well, and the tests that use it depend on the library.
 - Java, Kotlin and Scala: a file with a test name that holds only abstract classes, interfaces or traits joins the library, so other tests can use it. In Java, a class without test methods whose name starts with `Abstract` counts as abstract.
@@ -593,7 +593,9 @@ When you run `dx generate` on one directory, a file that a `_files` target in a 
 
 A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label.
 
-To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself. [`dx check`](check.md#scopes) then fails, because no target checks the file. The same holds for a source file of a program. To leave it out of checks too, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`, or add its directory to `ignore_directories` in `REPO.bazel`.
+To leave a file out of every target and every check, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`. This also works for a source file of a program. The next `dx generate --apply` takes the file out of its target, and removes a target in the table that lists nothing else. If you gave that target attributes or comments of your own, or if it is the library or program of a language, delete it yourself. You can also add the directory of the file to `ignore_directories` in `REPO.bazel`.
+
+`# gazelle:exclude <file>` in the `BUILD` file only takes the file out of the targets. [`dx check`](check.md#scopes) then fails, because no target checks the file.
 
 When an HTML page gets its first template tag or loses its last one, the next `dx generate --apply` moves it to the other target.
 

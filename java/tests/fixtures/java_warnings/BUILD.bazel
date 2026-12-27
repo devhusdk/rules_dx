@@ -1,6 +1,3 @@
-# gazelle:exclude Clean.java
-# gazelle:exclude RawType.java
-
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":defs.bzl", "java_warning_tests")
 

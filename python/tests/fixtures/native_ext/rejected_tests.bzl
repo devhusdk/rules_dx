@@ -1,4 +1,4 @@
-"""Analysis tests that a C++ extension rejects a //cc:compiler without a toolchain for its target platform."""
+"""Analysis tests that C++ code rejects a //cc:compiler without a toolchain for its target platform."""
 
 load("//cc/private/toolchain:unavailable.bzl", "GCC_UNSUPPORTED")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")

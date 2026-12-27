@@ -102,6 +102,16 @@ struct IntendedFix {
     file: String,
 }
 
+impl From<IntendedFix> for Fix {
+    #[inline]
+    fn from(fix: IntendedFix) -> Self {
+        Self {
+            file: fix.file,
+            directive: fix.directive,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IntendedIgnored {
@@ -147,6 +157,8 @@ struct IntendedPayload {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IntendedBuildNotice {
+    #[serde(default)]
+    fix: Option<IntendedFix>,
     message: String,
     path: String,
 }
@@ -157,6 +169,7 @@ impl From<IntendedBuildNotice> for BuildNotice {
         Self {
             path: item.path,
             message: item.message,
+            fix: item.fix.map(Into::into),
         }
     }
 }
@@ -481,10 +494,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
             message: error.message,
             kind: error.kind,
             import: error.import,
-            fix: error.fix.map(|fix| Fix {
-                file: fix.file,
-                directive: fix.directive,
-            }),
+            fix: error.fix.map(Into::into),
         })
         .collect();
     errors.sort_by(|left, right| {
@@ -933,6 +943,21 @@ mod tests {
                 .ignored_imports
                 .iter()
                 .any(|ignored| ignored.scope_index > 0u32)
+        );
+        let fixes: Vec<_> = manifest
+            .dep_notices
+            .into_iter()
+            .map(|notice| notice.fix)
+            .collect();
+        assert_eq!(
+            fixes,
+            [
+                Some(Fix {
+                    file: "a/pkg/BUILD.bazel".to_owned(),
+                    directive: "# gazelle:dx_ignore_import dot gone".to_owned(),
+                }),
+                None,
+            ]
         );
         assert_eq!(
             manifest.unused_directives,

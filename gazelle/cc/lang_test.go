@@ -547,22 +547,29 @@ func TestQtModules(t *testing.T) {
 	}
 }
 
-func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/probe_nif.c", "int x;\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
-		[]byte("load(\"@rules_dx//erlang:defs.bzl\", \"erlang_nif\")\n\nerlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		File:         f,
-		RegularFiles: []string{"probe_nif.c"},
-	})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules, want none for a source erlang_nif lists", len(result.Gen))
+func TestSourceOfAnotherRuleNotClaimed(t *testing.T) {
+	for _, tc := range []struct{ file, kind, src string }{
+		{"@rules_dx//erlang:defs.bzl", "erlang_nif", "probe_nif.c"},
+		{"@rules_dx//python:defs.bzl", "python_extension", "fast.cc"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "int x;\n")
+			f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
+				[]byte("load(\""+tc.file+"\", \""+tc.kind+"\")\n\n"+tc.kind+"(name = \"native\", srcs = [\""+tc.src+"\"])\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := NewLanguage().GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				File:         f,
+				RegularFiles: []string{tc.src},
+			})
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %d rules, want none for a source %s lists", len(result.Gen), tc.kind)
+			}
+		})
 	}
 }

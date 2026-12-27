@@ -745,7 +745,7 @@ func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {
 }
 
 func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
-	file := common.Fix{File: "a/BUILD.bazel"}
+	file := common.Fix{File: "a/BUILD.bazel", Directive: "# gazelle:dx_ignore_import go x"}
 	unresolved := common.GenerationError{Language: "go", Message: "go: unresolved", Kind: common.KindUnresolvedImport, Fix: file}
 	ambiguous := common.GenerationError{Language: "cc", Message: "cc: ambiguous", Kind: common.KindAmbiguousImport, Fix: file}
 	other := common.GenerationError{Language: "go", Message: "go: cannot parse"}
@@ -756,8 +756,8 @@ func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 		want   []common.BuildNotice
 	}{
 		{"only unplaced imports", "1", []common.GenerationError{unresolved, ambiguous}, []common.BuildNotice{
-			{Path: "a/BUILD.bazel", Message: "cc: ambiguous"},
-			{Path: "a/BUILD.bazel", Message: "go: unresolved"},
+			{Path: "a/BUILD.bazel", Message: "cc: ambiguous", Fix: file},
+			{Path: "a/BUILD.bazel", Message: "go: unresolved", Fix: file},
 		}},
 		{"beside another error", "1", []common.GenerationError{unresolved, other}, nil},
 		{"not asked to list", "", []common.GenerationError{unresolved}, nil},

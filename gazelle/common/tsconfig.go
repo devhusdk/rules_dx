@@ -27,6 +27,7 @@ type TSPaths struct {
 	exact   map[string][]string
 	wild    []tsPattern
 	missing []string
+	types   []string
 }
 
 type tsPattern struct {
@@ -75,6 +76,7 @@ type tsRawOptions struct {
 	pathsDir string
 	missing  []string
 	modes    tsModes
+	types    []string
 }
 
 type tsModes struct {
@@ -108,6 +110,9 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 		o.hasPaths, o.paths, o.pathsDir, o.missing = true, from.paths, from.pathsDir, nil
 	}
 	o.missing = append(o.missing, from.missing...)
+	if from.types != nil {
+		o.types = from.types
+	}
 	o.modes.isolatedDeclarations = cmp.Or(from.modes.isolatedDeclarations, o.modes.isolatedDeclarations)
 	o.modes.jsx = cmp.Or(from.modes.jsx, o.modes.jsx)
 }
@@ -137,6 +142,7 @@ type tsConfigFile struct {
 	baseURL *string
 	paths   map[string][]string
 	modes   tsModes
+	types   []string
 }
 
 func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
@@ -163,13 +169,14 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			Paths                map[string][]string `json:"paths"`
 			IsolatedDeclarations *bool               `json:"isolatedDeclarations"`
 			JSX                  *string             `json:"jsx"`
+			Types                []string            `json:"types"`
 		} `json:"compilerOptions"`
 	}
 	if unmarshalErr := UnmarshalJSONC(data, &doc); unmarshalErr != nil {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	options := doc.CompilerOptions
-	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}}
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}, types: options.Types}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
@@ -214,7 +221,7 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 		}
 		out.merge(opts)
 	}
-	own := tsRawOptions{modes: doc.modes}
+	own := tsRawOptions{modes: doc.modes, types: doc.types}
 	if doc.baseURL != nil {
 		own.hasBase, own.base, own.baseDir = true, *doc.baseURL, dir
 	}
@@ -337,7 +344,7 @@ func resolveTSPath(repoRoot, dir, leafDir, p string) (string, bool) {
 }
 
 func buildTSPaths(repoRoot, leafDir string, raw tsRawOptions, display string) *TSPaths {
-	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}, missing: raw.missing}
+	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}, missing: raw.missing, types: raw.types}
 	pathsDir := raw.pathsDir
 	if raw.hasBase {
 		if base, ok := resolveTSPath(repoRoot, raw.baseDir, leafDir, raw.base); ok {
@@ -418,6 +425,13 @@ func (t *TSPaths) Candidates(spec string) []string {
 		out = append(out, r)
 	}
 	return out
+}
+
+func (t *TSPaths) typeNames() []string {
+	if t == nil {
+		return nil
+	}
+	return t.types
 }
 
 func (t *TSPaths) missingHint() string {

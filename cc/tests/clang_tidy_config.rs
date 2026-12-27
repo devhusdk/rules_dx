@@ -174,7 +174,11 @@ mod tests {
 
     #[test]
     fn include_cleaner_accepts_python_h_for_what_its_sub_headers_declare() {
-        for folder in ["python3.12", "python_3_12_x86_64-unknown-linux-gnu/include"] {
+        for folder in [
+            "python3.12",
+            "python_3_12_x86_64-unknown-linux-gnu/include",
+            &format!("contents/{}/af321011/include", "0a".repeat(32)),
+        ] {
             let umbrella = format!("{folder}/Python.h");
             let sdk = [
                 (umbrella.as_str(), "#pragma once\n#include \"object.h\"\n"),

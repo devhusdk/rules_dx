@@ -994,10 +994,6 @@ PINS = {
                     "https://rubygems.org/downloads/sorbet-static-0.6.13650-universal-darwin.gem",
                 ],
             },
-            "windows_x86_64": {
-                "binary": "libexec/sorbet",
-                "stub": "#!/bin/sh\necho \"sorbet has no Windows build: the Ruby type check is not available on Windows\" >&2\nexit 2\n",
-            },
         },
         "portable_ruby": {
             "sha256": {

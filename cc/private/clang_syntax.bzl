@@ -156,7 +156,14 @@ _MSVC_TIDY_UNSUPPORTED = {
     "ZW": "C++/CX",
 }
 
-_MSVC_ALL_WARNINGS = ["/Wall", "-Wall"]
+_CLANG_ALLOW_EMPTY_UNIT = "-Wno-empty-translation-unit"
+_CL_ALLOW_EMPTY_UNIT = "/wd4206"
+
+_CL_TO_CLANG_FLAGS = {
+    "-Wall": "/W4",
+    "/Wall": "/W4",
+    _CL_ALLOW_EMPTY_UNIT: _CLANG_ALLOW_EMPTY_UNIT,
+}
 
 _CL_ONLY_FLAGS = ["/external:anglebrackets", "-external:anglebrackets"]
 
@@ -215,8 +222,8 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
         if arg == src and not dropped_src:
             dropped_src = True
             continue
-        if identity.family == "msvc" and arg in _MSVC_ALL_WARNINGS:
-            flags.append("/W4")
+        if identity.family == "msvc" and arg in _CL_TO_CLANG_FLAGS:
+            flags.append(_CL_TO_CLANG_FLAGS[arg])
             continue
         if identity.family == "msvc" and arg in _CL_ONLY_FLAGS:
             continue
@@ -419,6 +426,15 @@ _HEADER_LANGUAGES = {
     "objc": struct(action = ACTION_NAMES.c_compile, gnu = "-xobjective-c-header", msvc = "/TC"),
 }
 
+def header_language_flags(class_id, identity):
+    """Returns the flags that make the compiler parse a header on its own, where a header without declarations is fine."""
+    language = _HEADER_LANGUAGES[class_id]
+    if identity.driver != "msvc":
+        return [language.gnu]
+    if language.action != ACTION_NAMES.c_compile:
+        return [language.msvc]
+    return [language.msvc, _CL_ALLOW_EMPTY_UNIT if identity.family == "msvc" else _CLANG_ALLOW_EMPTY_UNIT]
+
 _OBJC_KINDS = ["objc_library", "swift_library"]
 
 def windows_resource_files(rule_files):
@@ -499,9 +515,10 @@ def _header_parse_actions(target, ctx, identity):
         class_id = "cpp" if cpp else upstream_source_class(hdr.extension)
 
         # Why: a header of these rules can declare Objective-C, which is an error in C. Every C header is also an Objective-C header.
-        language = _HEADER_LANGUAGES["objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id]
+        class_id = "objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id
+        language = _HEADER_LANGUAGES[class_id]
         user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
-        actions.append(_compile_action(compiler, language.action, hdr, user_flags + [language.msvc if identity.driver == "msvc" else language.gnu], defines))
+        actions.append(_compile_action(compiler, language.action, hdr, user_flags + header_language_flags(class_id, identity), defines))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")

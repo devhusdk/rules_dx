@@ -1167,7 +1167,6 @@ dx_pins.pin(
     build = "//ruby/private:sorbet.BUILD.bazel",
     exec_aliases = ["binary"],
     pins = "//ruby:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.archive(
     name = "dx_libclang_linux_arm64",
@@ -3735,7 +3734,10 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
-        "gplint": ["//patches:gplint/lint_files_in_order.patch"],
+        "gplint": [
+            "//patches:gplint/find_rules_on_another_drive.patch",
+            "//patches:gplint/lint_files_in_order.patch",
+        ],
         "stylelint": ["//patches:stylelint/bundled_packages.patch"],
         "typedoc": ["//patches:typedoc/relative_symbol_paths.patch"],
     },

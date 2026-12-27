@@ -1,13 +1,21 @@
 """Quality tool rows for the swift family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "RULE_NAME", "config", "ignore", "markers", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "swiftc",
-        suppressions = NO_MARKERS,
+        suppressions = markers([
+            ignore(
+                ["@diagnose"],
+                [".swift"],
+                pattern = "^@diagnose\\s*\\([^)]*\\bas\\s*:\\s*ignored\\b",
+                reason = "(?s:.*?)\\breason\\s*:\\s*\"(?P<reason>[^\"]*)\"",
+                template = "@diagnose({rules}, as: ignored, reason: \"{reason}\")",
+            ),
+        ]),
         adapters = {"typecheck": ["swift"]},
         support = [
             row(
@@ -62,7 +70,36 @@ TOOLS = [
     ),
     tool(
         id = "swiftlint",
-        suppressions = own_guard("blanket_disable_command"),
+        suppressions = markers([
+            ignore(
+                ["swiftlint:disable"],
+                [".swift"],
+                pattern = "swiftlint:\\s*disable:next",
+                reason = "(\\s+" + RULE_NAME + ")+\\s* - ",
+                template = "// swiftlint:disable:next {rules} - {reason}",
+            ),
+            ignore(
+                ["swiftlint:disable"],
+                [".swift"],
+                pattern = "swiftlint:\\s*disable:this",
+                reason = "(\\s+" + RULE_NAME + ")+\\s* - ",
+                template = "// swiftlint:disable:this {rules} - {reason}",
+            ),
+            ignore(
+                ["swiftlint:disable"],
+                [".swift"],
+                pattern = "swiftlint:\\s*disable:previous",
+                reason = "(\\s+" + RULE_NAME + ")+\\s* - ",
+                template = "// swiftlint:disable:previous {rules} - {reason}",
+            ),
+            ignore(
+                ["swiftlint:disable"],
+                [".swift"],
+                pattern = "swiftlint:\\s*disable",
+                reason = "(:(next|this|previous))?(\\s+" + RULE_NAME + ")+\\s* - ",
+                template = "// swiftlint:disable {rules} - {reason}",
+            ),
+        ]),
         adapters = {"lint": ["swift"]},
         concerns = {"lint": "likely_bugs"},
         config = config(suffixes = [".yml"], ships_config = True, unread = [".swiftlint.yml"]),

@@ -75,7 +75,29 @@ TOOLS = [
     ),
     tool(
         id = "eslint",
-        suppressions = markers([ignore(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"])]),
+        suppressions = markers([
+            ignore(
+                ["eslint-disable"],
+                [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"],
+                pattern = "eslint-disable-next-line",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "// eslint-disable-next-line {rules} -- {reason}",
+            ),
+            ignore(
+                ["eslint-disable"],
+                [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"],
+                pattern = "eslint-disable-line",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "// eslint-disable-line {rules} -- {reason}",
+            ),
+            ignore(
+                ["eslint-disable"],
+                [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"],
+                pattern = "eslint-disable",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "/* eslint-disable {rules} -- {reason} */",
+            ),
+        ]),
         adapters = {"lint": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]},
         concerns = {"lint": "biome_gaps"},
         config = config(

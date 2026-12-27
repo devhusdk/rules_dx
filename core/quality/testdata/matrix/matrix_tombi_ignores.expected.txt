@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_tombi_ignores
+capability LINT
+stages 1
+stage tombi classes=toml sources=matrix/ignores/tombi/plain_0/a.toml,matrix/ignores/tombi/plain_1/a.toml,matrix/ignores/tombi/reasoned_0/a.toml,matrix/ignores/tombi/reasoned_1/a.toml,matrix/ignores/tombi/reasonless_0/a.toml,matrix/ignores/tombi/reasonless_1/a.toml
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR tombi discouraged/key-empty matrix/ignores/tombi/plain_0/a.toml 1 1 fixable=false "an empty key is discouraged"
+initial ERROR tombi discouraged/key-empty matrix/ignores/tombi/plain_1/a.toml 2 2 fixable=false "an empty key is discouraged"
+terminal 2
+terminal ERROR tombi discouraged/key-empty matrix/ignores/tombi/plain_0/a.toml 1 1 fixable=false "an empty key is discouraged"
+terminal ERROR tombi discouraged/key-empty matrix/ignores/tombi/plain_1/a.toml 2 2 fixable=false "an empty key is discouraged"
+replacements 0

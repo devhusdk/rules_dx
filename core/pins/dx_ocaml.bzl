@@ -12,6 +12,14 @@ DATA = {
             ],
             "version": "3.24.2",
         },
+        "dx_ocaml_src": {
+            "sha256": "bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523",
+            "strip_prefix": "ocaml-5.5.2",
+            "urls": [
+                "https://github.com/ocaml/ocaml/releases/download/5.5.2/ocaml-5.5.2.tar.gz",
+            ],
+            "version": "5.5.2",
+        },
         "ocaml__linux_arm64": {
             "sha256": "baccdbbfdb82f56b034337afe807512e5a35ce41c8a2114d61341df08eca21c6",
             "urls": [

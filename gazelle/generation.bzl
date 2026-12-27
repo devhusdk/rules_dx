@@ -5,21 +5,30 @@ load("@gazelle//:def.bzl", "gazelle_generation_test")
 load(
     "//core:defs.bzl",
     "css_library",
+    "cue_library",
+    "gherkin_library",
     "go_module_library",
     "graphql_library",
     "html_library",
     "html_template_library",
     "json_library",
+    "jsonnet_library",
+    "jupyter_library",
+    "latex_library",
     "markdown_library",
+    "nix_library",
+    "pkl_library",
     "shell_library",
     "starlark_library",
     "toml_library",
+    "typst_library",
     "xml_library",
     "yaml_library",
 )
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:wrapper.bzl", "dx_symlink_default_info")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_library")
 load("//powershell:defs.bzl", "powershell_source_library")
 
@@ -39,17 +48,26 @@ gazelle_without_coverage = rule(
 
 _LIBRARIES = {
     "css": css_library,
+    "cue": cue_library,
+    "dockerfile": dockerfile_library,
     "elixir": elixir_library,
+    "gherkin": gherkin_library,
     "go_module": go_module_library,
     "graphql": graphql_library,
     "html": html_library,
     "html_template": html_template_library,
     "json": json_library,
+    "jsonnet": jsonnet_library,
+    "jupyter": jupyter_library,
+    "latex": latex_library,
     "markdown": markdown_library,
+    "nix": nix_library,
+    "pkl": pkl_library,
     "powershell": powershell_source_library,
     "shell": shell_library,
     "starlark": starlark_library,
     "toml": toml_library,
+    "typst": typst_library,
     "xml": xml_library,
     "yaml": yaml_library,
 }
@@ -62,6 +80,10 @@ def _suffixes(extensions):
     return {"names": [], "suffixes": ["." + extension for extension in extensions]}
 
 _KINDS = LEFTOVER_NAMES | {
+    family: _suffixes(SOURCE_EXTENSIONS[family])
+    for family in ["cue", "gherkin", "jsonnet", "jupyter", "latex", "nix", "pkl", "typst"]
+} | {
+    "dockerfile": {"names": ["Containerfile", "Dockerfile"], "suffixes": [".Containerfile", ".Dockerfile", ".containerfile", ".dockerfile"]},
     "html_template": _suffixes(
         [extension for extension in SOURCE_EXTENSIONS["html_template"] if extension not in HTML_TEMPLATE_ENGINES and "." + extension not in LEFTOVER_NAMES["html"]["suffixes"]] +
         [page.removeprefix(".") + "." + engine for page in LEFTOVER_NAMES["html"]["suffixes"] for engine in HTML_TEMPLATE_ENGINES],

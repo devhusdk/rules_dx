@@ -1,1 +1,1 @@
-int dep_value(void) { return 1; }
+extern "C" int dep_value() { return 1; }

@@ -1,6 +1,7 @@
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:test_macros.bzl", "dx_diagnostics_test")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
@@ -68,4 +69,32 @@ json_library(
     name = "json_files",
     testonly = True,
     srcs = ["spaces.json"],
+)
+
+typescript_library(
+    name = "typescript_files",
+    testonly = True,
+    srcs = ["testdata/clean.ts"],
+    isolated_typecheck = False,
+    out_dir = "typescript_files_out",
+    tsconfig = {"compilerOptions": {"declaration": True}},
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "testdata/isolated_declarations.ts",
+        "testdata/lint.js",
+        "testdata/missing_dep.ts",
+        "testdata/syntax_error.ts",
+        "testdata/type_error.ts",
+        "testdata/unformatted.ts",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

@@ -1,4 +1,4 @@
 /** @param {number} n */
 export function double(n) {
-  return n * 2;
+	return n * 2;
 }

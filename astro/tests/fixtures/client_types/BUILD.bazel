@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
+load("//astro:defs.bzl", "astro_library")
 load("//core:defs.bzl", "starlark_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
@@ -62,4 +63,10 @@ upstream_js_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+astro_library(
+    name = "astro_files",
+    srcs = ["page.astro"],
+    deps = [":posts"],
 )

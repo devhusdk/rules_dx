@@ -104,6 +104,7 @@ _HUB_TARGET_OPTS = [
 
 genquery(
     name = "cargo_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|rust_.*) rule$', deps(@dx_quality_crates//:_workspace_deps, 4) + deps(@dx_quality_crates//deadnix__deadnix, 3) + deps(@dx_quality_crates//toml, 3) + deps(@dx_quality_crates//toml07, 3))",
     opts = _HUB_TARGET_OPTS,
     scope = [
@@ -116,6 +117,7 @@ genquery(
 
 genquery(
     name = "maven_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|java_plugin|jvm_import) rule$', siblings(@maven//:junit_junit))",
     opts = _HUB_TARGET_OPTS,
     scope = ["@maven//:junit_junit"],
@@ -123,6 +125,7 @@ genquery(
 
 genquery(
     name = "npm_hub_targets",
+    testonly = True,
     expression = "kind('^(alias|npm_.*) rule$', siblings(//javascript/tests/fixtures/node_app:node_modules/semver))",
     opts = _HUB_TARGET_OPTS,
     scope = ["//javascript/tests/fixtures/node_app:node_modules/semver"],

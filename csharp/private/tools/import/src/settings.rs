@@ -169,7 +169,7 @@ impl Settings {
                 self.manual(
                     file,
                     "files that it copies beside the program",
-                    "list them in `data` of the BUILD target, and open them by their path from the workspace root",
+                    "list them in `content_files` of the BUILD target",
                 );
             }
             _ => {}

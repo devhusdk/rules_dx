@@ -1,0 +1,44 @@
+load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
+load("//core:defs.bzl", "starlark_library")
+load("//haskell:defs.bzl", "haskell_binary")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(default_testonly = True)
+
+# gazelle:exclude Greeting
+# gazelle:exclude configure
+# gazelle:resolve haskell Greeting.Setup :greeting
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":Tools/Hello",
+    expected = "hello-configure",
+)
+
+haskell_cabal_library(
+    name = "greeting",
+    package_name = "greeting",
+    srcs = [
+        "Greeting/Setup.hs",
+        "Setup.hs",
+        "configure",
+        "greeting.cabal",
+    ],
+    haddock = False,
+    version = "1",
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_binary(
+    name = "Tools/Hello",
+    srcs = ["Tools/Hello.hs"],
+    deps = [
+        ":greeting",
+        "//haskell/lib:base",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

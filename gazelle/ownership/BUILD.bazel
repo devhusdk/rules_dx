@@ -59,6 +59,7 @@ go_library(
     srcs = [
         "doc.go",
         "file_groups.go",
+        "helm.go",
         "lang.go",
         "leftovers.go",
         "links.go",

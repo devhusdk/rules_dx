@@ -52,6 +52,7 @@ type family struct {
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
 	references     referencesFunc
+	collect        func(args language.GenerateArgs, rep common.Reporter) (srcs, subcharts []string)
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
 	resolved       []string
 	config         string
@@ -78,7 +79,7 @@ var dedicatedFamilies = []family{
 	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
 	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isYAML, sniff: isAPISpec},
-	{kind: "helm_library", target: "helm", defs: "helm:defs.bzl", isSource: isHelmChart},
+	{kind: helmKind, target: helmTarget, defs: "helm:defs.bzl", isSource: isHelmChart, collect: chartFiles},
 }
 
 //go:embed source_extensions.json
@@ -172,7 +173,7 @@ func isTerraform(name string) bool {
 }
 
 func isHelmChart(name string) bool {
-	return name == "Chart.yaml"
+	return name == helmManifest
 }
 
 func isYAML(name string) bool { return hasExtension("yaml")(name) }
@@ -257,6 +258,9 @@ func kinds() map[string]rule.KindInfo {
 		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
 		}
+		if f.collect != nil {
+			info.MergeableAttrs[helmSubcharts] = true
+		}
 		for _, attr := range f.resolved {
 			info.ResolveAttrs[attr] = true
 		}
@@ -295,15 +299,21 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		listed := owners.Where(func(o common.Owner) bool {
 			return o.LeavesOut() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
 		})
-		var srcs []string
-		for _, name := range args.RegularFiles {
-			if f.matches(name, heads) && !listed[name] {
-				srcs = append(srcs, name)
-			}
+		var srcs, subcharts []string
+		if f.collect != nil {
+			srcs, subcharts = f.collect(args, rep)
+		} else {
+			srcs = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !f.matches(name, heads) })
 		}
+		srcs = slices.DeleteFunc(srcs, func(name string) bool { return listed[name] })
 		r := f.rule(entries, srcs, owns)
 		if r == nil {
 			continue
+		}
+		if f.collect != nil {
+			entries.SetInherited(r, helmSubcharts, nil, subcharts, func(entry string, kind common.EntryKind) bool {
+				return kind == common.MissingEntry || kind == common.FileEntry && owns(f, entry)
+			})
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, f.imports(args, r, rep))
@@ -350,6 +360,9 @@ func (f family) rule(entries *common.Entries, srcs []string, owns func(f family,
 
 func (f family) couldWrite(args language.GenerateArgs, entry string) bool {
 	name, local := common.LocalSource(args.Rel, entry)
+	if f.collect != nil {
+		return local
+	}
 	return local && !strings.Contains(name, "/") && f.isSource(name)
 }
 
@@ -682,6 +695,7 @@ func NewLanguage() language.Language {
 }
 
 func init() {
+	common.RegisterFolderOwner(chartOwner)
 	common.RegisterLanguage(NewLanguage)
 	for _, f := range leftoverFamilies {
 		common.RegisterFileLibrary(f.kind, f.target)

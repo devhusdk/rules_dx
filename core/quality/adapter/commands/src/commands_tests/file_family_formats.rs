@@ -164,7 +164,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
     let rb = Path::new("/scratch/Sample.rb");
     assert_argv(
         &rubocop_format_check(Path::new(BIN), &[rb], None),
-        &["--display-only-correctable"],
+        &["--display-only-correctable", "--force-exclusion"],
         &[
             ("--format", "json"),
             ("--cache", "false"),
@@ -173,13 +173,13 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
     );
     assert_argv(
         &rubocop_format_fix(Path::new(BIN), &[rb], None),
-        &["--fix-layout"],
+        &["--fix-layout", "--force-exclusion"],
         &[("--cache", "false")],
     );
     for (unsafe_fixes, flag) in [(false, "--autocorrect"), (true, "--autocorrect-all")] {
         assert_argv(
             &rubocop_lint_fix(Path::new(BIN), &[rb], None, unsafe_fixes),
-            &[flag],
+            &[flag, "--force-exclusion"],
             &[("--cache", "false"), ("--except", "Layout")],
         );
     }

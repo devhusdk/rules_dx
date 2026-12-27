@@ -58,7 +58,10 @@ pub fn is_config_name(name: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn is_listed_name(name: &str) -> bool {
-    name == GO_MOD || is_config_name(name)
+    [GO_MOD, MANIFEST].contains(&name)
+        || root_config_names()
+            .filter_map(|own| own.rsplit('/').next())
+            .any(|own| own == name)
 }
 
 #[inline]

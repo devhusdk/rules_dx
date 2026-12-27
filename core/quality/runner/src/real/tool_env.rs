@@ -314,6 +314,8 @@ fn results(codes: &[i32], phrases: &[&str], report: Report) -> Results {
     }
 }
 
+const RUBOCOP_MISSING: [&str; 2] = ["cannot load such file -- ", "Unable to find gem "];
+
 pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
     let codes: &[i32] = match tool_id {
         "bicep" if subcommand == "format" => &[0],
@@ -330,7 +332,7 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
-        "jsonnetfmt" | "opa" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
+        "jsonnetfmt" | "opa" | "prettier" | "remark" | "rubocop" | "tflint" | "vale" => &[0, 1, 2],
         "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
@@ -369,6 +371,7 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
             "Failed to parse API description at ",
             "Something went wrong when processing ",
         ],
+        "rubocop" => RUBOCOP_MISSING.to_vec(),
         _ => Vec::new(),
     };
     results(codes, &phrases, report)
@@ -379,7 +382,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "ansible_lint" => (&[0, 2, 8], Report::None),
         "bicep" => (&[0], Report::None),
         "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
-        | "rubocop" | "sqlfluff" => (&[0, 1], Report::Files),
+        | "sqlfluff" => (&[0, 1], Report::Files),
         "dart" => (&[0, 65], Report::Files),
         "djlint" => (&[0, 1], Report::None),
         "erlfmt" => (&[0, 1, 4], Report::Files),
@@ -392,6 +395,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         _ => (&[0, 1, 2], Report::Files),
     };
     let phrases: &[&str] = match tool_id {
+        "rubocop" => &RUBOCOP_MISSING,
         "sqlfluff" => &[" unfixable linting violations found]"],
         _ => &[],
     };

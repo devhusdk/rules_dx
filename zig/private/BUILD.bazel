@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//zig:defs.bzl", "zig_library")
 load(":mode.bzl", "zig_release_fast")

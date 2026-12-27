@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:ignore
 exports_files(
     [
         "only_data.sh",

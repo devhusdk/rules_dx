@@ -45,6 +45,12 @@ def lists_findings(tool_id):
     """Returns whether a tool's config quotes the text the tool reports, so the tool must not check its own config."""
     return tool_id in _LISTS_FINDINGS
 
+_FORMAT_NEEDS_CONFIG = {tool.id: True for tool in TOOLS if tool.config.format_needs_config}
+
+def format_needs_config(tool_id):
+    """Returns whether a tool formats only targets that have a config of it."""
+    return tool_id in _FORMAT_NEEDS_CONFIG
+
 def base_dirs():
     """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
     return _BASE_DIRS

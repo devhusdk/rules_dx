@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::cell::OnceCell;
 use core::fmt::{self, Display, Formatter};
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
@@ -589,10 +590,45 @@ pub(super) fn emit_text(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             item.advice()
         ))?;
     }
-    for item in &found.unchecked {
-        check_stdout_write(writeln!(out, "not checked: {item}"))?;
+    for line in unchecked_lines(&found.unchecked) {
+        check_stdout_write(writeln!(out, "not checked: {line}"))?;
     }
     Ok(())
+}
+
+fn unchecked_lines(unchecked: &[Unchecked]) -> Vec<String> {
+    let mut unlabelled: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    for item in unchecked {
+        if let Lacking::Label { ref name, .. } = item.reason {
+            unlabelled
+                .entry((&item.set, &item.manifest))
+                .or_default()
+                .push(name);
+        }
+    }
+    let mut lines = Vec::new();
+    for item in unchecked {
+        let key = (item.set.as_str(), item.manifest.as_str());
+        let grouped = matches!(item.reason, Lacking::Label { .. })
+            .then(|| unlabelled.get(&key))
+            .flatten()
+            .filter(|names| names.len() > 1);
+        let line = grouped.map_or_else(
+            || item.to_string(),
+            |names| {
+                format!(
+                    "{}: {} (declared in {}): they have no label in the hub",
+                    item.set,
+                    names.join(", "),
+                    item.manifest
+                )
+            },
+        );
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines
 }
 
 pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32> {

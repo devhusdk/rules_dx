@@ -43,14 +43,16 @@ def _hex_repo_impl(rctx):
     ) for package in packages for archive in package["archives"]])
     for package in packages:
         name = package["name"]
+        annotated = rctx.attr.build_files.get(name)
         lang = "elixir" if rctx.path(name + "/" + rctx.attr.manifest).exists else "erlang"
-        rctx.file(name + "/BUILD.bazel", build_file(package, lang))
+        rctx.file(name + "/BUILD.bazel", rctx.read(annotated) if annotated else build_file(package, lang))
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 
 hex_repo = repository_rule(
     implementation = _hex_repo_impl,
     attrs = {
+        "build_files": attr.string_keyed_label_dict(allow_files = True, doc = "The BUILD files that replace the written ones, by package name."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
         "manifest": attr.string(mandatory = True, doc = "The hex manifest file name that marks an Elixir package."),
     },

@@ -14,14 +14,12 @@ SOURCES = {
     "go/bench.bzl": "def go_bench(name):\n    x = name\n\ndef _own():\n    pass\n",
     "go/extensions.bzl": "go = module_extension()\n",
     "go/private.bzl": "go_secret = _go_secret\n",
-    "go/repositories.bzl": "go_archive = _go_archive\n",
     "empty/defs.bzl": "EmptyInfo = _EmptyInfo\n",
 }
 PUBLIC = [
     "//go:defs.bzl",
     "//go:bench.bzl",
     "//go:extensions.bzl",
-    "//go:repositories.bzl",
     "//empty:defs.bzl",
 ]
 
@@ -39,14 +37,6 @@ def test_every_public_file_lists_its_rules_and_macros() -> None:
     assert rows(page, "Rules and macros") == [
         ["@rules_dx//go:bench.bzl", "go_bench"],
         ["@rules_dx//go:defs.bzl", "go_library`, `go_test"],
-    ]
-
-
-def test_repository_rules_have_their_own_table() -> None:
-    """List repository rules apart from the rules a BUILD file loads."""
-    page = supported_surface.render(PUBLIC, SOURCES, {})
-    assert rows(page, "Repository rules") == [
-        ["@rules_dx//go:repositories.bzl", "go_archive"]
     ]
 
 

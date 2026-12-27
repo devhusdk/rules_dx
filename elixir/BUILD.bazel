@@ -15,7 +15,6 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
-    "repositories.bzl",
 ])
 
 module_srcs(
@@ -44,6 +43,5 @@ starlark_library(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "repositories.bzl",
     ],
 )

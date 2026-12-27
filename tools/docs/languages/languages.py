@@ -28,7 +28,7 @@ LOAD = re.compile(
 LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
 ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
-EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
+EXTENSIONS = "extensions.bzl"
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
@@ -129,9 +129,7 @@ def facts() -> dict[str, Row]:
 def entry_points(root: Path, lang: str) -> dict[str, str]:
     """Return the rules and macros a language exports, each with its .bzl file."""
     files = sorted(
-        path.name
-        for path in (root / lang).glob("*.bzl")
-        if not path.name.endswith(EXTENSION_FILES)
+        path.name for path in (root / lang).glob("*.bzl") if path.name != EXTENSIONS
     )
     return {
         name: f"{lang}/{bzl}"

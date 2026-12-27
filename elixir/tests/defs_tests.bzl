@@ -3,9 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "target_test")
-load("//elixir:repositories.bzl", "hex_package")
 load("//elixir/private:defs.bzl", "app_sources", "escript_headers", "helper_first")
-load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
+load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url")
 load("//elixir/private:kwargs.bzl", "COVER_LOAD", "elixir_app_kwargs", "elixir_app_mod_entry", "elixir_kwargs")
 load("//elixir/private/lock:hex_repo.bzl", "build_file")
 
@@ -38,7 +37,6 @@ def elixir_wrapper_contract_tests(name):
             expect_equal("elixir guard is a select by default", type(elixir_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("elixir guard stays with a user list", type(elixir_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
             expect_equal("elixir keeps user tags", elixir_kwargs({"tags": ["t"]})["tags"], ["t"]),
-            expect_equal("the public hex_package is the private rule", hex_package == _hex_package, True),
             expect_equal("default apps own the glob", app_sources({}, _glob), ["lib/**/*.ex!"]),
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.ex"]}, _glob), ["lib/a.ex"]),
             expect_equal("warnings follow the repo flag by default", type(elixir_app_kwargs({}, [])["elixirc_opts"]), "select"),

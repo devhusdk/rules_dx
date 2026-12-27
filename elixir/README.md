@@ -33,28 +33,35 @@ The hub holds one `elixir_app` per locked package. An entry that is not from
 `hexpm`, such as a `:git` or `:path` dependency, fails with a message that
 names it.
 
-### One Hex package by hand
+### Your own BUILD file for a package
 
-To pin a single package yourself, declare it once in `MODULE.bazel` with its
-version and the tarball sha256. Nothing runs `mix deps.get`, and no Hex or
-Mix home is read.
+When a package needs more than the target dx writes for it, such as extra
+compiler options, write the BUILD file yourself and name it in `MODULE.bazel`:
 
-```python
-hex_package = use_repo_rule("@rules_dx//elixir:repositories.bzl", "hex_package")
-
-hex_package(
-    name = "jason",
+```starlark
+hex.annotation(
     build_file = "//third_party:jason.BUILD.bazel",
     package = "jason",
-    sha256 = "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b",
-    version = "1.4.4",
 )
 ```
 
-Your build file declares the package as an `elixir_app` with
-`visibility = ["//visibility:public"]`. Depend on that target, for example
-`@jason//:jason` when the build file names it `jason`. A wrong sha256 fails
-the fetch.
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_app")
+
+elixir_app(
+    name = "jason",
+    app_version = "1.4.4",
+    visibility = ["//visibility:public"],
+    warnings_as_errors = False,
+)
+```
+
+- The version and the download still come from `hex.lock.json`.
+- Name the target like the package, so that `@hex//jason` finds it.
+- Another package of the hub is `//<name>`, for example `//decimal`.
+- The annotations of the root module apply to every hub. Those of a dependency
+  apply only to the hubs it declares.
+- An annotation for a package that no lock holds is an error.
 
 ### Adopt a Mix project
 

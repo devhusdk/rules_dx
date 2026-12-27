@@ -11,6 +11,7 @@ package(
 exports_files([
     "hex.lock.json",
     "mix.exs",
+    "thoas.BUILD.bazel",
 ])
 
 erlang_app(
@@ -34,7 +35,10 @@ erlang_escript_archive(
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "thoas.BUILD.bazel",
+    ],
 )
 
 dx_lock_check(

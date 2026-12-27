@@ -8,7 +8,6 @@ from pathlib import Path
 
 EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
 EXTENSIONS = "extensions.bzl"
-REPOSITORIES = "repositories.bzl"
 PAGE = """\
 # Supported Surface
 
@@ -37,11 +36,6 @@ python = use_extension("@rules_dx//python:extensions.bzl", "python")
 The extensions that belong to no language are in
 `@rules_dx//core:extensions.bzl`.
 
-## Repository rules
-
-`MODULE.bazel` calls these through `use_repo_rule`:
-
-{repositories}
 ## Rule names
 
 dx names rules `<language>_<kind>`, so `py_library` is `python_library`,
@@ -115,18 +109,9 @@ def render(
     files = exports(
         [label for label in labels if not label.endswith(f":{EXTENSIONS}")], sources
     )
-    repositories = {
-        label: names
-        for label, names in files.items()
-        if label.endswith(f":{REPOSITORIES}")
-    }
-    rules = {
-        label: names for label, names in files.items() if label not in repositories
-    }
     return PAGE.format(
-        rules=file_table(rules, "Rules and macros"),
-        repositories=file_table(repositories, "Repository rules"),
-        names=name_table(upstream, rules),
+        rules=file_table(files, "Rules and macros"),
+        names=name_table(upstream, files),
     )
 
 

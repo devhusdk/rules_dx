@@ -2,7 +2,7 @@
 
 load("//core:fetch_files.bzl", "fetch_files")
 
-visibility(["//elixir", "//elixir/private/lock", "//elixir/private/toolchain", "//elixir/tests", "//erlang/private/toolchain"])
+visibility(["//elixir/private/lock", "//elixir/private/toolchain", "//elixir/tests", "//erlang/private/toolchain"])
 
 HEX_REPO = "https://repo.hex.pm/tarballs/"
 
@@ -33,8 +33,6 @@ def hex_extract(rctx, releases):
     rctx.delete("_hex")
 
 def _hex_package_impl(rctx):
-    if (rctx.attr.build_file == None) == (rctx.attr.build_file_content == ""):
-        fail("hex_package needs exactly one of build_file and build_file_content")
     hex_extract(rctx, [struct(
         output = ".",
         package = rctx.attr.package,
@@ -43,18 +41,14 @@ def _hex_package_impl(rctx):
         version = rctx.attr.version,
     )])
     rctx.file("REPO.bazel", "")
-    if rctx.attr.build_file != None:
-        rctx.file("BUILD.bazel", rctx.read(rctx.attr.build_file))
-    else:
-        rctx.file("BUILD.bazel", rctx.attr.build_file_content)
+    rctx.file("BUILD.bazel", rctx.attr.build_file_content)
     return rctx.repo_metadata(reproducible = True)
 
 hex_package = repository_rule(
     implementation = _hex_package_impl,
     doc = "Fetches one pinned package release from repo.hex.pm.",
     attrs = {
-        "build_file": attr.label(allow_single_file = True, doc = "BUILD file for the package sources."),
-        "build_file_content": attr.string(doc = "BUILD file text for the package sources."),
+        "build_file_content": attr.string(mandatory = True, doc = "BUILD file text for the package sources."),
         "package": attr.string(mandatory = True, doc = "Hex package name."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the release tarball."),
         "version": attr.string(mandatory = True, doc = "Exact release version."),

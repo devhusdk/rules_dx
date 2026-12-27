@@ -3185,6 +3185,10 @@ hex_dev.lock(
     name = "erlang_lock_deps",
     lock = "//erlang/tests/conformance/lock:hex.lock.json",
 )
+hex_dev.annotation(
+    build_file = "//erlang/tests/conformance/lock:thoas.BUILD.bazel",
+    package = "thoas",
+)
 use_repo(hex_dev, "elixir_app_deps", "erlang_lock_deps")
 
 register_toolchains(

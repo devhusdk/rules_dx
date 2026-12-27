@@ -756,7 +756,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"fortran":    {ecosystem: "fpm"},
 		"fsharp":     {ecosystem: "nuget"},
 		"go":         {ecosystem: "go", declares: "go.mod", create: true},
-		"haskell":    {ecosystem: "cabal", unread: true},
+		"haskell":    {ecosystem: "cabal"},
 		"java":       {ecosystem: "maven"},
 		"javascript": {ecosystem: "npm", create: true},
 		"julia":      {ecosystem: "julia"},
@@ -810,7 +810,6 @@ func TestUnresolvedImportSaysWhetherTheUnreadLockIsDeclared(t *testing.T) {
 		declared = "dx does not find modules in %s yet, so a package from it needs a mapping; add "
 	)
 	for _, lang := range []struct{ name, extension, lock string }{
-		{"haskell", "cabal", "cabal.lock.json"},
 		{"ocaml", "opam", "opam.lock.json"},
 	} {
 		use := fmt.Sprintf("bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//%s:extensions.bzl\", %q)\n", lang.name, lang.extension)

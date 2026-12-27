@@ -27,7 +27,7 @@
 				"tag": "lock",
 				"hub": "hackage",
 				"resolver": "@rules_dx//haskell/private/tools/lock",
-				"imports": "name",
+				"imports": "provides",
 				"import": {
 					"files": ["stack.yaml", "package.yaml", "*.cabal"],
 					"tool": "@rules_dx//haskell/private/tools/import"

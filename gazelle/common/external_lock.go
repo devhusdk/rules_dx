@@ -212,12 +212,12 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 		if pkgs, ok := m.provides[candidate]; ok {
 			labels := make([]label.Label, 0, len(pkgs))
 			for _, pkg := range pkgs {
-				labels = append(labels, label.Label{Repo: repo, Pkg: pkg, Name: path.Base(pkg)})
+				labels = append(labels, m.label(repo, pkg))
 			}
 			return labels, ""
 		}
 		i := strings.LastIndexAny(candidate, m.separators())
-		if i < 0 {
+		if i < 0 || m.listsModules() {
 			break
 		}
 		candidate = candidate[:i]
@@ -226,6 +226,17 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 		return m.Lookup(repo, fsharpCore)
 	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+}
+
+func (m *lockManifest) label(repo, pkg string) label.Label {
+	if m.listsModules() {
+		return label.New(repo, "", pkg)
+	}
+	return label.New(repo, pkg, path.Base(pkg))
+}
+
+func (m *lockManifest) listsModules() bool {
+	return m.entry.Ecosystem == "cabal"
 }
 
 func (m *lockManifest) ignoresCase() bool {

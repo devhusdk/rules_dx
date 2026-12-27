@@ -372,6 +372,7 @@ When no tag names a lockfile for an ecosystem, each file below applies to its ow
 | Ecosystem | File | Default `<repo>` |
 | --- | --- | --- |
 | `ansible` | `ansible.lock.json` | `ansible_collections` |
+| `cabal` | `cabal.lock.json` | `hackage` |
 | `composer` | `composer.lock.json` | `composer` |
 | `cpan` | `cpan.lock.json` | `cpan` |
 | `dub` | `dub.lock.json` | `dub` |
@@ -447,7 +448,8 @@ To choose a library, map the import to it with `# gazelle:resolve`.
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
 | `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
-| `haskell`, `ocaml`, `powershell` | One `resolve` line per import. |
+| `haskell` | `cabal.lock.json`, as `@<repo>//:<package>`. A module that no locked package has, such as `Data.Map`, resolves to the library that GHC ships, as `@dx_haskell_toolchains//lib:<package>`. |
+| `ocaml`, `powershell` | One `resolve` line per import. |
 | `ansible` | `ansible.lock.json`, as `@<repo>//<namespace.collection>`. See [Ansible imports](#ansible-imports). |
 
 ### Ansible imports

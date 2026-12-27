@@ -76,7 +76,7 @@ func TestDefinesMain(t *testing.T) {
 
 func TestIsStdLib(t *testing.T) {
 	for name, want := range map[string]bool{
-		"Prelude": true, "Data.List": true, "Control.Monad.State": true,
+		"Prelude": true, "Data.List": true, "Control.Monad.State": false, "Data.List.Split": false,
 		"GHC.Generics": true, "Data.Aeson": false, "Control.Lens": false, "Util": false,
 	} {
 		if got := IsStdLib(name); got != want {

@@ -22,11 +22,15 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 				t.Fatal(errs)
 			}
+			hub, below := "@"+e.Hub+"//", "@"+e.Hub+"//alpha"
+			if e.Ecosystem == "cabal" {
+				hub, below = "@"+e.Hub+"//:", ""
+			}
 			for imp, want := range map[string]string{
-				"alpha":           "@" + e.Hub + "//alpha",
-				"alpha/util":      "@" + e.Hub + "//alpha",
-				"alpha/util/deep": "@" + e.Hub + "//alpha-extra",
-				"alpha/util/x":    "@" + e.Hub + "//alpha",
+				"alpha":           hub + "alpha",
+				"alpha/util":      hub + "alpha",
+				"alpha/util/deep": hub + "alpha-extra",
+				"alpha/util/x":    below,
 			} {
 				got, _ := ExternalLabels(cfg, e.Ecosystem, imp)
 				if labelStrings(got) != want {
@@ -41,7 +45,7 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 				t.Fatal(errs)
 			}
 			got, _ = ExternalLabels(cfg, e.Ecosystem, "beta")
-			if want := "@" + e.Hub + "_sub//beta"; labelStrings(got) != want {
+			if want := strings.Replace(hub, "//", "_sub//", 1) + "beta"; labelStrings(got) != want {
 				t.Errorf("beta = %q, want %q", labelStrings(got), want)
 			}
 		})

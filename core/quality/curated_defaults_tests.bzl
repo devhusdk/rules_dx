@@ -2,7 +2,7 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
-load(":curated_defaults.bzl", "CURATED_DEFAULTS", "NO_LINTER", "default_tools")
+load(":curated_defaults.bzl", "CURATED_DEFAULTS", "NO_LINTER", "default_tools", "off_rows")
 load(":tool_config_docs.bzl", "default_tools_table", "off_tools_list", "tool_config_table")
 load(":tool_defs.bzl", "NO_MARKERS", "row", "tool")
 load(":tools.bzl", "TOOLS")
@@ -37,6 +37,14 @@ def _formatter(id, **off):
         ],
     )
 
+def _off_without_collision(tools):
+    """Returns the tool, capability and family of each row that is off without the tool it collides with."""
+    return [
+        (record["tool"], record["capability"], record["family"])
+        for record in off_rows(tools)
+        if "collides_with" not in record
+    ]
+
 def curated_defaults_unit_tests(name):
     starlark_test(
         name = name,
@@ -57,6 +65,16 @@ def curated_defaults_unit_tests(name):
                     "cc": {"format": ["a", "b", "d"], "lint": [], "typecheck": []},
                     "toml": {"format": ["a"], "lint": ["a", "b", "d"], "typecheck": []},
                 },
+            ),
+            expect_equal(
+                "a tool that is off without a tool it collides with is found",
+                _off_without_collision([_formatter("a"), _formatter("b", collides_with = "a"), _formatter("d", off = "It is broken.")]),
+                [("d", "format", "toml")],
+            ),
+            expect_equal(
+                "every tool runs by default or names the tool it collides with, except the two with an open problem",
+                _off_without_collision(TOOLS),
+                [("graphql_eslint", "typecheck", "graphql"), ("prettier", "format", "markdown")],
             ),
             expect_equal(
                 "the list of tools that are off names the family, the capability and the reason",

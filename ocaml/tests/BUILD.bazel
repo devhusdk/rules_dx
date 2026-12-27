@@ -625,8 +625,17 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "a dune C command names the last resource directory only",
-            one_resource_dir(["-resource-dir=compile", "-Wall", "-resource-dir=link", "-lm"]),
-            ["-Wall", "-resource-dir=link", "-lm"],
+            one_resource_dir([
+                "-resource-dir=compile",
+                "-Wall",
+                "-resource-dir=link",
+                "-lm",
+            ]),
+            [
+                "-Wall",
+                "-resource-dir=link",
+                "-lm",
+            ],
         ),
         expect_equal(
             "an Xcode link env names the SDK",

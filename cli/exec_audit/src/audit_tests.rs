@@ -494,8 +494,12 @@ fn the_tool_cquery_and_build_carry_the_shared_settings_and_end_with_the_label() 
 }
 
 #[test]
-fn no_sets_hint_lists_every_rust_triple() {
-    let hint = no_dependency_sets();
+fn no_sets_hint_names_the_repo_and_every_rust_triple() {
+    let hint = no_dependency_sets("dx");
+    assert!(
+        hint.contains("use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")"),
+        "{hint}"
+    );
     for triple in dx_platforms::RUST_TRIPLES {
         assert!(hint.contains(&format!("\"{triple}\",")), "{triple}: {hint}");
     }

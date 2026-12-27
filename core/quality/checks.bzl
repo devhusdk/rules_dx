@@ -36,13 +36,13 @@ def _checked_target(target):
     """Returns the target of a check for its private attribute, which passes no validations on, so a check builds only its results."""
     return Label("@@" + target)
 
-def dx_check_rule(kind, check_aspect, target_cfg = None):
-    """Makes the rule whose targets give the results of check_aspect on another target, which target_cfg, a transition, configures. By default a Mac checks an iOS-only target for the iOS simulator."""
+def dx_check_rule(kind, check_aspect, target_cfg = None, extra_attrs = {}):
+    """Makes the rule whose targets give the results of check_aspect on another target, which target_cfg, a transition, configures from extra_attrs. By default a Mac checks an iOS-only target for the iOS simulator."""
     return rule(
         implementation = _check_impl,
         initializer = _moved_check_initializer if target_cfg else _check_initializer,
         doc = "Gives the " + kind + " results of a target. Building it runs nothing; its output groups hold the results.",
-        attrs = {
+        attrs = extra_attrs | {
             "owner": attr.string(doc = "The name of the target, in this package, that dx reports the results under.", mandatory = True),
             "owner_compatible_with": attr.label_list(doc = "The target_compatible_with of the owner."),
             "target": attr.string(doc = "The label of the target to check.", mandatory = True),

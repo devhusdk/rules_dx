@@ -111,16 +111,20 @@ func (p pythonProject) largestFirst() []string {
 	})
 }
 
-func (p pythonProject) preferred(rel string) []string {
-	groups := p.largestFirst()
+func (p pythonProject) folderGroup(rel string) (string, bool) {
 	for dir := path.Clean(rel); ; dir = path.Dir(dir) {
-		if own, ok := p.folders[dir]; ok {
-			return append([]string{own}, groups...)
-		}
-		if dir == "." {
-			return groups
+		if own, ok := p.folders[dir]; ok || dir == "." {
+			return own, ok
 		}
 	}
+}
+
+func (p pythonProject) preferred(rel string) []string {
+	groups := p.largestFirst()
+	if own, ok := p.folderGroup(rel); ok {
+		return append([]string{own}, groups...)
+	}
+	return groups
 }
 
 func readPythonProject(c *config.Config, src externalSource) pythonProject {
@@ -263,6 +267,27 @@ func PythonDepGroup(c *config.Config, rel, written string, deps []label.Label) (
 		return "", ""
 	}
 	return "", "no dependency group has all of " + strings.Join(listed, ", ")
+}
+
+// Why: the checks of a library without a dep_group take each package from a group that has it, so only a group named for the folder is better.
+func PythonLibraryDepGroup(c *config.Config, rel, written string, deps []label.Label) (group, problem string) {
+	if len(deps) == 0 {
+		return "", ""
+	}
+	group, problem = PythonDepGroup(c, rel, written, deps)
+	if written != "" {
+		return "", problem
+	}
+	named := func(p pythonProject) bool { own, ok := p.folderGroup(rel); return ok && own == group }
+	if !slices.ContainsFunc(pythonScopeOf(c).all, named) {
+		return "", ""
+	}
+	return group, ""
+}
+
+func NoticeLibraryDepGroup(c *config.Config, r *rule.Rule, from label.Label, problem string) {
+	buildFile := BuildFilePath(c, from.Pkg)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("dx check skips %s %q in %s: %s", r.Kind(), r.Name(), buildFile, problem)})
 }
 
 func NoticeDepGroup(c *config.Config, r *rule.Rule, from label.Label, problem string) {

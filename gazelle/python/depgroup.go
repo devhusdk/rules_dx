@@ -40,9 +40,13 @@ func setDepGroup(c *config.Config, r *rule.Rule, from label.Label) {
 	for _, dep := range common.ListedStrings(importer.Attr("deps")) {
 		deps = append(deps, common.CanonicalLabel(from, dep))
 	}
-	group, problem := common.PythonDepGroup(c, from.Pkg, written, deps)
+	find, notice := common.PythonDepGroup, common.NoticeDepGroup
+	if r.Kind() == libraryKind {
+		find, notice = common.PythonLibraryDepGroup, common.NoticeLibraryDepGroup
+	}
+	group, problem := find(c, from.Pkg, written, deps)
 	if problem != "" {
-		common.NoticeDepGroup(c, r, from, problem)
+		notice(c, r, from, problem)
 	}
 	if group != "" {
 		r.SetAttr(depGroupAttr, group)

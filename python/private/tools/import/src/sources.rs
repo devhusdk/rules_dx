@@ -1,5 +1,6 @@
 use crate::{MANIFEST, manifest};
 use alloc::collections::BTreeMap;
+use dx_import::code::Project;
 use dx_import::{Request, Unmoved};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,6 +36,17 @@ pub(crate) fn project_folder(file: &str) -> &str {
         (parent, "requirements") if kind_of(file) == Kind::Requirements => parent,
         _ => folder,
     }
+}
+
+pub(crate) type Files = Vec<(String, Project)>;
+
+pub(crate) fn by_folder(projects: Files) -> BTreeMap<String, Files> {
+    let mut folders: BTreeMap<String, Files> = BTreeMap::new();
+    for (file, project) in projects {
+        let folder = project_folder(&file).to_owned();
+        folders.entry(folder).or_default().push((file, project));
+    }
+    folders
 }
 
 pub(crate) fn chosen(request: &Request) -> (Vec<String>, Vec<Unmoved>) {

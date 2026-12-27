@@ -94,7 +94,7 @@ def _powershell_docs_impl(ctx):
             api_json = depset([action.api_json]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "powershell", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 powershell_docs = rule(

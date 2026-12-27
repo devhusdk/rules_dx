@@ -2,10 +2,12 @@
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "ZigModuleInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load("//tools/docs/zig:defs.bzl", "zig_shard_action")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//zig/private"])
+
+ZIG_DOCS_ATTRS = DOCS_ATTRS
 
 def _zig_docs_shard(target, ctx):
     if _ZigModuleInfo not in target or DocsShardInfo in target:
@@ -18,7 +20,7 @@ def _zig_docs_shard(target, ctx):
     return zig_shard_action(ctx, own, docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._zig_dump, ctx.executable._zig_extract).shard
 
 def _real_zig_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_zig_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _zig_docs_shard(target, ctx))
 
 real_zig_docs_aspect = aspect(
     implementation = _real_zig_docs_aspect_impl,
@@ -38,3 +40,5 @@ real_zig_docs_aspect = aspect(
     },
     fragments = ["cpp"],
 )
+
+zig_library_docs = docs_rule(real_zig_docs_aspect)

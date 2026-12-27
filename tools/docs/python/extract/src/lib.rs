@@ -665,7 +665,7 @@ fn reached_symbol(
     if !incomplete.is_empty() {
         extensions.push(extension(KEY_INCOMPLETE, &incomplete.join(";")));
     }
-    let file = text(def, "relative_package_filepath");
+    let file = text(def, "filepath");
     let mapped = if file.is_empty() {
         None
     } else {

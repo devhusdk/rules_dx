@@ -51,7 +51,7 @@ def _perl_docs_impl(ctx):
             pod_json = depset([action.pod_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "perl", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 perl_docs = rule(

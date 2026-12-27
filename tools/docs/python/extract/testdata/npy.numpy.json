@@ -15,7 +15,7 @@
 			],
 			"value": "Numpy style."
 		},
-		"filepath": "/root/npy/__init__.py",
+		"filepath": "npy/__init__.py",
 		"is_class_private": false,
 		"is_deprecated": false,
 		"is_exported": false,
@@ -67,7 +67,7 @@
 					"value": "Scale values.\n\nParameters\n----------\nvalues : list of int\n    The values.\nfactor : int\n    The factor.\n\nReturns\n-------\nlist of int\n    The scaled values."
 				},
 				"endlineno": 19,
-				"filepath": "/root/npy/__init__.py",
+				"filepath": "npy/__init__.py",
 				"is_class_private": false,
 				"is_deprecated": false,
 				"is_exported": false,

@@ -13,7 +13,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
@@ -30,6 +30,7 @@ load(
     _OCamlSignatureInfo = "OCamlSignatureInfo",
 )
 load("//ocaml/private/rules:signature.bzl", _ocaml_signature = "ocaml_signature")
+load("//tools/docs/ocaml:aspect.bzl", "OCAML_DOCS_ATTRS", "ocaml_library_docs")
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
 load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 
@@ -107,7 +108,7 @@ def _library_forward_rule(provider, name, extra_providers = None, extra_attrs = 
     return dx_library_forward_rule(
         _OCAML_LANGUAGE,
         dx_forward_spec(
-            extra_attrs = extra_attrs,
+            extra_attrs = OCAML_DOCS_ATTRS | (extra_attrs or {}),
             extra_providers = extra_providers,
             provides = [provider, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo] + ([OCamlCmtInfo] if extra_providers else []),
             required_providers = [(provider, name), (_OCamlDepsInfo, "OCamlDepsInfo")],
@@ -291,12 +292,15 @@ def owned_sources(*files):
     """Returns the hand-written .ml and .mli files among the given labels."""
     return [f for f in files if type(f) == "string" and (f.endswith(".ml") or f.endswith(".mli"))]
 
+_OUTPUTS = {"docs": ocaml_library_docs}
+
 def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, forward_extra = {}):
+    options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dx_without_platform_kwargs(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
-    dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, checks = OCAML_CHECKS, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
+    dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, checks = OCAML_CHECKS, outputs = _OUTPUTS, **(dx_wrap_forward_kwargs(kwargs) | options | forward_extra))
 
 def ocaml_warnings_rejection(kind, name, opts, warnings_as_errors):
     """Returns the rejection for opts that change the warnings without warnings_as_errors = False, or None."""

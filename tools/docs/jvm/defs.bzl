@@ -41,7 +41,7 @@ def _shard_impl(ctx):
             api_json = depset([action.api_json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = language, package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 def _jvm_shard_rule(language, adapter, toolchains = [], extra_attrs = {}):

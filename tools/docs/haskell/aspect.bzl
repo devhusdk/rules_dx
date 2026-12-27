@@ -3,9 +3,11 @@
 load("@rules_haskell//haskell:providers.bzl", _HaskellInfo = "HaskellInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//haskell/private"])
+
+HASKELL_DOCS_ATTRS = DOCS_ATTRS
 
 def _haskell_docs_shard(target, ctx):
     if _HaskellInfo not in target or DocsShardInfo in target:
@@ -17,7 +19,7 @@ def _haskell_docs_shard(target, ctx):
     return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract).shard
 
 def _real_haskell_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_haskell_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _haskell_docs_shard(target, ctx))
 
 real_haskell_docs_aspect = aspect(
     implementation = _real_haskell_docs_aspect_impl,
@@ -35,3 +37,5 @@ real_haskell_docs_aspect = aspect(
         config_common.toolchain_type(HASKELL_TOOLCHAIN, mandatory = False),
     ],
 )
+
+haskell_library_docs = docs_rule(real_haskell_docs_aspect)

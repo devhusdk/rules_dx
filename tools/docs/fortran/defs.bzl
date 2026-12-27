@@ -63,7 +63,7 @@ def _fortran_docs_impl(ctx):
             ford_json = depset([action.json]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = "fortran", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 fortran_docs = rule(

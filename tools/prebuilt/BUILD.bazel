@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
+load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
@@ -238,7 +238,7 @@ recipe_config_tests(
 
 source_mode_tests(
     name = "source_mode_tests",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    target_compatible_with = only_on(["//tools/docs/ocaml:odoc_cell"]),
     tools = {
         "//ocaml/private/quality:zanuda_tool": "//ocaml/private/quality:zanuda",
         "//tools/docs/ocaml:odoc_tool": "//tools/docs/ocaml:odoc",

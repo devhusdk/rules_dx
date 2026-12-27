@@ -78,6 +78,7 @@ build_test(
 starlark_library(
     name = "roundtrip_sources",
     srcs = [
+        "testdata/grpc_go/MODULE.bazel",
         "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/java_app:BUILD.bazel",

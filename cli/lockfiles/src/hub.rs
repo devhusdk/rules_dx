@@ -1,3 +1,5 @@
+use alloc::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::{Error, checked, json};
@@ -46,9 +48,62 @@ pub fn packages(text: &str) -> Result<Vec<Package>, Error> {
         .collect()
 }
 
+#[inline]
+pub fn provides(text: &str) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    json(checked(text)?)?
+        .get("packages")
+        .and_then(Value::as_array)
+        .ok_or_else(|| Error::new("missing packages"))?
+        .iter()
+        .map(|entry| {
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Error::new("a package has no name"))?;
+            let provided = entry
+                .get("provides")
+                .and_then(Value::as_array)
+                .and_then(|names| {
+                    names
+                        .iter()
+                        .map(|provided| provided.as_str().map(str::to_owned))
+                        .collect::<Option<Vec<_>>>()
+                })
+                .ok_or_else(|| Error::new(format!("no readable \"provides\" for {name}")))?;
+            Ok((name.to_owned(), provided))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provides_lists_the_names_of_each_package_or_fails() {
+        let text = r#"{"packages": [{"name": "swift-nio", "provides": ["NIO", "NIOCore"]}, {"name": "plugin", "provides": []}]}"#;
+        let found = provides(text).expect("parses");
+        assert_eq!(found["swift-nio"], ["NIO", "NIOCore"]);
+        assert_eq!(found["plugin"], [""; 0]);
+        for (broken, message) in [
+            ("{}", "missing packages"),
+            (
+                r#"{"packages": [{"provides": []}]}"#,
+                "a package has no name",
+            ),
+            (
+                r#"{"packages": [{"name": "a"}]}"#,
+                "no readable \"provides\" for a",
+            ),
+            (
+                r#"{"packages": [{"name": "a", "provides": ["A", 1]}]}"#,
+                "no readable \"provides\" for a",
+            ),
+        ] {
+            let error = provides(broken).expect_err(broken);
+            assert_eq!(error.to_string(), message);
+        }
+    }
 
     #[test]
     fn packages_keep_their_order_and_repeats() {

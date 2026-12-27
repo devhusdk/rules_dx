@@ -279,7 +279,8 @@ Unused dependencies:
 Missing dependencies:
 
 - `go` sets list imports under the manifest's directory that no `require` covers: `missing: <set>: <import> (imported in <file>:<line>)`. Nested modules, `vendor` and `testdata` are skipped. Add a `require` to `go.mod` to fix it.
-- Other sets list packages that the lock holds but the manifest does not declare, when a source under the manifest's directory imports them. `bicep`, `maven`, `nuget` and `opam` sets are not checked, and an `npm` set only with a `pnpm-lock.yaml`. Workspace and path members are not candidates. A package imported under another name (`PyYAML` as `yaml`) is not found.
+- Other sets list packages that the lock holds but the manifest does not declare, when a source under the manifest's directory imports them. `bicep`, `maven`, `nuget` and `opam` sets are not checked, and an `npm` set only with a `pnpm-lock.yaml`. Workspace and path members are not candidates. Outside `swiftpm` sets, a package imported under another name (`PyYAML` as `yaml`) is not found.
+- `swiftpm` sets list the imported module, such as `NIO` of `swift-nio`. The names come from the lock file that `dx generate --apply` writes. When that file is missing or has no module names for a package, the run fails and names the file.
 - `cargo` sets with a hub also list a hub label that a target depends on but the manifest does not declare: `missing: <set>: <name> (used by <label>)`, with the first such target. A crate both checks find prints once.
 - JSON emits an `update_missing` warning per missing entry.
 

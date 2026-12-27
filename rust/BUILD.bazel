@@ -95,6 +95,58 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "runfiles",
+    actual = "@rules_rust//rust/runfiles",
+    visibility = ["//visibility:public"],
+)
+
+[
+    alias(
+        name = setting,
+        actual = "@rules_rust//rust/settings:" + setting,
+        visibility = ["//visibility:public"],
+    )
+    for setting in [
+        "clippy_flag",
+        "codegen_units",
+        "extra_exec_rustc_env",
+        "extra_exec_rustc_flag",
+        "extra_rustc_env",
+        "extra_rustc_flag",
+        "lto",
+        "per_crate_rustc_flag",
+    ]
+]
+
+label_flag(
+    name = "wasm_bindgen",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_cli",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_test",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "wasm_bindgen_test_runner",
+    build_setting_default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
 rust_library(
     name = "wasi_run",
     testonly = True,

@@ -24,7 +24,7 @@ _rust_binary = rust_upstream(_rust_binary_rule)
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
-_WASM_BINDGEN_CRATE = Label("@rules_rs//rs/private/wasm_bindgen:wasm_bindgen")
+_WASM_BINDGEN_CRATE = Label("//rust:wasm_bindgen")
 
 def _brings_crate(target, name):
     """Whether a rust_binary dep is, or depends on, a crate called name."""
@@ -163,7 +163,7 @@ _rust_browser_test_crate = rule(
     provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
-def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs, test_crate = None):
+def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs, test_crate = None, target = "web", bindgen_flags = []):
     """Declares a wasm-bindgen bundle and, when checks is set, the check targets of its sources. test_crate names the target to declare for the checks of a browser test, whose bundle leaves out the code under cfg(test)."""
     kwargs = cross_lint_compile_only(kwargs)
     kwargs = rust_target_lint(name, kwargs, test_crate)
@@ -182,7 +182,7 @@ def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs,
         **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs),
     )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
-    _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
+    _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = target, bindgen_flags = bindgen_flags, out_name = name, **private)
     dx_declare_checked(
         _rust_browser_forward,
         name = name,
@@ -209,10 +209,12 @@ def rust_wasm_bindgen_binary(
         edition = RUST_EDITION,
         visibility = None,
         allow_unsafe_code = False,
+        target = "web",
+        bindgen_flags = [],
         **kwargs):
-    """A Rust binary built for the browser and bundled with wasm-bindgen; deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
+    """A Rust binary built to WebAssembly and bundled with wasm-bindgen for target: web, bundler, nodejs, no-modules or deno. deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
     dx_require_srcs("rust_wasm_bindgen_binary", name, srcs)
-    _browser_bundle(name, srcs, crate_name, edition, visibility, RUST_CHECKS, rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code))
+    _browser_bundle(name, srcs, crate_name, edition, visibility, RUST_CHECKS, rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code), target = target, bindgen_flags = bindgen_flags)
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
@@ -293,8 +295,9 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
         name = name + "_upstream",
         wasm = wasm,
         tags = dx_upstream_tags(user_tags),
+        testonly = True,
         visibility = ["//visibility:private"],
-        **{k: v for k, v in upstream.items() if k != "visibility"},
+        **{k: v for k, v in upstream.items() if k not in ("testonly", "visibility")},
     )
     compatible_with = _browser_compatible_with(kwargs)
     rust_browser_crate(

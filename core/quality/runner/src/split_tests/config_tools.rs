@@ -354,6 +354,57 @@ fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell
 }
 
 #[test]
+fn shfmt_does_not_run_on_a_script_with_a_key_it_would_change() {
+    let files = [
+        ("a.sh", "echo a\n"),
+        ("keys.sh", "declare -A given\necho ${given[match-head]}\n"),
+        (
+            "quoted.sh",
+            "declare -A given\necho ${given[\"match-head\"]}\n",
+        ),
+    ];
+    for (id, capability, run) in [
+        ("shellcheck", "lint", &["a.sh", "keys.sh", "quoted.sh"][..]),
+        ("shfmt", "format", &["a.sh", "quoted.sh"][..]),
+    ] {
+        let shell = Tool {
+            class: "shell",
+            file: "a.sh",
+            id,
+        };
+        let mixed = batched_fixture(&shell, capability, &files);
+        let plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+        assert_eq!(plan.stages[0].files, run, "{id}: {:?}", plan.stages[0]);
+    }
+    let shfmt = Tool {
+        class: "shell",
+        file: "a.sh",
+        id: "shfmt",
+    };
+    let alone = batched_fixture(&shfmt, "format", &files[1..2]);
+    let mut none = capture(Vec::new());
+    none.convergence = Convergence::Stable;
+    none.rounds = 1;
+    let result = parsed(&alone, &none).unwrap();
+    let named: Vec<_> = result
+        .initial_diagnostics
+        .iter()
+        .map(|found| {
+            (
+                found.path.as_str(),
+                found.rule_id.as_str(),
+                found.severity(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [("keys.sh", "unquoted-array-key", Severity::Error)],
+        "{result:?}"
+    );
+}
+
+#[test]
 fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
     let fortran = Tool {
         class: "fortran",

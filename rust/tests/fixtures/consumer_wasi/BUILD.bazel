@@ -1,13 +1,12 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_proc_macro", "rust_test")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load(":acquisition.bzl", "consumer_wasi_acquisition_tests")
 
 package(default_testonly = True)
 
-cargo_build_script(
+rust_build_script(
     name = "consumer_wasi_build_script",
     srcs = ["build.rs"],
     crate_name = "consumer_wasi_build_script",

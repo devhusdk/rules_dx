@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtTest
 import Tasks.Board
@@ -5,6 +6,8 @@ import Tasks.Store
 
 Item {
     id: stage
+
+    readonly property string scratch: StandardPaths.writableLocation(StandardPaths.TempLocation).toString().replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, "")
 
     height: 120
     width: 320
@@ -49,12 +52,8 @@ Item {
             return dark;
         }
 
-        function init() {
-            failures.clear();
-        }
-
         function test_clicking_a_box_repaints_and_saves() {
-            const path = scratch + "/click.json";
+            const path = stage.scratch + "/click.json";
             const shown = board(path);
             compare(shown.width, 320);
             compare(shown.height, 72);
@@ -80,7 +79,7 @@ Item {
         }
 
         function test_keys_move_the_highlight_and_toggle() {
-            const shown = board(scratch + "/keys.json");
+            const shown = board(stage.scratch + "/keys.json");
             compare(shown.current, 0);
             keyClick(Qt.Key_Down);
             compare(shown.current, 1);
@@ -100,7 +99,7 @@ Item {
         }
 
         function test_text_renders_with_the_pinned_fonts() {
-            const shown = board(scratch + "/text.json");
+            const shown = board(stage.scratch + "/text.json");
             const image = grabImage(shown);
             verify(darkPixels(image, 200, 0, 24) > 40);
             verify(darkPixels(image, 200, 24, 48) > 40);
@@ -108,8 +107,9 @@ Item {
         }
 
         function test_a_failed_save_is_reported() {
-            const path = scratch + "/missing/tasks.json";
+            const path = stage.scratch + "/missing/tasks.json";
             const shown = board(path);
+            failures.clear();
             failures.target = shown.tasks;
             mouseClick(shown, 12, 60);
             verify(shown.tasks.isDone(1));

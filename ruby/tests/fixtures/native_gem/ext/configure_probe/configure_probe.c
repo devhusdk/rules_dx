@@ -1,6 +1,7 @@
 #include <ruby.h>
 
-int bundled_answer(void);
+#include "bundled/bundled.h"
+#include "configure_probe.h"
 
 static VALUE Answer(VALUE self) {
   (void)self;
@@ -8,5 +9,6 @@ static VALUE Answer(VALUE self) {
 }
 
 RUBY_FUNC_EXPORTED void Init_configure_probe(void) {
-  rb_define_singleton_method(rb_define_module("ConfigureProbe"), "answer", Answer, 0);
+  rb_define_singleton_method(rb_define_module("ConfigureProbe"), "answer",
+                             Answer, 0);
 }

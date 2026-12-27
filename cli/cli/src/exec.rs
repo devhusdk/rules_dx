@@ -963,7 +963,7 @@ mod tests {
         let slot = scratch.path().join("pool").join("1");
         let busy = scratch.path().join("pool").join(".dx").join("1.busy");
         let switching = lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
-        let refusal = hold_slot(Command::Build, &slot, Duration::from_millis(100))
+        let refusal = hold_slot(Command::Build, &slot, Duration::ZERO)
             .expect("in a slot")
             .expect_err("refused");
         assert_eq!(

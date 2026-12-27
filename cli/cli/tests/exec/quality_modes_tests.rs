@@ -748,7 +748,7 @@ fn a_missing_or_external_scope_fails_before_any_query() {
                 "nope.py",
                 2i32,
                 format!(
-                    "dx: invalid_scope: unknown path \"nope.py\": no such file or directory under the workspace\n{next}"
+                    "dx: invalid_scope: unknown path \"nope.py\": no such file or directory under the workspace; paths are relative to the workspace root, not the current directory\n{next}"
                 ),
                 0
             ),

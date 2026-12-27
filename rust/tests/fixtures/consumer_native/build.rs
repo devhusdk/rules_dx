@@ -3,7 +3,7 @@
 use core::error::Error;
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn Error>> {

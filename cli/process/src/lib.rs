@@ -1184,6 +1184,10 @@ pub fn disk_space(path: &Path) -> Option<DiskSpace> {
 #[must_use]
 #[inline]
 pub fn local_disk_space(path: &Path) -> Option<DiskSpace> {
+    local_disk_space_within(path, LOCAL_DISK_TIMEOUT)
+}
+
+fn local_disk_space_within(path: &Path, limit: Duration) -> Option<DiskSpace> {
     let path = path.to_path_buf();
     let (sender, receiver) = mpsc::channel();
     let _detached = thread::Builder::new()
@@ -1197,7 +1201,7 @@ pub fn local_disk_space(path: &Path) -> Option<DiskSpace> {
             sender.send(space).unwrap_or_default();
         })
         .ok()?;
-    receiver.recv_timeout(LOCAL_DISK_TIMEOUT).ok().flatten()
+    receiver.recv_timeout(limit).ok().flatten()
 }
 
 fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {

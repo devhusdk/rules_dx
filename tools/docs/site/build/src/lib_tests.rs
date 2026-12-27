@@ -62,31 +62,28 @@ fn routes_must_be_relative_markdown_paths_inside_the_book() {
     let cases = [
         ("README.md", ""),
         ("docs/README.md", ""),
-        (
-            "guide.txt",
-            "docs_site: route 'guide.txt' is not a Markdown page",
-        ),
+        ("guide.txt", "route 'guide.txt' is not a Markdown page"),
         (
             "/docs/README.md",
-            "docs_site: route '/docs/README.md' is not a relative clean path",
+            "route '/docs/README.md' is not a relative clean path",
         ),
         (
             "docs\\README.md",
-            "docs_site: route 'docs\\README.md' is not a relative clean path",
+            "route 'docs\\README.md' is not a relative clean path",
         ),
         (
             "docs/my page.md",
-            "docs_site: route 'docs/my page.md' is not a relative clean path",
+            "route 'docs/my page.md' is not a relative clean path",
         ),
         (
             "../escape.md",
-            "docs_site: route '../escape.md' has an empty or relative segment",
+            "route '../escape.md' has an empty or relative segment",
         ),
         (
             "docs//README.md",
-            "docs_site: route 'docs//README.md' has an empty or relative segment",
+            "route 'docs//README.md' has an empty or relative segment",
         ),
-        ("", "docs_site: a source route is empty"),
+        ("", "a source route is empty"),
     ];
     for (route, want) in cases {
         assert_eq!(message(check_route(route)), want, "route {route:?}");
@@ -102,7 +99,7 @@ fn page_lists_reject_a_repeated_route_and_a_page_without_a_path() {
     let repeated_error = check_pages(&repeated).expect_err("a repeated route");
     assert_eq!(
         repeated_error.to_string(),
-        "docs_site: route 'docs/README.md' is declared twice"
+        "route 'docs/README.md' is declared twice"
     );
     assert!(
         matches!(repeated_error, BuildError::DuplicateRoute { .. }),
@@ -112,7 +109,7 @@ fn page_lists_reject_a_repeated_route_and_a_page_without_a_path() {
     let pathless_error = check_pages(&pathless).expect_err("a page without a path");
     assert_eq!(
         pathless_error.to_string(),
-        "docs_site: route 'docs/README.md' names no source page"
+        "route 'docs/README.md' names no source page"
     );
     assert!(
         matches!(pathless_error, BuildError::NoSource { .. }),
@@ -164,7 +161,7 @@ fn manifest_lines_carry_a_route_and_a_path() {
     let missing_path = check_manifest("docs/README.md\n").expect_err("a line without a path");
     assert_eq!(
         missing_path.to_string(),
-        "docs_site: page line needs a route and a path: docs/README.md"
+        "page line needs a route and a path: docs/README.md"
     );
     assert!(
         matches!(missing_path, BuildError::ManifestLine { .. }),
@@ -173,7 +170,7 @@ fn manifest_lines_carry_a_route_and_a_path() {
     let empty_path = check_manifest("docs/README.md\t\n").expect_err("an empty path");
     assert_eq!(
         empty_path.to_string(),
-        "docs_site: page line for route 'docs/README.md' names no path"
+        "page line for route 'docs/README.md' names no path"
     );
     assert!(
         matches!(empty_path, BuildError::ManifestPath { .. }),
@@ -223,7 +220,7 @@ fn run_rejects_an_unreadable_manifest() {
     assert!(
         error
             .to_string()
-            .starts_with("docs_site: cannot read no-such-manifest: "),
+            .starts_with("cannot read no-such-manifest: "),
         "{error}"
     );
 }
@@ -244,7 +241,7 @@ fn run_rejects_an_empty_manifest() {
     let error = run(&options).expect_err("an empty manifest");
     assert_eq!(
         error.to_string(),
-        format!("docs_site: page manifest '{manifest}' holds no page")
+        format!("page manifest '{manifest}' holds no page")
     );
     assert!(
         matches!(error, BuildError::EmptyManifest { .. }),
@@ -275,7 +272,7 @@ fn run_names_a_missing_summary() {
     assert!(
         error
             .to_string()
-            .starts_with(&format!("docs_site: cannot read {}: ", summary.display())),
+            .starts_with(&format!("cannot read {}: ", summary.display())),
         "{error}"
     );
 }
@@ -299,7 +296,7 @@ fn run_rejects_a_manifest_that_names_a_page_twice() {
     };
     assert_eq!(
         message(run(&options)),
-        "docs_site: route 'docs/README.md' is declared twice"
+        "route 'docs/README.md' is declared twice"
     );
 }
 
@@ -389,13 +386,13 @@ fn an_api_tree_routes_every_page_under_api() {
     with_manifest.extend(pages);
     assert_eq!(
         message(check_pages(&with_manifest)),
-        "docs_site: route 'api/rust/demo/add.md' is declared twice"
+        "route 'api/rust/demo/add.md' is declared twice"
     );
     let _unused = write(&dir, "tree/rust/demo/bad name.md", "# bad\n");
     let bad = api_pages(&dir.join("tree")).expect("pages");
     assert_eq!(
         message(check_pages(&bad)),
-        "docs_site: route 'api/rust/demo/bad name.md' is not a relative clean path"
+        "route 'api/rust/demo/bad name.md' is not a relative clean path"
     );
     fs::create_dir_all(dir.join("empty")).expect("empty tree");
     let error = api_pages(&dir.join("empty")).expect_err("empty tree");
@@ -428,7 +425,7 @@ fn run_rejects_an_api_page_that_collides_with_a_manifest_route() {
     };
     assert_eq!(
         message(run(&options)),
-        "docs_site: route 'api/rust/demo/add.md' is declared twice"
+        "route 'api/rust/demo/add.md' is declared twice"
     );
 }
 

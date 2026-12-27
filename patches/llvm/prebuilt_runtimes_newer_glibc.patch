@@ -76,3 +76,27 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
          for platform, names in platforms.items()
          if name in names
      }
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -60,6 +60,12 @@ _no_libc_platform_test = analysistest.make(
+ )
+ 
+ _other_libc_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//platforms:linux_x86_64_gnu.2.27"))},
++)
++
++_newer_libc_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+     config_settings = {_PLATFORM: str(Label("//platforms:linux_x86_64_gnu.2.31"))},
+@@ -174,6 +180,7 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
+         "other_platform": (_other_platform_test, with_index, "source.txt"),
+         "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
+         "other_libc": (_other_libc_test, with_index, "source.txt"),
++        "newer_libc": (_newer_libc_test, with_index, "prebuilt.txt"),
+         "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
+         "dbg": (_dbg_test, with_index, "prebuilt.txt"),
+         "windows": (_windows_test, with_index, "prebuilt.txt"),

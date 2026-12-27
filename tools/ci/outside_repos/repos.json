@@ -45,7 +45,18 @@
 	{
 		"url": "https://github.com/elixir-plug/plug",
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
-		"languages": ["elixir"]
+		"languages": ["elixir"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "lib/plug/adapters/cowboy.ex calls Plug.Cowboy, an optional package that mix.exs does not declare, and mix compiles it with a warning"
+			}
+		],
+		"expect_findings": {
+			"tools": ["credo", "elvis", "markdown_check", "typos", "zizmor"],
+			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/felangel/equatable",
@@ -188,7 +199,25 @@
 				"line": "# gazelle:dx_ignore_import python site_package",
 				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
 			}
-		]
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"djlint",
+				"docstrfmt",
+				"markdown_check",
+				"ruff",
+				"sqlfluff",
+				"stylelint",
+				"ty",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Python code and its tests, the templates, styles and SQL of the examples, the workflows and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/satnaing/astro-paper",
@@ -226,12 +255,44 @@
 	{
 		"url": "https://github.com/slimphp/Slim",
 		"commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
-		"languages": ["php"]
+		"languages": ["php"],
+		"expect_failed_tests": [
+			{
+				"target": "//:dispatcher_test",
+				"case": "testRouteCacheFileCanBeDispatched",
+				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+			},
+			{
+				"target": "//:route_collector_test",
+				"case": "testCacheFileExistsAndIsNotReadable",
+				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"markdown_check",
+				"phpcs",
+				"phpstan",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the PHP code and its tests, the workflow, the YAML files and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/spf13/cobra",
 		"commit": "7e347144575b042e329f09a3d14110197f6d293a",
 		"languages": ["go"],
+		"expect_failed_tests": [
+			{
+				"target": "//:cobra_test",
+				"case": "TestDeadcodeElimination",
+				"reason": "the test runs go build on a program that it writes next to its own source, which needs the go command and downloaded modules"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"actionlint",

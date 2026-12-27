@@ -5,7 +5,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 
 visibility("private")
 
-_PATCHES = [Label("//patches/bazel_lib:first.patch"), Label("//patches/bazel_lib:second.patch")]
+_PATCHES = [Label("//patches:bazel_lib/first.patch"), Label("//patches:bazel_lib/second.patch")]
 
 def _run_patch(**kwargs):
     """Calls `patch` and returns the patch files Bazel watches, the ones it applies itself and the commands run."""

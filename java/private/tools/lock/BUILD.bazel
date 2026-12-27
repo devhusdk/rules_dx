@@ -19,7 +19,10 @@ java_binary(
 
 rust_library(
     name = "java_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/portal.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "java_lock",
     visibility = ["//cli/lock_tools:__pkg__"],

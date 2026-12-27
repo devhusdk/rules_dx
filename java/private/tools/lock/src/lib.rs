@@ -1,7 +1,10 @@
+mod portal;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use dx_lock::{Download, HttpFetch, RESOLVER_TIMEOUT, Scratch};
+use portal::Portal;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
@@ -17,6 +20,7 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.android",
     "com.google.firebase",
 ];
+const GRADLE_PLUGINS: &str = "https://plugins.gradle.org/m2/";
 const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
 const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
     (JUPITER_API, "org.junit.jupiter", "junit-jupiter-engine"),
@@ -51,7 +55,26 @@ pub struct Request {
     pub dir: PathBuf,
     pub lock: String,
     pub manifest: String,
-    pub repositories: Vec<String>,
+    pub repositories: Repositories,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Repositories {
+    Own(Vec<String>),
+    Public {
+        central: Vec<String>,
+        gradle_plugins: String,
+    },
+}
+
+impl Default for Repositories {
+    #[inline]
+    fn default() -> Self {
+        Self::Public {
+            central: CENTRAL.map(str::to_owned).to_vec(),
+            gradle_plugins: GRADLE_PLUGINS.to_owned(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,8 +224,12 @@ fn is_on_google(module: &str) -> bool {
     })
 }
 
+fn is_gradle_plugin(artifact: &str) -> bool {
+    artifact.split(['-', '.', '_']).any(|word| word == "gradle")
+}
+
 #[inline]
-pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
+pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, String> {
     let parsed: toml::Table = manifest
         .parse()
         .map_err(|error| format!("version catalog: {error}"))?;
@@ -244,7 +271,7 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
     let google = entries
         .iter()
         .any(|entry| is_on_google(&entry.0))
-        .then_some(GOOGLE);
+        .then(|| GOOGLE.to_owned());
     for (_, mut entry) in entries {
         let bom = entry
             .as_object_mut()
@@ -256,14 +283,9 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
             artifacts.push(entry);
         }
     }
-    let urls = if repositories.is_empty() {
-        CENTRAL
-            .into_iter()
-            .chain(google)
-            .map(str::to_owned)
-            .collect()
-    } else {
-        repositories.to_vec()
+    let urls: Vec<String> = match *repositories {
+        Repositories::Own(ref urls) => urls.clone(),
+        Repositories::Public { ref central, .. } => central.iter().cloned().chain(google).collect(),
     };
     let config = json!({
         "repositories": urls,
@@ -296,7 +318,14 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         return Ok(Outcome::Stale);
     }
     let mut config = config(&manifest, &request.repositories)?;
-    let (mut resolved, mut index) = resolve(tools, &config)?;
+    let mut portal = match request.repositories {
+        Repositories::Own(_) => None,
+        Repositories::Public {
+            ref gradle_plugins, ..
+        } => Portal::new(gradle_plugins, &config, is_gradle_plugin, downloads)?,
+    };
+    let mut resolve = |wanted: &str| resolve_all(tools, wanted, portal.as_mut());
+    let (mut resolved, mut index) = resolve(&config)?;
     let mut variants = Vec::new();
     let mut asked = BTreeSet::new();
     loop {
@@ -306,14 +335,14 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         }
         config = with_artifacts(&config, &found)?;
         variants.extend(found);
-        (resolved, index) = resolve(tools, &config)?;
+        (resolved, index) = resolve(&config)?;
     }
     for _ in 0..RUNNER_ROUNDS {
         let Some(extended) = with_junit_runner(&config, &resolved)? else {
             break;
         };
         config = extended;
-        (resolved, index) = resolve(tools, &config)?;
+        (resolved, index) = resolve(&config)?;
     }
     resolved = with_variant_dependencies(resolved, &variants)?;
     let Some(body) = resolved.strip_prefix(b"{\n") else {
@@ -580,6 +609,25 @@ fn class_entries(index: Index) -> Result<String, String> {
         .ok_or_else(|| "the class entries of the lock are not an object".to_owned())
 }
 
+fn resolve_all(
+    tools: &Tools,
+    config: &str,
+    portal: Option<&mut Portal<'_>>,
+) -> Result<(Vec<u8>, Index), String> {
+    let Some(portal) = portal else {
+        return resolve(tools, config);
+    };
+    loop {
+        let error = match resolve(tools, &portal.with_copies(config)?) {
+            Ok((lock, index)) => return Ok((portal.with_portal_url(lock)?, index)),
+            Err(error) => error,
+        };
+        if !portal.copy_missing(&error)? {
+            return Err(error);
+        }
+    }
+}
+
 fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
@@ -641,7 +689,7 @@ pub fn run_process(args: &[String]) -> i32 {
         dir: parsed.dir,
         lock: hub.lock.clone().unwrap_or_default(),
         manifest: hub.manifest.clone(),
-        repositories: Vec::new(),
+        repositories: Repositories::default(),
     };
     match lock(&tools, &request, &HttpFetch::new()) {
         Ok(Outcome::Fresh | Outcome::Written) => 0,

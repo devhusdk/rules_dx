@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests {
+    use core::cell::RefCell;
     use std::fs;
     use std::path::Path;
 
     use dx_lock::{Download, Error};
     use java_lock::{
-        MARKER, Outcome, Request, Tools, config, lock, run_process, with_junit_runner,
+        MARKER, Outcome, Repositories, Request, Tools, config, lock, run_process, with_junit_runner,
     };
     use serde_json::{Value, from_str, json};
     use toml as _;
@@ -44,7 +45,7 @@ mod tests {
             dir: dir.to_owned(),
             lock: hub.lock.clone().expect("lock"),
             manifest: hub.manifest.clone(),
-            repositories: vec![repository()],
+            repositories: Repositories::Own(vec![repository()]),
         }
     }
 
@@ -118,7 +119,10 @@ mod tests {
             }
             let url = dx_path::posix(&root);
             let request = Request {
-                repositories: vec![format!("file:/{}/", url.trim_start_matches('/'))],
+                repositories: Repositories::Own(vec![format!(
+                    "file:/{}/",
+                    url.trim_start_matches('/')
+                )]),
                 ..set_request(dir.path(), false)
             };
             let tools = Tools {
@@ -213,7 +217,10 @@ mod tests {
             }
             let url = dx_path::posix(&root);
             let request = Request {
-                repositories: vec![format!("file:/{}/", url.trim_start_matches('/'))],
+                repositories: Repositories::Own(vec![format!(
+                    "file:/{}/",
+                    url.trim_start_matches('/')
+                )]),
                 ..set_request(dir.path(), false)
             };
             let tools = Tools {
@@ -240,6 +247,206 @@ mod tests {
         }
     }
 
+    struct Asked {
+        broken: Option<String>,
+        urls: RefCell<Vec<String>>,
+    }
+
+    impl Download for Asked {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.urls.borrow_mut().push(url.to_owned());
+            if self
+                .broken
+                .as_ref()
+                .is_some_and(|broken| url.starts_with(broken))
+            {
+                return Err(Error::new("HTTP 503"));
+            }
+            Files.bytes(url)
+        }
+    }
+
+    fn publish(root: &Path, name: &str, jar: Option<&[u8]>, body: &str) {
+        let version = root.join(format!("com/example/{name}/1.0"));
+        fs::create_dir_all(&version).expect("version directory");
+        fs::write(
+            version.join(format!("{name}-1.0.pom")),
+            format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{name}</artifactId><version>1.0</version>{body}</project>"),
+        )
+        .expect("pom");
+        if let Some(jar) = jar {
+            fs::write(version.join(format!("{name}-1.0.jar")), jar).expect("jar");
+        }
+    }
+
+    fn needs(names: &[&str]) -> String {
+        let listed = names.join("</artifactId><version>1.0</version></dependency><dependency><groupId>com.example</groupId><artifactId>");
+        format!(
+            "<dependencies><dependency><groupId>com.example</groupId><artifactId>{listed}</artifactId><version>1.0</version></dependency></dependencies>"
+        )
+    }
+
+    struct Hosts {
+        central: String,
+        dir: dx_lock_testing::TempDir,
+        portal: String,
+    }
+
+    impl Hosts {
+        fn new(library: &str) -> Self {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                &format!("[libraries]\nown = \"com.example:{library}:1.0\"\n"),
+            )]);
+            let central = dir.path().join("central");
+            let portal = dir.path().join("portal");
+            let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+            let other = EMPTY_JAR.as_slice();
+            publish(&central, "lib", Some(&jar), "");
+            publish(
+                &central,
+                "central-gradle-plugin",
+                Some(&jar),
+                &needs(&["lib"]),
+            );
+            publish(&portal, "lib", Some(other), "");
+            publish(&portal, "central-gradle-plugin", Some(other), "");
+            publish(
+                &portal,
+                "own-gradle-plugin",
+                Some(&jar),
+                "<parent><groupId>com.example</groupId><artifactId>parent</artifactId><version>1.0</version></parent>",
+            );
+            publish(
+                &portal,
+                "parent",
+                None,
+                &format!("<packaging>pom</packaging>{}", needs(&["lib", "helper"])),
+            );
+            publish(&portal, "helper", Some(&jar), "");
+            publish(&portal, "upgradle", Some(&jar), "");
+            let url =
+                |root: &Path| format!("file:/{}/", dx_path::posix(root).trim_start_matches('/'));
+            Self {
+                central: url(&central),
+                portal: url(&portal),
+                dir,
+            }
+        }
+
+        fn public(&self) -> Repositories {
+            Repositories::Public {
+                central: vec![self.central.clone()],
+                gradle_plugins: self.portal.clone(),
+            }
+        }
+
+        fn lock(
+            &self,
+            repositories: Repositories,
+            broken: Option<&String>,
+        ) -> (Result<Value, String>, Vec<String>) {
+            let request = Request {
+                repositories,
+                ..set_request(self.dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            let downloads = Asked {
+                broken: broken.cloned(),
+                urls: RefCell::default(),
+            };
+            let written = lock(&tools, &request, &downloads).map(|outcome| {
+                assert_eq!(outcome, Outcome::Written);
+                let lock = fs::read_to_string(self.dir.path().join(&request.lock)).expect("lock");
+                from_str(&lock).expect("json")
+            });
+            let mut asked = downloads.urls.into_inner();
+            asked.retain(|url| url.starts_with(&self.portal));
+            (written, asked)
+        }
+    }
+
+    #[test]
+    fn the_plugin_portal_serves_only_what_no_other_repository_has() {
+        let hosts = Hosts::new("own-gradle-plugin");
+        let (written, asked) = hosts.lock(hosts.public(), None);
+        let written = written.expect("lock");
+        let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+        let checksum = json!(dx_digest::sha256_hex(&jar));
+        for module in ["lib", "helper", "own-gradle-plugin"] {
+            assert_eq!(
+                written["artifacts"][format!("com.example:{module}")]["shasums"]["jar"],
+                checksum,
+                "{module}"
+            );
+        }
+        assert_eq!(
+            written["repositories"],
+            json!({
+                hosts.central.as_str(): ["com.example:lib"],
+                hosts.portal.as_str(): ["com.example:helper", "com.example:own-gradle-plugin"],
+            })
+        );
+        assert_eq!(
+            written["dependencies"],
+            json!({"com.example:own-gradle-plugin": ["com.example:helper", "com.example:lib"]})
+        );
+        assert!(!asked.iter().any(|url| url.contains("/lib/")), "{asked:?}");
+    }
+
+    #[test]
+    fn a_lock_that_needs_no_plugin_portal_does_not_ask_it() {
+        let hosts = Hosts::new("central-gradle-plugin");
+        let (written, asked) = hosts.lock(hosts.public(), Some(&hosts.portal));
+        assert_eq!(
+            written.expect("lock")["repositories"],
+            json!({hosts.central.as_str(): ["com.example:central-gradle-plugin", "com.example:lib"]})
+        );
+        assert_eq!(asked, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_missing_artifact_fails_the_lock_without_the_plugin_portal() {
+        for (library, own) in [("upgradle", false), ("own-gradle-plugin", true)] {
+            let hosts = Hosts::new(library);
+            let repositories = if own {
+                Repositories::Own(vec![hosts.central.clone()])
+            } else {
+                hosts.public()
+            };
+            let (written, asked) = hosts.lock(repositories, None);
+            let error = written.expect_err(library);
+            assert!(
+                error.contains(&format!("Could not find artifact com.example:{library}")),
+                "{error}"
+            );
+            assert_eq!(asked, Vec::<String>::new(), "{library}");
+        }
+    }
+
+    #[test]
+    fn a_repository_that_cannot_be_read_does_not_count_as_one_without_the_artifact() {
+        for is_central in [true, false] {
+            let hosts = Hosts::new("own-gradle-plugin");
+            let broken = if is_central {
+                &hosts.central
+            } else {
+                &hosts.portal
+            };
+            let (written, _) = hosts.lock(hosts.public(), Some(broken));
+            assert_eq!(
+                written,
+                Err(format!(
+                    "{broken}com/example/own-gradle-plugin/1.0/own-gradle-plugin-1.0.pom: HTTP 503"
+                ))
+            );
+        }
+    }
+
     #[test]
     fn run_process_without_java_exits_2() {
         let dir = dx_lock_testing::dir_with(&[]);
@@ -255,7 +462,7 @@ mod tests {
 
     #[test]
     fn version_refs_and_strings_become_artifacts() {
-        let rendered = config(MANIFEST, &[]).expect("config");
+        let rendered = config(MANIFEST, &Repositories::default()).expect("config");
         let parsed: Value = from_str(&rendered).expect("json");
         assert_eq!(
             parsed["artifacts"],
@@ -294,7 +501,11 @@ mod tests {
                 json!({"group": "a", "artifact": "b", "version": "1"}),
             ),
         ] {
-            let rendered = config(&format!("[libraries]\nx = {library}\n"), &[]).expect(library);
+            let rendered = config(
+                &format!("[libraries]\nx = {library}\n"),
+                &Repositories::default(),
+            )
+            .expect(library);
             let parsed: Value = from_str(&rendered).expect("json");
             assert_eq!(parsed["artifacts"], json!([want]), "{library}");
             assert_eq!(parsed["boms"], json!([]), "{library}");
@@ -307,7 +518,9 @@ mod tests {
             let manifest = format!(
                 "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = {{ module = \"a:lib\" }}\n"
             );
-            let parsed: Value = from_str(&config(&manifest, &[]).expect("config")).expect("json");
+            let parsed: Value =
+                from_str(&config(&manifest, &Repositories::default()).expect("config"))
+                    .expect("json");
             assert_eq!(
                 parsed["boms"],
                 json!([{"group": "a", "artifact": "bom", "version": "1"}]),
@@ -369,9 +582,13 @@ mod tests {
                 "excluded_artifacts holds only group:artifact strings",
             ),
         ] {
-            assert_eq!(config(manifest, &[]), Err(want.to_owned()), "{manifest}");
+            assert_eq!(
+                config(manifest, &Repositories::default()),
+                Err(want.to_owned()),
+                "{manifest}"
+            );
         }
-        let error = config("[libraries\n", &[]).expect_err("no catalog");
+        let error = config("[libraries\n", &Repositories::default()).expect_err("no catalog");
         assert!(error.starts_with("version catalog: "), "{error}");
     }
 
@@ -383,7 +600,7 @@ mod tests {
             dir: dir.path().to_owned(),
             lock: "maven.lock.json".to_owned(),
             manifest: dx_families::hub("maven").expect("maven").manifest.clone(),
-            repositories: Vec::new(),
+            repositories: Repositories::default(),
         };
         let lock_path = dir.path().join(&request.lock);
         fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
@@ -402,7 +619,7 @@ mod tests {
     #[test]
     fn excluded_artifacts_become_global_exclusions() {
         let manifest = format!("excluded_artifacts = [\"org.example:skip\"]\n\n{MANIFEST}");
-        let rendered = config(&manifest, &[]).expect("config");
+        let rendered = config(&manifest, &Repositories::default()).expect("config");
         let parsed: Value = from_str(&rendered).expect("json");
         assert_eq!(parsed["globalExclusions"], json!(["org.example:skip"]));
     }
@@ -417,7 +634,7 @@ mod tests {
             ("androidxtra:lib:1.0", false),
         ] {
             let manifest = format!("{MANIFEST}own = \"{library}\"\n");
-            let rendered = config(&manifest, &[]).expect("config");
+            let rendered = config(&manifest, &Repositories::default()).expect("config");
             let parsed: Value = from_str(&rendered).expect("json");
             let urls = parsed["repositories"].as_array().expect("repositories");
             assert_eq!(

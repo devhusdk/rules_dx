@@ -261,7 +261,7 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         unmoved.push(note(
             file,
             format!("other repositories: {}", list(&urls)),
-            "the lock reads Maven Central, and Google's repository only for Android and Firebase libraries",
+            "the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
         ));
     }
     let unused: Vec<&str> = project

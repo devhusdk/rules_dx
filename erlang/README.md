@@ -65,8 +65,11 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   dx names the others.
 - Versions stay as they are locked when there is one `rebar.lock`. With more
   than one, mix picks new versions.
-- dx names what it can't move: packages from git, rebar3 plugins, and settings
-  such as `relx`.
+- A package from git moves when its tag is a version, such as `2.16.0` or
+  `v2.16.0`, and Hex has that version with a link to the same repository. dx
+  then takes it from Hex.
+- dx names what it can't move: other packages from git, rebar3 plugins, and
+  settings such as `relx`.
 - rebar3 lets the version you list win over what another package asks for. mix
   stops with an error that names both. Add `override: true` to the package in
   `mix.exs` to keep your version.

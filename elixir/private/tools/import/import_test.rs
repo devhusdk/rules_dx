@@ -1,8 +1,10 @@
 #[cfg(test)]
 mod tests {
     use std::env;
+    use std::fs;
 
     use dx_import::{Imported, Request};
+    use dx_lock::{Download, Error};
     use dx_test_scratch::{tempdir, write_file};
     use dx_testing::resolve_runfiles;
 
@@ -187,7 +189,21 @@ end
             files: asked.iter().map(|&file| file.to_owned()).collect(),
             root: dir.path().to_path_buf(),
         };
-        elixir_import::import(&driver, &request).map_err(|error| error.to_string())
+        elixir_import::import(&driver, &request, &Hex).map_err(|error| error.to_string())
+    }
+
+    struct Hex;
+
+    impl Download for Hex {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            match url {
+                "https://repo.hex.pm/tarballs/statistex-1.1.1.tar" => {
+                    Ok(fs::read(resolve_runfiles(&env::var("STATISTEX").unwrap())).unwrap())
+                }
+                "https://repo.hex.pm/tarballs/down-1.0.0.tar" => Err(Error::new("HTTP 503")),
+                _ => Err(Error::missing("HTTP 404")),
+            }
+        }
     }
 
     fn left(imported: &Imported) -> Vec<String> {
@@ -343,6 +359,55 @@ end
             ..Imported::default()
         };
         assert_eq!(imported, nothing_written);
+    }
+
+    #[test]
+    fn a_git_tag_moves_when_hex_has_that_release_of_the_repository() {
+        for (dependency, want) in [
+            (
+                "{statistex, \".*\", {git, \"https://github.com/bencheeorg/statistex\", \"1.1.1\"}}",
+                "",
+            ),
+            (
+                "{statistex, {git, \"git@github.com:BencheeOrg/statistex.git\", {tag, \"v1.1.1\"}}}",
+                "",
+            ),
+            (
+                "{statistex, {git, \"https://github.com/a/statistex\", {tag, \"1.1.1\"}}}",
+                "Hex has no statistex 1.1.1 that links to https://github.com/a/statistex",
+            ),
+            (
+                "{statistex, {git, \"https://github.com/bencheeorg/statistex\", {tag, \"1.1.2\"}}}",
+                "Hex has no statistex 1.1.2",
+            ),
+            (
+                "{statistex, {git, \"https://github.com/bencheeorg/statistex\", {ref, \"1.1.1\"}}}",
+                "only a git tag",
+            ),
+            (
+                "{statistex, {git, \"https://github.com/bencheeorg/statistex\", \"master\"}}",
+                "only a git tag",
+            ),
+        ] {
+            let config = format!("{{deps, [{dependency}]}}.\n");
+            let imported = import(&[("rebar.config", &config)], &["rebar.config"]).unwrap();
+            if want.is_empty() {
+                assert!(
+                    imported.manifest.contains("{:statistex, \"1.1.1\"}"),
+                    "{config}"
+                );
+                assert!(imported.unmoved.is_empty(), "{config}");
+            } else {
+                assert!(imported.manifest.is_empty(), "{config}");
+                let [entry] = imported.unmoved.as_slice() else {
+                    panic!("{config}");
+                };
+                assert!(entry.next.contains(want), "{}", entry.next);
+            }
+        }
+        let config = "{deps, [{down, {git, \"https://github.com/a/down\", \"1.0.0\"}}]}.\n";
+        let error = import(&[("rebar.config", config)], &["rebar.config"]).unwrap_err();
+        assert!(error.contains("down-1.0.0.tar: HTTP 503"), "{error}");
     }
 
     #[test]

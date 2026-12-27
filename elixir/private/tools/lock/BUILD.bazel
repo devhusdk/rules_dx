@@ -4,6 +4,11 @@ load("//core:defs.bzl", "json_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    ["testdata/statistex.tar"],
+    visibility = ["//elixir/private/tools/import:__pkg__"],
+)
+
 rust_library(
     name = "elixir_lock_lib",
     srcs = [
@@ -15,6 +20,7 @@ rust_library(
     visibility = [
         "//cli/adopt:__pkg__",
         "//cli/lock_tools:__pkg__",
+        "//elixir/private/tools/import:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",

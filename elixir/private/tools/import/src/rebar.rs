@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 use dx_import::Unmoved;
 use dx_import::code::{Left, Package, Project};
-use dx_lock::Error;
+use dx_lock::{Download, Error};
 use dx_lockfiles::beam_terms::{Term, erlang, option};
 use dx_mix_exs::MixExs;
 use std::fs;
@@ -43,7 +43,7 @@ fn list<'term>(config: &'term [Term], key: &str) -> &'term [Term] {
         .unwrap_or_default()
 }
 
-pub(crate) fn project(root: &Path, file: &str) -> Result<Project, Error> {
+pub(crate) fn project(root: &Path, file: &str, download: &dyn Download) -> Result<Project, Error> {
     let config = terms(root, file)?.unwrap_or_default();
     let mut project = Project::default();
     let mut settings = BTreeSet::new();
@@ -52,10 +52,10 @@ pub(crate) fn project(root: &Path, file: &str) -> Result<Project, Error> {
             let _new = settings.insert(key.to_owned());
         }
     }
-    read(&config, None, &mut project);
+    read(&config, None, &mut project, download)?;
     for (name, value) in list(&config, "profiles").iter().filter_map(pair) {
         let profile = value.items().unwrap_or_default();
-        read(profile, Some(name), &mut project);
+        read(profile, Some(name), &mut project, download)?;
         for (key, _) in profile.iter().filter_map(pair) {
             if !SETTINGS_IN_USE.contains(&key) {
                 let _new = settings.insert(format!("{name}.{key}"));
@@ -98,9 +98,14 @@ fn pair(term: &Term) -> Option<(&str, &Term)> {
     }
 }
 
-fn read(config: &[Term], profile: Option<&str>, project: &mut Project) {
+fn read(
+    config: &[Term],
+    profile: Option<&str>,
+    project: &mut Project,
+    download: &dyn Download,
+) -> Result<(), Error> {
     for dependency in list(config, "deps") {
-        match package(dependency) {
+        match package(dependency, download)? {
             Ok(mut package) => {
                 package.groups = profile.map(str::to_owned).into_iter().collect();
                 project.packages.push(package);
@@ -115,6 +120,7 @@ fn read(config: &[Term], profile: Option<&str>, project: &mut Project) {
             what: format!("the rebar3 plugin {}", name_of(plugin)),
         });
     }
+    Ok(())
 }
 
 fn name_of(entry: &Term) -> &str {
@@ -124,7 +130,7 @@ fn name_of(entry: &Term) -> &str {
         .unwrap_or_default()
 }
 
-fn package(entry: &Term) -> Result<Package, Left> {
+fn package(entry: &Term, download: &dyn Download) -> Result<Result<Package, Left>, Error> {
     let name = name_of(entry);
     let left = |next: &str| Left {
         line: None,
@@ -155,20 +161,45 @@ fn package(entry: &Term) -> Result<Package, Left> {
                 .into_iter()
                 .collect();
         }
+        Some([kind, url, reference]) if kind.text() == Some("git") => {
+            let repository = url.text().unwrap_or_default();
+            let Some(version) = tagged_version(reference) else {
+                return Ok(Err(left(
+                    "it comes from git, and only a git tag that is a version can become a package from Hex",
+                )));
+            };
+            if !elixir_lock::is_release_of(name, version, repository, download)? {
+                return Ok(Err(left(&format!(
+                    "it comes from git, and Hex has no {name} {version} that links to {repository}"
+                ))));
+            }
+            version.clone_into(&mut package.requirement);
+        }
         Some([kind, ..]) => {
-            return Err(left(&format!(
+            return Ok(Err(left(&format!(
                 "it comes from {}, and dx takes only packages from Hex",
                 match kind.text().unwrap_or_default() {
                     "git_subdir" => "git",
                     kind => kind,
                 }
-            )));
+            ))));
         }
     }
     if name.is_empty() {
-        return Err(left("dx can't read its name"));
+        return Ok(Err(left("dx can't read its name")));
     }
-    Ok(package)
+    Ok(Ok(package))
+}
+
+fn tagged_version(reference: &Term) -> Option<&str> {
+    let tag = match pair(reference) {
+        Some(("tag", tag)) => tag.text()?,
+        Some(_) => return None,
+        None => reference.text()?,
+    };
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let (numbers, _) = version.split_once(['-', '+']).unwrap_or((version, ""));
+    (is_plain(numbers) && numbers.split('.').count() == 3).then_some(version)
 }
 
 fn mix_requirement(requirement: &str) -> String {

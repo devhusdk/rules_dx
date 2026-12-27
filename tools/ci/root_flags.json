@@ -20,6 +20,12 @@
 		"reason": "AGENTS.md bans doc comments in this repository, so the lints about them stay on for users only."
 	},
 	{
+		"flags": [
+			"build --@rules_dx//config:config_ast_grep=//core/quality/configs/ast_grep:ban"
+		],
+		"reason": "AGENTS.md bans every ignore comment in this repository. Users may keep an ignore that gives a reason."
+	},
+	{
 		"config": "release_cell",
 		"reason": "It builds the rules_dx release binaries."
 	},

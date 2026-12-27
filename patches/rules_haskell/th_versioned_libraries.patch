@@ -1,0 +1,17 @@
+Upstream: held (tweag/rules_haskell)
+Why: GHC looks for lib<name>.so when it loads a library for Template Haskell, so a dependency that only has a versioned file name, such as libgmp.so.10, fails the compile
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -275,7 +275,11 @@
+ 
+     # Transitive library dependencies for runtime.
+     link_libraries(
+-        get_ghci_library_files(hs, cc.cc_libraries_info, cc.cc_libraries_direct, for_th_only = True),
++        [
++            lib
++            for lib in get_ghci_library_files(hs, cc.cc_libraries_info, cc.cc_libraries_direct, for_th_only = True)
++            if not lib.extension.isdigit()
++        ],
+         args,
+     )
+ 

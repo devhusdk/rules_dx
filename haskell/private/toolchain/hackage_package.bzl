@@ -28,7 +28,7 @@ def _hackage_package_impl(rctx):
         )
     rctx.file("REPO.bazel", "")
     libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
-    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries, flags = rctx.attr.flags, unoptimized = rctx.attr.unoptimized))
+    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries, flags = rctx.attr.flags, setup_deps = rctx.attr.setup_deps, unoptimized = rctx.attr.unoptimized))
     return rctx.repo_metadata(reproducible = True)
 
 hackage_package = repository_rule(
@@ -41,6 +41,7 @@ hackage_package = repository_rule(
         "deps": attr.string_list_dict(mandatory = True, doc = "Dependency labels of the package on each cell it is planned for."),
         "flags": attr.string_list_dict(doc = "Cabal flags of the package that differ from its defaults on each cell it is planned for."),
         "package": attr.string(mandatory = True, doc = "Package name."),
+        "setup_deps": attr.string_list_dict(doc = "Dependency labels of the Setup script of the package on each cell it is planned for."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the sdist."),
         "strip_prefix": attr.string(doc = "Directory prefix stripped from the sdist."),
         "tools": attr.string_list_dict(mandatory = True, doc = "Build tool labels of the package on each cell it is planned for."),

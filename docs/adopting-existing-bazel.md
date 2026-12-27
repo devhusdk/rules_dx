@@ -26,10 +26,8 @@ package at a time.
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-   Put the line above your other `bazel_dep` lines. Bazel prefers the
-   toolchains, such as compilers, of the module that comes first. Below
-   `rules_cc`, your C and C++ code builds with the compiler of your computer
-   instead of the pinned Clang.
+   If the line lands below `rules_cc`, `dx init` moves it above. Bazel prefers
+   the toolchains, such as compilers, of the module that comes first.
 
 4. Delete `.bazelversion` if your repo has one. That file names the Bazel that
    Bazelisk runs. `dx init` writes it again with the Bazel that rules_dx needs.

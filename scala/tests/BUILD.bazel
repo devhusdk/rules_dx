@@ -132,6 +132,7 @@ test_suite(
     tests = [
         "//scala/tests/fixtures/adopt_scala/greet:greet_test",
         "//scala/tests/fixtures/adopt_scala/solo:pure_test",
+        "//scala/tests/fixtures/stdlib:stdlib_from_toolchain_test",
     ],
 )
 

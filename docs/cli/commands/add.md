@@ -83,7 +83,7 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build.
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
 
 ## Flags
 

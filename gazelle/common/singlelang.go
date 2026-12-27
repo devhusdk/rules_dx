@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -91,6 +92,7 @@ type SingleLangSpec struct {
 	ProvidedBy          []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
+	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
@@ -455,6 +457,19 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 				spec.Derived[name] = true
 			}
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
+		}
+	}
+	if set, ok := raw.(ImportSet); ok && l.spec.Companions != nil {
+		if extra := l.spec.Companions(c, set.Names); len(extra) > 0 {
+			spec.Derived = maps.Clone(spec.Derived)
+			if spec.Derived == nil {
+				spec.Derived = make(map[string]bool, len(extra))
+			}
+			for _, name := range extra {
+				spec.Derived[name] = true
+			}
+			set.Names = append(slices.Clone(set.Names), extra...)
+			raw = set
 		}
 	}
 	ResolveSingle(c, ix, r, raw, from, spec)

@@ -42,12 +42,11 @@ rules_dx++quality_maven+dx_scalafix scala  # Kotlin, Scala and Avro build on Jav
 rules_dx++quality_uv+dx_quality_pypi rst  # leak: Python rules and interpreter load without Python sources
 rules_dx++quality_uv+rules_py_dep_groups rst  # leak: Python rules and interpreter load without Python sources
 rules_dx++quality_uv+rules_py_pip_configurations rst  # leak: Python rules and interpreter load without Python sources
-rules_dx++rust+* php qt  # leak: cause not traced yet
 rules_go+ appimage msix  # leak: cause not traced yet
 rules_java+ avro capnproto flatbuffers haskell kotlin protobuf ruby scala thrift  # leak: Java rules load for some languages that compile no Java
 rules_java++toolchains+* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_nodejs+ *  # leak: the shared Markdown checks run on Node.js
-rules_proto+ php qt rust  # leak: protobuf rule code loads for languages without .proto files
+rules_proto+ rust  # leak: protobuf rule code loads for languages without .proto files
 rules_py+ *  # leak: Python rules and interpreter load without Python sources
 rules_py++http_file+toml2json_linux_amd64 rst  # leak: Python rules and interpreter load without Python sources
 rules_py++python_config+rules_py_config *  # leak: Python rules and interpreter load without Python sources
@@ -55,8 +54,5 @@ rules_python+ *  # leak: Python rules and interpreter load without Python source
 rules_python++config+rules_python_internal *  # leak: Python rules and interpreter load without Python sources
 rules_python++python+pythons_hub haskell rst  # leak: Python rules and interpreter load without Python sources
 rules_rs+ astro capnproto flatbuffers haskell javascript julia mdx php qt svelte thrift typescript vue  # leak: cause not traced yet
-rules_rs++crate+dx_crates* php qt  # leak: cause not traced yet
-rules_rs++crate+rrprd* php qt  # leak: cause not traced yet
-rules_rs++http_archive+rules_rust_tinyjson php qt  # leak: cause not traced yet
 rules_rs++rules_rust+rules_rust astro capnproto flatbuffers javascript julia mdx php qt svelte thrift typescript vue  # leak: cause not traced yet
 rules_rs++rules_rust_wasm_bindgen+rules_rust_wasm_bindgen astro javascript mdx svelte typescript vue  # leak: cause not traced yet

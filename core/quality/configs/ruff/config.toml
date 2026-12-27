@@ -1,4 +1,5 @@
 [lint]
+external = ["DOC"]
 select = [
   "A001",
   "A002",

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -45,6 +46,7 @@ type ClassLangSpec struct {
 	Dotnet         bool
 	Mask           func(content []byte) []byte
 	Runtime        string
+	Companions     func(c *config.Config, names []string) []string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -103,6 +105,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,

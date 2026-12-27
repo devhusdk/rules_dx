@@ -237,6 +237,7 @@ Unused dependencies:
 
 - Every set except `bicep` is checked, in the same way for every language. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
 - An entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`), and an npm package through the ESLint config that imports it. The dependencies of a workspace package count as used when a target uses that package.
+- A Maven artifact also counts as used when a target uses something it brings in and no used artifact brings in too, and what it brought in is then not listed as missing. The JUnit engine and launcher and the `kotlin-test` framework that dx adds to the lock are not listed as missing. `phpunit/phpunit` counts as used, because `php_test` brings its own PHPUnit.
 - An `npm` package that a used package needs as a peer counts as used too, also when the peer is optional. dx reads the peers from `pnpm-lock.yaml`.
 - The line names the label to add if you need the package:
 
@@ -455,6 +456,7 @@ After the edit, dx refreshes the lock:
 
 - Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `36`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
+- For a `bazel_dep`, dx asks Bazel which version it uses. If your other dependencies need a newer one than you named, dx puts your files back, names that version and exits `1`. With `--offline`, dx skips this check.
 - `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
 - With `--apply`, a pending widen fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.
 

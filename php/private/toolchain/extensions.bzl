@@ -1,6 +1,5 @@
 """Module extension for php/private/toolchain."""
 
-load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
 load("//core:pinned_archive.bzl", "pinned_archive")
 load(":cells.bzl", "PHP_CELLS")
 load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "runtime_build", "runtime_repository_name")
@@ -46,10 +45,9 @@ def _php_impl(mctx):
             strip_prefix = pin["strip_prefix"],
             urls = pin["urls"],
         )
-    native_launcher_repos(name = "php_launcher", modules = mctx.modules)
     return mctx.extension_metadata(reproducible = True)
 
 php = module_extension(
     implementation = _php_impl,
-    doc = "Creates the pinned PHP runtimes, Composer, PHPUnit and the native launcher.",
+    doc = "Creates the pinned PHP runtimes, Composer and PHPUnit.",
 )

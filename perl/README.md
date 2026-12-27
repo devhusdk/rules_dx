@@ -28,8 +28,11 @@ run it, so an `if` or a variable is an error that names the line. Run
 
 2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
-   `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
+   It also adds the distributions that your code loads to the `deps` of your
+   targets.
+
+By hand, depend on a distribution as `@cpan//Text-CSV`, or on a script under
+its `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 
 To add another package and refresh the lock:
 
@@ -54,7 +57,13 @@ A wrong digest fails the fetch.
   - sources of another language, such as `.py`
   - files that a `filegroup` or another `perl_library` in the package lists.
     Add that `filegroup` to `data` yourself.
-- Each `t/*.t` gets one `perl_test`.
+- Each `.t` file under `t/` gets one `perl_test`, unless its folder has its own
+  `BUILD` file. The name holds the folders below `t/`: `t/web/client.t` becomes
+  `web_client_test`.
+- The `.pm` helpers and the other files under `t/` go in one `perl_library`
+  named `<package>_test_support`. Every generated test of the package depends
+  on it. Its `includes` list `t/` or the `lib/` folders that hold the helpers.
+  Files that another `perl_library` lists are left out.
 - A module is named by its path under `lib/`, never by its `package`
   statement: `lib/Inventory/Item.pm` is `Inventory::Item`. This matches the
   default `includes` of rules_perl.
@@ -71,7 +80,6 @@ A wrong digest fails the fetch.
   to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
-- Helper libraries under `t/lib` are not generated.
 
 ## Quality
 

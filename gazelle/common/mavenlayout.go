@@ -53,7 +53,7 @@ func isSourceSet(dir string) bool {
 }
 
 func isLanguageFolder(dir string) bool {
-	return slices.Contains([]string{"java", "kotlin", "scala", "proto", "protobuf"}, dir) || strings.HasPrefix(dir, "scala-")
+	return slices.Contains([]string{"java", JavaTemplates, "kotlin", "scala", "proto", "protobuf"}, dir) || strings.HasPrefix(dir, "scala-")
 }
 
 func ofModule(from label.Label, providers []label.Label) []label.Label {

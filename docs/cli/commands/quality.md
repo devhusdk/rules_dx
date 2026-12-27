@@ -141,7 +141,8 @@ Use the tool's own comment on the line. For example:
 
 | Tool                               | Form                                                                         |
 | ---------------------------------- | ---------------------------------------------------------------------------- |
-| `ruff`                             | `# noqa: <code>`                                                             |
+| `pydoclint`, `ruff`                | `# noqa: <code> <reason>`                                                    |
+| `ty`                               | `# ty: ignore[<rule>] <reason>`                                              |
 | `clippy`                           | `#[expect(clippy::<lint>, reason = "...")]`. `#[allow]` is a finding itself. |
 | `biome`                            | `// biome-ignore <rule>: <reason>`                                           |
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |

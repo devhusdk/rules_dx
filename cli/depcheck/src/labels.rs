@@ -21,6 +21,7 @@ pub struct HubLabels {
     local: BTreeSet<String>,
     modules: BTreeMap<String, String>,
     packages: BTreeMap<String, String>,
+    requires: BTreeMap<String, BTreeSet<String>>,
     twins: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -38,6 +39,7 @@ impl HubLabels {
         let mut modules = BTreeMap::new();
         let mut indirect = BTreeSet::new();
         let mut twins = BTreeMap::new();
+        let mut requires = BTreeMap::new();
         let packages = match ecosystem {
             Ecosystem::Ansible
             | Ecosystem::Bicep
@@ -90,7 +92,11 @@ impl HubLabels {
                 .keys()
                 .map(|name| (format!("//:{name}"), name.clone()))
                 .collect(),
-            Ecosystem::Maven => maven(&lock_json(&path)?, &mut twins)?,
+            Ecosystem::Maven => {
+                let locked = lock_json(&path)?;
+                requires = maven_requires(&locked)?;
+                maven(&locked, &mut twins)?
+            }
             Ecosystem::Npm => {
                 let locked = parsed(&path, pnpm::lock)?.unwrap_or_default();
                 local.extend(locked.links.iter().map(|link| link.name.clone()));
@@ -172,6 +178,7 @@ impl HubLabels {
             local,
             modules,
             packages,
+            requires,
             twins,
         })
     }
@@ -191,6 +198,15 @@ impl HubLabels {
     #[inline]
     pub fn twins(&self, package: &str) -> impl Iterator<Item = &str> {
         self.twins
+            .get(package)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+
+    #[inline]
+    pub fn requires(&self, package: &str) -> impl Iterator<Item = &str> {
+        self.requires
             .get(package)
             .into_iter()
             .flatten()
@@ -464,6 +480,29 @@ fn maven(
         put_label(&mut derived, twins, label, &package);
     }
     Ok(derived)
+}
+
+fn maven_requires(lock: &Value) -> Result<BTreeMap<String, BTreeSet<String>>, DepcheckError> {
+    let package = |coordinate: &str| {
+        let mut parts = coordinate.split(':');
+        match (parts.next(), parts.next()) {
+            (Some(group), Some(name)) => Ok(format!("{group}:{name}")),
+            _ => Err(DepcheckError::LockParse(format!(
+                "{coordinate} is no maven coordinate"
+            ))),
+        }
+    };
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let Some(dependencies) = lock.get("dependencies") else {
+        return Ok(found);
+    };
+    for (from, listed) in object(dependencies, "dependencies")? {
+        let requires = found.entry(package(from)?).or_default();
+        for wanted in items(listed, "dependencies")? {
+            let _new = requires.insert(package(text(wanted, "a dependency")?)?);
+        }
+    }
+    Ok(found)
 }
 
 fn maven_label(coordinate: &str) -> String {

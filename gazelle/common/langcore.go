@@ -908,7 +908,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		named = append(named, r)
 		imports := spec.wrap([]string{main.src}, names, scope)
 		if set, ok := imports.(ImportSet); ok {
-			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
+			set.Optional = binaries[main.src].optionalImports()
 			imports = set
 		}
 		plans = append(plans, plannedRule{

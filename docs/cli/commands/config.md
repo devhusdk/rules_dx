@@ -31,6 +31,27 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 - Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
 
+### RuboCop config
+
+When your repo has a `.rubocop.yml`, `dx check` uses it instead of the config rules_dx ships. To start from the shipped rules and change some, inherit them:
+
+```yaml
+inherit_from: .cache/dx/config/rubocop/base.yml
+
+Metrics/ParameterLists:
+  Max: 8
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- dx also finds `.config/.rubocop.yml` and `.config/rubocop/config.yml`. It uses the first of the three, and none in a subfolder.
+- Your `.rubocop_todo.yml` counts when `inherit_from` names it.
+- Write plain paths inside the repo in `inherit_from`. `dx check` fails on a glob, a URL, a YAML anchor or ERB there. The same goes for your own Ruby files in `require`, which start with `./`.
+- Set `TargetRubyVersion` below `AllCops`. `dx check` does not take the version from `.ruby-version` or `Gemfile.lock`.
+- `dx check` skips the files that `Exclude` below `AllCops` lists.
+- When your config needs another gem, such as `rubocop-rails`, [use the `rubocop` of your own lock](https://github.com/devhusdk/rules_dx/blob/main/ruby/README.md#formatting-and-linting).
+- Plain `rubocop` needs the gems of the shipped config in your `Gemfile` when you inherit it.
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

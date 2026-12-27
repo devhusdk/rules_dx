@@ -17,6 +17,7 @@ go_library(
         "parser.go",
         "programs.go",
         "stdlib.go",
+        "support.go",
     ],
     embedsrcs = ["corelist.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/perl",

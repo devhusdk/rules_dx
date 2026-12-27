@@ -1,0 +1,4 @@
+---
+Lint/UselessAssignment:
+  Exclude:
+    - matrix/rubocop_root.rb

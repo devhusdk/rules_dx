@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+package(default_testonly = True)
+
+java_library(
+    name = "carrier",
+    srcs = ["Carrier.java"],
+    deps = ["@maven//:org_scala_lang_scala_library"],
+)
+
+scala_test(
+    name = "stdlib_from_toolchain_test",
+    size = "small",
+    srcs = ["StdlibTest.scala"],
+    deps = [":carrier"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

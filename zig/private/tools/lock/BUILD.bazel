@@ -7,7 +7,11 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "zig_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/manifest.rs",
+        "src/package_hash.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "zig_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
@@ -16,6 +20,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//core/quality/portable_name:dx_portable_name",
     ],
 )
 

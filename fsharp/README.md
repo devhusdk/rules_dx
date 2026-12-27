@@ -24,8 +24,8 @@ fsharp_library(
 ```
 
 `dx generate` works out the order from the sources and writes the
-`# do not sort` line for you. It does not read `.fsproj` files. A file comes
-after every sibling it uses:
+`# do not sort` line for you. It ignores the `Compile` items of a `.fsproj`. A
+file comes after every sibling it uses:
 
 - a type, exception or nested module that a sibling declares, named plainly
   (`{ b: Item }`) or qualified (`Helper.suffix`);
@@ -43,8 +43,12 @@ run.
 
 ### NuGet packages
 
-List your packages in `Directory.Packages.props`, NuGet's file for package
-versions:
+When you have `.fsproj` files, `dx init --apply` moves their packages into one
+`Directory.Packages.props` at the root.
+[.NET projects](../docs/cli/commands/init.md#net-projects) lists what it moves.
+
+Without them, list your packages in `Directory.Packages.props` yourself. It is
+NuGet's file for package versions:
 
 ```xml
 <Project>
@@ -74,6 +78,9 @@ To add another package and refresh the lock:
 ```sh
 dx add --apply nuget:Serilog
 ```
+
+Every F# target gets the `FSharp.Core` of rules_dx. To use the version in your
+lock instead, add `@nuget//fsharp.core` to the `deps` of each target.
 
 A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that opens a
 `Microsoft.AspNetCore` namespace that no package provides, gets

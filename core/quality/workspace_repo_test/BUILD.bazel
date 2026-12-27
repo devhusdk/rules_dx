@@ -10,6 +10,7 @@ nested_sources(
         "//core/quality:core_aspects.json",
         "//core/quality/configs/biome:config.json",
         "//core/quality/configs/eslint:config.mjs",
+        "//core/quality/configs/rubocop:config.yml",
         "//core/quality/configs/ruff:config.toml",
         "//core/quality/configs/vale:styles/.vale-config/base.ini",
         "//core/quality/configs/vale:styles/Dx/Filler.yml",

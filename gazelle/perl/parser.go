@@ -18,14 +18,14 @@ func ParseImports(content []byte) []string {
 	defer tree.Release()
 	set := make(map[string]struct{})
 	declared := make(map[string]bool)
-	var inherited, tested []string
+	var inherited, named []string
 	if tree.Root != nil {
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
 			case "eval_expression":
 				return false
 			case "use_statement":
-				collectUse(tree, n, set)
+				named = append(named, collectUse(tree, n, set)...)
 				return false
 			case "package_statement":
 				for _, c := range n.Children() {
@@ -44,7 +44,7 @@ func ParseImports(content []byte) []string {
 				}
 			case "method_call_expression":
 				if tree.Text(tree.FirstChild(n, "bareword")) == mojoTester && tree.Text(tree.FirstChild(n, "method")) == "new" {
-					tested = append(tested, firstName(tree, n)...)
+					named = append(named, firstName(tree, n)...)
 				}
 			case "function_call_expression", "ambiguous_function_call_expression":
 				args := literalArgs(tree, n)
@@ -61,7 +61,6 @@ func ParseImports(content []byte) []string {
 			return true
 		})
 	}
-	named := tested
 	if slices.ContainsFunc(objectSystems, func(name string) bool { _, ok := set[name]; return ok }) {
 		named = append(named, inherited...)
 	}
@@ -106,7 +105,7 @@ func firstName(tree *treesitter.Tree, call *treesitter.Node) []string {
 	return nil
 }
 
-func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct{}) {
+func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct{}) []string {
 	var module string
 	var args []*treesitter.Node
 	for _, c := range n.Children() {
@@ -121,22 +120,22 @@ func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct
 		}
 	}
 	if module == "" {
-		return
+		return nil
 	}
 	addModule(set, module)
 	if !slices.Contains(parentLoaders, module) || strings.Contains(tree.Text(n), "-norequire") {
-		return
+		return nil
 	}
+	var parents []string
 	for _, a := range args {
 		tree.Walk(a, func(c *treesitter.Node) bool {
 			if tree.Type(c) == "string_content" {
-				for name := range strings.FieldsSeq(tree.Text(c)) {
-					addModule(set, name)
-				}
+				parents = append(parents, strings.Fields(tree.Text(c))...)
 			}
 			return true
 		})
 	}
+	return parents
 }
 
 func addModule(set map[string]struct{}, name string) {

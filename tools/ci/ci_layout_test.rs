@@ -744,9 +744,9 @@ mod tests {
             .iter()
             .filter_map(Value::as_str)
             .filter(|job| {
-                document
-                    .pointer(&format!("/jobs/{job}/strategy/matrix/platform"))
-                    .is_some()
+                ["strategy/matrix/platform", "concurrency/group"]
+                    .iter()
+                    .all(|key| document.pointer(&format!("/jobs/{job}/{key}")).is_some())
             })
             .map(str::to_owned)
             .collect()

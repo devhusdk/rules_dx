@@ -672,9 +672,15 @@ pub fn aggregate(run: &Run<'_>) -> Result<Vec<String>, Vec<String>> {
     let mut notices = Vec::new();
     let mut errors = Vec::new();
     let mut cancelled_hosts = Vec::new();
+    let checks_cancelled = needs
+        .iter()
+        .any(|(job, outcome)| job == "checks" && outcome.text("result") == Some("cancelled"));
     for (job, need) in &needs {
         let result = need.text("result").unwrap_or("missing");
         if result == "success" {
+            continue;
+        }
+        if run.superseded_passes && job == "coverage" && result == "skipped" && checks_cancelled {
             continue;
         }
         if run.superseded_passes && result == "cancelled" && HOST_JOBS.contains(&job.as_str()) {

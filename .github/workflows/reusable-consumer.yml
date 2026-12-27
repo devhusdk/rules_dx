@@ -53,6 +53,11 @@ on:
         required: false
         default: ""
         type: string
+      coverage_may_fail:
+        description: "Let the workflow and dx-ci pass while a coverage job is red, for a repository that has not reached its coverage_min yet."
+        required: false
+        default: false
+        type: boolean
       rules_dx_repo:
         description: "The repo_name your MODULE.bazel gives rules_dx."
         required: false
@@ -280,8 +285,8 @@ jobs:
               check_ran=true
               covreports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
               mkdir -p "$covreports"
-              args+=(--coverage --report "lcov=$covreports/coverage.lcov")
-              ran+=" --coverage"
+              args+=(--coverage --no-coverage-min --report "lcov=$covreports/coverage.lcov" --report "sources=$covreports/sources.json")
+              ran+=" --coverage --no-coverage-min"
             fi
             args+=(//...)
             ran+=" //..."
@@ -440,10 +445,6 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
-          events="${RUNNER_TEMP}/dx-reports/coverage/coverage.ndjson"
-          if [ -s "$events" ]; then
-            jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.status): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
-          fi
           [ -s "${RUNNER_TEMP}/dx_changed_lines.txt" ] || exit 0
           {
             echo "## Changed-line coverage - ${PLATFORM}"
@@ -593,6 +594,33 @@ jobs:
           path: ${{ runner.temp }}/dx-profiles
           if-no-files-found: ignore
           retention-days: 3
+  coverage:
+    name: coverage (${{ matrix.platform }})
+    needs: [validate, checks]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.checks.result != 'cancelled' }}
+    continue-on-error: ${{ inputs.coverage_may_fail }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
+      - name: Download the coverage reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dx-reports-coverage-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}/dx-reports/coverage
+      - name: Compare the coverage with the minimum
+        shell: bash
+        run: |
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//cli/coverage_summary:coverage_gate" -- --report "$RUNNER_TEMP/dx-reports/coverage/sources.json" --step-summary "$GITHUB_STEP_SUMMARY"
   fuzz:
     name: fuzz
     needs: [validate]
@@ -750,7 +778,7 @@ jobs:
           retention-days: 90
   dx-ci:
     name: dx-ci (aggregate)
-    needs: [validate, checks, security-audit]
+    needs: [validate, checks, security-audit, coverage]
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     timeout-minutes: 15
     runs-on: ubuntu-latest

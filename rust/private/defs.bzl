@@ -402,8 +402,11 @@ def rust_test(
         coverage_lib = None,
         runtime_dlls = None,
         allow_unsafe_code = False,
+        allow_empty = False,
         **kwargs):
-    """Minimal wrapper over rust_test. cargo_binaries maps the name of a Cargo binary to its rust_binary, whose path the test finds in CARGO_BIN_EXE_<name>. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    """Minimal wrapper over rust_test. cargo_binaries maps the name of a Cargo binary to its rust_binary, whose path the test finds in CARGO_BIN_EXE_<name>. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code. allow_empty = True passes a test that registers no test case."""
+    if allow_empty:
+        kwargs["env"] = (kwargs.get("env") or {}) | {"DX_ALLOW_EMPTY_TESTS": "1"}
     kwargs = _with_cargo_binaries(kwargs, cargo_binaries)
     kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):

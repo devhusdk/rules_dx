@@ -59,9 +59,7 @@ func (r *resolver) ImportFrom(path, _ string, _ types.ImportMode) (*types.Packag
 	if path == "unsafe" {
 		return types.Unsafe, nil
 	}
-	if mapped, ok := r.cfg.ImportMap[path]; ok {
-		path = mapped
-	}
+	path = r.resolve(path)
 	if pkg, ok := r.override[path]; ok {
 		return pkg, nil
 	}
@@ -70,6 +68,13 @@ func (r *resolver) ImportFrom(path, _ string, _ types.ImportMode) (*types.Packag
 		r.missing = append(r.missing, err.Error())
 	}
 	return pkg, err
+}
+
+func (r *resolver) resolve(path string) string {
+	if mapped, ok := r.cfg.ImportMap[path]; ok {
+		return mapped
+	}
+	return path
 }
 
 func newResolver(fset *token.FileSet, cfg *unit.Config) *resolver {
@@ -168,8 +173,9 @@ func check(cfg *unit.Config) result {
 		return pkg
 	}
 	if len(internal) > 0 || len(external) == 0 {
-		if pkg := typecheck(cfg.ImportPath, internal); pkg != nil {
-			res.override[cfg.ImportPath] = pkg
+		tested := res.resolve(cfg.ImportPath)
+		if pkg := typecheck(cfg.ImportPath, internal); pkg != nil && unit.ExportFile(cfg, tested) == "" {
+			res.override[tested] = pkg
 		}
 	}
 	if len(external) > 0 {

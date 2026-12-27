@@ -194,7 +194,7 @@ class TestStage:
         with pytest.raises(griffe_dump.StageError) as raised:
             self.stage(rows, ["ws/a", "ws/b"])
         assert (
-            str(raised.value) == f"python_doc_shard //lib:docs: {first} and {second} "
+            str(raised.value) == f"python_docs //lib:docs: {first} and {second} "
             "both stage as pkg/m.py"
         )
 
@@ -203,7 +203,7 @@ class TestStage:
         with pytest.raises(griffe_dump.StageError) as raised:
             self.stage([(self.source("other/b.py"), "other/b.py", "0")])
         assert (
-            str(raised.value) == "python_doc_shard //lib:docs: library //lib:pkg "
+            str(raised.value) == "python_docs //lib:docs: library //lib:pkg "
             "has no Python source for package 'pkg'"
         )
 

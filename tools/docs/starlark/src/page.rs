@@ -41,7 +41,7 @@ impl Section {
             (&["_test"], Self::Tests),
             (&["_bench"], Self::Benchmarks),
             (&["_deploy", "deployment"], Self::Deployments),
-            (&["_doc_shard", "docs_site"], Self::ApiDocs),
+            (&["_docs", "docs_site"], Self::ApiDocs),
         ];
         suffixes
             .into_iter()

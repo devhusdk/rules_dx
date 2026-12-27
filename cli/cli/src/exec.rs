@@ -483,7 +483,9 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_security::execute_verify(invocation, env)
         }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
-        Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
+        Command::Add | Command::Remove | Command::Update => {
+            dx_exec_update::execute_update(invocation, env, &dispatch_inner)
+        }
         Command::Docs => dx_exec_docs::execute_docs(invocation, env),
         Command::Lint | Command::Typecheck | Command::Format => {
             dx_exec_quality::execute_quality(invocation, env)
@@ -533,7 +535,9 @@ mod tests {
         (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 12] = [
+    const NO_BAZEL_BUILD: [Command; 14] = [
+        Command::Add,
+        Command::Remove,
         Command::Init,
         Command::Security,
         Command::License,

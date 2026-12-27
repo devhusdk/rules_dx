@@ -132,7 +132,7 @@ constructor, not as an `object`.
 ## API docs
 
 `dx docs` documents Scala 2.13 libraries only. On any other Scala version,
-`dx docs` skips your Scala libraries, and `scala_doc_shard` fails with
+`dx docs` skips your Scala libraries, and `scala_docs` fails with
 `only Scala 2.13 is supported`.
 
 ## Toolchain

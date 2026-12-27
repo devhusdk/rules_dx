@@ -1149,10 +1149,6 @@ dx.settings(
 )
 dx.tools(language = "api_spec")
 dx.tools(language = "jupyter")
-dx.tools(
-    language = "markdown",
-    lint = ["+vale"],
-)
 dx.tools(language = "oci_image")
 dx.tools(
     format = ["taplo"],
@@ -3578,7 +3574,8 @@ use_repo(
 
 register_toolchains("//toolchains/javascript:all")
 
-pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm = use_extension("//javascript:extensions.bzl", "pnpm")
+pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
@@ -3771,11 +3768,25 @@ uv_fixtures.project(
     lock = "//python/tests/sdist_native/nodeps:uv.lock",
     pyproject = "//python/tests/sdist_native/nodeps:pyproject.toml",
 )
+uv_fixtures.declare_hub(hub_name = "dx_pypi_one")
+uv_fixtures.project(
+    hub_name = "dx_pypi_one",
+    lock = "//python/tests/fixtures/two_versions/one:uv.lock",
+    pyproject = "//python/tests/fixtures/two_versions/one:pyproject.toml",
+)
+uv_fixtures.declare_hub(hub_name = "dx_pypi_two")
+uv_fixtures.project(
+    hub_name = "dx_pypi_two",
+    lock = "//python/tests/fixtures/two_versions/two:uv.lock",
+    pyproject = "//python/tests/fixtures/two_versions/two:pyproject.toml",
+)
 use_repo(
     uv_fixtures,
     "dx_pypi_fixtures",
+    "dx_pypi_one",
     "dx_pypi_sdist",
     "dx_pypi_sdist_nodeps",
+    "dx_pypi_two",
     "sdist_build__sdist_native__python_geohash__0_8_5",
     "sdist_build__sdist_native_nodeps__python_geohash__0_8_5",
     pypi = "dx_pypi_tests",

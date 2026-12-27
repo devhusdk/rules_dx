@@ -199,9 +199,9 @@ There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `erlang_app` with `erlang_doc_shard(name, lib, package)`
+`dx docs` documents an `erlang_app` with `erlang_docs(name, library, package)`
 from `@rules_dx//erlang:defs.bzl`. It runs `edoc` from the pinned
-OTP over the app's `srcs` and writes a DocIr shard.
+OTP over the app's `srcs`.
 
 - Functions that are not exported are left out.
 - It does not run on Windows execution platforms.

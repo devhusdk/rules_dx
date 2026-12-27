@@ -106,6 +106,7 @@ exports_files(
         "ruff.toml",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
+        "vale_filler.ini",
         "vale_test.ini",
     ],
     visibility = [
@@ -1667,6 +1668,12 @@ qml_sources(
 qml_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    tags = ["manual"],
+)
+
+qml_sources(
+    name = "qml_type_dirty",
+    srcs = ["TypeDirty.qml"],
     tags = ["manual"],
 )
 

@@ -1,0 +1,29 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "show_one",
+    testonly = True,
+    srcs = ["show_one.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_pypi_one//iniconfig"],
+)
+
+python_binary(
+    name = "show_one_bin",
+    testonly = True,
+    dep_group = "one",
+    imports = ["."],
+    main = "show_one.py",
+    visibility = ["//python/tests/fixtures/two_versions:__pkg__"],
+    deps = [":show_one"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["pyproject.toml"],
+)

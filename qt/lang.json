@@ -22,9 +22,9 @@
 		"bzl": "cc/private/quality:cc.bzl",
 		"family": "qml",
 		"defaults": {
-			"format": [],
+			"format": ["qmlformat"],
 			"lint": ["qmllint", "typos"],
-			"typecheck": []
+			"typecheck": ["qmllint"]
 		},
 		"file_extensions": [".qml"]
 	}

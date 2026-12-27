@@ -298,7 +298,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "message": "pkg/helper.dart is in no target",
     }]);
     intended["unchecked_files"] = serde_json::json!([
-        {"path": "pkg/BUILD.bazel", "reason": "unreadable", "rule": "python_library \"c\""},
+        {"path": "pkg/c.py", "reason": "unreadable", "rule": "app \"c\""},
         {"path": "pkg/d.py", "reason": "third_party", "rule": "py_library \"d\""},
         {"path": "pkg/e.json", "reason": "foreign_schema", "rule": "//schemas:e.json"},
     ]);
@@ -353,36 +353,61 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     assert!(launches() > first, "an edited source reruns generate");
 }
 
-#[test]
-fn an_unused_resolve_line_fails_every_check_until_it_is_deleted() {
-    let resolve_line = |mode: &str| {
+fn assert_fails_until_the_build_file_is_edited(
+    workspace: &str,
+    list: &str,
+    item: &serde_json::Value,
+    message: &str,
+) {
+    let named = |mode: &str| {
         let mut intended: serde_json::Value =
             serde_json::from_slice(&intended_witness(mode, true, "", "")).expect("witness");
-        intended["unused_directives"] = serde_json::json!([{
+        intended[list] = serde_json::json!([item]);
+        intended.to_string().into_bytes()
+    };
+    let mut harness = module_lock_workspace(workspace, "check", "{}\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    harness.intended = Some(named("default"));
+    let (applied, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(applied, 0i32, "{out}{err}");
+    harness.intended = Some(named("check"));
+    for label in ["after the apply", "again"] {
+        let (code, checked, checked_err) = harness.run(&["generate"]);
+        assert_eq!(code, 1i32, "{label}: {checked}{checked_err}");
+        assert!(checked.contains(message), "{checked}");
+    }
+    harness.intended = Some(intended_witness("check", true, "", ""));
+    let (edited, clean_out, clean_err) = harness.run(&["generate"]);
+    assert_eq!(edited, 0i32, "{clean_out}{clean_err}");
+}
+
+#[test]
+fn an_unused_resolve_line_fails_every_check_until_it_is_deleted() {
+    assert_fails_until_the_build_file_is_edited(
+        "generate-unused-resolve",
+        "unused_directives",
+        &serde_json::json!({
             "path": "pkg/BUILD.bazel",
             "line": 1i32,
             "directive": "# gazelle:resolve python gone //x:gone",
             "affects_targets": true,
-        }]);
-        intended.to_string().into_bytes()
-    };
-    let mut harness = module_lock_workspace("generate-unused-resolve", "check", "{}\n");
-    write_settled(&harness, "pkg/BUILD.bazel", "");
-    harness.intended = Some(resolve_line("default"));
-    let (applied, out, err) = harness.run(&["generate", "--apply"]);
-    assert_eq!(applied, 0i32, "{out}{err}");
-    harness.intended = Some(resolve_line("check"));
-    for label in ["after the apply", "again"] {
-        let (code, checked, checked_err) = harness.run(&["generate"]);
-        assert_eq!(code, 1i32, "{label}: {checked}{checked_err}");
-        assert!(
-            checked.contains("does nothing; delete the line"),
-            "{checked}"
-        );
-    }
-    harness.intended = Some(intended_witness("check", true, "", ""));
-    let (deleted, clean_out, clean_err) = harness.run(&["generate"]);
-    assert_eq!(deleted, 0i32, "{clean_out}{clean_err}");
+        }),
+        "does nothing; delete the line",
+    );
+}
+
+#[test]
+fn a_target_with_unreadable_sources_fails_every_check_until_it_lists_them() {
+    assert_fails_until_the_build_file_is_edited(
+        "generate-unreadable-target",
+        "unchecked_files",
+        &serde_json::json!({
+            "path": "pkg/BUILD.bazel",
+            "reason": "unreadable_target",
+            "rule": "python_library \"lib\"",
+        }),
+        "dx cannot read which sources python_library \"lib\" builds",
+    );
 }
 
 fn module_launches(harness: &Harness) -> usize {

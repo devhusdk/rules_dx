@@ -56,7 +56,7 @@ def python_owns_package(srcs, roots, package):
 def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract_tool, library):
     """Runs griffe and the extractor for one Python library."""
     if not python_package_name_ok(package):
-        fail("python_doc_shard " + str(ctx.label) + ": '" + package + "' is not a Python package name; set package")
+        fail("python_docs " + str(ctx.label) + ": '" + package + "' is not a Python package name; set package")
     sources = ctx.actions.declare_file(stem + ".sources.txt")
     rows = ctx.actions.args()
     rows.set_param_file_format("multiline")

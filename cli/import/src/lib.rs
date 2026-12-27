@@ -1,5 +1,7 @@
 extern crate alloc;
 
+pub mod code;
+
 use alloc::collections::BTreeMap;
 use core::fmt;
 use dx_error::stdio;

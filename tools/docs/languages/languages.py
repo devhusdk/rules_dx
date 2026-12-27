@@ -532,10 +532,10 @@ def api_docs(
 ) -> list[str]:
     """Return the API docs section of a language page."""
     row = rows.get(lang)
-    if row is None or row.get("doc_shard") is None:
+    if row is None or row.get("docs_rule") is None:
         return []
     out = ["## API docs\n"]
-    shard = row["doc_shard"]
+    shard = row["docs_rule"]
     if shard is None or shard == "":
         out.append("There is no API doc tool for this language yet.\n")
         return with_readme(out, extra, "API docs")

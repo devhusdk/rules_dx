@@ -647,13 +647,22 @@
         "xml"
       ],
       "defaults": {
-        "format": [],
+        "format": [
+          "prettier"
+        ],
         "lint": [
           "typos",
           "xml_check"
         ],
         "typecheck": []
       },
+      "file_extensions": [
+        ".wsdl",
+        ".xml",
+        ".xsd",
+        ".xsl",
+        ".xslt"
+      ],
       "aspect_file_extensions": [
         ".wsdl",
         ".xml",
@@ -678,6 +687,7 @@
           "yamlfmt"
         ],
         "lint": [
+          "typos",
           "yamllint"
         ],
         "typecheck": [
@@ -732,6 +742,19 @@
       "family": "gherkin",
       "classes": [
         "gherkin"
+      ],
+      "defaults": {
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "gplint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".feature"
       ],
       "aspect_file_extensions": [
         ".feature"
@@ -809,9 +832,11 @@
       ],
       "defaults": {
         "format": [
-          "biome"
+          "biome",
+          "prettier"
         ],
         "lint": [
+          "ast_grep",
           "biome"
         ],
         "typecheck": [
@@ -852,7 +877,8 @@
         "lint": [
           "lychee",
           "markdown_check",
-          "typos"
+          "typos",
+          "vale"
         ],
         "typecheck": []
       },

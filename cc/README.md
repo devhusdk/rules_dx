@@ -198,11 +198,11 @@ unit the benchmark reports.
 Doxygen. You need no setup. To set the package name, declare a shard:
 
 ```starlark
-load("@rules_dx//cc:defs.bzl", "cc_doc_shard")
+load("@rules_dx//cc:defs.bzl", "cc_docs")
 
-cc_doc_shard(
+cc_docs(
     name = "docs",
-    lib = ":lib",
+    library = ":lib",
     package = "mylib",
 )
 ```

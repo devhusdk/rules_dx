@@ -28,7 +28,7 @@ def ocaml_odoc_available(tool):
 def ocaml_shard_action(ctx, trees, package, config, stem, odoc, extract_tool):
     """Runs odoc compile, link and html-generate and the DocIr extractor for typed trees."""
     if not trees:
-        fail("ocaml_doc_shard " + str(ctx.label) + ": no .cmti or .cmt files")
+        fail("ocaml_docs " + str(ctx.label) + ": no .cmti or .cmt files")
     compiled = []
     for tree in trees:
         name = tree.basename[:-len("." + tree.extension)]
@@ -72,10 +72,10 @@ def ocaml_shard_action(ctx, trees, package, config, stem, odoc, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "ocaml_extract", "OCaml", flags, html)
     return struct(shard = shard, html = html)
 
-def _ocaml_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _ocaml_docs_impl(ctx):
+    lib = ctx.attr.library
     if not ocaml_odoc_available(ctx.attr._odoc):
-        fail("ocaml_doc_shard " + str(ctx.label) + ": odoc has no build for this execution platform")
+        fail("ocaml_docs " + str(ctx.label) + ": odoc has no build for this execution platform")
     package = ctx.attr.package or lib.label.name
     action = ocaml_shard_action(
         ctx,
@@ -92,17 +92,17 @@ def _ocaml_doc_shard_impl(ctx):
         DocsShardInfo(language = "ocaml", package = package, shard = action.shard),
     ]
 
-ocaml_doc_shard = rule(
+ocaml_docs = rule(
     doc = "Converts the public API of one OCaml module or signature into a DocIr shard with odoc.",
-    implementation = _ocaml_doc_shard_impl,
+    implementation = _ocaml_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [OCamlCmtInfo],
             doc = "The documented ocaml_module, ocaml_signature or ocaml_library; the .cmti, or its .cmt without an interface, is read.",
         ),
         "config": attr.string(doc = "Configuration identity recorded on every symbol.", default = ODOC_CONFIG),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_extract": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:ocaml_extract"),

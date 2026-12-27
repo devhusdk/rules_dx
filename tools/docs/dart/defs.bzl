@@ -57,8 +57,8 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "dart_extract", "Dart", [("--index", html.path + "/index.json"), ("--package", package)], [html])
     return struct(shard = shard, html = html)
 
-def _dart_doc_shard_impl(ctx):
-    info = ctx.attr.lib[DartInfo]
+def _dart_docs_impl(ctx):
+    info = ctx.attr.library[DartInfo]
     package = ctx.attr.package or info.packages[0].package_name
     action = dart_shard_action(ctx, info, package, ctx.label.name, ctx.executable._doc, ctx.executable._extract)
     return [
@@ -67,16 +67,16 @@ def _dart_doc_shard_impl(ctx):
         DocsShardInfo(language = "dart", package = package, shard = action.shard),
     ]
 
-dart_doc_shard = rule(
+dart_docs = rule(
     doc = "Converts one dart_library public API into a DocIr shard with the pinned `dart doc`.",
-    implementation = _dart_doc_shard_impl,
+    implementation = _dart_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [DartInfo],
             doc = "The documented dart_library.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the Dart package name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the Dart package name of library."),
         "_doc": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:dart_doc"),

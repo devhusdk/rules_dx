@@ -42,6 +42,7 @@ DOCS_CASES = [
     split_case("djlint", "lint", "html_template", "clean", "//core/quality/testdata/split_sources:html_template_clean", "core/quality/testdata/split_sources/clean.jinja", "H013", config = "default"),
     split_case("djlint", "lint", "html_template", "dirty", "//core/quality/testdata/split_sources:html_template_dirty", "core/quality/testdata/split_sources/dirty.jinja", "H013", config = "default"),
     split_case("djlint", "format", "html_template", "unformatted", "//core/quality/testdata/split_sources:html_template_unformatted", "core/quality/testdata/split_sources/unformatted.jinja", "file is not formatted", config = "default"),
+    split_case("vale", "lint", "markdown", "markdown_marker", "//core/quality/testdata/file_libraries:markdown_marker", "core/quality/testdata/file_libraries/marker.md", "Remove the 'TODO' marker", config = "default"),
     split_case("markdown_check", "lint", "markdown", "clean", "//core/quality/testdata:fixture_real_markdown", "core/quality/testdata/real_clean.md", "multiple H1 headings", config = "default"),
     split_case("markdown_check", "lint", "markdown", "dirty", "//core/quality/testdata:fixture_real_markdown_dirty", "core/quality/testdata/real_dirty.md", "multiple H1 headings", config = "default"),
 ]

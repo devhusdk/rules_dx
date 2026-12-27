@@ -4,8 +4,8 @@
 		{
 			"Global": false,
 			"Description": false,
-			"ExampleHeader": false,
-			"ExampleBody": false
+			"ExampleHeader": true,
+			"ExampleBody": true
 		}
 	],
 	"keywords-in-logical-order": "error",

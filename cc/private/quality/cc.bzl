@@ -64,7 +64,7 @@ TOOLS = {
         "resources": "heavy",
     },
     "qmlformat": {
-        "fallback": "@rules_dx//config:tool_qmlformat_fallback",
+        "fallback": "@rules_dx//config:tool_qmlformat_default",
         "kind": "setting",
         "resources": "light",
     },

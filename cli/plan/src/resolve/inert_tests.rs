@@ -611,6 +611,7 @@ fn a_file_is_uncertain_when_a_package_of_the_workspace_does_not_load() {
 #[test]
 fn a_script_that_cannot_be_read_is_an_error() {
     use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
     let scratch = workspace("app");
     let root = scratch.path();
     write_file(root, "run", "#!/bin/sh\n");

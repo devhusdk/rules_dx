@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@dx_platforms//:host.bzl", "HOST")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform.bzl", "PLATFORM_LABELS", "library_too_old_build", "min_os_settings", "moved_platform", "platform_os", "wasm_error")
+load("//core:platform.bzl", "PLATFORM_LABELS", "checks_build_for_ios", "library_too_old_build", "min_os_settings", "moved_platform", "platform_os", "wasm_error")
 load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", TABLE = "PLATFORMS")
 load("//core/quality:families/core.bzl", "real_lint_aspect")
@@ -184,6 +184,32 @@ _MACOS = "//command_line_option:macos_minimum_os"
 _UNSET = {_ANDROID: 0, _IOS: None, _MACOS: None}
 
 _NEWER = {"android": "99", "ios": "99.0", "macos": "99.0"}
+
+def check_platform_unit_tests(name, size):
+    """Checks which targets a check builds for the iOS simulator."""
+    ios = Label("@platforms//os:ios")
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "a Mac checks an iOS-only target for iOS",
+                [checks_build_for_ios("macos", "macos", limits) for limits in [[ios], [Label("@platforms//cpu:aarch64"), ios]]],
+                [True, True],
+            ),
+            expect_equal(
+                "other targets stay on the platform of the build",
+                [checks_build_for_ios("macos", "macos", limits) for limits in [[], [Label("@platforms//os:macos")]]],
+                [False, False],
+            ),
+            expect_equal(
+                "only a build for macOS on a Mac moves",
+                [checks_build_for_ios(host, current, [ios]) for host, current in [("linux", "linux"), ("linux", "macos"), ("windows", "windows"), ("macos", "ios"), ("macos", "linux"), ("macos", "")]],
+                [False] * 6,
+            ),
+        ],
+    )
 
 def min_os_unit_tests(name, size):
     """Checks which min_os dicts are valid, the settings they give each OS, and which builds are too old for a library."""

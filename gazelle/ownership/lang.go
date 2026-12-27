@@ -658,6 +658,7 @@ func NewLanguage() language.Language {
 		PathIdentity:   true,
 		IsImportSource: func(string) bool { return true },
 		Places:         func(string) bool { return false },
+		UnresolvedHint: "add a library with that file in srcs or an exact # gazelle:resolve ownership mapping",
 		Generate:       generate,
 	})}
 }

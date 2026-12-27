@@ -2,7 +2,7 @@ load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//haskell:defs.bzl", "haskell_bench")
+load("//haskell:defs.bzl", "haskell_bench", "haskell_library")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
 # gazelle:exclude src
@@ -82,6 +82,13 @@ dx_lock_check(
     name = "haskell_bench_hackage_lock_check",
     ecosystem = "cabal",
     set = "haskell_bench_hackage",
+)
+
+haskell_library(
+    name = "bench_lib",
+    srcs = ["src/Bench.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 starlark_library(

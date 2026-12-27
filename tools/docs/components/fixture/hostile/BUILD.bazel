@@ -13,6 +13,11 @@ filegroup(
         "tsconfig.base.json",
         "tsconfig.json",
     ],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

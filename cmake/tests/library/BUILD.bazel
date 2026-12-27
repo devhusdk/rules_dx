@@ -1,4 +1,4 @@
-load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core:platform_key.bzl", "on_windows")
@@ -29,6 +29,15 @@ cc_test(
     name = "greet_test",
     size = "small",
     srcs = ["greet_test.cc"],
+    deps = [":greet"],
+)
+
+cc_library(
+    name = "greet_sources",
+    testonly = True,
+    srcs = ["project/greet.c"],
+    hdrs = ["project/include/cmake_greet.h"],
+    includes = ["project/include"],
     deps = [":greet"],
 )
 

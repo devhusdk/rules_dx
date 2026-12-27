@@ -6,6 +6,11 @@ filegroup(
     name = "project",
     testonly = True,
     srcs = ["adopt-csharp.csproj"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 markdown_library(

@@ -84,6 +84,11 @@ filegroup(
         "testdata/reopen/dep.rb",
         "testdata/reopen/own.rb",
     ],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 build_test(

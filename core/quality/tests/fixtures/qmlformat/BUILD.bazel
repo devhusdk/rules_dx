@@ -9,6 +9,17 @@ exports_files([
     "Sample.qml",
 ])
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["Sample.qml"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

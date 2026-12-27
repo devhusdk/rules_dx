@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_ignore_insert",
+    srcs = [
+        "src/form.rs",
+        "src/lib.rs",
+        "src/python.rs",
+    ],
+    deps = [],
+)
+
+rust_test(
+    name = "dx_ignore_insert_test",
+    size = "small",
+    srcs = [
+        "src/form.rs",
+        "src/lib.rs",
+        "src/python.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":dx_ignore_insert",
+    crate_name = "dx_ignore_insert",
+    deps = [],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

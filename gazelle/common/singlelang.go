@@ -459,6 +459,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
+	spec.TypesConfig = l.typesConfig(c, r, from.Pkg)
 	if set, ok := raw.(ImportSet); ok && l.spec.Companions != nil {
 		if extra := l.spec.Companions(c, set.Names); len(extra) > 0 {
 			spec.Derived = maps.Clone(spec.Derived)
@@ -477,6 +478,23 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		finish(c)
 	}
 }
+
+func (l *SingleLang) typesConfig(c *config.Config, r *rule.Rule, pkg string) string {
+	if r.Kind() != l.spec.LibraryKind || !slices.Contains(configDepLibraries, r.Kind()) {
+		return ""
+	}
+	project, ok, err := NearestTypesProject(c, pkg)
+	if err != nil {
+		l.fail(InPackage(pkg), "%s: %s: %v", l.spec.LanguageName, pkg, err)
+		return ""
+	}
+	if !ok || pkg != project.Dir && !project.Covers(pkg) {
+		return ""
+	}
+	return project.ConfigLabel(c, pkg)
+}
+
+var configDepLibraries = []string{"astro_library", "javascript_library", "svelte_library", "vue_library"}
 
 const whenResolvedKey = "dx_when_resolved"
 

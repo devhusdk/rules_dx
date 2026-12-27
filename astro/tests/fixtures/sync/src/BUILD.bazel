@@ -1,0 +1,36 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_types_sources(
+    name = "types_srcs",
+    testonly = True,
+    data = [
+        "content.config.ts",
+        "titles.ts",
+    ],
+    visibility = ["//astro/tests/fixtures/sync:__pkg__"],
+)
+
+typescript_library(
+    name = "content_config",
+    testonly = True,
+    srcs = ["content.config.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//astro/tests/fixtures/sync:tsconfig",
+    deps = ["//:node_modules/astro"],
+)
+
+typescript_library(
+    name = "titles",
+    testonly = True,
+    srcs = ["titles.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//astro/tests/fixtures/sync:tsconfig",
+    deps = ["//:node_modules/astro"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

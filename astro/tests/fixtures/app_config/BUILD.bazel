@@ -1,3 +1,4 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types")
 load("//astro:defs.bzl", "astro_build", "astro_library")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
@@ -25,15 +26,22 @@ javascript_library(
     name = "astro_config",
     testonly = True,
     srcs = ["astro.config.mjs"],
-    deps = ["//:node_modules/astro"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/astro",
+    ],
 )
 
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    generated_types = ":framework_types",
     types = ["astro/client"],
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/astro"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/astro",
+    ],
 )
 
 starlark_library(
@@ -51,11 +59,31 @@ javascript_library(
     name = "site_config",
     testonly = True,
     srcs = ["configs/astro.site.mjs"],
-    deps = ["//:node_modules/astro"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/astro",
+    ],
 )
 
 astro_library(
     name = "astro_files",
     srcs = ["src/pages/index.astro"],
     deps = [":tsconfig"],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "astro.config.mjs",
+        "config_file.test.js",
+        "package.json",
+        "src/pages/index.astro",
+        "tsconfig.json",
+    ],
+    framework = "astro",
+    node_modules = "//:node_modules",
+    packages = [
+        "preact",
+        "@astrojs/preact",
+    ],
 )

@@ -120,6 +120,21 @@ impl Hub {
         manifest_for(&manifests, user).is_some_and(|nearest| self.manifests.contains(nearest))
     }
 
+    // Why: go_deps lets a bazel_dep provide a required module, so its labels name the dep.
+    fn use_provided_by(&mut self, modules: &BTreeMap<String, String>, label: &Label<'_>) {
+        let Some(module) = module_of(modules, label) else {
+            return;
+        };
+        let provided: Vec<String> = self
+            .declared
+            .iter()
+            .filter_map(|dep| self.locked(dep))
+            .filter(|package| provides(module, package))
+            .map(str::to_owned)
+            .collect();
+        self.used.extend(provided);
+    }
+
     fn package(&self, label: &Label<'_>, repo: &str, hub: Option<&str>) -> Option<String> {
         let siblings = self.siblings.iter().flat_map(|table| &table.labels);
         self.own
@@ -184,10 +199,16 @@ impl<'q> Hubs<'q> {
             used: BTreeSet::new(),
             visible: BTreeMap::new(),
         };
+        let modules = if own.ecosystem == Ecosystem::Go {
+            bazel_modules(workspace)?
+        } else {
+            BTreeMap::new()
+        };
         for text in self.graph.direct_deps()? {
             let Some(label) = Label::parse(text) else {
                 continue;
             };
+            hub.use_provided_by(&modules, &label);
             let Some(repo) = repo_in(sets, own, &label) else {
                 continue;
             };
@@ -212,6 +233,7 @@ impl<'q> Hubs<'q> {
                 }
                 continue;
             };
+            hub.use_provided_by(&modules, &label);
             let Some(repo) = repo_in(sets, own, &label) else {
                 continue;
             };
@@ -333,6 +355,48 @@ fn is_unknown(own: &DependencySet, label: &Label<'_>) -> bool {
         .iter()
         .any(|suffix| label.name.ends_with(suffix));
     !is_file && (own.hub.name.is_some() || matches!(label.repo, Repo::Apparent(_)))
+}
+
+fn bazel_modules(workspace: &Path) -> Result<BTreeMap<String, String>, DxError> {
+    let mut found = BTreeMap::new();
+    for (_, file) in named_module_files(workspace)? {
+        for call in file.calls_named("bazel_dep") {
+            if let Some(name) = call.str("name") {
+                let repo = call.str("repo_name").unwrap_or(name);
+                let _first = found.insert(repo.to_owned(), name.to_owned());
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn module_of<'modules>(
+    modules: &'modules BTreeMap<String, String>,
+    label: &Label<'_>,
+) -> Option<&'modules str> {
+    match label.repo {
+        Repo::Apparent(repo) => modules.get(repo).map(String::as_str),
+        Repo::Canonical(repo) => {
+            let (name, version) = repo.split_once('+')?;
+            modules
+                .values()
+                .find(|module| *module == name && !version.contains('+'))
+                .map(String::as_str)
+        }
+        Repo::Local => None,
+    }
+}
+
+fn provides(module: &str, package: &str) -> bool {
+    let major = |part: &str| {
+        part.strip_prefix('v')
+            .is_some_and(|number| number.parse::<u32>().is_ok())
+    };
+    let Some(last) = package.rsplit('/').find(|part| !major(part)) else {
+        return false;
+    };
+    let last = last.replace(['-', '.'], "_");
+    last == module || last.strip_prefix("bazel_") == Some(module)
 }
 
 fn shares_hub(own: &DependencySet, other: &DependencySet) -> bool {

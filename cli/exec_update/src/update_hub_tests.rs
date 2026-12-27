@@ -594,6 +594,30 @@ struct Special {
 
 const SPECIAL: &[Special] = &[
     Special {
+        ecosystem: Ecosystem::Go,
+        files: &[
+            (
+                "app/go.mod",
+                "module example.com/app\n\ngo 1.25\n\nrequire (\n\texample.com/used v1.0.0\n\tgithub.com/bazelbuild/rules_go v0.60.0\n\tgithub.com/bazelbuild/bazel-gazelle v0.45.0\n\tgithub.com/bazelbuild/bazel-skylib v1.8.0\n)\n",
+            ),
+            (
+                "MODULE.bazel",
+                "bazel_dep(name = \"rules_go\", repo_name = \"io_bazel_rules_go\")\nbazel_dep(name = \"gazelle\")\nbazel_dep(name = \"bazel_skylib\")\next = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\next.from_file(go_mod = \"//app:go.mod\")\nuse_repo(ext, \"com_example_used\")\n",
+            ),
+        ],
+        name: "a module that a bazel_dep provides",
+        rules: &[(
+            "//app:bin",
+            &[
+                "@com_example_used//:used",
+                "@io_bazel_rules_go//go/runfiles",
+                "@gazelle//rule",
+                "@@bazel_skylib+//lib:paths",
+            ],
+        )],
+        want: "",
+    },
+    Special {
         ecosystem: Ecosystem::Cargo,
         files: &[],
         name: "all_crate_deps gives every crate by its version",

@@ -5,7 +5,7 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
-load("//core/testing:no_coverage_build_scripts.bzl", "dep_targets")
+load("//core/testing:reached.bzl", "dep_targets")
 
 visibility(["//cc/...", "//core/...", "//d/...", "//fortran/...", "//go/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 

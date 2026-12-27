@@ -44,6 +44,13 @@ const OPERATION_RULES = [
 	"variables-in-allowed-position",
 ];
 
+const NOT_CHECKED = {
+	ruleId: "not-checked",
+	severity: 1,
+	message:
+		"not checked, because the graphql_eslint config names no schema: set its key `schema` to the path of your schema file from the workspace root",
+};
+
 class UsageError extends Error {}
 
 function fail(message) {
@@ -82,9 +89,9 @@ function parseArgs(argv) {
 	return { config: options.config, root: options.root, files, typecheck };
 }
 
-function pointers(config, key, required) {
+function pointers(config, key) {
 	const value = config[key];
-	if (value === undefined && !required) {
+	if (value === undefined) {
 		return [];
 	}
 	const list = typeof value === "string" ? [value] : value;
@@ -281,7 +288,7 @@ async function main() {
 	const root = path.resolve(args.root);
 	const files = args.files.map((file) => path.resolve(file));
 	process.chdir(root);
-	const schema = pointers(config, "schema", args.typecheck);
+	const schema = pointers(config, "schema");
 	const missing = files.find(
 		(file) => !fs.statSync(file, { throwIfNoEntry: false })?.isFile(),
 	);
@@ -290,8 +297,16 @@ async function main() {
 	}
 	const schemaFiles = new Set(schema);
 	const documents = [
-		...new Set([...pointers(config, "documents", false), ...files]),
+		...new Set([...pointers(config, "documents"), ...files]),
 	].filter((file) => !schemaFiles.has(file));
+	if (args.typecheck && schema.length === 0) {
+		const unchecked = files.map((file) => ({
+			filePath: file,
+			messages: [NOT_CHECKED],
+		}));
+		process.stdout.write(JSON.stringify(unchecked));
+		return 1;
+	}
 	if (args.typecheck) {
 		return runTypecheck([...schemaFiles], documents, files);
 	}

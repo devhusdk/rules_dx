@@ -9,21 +9,21 @@ class Nothing : public QObject {
 class OneTest : public QObject {
   Q_OBJECT
 
- private slots:
+private slots:
   void passes();
 };
 
 class ObjectTest : public QObject {
   Q_OBJECT
 
- private slots:
+private slots:
   void createsAnObject();
 };
 
 class SkippedSuite : public QObject {
   Q_OBJECT
 
- private slots:
+private slots:
   void initTestCase();
   void fails();
 };

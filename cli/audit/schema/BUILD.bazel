@@ -11,11 +11,6 @@ _SCHEMAS = [
     "security.schema.json",
 ]
 
-exports_files(
-    _SCHEMAS,
-    visibility = ["//:__pkg__"],
-)
-
 genrule(
     name = "schemas",
     srcs = ["//core/quality/configs/biome:config.json"],
@@ -60,4 +55,13 @@ json_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "schema_linked_files",
+    srcs = [
+        "license.schema.json",
+        "security.schema.json",
+    ],
+    visibility = ["//visibility:public"],
 )

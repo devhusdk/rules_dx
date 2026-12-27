@@ -66,6 +66,31 @@ qt_cc_test(
     tags = ["manual"],
 )
 
+qt_cc_library(
+    name = "quick_main",
+    srcs = ["quick_main.cc"],
+    modules = ["quick_test"],
+)
+
+qt_cc_test(
+    name = "quick_dependency_subject_test",
+    size = "small",
+    resource_prefix = "/empty",
+    resources = ["tst_no_test_case.qml"],
+    tags = ["manual"],
+    deps = [":quick_main"],
+)
+
+qt_cc_test(
+    name = "list_functions_test",
+    size = "small",
+    srcs = ["quick_main.cc"],
+    args = ["-functions"],
+    modules = ["quick_test"],
+    resource_prefix = "/empty",
+    resources = ["tst_no_functions.qml"],
+)
+
 dx_conformance_fail_test(
     name = "no_functions_test",
     subject = ":no_functions_subject_test",
@@ -75,6 +100,12 @@ dx_conformance_fail_test(
 dx_conformance_fail_test(
     name = "no_test_case_test",
     subject = ":no_test_case_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+dx_conformance_fail_test(
+    name = "quick_dependency_test",
+    subject = ":quick_dependency_subject_test",
     text = "contains no tests. Add one, or remove the target.",
 )
 

@@ -20,6 +20,8 @@ pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
 
 pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 
+const BAZELRC: &str = ".bazelrc";
+const BUILD: &[&str] = &["build", "--output=json"];
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
 const BYTES_PER_MB: u64 = 1_000_000;
@@ -60,11 +62,25 @@ pub struct UserStep {
     pub reason: String,
 }
 
+impl UserStep {
+    fn is_flag(&self) -> bool {
+        self.path == BAZELRC
+    }
+}
+
 impl Repo {
     #[inline]
     #[must_use]
     pub fn name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or(&self.url)
+    }
+
+    fn steps_of(&self, flags: bool) -> Vec<UserStep> {
+        self.user_steps
+            .iter()
+            .filter(|step| step.is_flag() == flags)
+            .cloned()
+            .collect()
     }
 }
 
@@ -77,6 +93,7 @@ pub enum Step {
     Generate,
     Baseline,
     Check,
+    UserFlags,
     Build,
     Test,
 }
@@ -90,6 +107,7 @@ impl Step {
             Self::Generate => "generate",
             Self::Baseline => "baseline",
             Self::Check => "check",
+            Self::UserFlags => "user_flags",
             Self::Build => "build",
             Self::Test => "test",
         }
@@ -182,6 +200,7 @@ struct Event {
     correlation: Option<String>,
     #[serde(default)]
     skipped: Vec<Skipped>,
+    next: Option<String>,
     exit_code: Option<i32>,
     results_complete: Option<bool>,
 }
@@ -210,6 +229,12 @@ impl Event {
     }
 
     fn asks_for(&self, step: &UserStep) -> bool {
+        if step.is_flag() {
+            return self
+                .next
+                .as_ref()
+                .is_some_and(|next| next.contains(&format!("`{}`", step.line)));
+        }
         self.fix
             .as_ref()
             .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
@@ -248,6 +273,7 @@ struct Judge<'run> {
 enum Rule<'run> {
     ExitCode,
     Events,
+    UserFlags(&'run [UserStep]),
     UserSteps(&'run [UserStep]),
     Baseline,
     Findings(&'run Judge<'run>),
@@ -257,7 +283,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::UserSteps(_) | Self::Baseline => true,
+            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline => true,
             Self::Findings(judge) => judge.expected.is_some(),
         }
     }
@@ -531,7 +557,7 @@ impl Runner {
             self.use_checkout(workspace)?;
             if self.add_user_steps(repo, workspace, &mut steps)? {
                 save(&steps)?;
-                let args = if repo.user_steps.is_empty() {
+                let args = if repo.steps_of(false).is_empty() {
                     FIRST_RUN
                 } else {
                     LATER_RUN
@@ -592,17 +618,17 @@ impl Runner {
                 ["check", "--apply", "--output=json", "--max-findings=0"].as_slice(),
                 &findings,
             ),
-            (
-                Step::Build,
-                ["build", "--output=json"].as_slice(),
-                &Rule::Events,
-            ),
+            (Step::Build, BUILD, &Rule::Events),
             (
                 Step::Test,
                 ["test", "--output=json"].as_slice(),
                 &Rule::Events,
             ),
         ] {
+            if step == Step::Build {
+                self.add_user_flags(repo, workspace, steps)?;
+                save(steps)?;
+            }
             let mut cold = self.dx(repo, workspace, step, args, rule)?;
             if step == Step::Build && cold.passed {
                 cold.failure = self.nothing_built(repo, workspace)?;
@@ -686,17 +712,43 @@ impl Runner {
         workspace: &Workspace,
         steps: &mut Vec<StepResult>,
     ) -> Result<bool, String> {
-        if repo.user_steps.is_empty() {
+        let wanted = repo.steps_of(false);
+        if wanted.is_empty() {
             return Ok(true);
         }
-        let rule = Rule::UserSteps(&repo.user_steps);
+        let rule = Rule::UserSteps(&wanted);
         steps.push(self.generate(repo, workspace, Step::UserSteps, FIRST_RUN, &rule)?);
-        let events = self.events(repo, Step::UserSteps)?;
-        let asked = |step: &UserStep| events.iter().any(|event| event.asks_for(step));
-        if !repo.user_steps.iter().all(asked) {
+        self.add_asked(repo, workspace, Step::UserSteps, &wanted)
+    }
+
+    fn add_user_flags(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        steps: &mut Vec<StepResult>,
+    ) -> Result<(), String> {
+        let wanted = repo.steps_of(true);
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        let rule = Rule::UserFlags(&wanted);
+        steps.push(self.dx(repo, workspace, Step::UserFlags, BUILD, &rule)?);
+        let _added = self.add_asked(repo, workspace, Step::UserFlags, &wanted)?;
+        Ok(())
+    }
+
+    fn add_asked(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        asked_by: Step,
+        wanted: &[UserStep],
+    ) -> Result<bool, String> {
+        let events = self.events(repo, asked_by)?;
+        if not_asked(wanted, &events).is_some() {
             return Ok(false);
         }
-        for step in &repo.user_steps {
+        for step in wanted {
             add_line(&workspace.repo().join(&step.path), &step.line)?;
         }
         Ok(true)
@@ -855,6 +907,9 @@ impl Runner {
         };
         if let Rule::UserSteps(steps) = rule {
             return Ok(other_than_asked(steps, &events, status));
+        }
+        if let Rule::UserFlags(steps) = rule {
+            return Ok(not_asked(steps, &events).or_else(|| cut_off(&events, status)));
         }
         if let Some(broken) = broken(&events, status) {
             return Ok(Some(broken));
@@ -1043,17 +1098,20 @@ fn other_than_asked(steps: &[UserStep], events: &[Event], status: ExitStatus) ->
         .map(Event::text)
         .or_else(|| cut_off(events, status))
         .or_else(|| unwired(events));
-    let Some(step) = steps
-        .iter()
-        .find(|step| !events.iter().any(|event| event.asks_for(step)))
-    else {
+    let Some(missing) = not_asked(steps, events) else {
         return other;
     };
-    let missing = format!(
+    Some(other.map_or_else(|| missing.clone(), |cause| format!("{missing}; {cause}")))
+}
+
+fn not_asked(steps: &[UserStep], events: &[Event]) -> Option<String> {
+    let step = steps
+        .iter()
+        .find(|step| !events.iter().any(|event| event.asks_for(step)))?;
+    Some(format!(
         "dx does not ask for the user step \"{}\" in {}",
         step.line, step.path
-    );
-    Some(other.map_or_else(|| missing.clone(), |cause| format!("{missing}; {cause}")))
+    ))
 }
 
 fn incomplete(events: &[Event]) -> Option<String> {

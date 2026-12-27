@@ -271,6 +271,7 @@ TOOLS = [
             "typecheck": ["graphql"],
         },
         config = config(suffixes = [".json"], ships_config = True),
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "lint",
@@ -281,7 +282,6 @@ TOOLS = [
             row(
                 capability = "typecheck",
                 classes = ["graphql"],
-                off = "It always needs a schema.",
                 family = "graphql",
                 fix = "check_only",
             ),

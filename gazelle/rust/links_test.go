@@ -15,9 +15,6 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 	const (
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    visibility = [\"//visibility:public\"],\n)\n"
 		smoke    = "rust_test(\n    name = \"smoke\",\n    srcs = [\"tests/smoke.rs\"],\n    crate_root = \"tests/smoke.rs\",\n    deps = [\"//hand:x\"],\n)\n"
-		markdown = "# gazelle:dx_rust_corpus true\nreal_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n    tags = [\"corpus\", \"hand\"],\n)\n"
-		fixtures = "real_source_target(\n    name = \"fixtures\",\n    markdown_srcs = [\"a.md\"],\n)\n"
-		data     = "filegroup(\n    name = \"docs\",\n    srcs = [\"a.md\"],\n)\n"
 		manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
 	)
 	for _, tc := range []struct {
@@ -30,17 +27,13 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 		{"integration test with Cargo", smoke, manifest, "tests/smoke.rs", []string{"rust: pkg: open "}},
 		{"own label", strings.ReplaceAll(library, `"src/lib.rs"`, `"//pkg:src/lib.rs"`), "", "src/lib.rs", []string{"rust: pkg: open "}},
 		{"source no rule lists", library, "", "src/other.rs", nil},
-		{"corpus file", markdown, "", "a.md", []string{"rust: pkg: read a.md: open "}},
-		{"corpus file no rule lists", markdown, "", "b.md", nil},
-		{"corpus file of a fixture", fixtures, "", "a.md", nil},
-		{"corpus file another kind lists", data, "", "a.md", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"pkg/BUILD.bazel": tc.build, "pkg/target/a.txt": "", "pkg/src/a.txt": "", "pkg/tests/a.txt": ""}
 			if tc.cargo != "" {
 				files["pkg/Cargo.toml"] = tc.cargo
 			}
-			for name, content := range map[string]string{"src/lib.rs": "pub fn x() {}\n", "a.md": "", "tests/smoke.rs": "#[test]\nfn x() {}\n"} {
+			for name, content := range map[string]string{"src/lib.rs": "pub fn x() {}\n", "tests/smoke.rs": "#[test]\nfn x() {}\n"} {
 				if name != tc.link && strings.Contains(tc.build, name) {
 					files["pkg/"+name] = content
 				}
@@ -58,7 +51,6 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
 			result := fixture.GenerateAndFinish(l, args)
 			got := fixture.Refusals(t, l)

@@ -228,6 +228,7 @@ pub(crate) fn step_parsers(
             | "helm"
             | "redocly"
             | "ty"
+            | "ast_grep"
             | "container_structure_test"
             | "credo"
             | "dialyzer"

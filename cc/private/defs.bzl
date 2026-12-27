@@ -1,8 +1,10 @@
 """Minimal C, C++ and Objective-C wrappers."""
 
-load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
+load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_shared_library = "cc_shared_library", _cc_test = "cc_test")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cc//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
+load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
@@ -37,6 +39,9 @@ def _validate_cc_language(ctx):
 
 _CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, validate = _validate_cc_language, wasm = True)
 
+def _exported_upstream(_ctx, upstream):
+    return [CcSharedLibraryHintInfo(exports = [upstream.label])]
+
 _cc_library_forward = dx_library_forward_rule(
     _CC,
     dx_forward_spec(
@@ -50,6 +55,17 @@ _cc_library_forward = dx_library_forward_rule(
             ),
         },
         extra_quality_attrs = ["hdrs"],
+        extra_providers = _exported_upstream,
+    ),
+)
+
+_cc_shared_library_forward = dx_library_forward_rule(
+    _CC,
+    dx_forward_spec(
+        provides = [CcSharedLibraryInfo, DefaultInfo],
+        required_providers = [(CcSharedLibraryInfo, "CcSharedLibraryInfo")],
+        upstream_providers = [[CcSharedLibraryInfo]],
+        runtime = "besteffort",
     ),
 )
 
@@ -295,6 +311,26 @@ def declare_cc_library(name, srcs = None, hdrs = None, visibility = None, checks
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_library."""
     declare_cc_library(name, srcs = srcs, hdrs = hdrs, visibility = visibility, checks = CC_CHECKS, outputs = {"docs": cc_library_docs}, **kwargs)
+
+def _exports_filter_with_upstream(entries):
+    wrapped = []
+    for entry in entries:
+        if not entry.endswith((":__pkg__", ":__subpackages__")):
+            label = native.package_relative_label(entry)
+            wrapped.append(str(label.same_package_label(label.name + "_upstream")))
+    return entries + wrapped
+
+def cc_shared_library(name, *, visibility = None, exports_filter = None, shared_lib_name = None, **kwargs):
+    """Minimal wrapper over cc_shared_library."""
+    dx_wrap(
+        name,
+        _cc_shared_library,
+        _cc_shared_library_forward,
+        visibility = visibility,
+        exports_filter = _exports_filter_with_upstream(exports_filter or []),
+        shared_lib_name = shared_lib_name or on_os("lib" + name + ".so", windows = name + ".dll", macos = "lib" + name + ".dylib"),
+        **kwargs,
+    )
 
 def declare_cc_objc_library(name, checks = None, **kwargs):
     """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""

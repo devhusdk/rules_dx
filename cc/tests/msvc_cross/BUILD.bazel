@@ -1,6 +1,5 @@
-load("@rules_cc//cc:defs.bzl", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//cc:defs.bzl", "cc_binary", "cc_library")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//cc/tests:action_tests.bzl", "cc_msvc_arm64_action_tests")
 load("//core:platform_key.bzl", "platform_constraints")

@@ -189,7 +189,7 @@ def check_library_min_os(ctx):
     if not too_old:
         return
     os, _, current = too_old.partition(" ")
-    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_shared_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
+    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_objc_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
         current = current,
         label = ctx.label,
         os = os,

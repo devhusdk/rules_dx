@@ -54,6 +54,11 @@ on every host. A package that only some platforms need lists them in
 of a package. If the packages cannot be resolved for a platform, `dx generate`
 prints the reason and the hub has no targets for that platform.
 
+A flag that you set for a package in `cabal.project`, and one that the solver
+chose, is in `cabal_flags` when it differs from the default of the package.
+`zlib` builds its own copy of the C library. To change that, set
+`flags: -bundled-c-zlib` in a `package zlib` stanza.
+
 ### Import a Stack or cabal project
 
 `dx init --apply` writes `cabal.project` for a project that has a `stack.yaml`,

@@ -91,7 +91,13 @@
 				"bicep_manifest": { "$ref": "#/$defs/archive" },
 				"cabal_components": { "$ref": "#/$defs/strings" },
 				"cabal_deps": { "$ref": "#/$defs/strings" },
+				"cabal_flags": { "$ref": "#/$defs/strings" },
 				"cabal_platform_deps": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
+				"cabal_platform_flags": {
 					"type": "object",
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }

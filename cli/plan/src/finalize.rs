@@ -78,6 +78,8 @@ struct IntendedError {
     language: String,
     message: String,
     #[serde(default)]
+    modules: Vec<String>,
+    #[serde(default)]
     package: Option<String>,
 }
 
@@ -495,6 +497,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
             kind: error.kind,
             import: error.import,
             fix: error.fix.map(Into::into),
+            modules: error.modules,
         })
         .collect();
     errors.sort_by(|left, right| {

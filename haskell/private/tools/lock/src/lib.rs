@@ -24,7 +24,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
-use dx_lockfiles::cabal::exposed_modules;
+use dx_lockfiles::cabal::{exposed_modules, flag_defaults};
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
@@ -37,6 +37,10 @@ pub const HACKAGE: &str = "https://hackage.haskell.org";
 const BUILT: &str = "dist-newstyle";
 
 const NO_PLAN: &str = "[Cabal-7107]";
+
+const ZLIB: &str = "zlib";
+
+const BUNDLED_ZLIB: &str = "bundled-c-zlib";
 
 pub type Revisions = BTreeMap<(String, String, String), Revision>;
 
@@ -52,6 +56,7 @@ pub type Fetched = BTreeMap<String, Tarball>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Tarball {
+    pub flags: BTreeMap<String, bool>,
     pub modules: BTreeSet<String>,
     pub path: PathBuf,
     pub sha256: String,
@@ -65,6 +70,7 @@ struct Entry {
     cells: BTreeSet<String>,
     components: BTreeSet<String>,
     deps: ByCell,
+    flags: BTreeMap<(String, bool), BTreeSet<String>>,
     locked_deps: BTreeSet<String>,
     sdist: String,
     source: String,
@@ -149,7 +155,13 @@ impl Resolver for Cabal {
             old,
             &|url| http.bytes(url),
         )?;
-        dx_atomic_fs::write_scratch(&set.join(&hub.manifest), localized.as_bytes())
+        let bundled = bundles_zlib(&project);
+        let solved = if bundled {
+            format!("{localized}\npackage {ZLIB}\n  flags: +{BUNDLED_ZLIB}\n")
+        } else {
+            localized
+        };
+        dx_atomic_fs::write_scratch(&set.join(&hub.manifest), solved.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
         let state_file = hub
             .state
@@ -177,7 +189,7 @@ impl Resolver for Cabal {
                     .flat_map(|lock| &lock.packages)
                     .map(|package| package.name.as_str())
                     .collect();
-                pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)?
+                pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked, bundled)?
             }
             Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
             Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
@@ -257,6 +269,16 @@ fn remove_dir(path: &Path) -> Result<(), Error> {
 
 fn read(path: &Path) -> Result<Vec<u8>, Error> {
     fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
+}
+
+#[inline]
+#[must_use]
+pub fn bundles_zlib(project: &str) -> bool {
+    !project.lines().any(|line| {
+        line.split("--")
+            .next()
+            .is_some_and(|code| code.contains(BUNDLED_ZLIB))
+    })
 }
 
 #[inline]
@@ -392,13 +414,19 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     }
 }
 
-fn modules(name: &str, cabal: &str) -> Result<BTreeSet<String>, Error> {
-    exposed_modules(cabal).map_err(|error| Error::new(format!("{name}: {error}")))
+type Described = (BTreeSet<String>, BTreeMap<String, bool>);
+
+fn described(name: &str, cabal: &str) -> Result<Described, Error> {
+    let fail = |error| Error::new(format!("{name}: {error}"));
+    Ok((
+        exposed_modules(cabal).map_err(fail)?,
+        flag_defaults(cabal).map_err(fail)?,
+    ))
 }
 
-fn tarball_modules(dir: &Path) -> Result<BTreeSet<String>, Error> {
+fn describe_tarball(dir: &Path) -> Result<Described, Error> {
     let fail = |error: io::Error| Error::new(format!("{}: {error}", dir.display()));
-    let mut found = BTreeSet::new();
+    let mut found = Described::default();
     for entry in fs::read_dir(dir).map_err(fail)? {
         let path = entry.map_err(fail)?.path();
         if path
@@ -407,7 +435,9 @@ fn tarball_modules(dir: &Path) -> Result<BTreeSet<String>, Error> {
         {
             let text = read(&path)?;
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            found.append(&mut modules(&name, &String::from_utf8_lossy(&text))?);
+            let (mut modules, mut flags) = described(&name, &String::from_utf8_lossy(&text))?;
+            found.0.append(&mut modules);
+            found.1.append(&mut flags);
         }
     }
     Ok(found)
@@ -447,11 +477,12 @@ pub fn fetch_packages(
         }
         let path = unpack(&bytes, &dir.join(index.to_string()))
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        let modules =
-            tarball_modules(&path).map_err(|error| Error::new(format!("{url}: {error}")))?;
+        let (modules, flags) =
+            describe_tarball(&path).map_err(|error| Error::new(format!("{url}: {error}")))?;
         drop(fetched.insert(
             url,
             Tarball {
+                flags,
                 modules,
                 path,
                 sha256,
@@ -512,8 +543,14 @@ pub fn pins_follow_ghc(
     text: &str,
     installed: &BTreeMap<String, String>,
     locked: &BTreeSet<&str>,
+    bundled: bool,
 ) -> Result<String, Error> {
     let mut found = freeze::read(text)?;
+    if bundled {
+        found
+            .constraints
+            .retain(|constraint| constraint.scope == freeze::ANY || constraint.name != ZLIB);
+    }
     for constraint in &mut found.constraints {
         if constraint.scope == freeze::ANY
             && !constraint.versions().is_empty()
@@ -599,6 +636,18 @@ fn merge_plan(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .clone_into(&mut package.url);
+        for (flag, value) in entry
+            .get("flags")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let _cell = package
+                .flags
+                .entry((flag.to_lowercase(), value.as_bool() == Some(true)))
+                .or_default()
+                .insert(cell.to_owned());
+        }
         let own = component(entry);
         if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
             continue;
@@ -662,7 +711,7 @@ fn lock_package(
 ) -> Result<Package, Error> {
     let id = format!("{name}-{version}");
     let mut extra = BTreeMap::new();
-    let (url, provided) = if entry.source == "hackage" {
+    let (url, (provided, defaults)) = if entry.source == "hackage" {
         let revision = revisions
             .get(&(name.clone(), version.clone(), entry.cabal.clone()))
             .ok_or_else(|| Error::new(format!("no index entry matches the .cabal of {id}")))?;
@@ -672,15 +721,21 @@ fn lock_package(
         ));
         (
             format!("{HACKAGE}/package/{id}/{id}.tar.gz"),
-            modules(&format!("{id}.cabal"), &revision.cabal)?,
+            described(&format!("{id}.cabal"), &revision.cabal)?,
         )
     } else {
-        let provided = fetched
+        let found = fetched
             .get(&entry.url)
-            .map(|tarball| tarball.modules.clone())
+            .map(|tarball| (tarball.modules.clone(), tarball.flags.clone()))
             .unwrap_or_default();
-        (entry.url, provided)
+        (entry.url, found)
     };
+    let flags: ByCell = entry
+        .flags
+        .into_iter()
+        .filter(|((flag, value), _)| defaults.get(flag) != Some(value))
+        .map(|((flag, value), planned)| (if value { flag } else { format!("-{flag}") }, planned))
+        .collect();
     let has_library = entry.components.contains("lib");
     drop(extra.insert("cabal_components".to_owned(), json!(entry.components)));
     if entry.cells.len() < cells.len() {
@@ -689,6 +744,7 @@ fn lock_package(
     for (found, all, some) in [
         (&entry.deps, "cabal_deps", "cabal_platform_deps"),
         (&entry.tools, "cabal_tools", "cabal_platform_tools"),
+        (&flags, "cabal_flags", "cabal_platform_flags"),
     ] {
         let (shared, rest) = split_cells(found, &entry.cells);
         if !shared.is_empty() {

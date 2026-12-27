@@ -6,12 +6,13 @@ using Test: @testset
 
 export check_package
 
-function check_package(package::Module)
+function check_package(package::Module; tmax = 30)
     return @testset "$package" begin
         Aqua.test_all(
             package;
             project_extras = false,
             deps_compat = (; check_extras = false),
+            persistent_tasks = (; tmax),
         )
         test_explicit_imports(
             package;

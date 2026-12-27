@@ -1,6 +1,7 @@
 """Unit tests for oci_image_from_binary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
@@ -49,7 +50,7 @@ def image_unit_tests(name):
             expect_equal(
                 "image_default_main reads a bare package dotnet label",
                 image_default_main("dotnet", "//app/server", ""),
-                "app/server/server/net10.0/server.dll",
+                "app/server/server/" + DOTNET_FRAMEWORK + "/server.dll",
             ),
             expect_equal(
                 "image_default_main reads a bare package node label",
@@ -64,7 +65,7 @@ def image_unit_tests(name):
             expect_equal(
                 "image_default_main names the dotnet assembly of a label",
                 image_default_main("dotnet", "//app:server", "other"),
-                "app/server/net10.0/server.dll",
+                "app/server/" + DOTNET_FRAMEWORK + "/server.dll",
             ),
             expect_equal(
                 "image_default_main leaves java alone",

@@ -4,9 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Docfx.Dotnet" Version="2.82.0" />
-    <PackageVersion Include="Microsoft.Build" Version="[18.9.6]" />
-    <PackageVersion Include="Microsoft.Build.Framework" Version="[18.9.6]" />
-    <PackageVersion Include="Microsoft.NET.StringTools" Version="[18.9.6]" />
+    <PackageVersion Include="Microsoft.Build" Version="18.12.2" />
+    <PackageVersion Include="Microsoft.Build.Framework" Version="18.12.2" />
+    <PackageVersion Include="Microsoft.NET.StringTools" Version="18.12.2" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

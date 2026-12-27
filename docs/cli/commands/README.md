@@ -247,22 +247,27 @@ The `.dx/bazelrc` preset of `dx init` limits Bazel's caches. Bazel trims them
 once its server has idled for 10 seconds, and applies the size limits also after
 each command that added to the cache:
 
+The disk is the filesystem that holds the repository contents cache, without
+the blocks only an administrator can use. The limits `dx` sets are at least
+1 GiB. A limit you set in a bazelrc or on the command line wins.
+
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,
-  `--experimental_repository_cache_gc_max_age`).
+  `--experimental_repository_cache_gc_max_age`). When `dx` runs Bazel, the size
+  limit is an eighth of the disk if that is less.
+- Disk cache: 40 GB, and 14 days unused (`--disk_cache_gc_max_size`,
+  `--disk_cache_gc_max_age`). When `dx` runs Bazel, the size limit is a quarter
+  of the disk if that is less.
 - Repository contents cache, the unpacked downloads: 80 GB
   (`--repo_contents_cache_gc_max_size`), and 14 days unused, or 60 days under
   `--config=ci` (`--repo_contents_cache_gc_max_age`). When `dx` runs Bazel, the
-  size limit is a quarter of the size of the filesystem that holds the cache if
-  that is less, at least 1 GiB. A size you set in a bazelrc or on the command
-  line wins. The files take about 3% more on disk than the limit. On a network
-  filesystem, `dx` leaves the 80 GB limit in place.
-- Free disk space: when a command ends and the disk of the repository contents
-  cache has less than 20 GB free, Bazel deletes entries until it has, without
-  waiting for the server to idle (`--repo_contents_cache_gc_min_free_space`).
-  When `dx` runs Bazel, the limit is a twentieth of the size of the filesystem
-  if that is less, at least 1 GiB. A value you set in a bazelrc or on the
-  command line wins.
+  size limit is a quarter of the disk if that is less. The files take about 3%
+  more on disk than the limit. On a network filesystem, `dx` leaves the limits
+  in place.
+- Free disk space: when a command ends and that disk has less than 20 GB free,
+  Bazel deletes contents cache entries until it has, without waiting for the
+  server to idle (`--repo_contents_cache_gc_min_free_space`).
+  When `dx` runs Bazel, the limit is a twentieth of the disk if that is less.
 
   Plain `bazel` keeps the 20 GB limit on a disk of any size. If the disk rarely
   has that much free, every command deletes entries that are not in use, and

@@ -14,6 +14,8 @@ elixir_app(
     deps = [
         "@hex//hello_crypto",
         "@hex//jsx",
+        "@hex//records",
+        "@hex//thoas",
     ],
 )
 

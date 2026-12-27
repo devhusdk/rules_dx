@@ -26,6 +26,11 @@ pub struct Space {
 }
 
 #[cfg(unix)]
+pub(crate) const fn usable_blocks(blocks: u64, free: u64, available: u64) -> u64 {
+    blocks.saturating_sub(free.saturating_sub(available))
+}
+
+#[cfg(unix)]
 #[inline]
 pub fn space(dir: &Path) -> io::Result<Space> {
     let stat = fs::statvfs(dir)?;
@@ -35,8 +40,7 @@ pub fn space(dir: &Path) -> io::Result<Space> {
             .f_bavail
             .checked_mul(stat.f_frsize)
             .ok_or_else(overflow)?,
-        total: stat
-            .f_blocks
+        total: usable_blocks(stat.f_blocks, stat.f_bfree, stat.f_bavail)
             .checked_mul(stat.f_frsize)
             .ok_or_else(overflow)?,
     })

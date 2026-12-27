@@ -236,7 +236,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		case 0:
 			library := resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, owner.String())}
 			if len(ix.FindRulesByImportWithConfig(c, library, languageName)) > 0 {
-				spec.FailUnresolved(from, name, hint)
+				spec.FailUnresolved(from, name, name, hint)
 			}
 		case 1:
 			if found[0].Label != from {

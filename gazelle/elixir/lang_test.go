@@ -276,7 +276,7 @@ func TestImports(t *testing.T) {
 	for _, spec := range NewLanguage().Imports(nil, app, f) {
 		got = append(got, spec.Imp)
 	}
-	if strings.Join(got, ",") != "A,A.B,C" {
+	if strings.Join(got, ",") != "A,A.B,C,app:pkg" {
 		t.Errorf("imports = %v", got)
 	}
 	unnamed := rule.NewRule(AppKind, "")

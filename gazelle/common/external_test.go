@@ -297,6 +297,40 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 	}
 }
 
+func TestExternalMavenSharedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "maven_install.json", `{
+  "direct_artifacts": ["a:direct", "a:left", "a:right"],
+  "packages": {
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.shared"], "a:right": ["org.shared"], "a:alone": ["org.alone"]
+  },
+  "split_package_classes": {
+    "a:direct": {"org.shared": ["Twice"]},
+    "a:other": {"org.shared": ["Once", "Twice", "topLevel"]},
+    "a:left": {"org.shared": ["Both"]},
+    "a:right": {"org.shared": ["Both"]}
+  }
+}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	const all = "@maven//:a_direct,@maven//:a_left,@maven//:a_other,@maven//:a_right"
+	for _, tc := range []struct{ imp, want string }{
+		{"org.shared.Once", "@maven//:a_other"},
+		{"org.shared.Once.Inner", "@maven//:a_other"},
+		{"org.shared.topLevel", "@maven//:a_other"},
+		{"org.shared.Twice", "@maven//:a_direct"},
+		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
+		{"org.shared.Unlisted", all},
+		{"org.shared.*", all},
+		{"org.alone.Any", "@maven//:a_alone"},
+	} {
+		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
+		}
+	}
+}
+
 func newExternalDotLang() *SingleLang {
 	spec := dotSpec()
 	spec.Candidates = JVMCandidates

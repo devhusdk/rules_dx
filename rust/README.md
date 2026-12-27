@@ -42,6 +42,12 @@ use_repo(cargo, "crates")
 
 `platform_triples` lists every platform that rules_dx supports.
 
+To add a crate and refresh the lock:
+
+```sh
+dx add --apply crates:anyhow
+```
+
 In a `BUILD.bazel` file, load the crate data of a Cargo package from
 `@crates//<name>:data.bzl`, where `<name>` is the `[package] name` in its
 `Cargo.toml`:

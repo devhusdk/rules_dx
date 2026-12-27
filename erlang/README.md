@@ -56,6 +56,12 @@ end
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jsx
+```
+
 ### Import a rebar3 project
 
 `dx init --apply` moves the packages of every `rebar.config` into one

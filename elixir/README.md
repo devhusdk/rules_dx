@@ -30,6 +30,12 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 2. Depend on a package as `@hex//jason`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jason
+```
+
 The hub holds one `elixir_app` per locked package.
 
 ### Packages from git

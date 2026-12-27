@@ -1,0 +1,9 @@
+defmodule DxStartedTest do
+  use ExUnit.Case
+
+  test "the application that mix.exs declares is started with its environment" do
+    assert Agent.get(DxStarted, & &1) == :up
+    assert Application.fetch_env!(:dx_started, :greeting) == "hi"
+    assert :logger in Application.spec(:dx_started, :applications)
+  end
+end

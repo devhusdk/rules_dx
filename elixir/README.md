@@ -128,6 +128,12 @@ What `dx generate` reads and skips:
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
+### Application settings
+
+A Hex package takes its `application/0` entries, such as `mod:`, from its
+`mix.exs`, so it starts as it does under Mix. To do the same for your own
+target, set `mix_exs = "mix.exs"` on its `elixir_app`.
+
 ### Calls to optional modules
 
 A call to a module that is not a dependency is a warning, so the build fails.

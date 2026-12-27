@@ -68,15 +68,8 @@
 		"url": "https://github.com/elixir-plug/plug",
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "lib/plug/adapters/cowboy.ex calls Plug.Cowboy, an optional package that mix.exs does not declare, and mix compiles it with a warning"
-			}
-		],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "zizmor"],
+			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
 			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
 		}
 	},

@@ -1,6 +1,6 @@
 """Tests of the check targets that the file libraries declare."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:defs.bzl", "css_library", "cue_library", "gherkin_library", "go_module_library", "graphql_library", "html_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "markdown_library", "nix_library", "pkl_library", "shell_library", "starlark_library", "text_library", "toml_library", "typst_library", "xml_library", "yaml_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:source_libraries.bzl", "source_library_classes")
@@ -24,7 +24,7 @@ _LIBRARIES = {
     "go_module": struct(library = go_module_library, dirty = _SPLIT + "mod_dirty/go.mod", tool = "modfmt"),
     "graphql": struct(library = graphql_library, dirty = _TESTDATA + "real_dirty.graphql", tool = "prettier"),
     "html": struct(library = html_library, dirty = _TESTDATA + "real_dirty.html", tool = "prettier"),
-    "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", misspelled = "misspelled.jinja"),
+    "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", misspelled = "misspelled.jinja", hints = ["//core/quality/testdata:djlint_config"]),
     "json": struct(library = json_library, classes = ["clean.json", "clean.json5", "clean.jsonc"], dirty = _TESTDATA + "real_dirty.json", tool = "biome"),
     "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", misspelled = "misspelled.jsonnet"),
     "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff", misspelled = "misspelled.ipynb"),
@@ -89,6 +89,15 @@ def _result_test(name, check, config, dirty = None, tool = None, tools = [], cle
         target_compatible_with = platform_constraints("linux_x86_64"),
     )
 
+def _formats_nothing_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    groups = target[OutputGroupInfo]
+    asserts.equals(env, [], groups.dx_results.to_list() if "dx_results" in groups else [])
+    return analysistest.end(env)
+
+_formats_nothing_test = analysistest.make(_formats_nothing_impl)
+
 def _classes_impl(env, target):
     asserts.equals(env, env.ctx.attr.classes, sorted(target[QualitySourcesInfo].direct_sources.keys()))
 
@@ -101,7 +110,7 @@ def check_target_tests(name):
         owner = language + "_unformatted"
         every_class = language + "_every_class"
         if native.existing_rule(owner) == None:
-            row.library(name = owner, testonly = True, srcs = [row.dirty], tags = ["manual"])
+            row.library(name = owner, testonly = True, srcs = [row.dirty], aspect_hints = getattr(row, "hints", []), tags = ["manual"])
         row.library(name = every_class, testonly = True, srcs = getattr(row, "classes", [row.dirty]), tags = ["manual"])
         if hasattr(row, "misspelled"):
             row.library(name = language + "_misspelled", testonly = True, srcs = [row.misspelled], tags = ["manual"])
@@ -109,6 +118,12 @@ def check_target_tests(name):
         check_tools_tests(name = every_class, only_classes = source_library_classes(language), owner = every_class)
         _classes_test(name = every_class + "_classes", size = "small", classes = sorted(source_library_classes(language)), target_under_test = ":" + every_class)
         _result_test(owner + "_result", owner + "." + getattr(row, "kind", "format"), getattr(row, "config", "default"), dirty = row.dirty, tool = row.tool)
+    html_template_library(name = "html_template_unconfigured", testonly = True, srcs = [_SPLIT + "unformatted.jinja"], tags = ["manual"])
+    _formats_nothing_test(
+        name = "html_template_unconfigured_format_test",
+        target_compatible_with = platform_constraints("linux_x86_64"),
+        target_under_test = ":html_template_unconfigured.format",
+    )
     for check, row in _FURTHER_CHECKS.items():
         _result_test(check.replace(".", "_") + "_result", check, getattr(row, "config", "default"), **{key: getattr(row, key) for key in ["dirty", "tool", "tools", "clean", "finding"] if hasattr(row, key)})
     starlark_test(

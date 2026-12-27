@@ -47,6 +47,7 @@ type ClassLangSpec struct {
 	Mask           func(content []byte) []byte
 	Runtime        string
 	Companions     func(c *config.Config, names []string) []string
+	Resources      bool
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -116,6 +117,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		PrefersProject: s.Dotnet,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if s.Resources && inResources(args.Config, args.Rel) {
+				return language.GenerateResult{}
+			}
 			mixed := s.MixedPackages
 			if s.Projects != nil {
 				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
@@ -182,6 +186,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
+					}
+					if s.Resources && r.Kind() != s.MainRule {
+						setResources(args, r)
 					}
 				}
 				return result
@@ -281,6 +288,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
+	if s.LibraryKind == JavaLibraryKind {
+		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true
 	}
 	if s.Friends {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr, frameworkAttr)

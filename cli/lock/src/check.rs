@@ -1,10 +1,11 @@
+use crate::marked::recorded;
 use crate::{Error, Lock};
 use alloc::collections::BTreeMap;
 use dx_error::stdio;
+use serde::Deserialize;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-pub const PUB_MARKER: &str = "# dx inputs sha256: ";
 
 pub const MAVEN_MARKER: &str = "__DX_INPUTS_SHA256";
 
@@ -19,15 +20,14 @@ const USAGE: &str = "\
 
 #[must_use]
 #[inline]
-pub fn pub_recorded(lock: &str) -> Option<&str> {
-    lock.lines().find_map(|line| line.strip_prefix(PUB_MARKER))
-}
-
-#[must_use]
-#[inline]
 pub fn maven_recorded(lock: &[u8]) -> Option<String> {
     let parsed: serde_json::Value = serde_json::from_slice(lock).ok()?;
     parsed.get(MAVEN_MARKER)?.as_str().map(str::to_owned)
+}
+
+#[derive(Deserialize)]
+struct JuliaEntry {
+    urls: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -115,6 +115,53 @@ fn sole_digest(ecosystem: &str, inputs: &BTreeMap<String, String>) -> Result<Str
     }
 }
 
+fn named<'a>(inputs: &'a [PathBuf], name: Option<&str>) -> Option<&'a PathBuf> {
+    inputs
+        .iter()
+        .find(|path| path.file_name().and_then(OsStr::to_str) == name)
+}
+
+fn holds_every_package(lock: &[u8], state: &str) -> bool {
+    let Ok(packages) = dx_lockfiles::julia::packages(state) else {
+        return false;
+    };
+    let Ok(locked) = serde_json::from_slice::<BTreeMap<String, JuliaEntry>>(lock) else {
+        return false;
+    };
+    let fetched: BTreeMap<&str, &str> = packages
+        .iter()
+        .filter_map(|package| Some((package.name.as_str(), package.revision.as_deref()?)))
+        .collect();
+    fetched.len() == locked.len()
+        && fetched.iter().all(|(name, tree)| {
+            locked.get(*name).is_some_and(|entry| {
+                entry
+                    .urls
+                    .iter()
+                    .any(|url| url.rsplit('/').next() == Some(*tree))
+            })
+        })
+}
+
+fn julia_fresh(
+    lock: &[u8],
+    inputs: &[PathBuf],
+    now: &BTreeMap<String, String>,
+) -> Result<bool, Error> {
+    let Some(hub) = dx_families::hub("julia") else {
+        return Err(Error::new("julia has no registry entry"));
+    };
+    let Some(state) = named(inputs, hub.state.as_deref()) else {
+        return Ok(false);
+    };
+    let bytes = read(state)?;
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(
+        recorded(&text) == now.get(&hub.manifest).map(String::as_str)
+            && holds_every_package(lock, &text),
+    )
+}
+
 #[inline]
 pub fn fresh(ecosystem: &str, lock: Option<&[u8]>, inputs: &[PathBuf]) -> Result<bool, Error> {
     let now = digests(inputs)?;
@@ -124,8 +171,9 @@ pub fn fresh(ecosystem: &str, lock: Option<&[u8]>, inputs: &[PathBuf]) -> Result
     Ok(match ecosystem {
         "pub" => {
             let text = String::from_utf8_lossy(bytes);
-            pub_recorded(&text) == Some(sole_digest(ecosystem, &now)?.as_str())
+            recorded(&text) == Some(sole_digest(ecosystem, &now)?.as_str())
         }
+        "julia" => julia_fresh(bytes, inputs, &now)?,
         "maven" => maven_recorded(bytes) == Some(sole_digest(ecosystem, &now)?),
         _ => core::str::from_utf8(bytes)
             .ok()
@@ -178,6 +226,7 @@ pub fn run_check_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::INPUTS_MARKER;
     use dx_testing::cli::strings;
 
     fn write(dir: &Path, name: &str, body: &[u8]) -> PathBuf {
@@ -304,7 +353,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("lock-check-");
         let manifest = write(dir.path(), "pubspec.yaml", b"name: app\n");
         let digest = dx_digest::sha256_hex(b"name: app\n");
-        let pub_lock = format!("# Generated\n{PUB_MARKER}{digest}\npackages: {{}}\n");
+        let pub_lock = format!("# Generated\n{INPUTS_MARKER}{digest}\npackages: {{}}\n");
         assert_eq!(
             fresh(
                 "pub",
@@ -343,6 +392,37 @@ mod tests {
             error.to_string(),
             "a maven lock records one manifest, got 0"
         );
+    }
+
+    #[test]
+    fn a_julia_lock_holds_every_package_of_a_marked_manifest() {
+        let dir = dx_test_scratch::tempdir("lock-check-");
+        let project = b"[deps]\n";
+        let manifest = write(dir.path(), "Project.toml", project);
+        let digest = dx_digest::sha256_hex(project);
+        let state = |marker: &str, tree: &str| {
+            let body = format!(
+                "# Generated\n{marker}\nmanifest_format = \"2.1\"\n[[deps.Dates]]\nuuid = \"d\"\n[[deps.JSON]]\ngit-tree-sha1 = \"{tree}\"\nuuid = \"j\"\nversion = \"1.0.0\"\n"
+            );
+            write(dir.path(), "Manifest.toml", body.as_bytes())
+        };
+        let marker = format!("{INPUTS_MARKER}{digest}");
+        let lock = br#"{"JSON": {"urls": ["https://pkg.example/package/j/abc"]}}"#;
+        for (line, tree, bytes, want) in [
+            (marker.as_str(), "abc", &lock[..], true),
+            (marker.as_str(), "def", lock, false),
+            (marker.as_str(), "abc", b"{}", false),
+            (marker.as_str(), "abc", b"not json", false),
+            ("# no marker", "abc", lock, false),
+        ] {
+            let inputs = [manifest.clone(), state(line, tree)];
+            assert_eq!(
+                fresh("julia", Some(bytes), &inputs),
+                Ok(want),
+                "{line} {tree}"
+            );
+        }
+        assert_eq!(fresh("julia", Some(lock), &[manifest]), Ok(false));
     }
 
     #[test]

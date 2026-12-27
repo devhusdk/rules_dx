@@ -199,6 +199,7 @@ members = [
   "tools/testing/process_probe",
   "tools/docs/protobuf/extract",
   "dart/private/tools/lock",
+  "julia/private/tools/lock",
   "python/private/tools/import",
   "tools/docs/python",
   "tools/docs/python/extract",

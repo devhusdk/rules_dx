@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")

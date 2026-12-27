@@ -20,7 +20,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "run the julia_pkg_resolve target if Project.toml lists the package and Manifest.bazel.json does not, add a julia_library named after the package, or an exact # gazelle:resolve julia <Name> <label> (for example @julia//:<Name>)"
+const UnresolvedHint = "run dx generate --apply if Project.toml lists the package and Manifest.bazel.json does not, add a julia_library named after the package, or an exact # gazelle:resolve julia <Name> <label> (for example @julia//:<Name>)"
 
 var juliaKinds = map[string]rule.KindInfo{
 	LibraryKind: {

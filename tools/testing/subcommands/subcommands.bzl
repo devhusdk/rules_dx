@@ -29,6 +29,7 @@ _STDERR = {
     "java_import": "--java is missing",
     "java_lock": "--java is missing",
     "javascript_import": "--node is missing",
+    "julia_lock": "--julia is missing",
     "lua_import": "--lua is missing",
     "npm_packer": "usage: npm_pack",
     "oapi_codegen": "usage: dx oapi_codegen",

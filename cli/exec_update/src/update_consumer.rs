@@ -3,7 +3,6 @@ use super::{
 };
 use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard, FileGuard};
-use crate::julia_targets::julia_closure;
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
@@ -16,7 +15,6 @@ use dx_exec_core::common::{
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
 use dx_plan::args::Invocation;
-use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_process_core::shell;
 use dx_update::backend;
@@ -93,7 +91,7 @@ pub(super) fn execute_configured(
         run_configured_target(
             &mut outcomes,
             target,
-            (runner, query_runner),
+            runner,
             &mut tools,
             workspace,
             invocation,
@@ -212,7 +210,7 @@ fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {
 fn run_configured_target(
     outcomes: &mut Outcomes,
     target: &ResolvedTarget,
-    (runner, query_runner): (&dyn dx_process::Runner, &dyn QueryRunner),
+    runner: &dyn dx_process::Runner,
     tools: &mut UvTools<'_>,
     workspace: &Path,
     invocation: &Invocation,
@@ -242,7 +240,7 @@ fn run_configured_target(
         return;
     }
     let rejected = mode == RunMode::Update && invocation.offline;
-    let closure = closure_for(set, tools, query_runner, rejected, workspace, invocation);
+    let closure = closure_for(set, tools, rejected);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
         Err(error) => {
@@ -477,23 +475,10 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
     }
 }
 
-fn closure_for(
-    set: &ResolvedSet,
-    tools: &mut UvTools<'_>,
-    query_runner: &dyn QueryRunner,
-    rejected: bool,
-    workspace: &Path,
-    invocation: &Invocation,
-) -> UvClosure {
+fn closure_for(set: &ResolvedSet, tools: &mut UvTools<'_>, rejected: bool) -> UvClosure {
     match set.ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
         Ecosystem::Cargo if !rejected => tools.cargo_closure(),
-        Ecosystem::Julia if !invocation.offline => julia_closure(
-            workspace,
-            query_runner,
-            &invocation.bazel_startup_options,
-            set,
-        ),
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Bazel

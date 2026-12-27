@@ -19,7 +19,7 @@
 		"bzl": "rego/private/quality:rego.bzl",
 		"defaults": {
 			"format": ["opa"],
-			"lint": ["regal", "typos"],
+			"lint": ["ast_grep", "regal", "typos"],
 			"typecheck": ["opa"]
 		},
 		"file_extensions": [".rego"],

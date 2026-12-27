@@ -99,7 +99,7 @@ What `dx generate` reads and skips:
 | Check | Default tools |
 | --- | --- |
 | Format | `mix_format` |
-| Lint | `credo`, `typos` |
+| Lint | `ast_grep`, `credo`, `typos` |
 | Typecheck | `dialyzer`, `elixirc` |
 
 To turn one off, remove it in `MODULE.bazel`:

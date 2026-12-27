@@ -70,7 +70,7 @@
 		"bzl": "swift/private/quality:swift.bzl",
 		"defaults": {
 			"format": ["swift_format"],
-			"lint": ["swift_lint", "swiftlint", "typos"],
+			"lint": ["ast_grep", "swift_lint", "swiftlint", "typos"],
 			"typecheck": ["swiftc"]
 		},
 		"file_extensions": [".swift"],

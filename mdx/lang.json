@@ -20,7 +20,7 @@
 		"bzl": "javascript/private/quality:js.bzl",
 		"defaults": {
 			"format": ["remark"],
-			"lint": ["eslint", "lychee", "typos"],
+			"lint": ["ast_grep", "eslint", "lychee", "typos"],
 			"typecheck": ["tsc"]
 		},
 		"file_extensions": [".mdx"]

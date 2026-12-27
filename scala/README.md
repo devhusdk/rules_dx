@@ -65,7 +65,7 @@ or an ignored test, does not. The same holds for a `main_class` of
 | Check | Default tools |
 | --- | --- |
 | Format | `scalafmt` |
-| Lint | `scalafix`, `typos` |
+| Lint | `ast_grep`, `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a

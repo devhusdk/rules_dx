@@ -43,7 +43,7 @@
 		"bzl": "erlang/private/quality:beam.bzl",
 		"defaults": {
 			"format": ["erlfmt"],
-			"lint": ["elvis", "typos"],
+			"lint": ["ast_grep", "elvis", "typos"],
 			"typecheck": ["dialyzer", "erlc"]
 		},
 		"file_extensions": [".erl", ".hrl"],

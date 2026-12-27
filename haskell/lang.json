@@ -80,7 +80,7 @@
 		"bzl": "haskell/private/quality:haskell.bzl",
 		"defaults": {
 			"format": ["ormolu"],
-			"lint": ["hlint", "typos"],
+			"lint": ["ast_grep", "hlint", "typos"],
 			"typecheck": ["ghc"]
 		},
 		"file_extensions": [".hs"],

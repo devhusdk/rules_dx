@@ -28,7 +28,7 @@
 		"bzl": "scala/private/quality:scala.bzl",
 		"defaults": {
 			"format": ["scalafmt"],
-			"lint": ["scalafix", "typos"],
+			"lint": ["ast_grep", "scalafix", "typos"],
 			"typecheck": ["scalac"]
 		},
 		"file_extensions": [".sc", ".scala"],

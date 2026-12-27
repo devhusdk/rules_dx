@@ -149,17 +149,20 @@ func (s ClassLangSpec) importsAspNetCore(c *config.Config, name string) bool {
 	return parent != aspNetCore && isAspNetCorePlatform(parent)
 }
 
+func writtenWeb(r *rule.Rule) bool {
+	return slices.Contains(ListedStrings(r.Attr(frameworkAttr)), aspNetCoreApp) || r.AttrString("project_sdk") == "web"
+}
+
 func (s ClassLangSpec) setFramework(args language.GenerateArgs, r *rule.Rule, sources []ParsedSource, web bool) bool {
 	if r.Attr(frameworkAttr) != nil {
-		return slices.Contains(ListedStrings(r.Attr(frameworkAttr)), aspNetCoreApp)
+		return writtenWeb(r)
 	}
 	if old := ExistingRule(args.File, r.Kind(), r.Name()); old != nil {
 		if old.Attr(frameworkAttr) != nil {
 			r.SetAttr(frameworkAttr, old.Attr(frameworkAttr))
-			return slices.Contains(ListedStrings(old.Attr(frameworkAttr)), aspNetCoreApp)
 		}
-		if old.AttrString("project_sdk") == "web" {
-			return true
+		if old.Attr(frameworkAttr) != nil || writtenWeb(old) {
+			return writtenWeb(old)
 		}
 	}
 	web = web || slices.ContainsFunc(sources, func(src ParsedSource) bool {

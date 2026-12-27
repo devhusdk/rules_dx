@@ -871,7 +871,7 @@ fn rubocop_missing(line: &str) -> Option<String> {
         ));
     }
     Some(format!(
-        "the RuboCop of dx does not have the gem `{name}`, only rubocop-minitest, rubocop-performance, rubocop-rspec and rubocop-sorbet: to use the RuboCop of your Gemfile.lock, add `common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop` to .bazelrc"
+        "the RuboCop of dx does not have the gem `{name}`: to use the RuboCop of your Gemfile.lock, add `common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop` to .bazelrc"
     ))
 }
 

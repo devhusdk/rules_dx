@@ -471,3 +471,7 @@ func UnmarshalJSONC(data []byte, v any) error {
 	}
 	return json.Unmarshal(std, v)
 }
+
+func TSTypeNames(c *config.Config) []string {
+	return tsPathsFor(c).typeNames()
+}

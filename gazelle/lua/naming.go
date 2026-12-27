@@ -15,13 +15,17 @@ const (
 	BinaryKind  = "lua_binary"
 	sourceExt   = ".lua"
 	testSuffix  = "_test.lua"
+	specSuffix  = "_spec.lua"
+	specRunner  = "busted.runner"
 )
 
 func TestTargetName(src string) (string, error) {
 	return common.Normalize(strings.TrimSuffix(path.Base(src), sourceExt))
 }
 
-func IsTestSource(name string) bool { return strings.HasSuffix(name, testSuffix) }
+func IsTestSource(name string) bool { return strings.HasSuffix(name, testSuffix) || isSpec(name) }
+
+func isSpec(name string) bool { return strings.HasSuffix(name, specSuffix) }
 
 func trimSlashes(p string) string { return strings.Trim(strings.TrimSpace(p), "/") }
 

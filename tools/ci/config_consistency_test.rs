@@ -5,7 +5,7 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use configparser::ini::Ini;
     use core::cell::RefCell;
-    use dx_path::state::{LOCAL_DIR, PRESET, REMOTE_CACHE_RC, USER_BAZELRC};
+    use dx_path::state::{LOCAL_DIR, PRESET, USER_BAZELRC};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use hcl_edit::expr::Expression;
@@ -266,10 +266,7 @@ mod tests {
     fn load_root(bazelrc: &str) -> (Vec<Line>, Vec<String>) {
         let workspace = Path::new(WORKSPACE);
         let preset = preset_text();
-        let per_user = [
-            workspace.join(USER_BAZELRC),
-            workspace.join(LOCAL_DIR).join(REMOTE_CACHE_RC),
-        ];
+        let per_user = workspace.join(USER_BAZELRC);
         let unknown = RefCell::new(Vec::new());
         let read = |path: &Path| {
             if path == workspace.join(".bazelrc") {
@@ -277,7 +274,7 @@ mod tests {
             } else if path == workspace.join(PRESET) {
                 Some(preset.clone())
             } else {
-                if !per_user.iter().any(|own| own == path) {
+                if path != per_user {
                     unknown.borrow_mut().push(dx_path::posix(path));
                 }
                 None
@@ -534,7 +531,7 @@ mod tests {
             "{shared} left the preset"
         );
         let bazelrc = format!(
-            "try-import %workspace%/{PRESET}\ntry-import %workspace%/{USER_BAZELRC}\ntry-import %workspace%/{LOCAL_DIR}/{REMOTE_CACHE_RC}\ntry-import %workspace%/tools/more.bazelrc\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
+            "try-import %workspace%/{PRESET}\ntry-import %workspace%/{USER_BAZELRC}\ntry-import %workspace%/tools/more.bazelrc\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
         );
         let listed = serde_json::json!([
             {"flags": ["build --b", "build --gone"], "reason": "why"},

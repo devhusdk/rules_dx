@@ -1,0 +1,85 @@
+---
+globals:
+  after_each:
+    args:
+      - type: function
+  assert.*:
+    any: true
+  async:
+    any: true
+  before_each:
+    args:
+      - type: function
+  context:
+    args:
+      - type: string
+      - required: false
+        type: function
+  describe:
+    args:
+      - type: string
+      - required: false
+        type: function
+  done:
+    any: true
+  expose:
+    args:
+      - type: string
+      - required: false
+        type: function
+  finally:
+    args:
+      - type: function
+  insulate:
+    args:
+      - type: string
+      - required: false
+        type: function
+  it:
+    args:
+      - type: string
+      - required: false
+        type: function
+  lazy_setup:
+    args:
+      - type: function
+  lazy_teardown:
+    args:
+      - type: function
+  match:
+    any: true
+  mock:
+    any: true
+  pending:
+    args:
+      - type: string
+      - required: false
+        type: function
+  randomize:
+    any: true
+  setup:
+    args:
+      - type: function
+  spec:
+    args:
+      - type: string
+      - required: false
+        type: function
+  spy:
+    any: true
+  strict_setup:
+    args:
+      - type: function
+  strict_teardown:
+    args:
+      - type: function
+  stub:
+    any: true
+  teardown:
+    args:
+      - type: function
+  test:
+    args:
+      - type: string
+      - required: false
+        type: function

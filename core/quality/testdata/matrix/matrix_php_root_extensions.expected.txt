@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_php_root_extensions
+capability TYPECHECK
+stages 1
+stage phpstan classes=php sources=matrix/phpstan_root.php
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR phpstan phpstan/equal.notAllowed matrix/phpstan_root.php 122 122 fixable=false "Loose comparison via \"==\" is not allowed. Use strict comparison via \"===\" instead."
+initial ERROR phpstan phpstan/function.deprecated matrix/phpstan_root.php 172 172 fixable=false "Call to deprecated function Dx\\Stan\\loose():\nuse same()"
+terminal 2
+terminal ERROR phpstan phpstan/equal.notAllowed matrix/phpstan_root.php 122 122 fixable=false "Loose comparison via \"==\" is not allowed. Use strict comparison via \"===\" instead."
+terminal ERROR phpstan phpstan/function.deprecated matrix/phpstan_root.php 172 172 fixable=false "Call to deprecated function Dx\\Stan\\loose():\nuse same()"
+replacements 0

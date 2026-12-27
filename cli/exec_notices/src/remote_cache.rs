@@ -115,6 +115,35 @@ pub fn warn_if_off(
     }
 }
 
+#[inline]
+pub fn warn_if_file_unread(
+    invocation: &Invocation,
+    workspace: &Path,
+    pending: &mut Vec<u8>,
+    err: &mut dyn Write,
+) {
+    if !crate::first_run::bazel_backed(invocation.command) {
+        return;
+    }
+    let file = dx_path::state::local_dir(workspace).join(dx_path::state::REMOTE_CACHE_RC);
+    if matches!(file.try_exists(), Ok(false)) {
+        return;
+    }
+    let message = format!(
+        "{} is no longer read; put its lines in user.bazelrc",
+        file.display()
+    );
+    write_stderr(err, format_args!("dx: {message}\n"));
+    if invocation.output == OutputMode::Json {
+        let event = dx_output::notice_value(&NoticeEvent {
+            path: Some(file.display().to_string()),
+            related_command: Some(invocation.command.name().to_owned()),
+            ..NoticeEvent::warning(NoticeCode::RemoteCacheFileUnread, message)
+        });
+        drop(dx_output::lifecycle::write_event(pending, &event));
+    }
+}
+
 fn last_run_path(workspace: &Path) -> PathBuf {
     dx_path::state::local_dir(workspace).join(dx_path::state::REMOTE_CACHE_LAST_RUN)
 }
@@ -286,6 +315,33 @@ mod tests {
             assert_eq!(event["code"], NoticeCode::RemoteCacheOff.name());
             assert_eq!(event["path"].as_str(), path.as_deref());
         }
+    }
+
+    #[test]
+    fn a_leftover_remote_cache_rc_warns_without_being_touched() {
+        let scratch = dx_test_scratch::tempdir("dx-notices-unread-rc-");
+        let root = scratch.path();
+        let run = |words: &[&str]| {
+            let mut pending = Vec::new();
+            let mut err = Vec::new();
+            warn_if_file_unread(&parsed(words), root, &mut pending, &mut err);
+            (
+                String::from_utf8(err).unwrap(),
+                String::from_utf8(pending).unwrap(),
+            )
+        };
+        assert_eq!(run(&["build"]), (String::new(), String::new()));
+        let file = dx_path::state::local_dir(root).join(dx_path::state::REMOTE_CACHE_RC);
+        std::fs::create_dir_all(dx_path::state::local_dir(root)).unwrap();
+        std::fs::write(&file, "build --x\n").unwrap();
+        assert_eq!(run(&["status"]), (String::new(), String::new()));
+        let (text, events) = run(&["build", "--output=json"]);
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.contains("user.bazelrc"), "{text}");
+        let event: Value = serde_json::from_str(events.trim()).unwrap();
+        assert_eq!(event["code"], NoticeCode::RemoteCacheFileUnread.name());
+        assert_eq!(event["path"], file.display().to_string().as_str());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "build --x\n");
     }
 
     #[test]

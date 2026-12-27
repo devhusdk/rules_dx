@@ -141,6 +141,9 @@ func (s *JestSetup) Apply(r *rule.Rule) {
 
 func NearestTSConfig(c *config.Config, rel string) string {
 	dir, ok := NearestDir(c, rel, tsConfigName)
+	if project, found, err := NearestTypesProject(c, rel); err == nil && found && (!ok || len(project.Dir) > len(dir)) {
+		dir, ok = project.Dir, true
+	}
 	switch {
 	case !ok:
 		return ""
@@ -153,8 +156,12 @@ func NearestTSConfig(c *config.Config, rel string) string {
 }
 
 func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
+	return TSConfigDepsOf(c, rel, tsConfigName)
+}
+
+func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	var out []string
-	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), tsConfigName)
+	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), name)
 	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
 		return nil, err
 	}

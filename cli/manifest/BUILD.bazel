@@ -9,31 +9,42 @@ package(default_visibility = VIS_CLI_TOOLS + VIS_LOCK_TOOLS + ["//deploy/private
 rust_library(
     name = "dx_manifest",
     srcs = [
+        "src/cabal.rs",
         "src/cargo.rs",
         "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
+        "src/julia_project.rs",
         "src/lib.rs",
         "src/list.rs",
+        "src/opam.rs",
         "src/package_json.rs",
+        "src/packages_props.rs",
+        "src/pubspec.rs",
         "src/pyproject.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 
 rust_test(
     name = "dx_manifest_test",
     srcs = [
+        "src/cabal.rs",
         "src/cargo.rs",
         "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
+        "src/julia_project.rs",
         "src/lib.rs",
         "src/list.rs",
+        "src/opam.rs",
         "src/package_json.rs",
+        "src/packages_props.rs",
+        "src/pubspec.rs",
         "src/pyproject.rs",
         "src/tests.rs",
     ],
@@ -45,6 +56,7 @@ rust_test(
     ) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 

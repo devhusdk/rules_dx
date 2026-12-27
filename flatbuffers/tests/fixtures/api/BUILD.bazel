@@ -20,7 +20,7 @@ check_results_tests(
             "flatbuffers",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["flatbuffers"],
     },
     owner = "api",
 )

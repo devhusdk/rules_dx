@@ -53,6 +53,12 @@ pub fn outdated(
     )
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!("{base}/p2/{name}.json"))?;
+    newest(&body, name, false).map(|latest| latest.version.version)
+}
+
 fn installed_order(version: &str) -> Result<ComposerVersion, DxError> {
     ComposerVersion::parse(version)
         .ok_or_else(|| DxError::failure(format!("cannot order the installed version {version:?}")))

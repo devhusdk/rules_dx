@@ -11,7 +11,16 @@ To run one check of one target, name both:
 dx lint //infra:network
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+Use `dx format` to format it.
+
+`dx typecheck` runs `terraform validate` only when you turn it on in `MODULE.bazel`:
+
+```starlark
+dx.tools(language = "terraform", typecheck = ["+terraform"])
+```
+
+Each `terraform_library` then needs its `providers` and the local modules it calls in `deps`.
+Without them the typecheck fails.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 

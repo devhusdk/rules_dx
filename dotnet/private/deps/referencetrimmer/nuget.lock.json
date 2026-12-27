@@ -1,0 +1,28 @@
+{
+  "ecosystem": "nuget",
+  "inputs": {
+    "Directory.Packages.props": "76a4d5a4379fe68d2dd439275083c832e5fd0c763091791e6c5705b8ef940375",
+    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "eb9cd6b848d26fb0855be6c41951a16c747f4678aea784512510154b30e1f8d0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/referencetrimmer/3.5.13/referencetrimmer.3.5.13.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-NpYr/Zcyj/5TjDL1ulf3EK2mfZdZA6auPKFw2usiVjI+m3an+gnrpGibujjPuRKFRNr3fBMgo55ehSpdvid6tQ=="
+      },
+      "name": "ReferenceTrimmer",
+      "provides": [],
+      "version": "3.5.13"
+    }
+  ],
+  "schema": 1
+}

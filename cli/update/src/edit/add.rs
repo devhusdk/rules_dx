@@ -1,6 +1,3 @@
-#[path = "add_plans.rs"]
-mod plans;
-
 use super::request::{DepTarget, EditError, UpdateRequest};
 use super::version::WidenVersion;
 use dx_ecosystems::UpdateSet;
@@ -12,6 +9,7 @@ const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pi
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddRequest {
     pub group: String,
+    pub id: String,
     pub raw_version: String,
     pub selector: String,
     pub target: DepTarget,
@@ -80,6 +78,7 @@ impl AddRequest {
                 content,
                 &New {
                     group: &self.group,
+                    id: &self.id,
                     name: self.package(),
                     requirement: &format.requirement(version),
                 },
@@ -98,6 +97,7 @@ impl AddRequest {
     pub fn from_request(request: &UpdateRequest) -> Self {
         Self {
             group: NORMAL.to_owned(),
+            id: String::new(),
             raw_version: request.raw_version().to_owned(),
             selector: request.selector().to_owned(),
             target: request.target(),
@@ -124,16 +124,19 @@ impl AddRequest {
                         )
                 })
                 .map_err(|error| self.unsupported(error.to_string())),
-            UpdateSet::Cargo
+            UpdateSet::Cabal
+            | UpdateSet::Cargo
             | UpdateSet::Composer
             | UpdateSet::Cpan
             | UpdateSet::Go
             | UpdateSet::Hex
+            | UpdateSet::Julia
             | UpdateSet::Npm
+            | UpdateSet::NuGet
+            | UpdateSet::Opam
+            | UpdateSet::Pub
             | UpdateSet::Ruby
             | UpdateSet::SwiftPm => Err(self.unsupported("dx has no editor for it".to_owned())),
-            UpdateSet::NuGet => plans::insert_paket_dependency(content, package, version)
-                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
                 hint: GITHUB_ACTIONS_HINT,
                 selector: self.selector.clone(),
@@ -144,22 +147,6 @@ impl AddRequest {
             }),
             UpdateSet::Containers => Err(AddError::UnsupportedSet {
                 hint: "add an oci.pull to MODULE.bazel",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Pub => Err(AddError::UnsupportedSet {
-                hint: "edit the pub manifest and run `dart pub get`",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Cabal => Err(AddError::UnsupportedSet {
-                hint: "edit the .cabal file and run the cabal lock step",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Opam => Err(AddError::UnsupportedSet {
-                hint: "edit the .opam file and run `opam lock`",
-                selector: self.selector.clone(),
-            }),
-            UpdateSet::Julia => Err(AddError::UnsupportedSet {
-                hint: "edit the julia manifest and run `julia -e 'using Pkg; Pkg.add(\"Name\")'`",
                 selector: self.selector.clone(),
             }),
         }
@@ -202,6 +189,15 @@ impl AddRequest {
         }
         let version = self.exact_version()?;
         self.insert_into_set(content, &version)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn identified(self, id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            ..self
+        }
     }
 
     #[must_use]

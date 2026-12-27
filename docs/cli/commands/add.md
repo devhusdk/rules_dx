@@ -21,7 +21,7 @@ dx add [--apply] [--group=<name>] [--offline] <set:package> [version]
 
 Without `--apply`, dx changes nothing. It checks that it can add the package, prints what it would add and exits `1`.
 
-Without a version, dx takes the latest stable one. It can look that up for `bazel`, `cargo`, `go`, `npm`, `ruby` and `uv` sets. Give a version for every other set.
+Without a version, dx takes the latest stable one.
 
 dx keeps your comments and formatting. It refuses a package that the manifest already declares.
 
@@ -35,11 +35,14 @@ A group says what you need the package for. Without `--group`, your code needs i
 
 | Set | Groups |
 | --- | --- |
+| `cabal` | `dev`, for the first test suite in the file. |
 | `cargo` | `dev`, `build` and `workspace`, for the `[workspace.dependencies]` table. |
 | `composer` | `dev`. |
 | `cpan` | `dev`, or a phase such as `test` or `build`. |
 | `hex` | Any environment name, such as `dev` or `test`. |
 | `npm` | `dev`, `peer` and `optional`. |
+| `opam` | `dev`, for packages your tests need. |
+| `pub` | `dev`. |
 | `ruby` | Any group name, such as `dev` or `test`. |
 | `uv` | Any name, for that entry in `[dependency-groups]`. `extra:<name>` is for `[project.optional-dependencies]`. |
 
@@ -50,14 +53,18 @@ Other sets have no groups.
 | Set | Edit |
 | --- | --- |
 | `bazel` | A `bazel_dep` in `MODULE.bazel`. |
+| `cabal` | An entry in the `build-depends` of your `.cabal` file. |
 | `cargo` | An entry in `Cargo.toml`. |
 | `composer` | An entry in `composer.json`. |
 | `cpan` | A `requires` line in the `cpanfile`. |
 | `go` | A `require` line in `go.mod`. |
 | `hex` | An entry in the `deps` of `mix.exs`. |
+| `julia` | An entry in the `[deps]` and `[compat]` of `Project.toml`. dx needs the network to look up the UUID of the package. |
 | `maven` | A coordinate in the `maven.install` of the set. Write it as `<set>:<group>:<artifact> <version>`. |
 | `npm` | An entry in `package.json`. |
-| `nuget` | A `nuget` line in `paket.dependencies`. |
+| `nuget` | A `PackageVersion` in `Directory.Packages.props`. |
+| `opam` | An entry in the `depends` of your `.opam` file. |
+| `pub` | An entry in `pubspec.yaml`. |
 | `ruby` | A `gem` line in the `Gemfile`. |
 | `swiftpm` | A `.package` in `Package.swift`. Write it as `<set>:github.com/<owner>/<repo>`. |
 | `uv` | A requirement in `pyproject.toml`. |
@@ -72,7 +79,7 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. For `nuget`, dx prints the two commands to run.
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build.
 
 ## Flags
 

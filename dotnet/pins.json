@@ -8,15 +8,6 @@
       ],
       "version": "1.3.0"
     },
-    "dx_paket": {
-      "path": "paket.nupkg",
-      "sha256": "d0820de913117826fb6b34a6bab3a71a0085d07b4f4f49589f114366caa8aff8",
-      "type": "file",
-      "urls": [
-        "https://api.nuget.org/v3-flatcontainer/paket/10.0.0-alpha011/paket.10.0.0-alpha011.nupkg"
-      ],
-      "version": "10.0.0-alpha011"
-    },
     "fantomas": {
       "sha256": "193c41974c98ca57bc79769626e47e11fbecbbb47a1c15b2a0b28802ba721310",
       "type": "zip",

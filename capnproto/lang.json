@@ -21,7 +21,7 @@
 		"defaults": {
 			"format": [],
 			"lint": ["capnp", "typos"],
-			"typecheck": []
+			"typecheck": ["capnp"]
 		},
 		"file_extensions": [".capnp"],
 		"capabilities": ["lint", "typecheck"]

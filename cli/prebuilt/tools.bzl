@@ -171,6 +171,7 @@ TOOLS = {
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.JavadocExtract"),
     "jvm_host": _jar("jvm_host", "@rules_dx//java/private/quality/tools/jvm_host", "dx.quality.host.HostMain", JVM_HOST_FLAGS),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
+    "maven_projects": _jar("maven_projects", "@rules_dx//java/private/tools/import:maven_projects", "dx.java.maven.MavenProjects"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain", prebuilt = True),
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),

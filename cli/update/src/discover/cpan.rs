@@ -2,7 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, Scope, compare_declared};
 use core::cmp::Ordering;
-use dx_lockfiles::cpanfile::Requirement;
+use dx_cpanfile::{Module, Need};
 use dx_version_order::CpanVersion;
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 #[inline]
 pub fn outdated(
     set: &str,
-    cpanfiles: &[Vec<Requirement>],
+    cpanfiles: &[Vec<Module>],
     only: &[String],
     prereleases: bool,
     base: &str,
@@ -33,15 +33,25 @@ pub fn outdated(
     })
 }
 
-fn declaration(requirement: &Requirement) -> Option<(String, String)> {
-    if requirement.keyword != "requires" {
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!(
+        "{base}/v1/module/{name}?fields=version,date,maturity"
+    ))?;
+    match newest(&body)? {
+        (version, _, false) => Ok(version),
+        (_, _, true) => Err(DxError::failure("no stable version")),
+    }
+}
+
+fn declaration(module: &Module) -> Option<(String, String)> {
+    if module.need != Need::Requires {
         return None;
     }
-    let version = requirement.version.as_ref()?;
-    let literal = version.text.trim_start_matches(['>', '<', '=', '!', ' ']);
+    let literal = module.version.trim_start_matches(['>', '<', '=', '!', ' ']);
     let digits = literal.strip_prefix('v').unwrap_or(literal);
     let single = digits.starts_with(|ch: char| ch.is_ascii_digit()) && !digits.contains(',');
-    (single && digits != "0").then(|| (requirement.module.clone(), literal.to_owned()))
+    (single && digits != "0").then(|| (module.name.clone(), literal.to_owned()))
 }
 
 fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
@@ -72,12 +82,11 @@ fn version_cmp(left: &str, right: &str) -> Ordering {
 mod tests {
     use super::*;
     use crate::discover::Candidate;
-    use dx_lockfiles::cpanfile;
 
     const CPANFILE: &str = "requires 'Clone::PP', '== 1.09';\nrequires 'Carton', '== v1.0.35';\nrequires 'Fresh', '0.5';\nrequires 'NoVersion';\nrequires 'Gone', '1.0';\n  requires 'Dev', '>= 1.0';\n";
 
-    fn read(cpanfile: &str) -> [Vec<Requirement>; 1] {
-        [cpanfile::requirements(cpanfile).expect("cpanfile")]
+    fn read(cpanfile: &str) -> [Vec<Module>; 1] {
+        [dx_cpanfile::parse(cpanfile).expect("cpanfile").modules]
     }
 
     fn api(url: &str) -> Result<String, DxError> {

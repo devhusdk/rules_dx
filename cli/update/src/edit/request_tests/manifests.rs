@@ -43,8 +43,8 @@ fn edits_rewrite_exactly_one_requirement() {
         (
             "nuget:FSharp.Core",
             "10.1.202",
-            "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n",
-            "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.202\nnuget xunit.v3 4.0.0\n",
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"FSharp.Core\" Version=\"10.1.201\" />\n    <PackageVersion Include=\"xunit.v3\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n",
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"FSharp.Core\" Version=\"10.1.202\" />\n    <PackageVersion Include=\"xunit.v3\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n",
         ),
     ];
     for (selector, version, before, after) in cases {
@@ -73,11 +73,7 @@ fn edits_fail_when_the_requirement_is_missing() {
         ),
         ("npm:jest", "30.3.0", "{\n}\n"),
         ("maven:junit:junit", "4.13.3", &missing),
-        (
-            "nuget:FSharp.Core",
-            "10.1.202",
-            "source https://api.nuget.org/v3/index.json\n",
-        ),
+        ("nuget:FSharp.Core", "10.1.202", "<Project>\n</Project>\n"),
     ];
     for (selector, version, before) in cases {
         let update = UpdateRequest::parse_grammar(selector, version).expect(selector);
@@ -88,94 +84,73 @@ fn edits_fail_when_the_requirement_is_missing() {
     }
 }
 
-fn paket_edit(line: &str) -> Result<String, EditError> {
-    let update = UpdateRequest::parse_grammar("nuget:Newtonsoft.Json", "13.0.3")?;
-    update.plan_edit(&format!(
-        "source https://api.nuget.org/v3/index.json\n{line}\nnuget Other.Pkg >= 1.0.0\n"
-    ))
+fn props_with(entry: &str) -> String {
+    format!(
+        "<Project>\n  <ItemGroup>\n    {entry}\n    <PackageVersion Include=\"Other.Pkg\" Version=\"12.0.0\" />\n  </ItemGroup>\n</Project>\n"
+    )
+}
+
+fn props_edit(content: &str) -> Result<String, EditError> {
+    UpdateRequest::parse_grammar("nuget:Newtonsoft.Json", "13.0.3")?.plan_edit(content)
 }
 
 #[test]
-fn paket_requirements_are_replaced_as_structured_syntax() {
-    let cases = [
+fn package_versions_are_replaced_as_structured_syntax() {
+    for (before, after) in [
         (
-            "nuget Newtonsoft.Json 12.0.0",
-            "nuget Newtonsoft.Json 13.0.3",
+            r#"<PackageVersion Include="Newtonsoft.Json" Version="12.0.0" />"#,
+            r#"<PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />"#,
         ),
         (
-            "nuget Newtonsoft.Json >= 12.0.0",
-            "nuget Newtonsoft.Json 13.0.3",
+            "<PackageVersion Version='12.0' Include='newtonsoft.json'/>",
+            "<PackageVersion Version='13.0.3' Include='newtonsoft.json'/>",
         ),
         (
-            "nuget Newtonsoft.Json >=12.0.0",
-            "nuget Newtonsoft.Json 13.0.3",
+            r#"<PackageVersion Include="Newtonsoft.Json" Version="[12.0.0]" />"#,
+            r#"<PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />"#,
         ),
         (
-            "nuget Newtonsoft.Json ~> 12.0",
-            "nuget Newtonsoft.Json 13.0.3",
+            r#"<PackageVersion Include="Newtonsoft.Json"><Version>12.0.0</Version></PackageVersion>"#,
+            r#"<PackageVersion Include="Newtonsoft.Json"><Version>13.0.3</Version></PackageVersion>"#,
         ),
         (
-            "nuget Newtonsoft.Json >= 12.0.0 < 14.0.0",
-            "nuget Newtonsoft.Json 13.0.3",
+            r#"<GlobalPackageReference Include="Newtonsoft.Json" Version="12.0.0" PrivateAssets="all" />"#,
+            r#"<GlobalPackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />"#,
         ),
         (
-            "nuget Newtonsoft.Json >= 12.0.0 prerelease",
-            "nuget Newtonsoft.Json 13.0.3 prerelease",
+            r#"<!-- Newtonsoft.Json 12.0.0 --><PackageVersion Include="Newtonsoft.Json" Version="12.0.0" /> <!-- 12.0.0 -->"#,
+            r#"<!-- Newtonsoft.Json 12.0.0 --><PackageVersion Include="Newtonsoft.Json" Version="13.0.3" /> <!-- 12.0.0 -->"#,
         ),
-        (
-            "nuget Newtonsoft.Json ~> 12.0 storage: none, copy_local: false # keep 12.0",
-            "nuget Newtonsoft.Json 13.0.3 storage: none, copy_local: false # keep 12.0",
-        ),
-        (
-            "  NuGet newtonsoft.json >= 12.0.0 # keep",
-            "  NuGet newtonsoft.json 13.0.3 # keep",
-        ),
-    ];
-    for (before, after) in cases {
-        let edited = paket_edit(before).unwrap_or_else(|err| panic!("{before}: {err:?}"));
-        let expected = format!(
-            "source https://api.nuget.org/v3/index.json\n{after}\nnuget Other.Pkg >= 1.0.0\n"
-        );
-        assert_eq!(edited, expected, "{before}");
+    ] {
+        let edited =
+            props_edit(&props_with(before)).unwrap_or_else(|err| panic!("{before}: {err:?}"));
+        assert_eq!(edited, props_with(after), "{before}");
     }
 }
 
 #[test]
-fn paket_edits_touch_only_the_selected_group_declaration() {
-    let update = UpdateRequest::parse_grammar("nuget:Newtonsoft.Json", "13.0.3").expect("nuget");
-    let paket =
-        "group Build\n  nuget Newtonsoft.Json >= 12.0.0\n\ngroup Main\n  nuget Other.Pkg ~> 1.0\n";
-    assert_eq!(
-        update.plan_edit(paket).expect("edit"),
-        "group Build\n  nuget Newtonsoft.Json 13.0.3\n\ngroup Main\n  nuget Other.Pkg ~> 1.0\n"
-    );
-    let paket_2 = "nuget Newtonsoft.Json >= 12.0.0\ngroup Build\n  nuget Newtonsoft.Json ~> 12.0\n";
-    assert!(matches!(
-        update.plan_edit(paket_2),
-        Err(EditError::Ambiguous { count: 2, .. })
-    ));
-}
-
-#[test]
-fn paket_malformed_requirements_fail_without_edits() {
-    for line in [
-        "nuget Newtonsoft.Json",
-        "nuget Newtonsoft.Json >=",
-        "nuget Newtonsoft.Json >= >= 1.0",
-        "nuget Newtonsoft.Json >= 12.0.0 < ",
-        "nuget Newtonsoft.Json storage: none",
-        "nuget Newtonsoft.Json >= 12.0.0 || 13.0",
-        "nuget Newtonsoft.Json >=1.0$",
+fn malformed_package_versions_fail_without_edits() {
+    for entry in [
+        r#"<PackageVersion Include="Newtonsoft.Json" />"#,
+        r#"<PackageVersion Include="Newtonsoft.Json" Version="" />"#,
+        r#"<PackageVersion Include="Newtonsoft.Json" Version="[12.0.0,14.0.0)" />"#,
+        r#"<PackageVersion Include="Newtonsoft.Json" Version="12.*" />"#,
+        r#"<PackageVersion Include="Newtonsoft.Json" Version="$(JsonVersion)" />"#,
+        r#"<PackageVersion Include="Newtonsoft.Json" Version="12.0.0">"#,
+        "<PackageVersion Include=\"Newtonsoft.Json\" Version=\"12.0.0\" />\n<PackageVersion Include=\"newtonsoft.json\" Version=\"12.0.0\" />",
     ] {
         assert!(
-            matches!(paket_edit(line), Err(EditError::UnsupportedManifest { .. })),
-            "{line}"
+            matches!(
+                props_edit(&props_with(entry)),
+                Err(EditError::UnsupportedManifest { .. })
+            ),
+            "{entry}"
         );
     }
 }
 
 #[test]
-fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
+fn maven_and_nuget_edits_fail_closed_on_duplicates_and_prefixes() {
     let module = maven_module("        \"junit:junit:4.13.2\",\n        \"junit:junit:4.13.2\",\n");
     let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
     assert!(matches!(
@@ -187,16 +162,9 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
         update.plan_edit(&module_2),
         Err(EditError::NotFound { .. })
     ));
-    let paket = "nuget FSharp.Core 10.1.201\nnuget FSharp.Core 10.1.201\n";
-    let update_2 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
+    let update_2 = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
     assert!(matches!(
-        update_2.plan_edit(paket),
-        Err(EditError::Ambiguous { count: 2, .. })
-    ));
-    let paket_2 = "nuget xunit.v3.assert 4.0.0\n";
-    let update_3 = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
-    assert!(matches!(
-        update_3.plan_edit(paket_2),
+        update_2.plan_edit("<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"xunit.v3.assert\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n"),
         Err(EditError::NotFound { .. })
     ));
 }

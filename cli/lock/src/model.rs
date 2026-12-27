@@ -27,8 +27,6 @@ pub struct Archive {
 #[serde(deny_unknown_fields)]
 pub struct Lock {
     pub ecosystem: String,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub groups: BTreeMap<String, Vec<Package>>,
     pub inputs: BTreeMap<String, String>,
     pub packages: Vec<Package>,
     pub schema: u32,
@@ -53,8 +51,6 @@ pub struct Package {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Resolution {
-    #[serde(default)]
-    pub groups: BTreeMap<String, Vec<Package>>,
     pub packages: Vec<Package>,
 }
 
@@ -88,7 +84,6 @@ impl Lock {
             && self
                 .packages
                 .iter()
-                .chain(self.groups.values().flatten())
                 .all(|package| self.is_complete(package))
     }
 
@@ -118,9 +113,6 @@ impl Lock {
     #[inline]
     pub fn normalize(&mut self) {
         normalize(&mut self.packages);
-        for packages in self.groups.values_mut() {
-            normalize(packages);
-        }
     }
 
     #[must_use]
@@ -139,7 +131,7 @@ impl Lock {
             }
         }
         problems.extend(self.shape_problems());
-        for package in self.packages.iter().chain(self.groups.values().flatten()) {
+        for package in &self.packages {
             for archive in &package.archives {
                 if archive.sha256.is_empty() {
                     problems.push(format!(
@@ -155,23 +147,7 @@ impl Lock {
     #[must_use]
     #[inline]
     pub fn shape_problems(&self) -> Vec<String> {
-        let mut problems = closure_problems(&self.packages);
-        for (group, packages) in &self.groups {
-            if group_problem(group) {
-                problems.push(format!(
-                    "group {group:?} has a name outside letters, digits, `_`, `.` and `-`"
-                ));
-            }
-            if !self.packages.is_empty() {
-                problems.push(format!("group {group} sits next to top-level packages"));
-            }
-            problems.extend(
-                closure_problems(packages)
-                    .into_iter()
-                    .map(|problem| format!("group {group}: {problem}")),
-            );
-        }
-        problems
+        closure_problems(&self.packages)
     }
 
     #[must_use]
@@ -211,13 +187,6 @@ fn normalize(packages: &mut [Package]) {
         });
     }
     packages.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-}
-
-fn group_problem(group: &str) -> bool {
-    group.is_empty()
-        || !group
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
 }
 
 fn closure_problems(packages: &[Package]) -> Vec<String> {

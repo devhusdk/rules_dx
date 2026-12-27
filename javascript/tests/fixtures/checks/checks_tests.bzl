@@ -29,7 +29,7 @@ def javascript_checks_tests(name):
     tests = []
     for owner, target, shards in [
         (library, library, _LIBRARY_SHARDS),
-        (name + "_json", name + "_json", {"format": ["biome"], "lint": ["biome"], "typecheck": ["core"]}),
+        (name + "_json", name + "_json", {"format": ["biome"], "lint": ["biome", "text"], "typecheck": ["core"]}),
         (name + "_old_os", name + "_old_os_min_os", _LIBRARY_SHARDS),
         (name + "_binary", name + "_binary", _SHARDS),
         (name + "_unit", name + "_unit", _SHARDS),

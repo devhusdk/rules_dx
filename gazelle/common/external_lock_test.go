@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
@@ -108,6 +110,46 @@ func TestLockLookupDubModules(t *testing.T) {
 	}
 }
 
+func TestLockLookupNugetNamespaces(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
+		{"name": "Azure.Core", "provides": ["Azure.Core"]},
+		{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]},
+		{"name": "NUnit", "provides": ["nunit.framework"]},
+		{"name": "xunit", "provides": []},
+		{"name": "xunit.runner", "provides": ["Xunit", "xunit.runner"]}]}`)
+	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	legacy := cfg.Clone()
+	if errs := ConfigureExternal(legacy, "legacy", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	below := legacy.Clone()
+	if errs := ConfigureExternal(below, "legacy/app", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct {
+		name, namespace, want string
+		cfg                   *config.Config
+	}{
+		{"exact", "Azure.Core", "@nuget//azure.core", cfg},
+		{"namespace below the package", "Newtonsoft.Json.Linq", "@nuget//newtonsoft.json", cfg},
+		{"assembly named unlike its package", "NUnit.Framework.Constraints", "@nuget//nunit", cfg},
+		{"package name before an assembly", "Xunit", "@nuget//xunit", cfg},
+		{"namespace above every package", "Azure", "", cfg},
+		{"second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", legacy},
+		{"directory below the second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", below},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, _ := ExternalLabels(tc.cfg, "nuget", tc.namespace); labelStrings(got) != tc.want {
+				t.Errorf("%s = %q, want %q", tc.namespace, labelStrings(got), tc.want)
+			}
+		})
+	}
+}
+
 func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 	for _, e := range lockRegistry {
 		t.Run(e.Ecosystem, func(t *testing.T) {
@@ -133,7 +175,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 		"dub":   {`{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`, "silly", "@dub_tests.fixtures.my-app//silly"},
 		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason"}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
 		"julia": {`{"Example": {}}`, "Example", "@julia_tests.fixtures.my-app//:Example"},
-		"nuget": {`{"ecosystem": "nuget", "groups": {"docs": [{"name": "Docfx.Common"}]}}`, "Docfx.Common", "@nuget_tests.fixtures.my-app.docs//docfx.common"},
+		"nuget": {`{"ecosystem": "nuget", "packages": [{"name": "Docfx.Common", "provides": ["Docfx.Common"]}]}`, "Docfx.Common", "@nuget_tests.fixtures.my-app//docfx.common"},
 	} {
 		t.Run(eco, func(t *testing.T) {
 			cfg, root := externalConfig(t)
@@ -151,7 +193,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
 			}
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
-			if hint := ExternalElsewhere(cfg, eco, eco, tc.imp); !strings.Contains(hint, directive) {
+			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
 			}
 		})

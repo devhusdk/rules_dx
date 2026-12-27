@@ -45,6 +45,8 @@ def qt_bundle_members(target, runfiles, licenses, modules, needs):
     roots = []
     ordered = sorted([("_solib_" in path, path) for path in runfiles])
     for linked, path in ordered:
+        if ".siblings/" in path:
+            continue
         if root != None and path.startswith(root):
             relative = path[len(root):]
             for module in modules:

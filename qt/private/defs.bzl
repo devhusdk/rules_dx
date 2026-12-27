@@ -157,10 +157,21 @@ def _run_environment(ctx, gui):
         environment["QML_IMPORT_PATH"] = roots[0].short_path.rpartition("/")[0]
     return RunEnvironmentInfo(environment = environment, inherited_environment = inherited)
 
+def _runtime_siblings(upstream, runtime):
+    """Returns the DLLs a Windows executable needs in its own directory, one per name, or nothing on other platforms."""
+    if not runtime:
+        return []
+    siblings = {}
+    for f in upstream[DefaultInfo].default_runfiles.files.to_list() + runtime:
+        if f.basename.endswith(".dll"):
+            siblings.setdefault(f.basename, f)
+    return siblings.values()
+
 def _qt_executable_forward_impl(ctx):
     upstream = dx_upstream(ctx)
     gui = _links_gui(upstream)
-    extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
+    siblings = _runtime_siblings(upstream, ctx.files.qml_runtime)
+    extra = ctx.files.qml_runtime + ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
         toolchain = dx_optional_cc_toolchain(ctx)
@@ -172,13 +183,13 @@ def _qt_executable_forward_impl(ctx):
         environment = dict(run_environment.environment)
         environment.update(coverage.env.environment)
         return [
-            dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
+            dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra), sibling_files = siblings),
             coverage.instrumented,
             dx_run_environment(ctx, RunEnvironmentInfo(environment = environment, inherited_environment = coverage.env.inherited_environment)),
             dx_quality_sources(_quality_files(ctx), QT_SOURCE_SPECS, str(ctx.label)),
         ] + ([upstream[OutputGroupInfo]] if OutputGroupInfo in upstream else [])
     out = [
-        dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
+        dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra), sibling_files = siblings),
         dx_run_environment(ctx, run_environment),
         dx_quality_sources(_quality_files(ctx), QT_SOURCE_SPECS, str(ctx.label)),
     ]
@@ -199,6 +210,7 @@ _EXECUTABLE_ATTRS = dict(_SOURCE_ATTRS, **{
     "platform_plugins": attr.label(allow_files = True, doc = "Qt platform plugins for Qt Gui."),
     "plugins": attr.label_list(allow_files = True, doc = "Qt runtime plugin files put on QT_PLUGIN_PATH."),
     "qml_imports": attr.label(allow_files = True, doc = "Qt QML import tree put on QML_IMPORT_PATH."),
+    "qml_runtime": attr.label(allow_files = True, doc = "Qt QML module libraries that Windows loads from the executable's directory."),
     "upstream": attr.label(mandatory = True, providers = [CcInfo], doc = "Private rules_cc executable."),
 })
 
@@ -484,6 +496,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platform_plugins": qt + "//:platforms",
             "plugins": [qt + "//:plugins_" + plugin for plugin in plugins],
             "qml_imports": qt + "//:qml_imports" if _uses_qml(modules) else None,
+            "qml_runtime": qt + "//:qml_runtime" if _uses_qml(modules) else None,
             "platforms": platforms,
         },
         quality_srcs = srcs,

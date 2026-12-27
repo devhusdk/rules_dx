@@ -302,6 +302,11 @@ def _unit_checks():
             [],
         ),
         expect_equal(
+            "bundle ignores the copies beside a windows executable",
+            qt_bundle_members("//qt/tests:t", ["app/t.siblings/t.exe", "app/t.siblings/Qt6Core.dll", "app/t.siblings/Qt6QmlCore.dll", "../qt/bin/Qt6Core.dll"], [], [], struct(library = {}, plugin = {}, runtime_plugin = {})),
+            [],
+        ),
+        expect_equal(
             "bundle without QML",
             qt_bundle_members("//qt/tests:t", ["app/tool", "_solib_k8/qt/libQt6Core.so.6", "../qt/lib/libQt6Core.so.6", "../qt/lib/libQt6Gui.so.6"], [], [], CELLS["linux_x86_64"].needs),
             [("lib/libQt6Core.so.6", "../qt/lib/libQt6Core.so.6")],

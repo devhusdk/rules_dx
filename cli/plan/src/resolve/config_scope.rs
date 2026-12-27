@@ -13,7 +13,7 @@ use super::packages::PackageCache;
 use super::placed::{Holder, Holders, Placed};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_rules_dx_root, packages_expression};
-use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
+use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
 pub(super) const EVERYTHING: &str = "//...";
 
@@ -252,6 +252,15 @@ fn with_target_name(scope: &str) -> String {
     }
 }
 
+pub(super) fn without_file_owners(resolved: &ResolvedScope, scopes: &[String]) -> ResolvedScope {
+    let named: BTreeSet<String> = scopes.iter().map(|scope| with_target_name(scope)).collect();
+    let mut others = resolved.clone();
+    others
+        .targets
+        .retain(|target| !names_one_target(target) || named.contains(target));
+    others
+}
+
 pub(crate) fn names_one_target(scope: &str) -> bool {
     scope.strip_prefix("//").is_some_and(|label| {
         label
@@ -416,6 +425,9 @@ fn reach_owners(graph: &[Records], checks: &mut Checks) -> BTreeSet<String> {
             }
             let owners = checks.owners_at(at);
             if owners.is_empty() {
+                if checks.is_unchecked(at) {
+                    checks.reach(name, at);
+                }
                 pending.extend(graph.iter().flat_map(|records| records.followed(at)));
             }
             for owner in owners {
@@ -669,9 +681,6 @@ impl Records {
                     let _opaque = records.opaque.insert(rule.name.clone());
                 }
                 let data = data_only(&rule.attribute);
-                if !data.is_empty() {
-                    drop(records.data_only.insert(rule.name.clone(), data));
-                }
                 let edges = followed(&rule.attribute);
                 if !edges.is_empty() {
                     drop(records.edges.insert(rule.name.clone(), edges));
@@ -694,7 +703,14 @@ impl Records {
                         .iter()
                         .filter(|attribute| holder.holds(&attribute.name))
                         .flat_map(Attribute::strings),
+                    rule.rule_input
+                        .iter()
+                        .filter(|input| !data.contains(*input))
+                        .map(String::as_str),
                 );
+                if !data.is_empty() {
+                    drop(records.data_only.insert(rule.name.clone(), data));
+                }
                 let local = rule
                     .rule_input
                     .into_iter()

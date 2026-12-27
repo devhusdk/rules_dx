@@ -475,7 +475,7 @@ fn notify_left_out(
         request.command.name()
     );
     let unchecked = format!(
-        "with source files that no {} check covers",
+        "with source files that no selected {} check covers",
         request.command.name()
     );
     let groups = [
@@ -493,7 +493,7 @@ fn notify_left_out(
         (
             unchecked.as_str(),
             &checks.unchecked,
-            "; list the files in a library target to check them",
+            "; check a library target that lists the files",
         ),
     ];
     for group in groups {
@@ -769,7 +769,7 @@ fn run_quality_request(
                 env.tree,
                 env.query_runner,
             )?;
-            let checks = marked.select(&resolved, request.command)?;
+            let checks = marked.select_noted(&resolved, request, env.workspace)?;
             Ok((resolved, marked, checks))
         });
     let (resolved, marked, checks) = match looked_up {
@@ -1029,7 +1029,7 @@ fn host_builds(
         request,
         env,
         kind,
-        (&round.inert_free, round.consumer, &round.checks),
+        (&round.inert_free, &round.checks),
         round.bep_text,
     )
     .and_then(|build| {
@@ -1229,6 +1229,21 @@ impl Marked {
         command: Command,
     ) -> Result<SelectedChecks, ResolveError> {
         self.checks.select(resolved, &self.excludes, command)
+    }
+
+    fn select_noted(
+        &self,
+        resolved: &ResolvedScope,
+        request: &QualityRequest,
+        workspace: &Path,
+    ) -> Result<SelectedChecks, ResolveError> {
+        let files = named_files(&request.targets, workspace);
+        self.checks.select_for_files(
+            resolved,
+            &self.excludes,
+            request.command,
+            (&request.targets, &files),
+        )
     }
 }
 

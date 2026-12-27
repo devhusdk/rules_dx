@@ -250,6 +250,85 @@ fn a_target_with_sources_that_no_check_covers_is_noted() {
 }
 
 #[test]
+fn a_named_target_that_no_check_covers_is_noted_in_text_and_json() {
+    let rule = |name: &str, class: &str, attribute: serde_json::Value, inputs: &[&str]| {
+        serde_json::json!({
+            "type": "RULE",
+            "rule": {
+                "name": name,
+                "ruleClass": class,
+                "attribute": attribute,
+                "ruleInput": inputs,
+            },
+        })
+        .to_string()
+    };
+    let hand = rule(
+        "//p:by_hand",
+        "py_library",
+        serde_json::json!([
+            {"name": "srcs", "type": "LABEL_LIST", "stringListValue": ["//p:a.py"]},
+            {"name": "tags", "type": "STRING_LIST", "stringListValue": ["manual"]},
+        ]),
+        &["//p:a.py"],
+    );
+    let alias = rule(
+        "//p:alias",
+        "alias",
+        serde_json::json!([{"name": "actual", "type": "LABEL", "stringValue": "//p:by_hand"}]),
+        &["//p:by_hand"],
+    );
+    let suite = rule(
+        "//p:suite",
+        "test_suite",
+        serde_json::json!([{"name": "tests", "type": "LABEL_LIST", "stringListValue": ["//p:by_hand", "//p:x"]}]),
+        &["//p:by_hand", "//p:x"],
+    );
+    for (scope, is_checked) in [
+        ("//p:by_hand", false),
+        ("//p:alias", false),
+        ("//p:suite", true),
+        ("p/a.py", false),
+    ] {
+        for output in ["json", "text"] {
+            let harness = checks_harness("check-targets-named");
+            harness.write_source("p/BUILD.bazel", "");
+            harness.write_source("p/a.py", "a = 1\n");
+            harness
+                .query
+                .rules
+                .borrow_mut()
+                .extend(format!("\n{hand}\n{alias}\n{suite}").into_bytes());
+            harness.query.stand_sources(0, &["//p:a.py"]);
+            if scope == "p/a.py" {
+                harness.query.script_graph(&[graph_rule(
+                    "//p:by_hand",
+                    &["//p:a.py"],
+                    &["manual"],
+                )]);
+            }
+            let flag = format!("--output={output}");
+            let (_, out, err) = harness.run(&["lint", &flag, scope]);
+            let is_noted = if output == "json" {
+                json_events(&out).iter().any(|event| {
+                    event["code"] == "targets_skipped"
+                        && event["labels"] == serde_json::json!(["//p:by_hand"])
+                })
+            } else {
+                err.contains("did not check targets") && err.contains("//p:by_hand")
+            };
+            assert!(is_noted, "{scope} {output}: {out}{err}");
+            let has_built = harness
+                .build_argv
+                .borrow()
+                .iter()
+                .any(|build| build.contains(&"//p:x.lint".to_owned()));
+            assert_eq!(has_built, is_checked, "{scope} {output}: {out}{err}");
+        }
+    }
+}
+
+#[test]
 fn a_tagged_target_without_a_check_fails_before_the_build() {
     let harness = checks_harness("check-targets-missing");
     let (code, out, err) = harness.run(&["format", "--output=text"]);

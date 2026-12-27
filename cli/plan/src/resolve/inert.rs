@@ -308,7 +308,11 @@ fn read_rules(
             name: &rule.name,
             tags: &noted.tags,
         };
-        holders.note(&holder, rule.held(&holder));
+        holders.note(
+            &holder,
+            rule.held(&holder),
+            rule.inputs.iter().map(String::as_str),
+        );
     }
     Ok((inert, checks, holders))
 }

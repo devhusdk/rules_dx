@@ -2,7 +2,7 @@ use super::*;
 use crate::args::Command;
 use crate::resolve::exclude::apply;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
-use crate::resolve::{NeverQuery, QueryResult, ResolvedScope};
+use crate::resolve::{NeverQuery, QueryResult};
 use core::cell::RefCell;
 use dx_path::pattern::pattern_covers;
 use dx_test_scratch::write;
@@ -388,6 +388,158 @@ fn every_owner_in_scope_is_checked_or_noted() {
         let set = |labels: &[&str]| strings(labels).into_iter().collect::<BTreeSet<_>>();
         assert_eq!(selected.manual, set(manual), "{targets:?}");
         assert_eq!(selected.opted_out, set(opted_out), "{targets:?}");
+    }
+}
+
+#[test]
+fn a_named_target_that_no_check_covers_is_noted() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = owned_graph();
+    let lib = |attribute: &'static str, file: &str, tags: &[&str]| {
+        Node::Attributed(
+            "py_library",
+            vec![
+                (attribute, "LABEL_LIST", strings(&[file])),
+                ("tags", "STRING_LIST", strings(tags)),
+            ],
+        )
+    };
+    let alias = |to: &str| Node::Attributed("alias", vec![("actual", "LABEL", strings(&[to]))]);
+    let files = ["data", "hand", "plain", "template"];
+    for file in files {
+        write(root, &format!("bare/{file}.py"), "").unwrap();
+    }
+    graph.nodes.borrow_mut().extend(
+        files
+            .map(|file| (format!("//bare:{file}.py"), Node::Source))
+            .into_iter()
+            .chain(
+                [
+                    ("//bare:data", lib("data", "//bare:data.py", &[])),
+                    ("//bare:hand", lib("srcs", "//bare:hand.py", &["manual"])),
+                    ("//bare:plain", lib("srcs", "//bare:plain.py", &[])),
+                    (
+                        "//bare:template",
+                        lib("template", "//bare:template.py", &[]),
+                    ),
+                    ("//lead:hand", alias("//bare:hand")),
+                    ("//lead:plain", alias("//bare:plain")),
+                    (
+                        "//lead:suite",
+                        Node::Rule(
+                            "test_suite",
+                            strings(&["//bare:hand", "//bare:plain", "//own:own"]),
+                        ),
+                    ),
+                    ("//lead:twice", alias("//lead:hand")),
+                ]
+                .map(|(name, node)| (name.to_owned(), node)),
+            ),
+    );
+    let hand = &["//bare:hand"][..];
+    let plain = &["//bare:plain"][..];
+    let none = &[][..];
+    for (targets, checked, unchecked) in [
+        (&["//bare:data"][..], none, none),
+        (&["//bare:hand"], none, hand),
+        (&["//bare:plain"], none, plain),
+        (&["//bare:template"], none, &["//bare:template"]),
+        (&["//lead:hand"], none, hand),
+        (&["//lead:plain"], none, plain),
+        (&["//lead:twice"], none, hand),
+        (
+            &["//lead:suite"],
+            &["//own:own"],
+            &["//bare:hand", "//bare:plain"],
+        ),
+        (&["//own:own"], &["//own:own"], none),
+        (&["//bare/..."], none, plain),
+        (&["//lead/..."], &["//own:own"], plain),
+        (
+            &["//lead/...", "//lead:hand"],
+            &["//own:own"],
+            &["//bare:hand", "//bare:plain"],
+        ),
+    ] {
+        let targets = strings(targets);
+        let mut checks = widened(&targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let selected = checks
+            .select(&labels(&targets), &[], Command::Lint)
+            .expect("select");
+        let owners: Vec<&String> = selected.owners.values().collect();
+        assert_eq!(owners, checked.iter().collect::<Vec<_>>(), "{targets:?}");
+        assert_eq!(
+            Vec::from_iter(selected.unchecked),
+            strings(unchecked),
+            "{targets:?}"
+        );
+    }
+}
+
+#[test]
+fn a_named_file_is_noted_only_when_no_check_covers_that_file() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let srcs = |files: &[&str]| ("srcs", "LABEL_LIST", strings(files));
+    let tags = |tags: &[&str]| ("tags", "STRING_LIST", strings(tags));
+    let both = &["//mix:bare.py", "//mix:held.py"];
+    graph.nodes.borrow_mut().extend(
+        [
+            ("//mix:bare.py", Node::Source),
+            ("//mix:held.py", Node::Source),
+            (
+                "//mix:lib",
+                Node::Attributed(
+                    "py_library",
+                    vec![
+                        srcs(&["//mix:held.py"]),
+                        tags(&["dx-has-checks", "no-lint"]),
+                    ],
+                ),
+            ),
+            (
+                "//mix:files",
+                Node::Attributed("filegroup", vec![srcs(both)]),
+            ),
+        ]
+        .map(|(name, node)| (name.to_owned(), node)),
+    );
+    write(root, "mix/bare.py", "").unwrap();
+    write(root, "mix/held.py", "").unwrap();
+    let files = &["//mix:files"][..];
+    for (scopes, targets, noted) in [
+        (
+            &["mix/held.py"][..],
+            &["//mix:files", "//mix:lib"][..],
+            &[][..],
+        ),
+        (&["mix/bare.py"], files, files),
+        (
+            &["mix/held.py", "//mix:files"],
+            &["//mix:files", "//mix:lib"],
+            files,
+        ),
+    ] {
+        let resolved = labels(&strings(targets));
+        let mut checks = widened(&resolved.targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let scopes = strings(scopes);
+        let named = named_files(&scopes, root);
+        let selected = checks
+            .select_for_files(&resolved, &[], Command::Lint, (&scopes, &named))
+            .expect("select");
+        assert_eq!(
+            Vec::from_iter(selected.unchecked),
+            strings(noted),
+            "{scopes:?}"
+        );
     }
 }
 

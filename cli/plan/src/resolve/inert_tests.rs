@@ -759,6 +759,14 @@ fn a_target_whose_sources_no_check_covers_is_named() {
     assert_eq!(unchecked(&["//app:all"], &[]), named);
     assert_eq!(unchecked(&["//app:bare"], &[]), named[..1]);
     assert_eq!(unchecked(&["//..."], &["//app/..."]), [""; 0]);
+    let covered = ["//app:lib", "//app:no_lint", "//app:no_source"];
+    for name in covered {
+        assert_eq!(unchecked(&[name], &[]), [""; 0], "{name}");
+    }
+    for name in ["//app:by_hand", "//app:more", "//app:script"] {
+        assert_eq!(unchecked(&[name], &[]), [name]);
+        assert!(unchecked(&["//...", name], &[]).contains(&name.to_owned()));
+    }
 }
 
 fn with_inputs(mut rule: serde_json::Value, inputs: &[&str]) -> serde_json::Value {

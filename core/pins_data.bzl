@@ -1727,16 +1727,6 @@ ARCHIVES = {
         ],
         "version": "1.25.0",
     },
-    "dx_rebar3": {
-        "executable": True,
-        "path": "rebar3",
-        "sha256": "5a28b1cca082d3b023ec0f5df9d9f9d52557036c6f2a21c1ffa11b93a984dd42",
-        "type": "file",
-        "urls": [
-            "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
-        ],
-        "version": "3.28.0",
-    },
     "dx_sbt_launch": {
         "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
         "type": "jar",

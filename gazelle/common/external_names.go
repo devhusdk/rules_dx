@@ -72,8 +72,7 @@ func erlangModuleCandidates(module string) []string {
 func parseHexLockManifest(content []byte, path string) (externalManifest, error) {
 	entry := registryEntry("hex")
 	var lock struct {
-		Ecosystem string            `json:"ecosystem"`
-		Inputs    map[string]string `json:"inputs"`
+		Ecosystem string `json:"ecosystem"`
 		Packages  []struct {
 			Name string `json:"name"`
 		} `json:"packages"`
@@ -83,9 +82,6 @@ func parseHexLockManifest(content []byte, path string) (externalManifest, error)
 	}
 	if lock.Ecosystem != entry.Ecosystem {
 		return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
-	}
-	if _, ok := lock.Inputs[RebarConfig]; ok {
-		entry.Manifest = RebarConfig
 	}
 	m := &namedLockManifest{entry: entry, packages: map[string]bool{}, candidates: hexCandidates, perPackage: true}
 	for _, p := range lock.Packages {

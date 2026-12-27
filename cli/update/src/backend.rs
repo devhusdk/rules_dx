@@ -15,7 +15,6 @@ mod swiftpm;
 mod uv;
 
 pub use cargo::{CargoRun, cargo_workspace_update};
-use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_error::code::ErrorCode;
@@ -121,7 +120,6 @@ pub struct Run {
 pub enum StagedTool {
     GoModDownload,
     MixDeps,
-    Rebar3,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -144,7 +142,7 @@ impl StagedRun {
                 argv.push(scratch.join("out").to_string_lossy().into_owned());
                 argv.extend(["mod", "download", "all"].map(str::to_owned));
             }
-            StagedTool::MixDeps | StagedTool::Rebar3 => {
+            StagedTool::MixDeps => {
                 let target = argv
                     .iter()
                     .position(|arg| arg == "--")
@@ -182,15 +180,6 @@ impl StagedRun {
                 ("MIX_BUILD_PATH".to_owned(), under("build")),
             ]);
         }
-        if self.tool == StagedTool::Rebar3 {
-            let under = |name: &str| scratch.join(name).to_string_lossy().into_owned();
-            env.extend([
-                ("REBAR_CACHE_DIR".to_owned(), under("rebar_cache")),
-                ("REBAR_GLOBAL_CONFIG_DIR".to_owned(), under("rebar_config")),
-                ("REBAR_BASE_DIR".to_owned(), under("rebar_base")),
-                ("HEX_HOME".to_owned(), under("hex_home")),
-            ]);
-        }
         env
     }
 
@@ -206,7 +195,6 @@ impl StagedRun {
         match self.tool {
             StagedTool::GoModDownload => "go",
             StagedTool::MixDeps => "mix",
-            StagedTool::Rebar3 => "rebar3",
         }
     }
 }
@@ -844,9 +832,8 @@ fn hex_lock_missing() -> Result<&'static str, BackendError> {
         return Ok(text);
     }
     let text = format!(
-        "a hex set must list {} or {} in locks",
-        dependency_sets::mix_lock()?,
-        dependency_sets::REBAR_LOCK
+        "a hex set must list {} in locks",
+        dependency_sets::mix_lock()?
     );
     Ok(TEXT.get_or_init(|| text))
 }
@@ -920,10 +907,6 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     })
 }
 
-fn is_rebar(set: &ResolvedSet) -> Result<bool, BackendError> {
-    Ok(dependency_sets::hex_backend(set)? == Some(HexBackend::Rebar3))
-}
-
 fn hex_staged(
     request: &Request<'_>,
     command: &str,
@@ -967,42 +950,6 @@ fn hex_staged(
         outputs: vec![lock],
         refresh: Vec::new(),
         tool: StagedTool::MixDeps,
-    })
-}
-
-fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, BackendError> {
-    let Request {
-        workspace,
-        set,
-        head,
-        ..
-    } = *request;
-    request.online()?;
-    let pin_head = head.clone().with_settings(Vec::new());
-    let lock = set
-        .locks
-        .iter()
-        .find(|lock| lock.rsplit('/').next() == Some(dependency_sets::REBAR_LOCK))
-        .cloned()
-        .ok_or_else(|| BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "a rebar set must list rebar.lock in locks",
-        })?;
-    let mut inputs = set.manifests.clone();
-    inputs.push(lock.clone());
-    let mut argv_head = bazel(
-        &pin_head,
-        "run",
-        &[&lang_command(workspace, set, "erlang", "rebar3")?, "--"],
-    );
-    argv_head.extend(args.iter().cloned());
-    Ok(StagedRun {
-        argv_head,
-        env: Vec::new(),
-        inputs,
-        outputs: vec![lock],
-        refresh: Vec::new(),
-        tool: StagedTool::Rebar3,
     })
 }
 

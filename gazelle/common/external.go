@@ -1,7 +1,6 @@
 package common
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -546,7 +545,7 @@ func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 	return ""
 }
 
-func noLockHint(c *config.Config, ecosystem, manifest, name string) string {
+func noLockHint(c *config.Config, ecosystem, name string) string {
 	idx := inheritedExternal(c)
 	if idx == nil || idx.directed[ecosystem] || ExternalElsewhere(c, ecosystem, name) != "" {
 		return ""
@@ -556,7 +555,7 @@ func noLockHint(c *config.Config, ecosystem, manifest, name string) string {
 		return ""
 	}
 	entry := registryEntry(registryName(ecosystem))
-	return fmt.Sprintf("no %s is in scope; %s", entry.declared(), entry.declareLock(cmp.Or(manifest, entry.Manifest)))
+	return fmt.Sprintf("no %s is in scope; %s", entry.declared(), entry.declareLock())
 }
 
 func registryName(ecosystem string) string {

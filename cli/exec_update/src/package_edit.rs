@@ -372,7 +372,7 @@ fn without(
             ),
         )
     };
-    let language = Language::of_ecosystem(set.resolved.ecosystem, None).ok_or_else(by_hand)?;
+    let language = Language::of_ecosystem(set.resolved.ecosystem).ok_or_else(by_hand)?;
     match removal(&workspace.join(manifest), text, &target.package, language) {
         Removal::Absent => Ok(None),
         Removal::Refused => Err(by_hand()),

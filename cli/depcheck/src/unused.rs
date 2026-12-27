@@ -1,7 +1,6 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
-use crate::ecosystem::beam::REBAR_CONFIG;
 use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, manifest_text, powershell, rust};
 use crate::entry::entry_lines;
 use crate::usage;
@@ -69,17 +68,6 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
     Ok(out)
 }
 
-fn reads(language: Language, manifest: &Path) -> bool {
-    let is_rebar = manifest
-        .file_name()
-        .is_some_and(|name| name == REBAR_CONFIG);
-    match language {
-        Language::Elixir => !is_rebar,
-        Language::Erlang => is_rebar,
-        _ => true,
-    }
-}
-
 #[inline]
 pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, DepcheckError> {
     match ecosystem {
@@ -92,7 +80,7 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
     }
     let mut parsed = false;
     for language in Language::ALL {
-        if !language.ecosystems().contains(&ecosystem) || !reads(language, manifest) {
+        if !language.ecosystems().contains(&ecosystem) {
             continue;
         }
         parsed = true;
@@ -239,30 +227,6 @@ mod tests {
         let error = declares_any(Ecosystem::Bazel, &dir.path().join("MODULE.bazel"))
             .expect_err("no parser");
         assert_eq!(error.to_string(), "unknown ecosystem: bazel");
-    }
-
-    #[test]
-    fn a_hex_manifest_is_read_as_the_language_its_name_says() {
-        let dir = dx_test_scratch::tempdir("dx-depcheck-");
-        let mix = |deps: &str| {
-            format!(
-                "defmodule A do\n  use Mix.Project\n  def project, do: [app: :a, deps: deps()]\n  defp deps do\n    [{deps}]\n  end\nend\n"
-            )
-        };
-        for (name, text, expected) in [
-            (REBAR_CONFIG, "{erl_opts, [debug_info]}.\n", false),
-            (REBAR_CONFIG, "{deps, [{cowboy, \"2.12.0\"}]}.\n", true),
-            (Ecosystem::Hex.manifest_name(), &mix(""), false),
-            (
-                Ecosystem::Hex.manifest_name(),
-                &mix("{:jason, \"~> 1.4\"}"),
-                true,
-            ),
-        ] {
-            write_file(dir.path(), name, text);
-            let found = declares_any(Ecosystem::Hex, &dir.path().join(name)).expect(text);
-            assert_eq!(found, expected, "{text}");
-        }
     }
 
     #[test]

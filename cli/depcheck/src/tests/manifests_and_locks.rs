@@ -135,22 +135,6 @@ fn elixir_manifest_reads_flags_and_skips_other_tuples() {
 }
 
 #[test]
-fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let config = dir.path().join("rebar.config");
-    dx_testing::write(
-        &config,
-        "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n{profiles, [{test, [{deps, [a, meck]}]}]}.\n",
-    );
-    let deps = load_manifest(Language::Erlang, &config).expect("parse");
-    assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c", "meck"]);
-    assert_eq!(deps["a"].category, "prod");
-    assert_eq!(deps["meck"].category, "dev");
-    assert_eq!(deps["b"].spec, "1.0.0");
-    assert_eq!(deps["a"].spec, "*");
-}
-
-#[test]
 fn fortran_manifest_reads_tables_and_versions() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let manifest = dir.path().join("fpm.toml");

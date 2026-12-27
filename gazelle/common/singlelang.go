@@ -89,16 +89,15 @@ type SingleLangSpec struct {
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
 
-	KindDefs         map[string]string
-	IndexKinds       []string
-	IsIndexSource    func(name string) bool
-	Directives       []string
-	External         string
-	ExternalManifest string
-	UnreadLock       string
-	Source           func(path string) ([]string, SourceAPI, error)
-	PackageClass     func(name string) string
-	ConfigureExt     func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs      map[string]string
+	IndexKinds    []string
+	IsIndexSource func(name string) bool
+	Directives    []string
+	External      string
+	UnreadLock    string
+	Source        func(path string) ([]string, SourceAPI, error)
+	PackageClass  func(name string) string
+	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -453,7 +452,7 @@ func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string 
 	}
 	if l.spec.UnreadLock != "" {
 		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
-	} else if hint := noLockHint(c, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
+	} else if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)
 	}
 	return strings.Join(hints, "; ")

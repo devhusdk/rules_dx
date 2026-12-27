@@ -827,7 +827,7 @@ fn refresh_staged(
         StagedTool::GoModDownload => {
             format!("; if go.mod itself is out of date, run `go mod tidy` in {dir} first")
         }
-        StagedTool::MixDeps | StagedTool::Rebar3 => String::new(),
+        StagedTool::MixDeps => String::new(),
     };
     match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
         Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {

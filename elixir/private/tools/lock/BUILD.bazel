@@ -44,11 +44,9 @@ rust_test(
     srcs = ["resolve_test.rs"],
     data = [
         "testdata/mix.lock.json",
-        "testdata/rebar.lock.json",
     ],
     env = {
         "MIX_GOLDEN": "$(rootpath testdata/mix.lock.json)",
-        "REBAR_GOLDEN": "$(rootpath testdata/rebar.lock.json)",
     },
     tags = ["block-network"],
     deps = [
@@ -66,7 +64,6 @@ json_library(
     name = "json_files",
     srcs = [
         "testdata/mix.lock.json",
-        "testdata/rebar.lock.json",
     ],
     visibility = ["//visibility:public"],
 )

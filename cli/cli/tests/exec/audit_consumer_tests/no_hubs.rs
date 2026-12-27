@@ -517,8 +517,16 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             "[versions]\nkotlin = \"2.0.0\"\n",
             false,
         ),
-        ("rebar.config", "{deps, [{cowboy, \"2.12.0\"}]}.\n", true),
-        ("rebar.config", "{erl_opts, [debug_info]}.\n", false),
+        (
+            "mix.exs",
+            "defmodule A do\n  use Mix.Project\n  def project, do: [app: :a, deps: deps()]\n  defp deps, do: [{:cowboy, \"2.12.0\"}]\nend\n",
+            true,
+        ),
+        (
+            "mix.exs",
+            "defmodule A do\n  use Mix.Project\n  def project, do: [app: :a, deps: deps()]\n  defp deps, do: []\nend\n",
+            false,
+        ),
         (
             "main.bicep",
             "module storage 'br:example.com/storage:1.0.0' = {}\n",

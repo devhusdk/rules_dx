@@ -30,13 +30,6 @@ impl Term {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Dependency {
-    pub name: String,
-    pub profile: Option<String>,
-    pub version: Option<String>,
-}
-
 #[inline]
 pub fn elixir(text: &str) -> Result<Term, Error> {
     let mut parser = Parser {
@@ -71,52 +64,12 @@ pub fn erlang(text: &str) -> Result<Vec<Term>, Error> {
 }
 
 #[inline]
-pub fn rebar_dependencies(text: &str) -> Result<Vec<Dependency>, Error> {
-    let terms = erlang(text)?;
-    let mut found = dependencies(&terms, None);
-    for profile in option(&terms, "profiles")
-        .and_then(Term::items)
-        .unwrap_or_default()
-    {
-        if let Some([name, config]) = profile.items() {
-            found.extend(dependencies(
-                config.items().unwrap_or_default(),
-                name.text(),
-            ));
-        }
-    }
-    Ok(found)
-}
-
-#[inline]
 #[must_use]
 pub fn option<'term>(options: &'term [Term], key: &str) -> Option<&'term Term> {
     options.iter().find_map(|entry| match entry.items() {
         Some([name, value]) if name.text() == Some(key) => Some(value),
         _ => None,
     })
-}
-
-fn dependencies(config: &[Term], profile: Option<&str>) -> Vec<Dependency> {
-    option(config, "deps")
-        .and_then(Term::items)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|entry| {
-            let items = entry
-                .items()
-                .unwrap_or_else(|| core::slice::from_ref(entry));
-            let version = match items.get(1) {
-                Some(Term::Text(version)) => Some(version.clone()),
-                _ => None,
-            };
-            Some(Dependency {
-                name: items.first()?.text()?.to_owned(),
-                profile: profile.map(str::to_owned),
-                version,
-            })
-        })
-        .collect()
 }
 
 const fn is_word(ch: char) -> bool {
@@ -291,44 +244,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rebar_dependencies_are_read_by_term() {
-        for (text, want) in [
-            ("", vec![]),
-            ("{erl_opts, [debug_info]}.", vec![]),
-            ("{deps, []}.", vec![]),
+    fn erlang_terms_are_read_past_comments_and_quotes() {
+        let atom = |text: &str| Term::Atom(text.to_owned());
+        let word = |text: &str| Term::Text(text.to_owned());
+        for (text, key, want) in [
+            ("", "deps", None),
+            ("{erl_opts, [debug_info]}.", "deps", None),
+            ("{deps, []}.", "deps", Some(Term::List(Vec::new()))),
             (
-                "{deps, [a, {b, \"1.0\"}]}. %{deps, [z]}.",
-                vec![("a", None, None), ("b", Some("1.0"), None)],
-            ),
-            (
-                "{'deps',[{'a-b',\"~> 1 % x ]}\"},{c,{git,\"https://x\",{tag,\"1\"}}}]}.",
-                vec![("a-b", Some("~> 1 % x ]}"), None), ("c", None, None)],
+                "{'deps',[{'a-b',\"~> 1 % x ]}\"}]}. %{deps, [z]}.",
+                "deps",
+                Some(Term::List(vec![Term::Tuple(vec![
+                    atom("a-b"),
+                    word("~> 1 % x ]}"),
+                ])])),
             ),
             (
                 "{overrides, [{override, x, [{deps, [z]}]}]}. {deps, [a]}.",
-                vec![("a", None, None)],
-            ),
-            (
-                "{deps, [a]}.\n{profiles, [{test, [{deps, [{meck, \"0.9\"}]}]}, {prod, []}]}.",
-                vec![("a", None, None), ("meck", Some("0.9"), Some("test"))],
+                "deps",
+                Some(Term::List(vec![atom("a")])),
             ),
             (
                 "{x, #{a => -1.5e-3, <<\"b\"/utf8>> => 16#FF, c => $}, d => \"p\" \"q\"}}. {deps, [a]}.",
-                vec![("a", None, None)],
+                "deps",
+                Some(Term::List(vec![atom("a")])),
             ),
         ] {
-            let found = rebar_dependencies(text).expect(text);
-            let read: Vec<_> = found
-                .iter()
-                .map(|dependency| {
-                    (
-                        dependency.name.as_str(),
-                        dependency.version.as_deref(),
-                        dependency.profile.as_deref(),
-                    )
-                })
-                .collect();
-            assert_eq!(read, want, "{text}");
+            let terms = erlang(text).expect(text);
+            assert_eq!(option(&terms, key), want.as_ref(), "{text}");
         }
     }
 
@@ -367,11 +310,7 @@ mod tests {
             ("#{a, b}.", 1),
             ("\n{deps, ?X}.", 2),
         ] {
-            assert_eq!(
-                rebar_dependencies(text).expect_err(text).line(),
-                Some(line),
-                "{text}"
-            );
+            assert_eq!(erlang(text).expect_err(text).line(), Some(line), "{text}");
         }
         for text in ["%{} x", "%{a: 1", "%{a: \"b}"] {
             assert_eq!(elixir(text).expect_err(text).line(), Some(1), "{text}");

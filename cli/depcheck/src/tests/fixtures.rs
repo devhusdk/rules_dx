@@ -39,7 +39,7 @@ fn each_fixture_reports_its_unused_and_its_missing_package() {
         (
             Language::Erlang,
             "mixed",
-            ("hackney", 5),
+            ("hackney", 12),
             ("ranch", "src/mixed.erl", 6),
         ),
         (

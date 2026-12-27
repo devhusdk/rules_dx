@@ -219,7 +219,6 @@
 			"archives/dx_erlang_getopt",
 			"archives/dx_erlfmt",
 			"archives/dx_katana_code",
-			"archives/dx_rebar3",
 			"archives/erlang_app_thoas",
 			"cells",
 			"hex/dx_erlang_argparse",

@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use dx_lockfiles::beam_terms::rebar_dependencies;
 use dx_manifest::Format as _;
 use dx_mix_exs::MixExs;
 use std::path::Path;
@@ -7,8 +6,6 @@ use std::path::Path;
 use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
-
-pub const REBAR_CONFIG: &str = "rebar.config";
 
 fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
     DepInfo {
@@ -28,7 +25,7 @@ fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
 }
 
 #[inline]
-pub fn parse_elixir_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+pub fn parse_hex_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     for package in MixExs
         .read(text)
@@ -56,26 +53,4 @@ pub fn parse_elixir_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, De
 #[inline]
 pub fn parse_hex_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     super::locked_versions(path, normalize_lower)
-}
-
-#[inline]
-pub fn parse_erlang_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let mut deps = BTreeMap::new();
-    for dependency in rebar_dependencies(text).map_err(DepcheckError::ManifestFile)? {
-        let category = match dependency.profile.as_deref() {
-            None | Some("prod") => "prod",
-            Some(_) => "dev",
-        };
-        let _declared = deps
-            .entry(normalize_lower(&dependency.name))
-            .or_insert_with(|| {
-                dep_info(
-                    &dependency.name,
-                    dependency.version.as_deref().unwrap_or_default(),
-                    category,
-                    false,
-                )
-            });
-    }
-    Ok(deps)
 }

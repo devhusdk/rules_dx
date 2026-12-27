@@ -3817,51 +3817,42 @@ pub(crate) mod tests {
 
     #[test]
     fn outdated_reads_only_the_hub_lock_of_a_hex_set() {
-        for (manifest, state, text) in [
-            (
-                "app/mix.exs",
-                "app/mix.lock",
-                "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
-            ),
-            (
-                "app/rebar.config",
-                "app/rebar.lock",
-                "{\"1.2.0\",\n[{<<\"jason\">>,{pkg,<<\"jason\">>,<<\"1.4.0\">>},0}]}.\n",
-            ),
-        ] {
-            let dir = dx_test_scratch::tempdir("dx-exec-update-");
-            let hub = "app/hex.lock.json";
-            dx_test_scratch::write_file(dir.path(), manifest, "");
-            dx_test_scratch::write_file(dir.path(), state, text);
-            dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
-            let target = dependency_sets::ResolvedTarget {
-                set: dependency_sets::ResolvedSet {
-                    name: "deps".into(),
-                    ecosystem: Ecosystem::Hex,
-                    dir: "app".into(),
-                    manifests: vec![manifest.to_owned()],
-                    locks: vec![state.to_owned(), hub.to_owned()],
-                    repository: None,
-                    unread: None,
-                },
-                request: Selection::Full,
-            };
-            let collected = collect(
-                dir.path(),
-                &[],
-                &[target],
-                &Builtins::default(),
-                false,
-                &DirFetch(dir.path().to_owned()),
-            );
-            let errors: Vec<_> = collected
-                .found
-                .errors
-                .into_iter()
-                .map(|error| (error.package, error.location))
-                .collect();
-            assert_eq!(errors, [], "{state}");
-        }
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let hub = "app/hex.lock.json";
+        dx_test_scratch::write_file(dir.path(), "app/mix.exs", "");
+        dx_test_scratch::write_file(
+            dir.path(),
+            "app/mix.lock",
+            "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
+        );
+        dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem: Ecosystem::Hex,
+                dir: "app".into(),
+                manifests: vec!["app/mix.exs".to_owned()],
+                locks: vec!["app/mix.lock".to_owned(), hub.to_owned()],
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<_> = collected
+            .found
+            .errors
+            .into_iter()
+            .map(|error| (error.package, error.location))
+            .collect();
+        assert_eq!(errors, []);
     }
 
     #[test]

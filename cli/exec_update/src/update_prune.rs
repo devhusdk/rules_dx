@@ -92,7 +92,7 @@ mod tests {
             name: name.to_owned(),
             manifest: manifest.to_owned(),
             line,
-            language: Language::of_ecosystem(ecosystem, None).unwrap(),
+            language: Language::of_ecosystem(ecosystem).unwrap(),
         }
     }
 
@@ -139,7 +139,7 @@ mod tests {
             let manifest = ecosystem.manifest_name();
             let path = dir.path().join(manifest);
             dx_test_scratch::write_file(dir.path(), manifest, before);
-            let language = Language::of_ecosystem(ecosystem, None).unwrap();
+            let language = Language::of_ecosystem(ecosystem).unwrap();
             let line = dx_depcheck::declared(language, &path)
                 .unwrap()
                 .into_iter()

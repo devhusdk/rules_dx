@@ -1,4 +1,3 @@
-mod backends;
 mod discovery;
 mod file_checks;
 mod go_settings;
@@ -15,7 +14,6 @@ mod validation;
 
 #[cfg(test)]
 mod tests;
-pub use self::backends::{HexBackend, hex_backend};
 pub(crate) use self::discovery::{GLOB_META, cargo_workspace_manifests, hub_locks_without_sets};
 pub use self::discovery::{
     UnlockedHub, discover, discover_with_dirs, is_go_config_repository, is_lock_repository, load,
@@ -46,7 +44,5 @@ pub use self::uv::uv_package_flags;
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";
-
-pub const REBAR_LOCK: &str = "rebar.lock";
 
 pub const PNPM_WORKSPACE: &str = "pnpm-workspace.yaml";

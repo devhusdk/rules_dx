@@ -20,22 +20,6 @@ end
 }
 "#;
 
-    const REBAR_CONFIG: &str = "{deps, [cowlib, jsx]}.
-";
-
-    const REBAR_LOCK: &str = r#"{"1.2.0",
-[{<<"cowlib">>,{pkg,<<"cowlib">>,<<"2.12.1">>},0},
- {<<"jsx">>,{pkg,<<"jsx">>,<<"3.1.0">>},0}]}.
-[
-{pkg_hash,[
- {<<"cowlib">>, <<"A9FA9A625F1D2025FE6B462CB865881329B5CAFF8F1854D1CBC9F9533F00E1E1">>},
- {<<"jsx">>, <<"D12516BAA0BB23A59BB35DCCAF02A1BD08243FCBB9EFE24F2D9D056CCFF71268">>}]},
-{pkg_hash_ext,[
- {<<"cowlib">>, <<"163B73F6367A7341B33C794C4E88E7DBFE6498AC42DCD69EF44C5BC5507C8DB0">>},
- {<<"jsx">>, <<"0C5CC8FDC11B53CC25CF65AC6705AD39E54ECC56D1C22E4ADB8F5A53FB9427F3">>}]}
-].
-"#;
-
     fn set(files: &[(&str, &str)]) -> dx_lock_testing::TempDir {
         dx_lock_testing::dir_with(files)
     }
@@ -81,17 +65,6 @@ end
     }
 
     #[test]
-    fn a_rebar_only_set_writes_the_golden_lock() {
-        let dir = set(&[("rebar.config", REBAR_CONFIG), ("rebar.lock", REBAR_LOCK)]);
-        assert_eq!(lock(dir.path()), Ok(Outcome::Written));
-        golden(
-            dir.path(),
-            "REBAR_GOLDEN",
-            "elixir/private/tools/lock/testdata/rebar.lock.json",
-        );
-    }
-
-    #[test]
     fn an_unchanged_set_is_fresh() {
         let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", MIX_LOCK)]);
         assert_eq!(lock(dir.path()), Ok(Outcome::Written));
@@ -128,13 +101,13 @@ end
     }
 
     #[test]
-    fn a_rebar_set_without_a_lock_fails() {
-        let dir = set(&[("rebar.config", REBAR_CONFIG)]);
-        let error = lock(dir.path()).expect_err("refused");
+    fn a_set_whose_mix_writes_no_lock_fails() {
+        let dir = set(&[("mix.exs", MIX_EXS)]);
+        let error = lock_with(dir.path(), |_| Ok(())).expect_err("refused");
         assert!(
             error
                 .to_string()
-                .contains("the set has no mix.lock or rebar.lock"),
+                .contains("mix deps.get wrote no mix.lock; list a package in mix.exs first"),
             "{error}"
         );
     }
@@ -165,42 +138,6 @@ end
             error
                 .to_string()
                 .contains("mix.lock: entry deep_merge is not from the hexpm repository"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_git_rebar_entry_fails() {
-        let text = REBAR_LOCK.replace(
-            "{pkg,<<\"jsx\">>,<<\"3.1.0\">>}",
-            "{git,\"https://github.com/talentdeficit/jsx.git\",{ref,\"abc\"}}",
-        );
-        let dir = set(&[("rebar.config", REBAR_CONFIG), ("rebar.lock", &text)]);
-        let error = lock(dir.path()).expect_err("refused");
-        assert!(
-            error.to_string().contains(
-                "rebar.lock entry jsx is a git dependency; only pkg entries are supported"
-            ),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_rebar_entry_without_a_checksum_fails() {
-        let text = REBAR_LOCK.replace(
-        " {<<\"jsx\">>, <<\"0C5CC8FDC11B53CC25CF65AC6705AD39E54ECC56D1C22E4ADB8F5A53FB9427F3\">>}]}",
-        "]}",
-    );
-        let trimmed = text.replace(
-            "<<\"163B73F6367A7341B33C794C4E88E7DBFE6498AC42DCD69EF44C5BC5507C8DB0\">>},",
-            "<<\"163B73F6367A7341B33C794C4E88E7DBFE6498AC42DCD69EF44C5BC5507C8DB0\">>}",
-        );
-        let dir = set(&[("rebar.config", REBAR_CONFIG), ("rebar.lock", &trimmed)]);
-        let error = lock(dir.path()).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("rebar.lock has no pkg_hash_ext for jsx"),
             "{error}"
         );
     }

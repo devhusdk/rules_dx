@@ -326,8 +326,14 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
             ]
         }
         Language::Php => php_patterns(dep),
-        Language::Elixir => {
-            let mut patterns = vec![format!(r"(?:^|[^\w:]):{}\b", regex_escape(dep))];
+        Language::Elixir | Language::Erlang => {
+            let app = regex_escape(dep);
+            let mut patterns = vec![
+                format!(r"(?:^|[^\w:]):{app}\b"),
+                format!(r#"(?m)^\s*-include(?:_lib)?\(\s*"{app}/"#),
+                format!(r"(?m)^\s*-(?:behaviour|behavior)\(\s*{app}\s*\)"),
+                format!(r"(?:^|[^\w:]){app}:[a-z_]\w*\("),
+            ];
             for name in elixir_modules(dep) {
                 let module = regex_escape(&name);
                 patterns.push(format!(
@@ -337,14 +343,6 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
             }
             patterns
         }
-        Language::Erlang => vec![
-            format!(r#"(?m)^\s*-include(?:_lib)?\(\s*"{}/"#, regex_escape(dep)),
-            format!(
-                r"(?m)^\s*-(?:behaviour|behavior)\(\s*{}\s*\)",
-                regex_escape(dep)
-            ),
-            format!(r"(?:^|[^\w:]){}:[a-z_]\w*\(", regex_escape(dep)),
-        ],
         Language::Fortran => {
             let module = regex_escape(&dep.replace('-', "_"));
             vec![format!(
@@ -630,8 +628,9 @@ pub fn is_test_file(eco: Language, path: &Path) -> bool {
                 || text.contains("/t/")
                 || text.contains("/xt/")
         }
-        Language::Elixir => name.ends_with("_test.exs") || text.contains("/test/"),
-        Language::Erlang => name.ends_with("_SUITE.erl") || text.contains("/test/"),
+        Language::Elixir | Language::Erlang => {
+            name.ends_with("_test.exs") || name.ends_with("_SUITE.erl") || text.contains("/test/")
+        }
     }
 }
 
@@ -781,11 +780,11 @@ const fn languages_naming_packages_of(eco: Language) -> &'static [Language] {
     match eco {
         Language::Ansible => &[Language::Csharp, Language::Powershell, Language::Python],
         Language::Cc => &[Language::Go],
+        Language::Elixir => &[Language::Erlang],
+        Language::Erlang => &[Language::Elixir],
         Language::Csharp
         | Language::Dart
         | Language::Dlang
-        | Language::Elixir
-        | Language::Erlang
         | Language::Fortran
         | Language::Fsharp
         | Language::Go

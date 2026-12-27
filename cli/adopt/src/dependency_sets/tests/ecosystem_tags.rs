@@ -1,8 +1,6 @@
 use super::found;
 use crate::dependency_sets::layouts::{check_ansible_layout, check_julia_layout};
-use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, HexBackend, ResolvedSet, hex_backend,
-};
+use crate::dependency_sets::{DependencySetsError, Ecosystem, ResolvedSet};
 use dx_testing::cli::strings;
 use std::fs;
 
@@ -294,17 +292,4 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
     .expect("write");
     let message = check_julia_layout(&dir, &set).unwrap_err().to_string();
     assert!(message.contains("Glob 1.3.0"), "{message}");
-}
-
-#[test]
-fn a_hex_lock_beside_rebar_config_becomes_a_rebar_set() {
-    let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"erl\", lock = \"//erl:hex.lock.json\")\n";
-    let registry = found(module, &[("erl/rebar.config", "{deps, []}.\n")]);
-    let set = registry.find("erl").expect("set");
-    assert_eq!(set.manifests, ["erl/rebar.config"]);
-    assert_eq!(set.locks, ["erl/rebar.lock", "erl/hex.lock.json"]);
-    assert_eq!(
-        hex_backend(&ResolvedSet::of(set)),
-        Ok(Some(HexBackend::Rebar3))
-    );
 }

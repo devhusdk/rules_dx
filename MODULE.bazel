@@ -1969,10 +1969,6 @@ dx_pins.archive(
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(
-    name = "dx_rebar3",
-    pins = "//erlang:pins.json",
-)
-dx_pins.archive(
     name = "rules_fortran",
     dropped = [
         ".bazelignore",
@@ -2617,7 +2613,6 @@ use_repo(
     "dx_powershell_toolchains__windows_arm64",
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
-    "dx_rebar3",
     "dx_sbt_launch",
     "dx_selene_src",
     "dx_sorbet",

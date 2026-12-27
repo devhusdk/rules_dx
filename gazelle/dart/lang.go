@@ -2,6 +2,7 @@ package dart
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ const (
 	FlutterTestKind    = "flutter_test"
 	MetadataKind       = "dart_package_metadata"
 	MetadataName       = "pubspec-metadata"
+	flutterDefs        = "flutter:defs.bzl"
 )
 
 func entryKind() rule.KindInfo {
@@ -56,10 +58,24 @@ var dartKinds = map[string]rule.KindInfo{
 	BinaryKind:  entryKind(),
 	TestKind:    entryKind(),
 
-	FlutterLibraryKind: libraryKind(),
+	FlutterLibraryKind: flutterLibraryKind(),
 	FlutterTestKind:    entryKind(),
 
 	MetadataKind: metadataKind(),
+}
+
+func allKinds() map[string]rule.KindInfo {
+	kinds := maps.Clone(dartKinds)
+	maps.Copy(kinds, flutterAppKinds)
+	return kinds
+}
+
+func kindDefs() map[string]string {
+	defs := map[string]string{FlutterLibraryKind: flutterDefs, FlutterTestKind: flutterDefs}
+	for kind := range flutterAppKinds {
+		defs[kind] = flutterDefs
+	}
+	return defs
 }
 
 type dartLang struct {
@@ -70,16 +86,18 @@ func NewLanguage() language.Language {
 	return &dartLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		Kinds:          dartKinds,
-		ExtraKinds:     []string{BinaryKind, TestKind, FlutterLibraryKind, FlutterTestKind, MetadataKind},
-		KindDefs:       map[string]string{FlutterLibraryKind: "flutter:defs.bzl", FlutterTestKind: "flutter:defs.bzl"},
+		Kinds:          allKinds(),
+		ExtraKinds:     append([]string{BinaryKind, TestKind, FlutterLibraryKind, FlutterTestKind, MetadataKind}, slices.Sorted(maps.Keys(flutterAppKinds))...),
+		KindDefs:       kindDefs(),
 		DefsPackage:    "dart:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: func(name string) bool { return common.HasExt(name, []string{".dart"}) },
 		External:       "pub",
 		UnresolvedHint: "declare the package in the pub manifest, run pub get, and name the pub lock in a from_lock tag in MODULE.bazel; or add an exact # gazelle:resolve dart mapping",
 		Find:           findImport,
-		Generate:       generateRules,
+		Generate: func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+			return generateRules(args, dartKinds, rep)
+		},
 	})}
 }
 
@@ -126,6 +144,9 @@ func wrapRefs(refs []common.ImportRef) any {
 }
 
 func findImport(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
+	if ref.Spec == materialIcons {
+		return common.JSLookup{Override: common.RulesDxLabel(c, "flutter", materialIcons), HasOverride: true}
+	}
 	whole := resolve.ImportSpec{Lang: languageName, Imp: ref.Root}
 	if override, mapped := common.FindRuleWithOverride(c, whole, languageName); mapped {
 		return common.JSLookup{Override: override, HasOverride: true}

@@ -71,24 +71,55 @@ there is no Flutter SDK.
 
 ### Apps
 
-`dx generate` writes the libraries and tests of a Flutter package. Write the
-app by hand: one `flutter_app`, and a target for each platform.
+`dx generate` writes the targets of a Flutter package from its
+`pubspec.yaml`. For a package named `shop` with a `lib/main.dart`, it writes:
 
 ```python
-load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_web_app")
+load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_library", "flutter_web_app")
 
-flutter_app(
+flutter_library(
     name = "shop",
-    main = "lib/main.dart",
+    srcs = ["lib/home.dart", "lib/main.dart"],
+    assets = ["images/logo.png"],
     package = ":pubspec-metadata",
     deps = ["@my_flutter_deps//:flutter"],
 )
 
+flutter_app(
+    name = "shop_app",
+    main = "lib/main.dart",
+    package = ":pubspec-metadata",
+    deps = [":shop", "@my_flutter_deps//:flutter"],
+)
+
 flutter_web_app(
-    name = "web",
-    app = ":shop",
+    name = "shop_web",
+    app = ":shop_app",
 )
 ```
+
+- It writes `flutter_web_app` when the package has a `web/index.html`.
+- `assets`, `shaders` and `fonts` hold the files that the `flutter:` section
+  of `pubspec.yaml` names. A font with a weight or style gets a
+  `flutter_font`. With `uses-material-design: true`, the library also depends
+  on `@rules_dx//flutter:material_icons`.
+- It tells you about an asset that is missing, and about one with `flavors`,
+  which you add by hand.
+- An app, a font family or a `glob()` that you wrote stays as you wrote it.
+
+Add the Android and iOS apps by hand, because they need the id of your app:
+
+```python
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app")
+
+flutter_android_app(
+    name = "apk",
+    app = ":shop_app",
+    app_id = "com.example.shop",
+)
+```
+
+What each app target builds:
 
 - `flutter_web_app` builds the web bundle.
 - `flutter_android_app` builds an Android app with `android_binary`, so no

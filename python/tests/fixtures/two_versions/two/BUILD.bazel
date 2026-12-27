@@ -1,0 +1,29 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "show_two",
+    testonly = True,
+    srcs = ["show_two.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_pypi_two//iniconfig"],
+)
+
+python_binary(
+    name = "show_two_bin",
+    testonly = True,
+    dep_group = "two",
+    imports = ["."],
+    main = "show_two.py",
+    visibility = ["//python/tests/fixtures/two_versions:__pkg__"],
+    deps = [":show_two"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["pyproject.toml"],
+)

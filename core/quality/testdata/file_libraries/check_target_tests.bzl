@@ -38,7 +38,7 @@ _LIBRARIES = {
     "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "taplo", config = "shared"),
     "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", misspelled = "misspelled.typ"),
     "xml": struct(library = xml_library, dirty = "unformatted.xml", tool = "prettier"),
-    "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
+    "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt", misspelled = "misspelled.yaml"),
 }
 
 _CSS_TOOLS = ["ast_grep", "stylelint", "typos"]

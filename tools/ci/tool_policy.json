@@ -72,7 +72,9 @@
 			"archives/spdx.schema.json",
 			"archives/spdx/LICENSE"
 		],
+		"cmake/pins.json": ["cells"],
 		"core/coreutils/pins.json": ["cells"],
+		"core/foreign_cc/pins.json": ["archives/rules_foreign_cc", "cells"],
 		"core/git/pins.json": ["archives/git_source"],
 		"core/licenses/pins.json": [
 			"android-sdk-license",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::edit::request::EditPlanOutcome;
+use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
@@ -20,6 +20,10 @@ fn parse(selector: &str, version: &str) -> UpdateRequest {
         ),
         "uv" => (ConfiguredKind::Uv, "pyproject.toml"),
         "ruby" => (ConfiguredKind::Ruby, "Gemfile"),
+        "composer" => (ConfiguredKind::Composer, "composer.json"),
+        "cpan" => (ConfiguredKind::Cpan, "cpanfile"),
+        "hex" => (ConfiguredKind::Hex, "mix.exs"),
+        "swift" => (ConfiguredKind::SwiftPm, "Package.swift"),
         _ => return UpdateRequest::parse_grammar(selector, version).expect("update request"),
     };
     UpdateRequest::parse_configured_set(kind, head, &[manifest.to_owned()], None, selector, version)
@@ -427,4 +431,42 @@ fn ruby_appends_when_no_gem_exists() {
         after,
         "source \"https://rubygems.org\"\ngem \"rails\", \"~> 7\"\n"
     );
+}
+
+#[test]
+fn every_code_manifest_takes_a_package_and_then_a_new_version() {
+    for (selector, content, added) in [
+        (
+            "composer:psr/log",
+            "{\n  \"require\": {\n    \"php\": \">=8\"\n  }\n}\n",
+            "\"php\": \">=8\",\n    \"psr/log\": \"^1.2.3\"",
+        ),
+        (
+            "cpan:Moo",
+            "requires 'Path::Tiny', '0.1';\n",
+            "requires 'Path::Tiny', '0.1';\nrequires 'Moo', '1.2.3';\n",
+        ),
+        (
+            "hex:jason",
+            "defmodule A.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :a, deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:ecto, \"~> 3.0\"}\n    ]\n  end\nend\n",
+            "{:ecto, \"~> 3.0\"},\n      {:jason, \"~> 1.2.3\"}\n",
+        ),
+        (
+            "swift:github.com/apple/swift-log",
+            "// swift-tools-version: 5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"a\",\n    dependencies: []\n)\n",
+            ".package(url: \"https://github.com/apple/swift-log\", from: \"1.2.3\")",
+        ),
+    ] {
+        let written = add(selector, "1.2.3", content).expect(selector);
+        assert!(written.contains(added), "{written}");
+        assert_edit_round_trip(selector, "1.2.3", "1.4.0", &written);
+        let (_, package) = selector.split_once(':').expect("set prefix");
+        assert!(
+            matches!(
+                add(selector, "9.9.9", &written),
+                Err(AddError::Declared { .. })
+            ),
+            "{package}"
+        );
+    }
 }

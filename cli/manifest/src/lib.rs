@@ -1,4 +1,5 @@
 mod cargo;
+mod composer_json;
 mod go_mod;
 mod json;
 mod list;
@@ -9,6 +10,7 @@ mod pyproject;
 mod tests;
 
 pub use cargo::CargoToml;
+pub use composer_json::ComposerJson;
 pub use go_mod::GoMod;
 pub use json::JsonScan;
 pub use package_json::PackageJson;
@@ -83,8 +85,23 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+#[inline]
+#[must_use]
+pub fn keep_operator(requirement: &str, version: &str) -> Option<String> {
+    let number = requirement.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
+    let operator = requirement.strip_suffix(number)?;
+    let digits = number.strip_prefix('v').unwrap_or(number);
+    let single = digits.starts_with(|ch: char| ch.is_ascii_digit()) && !digits.contains([' ', ',']);
+    single.then(|| format!("{operator}{version}"))
+}
+
 pub trait Format: Sync {
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error>;
+
+    #[inline]
+    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
+        Some(self.requirement(version))
+    }
 
     fn read(&self, text: &str) -> Result<Manifest, Error>;
 

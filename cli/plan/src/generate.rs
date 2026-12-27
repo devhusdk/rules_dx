@@ -4,7 +4,9 @@ use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
-    proto::{GenerationManifest, Mode, UncheckedReason, UnusedDirective, WriteOutcome},
+    proto::{
+        GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnusedDirective, WriteOutcome,
+    },
 };
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
@@ -39,7 +41,7 @@ pub struct ProjectedManifest {
     pub is_check: bool,
     pub notices: Vec<NoticeEvent>,
     pub results_complete: bool,
-    pub stale_directives: bool,
+    pub needs_hand_edit: bool,
 }
 
 impl ProjectedManifest {
@@ -63,7 +65,7 @@ impl ProjectedManifest {
             is_check: true,
             notices: Vec::new(),
             results_complete: true,
-            stale_directives: false,
+            needs_hand_edit: false,
         }
     }
 
@@ -98,7 +100,7 @@ impl ProjectedManifest {
             return 1;
         }
         if self.is_check {
-            i32::from(self.stale_directives || !self.files.is_empty())
+            i32::from(self.needs_hand_edit || !self.files.is_empty())
         } else {
             i32::from(self.not_applied() > 0)
         }
@@ -131,7 +133,7 @@ impl ProjectedManifest {
         self.results_complete
             && self.files.is_empty()
             && self.errors.is_empty()
-            && !self.stale_directives
+            && !self.needs_hand_edit
     }
 
     #[must_use]
@@ -317,6 +319,14 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
                     file.path, file.rule
                 ),
             )
+        } else if is_unreadable_target(file) {
+            (
+                NoticeCode::UnreadableSources,
+                format!(
+                    "{}: dx cannot read which sources {} builds; write them as a list, constant, glob or select",
+                    file.path, file.rule
+                ),
+            )
         } else {
             (
                 NoticeCode::UnreadableSources,
@@ -326,7 +336,11 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
                 ),
             )
         };
-        let mut notice = NoticeEvent::info(code, message);
+        let mut notice = if is_unreadable_target(file) {
+            NoticeEvent::warning(code, message)
+        } else {
+            NoticeEvent::info(code, message)
+        };
         notice.path = Some(file.path.clone());
         notices.push(notice);
     }
@@ -369,8 +383,13 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         is_check,
         notices,
         results_complete,
-        stale_directives: manifest.unused_directives.iter().any(is_stale),
+        needs_hand_edit: manifest.unused_directives.iter().any(is_stale)
+            || manifest.unchecked_files.iter().any(is_unreadable_target),
     })
+}
+
+fn is_unreadable_target(file: &UncheckedFile) -> bool {
+    file.reason == i32::from(UncheckedReason::UnreadableTarget)
 }
 
 const fn is_stale(unused: &UnusedDirective) -> bool {
@@ -691,7 +710,7 @@ mod tests {
             notices: vec![],
             errors: vec![],
             results_complete: true,
-            stale_directives: false,
+            needs_hand_edit: false,
             is_check: true,
         };
         drop(render_diff(&projected).unwrap_err());
@@ -961,6 +980,34 @@ mod tests {
     }
 
     #[test]
+    fn a_dx_target_with_sources_dx_cannot_read_fails_the_check() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unchecked_files = vec![UncheckedFile {
+            path: "pkg/BUILD.bazel".into(),
+            reason: UncheckedReason::UnreadableTarget.into(),
+            rule: "go_binary \"a\"".into(),
+        }];
+        let checked = project(&manifest).unwrap();
+        assert_eq!(checked.exit_code(0i32), 1i32);
+        assert!(!checked.is_clean());
+        assert_eq!(checked.notices[0].code, NoticeCode::UnreadableSources);
+        assert_eq!(checked.notices[0].severity, "warning");
+        assert_eq!(
+            text_lines(&checked),
+            [
+                "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds; write them as a list, constant, glob or select"
+            ]
+        );
+
+        manifest.mode = i32::from(Mode::Default);
+        let applied = project(&manifest).unwrap();
+        assert_eq!(applied.exit_code(0i32), 0i32);
+        assert!(!applied.is_clean());
+    }
+
+    #[test]
     fn project_tells_to_delete_only_a_line_that_no_file_can_make_useful() {
         let mut manifest = check_manifest();
         manifest.files.clear();
@@ -1090,11 +1137,7 @@ mod tests {
         manifest.files.clear();
         manifest.ignored_imports.clear();
         manifest.unchecked_files = [
-            (
-                "pkg/BUILD.bazel",
-                UncheckedReason::Unreadable,
-                "go_binary \"a\"",
-            ),
+            ("pkg/a.go", UncheckedReason::Unreadable, "app \"a\""),
             ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
             (
                 "pkg/d.json",
@@ -1103,14 +1146,16 @@ mod tests {
             ),
             ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
         ]
-        .map(|(path, reason, rule)| proto::UncheckedFile {
+        .map(|(path, reason, rule)| UncheckedFile {
             path: path.into(),
             reason: reason.into(),
             rule: rule.into(),
         })
         .to_vec();
         let projected = project(&manifest).unwrap();
-        let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
+        assert_eq!(projected.exit_code(0i32), 0i32);
+        assert!(projected.is_clean());
+        let unreadable = "pkg/a.go: dx cannot read which sources app \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
         let foreign = "pkg/d.json names the schema //schemas:d.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package";
         assert_eq!(
             text_lines(&projected),
@@ -1136,7 +1181,7 @@ mod tests {
         assert_eq!(
             found,
             [
-                (NoticeCode::UnreadableSources, "pkg/BUILD.bazel", unreadable),
+                (NoticeCode::UnreadableSources, "pkg/a.go", unreadable),
                 (
                     third,
                     "pkg/b.go",

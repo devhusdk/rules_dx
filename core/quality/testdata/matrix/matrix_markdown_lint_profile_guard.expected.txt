@@ -4,12 +4,10 @@ stages 1
 stage vale classes=markdown sources=matrix/vale_profile_guard.md
 completed_rounds 1
 convergence STABLE
-initial 3
+initial 2
 initial ERROR vale Dx.Markers matrix/vale_profile_guard.md 9 13 fixable=false "Remove the 'TODO' marker."
-initial ERROR vale Dx.Filler matrix/vale_profile_guard.md 15 20 fixable=false "Remove the filler 'delve'."
 initial ERROR vale Dx.Placeholders matrix/vale_profile_guard.md 26 37 fixable=false "Replace the placeholder 'lorem ipsum'."
-terminal 3
+terminal 2
 terminal ERROR vale Dx.Markers matrix/vale_profile_guard.md 9 13 fixable=false "Remove the 'TODO' marker."
-terminal ERROR vale Dx.Filler matrix/vale_profile_guard.md 15 20 fixable=false "Remove the filler 'delve'."
 terminal ERROR vale Dx.Placeholders matrix/vale_profile_guard.md 26 37 fixable=false "Replace the placeholder 'lorem ipsum'."
 replacements 0

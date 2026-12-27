@@ -73,6 +73,7 @@ real_source_target(
 
 python_binary(
     name = "gen_build_info_bin",
+    dep_group = "ledger",
     imports = ["../.."],
     main = "gen_build_info.py",
     deps = [":gen_lib"],

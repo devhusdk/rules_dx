@@ -313,7 +313,7 @@ fn a_new_version_keeps_the_kind_of_requirement() {
         ("", None),
     ] {
         assert_eq!(
-            PackageSwift::moved(requirement, "4.2.1").as_deref(),
+            PackageSwift.moved(requirement, "4.2.1").as_deref(),
             moved,
             "{requirement}"
         );

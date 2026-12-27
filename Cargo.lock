@@ -1740,6 +1740,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_code_manifests"
+version = "0.0.0"
+
+[[package]]
 name = "dx_codegen"
 version = "0.0.0"
 dependencies = [

@@ -66,6 +66,7 @@ notice_codes! {
     PatchUpstreamReleased = "patch_upstream_released",
     PruneFailed = "prune_failed",
     RemoteCacheOff = "remote_cache_off",
+    RemoveDeclared = "remove_declared",
     ScopeExcluded = "scope_excluded",
     SecurityVerified = "security_verified",
     SkippedFile = "skipped_file",

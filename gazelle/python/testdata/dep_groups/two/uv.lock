@@ -1,0 +1,17 @@
+version = 1
+
+[[package]]
+name = "two"
+version = "0.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "idna" },
+]
+
+[[package]]
+name = "idna"
+version = "3.7"
+
+[[package]]
+name = "pytest"
+version = "8"

@@ -2542,7 +2542,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Hex => (
                 "jason",
-                "defp deps do\n  [\n    {:jason, \"~> OLD\"}\n  ]\nend\n",
+                "defmodule App.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:jason, \"~> OLD\"}\n    ]\n  end\nend\n",
                 &["1.0.0", "1.4.4"],
             ),
             Ecosystem::Composer => (
@@ -2557,7 +2557,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::SwiftPm => (
                 "github.com/apple/swift-log",
-                "dependencies: [\n    .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n]\n",
+                "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    dependencies: [\n        .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n    ]\n)\n",
                 &["1.0.0", "1.6.1"],
             ),
             Ecosystem::Cabal => (

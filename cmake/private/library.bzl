@@ -8,6 +8,6 @@ CMAKE = "cmake"
 
 cmake_library = named_source_library(
     CMAKE,
-    doc = "Owns the CMake files of one package for dx format (gersemi) and dx lint (cmakelint). It does not build CMake projects.",
+    doc = "Owns the CMake files of one package for dx format (gersemi) and dx lint (cmakelint).",
     srcs_doc = "CMake files of this package: CMakeLists.txt or *.cmake.",
 )

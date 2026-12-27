@@ -248,6 +248,18 @@ text_library(
     tags = ["manual"],
 )
 
+json_library(
+    name = "json_suppressed",
+    srcs = ["suppressed.jsonc"],
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_marker",
+    srcs = ["marker.md"],
+    tags = ["manual"],
+)
+
 yaml_library(
     name = "workflows",
     srcs = [
@@ -272,6 +284,7 @@ filegroup(
         "lint_dirty.graphql",
         "lint_dirty.less",
         "lint_dirty.scss",
+        "marker.md",
         "misspelled.feature",
         "misspelled.jinja",
         "misspelled.jsonnet",
@@ -279,6 +292,8 @@ filegroup(
         "misspelled.pkl",
         "misspelled.tex",
         "misspelled.typ",
+        "misspelled.yaml",
+        "suppressed.jsonc",
         "unformatted.bzl",
         "unformatted.css",
         "unformatted.cue",

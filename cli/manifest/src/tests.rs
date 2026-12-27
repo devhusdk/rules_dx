@@ -1,5 +1,6 @@
 use crate::{
-    CargoToml, DEV, Error, Format, GoMod, NORMAL, New, PackageJson, PackagesProps, Pyproject,
+    CargoToml, ComposerJson, DEV, Error, Format, GoMod, NORMAL, New, PackageJson, PackagesProps,
+    Pyproject,
 };
 
 const CARGO: &str = r#"[package]
@@ -43,6 +44,15 @@ const NUGET: &str = r#"<Project>
   </ItemGroup>
 </Project>
 "#;
+const COMPOSER: &str = r#"{
+    "name": "acme/demo",
+    "require": {
+        "php": ">=8.2",
+        "psr/log": "^1.1"
+    },
+    "require-dev": { "phpunit/phpunit": "~10.0.1" }
+}
+"#;
 const PY: &str = r#"[project]
 name = "demo"
 dependencies = [
@@ -57,9 +67,10 @@ web = ["flask==3.0.0"]
 dev = ["pytest==8.0.0", "ruff>=0.1"]
 "#;
 
-fn formats() -> [(&'static dyn Format, &'static str); 5] {
+fn formats() -> [(&'static dyn Format, &'static str); 6] {
     [
         (&CargoToml, CARGO),
+        (&ComposerJson, COMPOSER),
         (&GoMod, GO),
         (&PackageJson, NPM),
         (&PackagesProps, NUGET),
@@ -77,7 +88,7 @@ type EditCase = (
 
 #[test]
 fn reads_group_name_requirement_and_line() {
-    let cases: [(&dyn Format, &str, &[&str]); 5] = [
+    let cases: [(&dyn Format, &str, &[&str]); 6] = [
         (
             &CargoToml,
             CARGO,
@@ -88,6 +99,15 @@ fn reads_group_name_requirement_and_line() {
                 "11|dev|serde|1.0|",
                 "13|dev|insta|1|features = [\"json\"]",
                 "18||libc|0.2|target = cfg(unix)",
+            ],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            &[
+                "4||php|>=8.2|",
+                "5||psr/log|^1.1|",
+                "7|dev|phpunit/phpunit|~10.0.1|",
             ],
         ),
         (
@@ -214,6 +234,18 @@ fn edits_change_only_the_named_package() {
                 ("version = \"1.0\"", "version = \"2.0\""),
                 ("serde = \"1.0\"", "serde = \"2.0\""),
             ],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            Box::new(add(NORMAL, "acme/a", "^1.2.0")),
+            vec![("\"^1.1\"\n", "\"^1.1\",\n        \"acme/a\": \"^1.2.0\"\n")],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            Box::new(remove("psr/log")),
+            vec![(",\n        \"psr/log\": \"^1.1\"", "")],
         ),
         (
             &GoMod,
@@ -420,11 +452,12 @@ fn what_a_format_cannot_hold_is_refused() {
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 8] = [
+    let cases: [(&str, Result<String, Error>); 9] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
         ),
+        ("use one of: dev", ComposerJson.add(COMPOSER, &new)),
         ("no dependency groups", GoMod.add(GO, &new)),
         (
             "use one of: dev, peer, optional",

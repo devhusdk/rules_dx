@@ -86,7 +86,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. When sets share `MODULE.bazel` and one of them was updated, dx keeps the edits of the updated sets and puts the `maven.install` calls of the failed set back: `MODULE.bazel (this set's edits undone)`. If dx cannot put a file back, the line names the file and what to do.
-- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune`, `--add-missing` or the add of a named package fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
+- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` or `--add-missing` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
 - A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
@@ -112,7 +112,7 @@ dx: update_pruned: <set>: <name> (removed from <manifest>:<line>): no target use
 dx: update_added: <set>: <name> <version> (added to <manifest>)
 ```
 
-`--add-missing` takes the names from your imports. dx looks up each name in the public registry of the language, even when neither the manifest nor the lock file knows it. This sends the name to that registry. If a public package has the same name as your private one, dx adds the public package. Declare your private packages by hand before you run `--add-missing`. The same applies to `dx update --apply <set>:<package>` for a package that you have not declared.
+`--add-missing` takes the names from your imports. dx looks up each name in the public registry of the language, even when neither the manifest nor the lock file knows it. This sends the name to that registry. If a public package has the same name as your private one, dx adds the public package. Declare your private packages by hand before you run `--add-missing`. The same applies to [`dx add`](add.md) without a version.
 
 dx does not look up a new package, and fails for it, when:
 
@@ -164,7 +164,7 @@ When a manifest has merge conflict markers, the lookup of its set fails and name
 
 Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: text prints `<set>: --outdated does not cover this set yet`, and JSON emits an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
-dx does not send the name of a private package to a public registry. For `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets it reads the registry of each package from the lock file. For `go` sets it reads the [Go settings](dependency-sets.md#go) of the project. A package from another registry or from Git, or one that the lock file does not list, prints `<set>:<package>: unknown (<reason>)`. For a `go` set that `dx update` does not support, such as one with `GOPRIVATE`, dx looks up nothing and reports the reason as an error. A package that neither the manifest nor the lock file lists is different: when you add it by name or with [`--add-missing`](#prune-and-add-missing), dx looks its name up in the public registry. Declare private packages by hand first. If your registry only mirrors the public one, list it under [Registry mirrors](audit.md#registry-mirrors).
+dx does not send the name of a private package to a public registry. For `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets it reads the registry of each package from the lock file. For `go` sets it reads the [Go settings](dependency-sets.md#go) of the project. A package from another registry or from Git, or one that the lock file does not list, prints `<set>:<package>: unknown (<reason>)`. For a `go` set that `dx update` does not support, such as one with `GOPRIVATE`, dx looks up nothing and reports the reason as an error. A package that neither the manifest nor the lock file lists is different: with [`dx add`](add.md) and no version, or with [`--add-missing`](#prune-and-add-missing), dx looks its name up in the public registry. Declare private packages by hand first. If your registry only mirrors the public one, list it under [Registry mirrors](audit.md#registry-mirrors).
 
 This table says what dx reads and skips where that is not obvious:
 
@@ -413,15 +413,12 @@ dx update --apply crates:anyhow 1.0.100
 dx update --apply go:github.com/google/go-cmp 0.7.0
 dx update --apply bazel:rules_cc 0.3.0
 dx update --apply web:vue 3.5.42
-dx update --apply web:left-pad
 ```
 
-One `set:package` and one version move that requirement to the new version, which dx calls widening, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. For `containers` it is a digest: `sha256:` and 64 hex digits. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
+One `set:package` and one version move that requirement to the new version, which dx calls widening. To declare a new package, use [`dx add`](add.md). A version starts with a digit, or with `v` and a digit, or is a commit SHA. For `containers` it is a digest: `sha256:` and 64 hex digits. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
 
-- Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with an `update_widen_failed` error that says `update drift` (widen) or `update pending` (add).
+- Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with an `update_widen_failed` error that says `update drift`.
 - A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--offline`. Under `--offline`, `pins` and a `github-actions` tag fail with `offline_required` even then. `pins` with `--apply` also runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
-- `containers`, `github-actions` and `bazel:.bazelversion` cannot add.
-- `--apply <set>:<package>` with no version declares a missing `cargo`, `npm`, `uv` or `ruby` package at its latest stable version, prints `dx: update_added: ...` and locks it. A package the set already declares stays a plain selector. `--offline` skips the add.
 
 | Set | Edit |
 | --- | --- |
@@ -444,16 +441,14 @@ One `set:package` and one version move that requirement to the new version, whic
 | `ruby` | Literal requirement on the gem's Gemfile line, then the ruby lock step with the gem upgraded. |
 | `swiftpm` | `from:` or `exact:` version in `Package.swift`, then `swift package update <package>`. See [swiftpm](dependency-sets.md#swiftpm). |
 
-A package that is not declared, or whose constraint is not one literal version, is refused unless the set can add it.
-
-A missing package goes into the same manifest in the same shape: a `bazel_dep` after the last one, a `[dependencies]` entry, a `require` line, a `maven.install` coordinate, a `dependencies` entry in `package.json`, a `PackageVersion` entry, a `name>=version` requirement in `[project].dependencies` of `pyproject.toml`, or a `gem "name", "~> <major>.<minor>"` line after the last top-level `gem` in the `Gemfile`.
+A package that is not declared, or whose constraint is not one literal version, is refused.
 
 After the edit, dx refreshes the lock:
 
 - Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `36`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
 - `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
-- With `--apply`, a pending widen or add fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.
+- With `--apply`, a pending widen fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
 

@@ -59,7 +59,7 @@ func componentFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, re
 						return found, true
 					}
 				}
-				return findScript(c, ix, names)
+				return findScript(c, ix, ScriptLanguages, names)
 			},
 		}.run(c, moduleRef{root: ref.Root, ext: ref.ModuleExt}, ref.Relative)
 		if !found.resolved() && !slices.Contains(componentExts, ref.ModuleExt) {
@@ -69,9 +69,9 @@ func componentFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, re
 	}
 }
 
-func findScript(c *config.Config, ix *resolve.RuleIndex, names []string) (JSLookup, bool) {
+func findScript(c *config.Config, ix *resolve.RuleIndex, scripts, names []string) (JSLookup, bool) {
 	all := JSLookup{Matched: names[0]}
-	for _, script := range ScriptLanguages {
+	for _, script := range scripts {
 		found, _ := findModule(c, ix, script, script, names)
 		if found.HasOverride {
 			return found, true

@@ -31,6 +31,54 @@ load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 visibility("//...")
 
 PINS = {
+    "dx_cmake": {
+        "cells": {
+            "linux_arm64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
+                "strip_prefix": "cmake-4.5.1-linux-aarch64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz",
+                ],
+            },
+            "linux_x86_64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
+                "strip_prefix": "cmake-4.5.1-linux-x86_64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz",
+                ],
+            },
+            "macos_arm64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+                "strip_prefix": "cmake-4.5.1-macos-universal/CMake.app/Contents",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+                ],
+            },
+            "windows_arm64": {
+                "binary": "bin/cmake.exe",
+                "sha256": "6782f11382941bb85c406eb3bd32a702222d8956535ae9cec5ee77395be2cc78",
+                "strip_prefix": "cmake-4.5.1-windows-arm64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-arm64.zip",
+                ],
+            },
+            "windows_x86_64": {
+                "binary": "bin/cmake.exe",
+                "sha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c",
+                "strip_prefix": "cmake-4.5.1-windows-x86_64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip",
+                ],
+            },
+        },
+        "version": "4.5.1",
+    },
     "dx_coreutils": {
         "cells": {
             "linux_arm64": {
@@ -507,6 +555,59 @@ PINS = {
             },
         },
         "version": "20260927",
+    },
+    "dx_ninja": {
+        "archives": {
+            "rules_foreign_cc": {
+                "sha256": "3d089c46c1bbd7da10446de457ae3cfbe7b0cfae8836d6225f62a15c90134caa",
+                "strip_prefix": "rules_foreign_cc-0.17.0",
+                "urls": [
+                    "https://github.com/bazel-contrib/rules_foreign_cc/releases/download/0.17.0/rules_foreign_cc-0.17.0.tar.gz",
+                ],
+                "version": "0.17.0",
+            },
+        },
+        "cells": {
+            "linux_arm64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
+                ],
+            },
+            "linux_x86_64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+                ],
+            },
+            "macos_arm64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+                ],
+            },
+            "windows_arm64": {
+                "binary": "ninja.exe",
+                "sha256": "e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-winarm64.zip",
+                ],
+            },
+            "windows_x86_64": {
+                "binary": "ninja.exe",
+                "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+                ],
+            },
+        },
+        "version": "1.13.2",
     },
     "dx_php": {
         "cells": {
@@ -2044,6 +2145,14 @@ ARCHIVES = {
         ],
         "version": "0.23.0",
     },
+    "rules_foreign_cc": {
+        "sha256": "3d089c46c1bbd7da10446de457ae3cfbe7b0cfae8836d6225f62a15c90134caa",
+        "strip_prefix": "rules_foreign_cc-0.17.0",
+        "urls": [
+            "https://github.com/bazel-contrib/rules_foreign_cc/releases/download/0.17.0/rules_foreign_cc-0.17.0.tar.gz",
+        ],
+        "version": "0.17.0",
+    },
     "rules_fortran": {
         "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
         "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
@@ -2126,8 +2235,16 @@ ARCHIVES = {
 }
 
 TOOLCHAINS = {
+    "dx_cmake": {
+        "compatible_with": "exec",
+        "toolchain_type": "//cmake:toolchain_type",
+    },
     "dx_coreutils": {
         "compatible_with": "exec",
         "toolchain_type": "//core/coreutils:toolchain_type",
+    },
+    "dx_ninja": {
+        "compatible_with": "exec",
+        "toolchain_type": "//core/foreign_cc:ninja_toolchain_type",
     },
 }

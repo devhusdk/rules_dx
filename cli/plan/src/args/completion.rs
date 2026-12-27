@@ -634,7 +634,7 @@ mod tests {
                     );
                     assert!(!labels, "{command:?}");
                 }
-                Command::Update => {
+                Command::Update | Command::Add | Command::Remove => {
                     let mut want: Vec<String> = declared
                         .iter()
                         .cloned()
@@ -645,7 +645,7 @@ mod tests {
                     assert_eq!(fixed, want, "{command:?}");
                     assert!(fixed.contains(&String::from("uv")));
                     assert!(fixed.contains(&String::from("github-actions")));
-                    assert!(labels, "{command:?}");
+                    assert_eq!(labels, *command == Command::Update, "{command:?}");
                 }
                 Command::Clean
                 | Command::Lock

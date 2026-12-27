@@ -369,10 +369,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, slices.DeleteFunc(slices.Clone(plans), func(p common.JSSource) bool {
+	compiled := slices.DeleteFunc(slices.Clone(plans), func(p common.JSSource) bool {
 		return dropped[p.Src] || !p.Test && !IsDeclaration(p.Src) && !keepsLibrary[p.Src] && !runs[p.Src] && !yielded[p.Src]
-	})) {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
+	})
+	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, compiled) {
+		if inTypeScriptProject(args) {
+			rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
+		} else {
+			for _, p := range compiled {
+				common.NoticeSkippedFile(path.Join(args.Rel, p.Src), "is in no target: no package.json or tsconfig.json here or above; add tsconfig.json at the repo root to build it")
+			}
+		}
 		return language.GenerateResult{}
 	}
 	tests := common.NewJSTests(args, naming)
@@ -565,6 +572,16 @@ func hasDefaultConfig(args language.GenerateArgs) bool {
 		return false
 	}
 	return slices.ContainsFunc(root.File.Rules, func(r *rule.Rule) bool { return r.Name() == configName })
+}
+
+func inTypeScriptProject(args language.GenerateArgs) bool {
+	if _, ok := common.NearestDir(args.Config, args.Rel, "package.json"); ok {
+		return true
+	}
+	typed := func(r *rule.Rule) bool { _, ok := typescriptKinds[r.Kind()]; return ok || r.Kind() == configKind }
+	return slices.ContainsFunc([]*rule.File{args.File, inPackage(args, "").File}, func(f *rule.File) bool {
+		return f != nil && slices.ContainsFunc(f.Rules, typed)
+	})
 }
 
 func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {

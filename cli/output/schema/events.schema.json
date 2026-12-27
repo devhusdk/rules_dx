@@ -77,6 +77,19 @@
 		}
 	],
 	"$defs": {
+		"fix": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"directive": {
+					"type": "string"
+				}
+			},
+			"required": ["path", "directive"],
+			"additionalProperties": false
+		},
 		"schema": {
 			"type": "object",
 			"properties": {
@@ -84,7 +97,7 @@
 					"const": 5
 				},
 				"minor": {
-					"const": 0
+					"const": 1
 				}
 			},
 			"required": ["major", "minor"],
@@ -1145,17 +1158,7 @@
 					"type": "string"
 				},
 				"fix": {
-					"type": "object",
-					"properties": {
-						"path": {
-							"type": "string"
-						},
-						"directive": {
-							"type": "string"
-						}
-					},
-					"required": ["path", "directive"],
-					"additionalProperties": false
+					"$ref": "#/$defs/fix"
 				}
 			},
 			"required": ["schema", "event", "code", "message"],
@@ -1246,6 +1249,9 @@
 				},
 				"import": {
 					"type": "string"
+				},
+				"fix": {
+					"$ref": "#/$defs/fix"
 				},
 				"labels": {
 					"type": "array",

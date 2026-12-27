@@ -402,7 +402,7 @@ func NoticeUnchecked(file *rule.File, r *rule.Rule, cause string) {
 }
 
 func noticeUnplaced(err GenerationError) {
-	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message})
+	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message, Fix: err.Fix})
 }
 
 func withoutListedPackages(from label.Label, needed, locked, listed []string) []string {

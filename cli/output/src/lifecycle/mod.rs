@@ -33,7 +33,7 @@ pub use types::{
 };
 
 pub const SCHEMA_MAJOR: u64 = 5;
-pub const SCHEMA_MINOR: u64 = 0;
+pub const SCHEMA_MINOR: u64 = 1;
 
 pub const EVENTS: &[&str] = &[
     "benchmark",

@@ -819,6 +819,7 @@ mod tests {
         let item = |path: &str, message: &str| BuildNotice {
             path: path.into(),
             message: message.into(),
+            fix: None,
         };
         let fields: [(&str, Put); 4] = [
             ("missing_mains", |result, items| {

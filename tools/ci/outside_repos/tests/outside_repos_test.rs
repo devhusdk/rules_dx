@@ -454,6 +454,16 @@ esac
         .to_string()
     }
 
+    fn unplaced(path: &str, directive: &str) -> String {
+        json!({
+            "event": "notice",
+            "code": "dep_notice",
+            "message": format!("unresolved import; add \"{directive}\""),
+            "fix": {"path": path, "directive": directive},
+        })
+        .to_string()
+    }
+
     fn with_user_step(name: &str, dx: &str) -> Fixture {
         let mut fixture = fixture(name, dx);
         fixture.repo.user_steps = vec![UserStep {
@@ -466,8 +476,18 @@ esac
 
     #[test]
     fn a_user_step_that_dx_asks_for_is_added() {
-        let asks = only("generate", &[&unresolved("BUILD.bazel", DIRECTIVE), RED], 1);
-        for existing in ["", "echo 'exports_files([\"greeter.py\"])' > BUILD.bazel\n"] {
+        let failed = only("generate", &[&unresolved("BUILD.bazel", DIRECTIVE), RED], 1);
+        let listed = only(
+            "generate",
+            &[&unplaced("BUILD.bazel", DIRECTIVE), FINISHED],
+            0,
+        );
+        let existing_build = "echo 'exports_files([\"greeter.py\"])' > BUILD.bazel\n";
+        for (asks, existing) in [
+            (&failed, ""),
+            (&failed, existing_build),
+            (&listed, existing_build),
+        ] {
             let fixture = with_user_step(
                 "outside-step",
                 &format!(

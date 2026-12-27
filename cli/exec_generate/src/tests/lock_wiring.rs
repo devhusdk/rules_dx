@@ -243,6 +243,10 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     let mut owned = NoticeEvent::info(NoticeCode::AncestorOwned, "listed by //pkg:all");
     owned.path = Some("pkg/sub".to_owned());
     owned.labels = Some(vec!["//pkg:all".to_owned()]);
+    owned.fix = Some((
+        "pkg/BUILD.bazel".to_owned(),
+        "# gazelle:dx_ignore_import python gone".to_owned(),
+    ));
     let host = BTreeSet::from(["FILE:/etc/sdk.conf ENOENT".to_owned()]);
     let body = clean_body(&wiring, 1..2, core::slice::from_ref(&owned), host.clone());
     let recorded = recorded_run(&body).expect("a clean record");

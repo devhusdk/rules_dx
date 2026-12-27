@@ -202,6 +202,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
+    "//patches/llvm:prebuilt_runtimes_musl.patch",
 ]
 
 # floor: equals tested

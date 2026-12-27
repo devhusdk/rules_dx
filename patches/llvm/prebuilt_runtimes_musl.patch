@@ -1,0 +1,112 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A musl target takes its start files and C library from the prebuilt runtimes, because each musl configuration compiled about 1350 musl sources
+
+diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
+--- a/prebuilt/runtimes/layout.bzl
++++ b/prebuilt/runtimes/layout.bzl
+@@ -62,6 +62,13 @@
+     _entry("lib/glibc", "@llvm//runtimes/glibc:glibc_library_search_directory", ["glibc_library_search_directory"], directory = True),
+ ]
+ 
++_LINUX_MUSL = [
++    _entry("crt/{}.o".format(name), "@llvm//runtimes/musl:musl_{}.object".format(name), ["musl_{}.object".format(name)])
++    for name in ["Scrt1", "crt1", "rcrt1"]
++] + [
++    _entry("lib/musl", "@llvm//runtimes/musl:musl_library_search_directory", ["musl_library_search_directory"], directory = True),
++]
++
+ def prebuilt_runtimes_entries(platform):
+     """Returns the files of the archive of a platform, each with the targets it provides."""
+     if platform not in PREBUILT_RUNTIMES_PLATFORMS:
+@@ -69,7 +76,7 @@
+     if platform.startswith("windows_"):
+         return _WINDOWS_MSVC
+     if platform.startswith("linux_"):
+-        return _UNIX + _LINUX + (_LINUX_GNU if "_gnu." in platform else [])
++        return _UNIX + _LINUX + (_LINUX_GNU if "_gnu." in platform else _LINUX_MUSL)
+     return _UNIX
+ 
+ def prebuilt_runtimes_names(platform):
+diff --git a/runtimes/musl/BUILD.bazel b/runtimes/musl/BUILD.bazel
+--- a/runtimes/musl/BUILD.bazel
++++ b/runtimes/musl/BUILD.bazel
+@@ -6,6 +6,7 @@
+ load("@llvm//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("//runtimes:defs.bzl", "stub_library")
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
+ load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
+ load(":libc_musl_srcs_filegroup.bzl", "libc_musl_srcs_filegroup")
+ 
+@@ -161,32 +162,47 @@
+ )
+ 
+ cc_stage0_object(
+-    name = "musl_Scrt1.object",
++    name = "musl_Scrt1.object_source",
+     srcs = [":musl_Scrt1"],
+     out = "Scrt1.o",
+     copts = [
+         "-target",
+     ] + LLVM_TARGET_TRIPLE,
++)
++
++alias(
++    name = "musl_Scrt1.object",
++    actual = prebuilt_select("musl_Scrt1.object", ":musl_Scrt1.object_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ cc_stage0_object(
+-    name = "musl_rcrt1.object",
++    name = "musl_rcrt1.object_source",
+     srcs = [":musl_rcrt1"],
+     out = "rcrt1.o",
+     copts = [
+         "-target",
+     ] + LLVM_TARGET_TRIPLE,
++)
++
++alias(
++    name = "musl_rcrt1.object",
++    actual = prebuilt_select("musl_rcrt1.object", ":musl_rcrt1.object_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ cc_stage0_object(
+-    name = "musl_crt1.object",
++    name = "musl_crt1.object_source",
+     srcs = [":musl_crt1"],
+     out = "crt1.o",
+     copts = [
+         "-target",
+     ] + LLVM_TARGET_TRIPLE,
++)
++
++alias(
++    name = "musl_crt1.object",
++    actual = prebuilt_select("musl_crt1.object", ":musl_crt1.object_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -229,7 +245,7 @@
+ ]
+ 
+ copy_to_directory(
+-    name = "musl_library_search_directory",
++    name = "musl_library_search_directory_source",
+     srcs = [
+         ":musl_libc.a",
+     ] + [
+@@ -239,6 +255,11 @@
+     replace_prefixes = {
+         "stubs": "",
+     },
++)
++
++alias(
++    name = "musl_library_search_directory",
++    actual = prebuilt_select("musl_library_search_directory", ":musl_library_search_directory_source"),
+     visibility = ["//visibility:public"],
+ )
+ 

@@ -6,6 +6,7 @@ use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
 };
+use quality_exec_schema::schema::{SCRATCH, Stage, literal_glob};
 
 pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
@@ -238,6 +239,43 @@ fn bound_config<'input>(
     input: &CheckInput<'input>,
 ) -> Result<&'input Path, RunnerError> {
     input.config.ok_or_else(|| missing_base(tool_id))
+}
+
+pub(super) fn tombi_at_root(stage: &mut Stage) {
+    let commands =
+        stage
+            .checks
+            .iter_mut()
+            .map(|step| &mut step.command)
+            .chain(stage.fix.iter_mut().flat_map(|fix| {
+                fix.groups
+                    .iter_mut()
+                    .map(|group| &mut group.command)
+                    .chain(core::iter::once(&mut fix.command))
+            }));
+    let Some(config) = stage.config.as_deref() else {
+        return;
+    };
+    let mut moved = false;
+    for command in commands {
+        let inside = Path::new(&command.cwd);
+        let hidden = !command.cwd.is_empty()
+            && stage
+                .files
+                .iter()
+                .any(|file| literal_glob(file) != *file && !Path::new(file).starts_with(inside));
+        if hidden {
+            command.make_copies.push((
+                format!("{SCRATCH}/{config}"),
+                format!("{SCRATCH}/tombi.toml"),
+            ));
+            command.cwd.clear();
+            moved = true;
+        }
+    }
+    if moved {
+        stage.config = Some("tombi.toml".to_owned());
+    }
 }
 
 pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {

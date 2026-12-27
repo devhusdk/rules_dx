@@ -4,7 +4,9 @@ use super::{
 };
 use dx_host::Os;
 use quality_exec_schema::env_key;
-use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_exec_schema::schema::{
+    EXECROOT, Globs, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT,
+};
 use quality_plan_types::cue;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -394,6 +396,14 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         _ => &[],
     };
     results(codes, phrases, report)
+}
+
+pub(super) fn globs(tool_id: &str) -> Globs {
+    match tool_id {
+        "lychee" | "mix_format" | "taplo" => Globs::Paths,
+        "tombi" => Globs::CwdPaths,
+        _ => Globs::Literal,
+    }
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {

@@ -17,8 +17,8 @@ mod tokens;
 
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Command, FILES, Fix, Plan, Report, Results, Runfiles, SCRATCH, Stage,
-    Step,
+    Capture, CleanReport, Command, FILES, Fix, Globs, Plan, Report, Results, Runfiles, SCRATCH,
+    Stage, Step,
 };
 use alloc::collections::BTreeMap;
 use core::iter;
@@ -87,6 +87,7 @@ fn command(mode: &str) -> Command {
         scrub: Vec::new(),
         short_tmp: false,
         sort_json: false,
+        globs: Globs::Literal,
         resolve_program: false,
         resolve_args: Vec::new(),
     }

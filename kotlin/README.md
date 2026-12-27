@@ -66,6 +66,12 @@ Then run `dx generate --apply`. It writes `maven_install.json`, adds the
 `@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
 is one Bazel repository that holds a target for every locked artifact.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply maven:com.google.code.gson:gson 2.13.1
+```
+
 Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
@@ -83,8 +89,9 @@ to allow them. For the whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`kotlin_test` works out `test_class` from the sources and the package path.
-Set it to override. The Java sources of a target get the same lint as
+`kotlin_test` works out `test_class` from the source that has the name of the
+target, such as `GreetTest.kt` for a target `GreetTest` in `src/test/kotlin`.
+For any other name, set it. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
 `--java_language_version`. To change it for one target, set `jvm_target`, such as
@@ -104,6 +111,7 @@ kotlin_test(
     name = "greet_test",
     srcs = ["GreetTest.kt"],
     runner = "junit_platform",
+    test_class = "greet.GreetTest",
     runtime_deps = [
         "@maven//:org_junit_jupiter_junit_jupiter_engine",
         "@maven//:org_junit_platform_junit_platform_launcher",
@@ -112,8 +120,8 @@ kotlin_test(
 )
 ```
 
-`dx generate` writes all of this for you, and adds the engine and
-the launcher to your lock.
+`test_class` is the package and class of the test. `dx generate` writes all of
+this for you, and adds the engine and the launcher to your lock.
 
 Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
 in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or

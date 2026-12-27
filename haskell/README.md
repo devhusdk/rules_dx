@@ -35,6 +35,12 @@ You need a directory with `.cabal` files and a `cabal.project`. Then:
    When two locked packages have the module, dx takes the one that
    `build-depends` of the nearest `.cabal` file names.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hackage:containers
+```
+
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.

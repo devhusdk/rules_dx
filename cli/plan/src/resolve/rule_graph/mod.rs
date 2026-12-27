@@ -56,7 +56,7 @@ const ATTRS_FLAG: &str = "--proto:output_rule_attrs=";
 
 const SOURCES_ATTR: &str = "srcs";
 
-const RULE_ATTRS: &str = "sets_min_os,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3";
+const RULE_ATTRS: &str = "apps,sets_min_os,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3";
 
 #[inline]
 pub fn query_flags() -> &'static [String] {
@@ -84,6 +84,7 @@ pub fn query_flags() -> &'static [String] {
 
 #[derive(Debug)]
 pub struct RuleGraph {
+    app_users: HashMap<String, Vec<Arc<str>>>,
     aspect_only: HashMap<String, Vec<Arc<str>>>,
     filter_tags: HashMap<String, Vec<String>>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
@@ -116,6 +117,7 @@ struct Kind {
 }
 
 struct Record {
+    apps: Vec<String>,
     aspect_only: Vec<Arc<str>>,
     inputs: Vec<Arc<str>>,
     kind: Option<Kind>,

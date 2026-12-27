@@ -29,7 +29,7 @@ func ruleKind(extraMergeable ...string) rule.KindInfo {
 }
 
 var sourceKinds = map[string]rule.KindInfo{
-	AppKind:  ruleKind("data", "mix_config"),
+	AppKind:  ruleKind("data", "mix_config", "no_warn_undefined"),
 	TestKind: ruleKind(),
 }
 
@@ -225,6 +225,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			if len(mix.ExtraApps) > 0 {
 				r.SetAttr("extra_apps", mix.ExtraApps)
+			}
+			if len(mix.NoWarnUndefined) > 0 {
+				r.SetAttr("no_warn_undefined", mix.NoWarnUndefined)
 			}
 			common.MarkFixtureTestonly(args, r)
 			result.Gen = append(result.Gen, r)

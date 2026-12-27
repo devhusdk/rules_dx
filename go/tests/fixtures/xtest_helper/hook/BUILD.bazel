@@ -1,0 +1,17 @@
+load("//core:defs.bzl", "starlark_library")
+load("//go:defs.bzl", "go_library")
+
+package(default_testonly = True)
+
+go_library(
+    name = "hook",
+    srcs = ["hook.go"],
+    importpath = "rules_dx/go/tests/fixtures/xtest_helper/hook",
+    visibility = ["//go/tests/fixtures/xtest_helper:__pkg__"],
+    deps = ["//go/tests/fixtures/xtest_helper"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

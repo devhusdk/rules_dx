@@ -79,6 +79,7 @@ type SingleLangSpec struct {
 	SharedNames         bool
 	OneProvider         bool
 	Peers               []string
+	ProvidedBy          []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
 	SourceSets          SourceSetPicker
@@ -487,6 +488,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Peers:               l.spec.Peers,
+		ProvidedBy:          l.spec.ProvidedBy,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,

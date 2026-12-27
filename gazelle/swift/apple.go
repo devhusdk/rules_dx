@@ -11,12 +11,13 @@ import (
 )
 
 const (
-	IOSAppKind   = "apple_ios_app"
-	MacOSAppKind = "apple_macos_app"
-	appleDefs    = "apple:defs.bzl"
-	iosPlatform  = "ios_sim_arm64"
-	appSuffix    = "_app"
-	appVersion   = "1.0"
+	IOSAppKind     = "apple_ios_app"
+	MacOSAppKind   = "apple_macos_app"
+	iosAppTestKind = "apple_ios_app_test"
+	appleDefs      = "apple:defs.bzl"
+	iosPlatform    = "ios_sim_arm64"
+	appSuffix      = "_app"
+	appVersion     = "1.0"
 )
 
 var appKindInfo = rule.KindInfo{

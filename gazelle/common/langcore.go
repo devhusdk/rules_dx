@@ -1243,6 +1243,7 @@ type ResolveSpec struct {
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Peers               []string
+	ProvidedBy          []string
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	IsStdLib            func(name string) bool
@@ -1701,7 +1702,10 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 				return ownMatches{}, true
 			}
 		}
-		own := indexed(spec.LanguageName, key)
+		own := slices.Clone(indexed(spec.LanguageName, key))
+		for _, lang := range spec.ProvidedBy {
+			own = append(own, ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}, lang)...)
+		}
 		wholePackage := name == key+".*" && !isJVMClass(key)
 		if len(own) > 0 && !wholePackage {
 			return ownMatches{first: own}, false

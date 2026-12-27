@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -19,6 +20,7 @@ type TestSpec struct {
 	IsImplicit func(imp string) bool
 
 	PackageNames []string
+	DepsRunners  []string
 }
 
 func (t *TestSpec) scope(parsed ParsedSource) ImportScope {
@@ -101,7 +103,26 @@ func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests [
 	return owned
 }
 
+func runFromDeps(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, test *rule.Rule, src string) bool {
+	if args.File == nil || slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == test.Name() }) {
+		return false
+	}
+	return slices.ContainsFunc(owners.Of(src), func(o Owner) bool {
+		if !o.Ours() || o.Kind != spec.LibraryKind {
+			return false
+		}
+		library := label.New("", args.Rel, o.Name)
+		return slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+			return slices.Contains(spec.Tests.DepsRunners, r.Kind()) &&
+				slices.ContainsFunc(r.AttrStrings("deps"), func(dep string) bool { return CanonicalLabel(library, dep) == library })
+		})
+	})
+}
+
 func runElsewhere(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, test *rule.Rule, src string) bool {
+	if runFromDeps(args, spec, owners, test, src) {
+		return true
+	}
 	class := test.AttrString(testClassAttr)
 	return class != "" && args.File != nil &&
 		slices.ContainsFunc(owners.Of(src), func(o Owner) bool { return o.Ours() && o.Kind == spec.LibraryKind }) &&

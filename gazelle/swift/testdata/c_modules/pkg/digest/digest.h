@@ -1,0 +1,1 @@
+int digest(int value);

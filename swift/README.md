@@ -240,6 +240,10 @@ module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
 `dx generate` writes no `module_name` and keeps the one you wrote.
 
+`dx generate` also adds the `cc_library` that provides an imported C module,
+when the library lists a `swift_interop_hint` of the same package with that
+`module_name` in `aspect_hints`.
+
 ### Index store
 
 Builds write no index store; build with

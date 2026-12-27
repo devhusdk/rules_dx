@@ -318,7 +318,7 @@ fn a_pubspec_it_cannot_read_fails_the_update_and_the_check() {
 }
 
 #[test]
-fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
+fn flutter_pub_update_runs_the_flutter_pub_target() {
     let dir = pub_workspace(FLUTTER_PUBSPEC);
     let BackendPlan::Run { argv, env } = pub_plan(
         dir.path(),
@@ -330,7 +330,7 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
     };
     let position = argv
         .iter()
-        .position(|arg| arg == "@rules_flutter//flutter/pub")
+        .position(|arg| arg == "@rules_dx//flutter:pub")
         .expect("flutter pub target");
     let app = dir.path().join("app").to_string_lossy().into_owned();
     assert_eq!(
@@ -361,7 +361,7 @@ fn flutter_pub_check_enforces_the_lockfile() {
     };
     let position = argv
         .iter()
-        .position(|arg| arg == "@rules_flutter//flutter/pub")
+        .position(|arg| arg == "@rules_dx//flutter:pub")
         .expect("flutter pub target");
     let app = dir.path().join("app").to_string_lossy().into_owned();
     assert_eq!(

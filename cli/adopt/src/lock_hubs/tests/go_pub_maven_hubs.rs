@@ -1,8 +1,10 @@
-use super::{MODULE, expand, hub_block, plan, planned, unlocked};
+use super::{MODULE, block, expand, hub_block, plan, planned, unlocked};
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
 use dx_error::Location;
 use dx_test_scratch::{tempdir, write};
+
+const FLUTTER_PUBSPEC: &str = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n";
 
 #[test]
 fn a_go_mod_without_requirements_gets_no_go_tag() {
@@ -50,7 +52,7 @@ fn a_pubspec_with_no_package_needs_no_lock() {
         "name: app\n",
         "name: app\ndependencies:\n",
         "name: app\ndependencies: {}\n",
-        "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
+        "name: app\nenvironment:\n  sdk: ^3.0.0\n",
     ] {
         assert_eq!(
             unlocked(&[(expand("<pub:manifest>"), manifest)]),
@@ -58,6 +60,47 @@ fn a_pubspec_with_no_package_needs_no_lock() {
             "{manifest}"
         );
     }
+}
+
+#[test]
+fn a_flutter_pubspec_needs_a_lock_for_the_packages_of_the_sdk() {
+    assert_eq!(
+        unlocked(&[(expand("<pub:manifest>"), FLUTTER_PUBSPEC)]),
+        [manifest_of("pub").expect("hub")]
+    );
+}
+
+#[test]
+fn a_flutter_pubspec_lock_is_wired_through_the_flutter_extension() {
+    let files = [
+        (lock_of("pub").expect("hub"), ""),
+        (manifest_of("pub").expect("hub"), FLUTTER_PUBSPEC),
+    ];
+    let hubs = plan(&files);
+    let tags = vec![tag(
+        "from_lock",
+        vec![
+            ("name", string("pub_deps")),
+            ("lock", string(expand("//:<pub:lock>"))),
+        ],
+    )];
+    assert_eq!(
+        planned(&hubs),
+        [block(
+            "pub",
+            "@rules_dx//flutter:extensions.bzl",
+            "pub",
+            tags,
+            &["pub_deps"]
+        )]
+    );
+    let dir = tempdir("lock_hubs");
+    write(dir.path(), MODULE_FILE, &hubs.edit.expect("edit").new).unwrap();
+    for (path, text) in files {
+        write(dir.path(), path, text).unwrap();
+    }
+    let again = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(again.edit, None);
 }
 
 #[test]

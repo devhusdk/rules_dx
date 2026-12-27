@@ -560,6 +560,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.25.0"
+  flutter:
+    dependency: "direct main"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   meta:
     dependency: transitive
     description:
@@ -583,7 +588,7 @@ func TestPubLockLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"collection", "test"} {
+	for _, name := range []string{"collection", "flutter", "test"} {
 		got, hint := m.Lookup("pub_deps", name)
 		if len(got) != 1 || got[0].String() != "@pub_deps//:"+name || hint != "" {
 			t.Errorf("%s: got %v %q", name, got, hint)

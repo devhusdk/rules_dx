@@ -393,7 +393,7 @@ function Main {
         $passes = Get-LintPass $settings
         $files = foreach ($path in $paths) {
             $found = @(foreach ($pass in $passes) {
-                    Invoke-ScriptAnalyzer -Path $path -Settings $pass |
+                    Invoke-ScriptAnalyzer -Path ([WildcardPattern]::Escape($path)) -Settings $pass |
                         Where-Object { $pass -eq $passes[0] -or $_.Severity -ne 'ParseError' }
                 })
             [ordered]@{

@@ -39,9 +39,7 @@ impl Resolver for Powershell {
                 ..Package::default()
             })
             .collect();
-        Ok(Resolution {
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

@@ -1,6 +1,6 @@
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

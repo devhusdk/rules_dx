@@ -30,9 +30,7 @@ impl Resolver for Cpan {
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
         let packages = packages(&contents.modules, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
-        Ok(Resolution {
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

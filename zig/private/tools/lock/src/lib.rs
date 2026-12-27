@@ -215,9 +215,7 @@ impl Resolver for Zig<'_> {
                 version: described.dependency.hash.clone(),
             });
         }
-        Ok(Resolution {
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

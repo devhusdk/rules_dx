@@ -15,8 +15,7 @@ use format::plan_requirement;
 use opam::plan_opam;
 use plans::{
     is_target_shape, plan_bazelversion, plan_cabal, plan_github_workflow, plan_julia_project,
-    plan_maven_module_bazel, plan_module_bazel, plan_oci_pull,
-    plan_pubspec, validate_package,
+    plan_maven_module_bazel, plan_module_bazel, plan_oci_pull, plan_pubspec, validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]

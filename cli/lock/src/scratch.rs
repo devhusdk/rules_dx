@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
-use dx_process_core::{NETWORK_ENV, capture};
 use dx_process_core::owned_dir::OwnedDir;
+use dx_process_core::{NETWORK_ENV, capture};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;

@@ -143,8 +143,14 @@ mod tests {
         for (packages, code) in [
             (&[("Missing", "1.0.0")][..], "NU1101: "),
             (&[("Beta", "9.0.0")][..], "NU1102: "),
-            (&[("Beta", "2.0.0"), ("Alpha.Core", "1.0.0")][..], "NU1605: "),
-            (&[("Beta", "2.0.0"), ("Alpha.Core", "[1.0.0]")][..], "NU1605: "),
+            (
+                &[("Beta", "2.0.0"), ("Alpha.Core", "1.0.0")][..],
+                "NU1605: ",
+            ),
+            (
+                &[("Beta", "2.0.0"), ("Alpha.Core", "[1.0.0]")][..],
+                "NU1605: ",
+            ),
         ] {
             let error = lock(&props("", packages)).expect_err(code);
             assert!(error.to_string().starts_with(code), "{error}");

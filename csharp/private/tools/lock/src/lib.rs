@@ -48,8 +48,8 @@ impl Nuget {
 impl Resolver for Nuget {
     #[inline]
     fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut props = read(&scratch.set().join(&self.manifest), &self.manifest)
-            .and_then(|text| {
+        let mut props =
+            read(&scratch.set().join(&self.manifest), &self.manifest).and_then(|text| {
                 packages_props::parse(&text)
                     .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))
             })?;
@@ -84,8 +84,8 @@ fn read(path: &Path, shown: &str) -> Result<String, Error> {
 
 fn package(folder: &Folder, version: String, deps: Vec<String>) -> Result<Package, Error> {
     let archive = folder.archive();
-    let bytes =
-        fs::read(&archive).map_err(|error| Error::new(format!("{}: {error}", archive.display())))?;
+    let bytes = fs::read(&archive)
+        .map_err(|error| Error::new(format!("{}: {error}", archive.display())))?;
     let name = folder.nuspec()?.id;
     let provides = assemblies(&bytes).map_err(|error| Error::new(format!("{name}: {error}")))?;
     Ok(Package {

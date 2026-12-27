@@ -81,7 +81,10 @@ impl Lock {
     pub fn is_fresh(&self, ecosystem: &str, inputs: &BTreeMap<String, String>) -> bool {
         self.ecosystem == ecosystem
             && self.inputs == *inputs
-            && self.packages.iter().all(|package| self.is_complete(package))
+            && self
+                .packages
+                .iter()
+                .all(|package| self.is_complete(package))
     }
 
     #[inline]

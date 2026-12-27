@@ -362,7 +362,10 @@ fn edits_change_only_the_named_package() {
             &PackagesProps,
             NUGET,
             Box::new(remove("NUnit")),
-            vec![("<PackageVersion Include=\"NUnit\" Version=\"[5.0.0]\" />", "")],
+            vec![(
+                "<PackageVersion Include=\"NUnit\" Version=\"[5.0.0]\" />",
+                "",
+            )],
         ),
         (
             &Pyproject,

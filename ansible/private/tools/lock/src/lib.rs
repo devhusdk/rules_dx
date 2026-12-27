@@ -37,9 +37,7 @@ impl Resolver for Ansible {
                 }
             })
             .collect();
-        Ok(Resolution {
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

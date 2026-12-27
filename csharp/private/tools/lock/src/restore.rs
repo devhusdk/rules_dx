@@ -63,7 +63,8 @@ pub(crate) struct Folder {
 
 impl Folder {
     pub(crate) fn archive(&self) -> PathBuf {
-        self.path.join(format!("{}.{}.nupkg", self.id, self.version))
+        self.path
+            .join(format!("{}.{}.nupkg", self.id, self.version))
     }
 
     pub(crate) fn nuspec(&self) -> Result<Nuspec, Error> {
@@ -121,7 +122,12 @@ impl<'run> Project<'run> {
     pub(crate) fn packages(&self) -> Result<Resolved, Error> {
         let mut downloads = String::new();
         for entry in &self.props.packages {
-            item(&mut downloads, "PackageDownload", &entry.name, &format!("[{}]", entry.version));
+            item(
+                &mut downloads,
+                "PackageDownload",
+                &entry.name,
+                &format!("[{}]", entry.version),
+            );
         }
         let _downloaded: NugetLock = self.restore(&downloads)?;
         let mut references = BTreeMap::new();
@@ -188,7 +194,13 @@ impl<'run> Project<'run> {
                 .env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1")
                 .env("MSBUILDDISABLENODEREUSE", "1")
                 .env("NUGET_PACKAGES", &self.packages)
-                .args(["restore", PROJECT, "--force-evaluate", "--configfile", CONFIG]),
+                .args([
+                    "restore",
+                    PROJECT,
+                    "--force-evaluate",
+                    "--configfile",
+                    CONFIG,
+                ]),
             RESOLVER_TIMEOUT,
         )
         .map_err(|error| Error::new(restore_problems(&error.to_string())))?;
@@ -299,7 +311,10 @@ fn nuspec(text: &str) -> Result<Nuspec, String> {
             }
             Event::End(_) => drop(path.pop()),
             Event::Text(value)
-                if path.iter().map(String::as_str).eq(["package", "metadata", "id"]) =>
+                if path
+                    .iter()
+                    .map(String::as_str)
+                    .eq(["package", "metadata", "id"]) =>
             {
                 let id = value.xml10_content().map_err(|error| error.to_string())?;
                 found.id.push_str(id.trim());

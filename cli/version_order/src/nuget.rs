@@ -40,7 +40,10 @@ impl Label {
         if text.is_empty() || !text.bytes().all(valid) {
             return None;
         }
-        Some(Digits::parse(text).map_or_else(|| Self::Text(text.to_ascii_lowercase()), Self::Numeric))
+        Some(
+            Digits::parse(text)
+                .map_or_else(|| Self::Text(text.to_ascii_lowercase()), Self::Numeric),
+        )
     }
 }
 
@@ -52,7 +55,9 @@ impl NugetVersion {
         if trimmed.len() > MAX_LEN {
             return None;
         }
-        let ordered = trimmed.split_once('+').map_or(trimmed, |(before, _)| before);
+        let ordered = trimmed
+            .split_once('+')
+            .map_or(trimmed, |(before, _)| before);
         let (release, prerelease) = match ordered.split_once('-') {
             Some((before, after)) => (before, Some(after)),
             None => (ordered, None),
@@ -64,7 +69,13 @@ impl NugetVersion {
         if parts.len() > PARTS {
             return None;
         }
-        parts.resize(PARTS, Digits { len: 0, text: String::new() });
+        parts.resize(
+            PARTS,
+            Digits {
+                len: 0,
+                text: String::new(),
+            },
+        );
         let labels = prerelease.map_or_else(
             || Some(Vec::new()),
             |text| text.split('.').map(Label::parse).collect(),
@@ -120,7 +131,17 @@ mod tests {
 
     #[test]
     fn other_text_is_no_version() {
-        for text in ["", "1.", "1..2", "1.2.3.4.5", "1.*", "1.0-", "1.0-a..b", "[1.0]", "v1"] {
+        for text in [
+            "",
+            "1.",
+            "1..2",
+            "1.2.3.4.5",
+            "1.*",
+            "1.0-",
+            "1.0-a..b",
+            "[1.0]",
+            "v1",
+        ] {
             assert_eq!(NugetVersion::parse(text), None, "{text:?}");
         }
     }

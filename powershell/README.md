@@ -80,7 +80,21 @@ Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
 
 Put the first file in `data`, the script in `srcs` and
-`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`.
+`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`. List the module
+you test in `deps` too, and end its line with `# keep`. `dx generate` does not read the
+first file, so without the comment it removes the module:
+
+```starlark
+powershell_test(
+    name = "greeter_test",
+    srcs = ["Greeter.Tests.ps1"],
+    data = ["Greeter.Describe.ps1"],
+    deps = [
+        "//Greeter",  # keep
+        "@rules_dx//powershell:dx_coverage",
+    ],
+)
+```
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
   when the files hold no test. Skipped tests count as tests.

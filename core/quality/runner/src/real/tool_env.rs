@@ -293,7 +293,7 @@ pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
 }
 
 pub(super) fn short_tmp(tool_id: &str) -> bool {
-    matches!(tool_id, "terraform" | "tflint")
+    matches!(tool_id, "docstrfmt" | "terraform" | "tflint")
 }
 
 pub(super) fn subcommand(argv: &[OsString]) -> &str {

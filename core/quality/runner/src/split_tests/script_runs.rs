@@ -222,7 +222,12 @@ fn a_command_says_how_its_program_and_its_temp_directory_are_found() {
         ("ansible_lint", "lint", None, own),
         ("cfn_lint", "lint", None, own),
         ("cmakelint", "lint", None, own),
-        ("docstrfmt", "format", Some("pyproject.toml"), own),
+        (
+            "docstrfmt",
+            "format",
+            Some("pyproject.toml"),
+            (Runfiles::Own, false, true),
+        ),
         ("mbake", "format", Some(".bake.toml"), own),
         ("sqlfluff", "lint", Some(".sqlfluff"), own),
         ("eslint", "lint", Some("eslint.config.mjs"), beside),

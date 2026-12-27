@@ -1559,7 +1559,8 @@ pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileF
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
-        "shellcheck" | "shfmt" => shell_preflight::check_script(rel, text)
+        "shfmt" => shell_preflight::check_format(rel, text),
+        "shellcheck" => shell_preflight::check_script(rel, text)
             .into_iter()
             .collect(),
         _ => Vec::new(),

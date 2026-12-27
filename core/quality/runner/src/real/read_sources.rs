@@ -69,7 +69,13 @@ pub(super) fn facts(
         "shellcheck" | "shfmt" => {
             let mut scripts = Vec::with_capacity(files.len());
             for file in files {
-                if shell_preflight::check_script(&file, bytes_of(&file)?).is_none() {
+                let bytes = bytes_of(&file)?;
+                let runs = if tool_id == "shfmt" {
+                    shell_preflight::check_format(&file, bytes).is_empty()
+                } else {
+                    shell_preflight::check_script(&file, bytes).is_none()
+                };
+                if runs {
                     scripts.push(file);
                 }
             }

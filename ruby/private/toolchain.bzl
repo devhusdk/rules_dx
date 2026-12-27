@@ -5,7 +5,6 @@ load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:pins.bzl", "create_hubs", "lock_tag")
 load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
-load(":seven_zip.bzl", "ruby_seven_zip")
 
 visibility(["//ruby"])
 
@@ -18,14 +17,13 @@ PORTABLE_RUBY_CHECKSUMS = _PORTABLE_RUBY["sha256"]
 _GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
 
 def _ruby_impl(module_ctx):
-    ruby_seven_zip(name = "dx_ruby_seven_zip")
     rb_register_toolchains(
         name = "ruby",
         version = RUBY_VERSION,
         portable_ruby = True,
         portable_ruby_checksums = PORTABLE_RUBY_CHECKSUMS,
         resolved_version = RUBY_VERSION,
-        seven_zip = "@dx_ruby_seven_zip//:7z.exe",
+        seven_zip = Label("@dx_seven_zip_host//:7z.exe"),
     )
     in_rules_dx = any([mod.name == "rules_dx" and mod.is_root for mod in module_ctx.modules])
     return create_hubs(

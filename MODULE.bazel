@@ -83,6 +83,7 @@ rules_rust.patch(
         "//patches/rules_rust:env_path_mapping.patch",
         "//patches/rules_rust:ambiguous_lib_names.patch",
         "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
+        "//patches/rules_rust:wasm_bindgen_test_driver_args.patch",
         "//patches/rules_rust:wasm_bindgen_test_lints.patch",
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
@@ -3881,6 +3882,10 @@ toolchains.toolchain(
 use_repo(toolchains, "dx_rust_toolchains")
 
 register_toolchains("//toolchains/rust:all")
+
+_seven_zip_host = use_repo_rule("//core:seven_zip_host.bzl", "seven_zip_host")
+
+_seven_zip_host(name = "dx_seven_zip_host")
 
 wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(

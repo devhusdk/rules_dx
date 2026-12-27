@@ -5,8 +5,7 @@ load("@rules_rust//extensions/wasm_bindgen/private/webdrivers:webdriver_reposito
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:pinned_archive.bzl", "pinned_archive")
 load("//core:repo.bzl", "hub_repo")
-load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_extractors", "seven_zip_fetch")
-load("//core/pins:dx_seven_zip.bzl", _SEVEN_ZIP = "DATA")
+load("//core:seven_zip.bzl", "seven_zip_extract")
 load(":browser_pins.bzl", "BROWSER_TOOLS", "artifact_errors", "hub_build", "hub_name", "repository_name", "tool_build")
 
 visibility("private")
@@ -15,16 +14,13 @@ _USED = ["chrome", "chromedriver", "safaridriver"]
 
 _INSTALLER = "installer.exe"
 
-_SEVEN_ZIP_DIR = "seven_zip"
-
 def _installer_files_impl(rctx):
+    extractor = rctx.path(rctx.attr._seven_zip)
     fetch_pinned(rctx, urls = rctx.attr.urls, sha256 = rctx.attr.sha256, download_as = _INSTALLER)
-    extractor = seven_zip_fetch(rctx, seven_zip_extractors(_SEVEN_ZIP["cells"]), _SEVEN_ZIP_DIR)
     seven_zip_extract(rctx, extractor, _INSTALLER, "extracted")
     if not rctx.path("extracted/" + rctx.attr.binary).exists:
         fail("{} holds no {}".format(rctx.attr.urls[0], rctx.attr.binary))
     rctx.delete(_INSTALLER)
-    rctx.delete(_SEVEN_ZIP_DIR)
     rctx.file("BUILD.bazel", tool_build(rctx.attr.binary), executable = False)
     return rctx.repo_metadata(reproducible = True)
 
@@ -35,6 +31,7 @@ _installer_files = repository_rule(
         "binary": attr.string(mandatory = True, doc = "The browser's path inside the installer."),
         "sha256": attr.string(mandatory = True),
         "urls": attr.string_list(mandatory = True),
+        "_seven_zip": attr.label(default = Label("@dx_seven_zip_host//:7z.exe")),
     },
 )
 

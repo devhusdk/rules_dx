@@ -355,7 +355,7 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
             **kwargs,
         )
 
-_SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
+_SEVEN_ZIP = Label("@dx_seven_zip_host//:7z.exe")
 
 def _install_steps(platform):
     steps = []

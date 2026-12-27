@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["app.yaml"],
+    schemas = [
+        "//common:schema_linked_files",
+        "//schemas:schema_linked_files",
+    ],
+    visibility = ["//visibility:public"],
+)

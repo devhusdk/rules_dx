@@ -1,0 +1,5 @@
+genrule(
+    name = "schema_linked_files",
+    outs = ["out.txt"],
+    cmd = "touch $@",
+)

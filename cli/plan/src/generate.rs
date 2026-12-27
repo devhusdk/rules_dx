@@ -317,7 +317,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             (
                 NoticeCode::ForeignSchema,
                 format!(
-                    "{} names the schema {}, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package",
+                    "{} names the schema {}, but dx cannot list that schema in its package; dx does not check the file. Run dx generate on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in schemas",
                     file.path, file.rule
                 ),
             )
@@ -1174,7 +1174,7 @@ mod tests {
         assert_eq!(projected.exit_code(0i32), 0i32);
         assert!(projected.is_clean());
         let unreadable = "pkg/a.go: dx cannot read which sources app \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
-        let foreign = "pkg/d.json names the schema //schemas:d.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package";
+        let foreign = "pkg/d.json names the schema //schemas:d.json, but dx cannot list that schema in its package; dx does not check the file. Run dx generate on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in schemas";
         assert_eq!(
             text_lines(&projected),
             [

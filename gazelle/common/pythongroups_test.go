@@ -105,6 +105,29 @@ func TestPythonDepGroup(t *testing.T) {
 	}
 }
 
+func TestPythonLibraryDepGroup(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{
+		"uv.lock":        uvPackages("app|source = { virtual = \".\" }", "idna", "attrs"),
+		"pyproject.toml": "[project]\nname = \"app\"\n[dependency-groups]\nads = [\"idna\"]\nall = [\"idna\", \"attrs\"]\n[tool.dx.dep-group-folders]\nads = [\"src/ads\"]\n",
+	})
+	for _, tc := range []struct{ name, rel, written, deps, group, problem string }{
+		{"folder with a group", "src/ads/deep", "", "@pypi//idna", "ads", ""},
+		{"only its own libraries", "src/ads", "", "//lib", "ads", ""},
+		{"no dependencies", "src/ads", "", "", "", ""},
+		{"folder without a group", "src/web", "", "@pypi//idna", "", ""},
+		{"group of the folder lacks a package", "src/ads", "", "@pypi//attrs", "", ""},
+		{"no group has it", "src/ads", "", "@pypi//gone", "", ""},
+		{"written group fits", "src/web", "ads", "@pypi//idna", "", ""},
+		{"written group lacks it", "src/ads", "ads", "@pypi//attrs", "", `its dep_group "ads" does not have all of @pypi//attrs`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if group, problem := PythonLibraryDepGroup(cfg, tc.rel, tc.written, depLabels(t, tc.deps)); group != tc.group || problem != tc.problem {
+				t.Errorf("got %q, %q; want %q, %q", group, problem, tc.group, tc.problem)
+			}
+		})
+	}
+}
+
 func TestPythonDepGroupOfWorkspaceMembers(t *testing.T) {
 	cfg := taggedConfig(t, map[string]string{
 		"uv.lock": "version = 1\n\n[manifest]\nmembers = [\"api\", \"root\"]\n" + strings.TrimPrefix(uvPackages(

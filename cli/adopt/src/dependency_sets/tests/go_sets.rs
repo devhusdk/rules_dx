@@ -242,31 +242,42 @@ fn go_settings_are_empty_when_a_bazelrc_file_is_missing() {
 }
 
 #[test]
-fn a_go_work_is_one_set_of_every_go_mod_it_uses() {
-    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-go-work-");
-    let root = scratch.path();
-    for (rel, text) in [
+fn a_use_that_reads_several_go_mods_is_one_set() {
+    for (tags, locks) in [
         (
-            "MODULE.bazel",
-            "go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_work = \"//svc:go.work\")\n",
+            "go_deps.from_file(go_work = \"//svc:go.work\")\n",
+            vec!["svc/go.work.sum", "svc/app/go.sum"],
         ),
-        ("svc/go.work", "use (\n\t./app\n\t./lib\n)\n"),
-        ("svc/go.work.sum", ""),
-        ("svc/app/go.mod", GO_MOD_TEXT),
-        ("svc/app/go.sum", ""),
-        ("svc/lib/go.mod", "module example.com/lib\n"),
+        (
+            "go_deps.from_file(go_mod = \"//svc/app:go.mod\")\ngo_deps.from_file(go_mod = \"//svc/lib:go.mod\")\n",
+            vec!["svc/app/go.sum", "svc/lib/go.sum"],
+        ),
     ] {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(path, text).expect("file");
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-go-work-");
+        let root = scratch.path();
+        let module = format!(
+            "go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\n{tags}"
+        );
+        for (rel, text) in [
+            ("MODULE.bazel", module.as_str()),
+            ("svc/go.work", "use (\n\t./app\n\t./lib\n)\n"),
+            ("svc/go.work.sum", ""),
+            ("svc/app/go.mod", GO_MOD_TEXT),
+            ("svc/app/go.sum", ""),
+            ("svc/lib/go.mod", "module example.com/lib\n"),
+        ] {
+            let path = root.join(rel);
+            fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+            fs::write(path, text).expect("file");
+        }
+        let registry = load(root).expect("valid").expect("module");
+        let set = registry.find("go").expect("go");
+        assert_eq!(set.manifests, ["svc/app/go.mod", "svc/lib/go.mod"]);
+        assert_eq!(set.locks, locks);
+        let detail = go_detail(check_backend_settings(root, &ResolvedSet::of(set)));
+        assert!(
+            detail.contains("svc/app/go.mod, svc/lib/go.mod"),
+            "{detail}"
+        );
     }
-    let registry = load(root).expect("valid").expect("module");
-    let set = registry.find("go").expect("go");
-    assert_eq!(set.manifests, ["svc/app/go.mod", "svc/lib/go.mod"]);
-    assert_eq!(set.locks, ["svc/go.work.sum", "svc/app/go.sum"]);
-    let detail = go_detail(check_backend_settings(root, &ResolvedSet::of(set)));
-    assert!(
-        detail.contains("svc/app/go.mod, svc/lib/go.mod"),
-        "{detail}"
-    );
 }

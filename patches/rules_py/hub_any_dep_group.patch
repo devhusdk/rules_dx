@@ -1,5 +1,5 @@
 Upstream: held (aspect-build/rules_py)
-Why: A hub package is incompatible while no dep_group is active, and only a program or test selects one, so a `py_library` that imports a package was skipped by every lint and type check. `any_dep_group_transition` is for the edge from such a check to its library: with it, each hub package builds in the first of its dep_groups. Programs and tests without a dep_group stay incompatible
+Why: A hub package is incompatible while no dep_group is active, and only a program or test selects one, so a `py_library` that imports a package was skipped by every lint and type check. `any_dep_group_transition` is for the edge from such a check to its library: with it, each hub package builds in the `dep_group` of the check, or without one in the first of its dep_groups. Programs and tests without a dep_group stay incompatible
 
 diff --git a/py/private/transitions.bzl b/py/private/transitions.bzl
 index 5d40451..9a1fede 100644
@@ -16,16 +16,17 @@ index 5d40451..9a1fede 100644
  # Every terminal-attr-driven flag with its baseline shadow. A baseline records
  # the inherited value the first time a terminal changes the flag so
  # `reset_python_flags_transition` can restore it on runtime-data edges (the
-@@ -154,3 +158,19 @@ reset_dep_group_transition = transition(
+@@ -154,3 +158,20 @@ reset_dep_group_transition = transition(
      inputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
      outputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
  )
 +
 +# For edges that analyze a library with no terminal above it, such as a lint
-+# check: without a dep_group every hub package is incompatible. A selected
-+# group is kept, and data edges still return to the inherited configuration.
-+def _any_dep_group_transition_impl(settings, _attr):
-+    group = settings[_DEP_GROUP_FLAG] or ANY_DEP_GROUP
++# check: without a dep_group every hub package is incompatible. The dep_group
++# of the check wins, then a selected one, and data edges still return to the
++# inherited configuration.
++def _any_dep_group_transition_impl(settings, attr):
++    group = getattr(attr, "dep_group", "") or settings[_DEP_GROUP_FLAG] or ANY_DEP_GROUP
 +    return {
 +        _DEP_GROUP_FLAG: group,
 +        _DEP_GROUP_BASELINE_FLAG: _capture_baseline(settings, _DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG, group),

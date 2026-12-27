@@ -32,6 +32,8 @@ const BENCH_FILE: &str = "dx-bench.json";
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
 const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
 const MAX_BENCH_BYTES: u64 = 16 << 20;
+const ARTIFACTS_PER_PAGE: usize = 100;
+const ARTIFACT_PAGES: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Measurement {
@@ -159,37 +161,52 @@ fn github_json(github: &GitHub, url: &str) -> Result<Value, DxError> {
     })
 }
 
+fn branch_artifact(listing: &Value, branch: &str) -> Option<u64> {
+    listing
+        .pointer("/artifacts")?
+        .as_array()?
+        .iter()
+        .filter(|artifact| {
+            artifact.pointer("/expired") == Some(&Value::Bool(false))
+                && artifact
+                    .pointer("/workflow_run/head_branch")
+                    .and_then(Value::as_str)
+                    == Some(branch)
+                && artifact.pointer("/workflow_run/head_repository_id")
+                    == artifact.pointer("/workflow_run/repository_id")
+        })
+        .max_by_key(|artifact| artifact.pointer("/created_at").and_then(Value::as_str))?
+        .pointer("/id")?
+        .as_u64()
+}
+
+fn find_artifact(github: &GitHub, listing: &str, branch: &str) -> Result<Option<u64>, DxError> {
+    for page in 1..=ARTIFACT_PAGES {
+        let found = github_json(github, &format!("{listing}&page={page}"))?;
+        if let Some(id) = branch_artifact(&found, branch) {
+            return Ok(Some(id));
+        }
+        let listed = found.pointer("/artifacts").and_then(Value::as_array);
+        if listed.is_none_or(|artifacts| artifacts.len() < ARTIFACTS_PER_PAGE) {
+            break;
+        }
+    }
+    Ok(None)
+}
+
 fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result<Vec<u8>, DxError> {
     let platform = host_platform_key()
         .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
     let repo_error = |error: dx_http::Error| DxError::failure(error.to_string());
-    let runs = github_json(
-        github,
-        &github
-            .repo_url(&format!(
-                "/actions/runs?branch={}&per_page=1",
-                github::encode(reference)
-            ))
-            .map_err(repo_error)?,
-    )?;
-    let run = runs
-        .pointer("/workflow_runs/0/id")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| DxError::failure(format!("no workflow run found on {reference:?}")))?;
     let name = format!("dx-bench-{platform}");
-    let artifacts = github_json(
-        github,
-        &github
-            .repo_url(&format!(
-                "/actions/runs/{run}/artifacts?name={}",
-                github::encode(&name)
-            ))
-            .map_err(repo_error)?,
-    )?;
-    let artifact = artifacts
-        .pointer("/artifacts/0/id")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| DxError::failure(format!("run {run} has no {name} artifact")))?;
+    let listing = github
+        .repo_url(&format!(
+            "/actions/artifacts?name={}&per_page={ARTIFACTS_PER_PAGE}",
+            github::encode(&name)
+        ))
+        .map_err(repo_error)?;
+    let artifact = find_artifact(github, &listing, reference)?
+        .ok_or_else(|| DxError::failure(format!("no {name} artifact from branch {reference:?}")))?;
     let archive = scratch.join("baseline.zip");
     let _downloaded = github
         .download(
@@ -359,6 +376,10 @@ fn target_event(target: &TargetResults, baseline: Option<&Baseline>) -> Benchmar
     }
 }
 
+fn allocates_again(row: &Measurement, base: &Measurement) -> bool {
+    matches!(row.unit.as_str(), "B/op" | "allocs/op") && base.mean == 0.0f64 && row.mean > 0.0f64
+}
+
 fn regressions(targets: &[TargetResults], baseline: &Baseline, limit: u32) -> Vec<String> {
     let mut found = Vec::new();
     for target in targets {
@@ -366,6 +387,12 @@ fn regressions(targets: &[TargetResults], baseline: &Baseline, limit: u32) -> Ve
             let Some(base) = baseline.find(&target.label, &row.name) else {
                 continue;
             };
+            if allocates_again(row, base) {
+                found.push(format!(
+                    "{}: {} went from 0 to {}",
+                    target.label, row.name, row.mean
+                ));
+            }
             let Some(found_delta) = delta(row, base) else {
                 continue;
             };
@@ -891,6 +918,84 @@ mod tests {
                 .collect();
             assert_eq!(regressions(&targets, &baseline, 20), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn an_allocation_where_the_baseline_had_none_is_a_regression() {
+        for (unit, before, after, want) in [
+            ("allocs/op", 0.0, 2.0, Some("//a:b: x went from 0 to 2")),
+            ("B/op", 0.0, 16.0, Some("//a:b: x went from 0 to 16")),
+            ("allocs/op", 0.0, 0.0, None),
+            ("ns/op", 0.0, 90.0, None),
+        ] {
+            let measured = |mean| Measurement {
+                unit: unit.to_owned(),
+                stddev: 0.0,
+                ..row("x", mean)
+            };
+            let baseline = Baseline {
+                rows: vec![(None, measured(before))],
+            };
+            let targets = [TargetResults {
+                label: "//a:b".to_owned(),
+                results: vec![measured(after)],
+            }];
+            let expected: Vec<String> = want.iter().map(|&line| line.to_owned()).collect();
+            assert_eq!(regressions(&targets, &baseline, 20), expected, "{unit}");
+        }
+    }
+
+    fn artifact(id: u64, branch: &str, created: &str, expired: bool, fork: bool) -> Value {
+        json!({
+            "id": id,
+            "created_at": created,
+            "expired": expired,
+            "workflow_run": {
+                "head_branch": branch,
+                "head_repository_id": if fork { 2 } else { 1 },
+                "repository_id": 1,
+            },
+        })
+    }
+
+    #[test]
+    fn the_baseline_artifact_is_the_newest_usable_one_of_the_branch() {
+        let listing = json!({"artifacts": [
+            artifact(1, "main", "2026-01-01T00:00:00Z", false, false),
+            artifact(2, "main", "2026-01-03T00:00:00Z", false, false),
+            artifact(3, "main", "2026-01-04T00:00:00Z", true, false),
+            artifact(4, "main", "2026-01-05T00:00:00Z", false, true),
+            artifact(5, "other", "2026-01-06T00:00:00Z", false, false),
+        ]});
+        assert_eq!(branch_artifact(&listing, "main"), Some(2));
+        assert_eq!(branch_artifact(&listing, "absent"), None);
+    }
+
+    #[test]
+    fn the_baseline_artifact_is_looked_for_on_later_pages() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let api = format!("http://{}", listener.local_addr().expect("addr"));
+        let full =
+            vec![artifact(1, "other", "2026-01-02T00:00:00Z", false, false); ARTIFACTS_PER_PAGE];
+        let last = vec![artifact(7, "main", "2026-01-01T00:00:00Z", false, false)];
+        let server = thread::spawn(move || {
+            for artifacts in [full, last] {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut request = [0u8; 4096];
+                drop(stream.read(&mut request));
+                let body = json!({ "artifacts": artifacts }).to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("reply");
+            }
+        });
+        let github = GitHub::new(&api, Some("t".to_owned()), Path::new("."), Path::new("git"));
+        let found = find_artifact(&github, &format!("{api}/a?name=b"), "main").expect("listed");
+        server.join().expect("server");
+        assert_eq!(found, Some(7));
     }
 
     #[test]

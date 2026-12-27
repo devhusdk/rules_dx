@@ -12,18 +12,6 @@ filegroup(
     srcs = glob(["*.sh"]),
 )
 
-rust_binary(
-    name = "update_set_files",
-    srcs = ["update_set_files.rs"],
-    visibility = ["//visibility:private"],
-    deps = ["//cli/adopt:dx_adopt"],
-)
-
-rust_test(
-    name = "update_set_files_test",
-    crate = ":update_set_files",
-)
-
 run_binary(
     name = "update_set_files_generated",
     srcs = ["//:MODULE.bazel"],
@@ -179,4 +167,15 @@ shell_binary(
 shell_binary(
     name = "update_paths_bin",
     srcs = ["update_paths.sh"],
+)
+
+rust_binary(
+    name = "update_set_files",
+    srcs = ["src/bin/update_set_files.rs"],
+    deps = ["//cli/adopt:dx_adopt"],
+)
+
+rust_test(
+    name = "update_set_files_bin_test",
+    crate = ":update_set_files",
 )

@@ -1,8 +1,8 @@
 """PowerShell documentation shard aspect."""
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo")
-load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
 load("//tools/docs/powershell:shard.bzl", "powershell_shard_action")

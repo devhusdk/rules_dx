@@ -1,8 +1,8 @@
 """Vue, Svelte, Astro and MDX documentation shard aspect."""
 
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
-load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_option", "docs_package", "docs_rule", "docs_shard_groups")

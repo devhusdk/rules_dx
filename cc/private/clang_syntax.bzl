@@ -406,6 +406,7 @@ def _parses_header(action):
     return any([f.extension == "processed" for f in action.outputs.to_list()])
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
+TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
 
 _HEADER_LANGUAGES = {
     "c": struct(action = ACTION_NAMES.c_compile, gnu = "-xc-header", msvc = "/TC"),
@@ -415,6 +416,58 @@ _HEADER_LANGUAGES = {
 def windows_resource_files(rule_files):
     """Returns the files the .rc sources of a windows_resources target include, or an empty list for another rule."""
     return rule_files.resources if hasattr(rule_files, "rc_files") and hasattr(rule_files, "resources") else []
+
+def _compiler(ctx, cc_toolchain, context, files):
+    """Returns what _compile_action needs to compile files against the headers of a compilation context."""
+    return struct(
+        config = cc_common.configure_features(
+            ctx = ctx,
+            cc_toolchain = cc_toolchain,
+            requested_features = ctx.features,
+            unsupported_features = ctx.disabled_features + ["parse_headers", "layering_check", "module_maps", "header_modules"],
+        ),
+        context = context,
+        inputs = depset(files, transitive = [cc_toolchain.all_files, context.headers]),
+        toolchain = cc_toolchain,
+    )
+
+def _compile_action(compiler, action_name, src, user_flags, defines):
+    """Synthesizes the compile of one file that the target itself has no C or C++ compile action for."""
+    context = compiler.context
+    variables = cc_common.create_compile_variables(
+        feature_configuration = compiler.config,
+        cc_toolchain = compiler.toolchain,
+        source_file = src.path,
+        output_file = src.path + ".processed",
+        user_compile_flags = user_flags,
+        include_directories = context.includes,
+        quote_include_directories = context.quote_includes,
+        system_include_directories = depset(transitive = [context.system_includes, context.external_includes]),
+        framework_include_directories = context.framework_includes,
+        preprocessor_defines = defines,
+    )
+    argv = [cc_common.get_tool_for_action(feature_configuration = compiler.config, action_name = action_name)]
+    argv += cc_common.get_memory_inefficient_command_line(feature_configuration = compiler.config, action_name = action_name, variables = variables)
+    env = cc_common.get_environment_variables(feature_configuration = compiler.config, action_name = action_name, variables = variables)
+    return struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = compiler.inputs, outputs = depset())
+
+_C_SOURCE_ACTIONS = {
+    extension: action
+    for class_id, action in {"c": ACTION_NAMES.c_compile, "cpp": ACTION_NAMES.cpp_compile}.items()
+    for extension in UPSTREAM_CC_CLASS_EXTENSIONS[class_id]
+    if extension not in _HEADER_EXTENSIONS + TEXTUAL_EXTENSIONS
+}
+
+def _csrcs_actions(ctx):
+    """Synthesizes one compile per C or C++ source that another language's compiler builds with the copts of the target."""
+    cc_toolchain = cc_toolchain_info(ctx)
+    srcs = [f for f in getattr(ctx.rule.files, "csrcs", []) if f.is_source and is_workspace_file(f) and f.extension in _C_SOURCE_ACTIONS]
+    if cc_toolchain == None or not srcs:
+        return []
+    context = cc_common.merge_cc_infos(direct_cc_infos = [dep[CcInfo] for dep in getattr(ctx.rule.attr, "deps", []) if CcInfo in dep]).compilation_context
+    compiler = _compiler(ctx, cc_toolchain, context, ctx.rule.files.csrcs + getattr(ctx.rule.files, "extra_srcs", []))
+    copts = _literal_copts(ctx.rule)
+    return [_compile_action(compiler, _C_SOURCE_ACTIONS[src.extension], src, copts, context.defines) for src in srcs]
 
 def _header_parse_actions(target, ctx, identity):
     """Synthesizes one compile per workspace header of a library in the language of the header, like parse_headers does in C++."""
@@ -429,35 +482,15 @@ def _header_parse_actions(target, ctx, identity):
     ]
     if not hdrs:
         return []
-    config = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc_toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features + ["parse_headers", "layering_check", "module_maps", "header_modules"],
-    )
     context = target[CcInfo].compilation_context
-    inputs = depset(resources, transitive = [cc_toolchain.all_files, context.headers])
+    compiler = _compiler(ctx, cc_toolchain, context, resources)
+    defines = depset(transitive = [context.defines, context.local_defines])
     cpp = CcHeaderLanguageInfo in target and target[CcHeaderLanguageInfo].cpp
     actions = []
     for hdr in hdrs:
         language = _HEADER_LANGUAGES["cpp" if cpp else upstream_source_class(hdr.extension)]
         user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
-        variables = cc_common.create_compile_variables(
-            feature_configuration = config,
-            cc_toolchain = cc_toolchain,
-            source_file = hdr.path,
-            output_file = hdr.path + ".processed",
-            user_compile_flags = user_flags + [language.msvc if identity.driver == "msvc" else language.gnu],
-            include_directories = context.includes,
-            quote_include_directories = context.quote_includes,
-            system_include_directories = depset(transitive = [context.system_includes, context.external_includes]),
-            framework_include_directories = context.framework_includes,
-            preprocessor_defines = depset(transitive = [context.defines, context.local_defines]),
-        )
-        tool = cc_common.get_tool_for_action(feature_configuration = config, action_name = language.action)
-        argv = [tool] + cc_common.get_memory_inefficient_command_line(feature_configuration = config, action_name = language.action, variables = variables)
-        env = cc_common.get_environment_variables(feature_configuration = config, action_name = language.action, variables = variables)
-        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs, outputs = depset()))
+        actions.append(_compile_action(compiler, language.action, hdr, user_flags + [language.msvc if identity.driver == "msvc" else language.gnu], defines))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")
@@ -561,8 +594,10 @@ def _clang_syntax_impl(target, ctx):
         if upstream != None:
             info = upstream[ClangSyntaxInfo]
             return [info, _syntax_outputs(info)]
+        if target.label.repo_name == "":
+            actions = _csrcs_actions(ctx)
         if CcInfo in target and target.label.repo_name == "":
-            actions = _header_parse_actions(target, ctx, identity) + _cuda_header_actions(target, ctx)
+            actions += _header_parse_actions(target, ctx, identity) + _cuda_header_actions(target, ctx)
     if len(actions) == 0:
         return []
     if target.label.repo_name != "" or not holds_workspace_source(ctx.rule.files):

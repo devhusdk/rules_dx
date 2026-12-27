@@ -194,6 +194,8 @@ NATIVE_CASES = [
         "contains": ["core/quality/testdata/zig_owned/dirty_main.zig", "undeclared_name"],
         "absent": [],
     } | EVERY_PLATFORM,
+    typecheck_case("clang_syntax", "c", "zig_csrcs_clean", "//core/quality/testdata/zig_owned:c_clean_bin", ["core/quality/testdata/zig_owned/twice.c"], ["undeclared identifier", "Fatal error"], config = "default"),
+    typecheck_case("clang_syntax", "c", "zig_csrcs_dirty", "//core/quality/testdata/zig_owned:c_dirty_bin", ["core/quality/testdata/zig_owned/dirty_twice.c", "undeclared identifier 'undeclared_name'"], [], config = "default"),
     split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
     split_case("swiftlint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "identical_operands"),

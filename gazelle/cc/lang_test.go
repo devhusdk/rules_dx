@@ -72,6 +72,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	}
 }
 
+func TestSourceOfAnotherLanguageGetsNoLibrary(t *testing.T) {
+	const zig = "load(\"@rules_dx//zig:defs.bzl\", \"zig_binary\")\n\nzig_binary(\n    name = \"tool\",\n    copts = [\"-DFACTOR=2\"],\n    csrcs = [\"twice.c\"],\n    main = \"tool.zig\",\n)\n"
+	fixture.Rerun(t, NewLanguage, zig,
+		fixture.Step{Write: map[string]string{"tool.zig": "", "twice.c": "int twice(int v) { return FACTOR * v; }\n"}, Want: map[string]string{"demo": ""}},
+		fixture.Step{Write: map[string]string{"other.c": "int other(void) { return 0; }\n"}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["other.c"]`}},
+	)
+}
+
 func TestGenerateHeaderOnly(t *testing.T) {
 	regular := []string{"helper.h"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{

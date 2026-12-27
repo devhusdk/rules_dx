@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
-# gazelle:exclude twice.c
-
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
@@ -55,6 +53,7 @@ dx_kcov_env_test(
         "zig/tests/fixtures/module_tests/area.zig",
         "zig/tests/fixtures/module_tests/square.zig",
         "zig/tests/fixtures/module_tests/tool.zig",
+        "zig/tests/fixtures/module_tests/twice.c",
     ],
     linux_platform = "//tools/platforms:linux_x86_64",
     other_platforms = ["//tools/platforms:macos_arm64"],

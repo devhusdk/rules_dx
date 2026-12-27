@@ -1,14 +1,14 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
+load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "//zig/private/quality", "@dx_quality//..."])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -96,7 +96,6 @@ SHARD_SPECS = {
 
 _NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
-_TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
 _ONLY_TEXTUAL = "the target has only files that other files include as text; they are checked in the targets that include them"
 
 def _unchecked_reason(target, resolved, tool, what):
@@ -105,7 +104,7 @@ def _unchecked_reason(target, resolved, tool, what):
         return ""
     if CcInfo not in target:
         return _NO_COMPILE
-    if all([path.rpartition(".")[2] in _TEXTUAL_EXTENSIONS for stage in resolved if stage["tool"] == tool for path in stage["sources"]]):
+    if all([path.rpartition(".")[2] in TEXTUAL_EXTENSIONS for stage in resolved if stage["tool"] == tool for path in stage["sources"]]):
         return _ONLY_TEXTUAL
     fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
 
@@ -168,6 +167,9 @@ def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
 
 def _cc_sources(target, ctx):
     srcs = getattr(ctx.rule.files, "srcs", None)
+    csrcs = getattr(ctx.rule.files, "csrcs", None)
+    if csrcs:
+        return struct(files = csrcs, error = "")
     if CcInfo not in target:
         return struct(files = srcs, error = "") if srcs != None and getattr(ctx.rule.attr, "cgo", False) else None
     hdrs = getattr(ctx.rule.files, "hdrs", None)

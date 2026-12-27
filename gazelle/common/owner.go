@@ -47,7 +47,7 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 	return rules
 })
 
-var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
+var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig", "csrcs"}
 
 var checkedAttrs = []string{"html", "refs", "values"}
 

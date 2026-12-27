@@ -402,6 +402,7 @@ _LINUX_RUNTIMES = "linux_x86_64_gnu." + GLIBC_FLOOR
 
 _PARITY_BUILTINS = {
     _LINUX_RUNTIMES: "lib/libclang_rt.builtins.a",
+    "linux_x86_64_musl": "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc_static_crt": "lib/clang_rt.builtins.lib",
@@ -411,7 +412,7 @@ _PARITY_BUILTINS = {
     prebuilt_runtimes_parity(
         name = platform.replace(".", "_"),
         testonly = True,
-        force_pic = not platform.startswith("windows_"),
+        force_pic = not platform.startswith("windows_") and not platform.endswith("_musl"),
         platform = platform,
         tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],

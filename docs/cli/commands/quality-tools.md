@@ -521,4 +521,4 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
-In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

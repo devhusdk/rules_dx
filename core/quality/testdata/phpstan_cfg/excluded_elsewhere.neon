@@ -1,0 +1,6 @@
+parameters:
+    level: max
+    excludePaths:
+        - matrix/generated
+        - matrix/phpstan_elsewhere.php
+        - matrix/optional (?)

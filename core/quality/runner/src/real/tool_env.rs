@@ -371,6 +371,7 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
             "Failed to parse API description at ",
             "Something went wrong when processing ",
         ],
+        "phpstan" => vec!["[ERROR] No files found to analyse."],
         "rubocop" => RUBOCOP_MISSING.to_vec(),
         _ => Vec::new(),
     };

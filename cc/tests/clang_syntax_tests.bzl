@@ -1,6 +1,6 @@
 """Unit tests for the clang_syntax argv rewrite."""
 
-load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv", "staged_tidy_diagnostics")
+load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv", "header_language_flags", "staged_tidy_diagnostics")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
@@ -226,6 +226,16 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "clang-tidy maps cl.exe /Wall to /W4 instead of clang-cl -Weverything",
                 clang_tidy_argv("tidy", ["cl.exe", "/W4", "/Wall", "-Wall", "/std:c++17", "/c", "a.cc"], "a.cc", _CL).argv,
                 ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/W4", "/W4", "/W4", "/std:c++17"],
+            ),
+            expect_equal(
+                "a C header without declarations is fine for every compiler",
+                [header_language_flags("c", identity) for identity in [_LLVM, _CLANG_CL, _CL]],
+                [["-xc-header"], ["/TC", "/clang:-Wno-empty-translation-unit"], ["/TC", "/wd4206"]],
+            ),
+            expect_equal(
+                "clang-tidy gets the clang name of the cl.exe flag that accepts an empty translation unit",
+                clang_tidy_argv("tidy", ["cl.exe", "/TC", "/wd4206", "/c", "a.h"], "a.h", _CL).argv,
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.h", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/TC", "/clang:-Wno-empty-translation-unit"],
             ),
             expect_equal(
                 "clang-tidy drops the cl.exe-only /external:anglebrackets that clang-cl rejects",

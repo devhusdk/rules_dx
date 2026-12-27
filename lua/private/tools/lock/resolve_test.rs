@@ -199,6 +199,34 @@ mod tests {
         }
     }
 
+    const UPSTREAM_STYLE: &str = r#"
+local name = "leaf"
+local release = "1.2.0"
+package = name
+version = ("%s-%s"):format("1.2", "0")
+source = { url = "https://example.com/" .. name .. "-1.2.tar.gz" }
+if release == "scm" then
+  source.branch = "master"
+elseif release == "dev" then
+  source.branch = "dev"
+else
+  source.tag = "v" .. release
+end
+if release ~= "scm" then source.dir = "leaf-1.2" end
+build = { type = "builtin", modules = { ["leaf"] = source.tag .. "/leaf.lua", ["pair"] = source.tag .. "/pair/init.lua" } }
+"#;
+
+    #[test]
+    fn statements_published_rockspecs_use_are_read() {
+        let dir = set(APP);
+        assert_eq!(
+            lock(dir.path(), &LeafRockspec(UPSTREAM_STYLE)),
+            Ok(Outcome::Written)
+        );
+        let written = fs::read_to_string(dir.path().join("luarocks.lock.json")).expect("lock");
+        assert!(written.contains("v1.2.0/leaf.lua"), "{written}");
+    }
+
     const PER_PLATFORM: &str = r#"
 package = "leaf"
 version = "1.2-0"

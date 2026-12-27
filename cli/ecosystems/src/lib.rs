@@ -115,6 +115,8 @@ struct Row {
     advisory_family: Option<String>,
     alt_manifests: Vec<String>,
     audit: bool,
+    #[serde(default)]
+    bundled_packages: Vec<String>,
     check: bool,
     check_backend: String,
     #[serde(skip)]
@@ -316,6 +318,16 @@ impl Ecosystem {
     #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn bundles(self, package: &str) -> bool {
+        self.row().is_some_and(|row| {
+            row.bundled_packages
+                .iter()
+                .any(|bundled| bundled == package)
+        })
     }
 
     #[must_use]

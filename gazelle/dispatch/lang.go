@@ -380,6 +380,7 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
 	common.NoticeMissingMains(args)
+	common.NoticeExcludedOnly(args)
 	common.NoticeUncheckedFiles(args)
 	l.deleted = append(l.deleted, common.DeletedPrograms(args))
 	if len(args.OtherGen) > 0 {

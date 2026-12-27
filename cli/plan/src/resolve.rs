@@ -27,7 +27,7 @@ pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, no_owner_error, parse_owners,
 };
-pub use codegen_expand::expand_codegen_roots;
+pub use codegen_expand::{expand_codegen_roots, repository_codegen_roots};
 pub use config_scope::{ScopedSources, Widened, bound_config_files, named_files, unchecked_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{

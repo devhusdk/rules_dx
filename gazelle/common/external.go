@@ -48,6 +48,10 @@ type providersManifest interface {
 	Providers(repo, name string) []label.Label
 }
 
+type coveringManifest interface {
+	Covering(repo, name string) []label.Label
+}
+
 var externalParsers = map[string]externalParser{
 	"go": {
 		Discover: registryEntry("go").Manifest,
@@ -72,7 +76,7 @@ var externalParsers = map[string]externalParser{
 	"pub": {
 		Discover:    registryEntry("pub").Lock,
 		DefaultRepo: registryEntry("pub").Hub,
-		Tag:         &lockTag{Ecosystem: "pub", Upstream: []extensionFile{{"rules_dart", "//dart/pub:extensions.bzl"}, {"rules_flutter", "//flutter/pub:extensions.bzl"}, {"rules_dx", "//flutter:extensions.bzl"}}, Hub: "name", Lock: "lock"},
+		Tag:         &lockTag{Ecosystem: "pub", Upstream: []extensionFile{{"rules_dart", "//dart/pub:extensions.bzl"}, {"rules_flutter", "//flutter/pub:extensions.bzl"}, {"rules_dx", "//flutter:extensions.bzl"}, {"rules_dx", "//dart/private/tools:extensions.bzl"}}, Hub: "name", Lock: "lock"},
 		Parse:       parsePubLockManifest,
 	},
 	"julia": {
@@ -494,8 +498,29 @@ func externalProviders(c *config.Config, ecosystem, name string) []label.Label {
 	return out
 }
 
+func coveringExternal(c *config.Config, ecosystem, name string) []label.Label {
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" {
+		return nil
+	}
+	var out []label.Label
+	for _, src := range slices.Concat(order.groups...) {
+		if manifest, ok := src.Manifest.(coveringManifest); ok {
+			out = append(out, manifest.Covering(src.apparentRepo(), name)...)
+		}
+	}
+	return out
+}
+
 func writtenExternal(c *config.Config, ecosystem, name string, depended, inPackage []label.Label) ([]label.Label, string) {
 	found, hint := ExternalLabels(c, ecosystem, name)
+	if len(found) == 1 && !slices.Contains(depended, found[0]) {
+		for _, l := range coveringExternal(c, ecosystem, name) {
+			if l.Repo == found[0].Repo && l.Pkg == found[0].Pkg && slices.Contains(depended, l) {
+				return []label.Label{l}, hint
+			}
+		}
+	}
 	if len(found) == 0 {
 		for _, l := range sharedHubLabels(c, ecosystem, name) {
 			if slices.Contains(depended, l) {

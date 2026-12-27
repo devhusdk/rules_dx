@@ -4,6 +4,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo", "helper_attr", "helper_target")
+load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "replay_aspect_requiring", "replay_tool")
@@ -22,7 +23,8 @@ _ToolsInfo = provider(
 )
 
 def _tools_aspect_impl(_target, ctx):
-    tools = [ctx.attr._dart_summary_analyzer] + [helper_target(dep) for dep in [ctx.attr._jvm_host, ctx.attr._quality_exec, ctx.attr._quality_plan]]
+    upstream = single_target(getattr(ctx.rule.attr, "upstream", None))
+    tools = (upstream[_ToolsInfo].tools if upstream and _ToolsInfo in upstream else []) + [ctx.attr._dart_summary_analyzer] + [helper_target(dep) for dep in [ctx.attr._jvm_host, ctx.attr._quality_exec, ctx.attr._quality_plan]]
     for name in TOOL_DEFAULTS:
         flag = getattr(ctx.attr, "_" + name)
         tools.append(flag[DxQualityToolInfo].binary if DxQualityToolInfo in flag else flag)
@@ -31,6 +33,7 @@ def _tools_aspect_impl(_target, ctx):
 _tools_aspect = aspect(
     implementation = _tools_aspect_impl,
     doc = "Finds the tools of the quality actions, whose runfiles trees a replay stages.",
+    attr_aspects = ["upstream"],
     attrs = {
         "_dart_summary_analyzer": attr.label(cfg = "exec", default = "@dart_analyzer_source//:summary_analyzer", executable = True),
         "_jvm_host": helper_attr("jvm_host"),

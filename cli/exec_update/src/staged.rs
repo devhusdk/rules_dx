@@ -3,7 +3,7 @@ use alloc::collections::BTreeMap;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_path_resolve::workspace;
-use dx_update::backend::StagedRun;
+use dx_update::backend::{StagedRun, StagedTool};
 use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
@@ -100,9 +100,65 @@ pub(super) fn run_staged_core(
         .iter()
         .map(|rel| (file_name(rel), rel))
         .collect();
+    let raised = raised_go_line(run, &staged_inputs, &mut generated);
     check_generated(run, &declared, &staged_inputs, &mut generated)
         .map_err(|error| failed(DxError::failure(error)))?;
-    Ok(differing_locks(workspace, &declared, &generated))
+    let mut differing = differing_locks(workspace, &declared, &generated);
+    if let Some((rel, bytes)) = raised {
+        let current = workspace::resolve_target_in_workspace(workspace, &rel).and_then(fs::read);
+        if current.ok().as_ref() != staged_inputs.get(file_name(&rel)) {
+            return Err(failed(DxError::failure(format!(
+                "{rel} changed while {} ran; run it again",
+                run.tool_name()
+            ))));
+        }
+        differing.push((rel, bytes));
+    }
+    Ok(differing)
+}
+
+fn raised_go_line(
+    run: &StagedRun,
+    staged_inputs: &BTreeMap<String, Vec<u8>>,
+    generated: &mut BTreeMap<String, Vec<u8>>,
+) -> Option<Differing> {
+    if run.tool != StagedTool::GoModDownload {
+        return None;
+    }
+    let rel = run.inputs.iter().find(|rel| file_name(rel) == "go.mod")?;
+    let name = file_name(rel);
+    let text = with_go_line_of(staged_inputs.get(name)?, generated.get(name)?)?;
+    let _generated = generated.remove(name);
+    Some((rel.clone(), text))
+}
+
+fn with_go_line_of(before: &[u8], after: &[u8]) -> Option<Vec<u8>> {
+    let before = core::str::from_utf8(before).ok()?;
+    let read = |text: &str| {
+        let mut file = dx_gomod::parse_mod(text).ok()?;
+        file.require
+            .sort_by(|left, right| left.module.cmp(&right.module));
+        Some(file)
+    };
+    let old = read(before)?;
+    let mut new = read(core::str::from_utf8(after).ok()?)?;
+    let version = new.go.clone().filter(|_| new.go != old.go)?;
+    new.go.clone_from(&old.go);
+    if new != old {
+        return None;
+    }
+    let previous = old.go?;
+    let text: String = before
+        .split_inclusive('\n')
+        .map(|line| {
+            if line.split_whitespace().next() == Some("go") {
+                line.replacen(&previous, &version, 1)
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    Some(text.into_bytes())
 }
 
 fn stage_inputs(
@@ -267,7 +323,6 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
 mod tests {
     use super::*;
     use dx_process::ChildStatus;
-    use dx_update::backend::StagedTool;
 
     const LOCK: &str = "app/go.sum";
 
@@ -320,6 +375,56 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         assert!(name.starts_with("dx-staged-go-"), "{name}");
+    }
+
+    #[test]
+    fn only_the_go_line_that_go_raises_is_written_into_go_mod() {
+        const BEFORE: &str = "module m\r\n\r\ngo 1.24 // floor\r\n\r\nexclude x.example/x v1.0.0\r\nrequire (\r\n\ta.example/a v1.0.0\r\n)\r\n";
+        let cases = [
+            (
+                "module m\n\ngo 1.26.0\n\nrequire a.example/a v1.0.0\n",
+                false,
+                Some(BEFORE.replace("go 1.24", "go 1.26.0")),
+            ),
+            (
+                "module m\n\ngo 1.26.0\n\nrequire a.example/a v1.1.0\n",
+                false,
+                None,
+            ),
+            (
+                "module m\n\ngo 1.26.0\n\nrequire a.example/a v1.0.0\n",
+                true,
+                None,
+            ),
+        ];
+        for (after, edited_meanwhile, written) in cases {
+            let dir = repository();
+            let manifest = dir.path().join("app/go.mod");
+            fs::write(&manifest, BEFORE).expect("manifest");
+            let got = run_staged_core(&go_run(), dir.path(), "go", "refresh", &mut |argv, _| {
+                let out = Path::new(&argv[2]);
+                fs::write(out.join("go.mod"), after).expect("generated manifest");
+                fs::write(out.join("go.sum"), "new\n").expect("generated sums");
+                if edited_meanwhile {
+                    fs::write(&manifest, "module mine\n").expect("edit");
+                }
+                ToolRun {
+                    launched: Ok(ChildStatus::exited(0)),
+                    wrote: None,
+                }
+            });
+            let found = got.map(|differing| {
+                write_outputs(dir.path(), differing).expect("written");
+                files(dir.path())
+            });
+            match (found, written) {
+                (Ok(found), Some(written)) => {
+                    assert_eq!(found, [Some(written), Some("new\n".to_owned())]);
+                }
+                (Err(_), None) => {}
+                (found, _) => panic!("{after}: {}", found.is_ok()),
+            }
+        }
     }
 
     #[test]

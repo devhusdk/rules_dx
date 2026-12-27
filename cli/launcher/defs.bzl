@@ -6,14 +6,14 @@ load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//..."])
 
-def native_launcher_attrs(launcher = Label("@dx_prebuilt//:launcher"), cfg = no_coverage_transition):
-    """Returns the attributes of a rule that runs the native launcher built from `launcher` for the configuration `cfg`."""
+def _native_launcher_attrs(cfg):
+    """Returns the attributes of a rule that runs the native launcher for the configuration `cfg`."""
     return {
-        "_exec_launcher": attr.label(default = launcher, executable = True, cfg = cfg, doc = "The native launcher."),
+        "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = cfg, doc = "The native launcher."),
         "_windows_os": windows_os_attr(),
     }
 
-NATIVE_LAUNCHER_ATTRS = native_launcher_attrs()
+NATIVE_LAUNCHER_ATTRS = _native_launcher_attrs(no_coverage_transition)
 
 DxLaunchInfo = provider(
     doc = "The descriptor of a native launcher, for a rule that runs the launcher from another path.",
@@ -49,7 +49,7 @@ def script_launcher(ctx, program, script, runtime):
 def _runtime_launcher_attrs(cfg):
     return {
         "_runtime": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = cfg, doc = "dx-runtime, whose helper the launcher runs."),
-    } | native_launcher_attrs(cfg = cfg)
+    } | _native_launcher_attrs(cfg)
 
 RUNTIME_LAUNCHER_ATTRS = _runtime_launcher_attrs(no_coverage_transition)
 

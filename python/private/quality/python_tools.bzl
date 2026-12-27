@@ -25,7 +25,7 @@ TOOLS = [
         suppressions = own_guard("ruff_suppression"),
         adapters = {"lint": ["python", "python_stub"]},
         concerns = {"lint": "docstrings"},
-        config = config(suffixes = [".toml"], ext = "toml", comment = "#", ships_config = True),
+        config = config(suffixes = [".toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "pydoclint"),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -140,7 +140,7 @@ TOOLS = [
             ignore(["ty: ignore"], [".py", ".pyi"], pattern = "\\bty *: *ignore", enforced_by = "blanket-ignore-comment"),
         ]),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
-        config = config(suffixes = [".toml"], ships_config = True),
+        config = config(suffixes = [".toml"], ships_config = True, pyproject_table = "ty", unread = ["ty.toml"]),
         severity = severity(default = "error", categories = {"not-a-python-notebook": "info"}),
         support = [
             row(

@@ -46,7 +46,7 @@ A scope is a label such as `//app:parse_bench`, a pattern such as `//pkg/...`, o
 
 ## How it runs
 
-`dx bench` runs each `dx-bench` test once, alone. It passes Bazel `--runs_per_test=1 --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1 --test_env=DX_BENCH_HOST=<host>`.
+`dx bench` runs each `dx-bench` test once, alone. It passes Bazel `--runs_per_test=1 --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1 --test_env=DX_BENCH_HOST=<host> --test_timeout=900,-1,-1,-1`. The last flag gives a `small` benchmark 900 seconds, so set `timeout` yourself only when it needs more.
 
 `<host>` is `<os>-<arch>-<cpu model>-<cores>`, for example `linux-x86_64-amd-epyc-7b13-16`. It holds no hostname, user name, or path.
 
@@ -58,7 +58,7 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
 
 Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
-`dx test //...` also runs `dx-bench` tests, as plain tests.
+`dx test //...` also runs `dx-bench` tests, as plain tests. The `go_bench`, `rust_bench`, `cc_bench` and `haskell_bench` targets then run each benchmark once, to prove that it works, and do not measure it.
 
 ## Write a benchmark
 
@@ -93,7 +93,7 @@ A test that passes but writes no `dx-bench.json`, or an invalid one, fails the r
 
 ### `<lang>_bench` macros
 
-Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
+Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`.. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
 
 Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`. Both get `target_compatible_with` and `deprecation`. A bench target is always `testonly`, so `testonly = False` is an error.
 

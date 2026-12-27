@@ -74,5 +74,4 @@ common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
 
-try-import %workspace%/.cache/dx/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

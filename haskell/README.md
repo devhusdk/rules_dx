@@ -7,7 +7,8 @@ The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.ht
 
 ### Lock Hackage dependencies
 
-You need a directory with `.cabal` files and a `cabal.project`. Then:
+You need a `cabal.project`, with the `.cabal` files beside it or in the folders
+that its `packages` field names. Then:
 
 1. Run `dx generate --apply`. For a `cabal.project` at the workspace root it
    writes `cabal.project.freeze` and `cabal.lock.json`, and adds the lock to

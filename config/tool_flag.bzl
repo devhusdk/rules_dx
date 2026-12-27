@@ -12,7 +12,7 @@ TOOL_HOSTED_JARS = {
     "tool_google_java_format": "//java/private/quality/tools:google_java_format_hosted",
     "tool_ktfmt": "//java/private/quality/tools:ktfmt_hosted",
     "tool_pmd": "//java/private/quality/tools:pmd_hosted",
-    "tool_scalafix": "//java/private/quality/tools:scalafix_hosted",
+    "tool_scalafix": "@dx_scala_toolchains//:scalafix_hosted_impl",
     "tool_spotbugs": "//java/private/quality/tools:spotbugs_hosted",
 }
 

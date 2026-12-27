@@ -46,6 +46,7 @@ pub(crate) enum Step {
         archives: Vec<(String, String)>,
         dune: String,
         package: String,
+        shared: Vec<(String, String)>,
         shell: Option<String>,
         stubs: Vec<(String, String)>,
         tree: String,
@@ -138,6 +139,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
+            shared: pairs(&found, "shared")?,
             shell: found
                 .get("shell")
                 .and_then(|values| values.first())
@@ -549,6 +551,7 @@ pub(crate) fn unlisted_stubs(
 struct Installed<'request> {
     archives: &'request [(String, String)],
     package: &'request str,
+    shared: &'request [(String, String)],
     stubs: &'request [(String, String)],
     tree: &'request str,
 }
@@ -562,6 +565,7 @@ fn install_library(
     let &Installed {
         archives,
         package,
+        shared,
         stubs,
         tree,
     } = installed;
@@ -586,8 +590,14 @@ fn install_library(
     if tools.is_dir() {
         copy_tree(&tools, &output.join(TOOLS))?;
     }
-    for (name, to) in archives.iter().chain(stubs) {
-        let built = lib.join(name);
+    let shared_lib = install.join("lib/stublibs");
+    let files = archives
+        .iter()
+        .chain(stubs)
+        .map(|file| (&lib, file))
+        .chain(shared.iter().map(|file| (&shared_lib, file)));
+    for (from, (name, to)) in files {
+        let built = from.join(name);
         let target = root.join(to);
         if built.is_file() {
             copy_tree(&built, &target)?;
@@ -662,6 +672,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             archives,
             dune,
             package,
+            shared,
             shell,
             stubs,
             tree,
@@ -684,6 +695,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
                 &Installed {
                     archives,
                     package,
+                    shared,
                     stubs,
                     tree,
                 },

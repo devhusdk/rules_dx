@@ -63,6 +63,7 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
             dir: directory.to_owned(),
             ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
+            members: Vec::new(),
             resolver: hub.resolver.clone().expect("resolver"),
             unread: None,
         }
@@ -147,6 +148,7 @@ fn a_terraform_hub_resolves_beside_either_kind_of_file() {
             dir: name.to_owned(),
             ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
+            members: Vec::new(),
             resolver: hub.resolver.clone().expect("resolver"),
             unread: None,
         })

@@ -128,6 +128,12 @@ def typescript_needs_typecheck_gate(ts_kwargs):
     """Returns whether a ts_project's emit skips type-checking, so a separate tsc run must gate it: an isolated typecheck, rules_ts's default False when unset, or a transpiler other than tsc."""
     return ts_kwargs.get("isolated_typecheck", False) != False or ts_kwargs["transpiler"] != "tsc"
 
+def typescript_test_compile_kwargs(ts_kwargs):
+    """Returns ts_project kwargs for a test: a tsc that would check while it compiles only compiles, so a type error leaves the test runnable and the separate type check reports it."""
+    if ts_kwargs.get("isolated_typecheck", None) != False:
+        return ts_kwargs
+    return ts_kwargs | {"args": (ts_kwargs.get("args", None) or []) + ["--noCheck"]}
+
 def typescript_project_defaults(kwargs):
     """Returns kwargs with declarations on and the tsconfig of the root package, for those unset. With extends, an unset tsconfig is one that adds nothing to it. Unless the target asks for declarations, a source whose declarations tsc cannot write stands in for them."""
     tsconfig = kwargs.get("tsconfig", None)
@@ -241,21 +247,36 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration files, which dx checks too. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
+def _typed_options(typed, package, types, generated):
+    """Returns the compilerOptions of the config that replaces the types of its base or adds generated ones."""
+    if not generated:
+        return {"types": types}
+    ups = len(package.split("/")) + 1 if package else 1
+    return {
+        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + [
+            relative_file(directory.path + "/dx_types", typed.path)
+            for directory in generated
+            if directory.is_directory
+        ],
+        "types": ["dx"] + types,
+    }
+
 def _ts_config_impl(ctx):
     quality = dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))
-    if not ctx.attr.types:
+    generated = ctx.files.generated_types
+    if not ctx.attr.types and not generated:
         return ctx.super() + [quality]
     default, js, config = ctx.super()
     src = default.files.to_list()[0]
     typed = ctx.actions.declare_file("dx_tsconfig/%s.json" % ctx.label.name)
     ctx.actions.write(typed, json.encode({
-        "compilerOptions": {"types": ctx.attr.types},
+        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated),
         "extends": relative_file(src.path, typed.path),
     }))
     return [
         DefaultInfo(files = depset([typed]), runfiles = default.default_runfiles),
         js,
-        _TsConfigInfo(deps = depset([typed], transitive = [config.deps])),
+        _TsConfigInfo(deps = depset([typed] + generated, transitive = [config.deps])),
         quality,
     ]
 
@@ -264,7 +285,8 @@ ts_config = rule(
     doc = "The upstream ts_config that also owns its src for dx quality.",
     parent = _ts_config,
     attrs = {
-        "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src."),
+        "generated_types": attr.label(allow_files = True, doc = "A framework_types target whose generated types every target that uses this config also sees."),
+        "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src, unless generated_types is set."),
     },
 )
 
@@ -385,7 +407,7 @@ def typescript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
     return node_test_runner_rejection("typescript_test", name, runner, node_modules, main, kwargs)
 
-def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, testonly = True, size = "small"):
+def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, testonly = True, size = "small", is_test = False):
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
     ts_kwargs = {}
     if deps != None:
@@ -403,6 +425,8 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
         ts_kwargs["isolated_typecheck"] = isolated_typecheck
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
     scoped = _dx_scoped_tsconfig(typescript_project_defaults(ts_kwargs), upstream_srcs)
+    if is_test:
+        scoped = typescript_test_compile_kwargs(scoped)
     dx_ts_project(
         name = name + "_ts_upstream",
         srcs = upstream_srcs,
@@ -410,7 +434,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
         visibility = ["//visibility:private"],
         **scoped,
     )
-    if typescript_needs_typecheck_gate(scoped):
+    if is_test or typescript_needs_typecheck_gate(scoped):
         tsc_gate(
             name = name + "_typecheck",
             project = ":" + name + "_ts_upstream",
@@ -434,7 +458,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     if runner_rejection != None:
         fail(runner_rejection)
     inputs = node_test_inputs(runner, node_modules, package_json)
-    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs)
+    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, is_test = True)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}

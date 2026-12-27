@@ -3,8 +3,10 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//elixir/private:compile.bzl", "test_app")
+load("//elixir/private:providers.bzl", "ElixirTestInfo")
 load("//elixir/private/tools:launcher.bzl", "elixir_root_key", "erl_descriptor_lines", "launcher_key")
-load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
+load("//erlang/private:erl_libs.bzl", "distinct", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility("private")
@@ -19,12 +21,18 @@ def _ex_unit_test_impl(ctx):
     toolchain = ctx.toolchains[_ELIXIR_TOOLCHAIN_TYPE]
     otp = toolchain.otpinfo
     elixir = toolchain.elixirinfo
-    erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
+    erl_libs = erl_libs_roots(flat_deps([test_app(dep) for dep in ctx.attr.deps]))
+    tested = [dep[ElixirTestInfo] for dep in ctx.attr.deps if ElixirTestInfo in dep]
+    config_files = depset(transitive = [info.files for info in tested])
     script_lines = ["arg=ex_unit", "arg=--package", "arg=" + ctx.label.package]
     for root in erl_libs.runfiles_roots:
         script_lines += ["arg=--erl-lib", "arg=" + root]
-    for f in ctx.files.srcs + ctx.files.data:
+    for f in ctx.files.srcs + ctx.files.data + config_files.to_list():
         script_lines += ["arg=--stage", "arg=" + f.path, "path=" + rlocation_path(ctx, f)]
+    for config in distinct([config for info in tested for config in info.configs]):
+        script_lines += ["arg=--mix-config", "arg=" + config.env + ":" + config.entry.path]
+    for dep in ctx.attr.deps:
+        script_lines += ["arg=--app", "arg=" + dep[ErlangAppInfo].app_name]
     for opt in ctx.attr.elixir_opts:
         if "\n" in opt:
             fail("{}: elixir_opts entries cannot hold a newline: {}".format(ctx.label, repr(opt)))
@@ -42,7 +50,7 @@ def _ex_unit_test_impl(ctx):
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
     runfiles = launcher_runfiles.merge(ctx.runfiles(
         files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data,
-        transitive_files = depset(transitive = [otp.tree, elixir.tree, erl_libs.files]),
+        transitive_files = depset(transitive = [otp.tree, elixir.tree, erl_libs.files, config_files]),
     )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]
 
@@ -52,7 +60,7 @@ ex_unit_test = rule(
     test = True,
     attrs = dict(NATIVE_LAUNCHER_ATTRS, **{
         "data": attr.label_list(allow_files = True, doc = "Files the tests read, copied next to the scripts."),
-        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load."),
+        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications started before the tests."),
         "elixir_opts": attr.string_list(doc = "elixir options before the test scripts."),
         "srcs": attr.label_list(allow_files = [".exs"], mandatory = True, doc = "Test scripts, required in order."),
         "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),

@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::BuildMode;
     use crate::resolve::FakeQuery;
     use crate::resolve::NeverQuery;
     use crate::resolve::rule_graph::packages_expression;
@@ -586,9 +585,11 @@ mod tests {
             FakeQuery::ok("True|release|None|True|||out/app.spdx.json\n"),
             FakeQuery::ok("True|release|None|True|1MB|out/stamp\n"),
         ]);
-        let with = check_deployable("//d:p", &workspace, &query, &[]).expect("seven fields");
+        let with = check_deployable("//d:p", BuildMode::Release, &workspace, &query, &[])
+            .expect("seven fields");
         assert_eq!(with.sbom, "out/app.spdx.json");
-        let without = check_deployable("//d:p", &workspace, &query, &[]).expect("six fields");
+        let without = check_deployable("//d:p", BuildMode::Release, &workspace, &query, &[])
+            .expect("six fields");
         assert_eq!(without.sbom, "");
         assert_eq!(without.size_stamp, "out/stamp");
     }
@@ -607,6 +608,7 @@ use super::{
     QueryFailure, QueryRunner, ResolveError, exclude, files_graph, parse_owners, quote_set,
     resolve, run_label_query,
 };
+use crate::args::BuildMode;
 use crate::plan;
 use core::str;
 use std::collections::HashSet;
@@ -962,19 +964,32 @@ pub fn release_deployments(
 
 fn deploy_starlark_expr() -> String {
     const PROVIDER: &str = "//deploy/private:deployment.bzl%DeployInfo";
+    let info = format!(
+        "(providers(target).get('{PROVIDER}', None) or \
+         providers(target).get('@@rules_dx+{PROVIDER}', None))"
+    );
     format!(
-        "(str(providers(target).get('{PROVIDER}', None) != None)) + '|' + \
-         ((str(providers(target).get('{PROVIDER}', None).build_mode) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
-         ((str(providers(target).get('{PROVIDER}', None).app) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
+        "str({info} != None) + '|' + \
+         (str({info}.build_mode) if {info} != None else 'NONE') + '|' + \
+         (str({info}.app) if {info} != None else 'NONE') + '|' + \
          str(target.files_to_run.executable != None) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).size_budget if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).size_stamp if providers(target).get('{PROVIDER}', None) != None else '')) + '|' + \
-         ((providers(target).get('{PROVIDER}', None).sbom if providers(target).get('{PROVIDER}', None) != None else ''))"
+         ({info}.size_budget if {info} != None else '') + '|' + \
+         ({info}.size_stamp if {info} != None else '') + '|' + \
+         ({info}.sbom if {info} != None else '')"
     )
 }
 
-fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<String>, ResolveError> {
-    let mut argv = starlark_cquery_argv(&deploy_starlark_expr(), label, &[], startup_options)?;
+fn deploy_query_argv(
+    label: &str,
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let mut argv = starlark_cquery_argv(
+        &deploy_starlark_expr(),
+        label,
+        &[build_mode.config_flag()],
+        startup_options,
+    )?;
     argv.extend(["--".to_owned(), label.to_owned()]);
     Ok(argv)
 }
@@ -982,11 +997,12 @@ fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<Stri
 #[inline]
 pub fn check_deployable(
     label: &str,
+    build_mode: BuildMode,
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<DeployInfo, ResolveError> {
-    let argv = deploy_query_argv(label, startup_options)?;
+    let argv = deploy_query_argv(label, build_mode, startup_options)?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
     let malformed = |detail: &str| {
         ResolveError::query(

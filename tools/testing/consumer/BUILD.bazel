@@ -246,7 +246,10 @@ analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
     srcs = ["//:module_srcs"] + ["//{}:module_srcs".format(member) for member in CARGO_MEMBERS],
-    visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES + [
+        "//patches:__pkg__",
+        "//patches/llvm/tests:__pkg__",
+    ],
 )
 
 filegroup(

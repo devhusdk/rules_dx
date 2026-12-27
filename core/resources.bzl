@@ -23,7 +23,7 @@ def dx_dart_doc_resources(_os_name, inputs_size):
     return {"cpu": 1, "memory": 512 if inputs_size < 1500 else 1536}
 
 def dx_node_resources(_os_name, _inputs_size):
-    """Resource set for a type-aware node or .NET linter, measured below 420 MB and 1.7 cores for a short burst, or a tsc or fsc check, measured up to 237 MB."""
+    """Resource set for a type-aware node or .NET linter, measured below 420 MB and 1.7 cores for a short burst, or a tsc or fsc check or a TypeDoc or .NET API extraction, measured up to 263 MB on about one core."""
     return {"cpu": 1, "memory": 640}
 
 def dx_jvm_lint_resources(_os_name, _inputs_size):

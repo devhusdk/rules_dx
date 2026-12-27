@@ -8,7 +8,8 @@
 
 - (void)testRunsInTheLedgerApp {
   XCTAssertNotNil(UIApplication.sharedApplication.delegate);
-  XCTAssertEqualObjects(NSBundle.mainBundle.bundleIdentifier, @"com.example.ledger");
+  XCTAssertEqualObjects(NSBundle.mainBundle.bundleIdentifier,
+                        @"com.example.ledger");
 }
 
 @end

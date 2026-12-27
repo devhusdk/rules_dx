@@ -11,17 +11,10 @@ use serde_json::{Value, from_str, json};
 use std::fs;
 
 #[test]
-fn editor_settings_are_pretty_and_only_for_the_repo_families() {
+fn editor_settings_are_only_for_the_repo_families() {
     let java: BTreeSet<String> = [".java".to_owned()].into();
     let text = render_editor_settings(&java, &EditorTools::default());
     let value: Value = from_str(&text).expect("json");
-    assert_eq!(
-        text,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&value).expect("pretty")
-        )
-    );
     assert_eq!(
         value,
         json!({
@@ -204,13 +197,6 @@ fn editor_settings_use_plugin_paths() {
     assert_eq!(
         parsed["clangd.path"],
         Value::from("${workspaceFolder}/.cache/dx/bin/clangd")
-    );
-    assert_eq!(
-        settings,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&parsed).expect("pretty")
-        )
     );
     let keys: BTreeSet<&str> = parsed
         .as_object()

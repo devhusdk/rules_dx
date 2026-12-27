@@ -45,7 +45,8 @@ fn every_planned_command_uses_the_name_the_module_gives_rules_dx() {
         let plan = plan_build(command, &scope, &[], BEP, &[]).expect("quality");
         planned.push((command.name().to_owned(), plan.argv));
     }
-    let sync = plan_managed(Command::Sync, &SetupScope::Repository, &[], BEP, &[]).expect("sync");
+    let sync =
+        plan_managed(Command::Sync, &SetupScope::Repository, &[], &[], BEP, &[]).expect("sync");
     planned.push(("sync".to_owned(), sync.argv));
     for verb in [
         WorkflowVerb::Bench,

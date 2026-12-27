@@ -19,6 +19,7 @@ const (
 	tkKey
 	tkAtom
 	tkString
+	tkNumber
 	tkPunct
 )
 
@@ -27,6 +28,7 @@ type token struct {
 	val      string
 	interp   bool
 	afterDot bool
+	charlist bool
 }
 
 func (t token) is(kind tokKind, val string) bool { return t.kind == kind && t.val == val }
@@ -75,7 +77,8 @@ func (l *lexer) code(nested bool) {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
 			l.i++
 		case c == '"' || c == '\'':
-			l.str(c, true)
+			idx := l.str(c, true)
+			l.toks[idx].charlist = c == '\''
 		case c == '~' && (isLower(l.peek(1)) || isUpper(l.peek(1))) && l.sigil():
 		case c == '?':
 			l.i++
@@ -93,10 +96,12 @@ func (l *lexer) code(nested bool) {
 		case isIdentStart(c):
 			l.ident()
 		case isDigit(c):
+			start := l.i
 			l.i++
 			for l.i < len(l.s) && (isIdentChar(l.s[l.i]) || (l.s[l.i] == '.' && isDigit(l.peek(1)))) {
 				l.i++
 			}
+			l.emit(token{kind: tkNumber, val: l.s[start:l.i]})
 		case c == '{':
 			depth++
 			l.i++
@@ -483,7 +488,7 @@ func analyze(content []byte) fileInfo {
 			if module, ok := erlangModule(t); ok && at(i+1).is(tkPunct, ".") && at(i+2).kind == tkIdent && at(i+2).afterDot {
 				refer(module, true)
 			}
-		case tkNone, tkPunct:
+		case tkNone, tkNumber, tkPunct:
 		}
 	}
 	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: refs, strings: texts}

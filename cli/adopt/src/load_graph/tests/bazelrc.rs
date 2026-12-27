@@ -1,4 +1,4 @@
-use crate::load_graph::bazelrc::bazelrc_flag_targets;
+use crate::load_graph::bazelrc::{bazelrc_flag_names, bazelrc_flag_targets};
 use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 
@@ -53,4 +53,24 @@ fn bazelrc_flag_targets_read_every_flag_form_and_module_name() {
             "//tools:value".to_owned(),
         ])
     );
+}
+
+#[test]
+fn bazelrc_flag_names_read_every_flag_form_and_fail_on_a_file_they_cannot_read() {
+    let scratch = dx_test_scratch::tempdir("dx-load-flag-names-");
+    let root = scratch.path();
+    assert_eq!(bazelrc_flag_names(root).unwrap(), BTreeSet::new());
+    write(
+        root,
+        ".bazelrc",
+        "build --@a//:one=//x --@a//:two //y # --@a//:comment\n# build --@a//:off=//x\nbuild --@a//:last\n",
+    )
+    .unwrap();
+    assert_eq!(
+        bazelrc_flag_names(root).unwrap(),
+        BTreeSet::from(["@a//:last", "@a//:one", "@a//:two"].map(str::to_owned))
+    );
+    std::fs::write(root.join(".bazelrc"), b"build --@a//:one=\xff\n").unwrap();
+    let error = bazelrc_flag_names(root).unwrap_err();
+    assert!(error.to_string().contains(".bazelrc"), "{error}");
 }

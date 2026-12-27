@@ -21,6 +21,7 @@ dx_bench_output_test(
         ":parse_bench_bin",
         "//cc/private/bench:bench_run",
     ],
+    env = {"BENCH_ONCE": "1"},
     names = [
         "BM_Parse ns",
         "BM_Parse/\"a,b\"\\c ns",

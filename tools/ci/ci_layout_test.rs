@@ -4,16 +4,16 @@ mod tests {
     use std::path::Path;
 
     use ci_workflow::{Outcome, string_of, truthy};
-    use dx_plan::args::Command;
     use serde_json::{Value, json};
 
+    const CI: &str = ".github/workflows/ci.yml";
     const TESTED_MERGE: &str = ".github/workflows/tested-merge.yml";
     const PUBLISH: &str = ".github/workflows/publish-updates.yml";
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const OFF: &str = "tools/ci/ci_workflow/off.json";
     const EXPECTED: &[&str] = &[
-        ".github/workflows/ci.yml:check",
-        ".github/workflows/ci.yml:coverage",
+        ".github/workflows/ci.yml:dx",
+        ".github/workflows/ci.yml:windows-without-symlinks",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt-pins.yml:attested",
     ];
@@ -82,76 +82,18 @@ mod tests {
         }
     }
 
-    fn check_job() -> Value {
-        ci_workflow::job(".github/workflows/ci.yml", "check").expect("check job")
-    }
-
     fn text_at<'job>(job: &'job Value, pointer: &str) -> &'job str {
         job.pointer(pointer)
             .and_then(Value::as_str)
-            .unwrap_or_else(|| panic!("check job has no string at {pointer}"))
-    }
-
-    struct Leg {
-        platform: String,
-        symlinks: String,
-    }
-
-    impl Leg {
-        fn context<'leg>(&'leg self, artifact_suffix: &'leg str) -> Vec<(&'leg str, &'leg str)> {
-            vec![
-                ("env.ARTIFACT_SUFFIX", artifact_suffix),
-                ("matrix.platform", &self.platform),
-                ("matrix.symlinks", &self.symlinks),
-            ]
-        }
-    }
-
-    fn check_legs(job: &Value) -> Vec<Leg> {
-        let platforms = evaluate(text_at(job, "/strategy/matrix/platform"), &[]);
-        let list = |value: Option<&Value>| -> Vec<Value> {
-            value.and_then(Value::as_array).expect("a list").clone()
-        };
-        let mut legs = Vec::new();
-        for platform in list(Some(&platforms)) {
-            for symlinks in list(job.pointer("/strategy/matrix/symlinks")) {
-                legs.push(Leg {
-                    platform: string_of(&platform),
-                    symlinks: string_of(&symlinks),
-                });
-            }
-        }
-        let crossed = legs.len();
-        for row in list(job.pointer("/strategy/matrix/include")) {
-            let leg = Leg {
-                platform: text_at(&row, "/platform").to_owned(),
-                symlinks: text_at(&row, "/symlinks").to_owned(),
-            };
-            assert!(
-                !legs[..crossed]
-                    .iter()
-                    .any(|known| known.platform == leg.platform && known.symlinks == leg.symlinks),
-                "the include row of {} adds no job",
-                leg.platform
-            );
-            legs.push(leg);
-        }
-        legs
-    }
-
-    fn check_names(job: &Value) -> BTreeSet<String> {
-        check_legs(job)
-            .iter()
-            .map(|leg| interpolate(text_at(job, "/name"), &leg.context("")))
-            .collect()
+            .unwrap_or_else(|| panic!("job has no string at {pointer}"))
     }
 
     #[test]
-    fn main_requires_every_check_job() {
+    fn main_requires_the_aggregate_job_of_the_users_workflow() {
         let ruleset: Value =
             serde_json::from_str(&dx_testing::read(&dx_testing::env_file("DX_MAIN_RULESET")))
                 .expect("the ruleset parses");
-        let required: BTreeSet<String> = ruleset
+        let required: Vec<String> = ruleset
             .get("rules")
             .and_then(Value::as_array)
             .expect("rules")
@@ -160,79 +102,20 @@ mod tests {
             .flat_map(|checks| checks.as_array().expect("a list of checks"))
             .map(|check| text_at(check, "/context").to_owned())
             .collect();
-        assert_eq!(required, check_names(&check_job()));
+        let dx = ci_workflow::job(CI, "dx").expect("dx job");
+        let users = ci_workflow::called_workflow(&dx).expect("dx calls a workflow");
+        let aggregate = ci_workflow::job(users, "dx-ci").expect("dx-ci job");
+        assert_eq!(required, [format!("dx / {}", text_at(&aggregate, "/name"))]);
     }
 
     #[test]
-    fn every_windows_host_is_also_checked_without_symlinks() {
-        let job = check_job();
-        let names = check_names(&job);
-        let hosts = evaluate(text_at(&job, "/strategy/matrix/platform"), &[]);
-        let mut expected = BTreeSet::new();
-        for host in hosts
-            .as_array()
-            .expect("platform list")
-            .iter()
-            .map(string_of)
-        {
-            if host.starts_with("windows_") {
-                let _new = expected.insert(format!("check ({host}, symlinks off)"));
-            }
-            let _new = expected.insert(format!("check ({host})"));
-        }
-        assert_eq!(names, expected);
-    }
-
-    #[test]
-    fn check_jobs_of_one_run_do_not_overwrite_artifacts() {
-        let job = check_job();
-        let steps = ci_workflow::steps_of(&job);
-        let legs = check_legs(&job);
-        let mut artifacts = Vec::new();
-        for leg in &legs {
-            let suffix = interpolate(text_at(&job, "/env/ARTIFACT_SUFFIX"), &leg.context(""));
-            let context = leg.context(&suffix);
-            for step in steps {
-                let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
-                if uses.contains("/upload-") {
-                    artifacts.push(interpolate(text_at(step, "/with/name"), &context));
-                }
-            }
-        }
-        assert!(!artifacts.is_empty(), "the check job uploads nothing");
-        let distinct: BTreeSet<&String> = artifacts.iter().collect();
-        assert_eq!(distinct.len(), artifacts.len(), "{artifacts:?}");
-    }
-
-    fn dx_check_step() -> Value {
-        dx_check_step_of(&check_job())
-    }
-
-    fn dx_check_step_of(job: &Value) -> Value {
-        ci_workflow::steps_of(job)
-            .iter()
-            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
-            .expect("dx check step")
-            .clone()
-    }
-
-    #[test]
-    fn an_update_is_checked_on_the_same_hosts_and_scope_as_every_change() {
-        let checks = |job: &Value| -> BTreeSet<(String, String)> {
-            let step = dx_check_step_of(job);
-            check_legs(job)
-                .iter()
-                .map(|leg| {
-                    let context = leg.context("");
-                    (
-                        interpolate(text_at(job, "/name"), &context),
-                        interpolate(text_at(&step, "/env/SCOPE"), &context),
-                    )
-                })
-                .collect()
-        };
+    fn an_update_is_checked_on_the_hosts_of_every_change() {
+        let caller = ci_workflow::job(CI, "dx").expect("dx job");
+        let every_change: Value = serde_json::from_str(text_at(&caller, "/with/platforms"))
+            .expect("the platforms are a JSON list");
         let update = ci_workflow::job(ROUND, "check").expect("check job");
-        assert_eq!(checks(&update), checks(&check_job()));
+        let update_hosts = evaluate(text_at(&update, "/strategy/matrix/platform"), &[]);
+        assert_eq!(update_hosts, every_change);
     }
 
     #[test]
@@ -273,52 +156,6 @@ mod tests {
             ),
             "pushed"
         );
-    }
-
-    #[test]
-    fn every_change_gets_the_check_and_its_coverage_with_a_token_that_only_reads() {
-        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
-        let jobs = ci_workflow::jobs_of(&document);
-        let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
-            let context = [
-                ("github.event.action", action),
-                ("github.head_ref", head),
-                ("github.ref_name", reference),
-            ];
-            jobs.iter()
-                .filter(|&&(_, job)| truthy(&evaluate(text_at(job, "/if"), &context)))
-                .map(|&(name, job)| {
-                    let grants = granted(&document, job).as_object().expect("permissions");
-                    (name, grants.values().map(level).max().unwrap_or_default())
-                })
-                .collect()
-        };
-        for branch in ["dx-update/tool", "locks/refresh", "fix"] {
-            for (action, head, reference) in [("synchronize", branch, "7/merge"), ("", "", branch)]
-            {
-                assert_eq!(
-                    started(action, head, reference),
-                    [("check", 1), ("coverage", 1)],
-                    "{branch}"
-                );
-            }
-            assert_eq!(started("closed", branch, "7/merge"), []);
-        }
-    }
-
-    #[test]
-    fn an_update_leaves_the_tree_as_clean_as_every_change() {
-        let clean_tree = |job: &Value| -> Vec<Value> {
-            ci_workflow::steps_of(job)
-                .iter()
-                .filter(|step| step["uses"] == "./.github/actions/assert-clean-tree")
-                .cloned()
-                .collect()
-        };
-        let expected = clean_tree(&check_job());
-        assert!(!expected.is_empty(), "the check job compares no tree");
-        let update = ci_workflow::job(ROUND, "check").expect("check job");
-        assert_eq!(clean_tree(&update), expected);
     }
 
     fn uses_any(job: &Value, actions: &[&str]) -> bool {
@@ -824,104 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn each_host_runs_the_tests_and_takes_coverage_on_every_event_or_on_none() {
-        let platforms = evaluate(text_at(&check_job(), "/strategy/matrix/platform"), &[]);
-        let scope = text_at(&dx_check_step(), "/env/SCOPE").to_owned();
-        let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("ci.yml triggers");
-        let events: Vec<&str> = triggers
-            .as_object()
-            .expect("trigger map")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        let mut covered = Vec::new();
-        for platform in platforms
-            .as_array()
-            .expect("platform list")
-            .iter()
-            .filter_map(Value::as_str)
-        {
-            let modes: BTreeSet<bool> = events
-                .iter()
-                .map(|&event| {
-                    let value = evaluate(
-                        &scope,
-                        &[("github.event_name", event), ("matrix.platform", platform)],
-                    );
-                    let args: Vec<&str> = std::iter::once("check")
-                        .chain(
-                            value
-                                .as_str()
-                                .expect("SCOPE is a string")
-                                .split_whitespace(),
-                        )
-                        .collect();
-                    let planned = dx_plan::args::parse(&args)
-                        .expect("dx accepts the check job's arguments")
-                        .umbrella_request()
-                        .expect("dx check plans its phases");
-                    let tests = planned
-                        .tests
-                        .unwrap_or_else(|| panic!("{platform} {event}: {args:?} runs no tests"));
-                    let covers = tests.command == Command::Coverage;
-                    assert_eq!(
-                        tests.no_coverage_min, covers,
-                        "{platform} {event}: only the coverage job fails below the minimum"
-                    );
-                    covers
-                })
-                .collect();
-            assert_eq!(
-                modes.len(),
-                1,
-                "{platform} takes coverage on some of {events:?}"
-            );
-            if modes.contains(&true) {
-                covered.push(platform);
-            }
-        }
-        assert_eq!(covered, ["linux_x86_64"]);
-    }
-
-    #[test]
-    fn the_coverage_job_judges_the_report_of_the_check_whatever_the_check_did() {
-        let coverage = ci_workflow::job(".github/workflows/ci.yml", "coverage").expect("job");
-        assert_eq!(text_at(&coverage, "/needs"), "check");
-        for (action, runs) in [("", true), ("synchronize", true), ("closed", false)] {
-            let context = [("github.event.action", action)];
-            assert_eq!(
-                truthy(&evaluate(text_at(&coverage, "/if"), &context)),
-                runs,
-                "{action}"
-            );
-        }
-        let downloaded: Vec<&str> = ci_workflow::steps_of(&coverage)
-            .iter()
-            .filter_map(|step| step.pointer("/with/name").and_then(Value::as_str))
-            .collect();
-        let check = check_job();
-        let leg = check_legs(&check)
-            .into_iter()
-            .find(|leg| leg.platform == "linux_x86_64")
-            .expect("linux_x86_64 leg");
-        let suffix = interpolate(text_at(&check, "/env/ARTIFACT_SUFFIX"), &leg.context(""));
-        let results = text_at(&dx_check_step(), "/env/DX_RESULTS_DIR").to_owned();
-        let uploaded: Vec<String> = ci_workflow::steps_of(&check)
-            .iter()
-            .filter(|step| {
-                step.pointer("/with/path").and_then(Value::as_str) == Some(results.as_str())
-            })
-            .map(|step| interpolate(text_at(step, "/with/name"), &leg.context(&suffix)))
-            .collect();
-        assert_eq!(downloaded, uploaded);
-    }
-
-    #[test]
-    fn the_check_is_told_the_timeout_of_its_own_job() {
-        assert_eq!(
-            text_at(&dx_check_step(), "/env/DX_JOB_TIMEOUT_MINUTES"),
-            text_at(&check_job(), "/timeout-minutes")
-        );
+    fn an_evidence_run_is_told_the_timeout_of_its_own_job() {
         let evidence =
             ci_workflow::job(".github/workflows/evidence.yml", "evidence").expect("evidence job");
         let told: Vec<&str> = ci_workflow::steps_of(&evidence)
@@ -935,7 +675,6 @@ mod tests {
     #[test]
     fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
         for path in [
-            ".github/workflows/ci.yml",
             ".github/workflows/reusable-consumer.yml",
             ".github/workflows/reusable-docs.yml",
         ] {
@@ -967,55 +706,6 @@ mod tests {
                 "{path}: {config}"
             );
         }
-    }
-
-    #[test]
-    fn main_runs_one_at_a_time_and_a_newer_pull_request_run_cancels_the_older() {
-        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
-        let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("triggers");
-        assert_eq!(
-            triggers.pointer("/push/branches"),
-            Some(&serde_json::json!(["main"]))
-        );
-        let run = |event: &str, number: &str, reference: &str, run_id: &str| {
-            let context = [
-                ("github.workflow", "ci"),
-                ("github.event_name", event),
-                ("github.event.pull_request.number", number),
-                ("github.ref", reference),
-                ("github.run_id", run_id),
-            ];
-            (
-                interpolate(text_at(&document, "/concurrency/group"), &context),
-                truthy(&evaluate(
-                    text_at(&document, "/concurrency/cancel-in-progress"),
-                    &context,
-                )),
-            )
-        };
-        let first_main = run("push", "", "refs/heads/main", "1");
-        assert_eq!(first_main, run("push", "", "refs/heads/main", "2"));
-        assert_eq!(
-            first_main,
-            run("workflow_dispatch", "", "refs/heads/main", "3")
-        );
-        assert_ne!(
-            first_main.0,
-            run("workflow_dispatch", "", "refs/heads/fix", "4").0
-        );
-        assert!(!first_main.1);
-        assert!(check_job().get("concurrency").is_none());
-
-        let first_pull = run("pull_request", "7", "refs/pull/7/merge", "5");
-        assert_eq!(
-            first_pull,
-            run("pull_request", "7", "refs/pull/7/merge", "6")
-        );
-        assert_ne!(
-            first_pull.0,
-            run("pull_request", "8", "refs/pull/8/merge", "7").0
-        );
-        assert!(first_pull.1);
     }
 
     const CONSUMER: &str = ".github/workflows/reusable-consumer.yml";
@@ -1055,9 +745,9 @@ mod tests {
             .iter()
             .filter_map(Value::as_str)
             .filter(|job| {
-                document
-                    .pointer(&format!("/jobs/{job}/strategy/matrix/platform"))
-                    .is_some()
+                ["strategy/matrix/platform", "concurrency/group"]
+                    .iter()
+                    .all(|key| document.pointer(&format!("/jobs/{job}/{key}")).is_some())
             })
             .map(str::to_owned)
             .collect()

@@ -14,6 +14,7 @@ use dx_archive::{EntryKind, Format, Limits};
 use dx_atomic_fs::write_scratch;
 use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Upgrade,
 };
 use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
 use dx_os_sys_core::fs::link_dir;
@@ -132,7 +133,20 @@ impl<'download> Opam<'download> {
         link_dir(&self.snapshot()?, &repositories.join("default")).map_err(failed)
     }
 
-    fn solve(&self, scratch: &Scratch, manifests: &[String]) -> Result<(), Error> {
+    fn solve(
+        &self,
+        scratch: &Scratch,
+        manifests: &[String],
+        kept: &BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        let snapshot = self.snapshot()?;
+        let mut versions = Vec::new();
+        for (name, version) in kept {
+            if !opam::is_toolchain(name) {
+                let _known = Self::entry(&snapshot, name, version)?;
+                versions.push(format!("{name}.{version}"));
+            }
+        }
         let root = scratch.home().join("opam");
         self.write_root(&root)?;
         let run = |args: &[&str], files: &[String]| {
@@ -163,6 +177,9 @@ impl<'download> Opam<'download> {
             ],
             &[],
         )?;
+        if !versions.is_empty() {
+            run(&["install", "--fake"], &versions)?;
+        }
         let files: Vec<String> = manifests.iter().map(|name| format!("./{name}")).collect();
         run(&["install", "--deps-only", "--fake", "--with-test"], &files)?;
         run(&["lock"], &files)
@@ -310,39 +327,10 @@ impl Resolver for Opam<'_> {
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let manifests = names(scratch, MANIFEST_SUFFIX)?;
-        let mut locked = names(scratch, LOCKED_SUFFIX)?;
-        if locked.is_empty() {
-            self.solve(scratch, &manifests)?;
-            locked = names(scratch, LOCKED_SUFFIX)?;
-        }
-        let own: BTreeSet<&str> = manifests
-            .iter()
-            .filter_map(|name| name.strip_suffix(MANIFEST_SUFFIX))
-            .collect();
-        let mut pins = BTreeMap::new();
-        for name in &locked {
-            let text = fs::read_to_string(scratch.set().join(name))
-                .map_err(|error| Error::new(format!("{name}: {error}")))?;
-            for (package, pin) in
-                opam::pins(&text).map_err(|error| Error::new(format!("{name} {error}")))?
-            {
-                if pin.tooling || own.contains(package.as_str()) {
-                    continue;
-                }
-                if let Some(origin) = pin.origin {
-                    return Err(Error::new(format!(
-                        "{name} pins {package} to {origin}; the lock holds only packages of the opam repository"
-                    )));
-                }
-                let version = pin.version;
-                if let Some(other) = pins.insert(package.clone(), version.clone())
-                    && other != version
-                {
-                    return Err(Error::new(format!(
-                        "{package} is pinned at {other} and {version}"
-                    )));
-                }
-            }
+        let mut pins = locked_pins(scratch, &manifests)?;
+        if is_incomplete(scratch, &manifests, &pins)? {
+            self.solve(scratch, &manifests, &pins)?;
+            pins = locked_pins(scratch, &manifests)?;
         }
         Ok(Resolution {
             packages: self.packages(&pins, old)?,
@@ -353,6 +341,79 @@ impl Resolver for Opam<'_> {
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let manifests = names(scratch, MANIFEST_SUFFIX)?;
+        let mut kept = locked_pins(scratch, &manifests)?;
+        kept.retain(|name, _| !upgrade.includes(name));
+        self.solve(scratch, &manifests, &kept)
+    }
+}
+
+fn read(scratch: &Scratch, name: &str) -> Result<String, Error> {
+    fs::read_to_string(scratch.set().join(name))
+        .map_err(|error| Error::new(format!("{name}: {error}")))
+}
+
+fn own(manifests: &[String]) -> BTreeSet<&str> {
+    manifests
+        .iter()
+        .filter_map(|name| name.strip_suffix(MANIFEST_SUFFIX))
+        .collect()
+}
+
+fn locked_pins(scratch: &Scratch, manifests: &[String]) -> Result<BTreeMap<String, String>, Error> {
+    let own = own(manifests);
+    let mut pins = BTreeMap::new();
+    for name in names(scratch, LOCKED_SUFFIX)? {
+        let text = read(scratch, &name)?;
+        for (package, pin) in
+            opam::pins(&text).map_err(|error| Error::new(format!("{name} {error}")))?
+        {
+            if pin.tooling || own.contains(package.as_str()) {
+                continue;
+            }
+            if let Some(origin) = pin.origin {
+                return Err(Error::new(format!(
+                    "{name} pins {package} to {origin}; the lock holds only packages of the opam repository"
+                )));
+            }
+            let version = pin.version;
+            if let Some(other) = pins.insert(package.clone(), version.clone())
+                && other != version
+            {
+                return Err(Error::new(format!(
+                    "{package} is pinned at {other} and {version}"
+                )));
+            }
+        }
+    }
+    Ok(pins)
+}
+
+fn is_incomplete(
+    scratch: &Scratch,
+    manifests: &[String],
+    pins: &BTreeMap<String, String>,
+) -> Result<bool, Error> {
+    if names(scratch, LOCKED_SUFFIX)?.is_empty() {
+        return Ok(true);
+    }
+    let own = own(manifests);
+    for name in manifests {
+        let wanted = opam::dependencies(&read(scratch, name)?, "depends")
+            .map_err(|error| Error::new(format!("{name} {error}")))?;
+        if wanted.iter().any(|dep| {
+            !dep.tooling
+                && !opam::is_toolchain(&dep.name)
+                && !own.contains(dep.name.as_str())
+                && !pins.contains_key(&dep.name)
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn names(scratch: &Scratch, suffix: &str) -> Result<Vec<String>, Error> {

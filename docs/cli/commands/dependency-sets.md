@@ -406,15 +406,15 @@ opam.lock(
 use_repo(opam, "opam")
 ```
 
-An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file.
+An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file. When `depends:` lists a package that no `.opam.locked` file has, `dx generate --apply` adds it and keeps the other versions.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
 - They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Delete the `.opam.locked` files and run `dx generate --apply`, or run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
-- A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
-- `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
+- A check compares `opam.lock.json` with the `.opam` and `.opam.locked` files. `--offline` fails with `offline_required`.
+- `dx update --apply <set>` moves every package to the newest version that the constraints allow in the opam packages that rules_dx pins. It rewrites the `.opam.locked` files and `opam.lock.json`.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit, or with `v` and a digit, and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0`, `v0.17.0` or `0.9.0~rc1`.
-- With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline`.
+- With a package, `--apply` then moves that package and keeps the versions of the others where the constraints allow it. It fails with `offline_required` under `--offline`.
 - `dx security` matches the locked packages against the `opam` advisories.
 - `dx security` and `dx license` leave out the OCaml compiler packages and dune, because the hub skips them and builds use the versions that rules_dx pins.
 

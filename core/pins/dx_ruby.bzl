@@ -18,7 +18,7 @@ DATA = {
             ],
             "version": "2.6.9",
         },
-        "libclang_linux_arm64": {
+        "dx_libclang_linux_arm64": {
             "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
             "type": "zip",
             "urls": [
@@ -26,7 +26,7 @@ DATA = {
             ],
             "version": "18.1.1",
         },
-        "libclang_linux_x86_64": {
+        "dx_libclang_linux_x86_64": {
             "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
             "type": "zip",
             "urls": [
@@ -34,7 +34,7 @@ DATA = {
             ],
             "version": "18.1.1",
         },
-        "libclang_macos_arm64": {
+        "dx_libclang_macos_arm64": {
             "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
             "type": "zip",
             "urls": [
@@ -42,11 +42,27 @@ DATA = {
             ],
             "version": "18.1.1",
         },
-        "libclang_macos_x86_64": {
+        "dx_libclang_macos_x86_64": {
             "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
             "type": "zip",
             "urls": [
                 "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+            ],
+            "version": "18.1.1",
+        },
+        "dx_libclang_windows_arm64": {
+            "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+            "type": "zip",
+            "urls": [
+                "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+            ],
+            "version": "18.1.1",
+        },
+        "dx_libclang_windows_x86_64": {
+            "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+            "type": "zip",
+            "urls": [
+                "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
             ],
             "version": "18.1.1",
         },
@@ -105,10 +121,6 @@ DATA = {
             "urls": [
                 "https://rubygems.org/downloads/sorbet-static-0.6.13650-universal-darwin.gem",
             ],
-        },
-        "windows_x86_64": {
-            "binary": "libexec/sorbet",
-            "stub": "#!/bin/sh\necho \"sorbet has no Windows build: the Ruby type check is not available on Windows\" >&2\nexit 2\n",
         },
     },
     "portable_ruby": {

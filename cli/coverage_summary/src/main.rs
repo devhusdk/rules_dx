@@ -12,7 +12,7 @@ use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
     name = "coverage_summary",
     about = "Render the coverage summary comment of one CI cell",
     long_about = "coverage_summary reads the coverage step outputs under --runner-temp \
-(dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.txt and \
+(dx_coverage.rc, dx-reports/coverage/sources.json, dx_changed_lines.txt and \
 dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
 appends it to --step-summary. The minimums come from dx.settings in MODULE.bazel; dx_coverage.rc \
 already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 read or write failure."
@@ -67,7 +67,7 @@ fn inputs(cli: &Cli) -> io::Result<Inputs> {
             cli.run_id.clone(),
         ),
         optional(&temp.join("dx_coverage.rc"))?,
-        optional(&reports.join("coverage").join("coverage.ndjson"))?.unwrap_or_default(),
+        optional(&reports.join("coverage").join("sources.json"))?.unwrap_or_default(),
         optional(&temp.join("dx_changed_lines.txt"))?.unwrap_or_default(),
         PROFILE_IDS
             .iter()

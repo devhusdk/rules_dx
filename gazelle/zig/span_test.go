@@ -142,6 +142,8 @@ func TestModuleSpansFolders(t *testing.T) {
 				"example/command.zig": "const clap = @import(\"clap\");\n" + mainSource,
 			},
 			map[string]string{
+				":build_script":        LibraryKind,
+				":build_script main":   "build.zig",
 				":demo":                LibraryKind,
 				":demo main":           "clap.zig",
 				":demo srcs":           "clap/args.zig clap/streaming.zig clap/unused.zig",

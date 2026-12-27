@@ -2,6 +2,7 @@ use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
 use super::harness::outcomes;
 use super::harness::read_bytes;
+use super::harness::rewrite_lock;
 use super::harness::run_with;
 use super::harness::set_outcomes;
 use super::harness::uv_call;
@@ -139,12 +140,9 @@ fn consumer_mixed_check_runs_uv_npm_and_cargo_each_their_own_way() {
 
 #[test]
 fn consumer_update_reports_a_broken_cargo_manifest_and_runs_the_other_sets() {
-    for (argv, done) in [
-        (["update", "--output=json"].as_slice(), "update_set_current"),
-        (
-            ["update", "--apply", "--output=json"].as_slice(),
-            "update_set_success",
-        ),
+    for argv in [
+        ["update", "--output=json"].as_slice(),
+        ["update", "--apply", "--output=json"].as_slice(),
     ] {
         let harness = cargo_harness("cargo-broken-manifest");
         harness.write_source("consumer-rs/crates/Cargo.toml", "[workspace\n");
@@ -155,10 +153,10 @@ fn consumer_update_reports_a_broken_cargo_manifest_and_runs_the_other_sets() {
             set_outcomes(&out),
             outcomes(&[
                 ("update_failed", "crates"),
-                (done, "deps-frontend"),
-                (done, "jobs"),
-                (done, "tool_crates"),
-                (done, "web"),
+                ("update_set_current", "deps-frontend"),
+                ("update_set_current", "jobs"),
+                ("update_set_current", "tool_crates"),
+                ("update_set_current", "web"),
                 ("update_recovery", "crates"),
             ]),
             "{argv:?}: {out}"
@@ -187,6 +185,7 @@ fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
     ];
     let before: Vec<Vec<u8>> = others.iter().map(|rel| read_bytes(&harness, rel)).collect();
     let runner = ScriptRunner::new(&[]);
+    rewrite_lock(&runner, &harness, "consumer-rs/crates/Cargo.lock");
     let (code, out, err) = run_with(&["update", "--apply", "crates"], &runner, &harness);
     assert_eq!(
         (code, out.as_str(), err.as_str()),
@@ -213,6 +212,7 @@ fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
 fn consumer_cargo_apply_package_updates_one_crate() {
     let harness = cargo_harness("cargo-apply-package");
     let runner = ScriptRunner::new(&[]);
+    rewrite_lock(&runner, &harness, "consumer-rs/crates/Cargo.lock");
     let (code, out, err) = run_with(&["update", "--apply", "crates:serde"], &runner, &harness);
     assert_eq!(
         (code, out.as_str(), err.as_str()),

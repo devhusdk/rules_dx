@@ -13,9 +13,7 @@ def cell_fetch(rctx, tool, pin, build):
     """Downloads one cell's archive and its overlays into the repository and writes its files and BUILD file."""
     build = build or rctx.read(rctx.attr.build_file)
     binary = pin["binary"]
-    if "stub" in pin:
-        rctx.file(binary, pin["stub"], executable = True)
-    elif pin.get("type") == "gem":
+    if pin.get("type") == "gem":
         gem_extract(
             rctx,
             url = pin["urls"],

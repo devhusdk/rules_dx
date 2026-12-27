@@ -6,8 +6,9 @@ use crate::types::{
     SwiftPmLock, TerraformLock, UvProject, Value, ZigLock,
 };
 use crate::{
-    APT_MODULE, DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE,
-    JULIA_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE,
+    APT_MODULE, DART_MODULE, DX_PUB_TOOLS_EXTENSION, DX_PUB_TOOLS_PACKAGE, DX_UV_EXTENSIONS,
+    FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE, ModuleFile, PY_MODULE, RS_MODULE,
+    RUBY_MODULE,
 };
 
 impl ModuleFile {
@@ -369,6 +370,7 @@ impl ModuleFile {
         let own = self
             .dx_tags("dart", "pub", "from_lock")
             .chain(self.dx_tags("flutter", "pub", "from_lock"))
+            .chain(self.dx_tags(DX_PUB_TOOLS_PACKAGE, DX_PUB_TOOLS_EXTENSION, "from_lock"))
             .map(|call| ("pub.from_lock", call));
         dart.chain(flutter_pub)
             .chain(own)

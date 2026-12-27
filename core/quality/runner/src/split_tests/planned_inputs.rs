@@ -176,47 +176,6 @@ fn scalafmt_reads_the_dialect_of_the_user_then_of_the_target_then_of_the_shipped
 }
 
 #[test]
-fn scalafix_drops_the_scala_2_rule_from_the_shipped_config_on_scala_3() {
-    const USER: &str = "cfg/.scalafix.conf";
-    const SHIPPED: &str = "core/quality/configs/scalafix/config.conf";
-    const FETCHED: &str = "_external/rules_dx+/core/quality/configs/scalafix/config.conf";
-    const RULES: &str = "rules = [\n  RemoveUnused\n  ExplicitResultTypes\n]\n";
-    const SCALA3: [&str; 2] = ["--scala-version", "3.3.9"];
-    const SOURCE3: [&str; 2] = ["--scalac-options", "-Xsource:3"];
-    for (rel, args, dropped) in [
-        (SHIPPED, SCALA3, true),
-        (FETCHED, SCALA3, true),
-        (USER, SCALA3, false),
-        (SHIPPED, SOURCE3, false),
-    ] {
-        let planned = Shard {
-            class: "scala",
-            config: Some((rel, RULES)),
-            files: &[("a.scala", "object A\n")],
-            id: "scalafix",
-            ..LINT
-        }
-        .planned_with(|_, doc| {
-            doc["tools"]["scalafix"]["args"] = json!(args);
-        });
-        for command in [planned.check(), &planned.fix().command] {
-            assert!(
-                command.argv.windows(2).any(|pair| pair == args),
-                "{rel}: {:?}",
-                command.argv
-            );
-            if dropped {
-                assert_eq!(
-                    made_file(command, &format!("{SCRATCH}/{rel}")),
-                    "rules = [\n  RemoveUnused\n]\n"
-                );
-            }
-        }
-        assert_eq!(planned.tool_files().contains(&rel), !dropped, "{rel}");
-    }
-}
-
-#[test]
 fn selene_reads_the_shipped_std_unless_the_user_ships_one() {
     assert_eq!(
         SELENE.planned().tool_files(),

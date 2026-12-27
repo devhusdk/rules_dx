@@ -1,3 +1,11 @@
 #import <Foundation/Foundation.h>
 
-int clean_objc_value(void) { return 1; }
+@interface CleanValue : NSObject
++ (int)value;
+@end
+
+@implementation CleanValue
++ (int)value {
+  return 1;
+}
+@end

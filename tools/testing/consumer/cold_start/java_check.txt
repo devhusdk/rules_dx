@@ -46,7 +46,6 @@ rules_dx++dx_msys2_sh+dx_msys2_sh
 rules_dx++dx_pins+dx_error_prone
 rules_dx++dx_pins+dx_error_prone_dataflow
 rules_dx++dx_pins+dx_gcc_toolchain
-rules_dx++dx_pins+dx_java17_classes_linux_x86_64
 rules_dx++dx_pins+dx_javabuilder_blaze_javac_main
 rules_dx++dx_pins+dx_javabuilder_build_request
 rules_dx++dx_pins+dx_javabuilder_jacoco_processor

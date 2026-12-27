@@ -110,10 +110,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			helpers.start(args, isTest)
-			parse := helpers.take
+			parseFile := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
-				parse = func(content []byte) ParsedSource {
+				parseFile = func(content []byte) ParsedSource {
 					src, ok := seen[string(content)]
 					if !ok {
 						src = helpers.take(content)
@@ -128,7 +128,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LibraryKind:   s.LibraryKind,
 				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },
 				DirName:       DirTargetName,
-				Parse:         parse,
+				Parse:         parseFile,
 				MainRule:      s.MainRule,
 				IsStdLib:      s.IsStdLib,
 				Candidates:    s.Candidates,
@@ -146,7 +146,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			project := false
 			var references []string
-			if s.Projects != nil && s.Projects.hasProject(args.Config, args.Rel) {
+			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
 				var file string
 				var readErr error
 				if references, file, readErr = s.Projects.references(args); readErr != nil {
@@ -155,7 +155,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				name, err := dirLibraryName(args, dir)
 				files := tests.projectSources(args, kinds, name)
-				all := readParsed(args, slices.DeleteFunc(slices.Clone(files), func(name string) bool { return !isSource(name) }), parse)
+				all := readParsed(args, slices.DeleteFunc(slices.Clone(files), func(name string) bool { return !isSource(name) }), parseFile)
 				project = err == nil && slices.ContainsFunc(all, func(src ParsedSource) bool { return src.Tests })
 				switch {
 				case project:
@@ -171,7 +171,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if !ok {
 					continue
 				}
-				sources := readParsed(args, r.AttrStrings("srcs"), parse)
+				sources := readParsed(args, r.AttrStrings("srcs"), parseFile)
 				enclosing := enclosingNamespaces(sources)
 				if r.Kind() == s.LibraryKind {
 					enclosing = slices.DeleteFunc(enclosing, func(name string) bool { return !slices.Contains(references, name) })

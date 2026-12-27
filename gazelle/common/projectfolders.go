@@ -20,6 +20,7 @@ type ProjectFolders struct {
 	Outputs []string
 	IsRoot  func(c *config.Config, rel string) bool
 
+	fileExt string
 	circles *sourceCircles
 }
 
@@ -33,18 +34,23 @@ var projectFolders []*ProjectFolders
 
 func RegisterProjectFolders(p *ProjectFolders) { projectFolders = append(projectFolders, p) }
 
-func HasFileExt(ext string) func(c *config.Config, rel string) bool {
-	return func(c *config.Config, rel string) bool {
-		entries, err := readDir(c, rel)
-		return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-			return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
-		})
+func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
+	return &ProjectFolders{
+		Exts:    exts,
+		Outputs: outputs,
+		IsRoot: func(c *config.Config, rel string) bool {
+			entries, err := readDir(c, rel)
+			return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+				return !e.IsDir() && strings.HasSuffix(e.Name(), fileExt)
+			})
+		},
+		fileExt: fileExt,
 	}
 }
 
 func (p *ProjectFolders) references(args language.GenerateArgs) (names []string, file string, err error) {
 	for _, file = range args.RegularFiles {
-		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.FileExt) {
+		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.fileExt) {
 			continue
 		}
 		content, readErr := ReadSource(filepath.Join(args.Dir, file))
@@ -63,7 +69,7 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (names []string,
 		}
 		for _, item := range project.Items {
 			for _, reference := range item.References {
-				names = append(names, strings.TrimSuffix(path.Base(strings.ReplaceAll(reference.Include, "\\", "/")), p.FileExt))
+				names = append(names, strings.TrimSuffix(path.Base(strings.ReplaceAll(reference.Include, "\\", "/")), p.fileExt))
 			}
 		}
 	}

@@ -146,8 +146,10 @@ func (m *mavenManifest) withClass(pkg, name string, targets []string) []string {
 		return targets
 	}
 	class, _, _ := strings.Cut(rest, ".")
-	if owners := m.classes[pkg+"."+class]; len(owners) > 0 {
-		return owners
+	for _, known := range []string{class, "package"} {
+		if owners := m.classes[pkg+"."+known]; len(owners) > 0 {
+			return owners
+		}
 	}
 	return targets
 }

@@ -164,7 +164,7 @@ pub fn is_lock_extension(module: &str, extension: &str) -> bool {
             DX_UV_EXTENSIONS
                 .into_iter()
                 .map(|(_, name)| name)
-                .chain([DX_MAVEN_EXTENSION])
+                .chain([DX_MAVEN_EXTENSION, "maven"])
                 .map(|name| (RULES_DX, name)),
         )
         .any(|known| known == (module, extension))

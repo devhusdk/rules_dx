@@ -303,13 +303,13 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "maven_install.json", `{
   "packages": {
-    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.shared"], "a:right": ["org.shared"], "a:alone": ["org.alone"]
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"]
   },
   "split_package_classes": {
     "a:direct": {"org.shared": ["Twice"]},
     "a:other": {"org.shared": ["Once", "Twice", "topLevel"]},
-    "a:left": {"org.shared": ["Both"]},
-    "a:right": {"org.shared": ["Both"]}
+    "a:left": {"org.members": ["Named", "package"], "org.shared": ["Both"]},
+    "a:right": {"org.members": ["Other"], "org.shared": ["Both"]}
   }
 }`)
 	dotFile(t, root, "gradle/libs.versions.toml", "[libraries]\ndirect = \"a:direct:1\"\nleft = \"a:left:1\"\nright = \"a:right:1\"\n")
@@ -325,6 +325,9 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
 		{"org.shared.Unlisted", listed},
 		{"org.shared.*", listed},
+		{"org.members.Other", "@maven//:a_right"},
+		{"org.members.inThePackageObject", "@maven//:a_left"},
+		{"org.members.*", "@maven//:a_left"},
 		{"org.alone.Any", "@maven//:a_alone"},
 	} {
 		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {

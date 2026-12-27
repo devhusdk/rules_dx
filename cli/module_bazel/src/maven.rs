@@ -112,17 +112,18 @@ impl ModuleFile {
     pub fn maven_proxies(&self) -> Vec<&str> {
         let repo = self.repo_name(MAVEN_MODULE).unwrap_or(MAVEN_MODULE);
         let dx_repo = self.repo_name(RULES_DX).unwrap_or(RULES_DX);
-        let extensions = [
-            (format!("@{repo}//:extensions.bzl"), "maven"),
-            (
-                format!("@{dx_repo}//java/private/quality:extensions.bzl"),
-                DX_MAVEN_EXTENSION,
-            ),
-            (
-                "//java/private/quality:extensions.bzl".to_owned(),
-                DX_MAVEN_EXTENSION,
-            ),
+        let own = [
+            ("java", "maven"),
+            ("java/private/quality", DX_MAVEN_EXTENSION),
         ];
+        let extensions: Vec<(String, &str)> = own
+            .into_iter()
+            .flat_map(|(lang, name)| {
+                [format!("@{dx_repo}//"), "//".to_owned()]
+                    .map(|root| (format!("{root}{lang}:extensions.bzl"), name))
+            })
+            .chain([(format!("@{repo}//:extensions.bzl"), "maven")])
+            .collect();
         self.calls_named("use_extension")
             .filter(|call| {
                 let file = extension_arg(call, 0, "extension_bzl_file");

@@ -372,6 +372,20 @@ def _manifest_dir_env(name):
     label = native.package_relative_label(name)
     return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part])}
 
+def _with_cargo_binaries(kwargs, cargo_binaries):
+    """Returns kwargs with the programs of cargo_binaries as data, and their paths in the CARGO_BIN_EXE_<name> variables of the compiler and the test."""
+    if not cargo_binaries:
+        return kwargs
+    paths = {"CARGO_BIN_EXE_" + name: "./$(rootpath %s)" % binary for name, binary in cargo_binaries.items()}
+    given = kwargs.get("data") or []
+    listed = [native.package_relative_label(label) for label in given] if type(given) == "list" else []
+    binaries = {native.package_relative_label(binary): None for binary in cargo_binaries.values()}
+    return kwargs | {
+        "data": given + [str(binary) for binary in binaries if binary not in listed],
+        "env": paths | (kwargs.get("env") or {}),
+        "rustc_env": paths | (kwargs.get("rustc_env") or {}),
+    }
+
 def rust_test(
         name,
         *,
@@ -379,11 +393,13 @@ def rust_test(
         crate = None,
         edition = RUST_EDITION,
         visibility = None,
+        cargo_binaries = None,
         coverage_lib = None,
         runtime_dlls = None,
         allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_test. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    """Minimal wrapper over rust_test. cargo_binaries maps the name of a Cargo binary to its rust_binary, whose path the test finds in CARGO_BIN_EXE_<name>. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = _with_cargo_binaries(kwargs, cargo_binaries)
     kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):
         rejection = rust_wasi_test_rejection(name, coverage_lib, runtime_dlls)

@@ -98,6 +98,20 @@ source. To declare a docs target yourself, use `dart_docs` from
   native code or to attach `flutter_bazel`. Other builds leave out what these
   need.
 
+Run either app on a device:
+
+```sh
+dx run //app:apk
+dx run //app:ios_app -- --device "iPhone 16"
+```
+
+It installs the app and opens it. See
+[Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the flags.
+
+An Android app `apk` also declares `:apk_unsigned_file`, the package to give
+to [`android_sign`](../android/README.md#release-signing), and
+`:apk_check_test`, which checks that package when you run `dx test`.
+
 ### Profile builds
 
 To build a `flutter_application` in profile mode, write a transition that

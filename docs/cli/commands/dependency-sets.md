@@ -51,7 +51,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `Directory.Packages.props` beside the lock | `lock` |
 | `opam.lock` of `@rules_dx//ocaml:extensions.bzl` | `name` | every .opam file beside the lock | `lock` and every .opam.locked file beside it |
 | `swiftpm.lock` of `@rules_dx//swift:extensions.bzl` | `name` | `Package.swift` beside the lock | `lock` and `Package.resolved` beside it |
-| `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it, and a stack.yaml.lock when there is one |
+| `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it |
 | `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
 | `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
@@ -460,7 +460,6 @@ use_repo(cabal, "hackage")
 - A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`.
 - A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
-- A `stack.yaml.lock` next to `cabal.project` joins the set's locks. `dx security` also reads the `hackage:` entries it completes under `packages:`.
 
 ## ansible
 

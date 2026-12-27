@@ -5,7 +5,9 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
+
+# gazelle:resolve python click @dx_pypi_fixtures//click
 
 package(
     default_testonly = True,
@@ -86,6 +88,17 @@ python_binary(
     main = "lock_type_dirty.py",
     tags = ["manual"],
     deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_library(
+    name = "library_dirty",
+    srcs = ["library_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        "@dx_pypi_fixtures//click",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_binary(
@@ -289,6 +302,31 @@ dx_lint_error_test(
     rule = "ruff_suppression",
     source = "suppression_dirty.py",
     target = ":suppression_dirty.lint",
+)
+
+dx_format_error_test(
+    name = "check_target_library_format_error_test",
+    lang = "python",
+    source = "library_dirty.py",
+    target = ":library_dirty.format",
+)
+
+dx_lint_error_test(
+    name = "check_target_library_lint_error_test",
+    lang = "python",
+    line = 3,
+    rule = "F401",
+    source = "library_dirty.py",
+    target = ":library_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_library_typecheck_error_test",
+    lang = "python",
+    line = 7,
+    rule = "invalid-assignment",
+    source = "library_dirty.py",
+    target = ":library_dirty.typecheck",
 )
 
 dx_typecheck_error_test(

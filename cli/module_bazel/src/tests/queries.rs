@@ -191,6 +191,10 @@ fn files_of_the_main_repository_are_found_in_every_literal() {
         file.main_repo_files(file.own_repo_name(), &|path| path == "f/7"),
         BTreeSet::from(["a/1", "b/2", "c/sub/3", "d/4", "5", "f/7"].map(str::to_owned))
     );
+    assert_eq!(
+        file.main_repo_packages(file.own_repo_name()),
+        BTreeSet::from(["", "a", "b", "c", "d"].map(str::to_owned))
+    );
 }
 
 #[test]

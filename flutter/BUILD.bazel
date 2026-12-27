@@ -21,7 +21,11 @@ module_srcs(name = "module_srcs")
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
-    links = ["//dart:markdown_linked_files"],
+    links = [
+        "//android:markdown_linked_files",
+        "//dart:markdown_linked_files",
+        "//docs:markdown_linked_files",
+    ],
 )
 
 starlark_library(

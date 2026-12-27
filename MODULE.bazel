@@ -32,6 +32,7 @@ single_version_override(
         "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
         "//patches/rules_rs:clippy_toolchain.patch",
         "//patches/rules_rs:select_labels.patch",
+        "//patches/rules_rs:nested_path_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -1821,6 +1822,7 @@ dx_pins.archive(
         "//patches/rules_d:cc_common_bzl_library.patch",
         "//patches/rules_d:string_srcs_files.patch",
         "//patches/rules_d:toolchain_macos_minimum_os.patch",
+        "//patches/rules_d:interface_only_library.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2487,6 +2489,34 @@ dx_pins.archive(
     name = "opam_windows_x86_64",
     pins = "//deploy/private/pins:pins.json",
 )
+dx_pins.archive(
+    name = "stack_linux_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_linux_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_macos_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_windows_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
 use_repo(
     dx_pins,
     "apicompat_tool",
@@ -2637,6 +2667,10 @@ use_repo(
     "rules_ruby",
     "rules_scala",
     "rules_zig",
+    "stack_linux_arm64",
+    "stack_linux_x86_64",
+    "stack_macos_arm64",
+    "stack_windows_x86_64",
 )
 
 dx_pins_dev = use_extension("//core:extensions.bzl", "dx_pins", dev_dependency = True)
@@ -3304,14 +3338,10 @@ cabal_dev.lock(
     lock = "//haskell/tests/fixtures/hackage_exe:cabal.lock.json",
 )
 cabal_dev.lock(
-    name = "haskell_stack_hackage",
-    lock = "//haskell/tests/fixtures/stack:cabal.lock.json",
-)
-cabal_dev.lock(
     name = "haskell_bench_hackage",
     lock = "//haskell/tests/fixtures/bench:cabal.lock.json",
 )
-use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage", "haskell_stack_hackage")
+use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(
@@ -3493,6 +3523,7 @@ single_version_override(
         "//patches/rules_py:stdlib_bytecode.patch",
         "//patches/rules_py:native_sdist_paths.patch",
         "//patches/rules_py:hub_install_dirs.patch",
+        "//patches/rules_py:hub_any_dep_group.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3688,6 +3719,11 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//deploy/private/pypi_attestations:uv.lock",
     pyproject = "//deploy/private/pypi_attestations:pyproject.toml",
+)
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
+    lock = "//python/private/tools/import:uv.lock",
+    pyproject = "//python/private/tools/import:pyproject.toml",
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")
 

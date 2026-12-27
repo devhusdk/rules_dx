@@ -96,6 +96,8 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
 
+A `pyproject.toml` can hold only the settings of tools such as ruff. dx then writes a new one with those settings and the packages, and keeps yours as `pyproject.toml.old`.
+
 Without `--apply`, the check names the files and starts nothing:
 
 ```text
@@ -113,6 +115,21 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When projects ask for different versions of a package, the newest one moves, and dx names each project that had another.
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
+
+### .NET projects
+
+The packages of every C# and F# project move into one `Directory.Packages.props` at the root. dx reads `.csproj` and `.fsproj` files, `packages.config` and `paket.dependencies`, with the props files they import:
+
+```text
+wrote Directory.Packages.props
+dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the file and list it in `deps`
+```
+
+- A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
+- dx names each package source other than nuget.org, without its password.
+- dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
+- A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
 ### npm and Yarn locks
 

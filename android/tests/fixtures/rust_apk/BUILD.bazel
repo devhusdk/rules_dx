@@ -1,11 +1,10 @@
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check", "android_sign")
+load("//android:defs.bzl", "android_apk", "android_apk_set", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "json_library", "shell_library", "starlark_library", "xml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
-load(":adapter_tests.bzl", "adapter_case")
 load(":starlark_platforms.bzl", "starlark_platforms")
 
 package(
@@ -70,21 +69,9 @@ android_apk(
     deps = [":app_jni"],
 )
 
-android_adb_install(
-    name = "install",
-    apk = ":app_apk_file",
-    serial = "emulator-5554",
-)
-
 rust_binary(
     name = "fake_adb",
     srcs = ["fake_adb.rs"],
-)
-
-android_adb_install(
-    name = "install_probe",
-    apk = ":dummy.apk",
-    serial = "emulator-5554",
 )
 
 java_binary(
@@ -107,45 +94,16 @@ genrule(
     ],
 )
 
-android_check(
-    name = "check_test_bundle_test",
-    package = ":test_bundle.aab",
-    platforms = ["android_x86_64"],
-)
-
 android_apk_set(
     name = "test_bundle_set",
     aab = ":test_bundle.aab",
     device_spec = ":device_x86_64.json",
 )
 
-android_adb_install(
-    name = "install_set_probe",
-    apk_set = ":test_bundle_set",
-    serial = "emulator-5554",
-)
-
 android_apk_set(
     name = "app_apk_set",
     aab = ":app_apk_aab_file",
     device_spec = ":device_x86_64.json",
-)
-
-android_adb_install(
-    name = "install_set",
-    apk_set = ":app_apk_set",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start",
-    app_id = "com.example.dxrustapk",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "log",
-    serial = "emulator-5554",
 )
 
 android_apk(
@@ -165,18 +123,6 @@ android_apk(
     version_name = "2.3",
     visibility = ["//visibility:public"],
     deps = [":app_jni"],
-)
-
-android_adb_install(
-    name = "install_custom",
-    apk = ":custom_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start_custom",
-    app_id = "org.example.custom.dxrustapk",
-    serial = "emulator-5554",
 )
 
 sh_binary(
@@ -201,40 +147,10 @@ android_sign(
     package = ":app_apk_unsigned_file",
 )
 
-android_check(
-    name = "check_unsigned_test",
-    package = ":unsigned.apk",
-    tags = ["row:android"],
-)
-
-android_check(
-    name = "check_app_unsigned_test",
-    package = ":app_apk_unsigned_file",
-)
-
-android_check(
-    name = "check_app_aab_test",
-    package = ":app_apk_aab_file",
-    platforms = [
-        "android_arm64",
-        "android_x86_64",
-    ],
-    resources = ["string/app_name"],
-)
-
 starlark_platforms(
     name = "app_apk_aab_file_x86_64_flag",
     src = ":app_apk_aab_file",
     platforms = ["//android:x86_64"],
-)
-
-android_check(
-    name = "check_app_aab_starlark_flag_test",
-    package = ":app_apk_aab_file_x86_64_flag",
-    platforms = [
-        "android_arm64",
-        "android_x86_64",
-    ],
 )
 
 [
@@ -426,80 +342,30 @@ android_sign(
         srcs = [name + ".rs"],
     )
     for name in [
-        "adapter_test",
         "checker_test",
         "inspect_aab_test",
         "inspect_apk_test",
     ]
 ]
 
-[
-    rust_test(
-        name = case.name,
-        size = "small",
-        crate = ":adapter_test_crate",
-        data = case.data,
-        env = case.env,
-        deps = [
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-        ],
-    )
-    for case in [
-        adapter_case(
-            "install_test",
-            "install",
-            ":install_probe",
-            apk = ":dummy.apk",
-        ),
-        adapter_case(
-            "install_exit_test",
-            "install",
-            ":install_probe",
-            adb_exit = "3",
-            apk = ":dummy.apk",
-        ),
-        adapter_case(
-            "install_missing_test",
-            "missing",
-            ":install_probe",
-            apk = ":dummy.apk",
-        ),
-        adapter_case("start_test", "start", ":start"),
-        adapter_case(
-            "start_exit_test",
-            "start",
-            ":start",
-            adb_exit = "5",
-        ),
-        adapter_case(
-            "start_custom_test",
-            "start",
-            ":start_custom",
-            app = "org.example.custom.dxrustapk",
-        ),
-        adapter_case(
-            "install_set_test",
-            "install-multiple",
-            ":install_set_probe",
-            apk = ":test_bundle_set",
-        ),
-        adapter_case(
-            "install_set_exit_test",
-            "install-multiple",
-            ":install_set_probe",
-            adb_exit = "4",
-            apk = ":test_bundle_set",
-        ),
-        adapter_case("log_test", "log", ":log"),
-        adapter_case(
-            "log_exit_test",
-            "log",
-            ":log",
-            adb_exit = "7",
-        ),
-    ]
-]
+rust_test(
+    name = "launch_test",
+    size = "small",
+    srcs = ["launch_test.rs"],
+    crate_root = "launch_test.rs",
+    data = [
+        ":custom_apk",
+        ":fake_adb",
+        ":test_bundle_set",
+    ],
+    env = {
+        "LAUNCH_ADB": "$(rootpath :fake_adb)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
 
 BUNDLETOOL = "@$(rootpath //android/private/packaging:bundletool)"
 
@@ -602,12 +468,6 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
                     BUNDLETOOL + " {tmp}/malformed.aab",
                 ),
                 (
-                    "abi on apk",
-                    "2",
-                    "--abi and --resource apply to App Bundles only",
-                    BUNDLETOOL + " " + UNSIGNED + " --abi arm64-v8a",
-                ),
-                (
                     "missing bundle",
                     "2",
                     "no package at",
@@ -650,29 +510,23 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
                 (
                     "missing abi",
                     "1",
-                    "*packages no base/lib/arm64-v8a/",
+                    "*packages no arm64-v8a library",
                     BUNDLETOOL + " " + CUSTOM_AAB + " --abi arm64-v8a",
                 ),
             ],
         ),
         (
-            "check_aab_missing_resource_test",
+            "check_aab_ignores_platforms_flag_test",
             "check",
             "dx-android-check: ",
             False,
-            [":custom_apk_aab_file"],
+            [":app_apk_aab_file_x86_64_flag"],
             [
                 (
-                    "bundle without requirements",
+                    "bundle built under the Starlark platforms flag",
                     "0",
                     "",
-                    BUNDLETOOL + " " + CUSTOM_AAB,
-                ),
-                (
-                    "missing resource",
-                    "1",
-                    "*does not resolve resource string/missing",
-                    BUNDLETOOL + " " + CUSTOM_AAB + " --resource string/missing",
+                    BUNDLETOOL + " @$(rootpath :app_apk_aab_file_x86_64_flag) --abi arm64-v8a --abi x86_64",
                 ),
             ],
         ),
@@ -691,25 +545,25 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
                     "abi mismatch",
                     "1",
                     "*does not match *ABI",
-                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/a.apks {tmp}/a",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/a.apks {tmp}/a {tmp}/a.app_id",
                 ),
                 (
                     "missing spec",
                     "2",
                     "no device spec at",
-                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " !$(rootpath :device_arm64.json) " + KEYSTORE + " {tmp}/b.apks {tmp}/b",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " !$(rootpath :device_arm64.json) " + KEYSTORE + " {tmp}/b.apks {tmp}/b {tmp}/b.app_id",
                 ),
                 (
                     "missing bundle",
                     "2",
                     "no app bundle at",
-                    BUNDLETOOL + " " + UNUSED_AAPT2 + " !$(rootpath :test_bundle.aab) " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/c.apks {tmp}/c",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " !$(rootpath :test_bundle.aab) " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/c.apks {tmp}/c {tmp}/c.app_id",
                 ),
                 (
                     "missing aapt2",
                     "2",
                     "no aapt2 at",
-                    BUNDLETOOL + " " + BUNDLETOOL_MISSING + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/d.apks {tmp}/d",
+                    BUNDLETOOL + " " + BUNDLETOOL_MISSING + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/d.apks {tmp}/d {tmp}/d.app_id",
                 ),
                 (
                     "bad arguments",
@@ -767,7 +621,6 @@ starlark_library(
     testonly = True,
     srcs = [
         "BUILD.bazel",
-        "adapter_tests.bzl",
         "starlark_platforms.bzl",
     ],
 )

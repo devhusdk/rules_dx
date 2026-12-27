@@ -18,6 +18,20 @@ d_library(
 )
 
 d_library(
+    name = "interface_only",
+    srcs = ["limits.di"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_test(
+    name = "interface_only_test",
+    size = "small",
+    srcs = ["limits_test.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":interface_only"],
+)
+
+d_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.d"],
     tags = ["manual"],

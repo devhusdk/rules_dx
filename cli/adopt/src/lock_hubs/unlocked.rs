@@ -143,6 +143,7 @@ fn unlocked_at_root(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
     for ecosystem in RESOLVER_LOCKS {
         let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
             Ok(Some(manifest)) => match ecosystem {
+                "cabal" => !binds_extension(root, ecosystem)?,
                 "hex" => wants_hex_lock(root)?,
                 "fpm" | "powershell" | "zig" => {
                     may_declare_dependency(ecosystem, &root.join(manifest))

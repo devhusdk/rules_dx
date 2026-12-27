@@ -1,0 +1,158 @@
+Upstream: held (aspect-build/rules_py)
+Why: A hub package is incompatible while no dep_group is active, and only a program or test selects one, so a `py_library` that imports a package was skipped by every lint and type check. `any_dep_group_transition` is for the edge from such a check to its library: with it, each hub package builds in the first of its dep_groups. Programs and tests without a dep_group stay incompatible
+
+diff --git a/py/private/transitions.bzl b/py/private/transitions.bzl
+index 5d40451..9a1fede 100644
+--- a/py/private/transitions.bzl
++++ b/py/private/transitions.bzl
+@@ -18,6 +18,10 @@ _RPY_FREETHREADED_BASELINE_FLAG = "@rules_py//py/private/interpreter:baseline_ru
+ 
+ _BASELINE_UNSET = "<unset>"
+ 
++# Not a valid dependency-group name, so no hub can define it. Every hub then
++# resolves each package in a dep_group that has it.
++ANY_DEP_GROUP = "*"
++
+ # Every terminal-attr-driven flag with its baseline shadow. A baseline records
+ # the inherited value the first time a terminal changes the flag so
+ # `reset_python_flags_transition` can restore it on runtime-data edges (the
+@@ -154,3 +158,19 @@ reset_dep_group_transition = transition(
+     inputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
+     outputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
+ )
++
++# For edges that analyze a library with no terminal above it, such as a lint
++# check: without a dep_group every hub package is incompatible. A selected
++# group is kept, and data edges still return to the inherited configuration.
++def _any_dep_group_transition_impl(settings, _attr):
++    group = settings[_DEP_GROUP_FLAG] or ANY_DEP_GROUP
++    return {
++        _DEP_GROUP_FLAG: group,
++        _DEP_GROUP_BASELINE_FLAG: _capture_baseline(settings, _DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG, group),
++    }
++
++any_dep_group_transition = transition(
++    implementation = _any_dep_group_transition_impl,
++    inputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
++    outputs = [_DEP_GROUP_FLAG, _DEP_GROUP_BASELINE_FLAG],
++)
+diff --git a/uv/private/uv_hub/BUILD.bazel b/uv/private/uv_hub/BUILD.bazel
+index 09516c7..14a671d 100644
+--- a/uv/private/uv_hub/BUILD.bazel
++++ b/uv/private/uv_hub/BUILD.bazel
+@@ -14,6 +14,11 @@ bzl_library(
+     ],
+ )
+ 
++bzl_library(
++    name = "group_package",
++    srcs = ["group_package.bzl"],
++)
++
+ bzl_library(
+     name = "install_dirs",
+     srcs = ["install_dirs.bzl"],
+diff --git a/b/uv/private/uv_hub/group_package.bzl b/uv/private/uv_hub/group_package.bzl
+new file mode 100644
+index 0000000..1fa7e66
+--- /dev/null
++++ b/uv/private/uv_hub/group_package.bzl
+@@ -0,0 +1,21 @@
++"""One package of a hub, built in one of the dep_groups that have it."""
++
++load("//py/private:import_dirs_info.bzl", "ImportDirsInfo")
++load("//py/private:providers.bzl", "PyWheelsInfo")
++load("//py/private:py_info.bzl", "PyInfo")
++load("//py/private:transitions.bzl", "python_transition")
++
++def _group_package_impl(ctx):
++    dep = ctx.attr.dep
++    return [dep[DefaultInfo]] + [dep[provider] for provider in [ImportDirsInfo, OutputGroupInfo, PyInfo, PyWheelsInfo] if provider in dep]
++
++group_package = rule(
++    doc = "Forwards `dep`, built with `dep_group` active.",
++    implementation = _group_package_impl,
++    cfg = python_transition,
++    attrs = {
++        "dep": attr.label(mandatory = True, doc = "The package."),
++        "dep_group": attr.string(mandatory = True, doc = "The dep_group to build `dep` in."),
++        "python_version": attr.string(doc = "The Python version, or empty for the configured one."),
++    },
++)
+diff --git a/uv/private/uv_hub/repository.bzl b/uv/private/uv_hub/repository.bzl
+index 6ee8279..f07448f 100644
+--- a/uv/private/uv_hub/repository.bzl
++++ b/uv/private/uv_hub/repository.bzl
+@@ -2,6 +2,7 @@
+ 
+ """
+ 
++load("//py/private:transitions.bzl", "ANY_DEP_GROUP")
+ load("//uv/private/pprint:defs.bzl", "indent", "pprint")
+ 
+ def _hub_impl(repository_ctx):
+@@ -44,7 +45,16 @@ unknown_dep_group(
+     all_groups = DEP_GROUPS,
+     visibility = ["//visibility:public"],
+ )
++
++config_setting(
++    name = "_any_group",
++    flag_values = {{
++        "@rules_py//uv/private/constraints/dep_group:dep_group": "{any_group}",
++    }},
++    visibility = ["//visibility:public"],
++)
+ """.format(
++            any_group = ANY_DEP_GROUP,
+             dep_groups_repo = DEP_GROUPS_REPO,
+             hub_name = repository_ctx.original_name,
+             groups = repr(sorted(repository_ctx.attr.configurations)),
+@@ -125,6 +135,7 @@ exports_files(
+         testonly_attr = "\n    testonly = True," if package_name in testonly_packages else ""
+         content = [
+             """\
++load("@rules_py//uv/private/uv_hub:group_package.bzl", "group_package")
+ load("//:defs.bzl", "compatible_with")
+ """,
+         ]
+@@ -140,7 +151,9 @@ load("//:defs.bzl", "compatible_with")
+ 
+         # Outside its dep_groups the alias is incompatible and never built, but
+         # cquery's proto and BUILD outputs still resolve `actual` there.
+-        default = specs[sorted(specs.keys())[0]]
++        default_group = sorted(specs.keys())[0]
++        default = specs[default_group]
++        select_spec["//dep_group:_any_group"] = ":_any_group"
+         select_spec["//conditions:default"] = default
+         whl_select_spec["//conditions:default"] = default + "_whl"
+ 
+@@ -158,6 +171,11 @@ alias(
+         content.append(
+             """
+ {pkg_alias}\
++group_package(
++    name = "_any_group",{testonly}
++    dep = "{default}",
++    dep_group = "{default_group}",
++)
+ alias(
+     name = "whl",
+     actual = select({whl_select}),
+@@ -178,6 +196,8 @@ exports_files(
+ """.format(
+                 name = package_name,
+                 pkg_alias = pkg_alias,
++                default = default,
++                default_group = default_group,
+                 lib_select = indent(pprint(select_spec), "      ").lstrip(),
+                 whl_select = indent(pprint(whl_select_spec), "      ").lstrip(),
+                 compat = repr(specs.keys()),
+@@ -217,6 +237,7 @@ def compatible_with(venvs, extra_constraints = []):
+         Label("//dep_group:" + it): extra_constraints
+         for it in venvs
+     }} | {{
++        Label("//dep_group:_any_group"): extra_constraints,
+         "//conditions:default": [Label("//dep_group:_unknown_group")],
+     }}
+ 

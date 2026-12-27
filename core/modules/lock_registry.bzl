@@ -20,7 +20,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "cabal.lock.json",
         "manifest": "cabal.project",
-        "sources": ["*.cabal", "stack.yaml.lock"],
+        "sources": ["*.cabal"],
         "state": "cabal.project.freeze",
         "toolchain_inputs": ["@rules_dx//haskell:ghc_version"],
     },

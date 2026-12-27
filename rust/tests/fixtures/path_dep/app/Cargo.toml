@@ -7,5 +7,6 @@ workspace = "../../hello"
 
 [dependencies]
 anyhow = "1"
+outer = { path = "../outside" }
 slim = { package = "narrow", path = "../narrow" }
 wide = { path = "../wide" }

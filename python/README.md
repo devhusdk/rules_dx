@@ -34,6 +34,27 @@ common:linux --@@rules_py+//py:platform_version=2.39
 A package without a wheel that fits is built from its source distribution. A
 Windows DLL that comes prebuilt with its PDB in there stays as it is.
 
+### Move an existing project
+
+Run `dx init --apply` in a project that has no `pyproject.toml` with a
+`[project]` table yet. dx reads these files in every folder and writes one
+`pyproject.toml` at the root:
+
+| Tool | Files |
+| --- | --- |
+| setuptools | `setup.py`, `setup.cfg` |
+| pip, pip-tools | `requirements*.txt`, `requirements*.in`, `requirements/*.txt` |
+| Pipenv | `Pipfile`, `Pipfile.lock` |
+| Poetry | `pyproject.toml`, `poetry.lock` |
+| PDM | `pyproject.toml`, `pdm.lock` |
+| conda, pixi | the PyPI packages in `environment.yml` and `pixi.toml` |
+
+- dx keeps the versions of an old lock in `uv.lock` when they still fit.
+- Development packages become dependency groups. Extras stay extras.
+- dx names what it can't move, such as conda packages, scripts and the login of
+  a private package index, and says what to do about it.
+- dx runs `setup.py` to read it. Run the import only on code you trust.
+
 ### Dependency groups
 
 A program or a test gets only the packages of the group that its `dep_group`
@@ -47,6 +68,9 @@ group that has all the packages the target uses, and the one with the most
 packages when several do. A group you wrote stays, unless no project has it any
 more. When no group fits, dx prints which packages are missing. Bazel skips
 such a target in `//...`. Put the packages in one group, then run dx again.
+
+A library has no `dep_group`. `dx check` checks it with each package from the
+first group, by name, that has the package.
 
 ### Writing targets
 

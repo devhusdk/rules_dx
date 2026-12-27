@@ -63,15 +63,6 @@ def android_release_sign_errors(schemes, min_sdk):
         errors.append("android_sign: min_sdk " + str(min_sdk) + " is below " + str(api_floor()))
     return errors
 
-def android_aab_check_errors(abis, resources):
-    """Returns one error string per rejected App Bundle check selection."""
-    errors = ["android_check: " + e.removeprefix("android_apk: ") for e in abi_errors(abis)]
-    for resource in resources:
-        parts = resource.split("/")
-        if len(parts) != 2 or parts[0] == "" or parts[1] == "":
-            errors.append("android_check: resource '" + resource + "' must be type/name")
-    return errors
-
 def android_apk_set_errors(label, aab_count, spec_count):
     """Returns one error string per rejected APK set selection."""
     errors = []

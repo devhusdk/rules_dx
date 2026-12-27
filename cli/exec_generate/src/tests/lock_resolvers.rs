@@ -1,5 +1,6 @@
 use super::*;
-use dx_update::backend::UV_VERSION_LINE;
+use crate::wiring::seed_uv_lock;
+use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
     let mut harness = Harness::new(name);
@@ -448,6 +449,7 @@ fn two_sets(name: &str) -> Harness {
             lock = hub.lock.as_deref().expect("lock"),
         ));
         harness.write_source(&format!("{dir}/{}", hub.manifest), manifest);
+        harness.write_source(&format!("{dir}/BUILD.bazel"), "");
     }
     harness.write_source("MODULE.bazel", &module.concat());
     harness.write_source("BUILD.bazel", "");
@@ -781,6 +783,28 @@ fn generate_reports_a_uv_lock_it_cannot_create() {
 }
 
 #[test]
+fn the_first_uv_lock_resolves_through_the_proxy() {
+    let harness = Harness::new("generate-seed-uv-proxy");
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let closure = UvClosure {
+        uv: Some("/pinned/uv".to_owned()),
+        python: Some("/pinned/python".to_owned()),
+        ..UvClosure::default()
+    };
+    seed_uv_lock(
+        &mut harness.env(&runner, &mut out, &mut err),
+        &mut Wiring::default(),
+        &closure,
+        "",
+        Ecosystem::Uv.lockfile(),
+    );
+    let seen = harness.seen_env.borrow();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(seen[0].contains(&proxy()), "{seen:?}");
+}
+
+#[test]
 fn generate_seeds_the_first_lock_of_a_folder_in_that_folder() {
     let manifest = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"a\": \"1\"}}";
     for (name, settings, ignores_workspace) in [
@@ -825,6 +849,33 @@ fn generate_seeds_the_first_lock_of_a_folder_in_that_folder() {
             "{err}"
         );
     }
+}
+
+#[test]
+fn generate_writes_a_build_file_in_the_folder_whose_lock_it_wires() {
+    let mut harness = Harness::new("generate-wired-folder-build");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(
+        &format!("examples/api/{}", manifest_of(Ecosystem::Uv)),
+        "[project]\nname = \"api\"\nversion = \"1\"\n",
+    );
+    harness.write_source(
+        &format!("examples/api/{}", Ecosystem::Uv.lockfile()),
+        "version = 1\nrevision = 3\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"api\"\nversion = \"1\"\nsource = { virtual = \".\" }\n",
+    );
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    assert!(
+        module.contains(&format!("//examples/api:{}", Ecosystem::Uv.lockfile())),
+        "{module}{out}{err}"
+    );
+    assert!(
+        dx_notes(&err).contains(&"wrote examples/api/BUILD.bazel"),
+        "{err}"
+    );
+    assert!(harness.workspace.join("examples/api/BUILD.bazel").is_file());
 }
 
 #[test]

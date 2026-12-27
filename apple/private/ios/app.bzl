@@ -20,7 +20,7 @@ load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cp
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_test_cpu_attr")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
-load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
+load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers", "simulator_app_rule")
 load(":defs.bzl", "ios_app_transition")
 load(":simulator.bzl", "test_simulator")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
@@ -300,12 +300,11 @@ def _simulator_app_impl(ctx):
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label)),
     ]
 
-_simulator_app = rule(
+_simulator_app = simulator_app_rule(
     implementation = _simulator_app_impl,
     doc = "Builds one simulator app bundle for the declared platform whatever platform flags are set.",
     cfg = ios_app_transition(),
     attrs = _APP_ATTRS,
-    executable = True,
 )
 
 def apple_ios_app(

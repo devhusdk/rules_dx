@@ -1086,6 +1086,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csharp_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
 dependencies = [
@@ -1314,6 +1323,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "d_import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1742,6 +1758,9 @@ dependencies = [
 [[package]]
 name = "dx_code_manifests"
 version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
 
 [[package]]
 name = "dx_codegen"
@@ -2304,6 +2323,10 @@ dependencies = [
  "serde_json",
  "spdx",
 ]
+
+[[package]]
+name = "dx_sdlang"
+version = "0.0.0"
 
 [[package]]
 name = "dx_semver"
@@ -2984,6 +3007,13 @@ name = "haskell_extract"
 version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
 ]
 
 [[package]]
@@ -4580,6 +4610,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
 ]
 
 [[package]]

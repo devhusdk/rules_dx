@@ -57,6 +57,7 @@ markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
     links = [
+        "//docs:markdown_linked_files",
         "//platforms:markdown_linked_files",
         "pins.json",
     ],

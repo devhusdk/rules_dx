@@ -13,12 +13,12 @@ import (
 var (
 	rstTargets = []*regexp.Regexp{
 		regexp.MustCompile("<([^<>`]+)>`_"),
-		regexp.MustCompile(`(?m)^[ \t]*(?:\.\. )?__:?\s+(\S+)`),
-		regexp.MustCompile(`(?m)^[ \t]*\.\. _.*?:\s+(\S+)`),
-		regexp.MustCompile(`(?m)^[ \t]*\.\. .*\b(?:figure|image|include|literalinclude)::[ \t]+(.+?)[ \t]*$`),
-		regexp.MustCompile(`(?m)^[ \t]*:target:[ \t]+(\S+)`),
+		regexp.MustCompile(`(?m)^[ \t]*__[ \t]+(.+)$`),
+		regexp.MustCompile(`(?m)^[ \t]*:target:[ \t]+(.+)$`),
 	}
-	rstEscape = regexp.MustCompile(`\\\s?`)
+	rstNamedTarget = regexp.MustCompile("^([ \t]*)\\.\\. _(?:`[^`]+`|.*?):(?:[ \t]+(.*))?$")
+	rstFiles       = regexp.MustCompile(`(?m)^[ \t]*\.\. .*\b(?:figure|image|include|literalinclude)::[ \t]+(.+?)[ \t]*$`)
+	rstEscape      = regexp.MustCompile(`\\\s?`)
 
 	asciidocTargets = []*regexp.Regexp{
 		regexp.MustCompile(`\b(?:include::|link:|xref:)([^\s\[\]]+)\[`),
@@ -39,12 +39,38 @@ func firstGroups(pattern *regexp.Regexp, text string) []string {
 	return found
 }
 
-func rstLinks(text string) []string {
-	var links []string
-	for _, pattern := range rstTargets {
-		for _, link := range firstGroups(pattern, text) {
-			links = append(links, rstEscape.ReplaceAllString(strings.TrimSpace(link), ""))
+func rstNamedTargets(text string) []string {
+	var targets []string
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		match := rstNamedTarget.FindStringSubmatch(strings.TrimRight(line, " \t\r"))
+		if match == nil {
+			continue
 		}
+		target := match[2]
+		for _, next := range lines[i+1:] {
+			body := strings.TrimLeft(next, " \t")
+			if strings.TrimSpace(body) == "" || len(next)-len(body) <= len(match[1]) {
+				break
+			}
+			target += "\n" + body
+		}
+		targets = append(targets, target)
+	}
+	return targets
+}
+
+func rstLinks(text string) []string {
+	targets := rstNamedTargets(text)
+	for _, pattern := range rstTargets {
+		targets = append(targets, firstGroups(pattern, text)...)
+	}
+	var links []string
+	for _, target := range targets {
+		links = append(links, strings.Join(strings.Fields(rstEscape.ReplaceAllString(target, "")), ""))
+	}
+	for _, file := range firstGroups(rstFiles, text) {
+		links = append(links, rstEscape.ReplaceAllString(strings.TrimSpace(file), ""))
 	}
 	return links
 }

@@ -204,7 +204,13 @@ func terraformProviders(files []common.SourceFile) []string {
 }
 
 func readProviders(tree *treesitter.Tree, sources map[string]string, needed map[string]bool) {
-	for _, block := range hclBlocks(tree, tree.FirstChild(tree.Root, "body")) {
+	blocks := hclBlocks(tree, tree.FirstChild(tree.Root, "body"))
+	for _, block := range slices.Clone(blocks) {
+		if block.kind == "check" {
+			blocks = append(blocks, block.blocks("data")...)
+		}
+	}
+	for _, block := range blocks {
 		switch block.kind {
 		case "terraform":
 			for _, required := range block.blocks("required_providers") {
@@ -219,7 +225,7 @@ func readProviders(tree *treesitter.Tree, sources map[string]string, needed map[
 			if len(block.labels) > 0 {
 				needed[block.labels[0]] = true
 			}
-		case "resource", "data", "ephemeral":
+		case "action", "data", "ephemeral", "resource":
 			if chosen := block.attributes()["provider"]; chosen != nil {
 				name, _, _ := strings.Cut(strings.Trim(strings.TrimSpace(tree.Text(chosen)), `"`), ".")
 				needed[name] = true

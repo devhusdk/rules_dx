@@ -10,6 +10,7 @@ rst_library(
         "code.txt",
         "guide.adoc",
         "img/logo.svg",
+        "img/wrapped.txt",
         "named.txt",
         "near.txt",
         "root.txt",

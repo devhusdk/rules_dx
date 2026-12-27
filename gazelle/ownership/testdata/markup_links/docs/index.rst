@@ -6,6 +6,9 @@ See `the notes <near.txt>`_, `shared <../other/shared.txt>`__, `the guide
 
 .. _named: named.txt
 
+See `the wrapped notes <img/
+wrapped.txt>`_.
+
 .. image:: img/logo.svg
    :target: target.txt
 

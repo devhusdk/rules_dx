@@ -17,7 +17,10 @@
       "deps": [],
       "name": "thoas",
       "provides": [
-        "thoas"
+        "app:thoas",
+        "thoas",
+        "thoas_decode",
+        "thoas_encode"
       ],
       "version": "1.2.1"
     }

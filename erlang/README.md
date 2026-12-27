@@ -85,10 +85,8 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
-  other `erlang_app` rules, then to the package in `hex.lock.json` with the
-  name of the module or the part before one of its underscores: `cowboy_req`
-  gives `@hex//cowboy`. Any other module needs a line such as
-  `# gazelle:resolve erlang cow_http @hex//cowlib`.
+  other `erlang_app` rules, then to the package that lists the module in
+  `hex.lock.json`: `cow_http` gives `@hex//cowlib`.
 - `-include_lib("kv/include/kv.hrl")` adds the `erlang_app` of `kv`, or the
   `kv` package in `hex.lock.json`, to `deps`. For any other application, add a
   line such as `# gazelle:resolve erlang app:kv //third_party/kv`. Without one,

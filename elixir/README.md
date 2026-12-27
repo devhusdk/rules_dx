@@ -66,8 +66,8 @@ Each directory with a `mix.exs` gets:
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
 An umbrella root gets neither. A module used in code resolves to the
-`elixir_app` that defines it, or to the locked Hex package named after it:
-`Jason` is `jason`, `Phoenix.LiveView` is `phoenix_live_view`. Modules that
+`elixir_app` that defines it, or to the Hex package that lists it in
+`hex.lock.json`: `Plug.Cowboy` gives `@hex//plug_cowboy`. Modules that
 ship with Elixir need no dependency.
 
 The other Elixir files, such as `mix.exs`, `.formatter.exs` and `config/*.exs`,

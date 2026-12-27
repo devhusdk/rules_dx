@@ -1,0 +1,28 @@
+load("//core:defs.bzl", "starlark_library", "text_library")
+load("//mdx:defs.bzl", "mdx_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+mdx_library(
+    name = "site_root",
+    srcs = ["site/guide.mdx"],
+    links = ["site/notes.txt"],
+    site_root = "core/quality/testdata/mdx_links/site",
+)
+
+mdx_library(
+    name = "no_root",
+    srcs = ["site/guide.mdx"],
+    links = ["site/notes.txt"],
+    tags = ["manual"],
+)
+
+text_library(
+    name = "text_files",
+    srcs = ["site/notes.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

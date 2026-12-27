@@ -18,12 +18,9 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/repo"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 const languageName = "ownership"
@@ -403,6 +400,11 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	})
 	listed = dropExcluded(args, listed, entries, left.families, left.dropped)
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(merged.OtherGen, listed.Gen), slices.Concat(merged.OtherEmpty, listed.Empty)
+	for _, r := range args.OtherGen {
+		if r.Kind() == mdxKind {
+			left.planLinks(r, r.AttrStrings("srcs"))
+		}
+	}
 	listed = left.addLinkedFiles(merged, entries, listed)
 	return language.GenerateResult{
 		Gen:     slices.Concat(result.Gen, listed.Gen),
@@ -626,13 +628,6 @@ type ownershipLang struct {
 
 func (l *ownershipLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
 	return l.Finish(args, finish)
-}
-
-func (l *ownershipLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
-	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
-	if plan := common.As[*linkPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
-		plan.resolve(c, r)
-	}
 }
 
 func NewLanguage() language.Language {

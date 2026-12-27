@@ -35,6 +35,8 @@ DOCS_CASES = [
     split_case("lychee", "lint", "html", "html_root_dir_clean", "//core/quality/testdata/html_links:root_dir", "core/quality/testdata/html_links/site/index.html", "style.css", config = "default"),
     split_case("lychee", "lint", "html", "html_no_root", "//core/quality/testdata/html_links:no_root", "core/quality/testdata/html_links/site/index.html", "/style.css: not checked", config = "default"),
     split_case("lychee", "lint", "html", "html_dirty", "//core/quality/testdata/html_links:broken", "core/quality/testdata/html_links/broken.html", "gone.html", config = "default"),
+    split_case("lychee", "lint", "mdx", "mdx_clean", "//core/quality/testdata/mdx_links:site_root", "core/quality/testdata/mdx_links/site/guide.mdx", "notes.txt", config = "default"),
+    split_case("lychee", "lint", "mdx", "mdx_no_root", "//core/quality/testdata/mdx_links:no_root", "core/quality/testdata/mdx_links/site/guide.mdx", "/notes.txt: not checked", config = "default"),
     split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "default"),
     split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "default"),

@@ -422,6 +422,15 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	ResolveSingle(c, ix, r, raw, from, spec)
+	if finish := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey)); finish != nil {
+		finish(c)
+	}
+}
+
+const whenResolvedKey = "dx_when_resolved"
+
+func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
+	r.SetPrivateAttr(whenResolvedKey, finish)
 }
 
 func depsAttr(info rule.KindInfo) string {

@@ -8,7 +8,7 @@ load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
 load("//javascript/private/quality:checks.bzl", "FRAMEWORK_CHECKS", "JAVASCRIPT_CHECKS")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
 load(":defs.bzl", "javascript_forward_test")
@@ -47,17 +47,24 @@ def dx_framework_jest_config_rule(ext, transform, doc):
         attrs = {"_transform": attr.label(default = transform, allow_single_file = True)},
     )
 
-def dx_framework_forward_rule(language, ext):
-    """Creates the forwarding rule for one JS-framework wrapper."""
+def _check_links(ctx):
+    what = "mdx_library " + str(ctx.label)
+    error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links = True) or site_root_error(what, ctx.attr.site_root)
+    if error != "":
+        fail(error)
+
+def dx_framework_forward_rule(language, ext, links = False):
+    """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to."""
     return dx_library_forward_rule(
         dx_language_spec(what = language + "_*", quality_specs = [(language, language)], allow_files = [ext, ".d.ts"]),
         dx_forward_spec(
             provides = [_JsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
             required_providers = [(_JsInfo, "JsInfo")],
             upstream_providers = [[_JsInfo]],
-            extra_attrs = COMPONENTS_DOCS_ATTRS,
+            extra_attrs = COMPONENTS_DOCS_ATTRS | (LINKS_ATTRS if links else {}),
             runtime = "besteffort",
             instrument_srcs = True,
+            validate = _check_links if links else None,
         ),
     )
 

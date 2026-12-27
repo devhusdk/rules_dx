@@ -64,7 +64,9 @@ impl Error {
         }
     }
 
-    pub(crate) fn absent(name: &str) -> Self {
+    #[inline]
+    #[must_use]
+    pub fn absent(name: &str) -> Self {
         Self::new(format!("{name:?} is not in the manifest"))
     }
 }

@@ -31,11 +31,11 @@ def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
     shard = extract_shard_action(ctx, extract_tool, stem, "zig_extract", "Zig", flags, [dump, manifest])
     return struct(shard = shard, dump = dump, srcs_manifest = manifest)
 
-def _zig_doc_shard_impl(ctx):
-    lib = ctx.attr.lib
+def _zig_docs_impl(ctx):
+    lib = ctx.attr.library
     own = direct_srcs(lib, ["zig"])
     if not own:
-        fail("zig_doc_shard " + str(ctx.label) + ": lib lists no .zig srcs")
+        fail("zig_docs " + str(ctx.label) + ": library lists no .zig srcs")
     package = ctx.attr.package or lib.label.name
     action = zig_shard_action(ctx, own, package, ctx.attr.config, ctx.label.name, ctx.executable._dump, ctx.executable._extract)
     return [
@@ -47,18 +47,18 @@ def _zig_doc_shard_impl(ctx):
         DocsShardInfo(language = "zig", package = package, shard = action.shard),
     ]
 
-zig_doc_shard = rule(
+zig_docs = rule(
     doc = "Converts one Zig library's public API into a DocIr shard with the pinned Zig's std.zig.Ast.",
-    implementation = _zig_doc_shard_impl,
+    implementation = _zig_docs_impl,
     attrs = {
         "config": attr.string(doc = "Extra configuration identity recorded on every symbol."),
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [ZigModuleInfo],
             aspects = [direct_srcs_aspect],
             doc = "The zig_library to document.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the lib name."),
+        "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the library name."),
         "_dump": attr.label(
             cfg = "exec",
             default = Label("//tools/docs/zig/dump:zig_doc_dump"),

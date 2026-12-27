@@ -1,5 +1,4 @@
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
+# gazelle:dx_external python python/tests/fixtures/hello/uv.lock
 
 load("//core/quality:fixtures.bzl", "real_source_target")
 

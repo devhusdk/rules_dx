@@ -104,13 +104,13 @@ def dotnet_docs_problem(info, language):
     """Returns why a library cannot get a shard in the given language, or None."""
     label = {"csharp": "C#", "fsharp": "F#"}[language]
     if info.language != language:
-        return "{}_doc_shard needs a {}_library".format(language, language)
+        return "{}_docs needs a {}_library".format(language, language)
     if language == "fsharp" and not info.xml_docs:
-        return "fsharp_doc_shard reads the XML documentation file; set generate_documentation_file = True"
+        return "fsharp_docs reads the XML documentation file; set generate_documentation_file = True"
     if not info.srcs:
         return "the library has no {} sources".format(label)
     if info.ref_count != 1:
-        return "a doc shard needs exactly one reference assembly"
+        return "a docs target needs exactly one reference assembly"
     return None
 
 def dotnet_shard_action(ctx, info, package, stem, driver, extract):

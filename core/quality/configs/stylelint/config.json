@@ -22,7 +22,10 @@
 			}
 		],
 		"at-rule-no-vendor-prefix": true,
-		"at-rule-prelude-no-invalid": [true, { "ignoreAtRules": ["apply", "media"] }],
+		"at-rule-prelude-no-invalid": [
+			true,
+			{ "ignoreAtRules": ["apply", "media"] }
+		],
 		"block-no-empty": true,
 		"block-no-redundant-nested-style-rules": true,
 		"color-no-invalid-hex": true,

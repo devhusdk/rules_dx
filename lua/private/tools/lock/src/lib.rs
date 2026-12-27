@@ -9,6 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_manifest::{Format as _, NORMAL};
+use dx_rockspec::Rockspec;
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
@@ -528,12 +530,14 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
     for name in &names {
         let text = fs::read_to_string(scratch.set().join(name))
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
-        let globals =
-            rockspec::parse(&text).map_err(|error| Error::new(format!("{name}: {error}")))?;
-        queue.extend(
-            needs_of(globals.get("dependencies"))
-                .map_err(|error| Error::new(format!("{name}: {error}")))?,
-        );
+        let failed = |error: &dyn fmt::Display| Error::new(format!("{name}: {error}"));
+        let listed = Rockspec.read(&text).map_err(|error| failed(&error))?;
+        for rock in listed.dependencies {
+            if rock.group == NORMAL && rock.options.is_empty() {
+                let written = format!("{} {}", rock.name, rock.requirement);
+                queue.push(parse_need(&written).map_err(|error| failed(&error))?);
+            }
+        }
     }
     Ok(queue)
 }

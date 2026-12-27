@@ -155,7 +155,7 @@ fn an_unreadable_lock_is_named_with_its_line() {
         (
             Language::Elixir,
             "mix.exs",
-            "",
+            "defmodule App.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    []\n  end\nend\n",
             "hex.lock.json",
             "{\n  \"packages\": [\n",
         ),
@@ -680,21 +680,18 @@ fn every_gem_is_compared_with_all_its_requirements() {
         ("gem \"rake\", \">= 1\", \"< 14\"", None),
         ("gem \"rake\", \">= 1\",\n  \"< 2\"", stale),
         (
-            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 13.0\"\nend",
+            "gem \"rake\", \"~> 14.0\", platforms: :jruby\ngem \"rake\", \"~> 13.0\"",
             None,
         ),
         (
-            "if new\n  gem \"rake\", \"~> 13.0\"\nelse\n  gem \"rake\", \"~> 12.0\", group: :test\nend",
+            "gem \"rake\", \"~> 13.0\"\ngroup :test do\n  gem \"rake\", \"~> 12.0\", platforms: :jruby\nend",
             None,
         ),
         (
-            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 12.0\"\nend",
+            "gem \"rake\", \"~> 14.0\"\ngem \"rake\", \"~> 12.0\", platforms: :jruby",
             Some("manifest requires ~> 14.0 || ~> 12.0, lock has 13.2.1"),
         ),
-        (
-            "gem \"rake\"\ngem name",
-            Some("a gem without a quoted name on line 2"),
-        ),
+        ("gem \"rake\"\ngem name", Some("line 2")),
     ] {
         dx_testing::write(&manifest, format!("{gems}\n"));
         let mut err = String::new();

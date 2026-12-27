@@ -3,8 +3,8 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
+use dx_gemfile::{Gem, Ruby as RubyLine};
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use dx_lockfiles::gemfile::{self, Argument, Statement};
 use dx_lockfiles::gemfile_lock;
 use std::fs;
 use std::io::{self, Cursor};
@@ -457,14 +457,12 @@ impl Version {
     }
 }
 
-fn check_ruby(args: &[Argument<'_>], failed: &dyn Fn(&str) -> Error) -> Result<(), Error> {
+fn check_ruby(line: &RubyLine, failed: &dyn Fn(&str) -> Error) -> Result<(), Error> {
     let pinned = pinned_ruby();
     let version = Version::parse(&pinned)
         .ok_or_else(|| failed(&format!("the pinned Ruby {pinned:?} is not a version")))?;
-    let positional = args.iter().filter(|arg| arg.key.is_empty());
-    for clause in positional.flat_map(|arg| &arg.literals) {
-        let requirement =
-            Requirement::parse(&clause.text).map_err(|error| failed(&error.to_string()))?;
+    for clause in &line.requirements {
+        let requirement = Requirement::parse(clause).map_err(|error| failed(&error.to_string()))?;
         if !requirement.allows(&version) {
             return Err(failed(&format!(
                 "ruby {} does not allow the pinned Ruby {pinned}",
@@ -494,45 +492,32 @@ fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
     BTreeMap::from([("gem_deps".to_owned(), serde_json::Value::Object(deps))])
 }
 
-fn gem_entry(
-    statement: &Statement<'_>,
-    failed: &dyn Fn(&str) -> Error,
-) -> Result<(String, Wanted), Error> {
-    let gem = statement
-        .gem()
-        .ok_or_else(|| failed("gem has no quoted name"))?;
-    let name = gem.name;
-    for arg in &statement.args {
-        match arg.key {
-            "" if arg.literals.is_empty() => {
-                return Err(failed(&format!(
-                    "gem {name} has an argument that is not a quoted string"
-                )));
-            }
-            "" | "group" | "groups" | "require" | "platforms" | "platform" => {}
-            key => {
-                return Err(failed(&format!(
-                    "gem {name} uses {key}:, which is not supported; only rubygems.org gems can be locked"
-                )));
-            }
+fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error> {
+    let name = &gem.name;
+    for option in &gem.options {
+        if !matches!(option.key.as_str(), "require" | "platforms" | "platform") {
+            return Err(failed(&format!(
+                "gem {name} uses {}, which is not supported; only rubygems.org gems can be locked",
+                option.key
+            )));
         }
     }
     let mut requirements = gem
         .requirements
         .iter()
-        .map(|clause| Requirement::parse(&clause.text))
+        .map(|clause| Requirement::parse(clause))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| failed(&error.to_string()))?;
     if requirements.is_empty() {
         requirements.push(Requirement::parse(">= 0")?);
     }
-    Ok((
-        name,
-        Wanted {
-            dev: gem.dev,
-            requirements,
-        },
-    ))
+    Ok(Wanted {
+        dev: gem
+            .shared_groups()
+            .iter()
+            .all(|group| matches!(group.as_str(), "dev" | "test")),
+        requirements,
+    })
 }
 
 fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
@@ -638,47 +623,27 @@ pub fn info_url(name: &str) -> String {
 
 #[inline]
 pub fn parse_gemfile(text: &str) -> Result<BTreeMap<String, Wanted>, Error> {
-    let mut gems = BTreeMap::new();
-    let mut open = 0_usize;
-    for statement in gemfile::statements(text).map_err(|error| Error::new(error.to_string()))? {
-        let failed = |message: &str| Error::new(format!("line {}: {message}", statement.line));
-        match statement.word {
-            "source" => {
-                let url = match *statement.args.as_slice() {
-                    [ref only] if only.key.is_empty() => only.literals.first(),
-                    _ => None,
-                };
-                let url = &url
-                    .ok_or_else(|| failed("source is not a quoted URL"))?
-                    .text;
-                if url.trim_end_matches('/') != BASE {
-                    return Err(failed(&format!("source {url} is not {BASE}")));
-                }
-            }
-            "ruby" => check_ruby(&statement.args, &failed)?,
-            "group" if !statement.block => return Err(failed("group without do")),
-            "group" => {}
-            "gem" => {
-                let (name, wanted) = gem_entry(&statement, &failed)?;
-                drop(gems.insert(name, wanted));
-            }
-            "end" => {
-                open = open
-                    .checked_sub(1)
-                    .ok_or_else(|| failed("end without a group"))?;
-            }
-            word => {
-                return Err(failed(&format!(
-                    "{word} is not supported; only source, ruby, group and gem lines can be locked"
-                )));
-            }
+    let contents = dx_gemfile::parse(text).map_err(|error| Error::new(error.to_string()))?;
+    let failed = |line: usize, message: &str| Error::new(format!("line {line}: {message}"));
+    for source in &contents.sources {
+        if source.url.trim_end_matches('/') != BASE {
+            return Err(failed(
+                source.line,
+                &format!("source {} is not {BASE}", source.url),
+            ));
         }
-        open = open.saturating_add(usize::from(statement.block));
     }
-    if open > 0 {
-        return Err(Error::new("a group has no end"));
+    if let Some(ruby) = &contents.ruby {
+        check_ruby(ruby, &|message| failed(ruby.line, message))?;
     }
-    Ok(gems)
+    contents
+        .gems
+        .into_iter()
+        .map(|gem| {
+            let wanted = gem_entry(&gem, &|message| failed(gem.line, message))?;
+            Ok((gem.name, wanted))
+        })
+        .collect()
 }
 
 fn parse_info(name: &str, text: &str) -> Result<Vec<Indexed>, Error> {

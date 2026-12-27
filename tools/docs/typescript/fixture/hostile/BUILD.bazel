@@ -1,6 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("//core:defs.bzl", "starlark_library")
-load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
+load("//tools/docs/typescript:defs.bzl", "typescript_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -14,7 +14,7 @@ _SRCS = glob([
     "tsconfig.plain.json",
 ]
 
-typescript_doc_shard(
+typescript_docs(
     name = "hostile_docs",
     srcs = _SRCS,
     entry_points = ["src/index.ts"],

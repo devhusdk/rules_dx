@@ -8,20 +8,20 @@ load("//tools/docs/scala:version.bzl", "SCALA_VERSION_ATTRS", "unsupported_scala
 visibility(["//..."])
 
 def _where(ctx):
-    return ctx.attr._language + "_doc_shard " + str(ctx.label)
+    return ctx.attr._language + "_docs " + str(ctx.label)
 
 def _shard_impl(ctx):
     language = ctx.attr._language
-    lib = ctx.attr.lib
+    lib = ctx.attr.library
     info = lib[DirectSrcsInfo]
     extension = JVM_LANGUAGES[language].extension
     own = sorted([f for f in info.srcs if f.extension == extension], key = lambda f: f.path)
     if not own:
-        fail(_where(ctx) + ": lib " + str(lib.label) + " lists no ." + extension + " srcs")
+        fail(_where(ctx) + ": library " + str(lib.label) + " lists no ." + extension + " srcs")
     if len(own) != len(info.srcs):
-        fail(_where(ctx) + ": lib " + str(lib.label) + " lists srcs that are not ." + extension + " files; mixed sources and srcjars are not supported")
+        fail(_where(ctx) + ": library " + str(lib.label) + " lists srcs that are not ." + extension + " files; mixed sources and srcjars are not supported")
     if info.plugins:
-        fail(_where(ctx) + ": lib " + str(lib.label) + " runs annotation processors or compiler plugins, which are not supported")
+        fail(_where(ctx) + ": library " + str(lib.label) + " runs annotation processors or compiler plugins, which are not supported")
     if language == "scala":
         version = unsupported_scala_version(ctx)
         if version:
@@ -53,13 +53,13 @@ def _jvm_shard_rule(language, adapter, toolchains = [], extra_attrs = {}):
                 providers = [DocsShardInfo],
                 doc = "Shards of libraries this one extends or links to.",
             ),
-            "lib": attr.label(
+            "library": attr.label(
                 mandatory = True,
                 providers = [JavaInfo],
                 aspects = [direct_srcs_aspect],
                 doc = "The documented library; its direct srcs are documented.",
             ),
-            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
             "_adapter": attr.label(
                 cfg = "exec",
                 default = Label(adapter),
@@ -76,18 +76,18 @@ def _jvm_shard_rule(language, adapter, toolchains = [], extra_attrs = {}):
         toolchains = [JAVA_TOOLCHAIN] + toolchains,
     )
 
-java_doc_shard = _jvm_shard_rule(
+java_docs = _jvm_shard_rule(
     language = "java",
     adapter = "@dx_prebuilt//:javadoc_extract",
 )
 
-kotlin_doc_shard = _jvm_shard_rule(
+kotlin_docs = _jvm_shard_rule(
     language = "kotlin",
     adapter = "@dx_prebuilt//:dokka_extract",
     toolchains = [KOTLIN_TOOLCHAIN],
 )
 
-scala_doc_shard = _jvm_shard_rule(
+scala_docs = _jvm_shard_rule(
     language = "scala",
     adapter = "@dx_prebuilt//:scaladoc_extract",
     extra_attrs = SCALA_VERSION_ATTRS,

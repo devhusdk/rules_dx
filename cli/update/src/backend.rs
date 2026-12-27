@@ -676,8 +676,12 @@ pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> 
 
 #[must_use]
 #[inline]
-pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
-    bazel(head, "run", &[resolver, "--", "--dir", dir])
+pub fn resolver_run_argv(
+    head: &dx_process::BazelHead,
+    resolver: &str,
+    args: &[&str],
+) -> Vec<String> {
+    bazel(head, "run", &[&[resolver, "--"], args].concat())
 }
 
 #[inline]
@@ -728,7 +732,7 @@ pub fn plan_ruby_lock(
     online(set, offline)?;
     let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, &resolver, &dir.to_string_lossy());
+    let mut argv = resolver_run_argv(head, &resolver, &["--dir", &dir.to_string_lossy()]);
     argv.extend(strings(&["--upgrade", gem]));
     Ok(DirRun {
         argv,

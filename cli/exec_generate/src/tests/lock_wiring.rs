@@ -353,6 +353,38 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     assert!(launches() > first, "an edited source reruns generate");
 }
 
+#[test]
+fn an_unused_resolve_line_fails_every_check_until_it_is_deleted() {
+    let resolve_line = |mode: &str| {
+        let mut intended: serde_json::Value =
+            serde_json::from_slice(&intended_witness(mode, true, "", "")).expect("witness");
+        intended["unused_directives"] = serde_json::json!([{
+            "path": "pkg/BUILD.bazel",
+            "line": 1i32,
+            "directive": "# gazelle:resolve python gone //x:gone",
+            "affects_targets": true,
+        }]);
+        intended.to_string().into_bytes()
+    };
+    let mut harness = module_lock_workspace("generate-unused-resolve", "check", "{}\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    harness.intended = Some(resolve_line("default"));
+    let (applied, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(applied, 0i32, "{out}{err}");
+    harness.intended = Some(resolve_line("check"));
+    for label in ["after the apply", "again"] {
+        let (code, checked, checked_err) = harness.run(&["generate"]);
+        assert_eq!(code, 1i32, "{label}: {checked}{checked_err}");
+        assert!(
+            checked.contains("does nothing; delete the line"),
+            "{checked}"
+        );
+    }
+    harness.intended = Some(intended_witness("check", true, "", ""));
+    let (deleted, clean_out, clean_err) = harness.run(&["generate"]);
+    assert_eq!(deleted, 0i32, "{clean_out}{clean_err}");
+}
+
 fn module_launches(harness: &Harness) -> usize {
     harness
         .build_argv

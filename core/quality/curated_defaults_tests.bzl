@@ -12,19 +12,13 @@ visibility(["//core/quality/tests"])
 _OPT_IN = "opt-in family with no curated defaults"
 
 LINT_DEBT = {
-    "cue": _OPT_IN,
-    "gherkin": _OPT_IN,
+    "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
     "html": "no plain HTML linter is pinned",
-    "html_template": _OPT_IN,
-    "jsonnet": _OPT_IN,
-    "latex": _OPT_IN,
     "objc": "clang_tidy is opt-in for Objective-C",
     "php": _OPT_IN,
-    "pkl": _OPT_IN,
     "ruby": _OPT_IN,
     "sql": _OPT_IN,
-    "typst": _OPT_IN,
 }
 
 def _families():

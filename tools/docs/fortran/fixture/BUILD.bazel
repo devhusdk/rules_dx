@@ -1,5 +1,5 @@
 load("//fortran:defs.bzl", "fortran_library")
-load("//tools/docs/fortran:defs.bzl", "fortran_doc_shard")
+load("//tools/docs/fortran:defs.bzl", "fortran_docs")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -18,9 +18,9 @@ fortran_library(
     ],
 )
 
-fortran_doc_shard(
+fortran_docs(
     name = "geom_docs",
-    lib = ":geom",
+    library = ":geom",
 )
 
 dx_extract_test(

@@ -30,7 +30,7 @@ pub enum DartDocError {
         source: io::Error,
         source_path: String,
     },
-    #[error("dart_doc_shard {label}: {first} and {path} both stage as {staged}")]
+    #[error("dart_docs {label}: {first} and {path} both stage as {staged}")]
     StageClash {
         label: String,
         first: String,

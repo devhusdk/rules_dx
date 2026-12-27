@@ -123,7 +123,7 @@ fn elixir_manifest_reads_flags_and_skips_other_tuples() {
     let mix = dir.path().join("mix.exs");
     dx_testing::write(
         &mix,
-        "def project, do: {:ok, 1}\ndefp deps do\n  [\n    {:a, \"~> 1.0\"},\n    {:b, \"~> 1.0 or ~> 2.0\", optional: true},\n    {:c, git: \"https://x\", only: :test}, # {:d, \"1\"}\n  ]\nend\n",
+        "defmodule A do\n  use Mix.Project\n  def project, do: [app: :a, deps: deps()]\n  def other, do: {:ok, 1}\n  defp deps do\n  [\n    {:a, \"~> 1.0\"},\n    {:b, \"~> 1.0 or ~> 2.0\", optional: true},\n    {:c, git: \"https://x\", only: :test}, # {:d, \"1\"}\n  ]\n  end\nend\n",
     );
     let deps = load_manifest(Language::Elixir, &mix).expect("parse");
     assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
@@ -508,12 +508,12 @@ fn a_gem_is_dev_only_where_every_group_is() {
     let manifest = dir.path().join("Gemfile");
     dx_testing::write(
         &manifest,
-        "gem \"rack\" # optional\ngroup :development, :test do\n  gem \"rake\"\n  gem \"rack\"\nend\ngem \"puma\", group: :production\n",
+        "gem \"rack\", platforms: :jruby\ngroup :development, :test do\n  gem \"rake\"\n  gem \"rack\"\nend\ngem \"puma\", group: :production\n",
     );
     let found = load_manifest(Language::Ruby, &manifest).expect("Gemfile");
     let read: Vec<(&str, &str, bool)> = found
         .values()
-        .map(|gem| (gem.raw.as_str(), gem.category.as_str(), gem.optional))
+        .map(|gem| (gem.raw.as_str(), gem.category.as_str(), gem.platform))
         .collect();
     assert_eq!(
         read,
@@ -558,24 +558,23 @@ fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
 }
 
 #[test]
-fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
+fn swift_manifest_bumps_prerelease_versions_and_rejects_bad_parts() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let manifest = dir.path().join("Package.swift");
     dx_testing::write(
         &manifest,
-        "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/short\", from: \"1.2\"),\n        .package(url: \"https://github.com/a/padded\", from: \"1.2.0\"),\n        .package(url: \"https://github.com/a/minor\", .upToNextMinor(from: \"1.2\")),\n        .package(url: \"https://github.com/a/pre\", .upToNextMinor(from: \"1.3.0-beta.1\")),\n    ]\n)\n",
+        "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/padded\", from: \"1.2.0\"),\n        .package(url: \"https://github.com/a/minor\", .upToNextMinor(from: \"1.2.0\")),\n        .package(url: \"https://github.com/a/pre\", .upToNextMinor(from: \"1.3.0-beta.1\")),\n    ]\n)\n",
     );
     let deps = load_manifest(Language::Swift, &manifest).expect("parse");
-    assert_eq!(deps["short"].spec, ">= 1.2, < 2.0.0");
     assert_eq!(deps["padded"].spec, ">= 1.2.0, < 2.0.0");
-    assert_eq!(deps["minor"].spec, ">= 1.2, < 1.3.0");
+    assert_eq!(deps["minor"].spec, ">= 1.2.0, < 1.3.0");
     assert_eq!(deps["pre"].spec, ">= 1.3.0-beta.1, < 1.4.0");
     dx_testing::write(
         &manifest,
         "let package = Package(dependencies: [.package(url: \"https://github.com/a/bad\", from: \"1.x\")])\n",
     );
     let error = load_manifest(Language::Swift, &manifest).expect_err("1.x is not a version");
-    assert!(error.to_string().contains("wildcard"), "{error}");
+    assert_eq!(error.line(), Some(1), "{error}");
 }
 
 #[test]

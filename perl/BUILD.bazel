@@ -11,6 +11,12 @@ exports_files([
     "pins.json",
 ])
 
+alias(
+    name = "runfiles",
+    actual = "@rules_perl//perl/runfiles",
+    visibility = ["//visibility:public"],
+)
+
 toolchain_type(
     name = "toolchain_type",
     visibility = ["//visibility:public"],

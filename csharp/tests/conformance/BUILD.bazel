@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
@@ -119,6 +120,18 @@ csharp_library(
     name = "typecheck_dirty",
     srcs = ["quality/TypecheckDirty.cs"],
     tags = ["manual"],
+)
+
+csharp_library(
+    name = "comment_dirty",
+    srcs = ["quality/CommentDirty.cs"],
+    tags = ["manual"],
+)
+
+build_test(
+    name = "comment_dirty_build_test",
+    size = "small",
+    targets = [":comment_dirty"],
 )
 
 csharp_library(
@@ -263,6 +276,15 @@ dx_typecheck_error_test(
     rule = "CS8603",
     source = "quality/TypecheckDirty.cs",
     target = ":typecheck_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_comment_error_test",
+    lang = "csharp",
+    line = 6,
+    rule = "CS1570",
+    source = "quality/CommentDirty.cs",
+    target = ":comment_dirty.typecheck",
 )
 
 starlark_library(

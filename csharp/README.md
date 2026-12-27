@@ -54,6 +54,17 @@ string that may be null.
 
 To turn this off for one target, set `nullable = "disable"` on it.
 
+## XML documentation file
+
+A `csharp_*` target writes no XML documentation file, so a mistake in a `///`
+comment does not stop the build. `dx check` still reports the mistake, and
+`dx docs` fails on it. `dx docs` needs no XML file. To ship one with your
+assembly, set `generate_documentation_file = True` on the target. The build then
+fails on a comment that is not valid XML.
+
+`dx init --apply` sets it for a project with `GenerateDocumentationFile` or
+`DocumentationFile` in its `.csproj`.
+
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`

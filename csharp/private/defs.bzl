@@ -21,8 +21,8 @@ _csharp_binary_forward = dx_executable_forward_rule(_CSHARP, "executable", dotne
 _csharp_forward_test = dx_executable_forward_rule(_CSHARP, "test", dotnet_test_forward_spec())
 
 def _with_defaults(kwargs, dotnet_defaults = dotnet_with_defaults):
-    """Returns kwargs with the shared .NET defaults and nullable reference types on."""
-    return dx_setdefaults(dotnet_defaults(kwargs), {"nullable": "enable"})
+    """Returns kwargs with the shared .NET defaults, nullable reference types on and no documentation file, for which the compiler would check the XML comments."""
+    return dx_setdefaults(dotnet_defaults(kwargs), {"generate_documentation_file": False, "nullable": "enable"})
 
 _TEST_MAINS = {
     "nunit": Label("//csharp/private:NUnitMain.cs"),

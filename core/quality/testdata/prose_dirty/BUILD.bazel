@@ -28,6 +28,15 @@ rst_library(
     tags = ["manual"],
 )
 
+rst_library(
+    name = "rst_broken_code",
+    srcs = [
+        "broken_code.rst",
+        "broken_markup.rst",
+    ],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

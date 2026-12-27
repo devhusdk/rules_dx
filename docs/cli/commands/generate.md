@@ -583,7 +583,7 @@ yaml_library(
 | `starlark_library` | `starlark_files` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
 | `toml_library` | `toml_files` | `*.toml` |
 | `typst_library` | `typst` | `*.typ` |
-| `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
+| `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl`, `*.csproj`, `*.fsproj` |
 | `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
 
 `elixir_library` comes from `@rules_dx//elixir:defs.bzl` and `powershell_source_library` from `@rules_dx//powershell:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.

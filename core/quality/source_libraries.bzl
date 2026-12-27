@@ -18,7 +18,7 @@ SOURCE_EXTENSIONS = {
     "nix": ["nix"],
     "pkl": ["pkl"],
     "typst": ["typ"],
-    "xml": ["xml", "xsd", "xsl", "xslt", "wsdl"],
+    "xml": ["csproj", "fsproj", "wsdl", "xml", "xsd", "xsl", "xslt"],
     "yaml": ["yaml", "yml"],
 }
 

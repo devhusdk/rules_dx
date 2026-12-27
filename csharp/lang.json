@@ -52,7 +52,7 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
-		"file_extensions": [".cs", ".csproj"]
+		"file_extensions": [".cs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/dotnet:aspect.bzl",

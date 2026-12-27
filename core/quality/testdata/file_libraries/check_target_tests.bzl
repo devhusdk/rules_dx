@@ -62,6 +62,10 @@ _FURTHER_CHECKS = {
     "shell_escaped_dollar.format": struct(clean = "escaped_dollar.sh", tool = "shfmt"),
     "shell_escaped_dollar.lint": struct(clean = "escaped_dollar.sh", tool = "shellcheck"),
     "shell_dirty.lint": struct(dirty = "//tools/coverage/conformance:lint_dirty.sh", tool = "shellcheck"),
+    "xml_csproj_dirty.lint": struct(dirty = "lint_dirty.csproj", tool = "xml_check"),
+    "xml_csproj_unformatted.format": struct(dirty = "unformatted.csproj", tool = "prettier"),
+    "xml_fsproj_dirty.lint": struct(dirty = "lint_dirty.fsproj", tool = "xml_check"),
+    "xml_fsproj_unformatted.format": struct(dirty = "unformatted.fsproj", tool = "prettier"),
 }
 
 def _path(source):

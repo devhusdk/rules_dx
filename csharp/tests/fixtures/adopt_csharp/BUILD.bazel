@@ -1,18 +1,6 @@
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "xml_library")
 
 # gazelle:resolve csharp Xunit @nuget//xunit.v3.assert
-
-filegroup(
-    name = "project",
-    testonly = True,
-    srcs = ["adopt-csharp.csproj"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
 
 markdown_library(
     name = "markdown_files",
@@ -22,4 +10,9 @@ markdown_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["adopt-csharp.csproj"],
 )

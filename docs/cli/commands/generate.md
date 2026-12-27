@@ -219,7 +219,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
 - Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`.
 
-[`dx update`](update.md) also adds a missing dependency.
+[`dx add`](add.md) adds a dependency.
 
 When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its `members` in step with the crates in the repo:
 

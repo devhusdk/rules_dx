@@ -1,11 +1,11 @@
 use super::update_unused::{self, Missing, Via};
 use alloc::collections::BTreeMap;
 use core::slice;
-use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
+use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, ResolvedTarget};
 use dx_error::DxError;
 use dx_exec_audit::origin_of_addition;
 use dx_plan::resolve::QueryRunner;
-use dx_update::discover::{Fetch, Origin, cargo, npm, pypi, ruby};
+use dx_update::discover::{Fetch, Origin, bcr, cargo, go, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
 use std::fs;
 use std::path::Path;
@@ -48,15 +48,15 @@ const fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
 
 fn latest(ecosystem: Ecosystem, name: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     match ecosystem {
+        Ecosystem::Bazel => bcr::latest_stable(name, bcr::DEFAULT_BASE, fetch),
         Ecosystem::Cargo => cargo::latest_stable(name, cargo::DEFAULT_BASE, fetch),
+        Ecosystem::Go => go::latest_stable(name, go::DEFAULT_BASE, fetch),
         Ecosystem::Npm => npm::latest_stable(name, npm::DEFAULT_BASE, fetch),
+        Ecosystem::Ruby => ruby::latest_stable(name, ruby::DEFAULT_BASE, fetch),
         Ecosystem::Uv => pypi::latest_stable(name, pypi::DEFAULT_BASE, fetch),
-        Ecosystem::Bazel
-        | Ecosystem::Ruby
-        | Ecosystem::PowerShell
+        Ecosystem::PowerShell
         | Ecosystem::Maven
         | Ecosystem::Nuget
-        | Ecosystem::Go
         | Ecosystem::Cpan
         | Ecosystem::Pub
         | Ecosystem::Julia
@@ -70,11 +70,29 @@ fn latest(ecosystem: Ecosystem, name: &str, fetch: &dyn Fetch) -> Result<String,
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => ruby::latest_stable(name, ruby::DEFAULT_BASE, fetch),
+        | Ecosystem::Bicep => Err(DxError::failure(format!(
+            "dx cannot look up the latest version of {name}: give one after the package name"
+        ))),
     }
 }
 
-fn manifest_for<'input>(manifests: &'input [String], file: &str) -> Option<&'input String> {
+pub(super) fn newest(
+    workspace: &Path,
+    set: &ResolvedSet,
+    name: &str,
+    fetch: &dyn Fetch,
+) -> Result<String, DxError> {
+    let origin = origin_of_addition(workspace, set, name).map_err(|error| DxError::from(&error))?;
+    if let Origin::Withheld(reason) = origin {
+        return Err(DxError::failure(reason));
+    }
+    latest(set.ecosystem, name, fetch)
+}
+
+pub(super) fn manifest_for<'input>(
+    manifests: &'input [String],
+    file: &str,
+) -> Option<&'input String> {
     manifests
         .iter()
         .filter(|manifest| {
@@ -92,7 +110,6 @@ fn plan(
     texts: &mut BTreeMap<String, String>,
     workspace: &Path,
     fetch: &dyn Fetch,
-    named: bool,
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
     let near = match item.via {
@@ -131,16 +148,10 @@ fn plan(
             manifest: _manifest,
             selector: _selector,
         }) => return Ok(None),
-        Err(_) if named => return Ok(None),
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}
     }
-    let origin =
-        origin_of_addition(workspace, set, &item.name).map_err(|error| DxError::from(&error))?;
-    if let Origin::Withheld(reason) = origin {
-        return Err(DxError::failure(reason));
-    }
-    let version = latest(set.ecosystem, &item.name, fetch)?;
+    let version = newest(workspace, set, &item.name, fetch)?;
     let inserted = request_for(&version)?
         .plan_insert(&texts[&manifest])
         .map_err(|error| DxError::failure(error.to_string()))?;
@@ -161,27 +172,7 @@ pub(super) fn add_missing(
     startup: &[String],
 ) -> Result<Vec<Added>, DxError> {
     let items = update_unused::find_missing(workspace, resolved, query, startup)?;
-    declare(workspace, resolved, items, fetch, false)
-}
-
-pub(super) fn add_named(
-    workspace: &Path,
-    resolved: &[ResolvedTarget],
-    fetch: &dyn Fetch,
-) -> Result<Vec<Added>, DxError> {
-    let mut items = Vec::new();
-    for target in resolved {
-        if let Selection::Packages(ref names) = target.request {
-            for name in names {
-                items.push(Missing {
-                    set: target.set.name.clone(),
-                    name: name.clone(),
-                    via: Via::Label(String::new()),
-                });
-            }
-        }
-    }
-    declare(workspace, resolved, items, fetch, true)
+    declare(workspace, resolved, items, fetch)
 }
 
 fn declare(
@@ -189,7 +180,6 @@ fn declare(
     resolved: &[ResolvedTarget],
     items: Vec<Missing>,
     fetch: &dyn Fetch,
-    named: bool,
 ) -> Result<Vec<Added>, DxError> {
     let mut texts = BTreeMap::new();
     let mut added = Vec::new();
@@ -201,7 +191,7 @@ fn declare(
         let Some(kind) = kind_of(target.set.ecosystem) else {
             continue;
         };
-        match plan(target, &item, kind, &mut texts, workspace, fetch, named) {
+        match plan(target, &item, kind, &mut texts, workspace, fetch) {
             Ok(Some(done)) => added.push(done),
             Ok(None) => {}
             Err(reason) => failures.push(format!("{}:{} ({reason})", item.set, item.name)),
@@ -248,7 +238,7 @@ mod tests {
     use super::*;
     use crate::test_env::NoQuery;
     use core::cell::RefCell;
-    use dx_adopt::dependency_sets::{DependencySet, RepoHub, ResolvedSet};
+    use dx_adopt::dependency_sets::{DependencySet, RepoHub, Selection};
     use dx_test_scratch::write_file;
 
     fn target(set: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> ResolvedTarget {
@@ -392,20 +382,15 @@ mod tests {
             lock,
             "[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
         );
-        let mut resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
+        let resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
         let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
-        let missing = add_missing(root, &resolved, &fetch, &NoQuery, &[]);
-        resolved[0].request = Selection::Packages(vec!["own_crate".to_owned()]);
-        let named = add_named(root, &resolved, &fetch);
-        for result in [missing, named] {
-            let error = result.expect_err("private");
-            assert!(
-                error
-                    .message()
-                    .contains("the private registry https://own.example.com"),
-                "{error}"
-            );
-        }
+        let error = add_missing(root, &resolved, &fetch, &NoQuery, &[]).expect_err("private");
+        assert!(
+            error
+                .message()
+                .contains("the private registry https://own.example.com"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -559,56 +544,17 @@ mod tests {
                 "registry_mirrors = [\"https://mirror.example.com\"]\n",
             );
             let lock = format!("app/{}", ecosystem.lockfiles()[0].as_str());
-            let mut resolved = [target("deps", ecosystem, &manifest, &lock)];
-            resolved[0].request = Selection::Packages(vec![name.to_owned()]);
+            let set = target("deps", ecosystem, &manifest, &lock).set;
             let urls = RefCell::new(Vec::new());
             let fetch = |url: &str| -> Result<String, DxError> {
                 urls.borrow_mut().push(url.to_owned());
                 Err(DxError::failure("HTTP 404"))
             };
-            let error = add_named(root, &resolved, &fetch).expect_err("no version");
+            let error = newest(root, &set, name, &fetch).expect_err("no version");
             let case = format!("{ecosystem:?} {name} {text}{config}: {error}");
             assert_eq!(urls.borrow().len(), usize::from(looked), "{case}");
             assert_eq!(error.message().contains("HTTP 404"), looked, "{case}");
-            let after = fs::read_to_string(root.join(&manifest)).expect("manifest");
-            assert_eq!(after, text, "{case}");
         }
-    }
-
-    #[test]
-    fn a_named_package_is_declared_at_its_latest_version_unless_it_already_is() {
-        let dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let root = dir.path();
-        let npm_manifest = Ecosystem::Npm.manifest_name();
-        let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
-        write_file(
-            root,
-            &format!("web/{npm_manifest}"),
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
-        );
-        let mut resolved = [target(
-            "npm",
-            Ecosystem::Npm,
-            &format!("web/{npm_manifest}"),
-            &format!("web/{npm_lock}"),
-        )];
-        resolved[0].request = Selection::Packages(vec!["left-pad".to_owned(), "react".to_owned()]);
-        let no_network = |url: &str| -> Result<String, DxError> {
-            if url.ends_with("/react") {
-                Err(DxError::failure("declared packages are not looked up"))
-            } else {
-                registry(url)
-            }
-        };
-        let added = add_named(root, &resolved, &no_network).expect("added");
-        let names: Vec<_> = added
-            .iter()
-            .map(|left_value| format!("{} {}", left_value.name, left_value.version))
-            .collect();
-        assert_eq!(names, ["left-pad 1.3.0"]);
-        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
-        assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
-        assert!(npm.contains("\"react\": \"18.0.0\""), "{npm}");
     }
 
     #[test]

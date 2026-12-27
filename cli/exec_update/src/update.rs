@@ -257,9 +257,6 @@ fn edit_manifests(
             err,
         )?;
     }
-    if !invocation.offline {
-        add_named(invocation, workspace, targets, &fetch, out, err)?;
-    }
     Ok(())
 }
 
@@ -373,22 +370,6 @@ fn add_missing(
             query_runner,
             &invocation.bazel_startup_options,
         ),
-        out,
-        err,
-    )
-}
-
-fn add_named(
-    invocation: &Invocation,
-    workspace: &Path,
-    targets: &[ResolvedTarget],
-    fetch: &dyn Fetch,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), i32> {
-    report_added(
-        invocation,
-        update_add_missing::add_named(workspace, targets, fetch),
         out,
         err,
     )

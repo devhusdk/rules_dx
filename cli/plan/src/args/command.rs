@@ -4,9 +4,9 @@ use dx_error::docs_url;
 pub(crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 12] = [
-        Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade, Watch,
-        Worktree,
+    pub(crate) const APPLY_COMMANDS: [Command; 14] = [
+        Add, Remove, Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade,
+        Watch, Worktree,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 7] =
         [Build, Test, Bench, Run, Deploy, Watch, Fetch];
@@ -112,7 +112,7 @@ mod tests {
     }
 }
 
-pub static COMMANDS: [&CommandMeta; 28] = [
+pub static COMMANDS: [&CommandMeta; 30] = [
     &SECURITY,
     &LICENSE,
     &LINT,
@@ -141,6 +141,8 @@ pub static COMMANDS: [&CommandMeta; 28] = [
     &FETCH,
     &LOCK,
     &EXPLAIN,
+    &ADD,
+    &REMOVE,
 ];
 
 static SECURITY: CommandMeta = CommandMeta {
@@ -357,9 +359,9 @@ static UPDATE: CommandMeta = CommandMeta {
     command: Command::Update,
     name: "update",
     scope_policy: "selector-default-all",
-    describe: "update dependencies per set, or widen or add one package to a version (check by default; --apply writes)",
+    describe: "update dependencies per set, or widen one package to a version (check by default; --apply writes)",
     usage: "Usage: dx update [--apply [--prune] [--add-missing]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>]] [--offline] [selector ...] | <set:package> <version>",
-    scopes: "Scopes: dependency set names, set:package, lock files, files, folders or labels; a file, folder or label selects the whole sets its targets use; bare run takes every set. `<set:package> <version>` widens that one package, or adds it when missing (bazel|cargo|github-actions|go|maven|npm|nuget). With --apply, `set:package` alone declares a missing cargo, npm, uv or ruby package at its latest stable version.",
+    scopes: "Scopes: dependency set names, set:package, lock files, files, folders or labels; a file, folder or label selects the whole sets its targets use; bare run takes every set. `<set:package> <version>` widens that one package; `dx add` adds a new one.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -567,8 +569,39 @@ static EXPLAIN: CommandMeta = CommandMeta {
     labels: LabelsPolicy::Never,
 };
 
+static ADD: CommandMeta = CommandMeta {
+    command: Command::Add,
+    name: "add",
+    scope_policy: "require",
+    describe: "add one package to a dependency set and refresh its lock (check by default; --apply writes)",
+    usage: "Usage: dx add [--apply] [--group=<name>] [--offline] <set:package> [version]",
+    scopes: "Scopes: exactly one `set:package`, then an optional version. Without a version, dx takes the latest stable one. The package goes in the manifest nearest the current directory.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::UpdateSets,
+    labels: LabelsPolicy::Never,
+};
+
+static REMOVE: CommandMeta = CommandMeta {
+    command: Command::Remove,
+    name: "remove",
+    scope_policy: "require",
+    describe: "remove one package from a dependency set and refresh its lock (check by default; --apply writes)",
+    usage: "Usage: dx remove [--apply] [--offline] <set:package>",
+    scopes: "Scopes: exactly one `set:package`. dx removes it from every group of every manifest in the set.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::UpdateSets,
+    labels: LabelsPolicy::Never,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
+    Add,
     Bench,
     Build,
     Check,
@@ -587,6 +620,7 @@ pub enum Command {
     License,
     Lint,
     Lock,
+    Remove,
     Run,
     Security,
     Status,
@@ -744,6 +778,8 @@ impl Command {
             Self::Fetch => &FETCH,
             Self::Lock => &LOCK,
             Self::Explain => &EXPLAIN,
+            Self::Add => &ADD,
+            Self::Remove => &REMOVE,
         }
     }
 
@@ -757,14 +793,16 @@ impl Command {
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
         use Command::{
-            Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain, Fetch,
-            Format, Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
-            Typecheck, Update, Upgrade, Watch, Worktree,
+            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain,
+            Fetch, Format, Fuzz, Generate, Init, License, Lint, Lock, Remove, Run, Security,
+            Status, Sync, Test, Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
             Completion | Explain => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
-            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch | Deploy => (true, true),
+            | Check | Update | Add | Remove | Sync | Watch | Docs | Fuzz | Fetch | Deploy => {
+                (true, true)
+            }
             Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }

@@ -84,6 +84,13 @@ pub fn outdated(
     found
 }
 
+#[inline]
+pub fn latest_stable(module: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let escaped = dx_gomod::proxy_escape(module);
+    let body = fetch.get(&format!("{base}/{escaped}/@v/list"))?;
+    newest(&body, false, false).map(|(_, text)| text)
+}
+
 fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, String))> {
     let rest = module.strip_prefix("github.com/")?;
     let repo = github_repo(module)?;

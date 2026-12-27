@@ -98,17 +98,13 @@ copy_file(
 
 javascript_test(
     name = "eslint_biome_overlap_test",
-    srcs = [
-        "eslint_biome_overlap_test.mjs",
-        "eslint_rules.mjs",
-    ],
     data = [
         ":biome",
         ":shipped_biome_config",
         ":shipped_eslint_config",
         ":shipped_eslint_overlap",
-        "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
     ],
     env = {"BIOME": "$(rootpath :biome)"},
     main = "eslint_biome_overlap_test.mjs",
@@ -130,15 +126,11 @@ javascript_test(
 
 javascript_test(
     name = "eslint_excluded_test",
-    srcs = [
-        "eslint_excluded_test.mjs",
-        "eslint_rules.mjs",
-    ],
     data = [
         ":shipped_eslint_config",
         ":shipped_eslint_excluded",
-        "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
     ],
     main = "eslint_excluded_test.mjs",
     runner = "node",

@@ -1,4 +1,4 @@
-import "../private/quality/bin/eslint_hooks.mjs";
+import "./eslint_hooks.mjs";
 
 const { ESLint } = await import("eslint");
 const [overrideConfigFile, ...files] = process.argv.slice(2);

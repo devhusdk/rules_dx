@@ -6,6 +6,7 @@ package(default_visibility = ["//visibility:private"])
 PROGRAMS = [
     "//javascript/private/quality/bin:eslint.mjs",
     "//javascript/private/quality/bin:eslint_hooks.mjs",
+    "//javascript/private/quality/bin:eslint_rules.mjs",
     "//javascript/private/quality/bin:graphql_eslint.mjs",
     "//javascript/private/quality/bin:mdx_tsc.mjs",
     "//javascript/private/quality/bin:stylelint.mjs",

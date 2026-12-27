@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const eslintRules = path.join(here, "eslint_rules.mjs");
+const eslintRules = path.join(here, "../private/quality/bin/eslint_rules.mjs");
 const biome = path.resolve(process.env.BIOME);
 const shipped = path.join(here, "shipped_eslint");
 const config = path.join(shipped, "config.mjs");

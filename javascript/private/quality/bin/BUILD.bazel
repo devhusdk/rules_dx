@@ -10,6 +10,7 @@ exports_files(
     [
         "eslint.mjs",
         "eslint_hooks.mjs",
+        "eslint_rules.mjs",
         "graphql_eslint.mjs",
         "mdx_tsc.mjs",
         "stylelint.mjs",
@@ -23,6 +24,17 @@ js_library(
     srcs = [
         "eslint.mjs",
         "eslint_hooks.mjs",
+    ],
+    data = ["eslint_packages.json"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
+    name = "eslint_rules_mjs",
+    testonly = True,
+    srcs = [
+        "eslint_hooks.mjs",
+        "eslint_rules.mjs",
     ],
     data = ["eslint_packages.json"],
     visibility = ["//javascript/tests:__pkg__"],

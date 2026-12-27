@@ -154,8 +154,8 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		module, source, script, build string
-		unlocked                      bool
-		want                          []string
+		unlocked, spareBuildDep       bool
+		want, wantScript              []string
 		failure                       string
 	}{
 		"a list from the hub that was loaded":       {module: imported, source: useSerde, build: loadA + lib(`["@a//serde", "@a//other"]`), want: []string{"@a//other", "@c//serde"}},
@@ -168,6 +168,14 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 			module: imported, source: useSerde, script: "fn main() { cc::Build::new(); }\n",
 			build: loadA + `rust_build_script(name = "sub_build_script", srcs = ["build.rs"], crate_root = "build.rs", deps = ["@a//cc"])` + "\n" + lib(`["@z//serde"]`),
 			want:  []string{":sub_build_script", "@z//serde"},
+		},
+		"a script that uses every build crate": {
+			module: imported, source: useSerde, script: "fn main() { cc::Build::new(); pkg_config::probe_library(\"z\"); }\n", spareBuildDep: true,
+			build: lib("[]"), want: []string{":sub_build_script", "@c//serde"},
+		},
+		"a script that uses one of two build crates": {
+			module: imported, source: useSerde, script: "fn main() { cc::Build::new(); }\n", spareBuildDep: true,
+			build: lib("[]"), want: []string{":sub_build_script", "@c//serde"}, wantScript: []string{"@c//cc"},
 		},
 		"no hub and a listed crate":             {source: withTests, build: lib(`["@crate_index//:serde"]`), want: []string{"@crate_index//:serde"}},
 		"no hub and no used crate":              {source: "pub fn f() {}\n", build: lib("[]")},
@@ -187,6 +195,10 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 				"sub/Cargo.toml": "[workspace]\n[package]\nname = \"sub\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\nlog = \"0.4\"\n[build-dependencies]\ncc = \"1\"\n",
 				"sub/Cargo.lock": "version = 4\n[[package]]\nname = \"sub\"\nversion = \"0.1.0\"\ndependencies = [\"cc\", \"log\", \"serde\"]\n",
 				"sub/src/lib.rs": c.source,
+			}
+			if c.spareBuildDep {
+				files["sub/Cargo.toml"] += "pkg-config = \"0.3\"\n"
+				files["sub/Cargo.lock"] = strings.Replace(files["sub/Cargo.lock"], `"log", `, `"log", "pkg-config", `, 1)
 			}
 			if c.unlocked {
 				delete(files, "sub/Cargo.lock")
@@ -224,8 +236,14 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 				if r.Name() == "sub" && !slices.Equal(r.AttrStrings("deps"), c.want) {
 					t.Errorf("deps = %q, want %q", r.AttrStrings("deps"), c.want)
 				}
-				if deps := r.Attr("deps"); r.Kind() == scriptKind && exprString(deps) != "all_crate_deps(build = True)" {
-					t.Errorf("script deps = %s, want only the call", exprString(deps))
+				if deps := r.Attr("deps"); r.Kind() == scriptKind {
+					if c.wantScript != nil {
+						if got := r.AttrStrings("deps"); !slices.Equal(got, c.wantScript) {
+							t.Errorf("script deps = %s, want %q", exprString(deps), c.wantScript)
+						}
+					} else if exprString(deps) != "all_crate_deps(build = True)" {
+						t.Errorf("script deps = %s, want only the call", exprString(deps))
+					}
 				}
 			}
 			for _, load := range file.Loads {

@@ -3,7 +3,6 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
 # gazelle:exclude Hello.test.js
-# gazelle:exclude helper.js
 
 package(
     default_testonly = True,

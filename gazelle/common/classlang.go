@@ -73,7 +73,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
-				r.SetAttr("test_class", class)
+				r.SetAttr(testClassAttr, class)
 				r.SetPrivateAttr(junitKey, junitOf(parsed))
 				return r, nil
 			}
@@ -201,7 +201,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if tests != nil {
 		if s.TestClass {
-			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class", runnerAttr)
+			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
 		} else if s.Dotnet {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {

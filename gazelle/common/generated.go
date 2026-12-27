@@ -244,7 +244,7 @@ var writtenAttrs = map[string]attrCheck{
 	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
 	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"size":         onlyValue("small"),
-	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	testClassAttr: textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]
 		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 			return ClassIdentity(path.Base(src), []string{path.Ext(src)}) == class

@@ -16,9 +16,6 @@ load(":locale_tests.bzl", "haskell_locale_test")
 load(":resolution_tests.bzl", "haskell_mingw_tests", "haskell_resolution_tests")
 load(":toolchain_tests.bzl", "cabal_tool_inputs_test", "ghc_libdir_inputs_tests", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
-# gazelle:exclude fixtures/haskell_app
-# gazelle:exclude fixtures/coverage
-
 haskell_metadata_tests(
     name = "metadata",
     size = "small",

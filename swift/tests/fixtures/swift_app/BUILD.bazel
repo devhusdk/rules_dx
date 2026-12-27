@@ -1,3 +1,4 @@
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:defs.bzl", "markdown_library", "starlark_library")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -28,4 +29,10 @@ filegroup(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_lock_check(
+    name = "swiftpkg_lock_check",
+    ecosystem = "swiftpm",
+    set = "swiftpkg",
 )

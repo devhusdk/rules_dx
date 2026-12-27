@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
-# gazelle:exclude Short.fs
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

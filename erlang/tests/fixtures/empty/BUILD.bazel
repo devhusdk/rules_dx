@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/tests:defs_tests.bzl", "erlang_ct_logdir_refused_test")
@@ -193,4 +191,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

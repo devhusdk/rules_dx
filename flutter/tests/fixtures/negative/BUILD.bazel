@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("//core:defs.bzl", "dx_generated_policy", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//dart:defs.bzl", "dart_package_metadata")
@@ -46,4 +44,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

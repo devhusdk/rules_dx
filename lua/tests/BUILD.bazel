@@ -5,8 +5,6 @@ load(":hub_tests.bzl", "lua_hub_tests")
 load(":lua_header.bzl", "lua_header")
 load(":toolchain_tests.bzl", "lua_metadata_tests")
 
-# gazelle:exclude fixtures/selene
-
 rust_test(
     name = "selene_smoke_test",
     srcs = ["selene_smoke_test.rs"],

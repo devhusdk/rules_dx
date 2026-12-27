@@ -36,6 +36,8 @@ mod tests {
 
     struct Crafted(Vec<u8>);
 
+    struct Replaced(&'static str, Vec<u8>);
+
     struct UnsafeArchive;
 
     impl Archives {
@@ -64,6 +66,15 @@ mod tests {
         }
     }
 
+    impl Download for Replaced {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url == self.0 {
+                return Ok(self.1.clone());
+            }
+            Archives::new().bytes(url)
+        }
+    }
+
     impl Download for UnsafeArchive {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             if url != BASE {
@@ -76,6 +87,14 @@ mod tests {
                 .map_err(failed)?;
             writer.finish().map_err(failed)
         }
+    }
+
+    fn zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut writer = dx_archive_testing::RawZip::new();
+        for (name, text) in files {
+            writer.add_file(name, text.as_bytes()).expect("member");
+        }
+        writer.finish().expect("archive")
     }
 
     fn set(manifest: &str) -> dx_lock_testing::TempDir {
@@ -197,20 +216,137 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_dependency_missing_from_the_root_fails() {
-        let manifest = MANIFEST.replace(
+    fn without_base() -> String {
+        MANIFEST.replace(
             "        .base = .{\n            .url = \"https://example.com/base-1.zip\",\n            .hash = \"base-1\",\n        },\n",
             "",
-        );
-        let dir = set(&manifest);
+        )
+    }
+
+    fn locked(dir: &Path) -> Vec<(String, Vec<String>, Vec<String>)> {
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let text = fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let lock = dx_lock::Lock::from_json(&text).expect("lock");
+        lock.packages
+            .into_iter()
+            .map(|package| {
+                let urls = package.archives.into_iter().flat_map(|found| found.urls);
+                (package.name, package.deps, urls.collect())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_dependency_of_a_dependency_is_locked_and_kept() {
+        let dir = set(&without_base());
+        let expected = [
+            ("base".to_owned(), vec![], vec![BASE.to_owned()]),
+            (
+                "mini".to_owned(),
+                vec!["base".to_owned()],
+                vec![MINI.to_owned()],
+            ),
+        ];
+        assert_eq!(lock(dir.path(), &Archives::new()), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), expected);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        fs::write(
+            dir.path().join(&hub.manifest),
+            format!("{}\n", without_base()),
+        )
+        .expect("manifest");
+        let archives = Archives::new();
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(archives.0.asked(), Vec::<String>::new());
+        assert_eq!(locked(dir.path()), expected);
+    }
+
+    #[test]
+    fn two_hashes_for_one_name_fail() {
+        let dir = set(&MANIFEST.replace("\"base-1\"", "\"base-2\""));
         let error = lock(dir.path(), &Archives::new()).expect_err("refused");
+        assert!(
+            error.to_string().contains(
+                "dependency mini needs base with hash \"base-1\", but the root build.zig.zon has \"base-2\""
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_nested_package_without_a_root_module_is_left_out() {
+        let empty = zip(&[("base/readme.txt", "")]);
+        let dir = set(&without_base());
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let archives = Replaced(BASE, empty);
+        let outcome =
+            dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        assert_eq!(
+            locked(dir.path()),
+            [("mini".to_owned(), vec![], vec![MINI.to_owned()])]
+        );
+        let listed = set(MANIFEST);
+        let error =
+            dx_lock_testing::lock(&spec, listed.path(), &Zig::new(&spec, &archives), &NoFetch)
+                .expect_err("refused");
         assert!(
             error
                 .to_string()
-                .contains("depends on base, which the root build.zig.zon does not list"),
+                .contains("dependency base: no root source file"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_git_url_with_a_commit_is_fetched_as_an_archive() {
+        let commit = "e47028deaefc2fb396d3d9e9f7bd776ae0b2a43a";
+        for (repository, archive) in [
+            (
+                "github.com/owner/mini",
+                "https://github.com/owner/mini/archive/",
+            ),
+            (
+                "github.com/owner/mini.git?ref=v1",
+                "https://github.com/owner/mini/archive/",
+            ),
+            (
+                "gitlab.com/group/sub/mini",
+                "https://gitlab.com/group/sub/mini/-/archive/",
+            ),
+            (
+                "codeberg.org/owner/mini/",
+                "https://codeberg.org/owner/mini/archive/",
+            ),
+            (
+                "git.sr.ht/~owner/mini",
+                "https://git.sr.ht/~owner/mini/archive/",
+            ),
+        ] {
+            let found = zig_lock::parse_dependencies(
+                &MANIFEST.replace(MINI, &format!("git+https://{repository}#{commit}")),
+            )
+            .expect("dependencies");
+            assert_eq!(
+                found.get("mini").map(|dependency| dependency.url.clone()),
+                Some(format!("{archive}{commit}.tar.gz"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_git_url_that_names_no_archive_fails() {
+        for url in [
+            "git+https://github.com/owner/mini",
+            "git+https://github.com/owner/mini#main",
+            "git+https://example.com/owner/mini#e47028deaefc2fb396d3d9e9f7bd776ae0b2a43a",
+            "git+ssh://github.com/owner/mini#e47028deaefc2fb396d3d9e9f7bd776ae0b2a43a",
+        ] {
+            let error =
+                zig_lock::parse_dependencies(&MANIFEST.replace(MINI, url)).expect_err("refused");
+            assert!(error.to_string().contains(url), "{error}");
+        }
     }
 
     #[test]
@@ -220,7 +356,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("only https archive URLs are supported"),
+                .contains("only https archive URLs and git+https URLs"),
             "{error}"
         );
     }

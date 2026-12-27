@@ -10,6 +10,7 @@ rust_library(
     name = "dx_exec_check",
     srcs = [
         "src/lib.rs",
+        "src/pass.rs",
         "src/relay.rs",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -34,6 +35,7 @@ rust_test(
     name = "dx_exec_check_test",
     srcs = [
         "src/lib.rs",
+        "src/pass.rs",
         "src/relay.rs",
         "src/test_support.rs",
         "src/tests/captures.rs",
@@ -45,6 +47,7 @@ rust_test(
         "src/tests/generate_rerun.rs",
         "src/tests/locks.rs",
         "src/tests/mod.rs",
+        "src/tests/passes.rs",
         "src/tests/phases.rs",
         "src/tests/reports.rs",
         "src/tests/resource_skips.rs",
@@ -61,6 +64,7 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/conventional:dx_conventional",
+        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_generate:dx_exec_generate",

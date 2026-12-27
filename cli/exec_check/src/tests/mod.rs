@@ -6,6 +6,7 @@ mod fix_failures;
 mod fix_verify;
 mod generate_rerun;
 mod locks;
+mod passes;
 mod phases;
 mod reports;
 mod resource_skips;

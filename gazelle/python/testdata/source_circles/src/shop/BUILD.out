@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+python_library(
+    name = "shop",
+    srcs = [
+        "__init__.py",
+        "cart/__init__.py",
+        "cart/item.py",
+        "cart/item.pyi",
+        "cart/main.py",
+        "money.py",
+        "sale/week.py",
+    ],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "cart_main_bin",
+    imports = [".."],
+    main = "cart/main.py",
+    deps = [":shop"],
+)
+
+python_test(
+    name = "cart_test_item",
+    srcs = ["cart/test_item.py"],
+    imports = [".."],
+    deps = [
+        ":shop",
+        "@pypi//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

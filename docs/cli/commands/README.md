@@ -247,10 +247,6 @@ The `.dx/bazelrc` preset of `dx init` limits Bazel's caches. Bazel trims them
 once its server has idled for 10 seconds, and applies the size limits also after
 each command that added to the cache:
 
-The disk is the filesystem that holds the repository contents cache, without
-the blocks only an administrator can use. The limits `dx` sets are at least
-1 GiB. A limit you set in a bazelrc or on the command line wins.
-
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,
   `--experimental_repository_cache_gc_max_age`). When `dx` runs Bazel, the size
@@ -277,6 +273,10 @@ the blocks only an administrator can use. The limits `dx` sets are at least
   ```sh
   echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
   ```
+
+Here "the disk" is the filesystem that holds the repository contents cache,
+without the blocks only an administrator can use. The limits `dx` sets are at
+least 1 GiB. A limit you set in a bazelrc or on the command line wins.
 
 The size and free space limits of the repository contents cache delete the
 entries that only queries used first, then the least recently used ones. They

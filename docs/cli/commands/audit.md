@@ -180,7 +180,7 @@ Both commands share these.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
 - Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped. dx follows links first, so a link to a folder outside the workspace counts as outside. A folder that dx cannot resolve fails the run.
 - A package list that `MODULE.bazel` uses without a set, and a hub without a lock file, are findings too. See [Package lists](#package-lists).
-- Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
+- Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
 ### Packages outside a registry

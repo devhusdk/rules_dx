@@ -23,6 +23,8 @@ pub enum DepcheckError {
     #[error("unreadable lock: {0}")]
     LockParse(String),
     #[error("unreadable manifest: {0}")]
+    Manifest(#[source] dx_manifest::Error),
+    #[error("unreadable manifest: {0}")]
     ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
     ManifestIo(#[source] IoError),
@@ -38,8 +40,6 @@ pub enum DepcheckError {
         #[source]
         source: TomlError,
     },
-    #[error("unreadable manifest: {0}")]
-    ManifestVersion(#[source] dx_semver::VersionError),
     #[error("unreadable manifest: no maven coordinates")]
     NoMavenCoords,
     #[error("unreadable sources: {}: {source}", path.display())]
@@ -98,6 +98,7 @@ impl DepcheckError {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
             Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
+            Self::Manifest(ref error) => error.line,
             Self::ManifestToml { line, .. } => line,
             _ => None,
         }
@@ -134,11 +135,11 @@ impl From<DepcheckError> for dx_error::DxError {
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
+            | DepcheckError::Manifest(_)
             | DepcheckError::ManifestFile(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
-            | DepcheckError::ManifestVersion(_)
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockParse(_)

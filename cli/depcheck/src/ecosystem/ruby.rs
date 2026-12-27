@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
-use dx_lockfiles::{gemfile, gemfile_lock};
-use regex::Regex;
+use dx_lockfiles::gemfile_lock;
 use std::path::Path;
 
 use crate::version::satisfies_non_semver;
@@ -17,20 +16,15 @@ pub(crate) fn satisfies_ruby(spec: &str, locked: &str) -> bool {
 
 #[inline]
 pub fn parse_ruby_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let optional_re = Regex::new(r"(?i)#\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
-    let platform_re = Regex::new(r"(?i)#\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
-    for gem in gemfile::gems(text).map_err(DepcheckError::ManifestFile)? {
-        let bounds: Vec<&str> = gem
-            .requirements
-            .iter()
-            .map(|bound| bound.text.trim())
-            .filter(|bound| !bound.is_empty())
-            .collect();
-        let mut spec = if bounds.is_empty() {
+    for gem in dx_gemfile::parse(text)
+        .map_err(DepcheckError::Manifest)?
+        .gems
+    {
+        let mut spec = if gem.requirements.is_empty() {
             "*".to_owned()
         } else {
-            bounds.join(", ")
+            gem.requirements.join(", ")
         };
         let key = normalize_lower(&gem.name);
         if let Some(old) = deps.get_mut(&key) {
@@ -39,15 +33,22 @@ pub fn parse_ruby_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, Depc
             }
             spec.clone_from(&old.spec);
         }
+        let dev = gem
+            .shared_groups()
+            .iter()
+            .all(|group| matches!(group.as_str(), "dev" | "test"));
         put(
             &mut deps,
             key,
             DepInfo {
-                category: if gem.dev { "dev" } else { "prod" }.to_owned(),
-                optional: optional_re.is_match(&gem.statement),
+                category: if dev { "dev" } else { "prod" }.to_owned(),
+                optional: false,
                 package: String::new(),
                 peer: false,
-                platform: platform_re.is_match(&gem.statement),
+                platform: gem
+                    .options
+                    .iter()
+                    .any(|option| matches!(option.key.as_str(), "platform" | "platforms")),
                 raw: gem.name,
                 sha256: String::new(),
                 spec,

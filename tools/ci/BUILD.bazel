@@ -235,7 +235,10 @@ genquery(
 rust_test(
     name = "release_archive_test",
     srcs = ["release_archive_test.rs"],
-    data = [":release_archive_targets"],
+    data = [
+        ":release_archive_targets",
+        "//:MODULE.bazel",
+    ],
     env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
     deps = [
         "//deploy/private/release:dx_release_tools",

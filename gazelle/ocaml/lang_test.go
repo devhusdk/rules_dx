@@ -275,3 +275,17 @@ func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
 		})
 	}
 }
+
+func TestImportsResolveThroughTheLock(t *testing.T) {
+	source := "let x = Astring.y Mirage_clock.y (Queue.create ()) (Unix.time ())"
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind: ModuleKind,
+		Lock: common.LockName(ecosystem),
+		Content: `{"ecosystem": "opam", "packages": [
+			{"name": "astring", "provides": ["Astring"]},
+			{"name": "mirage-clock", "provides": ["Mirage_clock"]},
+			{"name": "queue", "provides": ["Queue"]}]}`,
+		Imports: common.WrapRefImportSet(ParseImplementation([]byte(source), Prelude{})),
+		Deps:    "@dx_ocaml_toolchains//:unix,@opam//astring,@opam//mirage-clock",
+	})
+}

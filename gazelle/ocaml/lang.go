@@ -67,8 +67,8 @@ func NewLanguage() language.Language {
 		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
-		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @" + common.HubName(ecosystem) + "//cmdliner",
-		UnreadLock:     ecosystem,
+		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Lwt_list @" + common.HubName(ecosystem) + "//lwt",
+		External:       ecosystem,
 		Generate:       generateRules,
 		Resolve:        l.Resolve,
 	})

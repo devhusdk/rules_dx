@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
-	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed lock_registry.json
@@ -63,18 +62,6 @@ func (e lockRegistryEntry) declareLock() string {
 		steps += "create " + file + ", "
 	}
 	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", steps, file, e.Tag, e.Extension)
-}
-
-func unreadLockHint(c *config.Config, ecosystem string) string {
-	entry := registryEntry(ecosystem)
-	found := readHubLocks(c.RepoRoot, lockTag{Ecosystem: ecosystem, Hub: "name", Lock: "lock"})
-	if len(found.problems) > 0 {
-		return found.problems[0].text
-	}
-	if len(found.locks) > 0 {
-		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
-	}
-	return entry.declareLock() + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {

@@ -159,7 +159,7 @@ deprecation is missing.
 
 ## Generate
 
-`dx generate` writes `php_library` and `php_test` rules.
+`dx generate` writes `php_library`, `php_test` and `php_binary` rules.
 
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
@@ -213,23 +213,27 @@ own rules: the current namespace and the `use` aliases.
 
 ### Programs
 
-`dx generate` does not write `php_binary` targets or change their `deps`. Write
-the target yourself, in the `BUILD.bazel` file beside the script:
+`dx generate` writes a `php_binary` for each program:
+
+- a `.php` file whose first line starts PHP, such as `#!/usr/bin/env php`;
+- a file without an extension with that line, in a `bin`, `script` or
+  `scripts` folder;
+- a file that `bin` in the nearest `composer.json` names.
+
+Files under `tests/` or `test/`, and `*Test.php` files, are never programs.
+
+For `bin/area.php`, `dx generate` writes this in `bin/BUILD.bazel`:
 
 ```starlark
-load("@rules_dx//php:defs.bzl", "php_binary")
-
 php_binary(
-    name = "area",
+    name = "area_bin",
     srcs = ["area.php"],
     deps = ["//:geometry"],
 )
 ```
 
-List in `deps` each library and Composer package that the script uses. If
-`dx generate` already made a `php_library` for the script, replace that library
-with the `php_binary`. Run the program with `dx run` and its label, such as
-`dx run //bin:area`.
+Run it with `dx run bin`. `dx generate` keeps the `deps` of every
+`php_binary` in step, including the ones you wrote yourself.
 
 ## Quality
 

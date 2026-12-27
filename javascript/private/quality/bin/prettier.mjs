@@ -18,6 +18,8 @@ const PLUGINS = {
 	"prettier-plugin-gherkin": [".feature"],
 	"@prettier/plugin-php": [".php"],
 };
+const PHP_PLUGIN = "@prettier/plugin-php";
+const PHP_SHEBANG = /^#!.*[/ \t]php[0-9.]*([ \t]|$)/;
 const DOCKERFILE_PLUGIN = "prettier-plugin-sh";
 const RESERVED = [
 	"--config",
@@ -101,11 +103,21 @@ if (
 const files = forwarded
 	.filter((arg) => !arg.startsWith("-"))
 	.map((arg) => arg.toLowerCase());
+function isPhpProgram(file) {
+	if (file.startsWith("-") || path.extname(file) !== "" || !existsSync(file)) {
+		return false;
+	}
+	const [firstLine] = readFileSync(file, "utf8").split("\n", 1);
+	return PHP_SHEBANG.test(firstLine);
+}
+const phpPrograms = forwarded.some(isPhpProgram);
 const plugins = Object.entries(PLUGINS)
-	.filter(([, extensions]) =>
-		files.some((file) =>
-			extensions.some((extension) => file.endsWith(extension)),
-		),
+	.filter(
+		([name, extensions]) =>
+			(name === PHP_PLUGIN && phpPrograms) ||
+			files.some((file) =>
+				extensions.some((extension) => file.endsWith(extension)),
+			),
 	)
 	.map(([name]) => `--plugin=${fileURLToPath(import.meta.resolve(name))}`);
 function isDockerfileName(file) {
@@ -133,6 +145,14 @@ if (files.some(isDockerfileName)) {
 	);
 }
 const parser = dockerfiles ? ["--parser=dockerfile"] : [];
+if (
+	phpPrograms &&
+	forwarded
+		.filter((arg) => !arg.startsWith("-"))
+		.every((arg) => arg.toLowerCase().endsWith(".php") || isPhpProgram(arg))
+) {
+	parser.push("--parser=php");
+}
 function templateParser(file) {
 	const lower = file.toLowerCase();
 	if (lower.endsWith(".json")) {

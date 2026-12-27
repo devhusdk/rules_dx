@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
@@ -31,6 +32,19 @@ php_binary(
     ini = {"precision": "7"},
     main = "bin/hello.php",
     deps = [":greeter"],
+)
+
+php_binary(
+    name = "greet_bin",
+    main = "bin/greet",
+    deps = [":greeter"],
+)
+
+dx_direct_sources_test(
+    name = "greet_bin_quality_test",
+    size = "small",
+    expected = {"php": ["greet"]},
+    target_under_test = ":greet_bin",
 )
 
 php_test(
@@ -74,9 +88,11 @@ php_test(
         "data/name.txt",
         ":autoload_a",
         ":autoload_b",
+        ":greet_bin",
         ":hello",
     ],
     env = {
+        "GREET_BIN": "$(rootpath :greet_bin)",
         "HELLO_BIN": "$(rootpath :hello)",
         "NAME_RLOCATION": "$(rlocationpath data/name.txt)",
         "TREE_A": "$(rootpath :autoload_a)",

@@ -14,6 +14,7 @@ var SupportedExts = []string{".php"}
 const (
 	LibraryKind = "php_library"
 	TestKind    = "php_test"
+	BinaryKind  = "php_binary"
 	srcDir      = "src"
 	testSuffix  = "Test.php"
 

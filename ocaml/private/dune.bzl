@@ -103,10 +103,6 @@ def _directory_flags(features, cc, prefixes):
     line = _compile_flags(features, cc)
     return [prefix + _abs(arg.removeprefix(prefix)) for arg in line for prefix in prefixes if arg.startswith(prefix)]
 
-def _stdlib_env(compiler):
-    """Returns where a program built on the compiler's own libraries finds the standard library."""
-    return {"OCAMLLIB": _abs(compiler.dirname.removesuffix("/bin") + "/lib/ocaml")}
-
 def _msvc_env(ctx, cc, features, compiler, tool, applets):
     separator = path_list_separator(True)
     link_env = cc_common.get_environment_variables(
@@ -125,7 +121,7 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
             path = separator.join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
             lib = separator.join([_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime))]),
             compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR, "/imsvc"])),
-        ) | _stdlib_env(compiler),
+        ),
         inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )
@@ -180,7 +176,7 @@ def _env(ctx, tree):
         env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))
     env["DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP"] = "1"
     return struct(
-        env = env | _stdlib_env(compiler),
+        env = env,
         inputs = depset(tree + drivers + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )

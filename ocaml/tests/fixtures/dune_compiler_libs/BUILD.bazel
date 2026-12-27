@@ -1,3 +1,6 @@
+# gazelle:resolve ocaml Typed //ocaml/tests/fixtures/dune_compiler_libs:typed
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
 
 ocaml_dune_library(
@@ -16,4 +19,9 @@ ocaml_test(
     name = "typed_test",
     main = "typed_test.ml",
     deps = [":typed"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

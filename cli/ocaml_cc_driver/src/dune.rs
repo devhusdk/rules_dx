@@ -235,15 +235,19 @@ fn executable(name: &str) -> String {
     format!("{name}{}", env::consts::EXE_SUFFIX)
 }
 
+fn real_compiler(root: &Path, ocaml_bin: &Path) -> Result<PathBuf, String> {
+    let compiler = root.join(ocaml_bin).join(executable("ocamlopt.opt"));
+    fs::canonicalize(&compiler)
+        .map(|path| without_verbatim(&path))
+        .map_err(|error| io(&compiler.display().to_string(), &error))
+}
+
 pub(crate) fn path_prefixes(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<Vec<(String, PathBuf)>, String> {
-    let compiler = root.join(ocaml_bin).join(executable("ocamlopt.opt"));
-    let real = fs::canonicalize(&compiler)
-        .map(|path| without_verbatim(&path))
-        .map_err(|error| io(&compiler.display().to_string(), &error))?;
+    let real = real_compiler(root, ocaml_bin)?;
     let mut prefixes = vec![
         ("/dx/scratch".to_owned(), scratch.to_owned()),
         ("/dx/root".to_owned(), root.to_owned()),
@@ -354,6 +358,12 @@ fn step_env(
         let mut c_prefixes = prefixes.clone();
         c_prefixes.extend(output_prefixes(root, cc));
         cc.push_str(&c_prefix_flags("-ffile-prefix-map", &c_prefixes));
+    }
+    if let Some(tree) = real_compiler(root, ocaml_bin)?
+        .parent()
+        .and_then(Path::parent)
+    {
+        set(&mut env, "OCAMLLIB", &tree.join("lib/ocaml"));
     }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));

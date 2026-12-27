@@ -846,6 +846,7 @@ def _declare_checks(owner, target, checks, kwargs, compatible_with = None):
             checks[kind](
                 name = owner + "." + kind,
                 owner = owner,
+                owner_compatible_with = kwargs.get("target_compatible_with"),
                 target = ":" + target,
                 tags = _check_tags(kind, tags),
                 target_compatible_with = compatible_with,

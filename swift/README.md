@@ -122,6 +122,23 @@ with `<name>_bin` instead of `<name>`. These names are reserved. If your `BUILD`
 already has a target with one of them, Bazel stops with an error that the name is already
 used. Rename your target, or turn that check off with its tag.
 
+### iOS-only libraries
+
+A library that uses UIKit builds only for iOS. Say so in its `target_compatible_with`:
+
+```python
+swift_library(
+    name = "phone",
+    srcs = ["PhoneApp.swift"],
+    target_compatible_with = ["@platforms//os:ios"],
+)
+```
+
+On a Mac, `dx check` then checks it for the arm64 iOS simulator and the oldest iOS that
+rules_dx supports. Set `min_os` on the library if it needs a newer iOS. A `select` in
+`target_compatible_with` does not count as iOS-only: the check follows the platform of the
+build. Linux and Windows have no iOS SDK, so dx says there that it did not check the library.
+
 ## Bench and fuzz
 
 `swift_fuzz_test` builds a libFuzzer binary with AddressSanitizer and defines

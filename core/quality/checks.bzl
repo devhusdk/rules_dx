@@ -1,6 +1,7 @@
 """Rules that run the quality checks of one target, for the languages to declare next to it."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("//core:platform.bzl", "check_platform_transition")
 load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_member_of_classes", "real_merged_output_groups")
 load("//core/quality:sources.bzl", "single_target")
 
@@ -31,14 +32,15 @@ def _checked_target(target):
     """Returns the target of a check for its private attribute, which passes no validations on, so a check builds only its results."""
     return Label("@@" + target)
 
-def dx_check_rule(kind, check_aspect, target_cfg = None):
-    """Makes the rule whose targets give the results of check_aspect on another target, which target_cfg, a transition, configures."""
+def dx_check_rule(kind, check_aspect, target_cfg = check_platform_transition):
+    """Makes the rule whose targets give the results of check_aspect on another target, which target_cfg, a transition, configures. By default a Mac checks an iOS-only target for the iOS simulator."""
     return rule(
         implementation = _check_impl,
         initializer = _check_initializer,
         doc = "Gives the " + kind + " results of a target. Building it runs nothing; its output groups hold the results.",
         attrs = {
             "owner": attr.string(doc = "The name of the target, in this package, that dx reports the results under.", mandatory = True),
+            "owner_compatible_with": attr.label_list(doc = "The target_compatible_with of the owner."),
             "target": attr.string(doc = "The label of the target to check.", mandatory = True),
             "_target": attr.label(aspects = [check_aspect], cfg = target_cfg, default = _checked_target),
         },

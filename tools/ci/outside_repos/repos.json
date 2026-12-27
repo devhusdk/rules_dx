@@ -68,15 +68,8 @@
 		"url": "https://github.com/elixir-plug/plug",
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "lib/plug/adapters/cowboy.ex calls Plug.Cowboy, an optional package that mix.exs does not declare, and mix compiles it with a warning"
-			}
-		],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "zizmor"],
+			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
 			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
 		}
 	},
@@ -151,6 +144,10 @@
 		"url": "https://github.com/jaspervdj/patat",
 		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
 		"languages": ["haskell"],
+		"expect_findings": {
+			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
+			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
+		},
 		"user_steps": [
 			{
 				"path": ".bazelrc",
@@ -272,11 +269,6 @@
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import erlang horse",
 				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
-			},
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import erlang quicer",
-				"reason": "the QUIC code under ifdef uses quicer, which rebar.config does not declare"
 			}
 		]
 	},

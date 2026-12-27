@@ -69,6 +69,7 @@ rules_rust.patch(
         "//patches:rules_rust/tool_runfiles_sysroot_once.patch",
         "//patches:rules_rust/crt_static_msvc_features.patch",
         "//patches:rules_rust/rustc_memory.patch",
+        "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
@@ -3534,6 +3535,10 @@ luarocks = use_extension("//lua:extensions.bzl", "luarocks", dev_dependency = Tr
 luarocks.lock(
     name = "rocks_lua.tests.luarocks",
     lock = "//lua/tests/luarocks:luarocks.lock.json",
+    patches = [
+        "//patches:lua-term/msvc_headers.patch",
+        "//patches:luasystem/msvc_headers.patch",
+    ],
 )
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 

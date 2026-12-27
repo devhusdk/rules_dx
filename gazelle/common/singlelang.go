@@ -26,6 +26,7 @@ type ImportSet struct {
 	Names     []string
 	Optional  bool
 	Projects  []string
+	Runtime   []string
 	Qualified []string
 	Web       bool
 	Packages  []string
@@ -440,7 +441,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
-		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		spec.Implicit = slices.Concat(spec.Implicit, set.Projects, set.Runtime)
 		spec.ProjectDirs = set.Nearby
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib

@@ -303,7 +303,7 @@ passes when it returns 0.
 `bazel coverage` and `dx coverage` work for `cc_test` with LLVM and with GCC.
 GCC coverage runs on Linux x86_64 with the gcov that ships with the toolchain.
 It fails when gcov reports a version, stamp or profile mismatch, corrupt data
-or a missing notes file. MSVC builds get no coverage.
+or a missing notes file. With MSVC, the tests run without coverage.
 
 ## Debug symbols
 

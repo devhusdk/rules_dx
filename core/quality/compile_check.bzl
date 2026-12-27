@@ -165,7 +165,7 @@ def swiftc_check_argv(argv, scratch):
 
 _GHC_FLAGS = ["-fno-code", "-fdiagnostics-as-json", "-fwrite-ide-info"]
 
-_GHC_DIRS = ["-odir", "-hidir", "-stubdir", "-hiedir", "-dumpdir"]
+_GHC_DIRS = ["-odir", "-hidir", "-stubdir", "-hiedir", "-hpcdir", "-dumpdir"]
 
 def ghc_check_argv(argv, scratch):
     """Rewrites a rules_haskell ghc_wrapper command line into a check-only replay."""

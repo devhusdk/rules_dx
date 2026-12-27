@@ -197,15 +197,25 @@ scala_test(
 [
     dx_conformance_fail_test(
         name = name + "_test",
+        cases = cases,
         subject = ":%s_subject_test" % name,
         text = text,
     )
-    for name, text in {
-        "empty_jupiter": EMPTY_TEXT,
-        "empty_sbt": EMPTY_TEXT,
-        "fail_jupiter": "failingCase",
-        "fail_munit": "failingCase",
-        "fail_utest": "failingCase",
+    for name, (text, cases) in {
+        "empty_jupiter": (EMPTY_TEXT, {}),
+        "empty_sbt": (EMPTY_TEXT, {}),
+        "fail_jupiter": (
+            "failingCase",
+            {"conformance.FailJupiterTest#failingCase": "failure expected: <goodbye world> but was: <hello world>"},
+        ),
+        "fail_munit": (
+            "failingCase",
+            {"conformance.FailMunitSuite#failingCase": "failure assertion failed"},
+        ),
+        "fail_utest": (
+            "failingCase",
+            {"conformance.FailUtestTests#failingCase": "failure assertion failed"},
+        ),
     }.items()
 ]
 

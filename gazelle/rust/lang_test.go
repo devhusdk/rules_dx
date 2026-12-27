@@ -25,6 +25,22 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
+func TestCargoLeavesOutTheSourcesOfAFolderThatBecomesAPackage(t *testing.T) {
+	args := withSubdirs(fixture.Args(t, "crates/demo", map[string]string{
+		"crates/demo/Cargo.toml":       "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+		"crates/demo/src/lib.rs":       "",
+		"crates/demo/tests/browser.rs": "#[test]\nfn t() {}\n",
+	}, nil))
+	args.Config.Exts = map[string]any{}
+	common.CacheDirs(args.Config)
+	common.MarkPackage(args.Config, "crates/demo/tests")
+	for _, r := range NewLanguage().GenerateRules(args).Gen {
+		if root := effectiveCrateRoot(r); strings.HasPrefix(root, "tests/") {
+			t.Errorf("%s(%s) takes %s from another package", r.Kind(), r.Name(), root)
+		}
+	}
+}
+
 func generateFixture(t *testing.T, files map[string]string) language.GenerateResult {
 	t.Helper()
 	return NewLanguage().GenerateRules(withSubdirs(fixture.Args(t, "crates/demo", files, nil)))

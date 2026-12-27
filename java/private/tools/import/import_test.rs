@@ -14,7 +14,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    const CENTRAL: [(&str, &str); 3] = [
+    const CENTRAL: [(&str, &str); 5] = [
         (
             "com/example/base/7/base-7.pom",
             "<groupId>com.example</groupId><artifactId>base</artifactId><version>7</version><packaging>pom</packaging>
@@ -34,7 +34,33 @@ mod tests {
             "org/bom/part/2.5/part-2.5.pom",
             "<groupId>org.bom</groupId><artifactId>part</artifactId><version>2.5</version>",
         ),
+        (
+            "org/multi/kit/1/kit-1.pom",
+            "<!-- do_not_remove: published-with-gradle-metadata -->
+            <groupId>org.multi</groupId><artifactId>kit</artifactId><version>1</version>",
+        ),
+        (
+            "org/multi/kit-jvm/1/kit-jvm-1.pom",
+            "<groupId>org.multi</groupId><artifactId>kit-jvm</artifactId><version>1</version>",
+        ),
     ];
+
+    const KIT_MODULE: &str = r#"{
+        "formatVersion": "1.1",
+        "component": {"group": "org.multi", "module": "kit", "version": "1"},
+        "variants": [
+            {
+                "name": "jvmApiElements-published",
+                "attributes": {"org.gradle.category": "library", "org.gradle.usage": "java-api"},
+                "available-at": {"url": "../../kit-jvm/1/kit-jvm-1.module", "group": "org.multi", "module": "kit-jvm", "version": "1"}
+            },
+            {
+                "name": "jvmRuntimeElements-published",
+                "attributes": {"org.gradle.category": "library", "org.gradle.usage": "java-runtime"},
+                "available-at": {"url": "../../kit-jvm/1/kit-jvm-1.module", "group": "org.multi", "module": "kit-jvm", "version": "1"}
+            }
+        ]
+    }"#;
 
     fn project(body: &str) -> String {
         format!("<project>\n<modelVersion>4.0.0</modelVersion>\n{body}\n</project>\n")
@@ -71,6 +97,11 @@ mod tests {
         for (path, body) in CENTRAL {
             write_file(&dir.path().join("central"), path, &project(body));
         }
+        write_file(
+            &dir.path().join("central"),
+            "org/multi/kit/1/kit-1.module",
+            KIT_MODULE,
+        );
         write_file(
             &home,
             ".m2/settings.xml",
@@ -240,6 +271,7 @@ dependencies {
                 "dependencies {
     implementation project(':api')
     implementation 'org.app:api:1'
+    implementation 'org.multi:kit:1'
     implementation('a:lib:1.10') { exclude group: 'b', module: 'c' }
     testImplementation 'a:lib:1.10:tests'
     runtimeOnly files('../lib/old.jar')
@@ -263,6 +295,7 @@ lib = "1.10"
 
 [libraries]
 all = { module = "org.bom:all", version = "2", is_bom = "true" }
+kit-jvm = { module = "org.multi:kit-jvm", version = "1" }
 lib = { module = "a:lib", version.ref = "lib" }
 lib-tests = { module = "a:lib", version.ref = "lib", classifier = "tests" }
 part = { module = "org.bom:part", version = "2.5" }

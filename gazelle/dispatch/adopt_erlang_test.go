@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	loadErlang = "load(\"@rules_dx//erlang:defs.bzl\", \"erlang_app\", \"erlang_nif\", \"erlang_test\")\n\n"
+	loadErlang = "load(\"@rules_dx//erlang:defs.bzl\", \"erlang_app\", \"erlang_escript_archive\", \"erlang_nif\", \"erlang_test\")\n\n"
 	shopApp    = "{application, shop, [{vsn, \"1.0\"}, {modules, []}, {applications, [kernel, stdlib]}]}.\n"
 )
 
@@ -33,6 +33,41 @@ func TestErlangTargetsWithTheirOwnNames(t *testing.T) {
 				{Write: files{"src/d.erl": module("d"), "include/d.hrl": ""}, Want: files{"one.srcs": `["src/a.erl","src/b.erl"]`, "one.hdrs": `["include/a.hrl"]`, "two.srcs": `["src/c.erl"]`, "shop.srcs": `["src/d.erl"]`, "shop.hdrs": `["include/d.hrl"]`}},
 				{Remove: []string{"src/b.erl"}, Want: files{"one.srcs": `["src/a.erl"]`, "two.srcs": `["src/c.erl"]`, "shop.srcs": `["src/d.erl"]`}},
 			},
+		},
+		{
+			name: "rebar.config gives an escript, which leaves with its application",
+			steps: []fixture.Step{
+				{
+					Write: files{"rebar.config": "{escript_main_app, shop}.\n", "src/shop.app.src": shopApp, "src/shop.erl": module("shop")},
+					Want:  files{"shop": "erlang_escript_archive", "shop.app": `":shop_app"`, "shop.headers": "", "shop_app": "erlang_app", "shop_app.app_name": `"shop"`},
+				},
+				{Write: files{"src/cart.erl": module("cart")}, Want: files{"shop.app": `":shop_app"`, "shop_app.srcs": `["src/cart.erl","src/shop.erl"]`, "shop_escript": ""}},
+				{Write: files{"rebar.config": "{escript_main_app, shop}.\n{escript_emu_args, \"%%! +S 1\\n\"}.\n"}, Want: files{"shop.headers": `["shebang","{emu_args,\"+S1-escriptmainshop\"}"]`}},
+				{Remove: []string{"src/shop.erl", "src/cart.erl"}, Want: files{"shop": "", "shop_app": ""}},
+			},
+		},
+		{
+			name:  "an application that has the name keeps it",
+			build: loadErlang + erlangTarget("erlang_app", "shop", `srcs = ["src/shop.erl"]`),
+			steps: []fixture.Step{{
+				Write: files{"rebar.config": "{escript_name, shop}.\n", "src/shop.app.src": shopApp, "src/shop.erl": module("shop")},
+				Want:  files{"shop": "erlang_app", "shop_escript.app": `":shop"`, "shop_escript.headers": `["shebang","{emu_args,\"-escriptmainshop\"}"]`},
+			}},
+		},
+		{
+			name:  "an escript that someone wrote for the application stays the only one",
+			build: loadErlang + erlangTarget("erlang_app", "shop", `srcs = ["src/shop.erl"]`) + erlangTarget("erlang_escript_archive", "till", `app = ":shop"`, `headers = ["shebang"]`),
+			steps: []fixture.Step{{
+				Write: files{"rebar.config": "{escript_main_app, shop}.\n", "src/shop.app.src": shopApp, "src/shop.erl": module("shop")},
+				Want:  files{"shop": "erlang_app", "till.headers": `["shebang"]`, "shop_escript": ""},
+			}},
+		},
+		{
+			name: "an application with a NIF gets no escript",
+			steps: []fixture.Step{{
+				Write: files{"rebar.config": "{escript_name, till}.\n", "src/shop.app.src": shopApp, "src/shop.erl": module("shop"), "c_src/shop.c": ""},
+				Want:  files{"shop": "erlang_app", "shop_nif": "erlang_nif", "till": ""},
+			}},
 		},
 		{
 			name:  "a test keeps its modules, a new one joins the conventional test",

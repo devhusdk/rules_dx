@@ -1,3 +1,4 @@
+# gazelle:dx_ignore_import lua lfs
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
@@ -43,7 +44,6 @@ module_srcs(
 lua_library(
     name = "dx_ldoc_json",
     srcs = ["dx_ldoc_json.lua"],
-    deps = ["@rocks_lua.tests.luarocks//luafilesystem"],
 )
 
 starlark_library(

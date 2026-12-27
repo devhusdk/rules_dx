@@ -41,6 +41,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     let produced = rule.output.texts().map(str::to_owned).collect();
     if name.starts_with('@') {
         return Some(Record {
+            apps: Vec::new(),
             aspect_only: Vec::new(),
             name,
             inputs,
@@ -72,6 +73,11 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         tags: tags.clone(),
     });
     Some(Record {
+        apps: if rule.class.text().is_some_and(is_test_kind) {
+            Vec::new()
+        } else {
+            edge_labels(rule, |edge| edge == "apps")
+        },
         aspect_only: if manual && !opt_in {
             aspect_only_inputs(rule)
         } else {

@@ -121,6 +121,30 @@ esac
         assert!(!dir.path().join("first").exists());
     }
 
+    fn compared(windows: &str) -> Output {
+        let dir = tempdir("prebuilt-stdlib");
+        for (path, digest) in [
+            ("a/stdlib_bytecode_linux_x86_64.sha256", "1"),
+            ("b/stdlib_bytecode_linux_x86_64.sha256", "1"),
+            ("a/stdlib_bytecode_windows_x86_64.sha256", "2"),
+            ("b/stdlib_bytecode_windows_x86_64.sha256", windows),
+        ] {
+            write_file(dir.path(), path, digest);
+        }
+        Command::new("bash")
+            .arg(dx_testing::env_file("DX_PREBUILT_STDLIB"))
+            .args(["compare", ".", "a", "b"])
+            .current_dir(dir.path())
+            .run_output()
+            .expect("run stdlib.sh")
+    }
+
+    #[test]
+    fn standard_libraries_pass_only_when_every_host_compiled_the_same_bytes() {
+        dx_testing::assert_success(&compared("2"));
+        dx_testing::assert_exit_code(&compared("3"), 1);
+    }
+
     #[test]
     fn another_build_name_is_refused() {
         let dir = workspace(&[]);

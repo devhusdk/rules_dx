@@ -1,5 +1,4 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -13,21 +12,10 @@ _SCHEMAS = [
 
 genrule(
     name = "schemas",
-    srcs = ["//core/quality/configs/biome:config.json"],
-    outs = ["generated/" + name for name in _SCHEMAS],
-    cmd = "$(execpath //cli/audit:config_schemas) $(RULEDIR)/generated && $(execpath @dx_tools//:biome) format --write --config-path=$(execpath //core/quality/configs/biome:config.json) $(OUTS)",
-    tools = [
-        "//cli/audit:config_schemas",
-        "@dx_tools//:biome",
-    ],
+    outs = _SCHEMAS,
+    cmd = "$(execpath //cli/audit:config_schemas) $(RULEDIR)",
+    tools = ["//cli/audit:config_schemas"],
     visibility = ["//visibility:private"],
-)
-
-write_source_files(
-    name = "update",
-    check_that_out_file_exists = False,
-    files = {name: "generated/" + name for name in _SCHEMAS},
-    visibility = ["//core/modules:__pkg__"],
 )
 
 rust_library(
@@ -44,24 +32,7 @@ rust_test(
 
 module_srcs(name = "module_srcs")
 
-json_library(
-    name = "json_files",
-    srcs = [
-        "license.schema.json",
-        "security.schema.json",
-    ],
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
-)
-
-filegroup(
-    name = "schema_linked_files",
-    srcs = [
-        "license.schema.json",
-        "security.schema.json",
-    ],
-    visibility = ["//visibility:public"],
 )

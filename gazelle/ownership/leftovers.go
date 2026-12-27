@@ -144,7 +144,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 	})
 	owners := common.FileOwners(l.args, l.kinds)
 	free := slices.DeleteFunc(l.files(), func(name string) bool {
-		return held[name] || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
+		return held[name] && !sharedWithChart(l.args, name) || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
 	})
 	generated := make(map[string]*rule.Rule)
 	var claimants []common.Claimant

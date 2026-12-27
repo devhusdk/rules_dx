@@ -242,6 +242,18 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(decls)
 
+	missing, manifest, uninstalledErr := common.UninstalledNpmDependency(args.Config, args.Rel)
+	if uninstalledErr != nil {
+		common.FailManifest(rep, uninstalledErr)
+		return language.GenerateResult{}
+	}
+	if missing != "" {
+		for _, src := range sources {
+			common.NoticeSkippedFile(path.Join(args.Rel, src), "gets no generated TypeScript rule: "+manifest+" declares \""+missing+"\", which no lock installs; add its folder to the pnpm workspace")
+		}
+		return mergeStale(args, result, nil)
+	}
+
 	plans := common.ReadJSSources(args, naming, append(sources, decls...), rep)
 	if rep.Failed() {
 		return language.GenerateResult{}

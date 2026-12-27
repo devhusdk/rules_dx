@@ -36,11 +36,11 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
-    PhaseRun, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, error_event_of, findings_summary, host_failed, operational_output,
-    own_account, pre_exec, preset_rewritten, read_build_metrics, read_output_events,
-    remove_scratch, report_dx_error, report_failure, resolve_failed, run_bazel_to_end,
-    stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
+    PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
+    findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
+    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
+    resolve_failed, run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -66,6 +66,9 @@ use dx_plan::resolve::{
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
     named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
+use dx_process::interrupted_code;
+use dx_process::runner::StopHold;
+use dx_process_core::interrupted;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -890,9 +893,9 @@ fn run_quality_request(
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
-    let bazel_code = build_run.code();
+    let mut bazel_code = build_run.code();
     let compile_only = build_run.compile_only();
-    let stopped = build_run.stopped();
+    let mut stopped = build_run.stopped();
     let explained = build_run.explained() && collected.only_follow_on();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
@@ -909,17 +912,25 @@ fn run_quality_request(
     );
     if outcome.wrote() {
         env.tree.forget();
-        if request.command == Command::Lint
-            && drop_breaking_fixes(
+        if request.command == Command::Lint {
+            let _hold = StopHold::start();
+            let checked = check_fixes(
                 request,
                 &mut env,
                 &round,
                 (fs, &collected.changes),
                 &mut outcome,
-            )
-            && let Err(exit) = report_put_back(request, &mut env, &outcome)
-        {
-            return exit;
+            );
+            if checked != FixCheck::Passed
+                && let Err(exit) = report_put_back(request, &mut env, &outcome, checked)
+            {
+                return exit;
+            }
+            if let FixCheck::Stopped(signo) = checked {
+                stopped = true;
+                collected.complete = false;
+                bazel_code = interrupted_code(signo);
+            }
         }
     }
     let settled = settle_changes(request, &env, outcome, &mut collected, effects);
@@ -1025,33 +1036,46 @@ fn run_rounds(
     Ok((collected, run))
 }
 
-fn drop_breaking_fixes(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FixCheck {
+    Broken,
+    Passed,
+    Stopped(i32),
+}
+
+fn check_fixes(
     request: &QualityRequest,
     env: &mut Env<'_>,
     round: &Round<'_>,
     (fs, changes): (&WriteAtomic, &[FileChange]),
     outcome: &mut ApplyOutcome,
-) -> bool {
-    let mut dropped = false;
+) -> FixCheck {
+    let mut checked = FixCheck::Passed;
     while outcome.wrote() {
         let Err(broken) = still_builds(request, env, round) else {
             break;
         };
-        dropped = true;
+        if let Some(signo) = interrupted() {
+            let _all = outcome.put_back(fs, env.workspace, changes, REASON_INCOMPLETE_COLLECTION);
+            env.tree.forget();
+            return FixCheck::Stopped(signo);
+        }
+        checked = FixCheck::Broken;
         let named = outcome.put_back(
             fs,
             env.workspace,
             changes
                 .iter()
                 .filter(|change| broken.contains(&change.path)),
+            REASON_BREAKS_BUILD,
         );
         env.tree.forget();
         if !named {
-            let _all = outcome.put_back(fs, env.workspace, changes);
+            let _all = outcome.put_back(fs, env.workspace, changes, REASON_BREAKS_BUILD);
             break;
         }
     }
-    dropped
+    checked
 }
 
 fn still_builds(
@@ -1080,13 +1104,7 @@ fn still_builds(
         online: false,
         ..request.clone()
     };
-    let builds = if request.hosts.is_empty() {
-        host_builds(&offline, &mut quiet, round, None)
-    } else {
-        request.hosts.iter().try_for_each(|host| {
-            host_builds(&hosted(&offline, host), &mut quiet, round, Some(host))
-        })
-    };
+    let builds = build_again(&offline, &mut quiet, round);
     if builds.is_err() {
         let _shown = env
             .out
@@ -1096,11 +1114,10 @@ fn still_builds(
     builds
 }
 
-fn host_builds(
+fn build_again(
     request: &QualityRequest,
     env: &mut Env<'_>,
     round: &Round<'_>,
-    host: Option<&str>,
 ) -> Result<(), BTreeSet<String>> {
     let kind = &mut PhaseKind::Selection;
     let ran = plan_quality_build(
@@ -1116,7 +1133,7 @@ fn host_builds(
             env,
             kind,
             (&build, &round.checks),
-            (round.bep, host, &round.printed),
+            (round.bep, None, &round.printed),
         )
     });
     remove_scratch(round.bep);
@@ -1135,16 +1152,27 @@ fn report_put_back(
     request: &QualityRequest,
     env: &mut Env<'_>,
     outcome: &ApplyOutcome,
+    checked: FixCheck,
 ) -> Result<(), i32> {
-    let one_by_one =
-        "run `dx lint --apply <file>` for one file at a time to keep the fixes that build";
+    let stopped = matches!(checked, FixCheck::Stopped(_));
+    let (problem, retry) = if stopped {
+        (
+            "dx stopped before it could build with these lint fixes",
+            "run `dx lint --apply` again",
+        )
+    } else {
+        (
+            "dx could not build with these lint fixes",
+            "run `dx lint --apply <file>` for one file at a time to keep the fixes that build",
+        )
+    };
     let (message, next) = if !outcome.kept.is_empty() {
         (
             format!(
-                "dx could not build with these lint fixes, and it could not put back {}",
+                "{problem}, and it could not put back {}",
                 outcome.kept.join(" ")
             ),
-            one_by_one,
+            retry,
         )
     } else if outcome.wrote() {
         (
@@ -1155,10 +1183,7 @@ fn report_put_back(
             "fix the findings in these files by hand",
         )
     } else {
-        (
-            "dx could not build with these lint fixes, so it put every file back".to_owned(),
-            one_by_one,
-        )
+        (format!("{problem}, so it put every file back"), retry)
     };
     let code = ErrorCode::VerificationFailed;
     if request.common.output == OutputMode::Json {
@@ -1832,7 +1857,11 @@ fn emit_results(
             .changes
             .iter()
             .filter(|change| {
-                !apply || matches!(sources.get(&change.path), Some(SourceRead::Bytes(_)))
+                !apply
+                    || matches!(sources.get(&change.path), Some(SourceRead::Bytes(_)))
+                        && !not_applied.iter().any(|(path, reason)| {
+                            *path == change.path && *reason == REASON_BREAKS_BUILD
+                        })
             })
             .cloned()
             .collect();

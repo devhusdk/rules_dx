@@ -115,6 +115,7 @@ impl ApplyOutcome {
         fs: &WriteAtomic,
         workspace: &Path,
         changes: impl IntoIterator<Item = &'changes FileChange>,
+        reason: &'static str,
     ) -> bool {
         let before = self.not_applied.len();
         for change in changes {
@@ -123,8 +124,7 @@ impl ApplyOutcome {
             }
             if self.restore(fs, workspace, change) {
                 let _written = self.applied.insert(change.path.clone(), false);
-                self.not_applied
-                    .push((change.path.clone(), REASON_BREAKS_BUILD));
+                self.not_applied.push((change.path.clone(), reason));
             } else {
                 self.kept.push(change.path.clone());
             }

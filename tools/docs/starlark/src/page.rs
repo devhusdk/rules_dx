@@ -15,7 +15,6 @@ pub(crate) enum Section {
     Tests,
     Benchmarks,
     Deployments,
-    ApiDocs,
     Other,
     Setup,
     RepositoryRules,
@@ -32,7 +31,7 @@ impl Section {
             Kind::RepositoryRule => return Self::RepositoryRules,
             Kind::Macro | Kind::Rule => {}
         }
-        let suffixes: [(&[&str], Self); 6] = [
+        let suffixes: [(&[&str], Self); 5] = [
             (
                 &["_library", "_library_group", "_proc_macro"],
                 Self::Libraries,
@@ -41,7 +40,6 @@ impl Section {
             (&["_test"], Self::Tests),
             (&["_bench"], Self::Benchmarks),
             (&["_deploy", "deployment"], Self::Deployments),
-            (&["_docs", "docs_site"], Self::ApiDocs),
         ];
         suffixes
             .into_iter()
@@ -56,7 +54,6 @@ impl Section {
             Self::Tests => "Tests",
             Self::Benchmarks => "Benchmarks",
             Self::Deployments => "Deployments",
-            Self::ApiDocs => "API docs",
             Self::Other => "Other rules",
             Self::Setup => "Set up in MODULE.bazel",
             Self::RepositoryRules => "Repository rules",
@@ -79,7 +76,6 @@ impl Section {
             Self::Tests => "tests",
             Self::Benchmarks => "benchmarks",
             Self::Deployments => "deployments",
-            Self::ApiDocs => "api-docs",
             Self::Other => "other-rules",
             Self::Setup => "setup",
             Self::RepositoryRules => "repository-rules",

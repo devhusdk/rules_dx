@@ -19,8 +19,9 @@ on:
         default: "github-pages"
         type: string
       site:
-        description: "One target label in the calling repository whose output is the rendered mdBook tree (index.html at its root)."
-        required: true
+        description: "One target label in the calling repository whose output is the rendered mdBook tree (index.html at its root). Empty publishes the site dx docs builds for the whole repository."
+        required: false
+        default: ""
         type: string
       site_check:
         description: "Target label in the calling repository that dx docs runs. Empty skips the source check."
@@ -87,7 +88,7 @@ jobs:
           label='^(@@?[A-Za-z0-9_.~+-]*)?//[A-Za-z0-9_.+@=,~/-]*:?[A-Za-z0-9_.+@=,~/-]*$'
           for name in DX_DOCS_SITE DX_DOCS_SITE_CHECK DX_DOCS_SMOKE_TEST; do
             value="${!name}"
-            if [ "$name" != DX_DOCS_SITE ] && [ -z "$value" ]; then
+            if [ -z "$value" ]; then
               continue
             fi
             if ! [[ "$value" =~ $label ]] || [[ "$value" == *... ]]; then
@@ -123,9 +124,14 @@ jobs:
           set -euo pipefail
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- "${bazel_args[@]}"
-          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs "$DX_DOCS_SITE" -- "$@"
           stage="$RUNNER_TEMP/pages"
-          site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
+          if [ -n "$DX_DOCS_SITE" ]; then
+            bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs "$DX_DOCS_SITE" -- "$@"
+            site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
+          else
+            bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs -- "$@"
+            site=.cache/dx/docs/site
+          fi
           test -f "$site/index.html"
           rm -rf "$stage"
           mkdir -p "$stage"

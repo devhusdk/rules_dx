@@ -214,6 +214,23 @@ end
             "preview report"
         );
 
+        let folder = dx_test_scratch::tempdir("dx-pages-folder-");
+        dx_testing::write(&folder.path().join("index.html"), b"<html></html>");
+        let folder_arg = folder.path().to_string_lossy();
+        let named = run_deploy(
+            &env_file("DX_CLOUDFLARE_FOLDER_PROG"),
+            "DX_CLOUDFLARE_FOLDER_CONFIG",
+            &[folder_arg.as_ref()],
+            &[],
+        )
+        .expect("folder check must execute");
+        let named_out = named.combined();
+        assert!(named.status.success(), "folder check failed\n{named_out}");
+        assert!(
+            named_out.contains("  files: 1 (13 bytes)\n"),
+            "folder check\n{named_out}"
+        );
+
         let live = run_deploy(
             &production,
             "DX_CLOUDFLARE_PRODUCTION_CONFIG",

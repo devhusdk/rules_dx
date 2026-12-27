@@ -1444,6 +1444,15 @@ cloudflare_pages_deploy(
 )
 
 cloudflare_pages_deploy(
+    name = "cloudflare_demo_folder",
+    account_id = "0123456789abcdef0123456789abcdef",
+    branch = "feature/demo",
+    production_branch = "main",
+    project = "dx-demo",
+    wrangler = ":cloudflare_demo_wrangler",
+)
+
+cloudflare_pages_deploy(
     name = "cloudflare_default_wrangler",
     account_id = "0123456789abcdef0123456789abcdef",
     branch = "feature/demo",
@@ -1479,6 +1488,8 @@ deploy_verify_test(
         "DX_CLOUDFLARE_CONFIG": ":cloudflare_demo_config",
         "DX_CLOUDFLARE_DEFAULT_CONFIG": ":cloudflare_default_wrangler_config",
         "DX_CLOUDFLARE_DEFAULT_PROG": ":cloudflare_default_wrangler",
+        "DX_CLOUDFLARE_FOLDER_CONFIG": ":cloudflare_demo_folder_config",
+        "DX_CLOUDFLARE_FOLDER_PROG": ":cloudflare_demo_folder",
         "DX_CLOUDFLARE_PRODUCTION_CONFIG": ":cloudflare_demo_production_config",
         "DX_CLOUDFLARE_PRODUCTION_PROG": ":cloudflare_demo_production",
         "DX_CLOUDFLARE_PROG": ":cloudflare_demo",

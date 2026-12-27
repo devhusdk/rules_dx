@@ -79,7 +79,7 @@ docs_api = rule(
     attrs = {
         "book_toml": attr.label(doc = "The book's book.toml.", allow_single_file = True, mandatory = True),
         "prose": attr.label_list(doc = "The prose pages beside the API reference.", allow_files = [".md"], mandatory = True),
-        "libraries": attr.label_list(doc = "The <lang>_docs targets of the libraries to document.", mandatory = True, providers = [DocsShardInfo]),
+        "libraries": attr.label_list(doc = "The .docs targets of the libraries to document.", mandatory = True, providers = [DocsShardInfo]),
         "source_url": attr.string(doc = "URL prefix that source paths link under."),
         "_aggregate": attr.label(
             cfg = "exec",

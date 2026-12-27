@@ -1,0 +1,9 @@
+{
+	"ecosystem": "nuget",
+	"packages": [
+		{ "name": "xunit.assert", "provides": ["xunit.assert"] },
+		{ "name": "xunit.extensibility.core", "provides": ["xunit.core"] },
+		{ "name": "xunit.v3", "provides": [] },
+		{ "name": "xunit.v3.assert", "provides": ["xunit.v3.assert"] }
+	]
+}

@@ -185,6 +185,27 @@ const fsharpCore = "fsharp.core"
 
 var majorVersionSuffix = regexp.MustCompile(`\.v[0-9]+$`)
 
+func writtenMajor(found label.Label, written []label.Label) []label.Label {
+	family := majorVersionSuffix.ReplaceAllString(found.Pkg, "")
+	if family == found.Pkg {
+		return []label.Label{found}
+	}
+	var others []label.Label
+	for _, dep := range written {
+		if dep.Repo != found.Repo || !strings.HasPrefix(dep.Pkg, family+".") {
+			continue
+		}
+		if dep.Pkg == found.Pkg || strings.HasPrefix(dep.Pkg, found.Pkg+".") {
+			return []label.Label{found}
+		}
+		others = append(others, dep)
+	}
+	if len(others) == 0 {
+		return []label.Label{found}
+	}
+	return others
+}
+
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	candidate := m.key(name)
 	for {

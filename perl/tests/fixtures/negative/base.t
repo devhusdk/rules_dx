@@ -10,6 +10,6 @@ use Base;
 
 use constant WANT => 42;
 
-is(Base::value(), WANT, 'base');
+is( Base::value(), WANT, 'base' );
 
 1;

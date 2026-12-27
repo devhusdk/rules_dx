@@ -85,13 +85,7 @@ fsharp_test(
     tags = ["manual"],
     deps = [
         "@nuget//fsharp.core",
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
+        "@nuget//xunit.v3",
     ],
 )
 
@@ -104,13 +98,7 @@ fsharp_test(
     ],
     deps = [
         "@nuget//fsharp.core",
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
+        "@nuget//xunit.v3",
     ],
 )
 
@@ -119,13 +107,7 @@ fsharp_test(
     srcs = ["SkippedTest.fs"],
     deps = [
         "@nuget//fsharp.core",
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
+        "@nuget//xunit.v3",
     ],
 )
 

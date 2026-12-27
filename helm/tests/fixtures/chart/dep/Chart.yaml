@@ -1,3 +1,4 @@
+---
 apiVersion: v2
 name: dep
 version: 1.0.0

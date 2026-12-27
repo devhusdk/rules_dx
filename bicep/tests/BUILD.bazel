@@ -124,7 +124,17 @@ json_library(
     srcs = [
         "fixtures/module/bicepconfig.json",
         "fixtures/module/data.json",
-        "fixtures/registry/main.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "remote_schema",
+    testonly = True,
+    srcs = ["fixtures/registry/main.json"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
     ],
     visibility = ["//visibility:public"],
 )

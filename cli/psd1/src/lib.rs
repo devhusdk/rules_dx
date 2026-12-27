@@ -3,7 +3,10 @@ use core::fmt;
 use core::iter::Peekable;
 use core::str::Chars;
 
+const DEPENDENCY_LISTS: &[&str] = &["requirements.psd1", "requiredmodules.psd1"];
+const DEPENDENCY_SUFFIX: &str = ".depend.psd1";
 const DEPTH: usize = 64;
+pub const REQUIRED_MODULES: &str = "RequiredModules";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error {
@@ -335,6 +338,30 @@ pub fn decoded(bytes: &[u8]) -> String {
         [0xfe, 0xff, ref rest @ ..] => wide(rest, u16::from_be_bytes),
         _ => String::from_utf8_lossy(bytes).into_owned(),
     }
+}
+
+#[inline]
+#[must_use]
+pub fn is_dependency_list(path: &str) -> bool {
+    let base = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    DEPENDENCY_LISTS.contains(&base.as_str()) || base.ends_with(DEPENDENCY_SUFFIX)
+}
+
+#[inline]
+#[must_use]
+pub fn names_dependencies(path: &str, bytes: &[u8]) -> bool {
+    if is_dependency_list(path) {
+        return true;
+    }
+    let text = decoded(bytes);
+    parse(&text).map_or_else(
+        |_| text.contains(REQUIRED_MODULES),
+        |table| {
+            table
+                .get(REQUIRED_MODULES)
+                .is_some_and(|entry| !entry.items().is_empty())
+        },
+    )
 }
 
 #[inline]

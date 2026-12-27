@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "v2",
+    srcs = ["V2.cs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

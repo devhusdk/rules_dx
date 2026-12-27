@@ -39,6 +39,10 @@ php_binary(
     name = "undeclared_dep",
     testonly = True,
     main = "Dependent.php",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 php_binary(

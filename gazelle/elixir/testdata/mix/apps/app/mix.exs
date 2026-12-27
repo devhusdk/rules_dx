@@ -8,6 +8,8 @@ defmodule App.MixProject do
       # app: :old_name,
       app: :app,
       version: @version,
+      xref: [exclude: [:ssl, {Plug.Cowboy, :http, 3}]],
+      elixirc_options: [no_warn_undefined: [Plug.Cowboy]],
       deps: [{:jason, "~> 1.4"}]
     ]
   end

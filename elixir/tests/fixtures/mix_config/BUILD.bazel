@@ -18,6 +18,7 @@ elixir_app(
         "config/prod.exs",
         "config/test.exs",
     ],
+    no_warn_undefined = ["Settings.Optional"],
 )
 
 elixir_test(

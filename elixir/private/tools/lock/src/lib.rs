@@ -9,7 +9,6 @@ use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::beam_terms::{Term, elixir, option};
-use dx_lockfiles::package_resolved::url_name;
 use std::fs;
 use std::path::Path;
 
@@ -238,26 +237,6 @@ pub fn run_process(args: &[String]) -> i32 {
 fn get(mix: &Path, scratch: &Scratch) -> Result<(), Error> {
     let _log = Scratch::run(scratch.command(mix).args(GET), RESOLVER_TIMEOUT)?;
     Ok(())
-}
-
-#[inline]
-pub fn is_release_of(
-    name: &str,
-    version: &str,
-    repository: &str,
-    download: &dyn Download,
-) -> Result<bool, Error> {
-    let url = tarball_url(name, version);
-    let links = match download.bytes(&url) {
-        Ok(bytes) => modules::links(&bytes),
-        Err(error) if error.is_missing() => return Ok(false),
-        Err(error) => Err(error),
-    }
-    .map_err(|error| Error::new(format!("{url}: {error}")))?;
-    let own = url_name(repository).to_lowercase();
-    Ok(links
-        .iter()
-        .any(|link| url_name(link).to_lowercase() == own))
 }
 
 fn tarball_url(name: &str, version: &str) -> String {

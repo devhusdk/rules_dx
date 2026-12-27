@@ -5,7 +5,7 @@ mod rebar;
 use alloc::collections::BTreeMap;
 use dx_import::code::{self, Listed, Package, Project};
 use dx_import::{Imported, Request, Unmoved};
-use dx_lock::{Download, Error, HttpFetch};
+use dx_lock::Error;
 use dx_mix_exs::MixExs;
 use std::path::Path;
 
@@ -14,11 +14,7 @@ const HEAD: &[&str] = &["app", "version"];
 const FUNCTION: &str = "def ";
 
 #[inline]
-pub fn import(
-    elixir: &Path,
-    request: &Request,
-    download: &dyn Download,
-) -> Result<Imported, Error> {
+pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
     let (erlang, mix): (Vec<_>, Vec<_>) = request
         .files
         .iter()
@@ -30,7 +26,7 @@ pub fn import(
     };
     let mut projects = code::driver(&mix, elixir)?;
     for file in &erlang {
-        projects.push((file.clone(), rebar::project(&request.root, file, download)?));
+        projects.push((file.clone(), rebar::project(&request.root, file)?));
     }
     if mix.files.is_empty()
         && projects
@@ -151,8 +147,6 @@ fn package(package: &Package) -> String {
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_lock::with_tools("elixir_import", ["--elixir"], args, |[elixir], rest| {
-        dx_import::run_process("elixir_import", rest, |request| {
-            import(&elixir, request, &HttpFetch::new())
-        })
+        dx_import::run_process("elixir_import", rest, |request| import(&elixir, request))
     })
 }

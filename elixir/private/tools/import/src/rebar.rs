@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 use dx_import::Unmoved;
 use dx_import::code::{Left, Package, Project};
-use dx_lock::{Download, Error};
+use dx_lock::Error;
 use dx_lockfiles::beam_terms::{Term, erlang, option};
 use dx_mix_exs::MixExs;
 use std::fs;
@@ -43,7 +43,7 @@ fn list<'term>(config: &'term [Term], key: &str) -> &'term [Term] {
         .unwrap_or_default()
 }
 
-pub(crate) fn project(root: &Path, file: &str, download: &dyn Download) -> Result<Project, Error> {
+pub(crate) fn project(root: &Path, file: &str) -> Result<Project, Error> {
     let config = terms(root, file)?.unwrap_or_default();
     let mut project = Project::default();
     let mut settings = BTreeSet::new();
@@ -52,10 +52,10 @@ pub(crate) fn project(root: &Path, file: &str, download: &dyn Download) -> Resul
             let _new = settings.insert(key.to_owned());
         }
     }
-    read(&config, None, &mut project, download)?;
+    read(&config, None, &mut project);
     for (name, value) in list(&config, "profiles").iter().filter_map(pair) {
         let profile = value.items().unwrap_or_default();
-        read(profile, Some(name), &mut project, download)?;
+        read(profile, Some(name), &mut project);
         for (key, _) in profile.iter().filter_map(pair) {
             if !SETTINGS_IN_USE.contains(&key) {
                 let _new = settings.insert(format!("{name}.{key}"));
@@ -98,14 +98,9 @@ fn pair(term: &Term) -> Option<(&str, &Term)> {
     }
 }
 
-fn read(
-    config: &[Term],
-    profile: Option<&str>,
-    project: &mut Project,
-    download: &dyn Download,
-) -> Result<(), Error> {
+fn read(config: &[Term], profile: Option<&str>, project: &mut Project) {
     for dependency in list(config, "deps") {
-        match package(dependency, download)? {
+        match package(dependency) {
             Ok(mut package) => {
                 package.groups = profile.map(str::to_owned).into_iter().collect();
                 project.packages.push(package);
@@ -120,7 +115,6 @@ fn read(
             what: format!("the rebar3 plugin {}", name_of(plugin)),
         });
     }
-    Ok(())
 }
 
 fn name_of(entry: &Term) -> &str {
@@ -130,7 +124,7 @@ fn name_of(entry: &Term) -> &str {
         .unwrap_or_default()
 }
 
-fn package(entry: &Term, download: &dyn Download) -> Result<Result<Package, Left>, Error> {
+fn package(entry: &Term) -> Result<Package, Left> {
     let name = name_of(entry);
     let left = |next: &str| Left {
         line: None,
@@ -161,34 +155,24 @@ fn package(entry: &Term, download: &dyn Download) -> Result<Result<Package, Left
                 .into_iter()
                 .collect();
         }
-        Some([kind, url, reference]) if kind.text() == Some("git") => {
-            let repository = url.text().unwrap_or_default();
-            let Some(version) = tagged_version(reference) else {
-                return Ok(Err(left(
-                    "it comes from git, and only a git tag that is a version can become a package from Hex",
-                )));
-            };
-            if !elixir_lock::is_release_of(name, version, repository, download)? {
-                return Ok(Err(left(&format!(
-                    "it comes from git, and Hex has no {name} {version} that links to {repository}"
-                ))));
-            }
-            version.clone_into(&mut package.requirement);
+        Some([kind, .., reference]) if kind.text() == Some("git") => {
+            let version = tagged_version(reference).unwrap_or("<version>");
+            return Err(left(&format!(
+                "{}. If Hex has {name}, check yourself that it is the same code. To use it, add {{:{name}, \"{version}\"}} to mix.exs. When dx wrote no mix.exs, write {{{name}, \"{version}\"}} in rebar.config and run dx init --apply again",
+                outside("git")
+            )));
         }
-        Some([kind, ..]) => {
-            return Ok(Err(left(&format!(
-                "it comes from {}, and dx takes only packages from Hex",
-                match kind.text().unwrap_or_default() {
-                    "git_subdir" => "git",
-                    kind => kind,
-                }
-            ))));
-        }
+        Some([kind, ..]) => return Err(left(&outside(kind.text().unwrap_or_default()))),
     }
     if name.is_empty() {
-        return Ok(Err(left("dx can't read its name")));
+        return Err(left("dx can't read its name"));
     }
-    Ok(Ok(package))
+    Ok(package)
+}
+
+fn outside(kind: &str) -> String {
+    let kind = if kind == "git_subdir" { "git" } else { kind };
+    format!("it comes from {kind}, and dx takes only packages from Hex")
 }
 
 fn tagged_version(reference: &Term) -> Option<&str> {
@@ -282,7 +266,7 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
         }
     }
     if let [(path, terms)] = found.as_slice() {
-        return Ok((mix_lock(path, terms)?, Vec::new()));
+        return mix_lock(path, terms);
     }
     let left = found
         .into_iter()
@@ -297,7 +281,7 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
     Ok((None, left))
 }
 
-fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
+fn mix_lock(path: &str, terms: &[Term]) -> Result<(Option<String>, Vec<Unmoved>), Error> {
     let entries = match terms.first() {
         None => &[][..],
         Some(Term::Tuple(items)) => match items.as_slice() {
@@ -310,6 +294,7 @@ fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
         }
     };
     let mut lines = Vec::new();
+    let mut left = Vec::new();
     for entry in entries {
         let source = entry
             .items()
@@ -324,7 +309,27 @@ fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
                 name.text().unwrap_or_default(),
                 version.text().unwrap_or_default()
             ));
+        } else {
+            left.push(Unmoved {
+                file: path.to_owned(),
+                line: None,
+                next: outside(
+                    source
+                        .first()
+                        .and_then(Term::text)
+                        .unwrap_or("an unknown source"),
+                ),
+                what: match source.last().and_then(pair) {
+                    Some((kind, locked)) => format!(
+                        "the locked {kind} {} of {}",
+                        locked.text().unwrap_or_default(),
+                        name_of(entry)
+                    ),
+                    None => format!("the locked version of {}", name_of(entry)),
+                },
+            });
         }
     }
-    Ok((!lines.is_empty()).then(|| format!("%{{\n{}}}\n", lines.concat())))
+    let lock = (!lines.is_empty()).then(|| format!("%{{\n{}}}\n", lines.concat()));
+    Ok((lock, left))
 }

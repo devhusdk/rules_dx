@@ -24,13 +24,10 @@ fn read(body: &mut dyn Read) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn described(metadata: &[u8]) -> Result<Vec<Term>, Error> {
-    erlang(&String::from_utf8_lossy(metadata))
-        .map_err(|error| Error::new(format!("{METADATA}: {error}")))
-}
-
 fn application(metadata: &[u8]) -> Result<String, Error> {
-    option(&described(metadata)?, "app")
+    let terms = erlang(&String::from_utf8_lossy(metadata))
+        .map_err(|error| Error::new(format!("{METADATA}: {error}")))?;
+    option(&terms, "app")
         .and_then(Term::text)
         .map(str::to_owned)
         .ok_or_else(|| Error::new(format!("{METADATA} names no app")))
@@ -110,11 +107,8 @@ fn namespace(app: &str, names: &BTreeSet<String>) -> Option<String> {
         .then_some(name)
 }
 
-fn failed(error: &io::Error) -> Error {
-    Error::new(error.to_string())
-}
-
-fn parts(tarball: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Error> {
+pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
+    let failed = |error: io::Error| Error::new(error.to_string());
     let mut metadata = None;
     let mut contents = None;
     visit(
@@ -130,31 +124,12 @@ fn parts(tarball: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Error> {
             Ok(())
         },
     )
-    .map_err(|error| failed(&error))?;
+    .map_err(failed)?;
     let missing = |name: &str| Error::new(format!("the package has no {name}"));
-    Ok((
-        metadata.ok_or_else(|| missing(METADATA))?,
-        contents.ok_or_else(|| missing(CONTENTS))?,
-    ))
-}
-
-pub(crate) fn links(tarball: &[u8]) -> Result<Vec<String>, Error> {
-    let (metadata, _) = parts(tarball)?;
-    let terms = described(&metadata)?;
-    Ok(option(&terms, "links")
-        .and_then(Term::items)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|link| Some(link.items()?.get(1)?.text()?.to_owned()))
-        .collect())
-}
-
-pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
-    let (metadata, contents) = parts(tarball)?;
-    let app = application(&metadata)?;
+    let app = application(&metadata.ok_or_else(|| missing(METADATA))?)?;
     let mut names = BTreeSet::from([format!("{APP_IMPORT}{app}")]);
     visit(
-        Cursor::new(contents),
+        Cursor::new(contents.ok_or_else(|| missing(CONTENTS))?),
         Format::TarGz,
         limits(),
         |path, kind, body| {
@@ -169,7 +144,7 @@ pub(crate) fn provided(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
             Ok(())
         },
     )
-    .map_err(|error| failed(&error))?;
+    .map_err(failed)?;
     names.extend(namespace(&app, &names));
     Ok(names)
 }

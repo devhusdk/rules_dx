@@ -26,7 +26,6 @@ rust_library(
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/mix_exs:dx_mix_exs",
-        "//elixir/private/tools/lock:elixir_lock_lib",
     ],
 )
 
@@ -51,19 +50,12 @@ rust_test(
     name = "import_test",
     size = "small",
     srcs = ["import_test.rs"],
-    data = [
-        ":driver",
-        "//elixir/private/tools/lock:testdata/statistex.tar",
-    ],
-    env = {
-        "DRIVER": "$(rootpath :driver)",
-        "STATISTEX": "$(rootpath //elixir/private/tools/lock:testdata/statistex.tar)",
-    },
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
     tags = ["block-network"],
     deps = [
         ":elixir_import_lib",
         "//cli/import:dx_import",
-        "//cli/lock:dx_lock",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

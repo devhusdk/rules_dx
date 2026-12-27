@@ -11,6 +11,8 @@ _DEFS = {
     "erlang": str(Label("//erlang/private:defs.bzl")),
 }
 
+_ELIXIR_DATA = '    data = glob(["**"], exclude = ["BUILD.bazel", "lib/**/*.ex", "priv/**"], allow_empty = True),'
+
 def build_file(package, lang = "elixir"):
     """Returns the BUILD file text of a decoded lock package built by the `lang` rules."""
     name = package["name"]
@@ -20,7 +22,7 @@ def build_file(package, lang = "elixir"):
         "",
         "%s_app(" % lang,
         '    name = "%s",' % name,
-    ] + ['    app_name = "%s",' % app for app in apps if app != name] + [
+    ] + ['    app_name = "%s",' % app for app in apps if app != name] + ([_ELIXIR_DATA] if lang == "elixir" else []) + [
         '    app_version = "%s",' % package["version"],
         "    target_compatible_with = %s_COMPATIBLE_WITH," % lang.upper(),
         '    visibility = ["//visibility:public"],',

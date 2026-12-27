@@ -82,6 +82,12 @@ What `dx generate` reads and skips:
   the application is not named like the rule.
 - It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
 - It compiles only `lib/`. `test/support` is not compiled.
+- It lists in `data` the files the code reads while it compiles, such as
+  templates: every other file below `lib/`, and each file of the project that
+  a string in the code names. Add a file with a computed name yourself.
+  Files in `priv/` need no entry.
+- The code compiles in the project directory, as with Mix, so a path such as
+  `lib/page.html.eex` works.
 - An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
 - It does not find Erlang dependencies such as `:jsx`. Add them to `deps`

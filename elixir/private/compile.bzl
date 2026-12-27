@@ -24,8 +24,9 @@ ElixirCompileInfo = provider(
     fields = {"erl_libs": "The ERL_LIBS roots of the app itself and its deps, as compile_erl_libs returns them."},
 )
 
-def elixirc_arguments(args, erl_libs, opts, srcs):
-    """Adds the arguments both commands of the Elixir driver that run elixirc end with."""
+def elixirc_arguments(args, label, erl_libs, opts, srcs):
+    """Adds the arguments both commands of the Elixir driver that run elixirc end with; the compiler runs in the package of label."""
+    args.add("/".join([part for part in [label.workspace_root, label.package] if part]) or ".")
     args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
     args.add_all(opts)
     args.add("--")
@@ -39,7 +40,7 @@ def _elixir_bytecode_impl(ctx):
     args.add_all([out], expand_directories = False)
     args.add(erl_libs.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
-    elixirc_arguments(args, erl_libs, ctx.attr.elixirc_opts, ctx.files.srcs)
+    elixirc_arguments(args, ctx.label, erl_libs, ctx.attr.elixirc_opts, ctx.files.srcs)
     ctx.actions.run(
         mnemonic = "ELIXIRC",
         progress_message = "Compiling %{label} with elixirc",

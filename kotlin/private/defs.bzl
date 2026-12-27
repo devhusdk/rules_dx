@@ -10,6 +10,7 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
 load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
+load("//tools/docs/kotlin:aspect.bzl", "KOTLIN_DOCS_ATTRS", "kotlin_library_docs")
 load(":javac_opts.bzl", "kotlin_javac_options")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
@@ -17,7 +18,7 @@ visibility(["//kotlin"])
 
 _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = KOTLIN_SOURCE_SPECS, allow_files = True)
 
-_kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")])
+_kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")], extra_attrs = KOTLIN_DOCS_ATTRS)
 
 _kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
 
@@ -42,7 +43,7 @@ def kotlin_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_library."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
     upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
-    dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, checks = KOTLIN_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, checks = KOTLIN_CHECKS, outputs = {"docs": kotlin_library_docs}, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_binary. Warnings are errors unless warnings_as_errors is False."""

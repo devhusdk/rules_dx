@@ -93,6 +93,16 @@ Reports: none.
 | Bazel's code | Bazel failed. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 
+## One library
+
+Every library has a target named after it with `.docs` at the end. It builds the API reference data of that library, and you can list it in `docs_site`:
+
+```sh
+bazel build //lib:mylib.docs
+```
+
+A plain `bazel build //...` or `bazel test //...` does not build it. Set `docs_package` on the library to use another package name in its API reference. A `python_library` also takes `docs_style` (`google`, `numpy` or `sphinx`). Tag a library `no-docs` to leave it out.
+
 ## Docs rules
 
 Declare a docs site when you want your own pages beside the API reference. Each language has one `<language>_docs` rule that reads the API of one library. List those targets in `docs_site`. Both go in a `BUILD.bazel` file, the file in each package directory that declares its targets:

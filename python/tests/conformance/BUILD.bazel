@@ -222,7 +222,7 @@ dx_conformance_suite(
             ":rust_sdist",
             ":sdist",
             "//python/tests:site_merge_test",
-            "//tools/docs/python/fixture:npylib_docs",
+            "//tools/docs/python/fixture:npylib.docs",
         ],
     },
     lang = "python",

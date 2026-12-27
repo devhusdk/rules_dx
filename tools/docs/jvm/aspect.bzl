@@ -1,9 +1,12 @@
 """Java documentation shard aspect."""
 
 load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "docs_rule")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "jvm_docs_aspect_result")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//java/private"])
+
+JVM_DOCS_ATTRS = DOCS_ATTRS
 
 def _real_jvm_docs_aspect_impl(target, ctx):
     return jvm_docs_aspect_result(target, ctx, "java")
@@ -29,3 +32,5 @@ real_jvm_docs_aspect = aspect(
         config_common.toolchain_type(JAVA_TOOLCHAIN, mandatory = False),
     ],
 )
+
+jvm_library_docs = docs_rule(real_jvm_docs_aspect)

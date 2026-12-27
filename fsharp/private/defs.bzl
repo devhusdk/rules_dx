@@ -7,6 +7,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
 load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
+load("//tools/docs/dotnet:aspect.bzl", "DOTNET_DOCS_ATTRS", "dotnet_library_docs")
 load(":checks.bzl", "FSHARP_CHECKS", "FSHARP_SOURCE_SPECS")
 load(":kwargs.bzl", "fsharp_with_core")
 
@@ -21,7 +22,7 @@ _DX_FSHARP_CONTEXT_ATTRS = {
 
 _FSHARP = dx_language_spec(what = "fsharp_*", quality_specs = FSHARP_SOURCE_SPECS, allow_files = [".fs", ".fsi"])
 
-_fsharp_library_forward = dx_library_forward_rule(_FSHARP, dotnet_library_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
+_fsharp_library_forward = dx_library_forward_rule(_FSHARP, dotnet_library_forward_spec(_DX_FSHARP_CONTEXT_ATTRS | DOTNET_DOCS_ATTRS))
 
 _fsharp_binary_forward = dx_executable_forward_rule(_FSHARP, "executable", dotnet_binary_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
 
@@ -39,7 +40,7 @@ def fsharp_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = fsharp_with_core(kwargs)
     upstream = dotnet_with_defaults(kwargs)
     upstream.setdefault("out", name)
-    dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
+    dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, checks = FSHARP_CHECKS, outputs = {"docs": dotnet_library_docs}, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_binary; srcs compile in list order."""

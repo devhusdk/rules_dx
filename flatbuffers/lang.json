@@ -20,7 +20,7 @@
 		"defaults": {
 			"format": [],
 			"lint": ["flatc", "typos"],
-			"typecheck": []
+			"typecheck": ["flatc"]
 		},
 		"file_extensions": [".fbs"],
 		"capabilities": ["lint", "typecheck"]

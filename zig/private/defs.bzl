@@ -11,6 +11,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage", "dx_sancov_tools")
+load("//tools/docs/zig:aspect.bzl", "ZIG_DOCS_ATTRS", "zig_library_docs")
 load("//zig/private/quality:checks.bzl", "ZIG_CHECKS", "ZIG_SOURCE_SPECS")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
@@ -33,6 +34,7 @@ _zig_library_forward = dx_library_forward_rule(
         provides = _DX_ZIG_LIBRARY_PROVIDES,
         required_providers = [(_ZigModuleInfo, "ZigModuleInfo")],
         upstream_providers = [[_ZigModuleInfo]],
+        extra_attrs = ZIG_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -124,7 +126,7 @@ def zig_import_name(name, import_name):
 def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, **kwargs):
     """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src."""
     main = dx_infer_main("zig_library", name, main, srcs, dx_main_candidates(name, ".zig"))
-    dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, checks = ZIG_CHECKS, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
+    dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, checks = ZIG_CHECKS, outputs = {"docs": zig_library_docs}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
 def _zigopts(kwargs):
     """Returns the zigopts of a binary or test after the default it can override."""

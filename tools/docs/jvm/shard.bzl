@@ -86,4 +86,4 @@ def jvm_docs_aspect_result(target, ctx, language):
         return []
     adapter = getattr(ctx.executable, "_" + language + "_extract")
     action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, docs_package(ctx), [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
-    return docs_shard_groups(action.shard)
+    return docs_shard_groups(ctx, action.shard)

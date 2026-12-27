@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
-load(":all_languages.bzl", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect")
+load(":all_languages.bzl", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect", "real_yaml_format_aspect")
 load(":request_args.bzl", "quality_requests")
 
 visibility("private")
@@ -46,10 +46,12 @@ _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["
 _nvcc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["shared"])
 _nvcc_msvc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["cc_syntax_msvc"])
 _pkl_lsp_off_test = _setup_test(real_pkl_lint_aspect, TEST_CONFIGS["default"] | {"//config:tool_pkl_lsp": str(Label("//config:off_tool"))})
+_yamlfmt_setup_test = _setup_test(real_yaml_format_aspect, TEST_CONFIGS["default"])
 _vale_setup_test = _setup_test(real_vale_lint_aspect, {"//config:workspace": str(Label(":vale_policy"))})
 
 _CHART = ["helm/tests/fixtures/dirty/" + name for name in ["Chart.yaml", "templates/configmap.yaml", "values.yaml"]]
 _MANIFEST = "kubernetes/tests/fixtures/manifests/dirty.yaml"
+_JSON_MANIFEST = "kubernetes/tests/fixtures/manifests/app.json"
 
 _KUBERNETES_CASES = {
     "chart_with_schemas": dict(target = "//helm/tests/fixtures/dirty", tool = "helm", checked = _CHART),
@@ -58,6 +60,11 @@ _KUBERNETES_CASES = {
     "helm_files_beside_manifest": dict(target = ":helm_files_beside_manifest", tool = "trivy_config", checked = [_MANIFEST], skipped = ["helm on " + " ".join(_CHART), "trivy_config on " + " ".join(_CHART)], fix = "helm_library"),
     "manifest_with_schemas": dict(target = "//kubernetes/tests:dirty", tool = "kubeconform", checked = [_MANIFEST]),
     "manifest_without_schemas": dict(target = "//kubernetes/tests:dirty_without_schemas", tool = "kubeconform", skipped = ["kubeconform on " + _MANIFEST], fix = "kubernetes_schemas("),
+}
+
+_YAMLFMT_CASES = {
+    "json_manifest": dict(target = "//kubernetes/tests:json_manifest", tool = "yamlfmt", skipped = ["yamlfmt on " + _JSON_MANIFEST], fix = "YAML only"),
+    "json_manifest_beside_yaml": dict(target = "//kubernetes/tests:json_manifest_beside_yaml", tool = "yamlfmt", checked = [_MANIFEST], skipped = ["yamlfmt on " + _JSON_MANIFEST], fix = "YAML only"),
 }
 
 _NVCC_CASES = {
@@ -85,7 +92,7 @@ _VALE_CASES = {
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES)]:
+    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(

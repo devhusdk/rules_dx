@@ -1,1 +1,9 @@
-{"type": "record", "name": "Point", "namespace": "dx.avro", "fields": [{"name": "x", "type": "int"}, {"name": "y", "type": "int"}]}
+{
+  "type": "record",
+  "name": "Point",
+  "namespace": "dx.avro",
+  "fields": [
+    { "name": "x", "type": "int" },
+    { "name": "y", "type": "int" }
+  ]
+}

@@ -3,6 +3,7 @@
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//avro/private/quality:checks.bzl", "AVRO_SOURCE_SPECS")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//tools/docs/avro:aspect.bzl", "AVRO_DOCS_ATTRS")
 load(":providers.bzl", "AvroInfo")
 
 visibility("private")
@@ -28,7 +29,7 @@ def _avro_library_impl(ctx):
 avro_library = rule(
     implementation = _avro_library_impl,
     doc = "Owns Apache Avro schemas for dx lint.",
-    attrs = {
+    attrs = AVRO_DOCS_ATTRS | {
         "srcs": attr.label_list(allow_files = _SOURCE_EXTS, doc = "Avro schema files of this package."),
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets whose schemas these import."),
         "cc_namespace": attr.string(doc = "C++ namespace of the types avro_cc_library generates for these schemas."),

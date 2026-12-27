@@ -118,6 +118,18 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
+Each folder with an `__init__.py` gets one `python_library` with its files. When
+folders of a package import each other in a circle, the top folder of the
+package gets one library with all their files. A test beside such files is named
+after its folder too, such as `json_test_tag`. These folders keep their own
+targets:
+
+- a folder named `tests` or `test`, with everything below it
+- a folder with its own `BUILD.bazel` file
+
+A package that has a `conftest.py` in another subfolder stays split. dx then
+names the dependency that it leaves out.
+
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.
 Across the build, set:

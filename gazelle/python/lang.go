@@ -461,7 +461,11 @@ func sourceKind(src string) string {
 	return libraryKind
 }
 
-func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	args, _, joined := packageRoots.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	var sources []string
 	stubs := make(map[string]bool)
 	for _, name := range args.RegularFiles {
@@ -485,7 +489,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if inPackage(src) {
 			return pkgName, pkgNameErr
 		}
-		return TargetName(src)
+		return sourceTargetName(src)
 	}
 	leftAlone := func(src, kind string) bool {
 		conventional, err := conventionalName(src)
@@ -501,7 +505,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if content, err := common.ReadSource(filepath.Join(args.Dir, src)); err == nil {
-				level = max(level, highestLevel(ParseModule(content).Imports))
+				level = max(level, highestLevel(ParseModule(content).Imports)-strings.Count(src, "/"))
 			}
 		}
 		return level
@@ -547,7 +551,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		module := ParseModule(content)
 		imps := module.Imports
-		refs, err := importRefs(imps, pkgDotted)
+		refs, err := importRefs(imps, packageOf(src, pkgDotted))
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
 			continue
@@ -877,7 +881,8 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
-		return err == nil && name == r.Name() && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
+		nested, nestedErr := sourceTargetName(module)
+		return err == nil && nestedErr == nil && (name == r.Name() || nested == r.Name()) && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
 	lostProgram := common.LostProgram(args, pythonKinds)
 	return func(r *rule.Rule) bool {
@@ -895,4 +900,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	}
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(packageRoots)
+}

@@ -43,7 +43,7 @@ func (w packagePrograms) binaryName(src, library string) (string, error) {
 	if src == packageEntry || !w.inPackage(src) {
 		return common.BinaryName(library), nil
 	}
-	name, err := TargetName(src)
+	name, err := sourceTargetName(src)
 	return common.BinaryName(name), err
 }
 

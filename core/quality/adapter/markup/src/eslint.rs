@@ -7,6 +7,7 @@ use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const NOT_CHECKED: &str = "not-checked";
 const NO_CONFIG: &str = "File ignored because no matching configuration was supplied.";
+const IGNORE_PATTERN: &str = "File ignored because of a matching ignore pattern.";
 
 #[derive(Debug, Deserialize)]
 struct EslintFile {
@@ -33,21 +34,32 @@ struct EslintMessage {
 }
 
 impl EslintMessage {
-    fn has_no_config_for(&self, file: &str) -> bool {
-        self.fatal == Some(false)
-            && self.message == NO_CONFIG
-            && Path::new(file).extension().is_some_and(|ext| ext == "mdx")
+    fn has_no_config(&self) -> bool {
+        self.fatal == Some(false) && self.message == NO_CONFIG
+    }
+
+    fn is_excluded_by_pattern(&self) -> bool {
+        self.fatal == Some(false) && self.message.starts_with(IGNORE_PATTERN)
     }
 }
 
 fn not_checked(tool: &'static str, file: &str, config: &str) -> FileFinding {
+    let extension = Path::new(file)
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let fix = if extension == "mdx" {
+        ": import `eslint-plugin-mdx` there and add its `flat` config, which has files: [\"**/*.mdx\"]"
+    } else {
+        ""
+    };
     FileFinding {
         file: file.to_owned(),
         finding: Finding {
             tool_id: tool.to_owned(),
             rule_id: NOT_CHECKED.to_owned(),
             message: format!(
-                "not checked, because {config} has no entry for .mdx files: import `eslint-plugin-mdx` there and add its `flat` config, which has files: [\"**/*.mdx\"]"
+                "not checked, because {config} has no entry for .{extension} files{fix}"
             ),
             severity: ToolSeverity::Info,
             start: TextPosition { column: 0, line: 0 },
@@ -122,9 +134,14 @@ fn parse_eslint_json(
                     tool,
                 });
             }
-            if let Some(own) = config.filter(|_| message.has_no_config_for(checked)) {
-                findings.push(not_checked(tool, checked, own));
-                continue;
+            if let Some(own) = config {
+                if message.has_no_config() {
+                    findings.push(not_checked(tool, checked, own));
+                    continue;
+                }
+                if message.is_excluded_by_pattern() {
+                    continue;
+                }
             }
             if message.fatal == Some(false) {
                 return Err(ParseError::Shape {
@@ -270,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn mdx_that_the_own_config_does_not_cover_is_a_note() {
+    fn a_file_that_the_own_config_does_not_cover_is_a_note() {
         let report = |file: &str, message: &str| {
             format!(
                 r#"[{{"filePath":"{file}","messages":[{{"ruleId":null,"fatal":false,"severity":1,"message":"{message}"}}],"warningCount":1}}]"#
@@ -297,9 +314,15 @@ mod tests {
             "{}",
             note.message
         );
+        let vue = parse("/s/a.vue", NO_CONFIG, own).expect("a note");
+        assert_eq!(vue[0].finding.rule_id, "not-checked");
+        assert!(vue[0].finding.message.contains(".vue files"));
+        let excluded = "File ignored because of a matching ignore pattern. Use --no-ignore.";
+        let skipped = parse("/s/a.ts", excluded, own).expect("clean");
+        assert!(skipped.is_empty(), "{skipped:?}");
         for (file, message, config) in [
             ("/s/a.mdx", NO_CONFIG, None),
-            ("/s/a.vue", NO_CONFIG, own),
+            ("/s/a.ts", excluded, None),
             (
                 "/s/a.mdx",
                 "File ignored because outside of base path.",

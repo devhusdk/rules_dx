@@ -441,7 +441,13 @@ fn split_stage_in(
         unsafe_fixes: backend.unsafe_fixes,
     };
     let mut placeholders = Vec::new();
-    let fix = match split_fix(tool_id, &fix_input, &read_files, known)? {
+    let fixable: Vec<String> = read_files
+        .iter()
+        .filter(|file| !around.check_only.contains(file))
+        .cloned()
+        .collect();
+    let fix = match split_fix(tool_id, &fix_input, &fixable, known)? {
+        Some(_) if fixable.is_empty() => None,
         Some(_) if !tool.upstream_diagnostics.is_empty() => {
             return Err(execution(tool_id, format!("{tool_id} has no split plan")));
         }
@@ -473,6 +479,12 @@ fn split_stage_in(
                 }
                 spawn.files.clone_from(&group.files);
                 fix.groups.push(spawn);
+            }
+            if fix.groups.is_empty() && fixable.len() < read_files.len() {
+                fix.groups.push(FixGroup {
+                    command: fix.command.clone(),
+                    files: fixable,
+                });
             }
             if tool_id == "scalafix" {
                 fix.command.make_extracts =

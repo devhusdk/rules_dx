@@ -11,9 +11,9 @@ load("//go/private:go_analysis.bzl", "go_lang_version", "go_lint_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
-load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "check_only_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
-load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
+load(":pipeline.bzl", "check_only_sources", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
 load(":quality_tool.bzl", "DxQualityToolInfo")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
@@ -718,6 +718,31 @@ def real_pipeline_unit_tests(name):
                 "real_request_stage keeps tool classes and sources as fields",
                 real_request_stage("ruff", ["python"], ["a.py", "b.py"]),
                 {"classes": ["python"], "sources": ["a.py", "b.py"], "tool": "ruff"},
+            ),
+            expect_equal(
+                "check_only_sources keeps the paths of the stage whose class the tool only checks",
+                check_only_sources(
+                    {"classes": ["markdown", "php"], "sources": ["a.md", "a.php"], "tool": "typos"},
+                    {
+                        "markdown": [struct(short_path = "a.md")],
+                        "php": [struct(short_path = "a.php"), struct(short_path = "generated.php")],
+                    },
+                    ["php", "ruby"],
+                ),
+                ["a.php"],
+            ),
+            expect_equal(
+                "check_only_classes names the classes a tool only checks when it fixes others",
+                check_only_classes([
+                    struct(id = "mixed", adapters = {"lint": ["markdown", "php"]}, support = [
+                        {"capability": "lint", "classes": ["markdown"], "fix": "supported"},
+                        {"capability": "lint", "classes": ["php"], "fix": "check_only"},
+                    ]),
+                    struct(id = "checker", adapters = {"lint": ["php"]}, support = [
+                        {"capability": "lint", "classes": ["php"], "fix": "check_only"},
+                    ]),
+                ]),
+                {"mixed": {"lint": ["php"]}},
             ),
             expect_equal(
                 "real_request_mapping keeps workspace and exec as fields",

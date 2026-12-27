@@ -15,6 +15,7 @@ const PRODUCER: &str = "//core/quality:test";
 
 fn stage(tool: &str, sources: &[&str]) -> StageSpec {
     StageSpec {
+        check_only: Vec::new(),
         class_ids: vec!["rust".to_owned()],
         source_paths: sources.iter().map(ToString::to_string).collect(),
         tool_id: tool.to_owned(),

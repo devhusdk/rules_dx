@@ -5,10 +5,6 @@ load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "mar
 
 visibility(["//tools/..."])
 
-_TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
-
-_TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
-
 _TYPOS_FIXED_FAMILIES = ["asciidoc", "markdown", "rst", "text"]
 
 _AST_GREP_CLASSES = {
@@ -61,10 +57,11 @@ _AST_GREP_CLASSES = {
     ]
 } | {"core": ["github_workflow"], "json": ["json", "jsonc"]}
 
+# Why: an image is a tar of layers, so it has no text to spell check.
 _TYPOS_FAMILY_CLASSES = {
-    family: [class_id for class_id in classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
+    family: classes
     for family, classes in TAXONOMY.items()
-    if family not in _TYPOS_EXCLUDED_FAMILIES
+    if family != "oci_image"
 }
 
 TOOLS = [

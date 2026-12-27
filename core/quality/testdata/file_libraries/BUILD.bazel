@@ -1,5 +1,6 @@
 """One clean and one dirty target for each rule that only lists files."""
 
+load("//api_spec:defs.bzl", "api_spec_library")
 load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//php:defs.bzl", "php_library")
@@ -251,6 +252,31 @@ text_library(
     tags = ["manual"],
 )
 
+api_spec_library(
+    name = "api_spec_misspelled",
+    testonly = True,
+    refs = ["misspelled_ref.json"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "json_misspelled",
+    testonly = True,
+    srcs = [
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
+    ],
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "workflow_misspelled",
+    testonly = True,
+    srcs = [".github/workflows/misspelled.yaml"],
+    tags = ["manual"],
+)
+
 json_library(
     name = "json_suppressed",
     srcs = ["suppressed.jsonc"],
@@ -311,13 +337,19 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        ".github/workflows/misspelled.yaml",
         "lint_dirty.css",
         "lint_dirty.graphql",
         "lint_dirty.less",
         "lint_dirty.scss",
         "marker.md",
+        "misspelled.cue",
         "misspelled.feature",
+        "misspelled.ipynb",
         "misspelled.jinja",
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
         "misspelled.jsonnet",
         "misspelled.nix",
         "misspelled.php",
@@ -327,6 +359,7 @@ filegroup(
         "misspelled.tex",
         "misspelled.typ",
         "misspelled.yaml",
+        "misspelled_ref.json",
         "suppressed.jsonc",
         "suppressed.rb",
         "unformatted.bzl",

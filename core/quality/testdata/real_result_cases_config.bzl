@@ -21,9 +21,12 @@ def _taplo_case(capability, kind, target, contains, absent, config):
     }
 
 _MISSPELLED = {
+    "cue": "cue",
     "gherkin": "feature",
     "html_template": "jinja",
+    "json": "json",
     "jsonnet": "jsonnet",
+    "jupyter": "ipynb",
     "latex": "tex",
     "nix": "nix",
     "php": "php",
@@ -142,4 +145,12 @@ CONFIG_CASES = [
 ] + [
     split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")
     for language, extension in _MISSPELLED.items()
+] + [
+    split_case("typos", "lint", class_id, class_id + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % library, "core/quality/testdata/file_libraries/" + file, "` should be `the`", config = "default")
+    for class_id, library, file in [
+        ("api_spec_ref", "api_spec", "misspelled_ref.json"),
+        ("github_workflow", "workflow", ".github/workflows/misspelled.yaml"),
+        ("json5", "json", "misspelled.json5"),
+        ("jsonc", "json", "misspelled.jsonc"),
+    ]
 ]

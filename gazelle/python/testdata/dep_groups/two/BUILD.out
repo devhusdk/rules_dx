@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "test_version",
+    srcs = ["test_version.py"],
+    dep_group = "test",
+    imports = ["."],
+    deps = [
+        "@pypi_two//idna",
+        "@pypi_two//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)

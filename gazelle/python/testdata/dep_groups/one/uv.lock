@@ -1,0 +1,13 @@
+version = 1
+
+[[package]]
+name = "one"
+version = "0.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "idna" },
+]
+
+[[package]]
+name = "idna"
+version = "3.0"

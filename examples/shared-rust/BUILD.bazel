@@ -1,4 +1,4 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
+load("@rules_dx//android:defs.bzl", "android_apk")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:defs.bzl", "xml_library")
@@ -154,23 +154,6 @@ android_apk(
     resource_files = glob(["res/**"]),
     version_name = "2.0",
     deps = [":tasks_activity"],
-)
-
-android_adb_install(
-    name = "install",
-    apk = ":tasks_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "start",
-    app_id = "com.example.dxsharedtasks",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "log",
-    serial = "emulator-5554",
 )
 
 rust_binary(

@@ -19,7 +19,6 @@ load(
     "ios_xcframework_header_name_errors",
     "ios_xcframework_resource_errors",
 )
-load("//apple/private/ios:simulator.bzl", "simulator_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 
 visibility("private")
@@ -309,17 +308,6 @@ def _app_checks():
         "runtime below the floor fails",
         ios_test_errors("iPhone 16", "16.4", {}),
         ["apple_app_test: simulator runtime iOS 16.4 is below min_os 17.0"],
-    ))
-    checks.append(expect_equal("named simulator is clean", simulator_errors("iPhone 16"), []))
-    checks.append(expect_equal(
-        "unnamed simulator fails",
-        simulator_errors(""),
-        ["apple_simulator: simulator names the target simulator by name or UDID"],
-    ))
-    checks.append(expect_equal(
-        "multi-line simulator fails",
-        simulator_errors("iPhone 16\narg=boot"),
-        ["apple_simulator: simulator must be one line"],
     ))
     checks.append(expect_equal(
         "app tests export coverage through the post action",

@@ -22,7 +22,9 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "package_check.bzl",
         "repos.bzl",
+        "run.bzl",
         "validate.bzl",
     ],
     tags = ["corpus"],

@@ -5,10 +5,6 @@ if [ "$#" -ne 2 ]; then
   exit 2
 fi
 serial="$1"
-if [ "${serial}" != "emulator-5554" ]; then
-  echo "device_run: the fixture launchers name emulator-5554, got ${serial}" >&2
-  exit 2
-fi
 root="${BUILD_WORKSPACE_DIRECTORY:-$(pwd)}"
 cd "${root}" || exit 2
 DX="$(command -v dx)" || {
@@ -58,6 +54,12 @@ step() {
 
 device() {
   "${ADB}" -s "${serial}" "$@"
+}
+
+run_app() {
+  target="$1"
+  shift
+  "${DX}" run "${pkg}:${target}" -- --device "${serial}" "$@"
 }
 
 wait_log() {
@@ -137,28 +139,29 @@ no_effect() {
 }
 
 drive_app() {
-  out="$1"
+  target="$1"
+  out="$2"
   wait_log "lifecycle=resume" 1
   wait_log "focus=1" 1
   send_once "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
   send_once "input=key" shell input keyevent KEYCODE_ENTER
   device shell input keyevent KEYCODE_HOME
   wait_log "lifecycle=stop" 1
-  "${DX}" run "${pkg}:start"
+  run_app "${target}" --no-install
   wait_log "lifecycle=resume" 2
-  "${DX}" run "${pkg}:log" >"${out}"
+  run_app "${target}" --dump-log >"${out}"
   "${DX}" run "${pkg}:device_check" -- logcat "${out}" "${bytes}"
 }
 
 default_app() {
   device logcat -c
-  "${DX}" run "${pkg}:install" "${pkg}:start"
-  drive_app "${evidence}/logcat-default.txt"
+  run_app app_apk
+  drive_app app_apk "${evidence}/logcat-default.txt"
 }
 
 custom_app() {
   device logcat -c
-  "${DX}" run "${pkg}:install_custom" "${pkg}:start_custom"
+  run_app custom_apk
   wait_log "asset=ok" 1
   device shell dumpsys package "${custom}" >"${evidence}/dumpsys-custom.txt"
   "${DX}" run "${pkg}:device_check" -- package "${evidence}/dumpsys-custom.txt" "${custom}" 7 33 x86_64 \
@@ -169,8 +172,8 @@ custom_app() {
 
 apk_set_app() {
   device logcat -c
-  "${DX}" run "${pkg}:install_set" "${pkg}:start"
-  drive_app "${evidence}/logcat-set.txt"
+  run_app app_apk_set
+  drive_app app_apk_set "${evidence}/logcat-set.txt"
 }
 
 record() {

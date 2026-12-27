@@ -24,6 +24,7 @@ _EXPORTED = [
     "cli/commands/init.md",
     "cli/commands/quality-tools.md",
     "cli/commands/quality.md",
+    "cli/commands/run.md",
     "cli/commands/update.md",
     "cli/commands/upgrade.md",
     "design/layout.md",

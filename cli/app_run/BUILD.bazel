@@ -1,0 +1,32 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+rust_library(
+    name = "dx_app_run",
+    srcs = ["src/lib.rs"],
+    visibility = [
+        "//android/private/packaging/ops:__pkg__",
+        "//apple/private/tools/ops:__pkg__",
+    ],
+    deps = [
+        "//cli/error:dx_error",
+        "//cli/output/clap_errors:dx_clap_errors",
+        "@dx_crates//clap",
+    ],
+)
+
+rust_test(
+    name = "dx_app_run_test",
+    crate = ":dx_app_run",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

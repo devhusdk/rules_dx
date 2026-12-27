@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("//cc:defs.bzl", "cc_objc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//swift:defs.bzl", "swift_library")
 
@@ -12,7 +12,7 @@ swift_library(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
-objc_library(
+cc_objc_library(
     name = "greeting_length",
     srcs = ["greeting_length.m"],
     enable_modules = True,

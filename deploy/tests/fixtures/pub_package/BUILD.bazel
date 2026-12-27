@@ -19,18 +19,9 @@ pub_deploy(
     version = "1.0.0",
 )
 
-filegroup(
-    name = "flutter_package",
-    srcs = [
-        "flutter/CHANGELOG.md",
-        "flutter/lib/dx_pub_flutter_fixture.dart",
-        "flutter/pubspec.yaml",
-    ],
-)
-
 pub_deploy(
     name = "dx_pub_flutter_fixture",
-    srcs = [":flutter_package"],
+    srcs = ["//deploy/tests/fixtures/pub_package/flutter:package"],
     version = "1.1.0",
     visibility = ["//deploy/private:__pkg__"],
 )
@@ -62,18 +53,12 @@ dart_library(
 
 markdown_library(
     name = "markdown_files",
-    srcs = [
-        "CHANGELOG.md",
-        "flutter/CHANGELOG.md",
-    ],
+    srcs = ["CHANGELOG.md"],
     visibility = ["//visibility:public"],
 )
 
 yaml_library(
     name = "yaml_files",
-    srcs = [
-        "flutter/pubspec.yaml",
-        "pubspec.yaml",
-    ],
+    srcs = ["pubspec.yaml"],
     visibility = ["//visibility:public"],
 )

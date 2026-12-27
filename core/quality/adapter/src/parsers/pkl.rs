@@ -10,6 +10,13 @@ use crate::{ColumnEncoding, TextPosition};
 const TOOL: &str = "pkl";
 const TRAILER: &str = "An error occurred during formatting.";
 
+const NOT_CHECKED: &str = "not-checked";
+const REFUSED: [&str; 2] = ["Refusing to load module `", "Refusing to read resource `"];
+const NOT_ALLOWED: &str = "because it does not match any entry in the ";
+const NO_PROJECT: &str = "Cannot resolve dependency because there is no project found.";
+
+const UNSET: &str = "but its value is undefined.";
+
 const EVAL_HEADER: &str = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}";
 
 #[inline]
@@ -164,23 +171,49 @@ fn eval_error(stderr: &str, module: &str, known: &[&str]) -> Result<FileFinding,
     if message.is_empty() {
         return Err(ParseError::shape(TOOL, "Pkl Error block without a message"));
     }
+    let caused_by_module = is_remote(&message) || message.contains(UNSET);
+    let (rule, message) = if is_remote(&message) {
+        (
+            NOT_CHECKED,
+            format!(
+                "not checked, because dx evaluates Pkl without the network and without a project: {message}"
+            ),
+        )
+    } else {
+        ("", message)
+    };
     let located = lines.iter().enumerate().find_map(|(at, line)| {
         let (path, row) = frame_location(line)?;
+        if caused_by_module && known_native(TOOL, &[module], &path).is_err() {
+            return None;
+        }
         Some((path, row, frame_column(lines.get(..at)?)))
     });
     let Some((path, row, column)) = located else {
-        return unplaced(TOOL, &[module], String::new(), message, ToolSeverity::Error);
+        return unplaced(
+            TOOL,
+            &[module],
+            rule.to_owned(),
+            message,
+            ToolSeverity::Error,
+        );
     };
     let file = known_native(TOOL, known, &path)?;
     Ok(finding(
         TOOL,
         file,
-        String::new(),
+        rule.to_owned(),
         message,
         ToolSeverity::Error,
         TextPosition { column, line: row },
         ColumnEncoding::Utf16,
     ))
+}
+
+fn is_remote(message: &str) -> bool {
+    message.starts_with(NO_PROJECT)
+        || message.contains(NOT_ALLOWED)
+            && REFUSED.iter().any(|refused| message.starts_with(refused))
 }
 
 fn frame_location(frame: &str) -> Option<(String, u64)> {
@@ -356,6 +389,39 @@ mod tests {
         let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), OWNED, &KNOWN).expect("ok");
         assert_eq!(found[0].finding.message, "Cannot find property `y`.");
         assert_eq!(found[0].finding.start.column, 9 - 4);
+    }
+
+    #[test]
+    fn eval_names_what_it_could_not_check_offline() {
+        let refused = [
+            "Refusing to load module `package://example.com/a@1.0.0#/A.pkl` because it does not match any entry in the module allowlist (`--allowed-modules`).",
+            "Refusing to read resource `https://example.com/a.json` because it does not match any entry in the resource allowlist (`--allowed-resources`).",
+            "Cannot resolve dependency because there is no project found.",
+        ];
+        for message in refused {
+            let err = block(message, "1 | import \"a\"", "    ^^^^^^^^^^", OWNED);
+            let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), OWNED, &KNOWN).expect("ok");
+            assert_eq!(found[0].finding.rule_id, "not-checked");
+            assert_eq!(found[0].file, OWNED);
+            assert!(found[0].finding.message.contains(message), "{message}");
+        }
+        let outside = "Refusing to load module `file:///other/a.pkl` because it is not within the root directory (`--root-dir`).";
+        let err = block(outside, "1 | import \"a\"", "    ^^^^^^^^^^", OWNED);
+        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), OWNED, &KNOWN).expect("ok");
+        assert_eq!(found[0].finding.rule_id, "");
+    }
+
+    #[test]
+    fn eval_shows_an_unset_value_and_a_remote_module_on_the_evaluated_module() {
+        for message in [
+            "Tried to read property `name` but its value is undefined.",
+            "Cannot resolve dependency because there is no project found.",
+        ] {
+            let err = block(message, "1 | name: String", "    ^^^^", "/s/lib/dep.pkl");
+            let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), OWNED, &KNOWN).expect("ok");
+            assert_eq!(found[0].file, OWNED);
+            assert!(found[0].finding.message.ends_with(message));
+        }
     }
 
     #[test]

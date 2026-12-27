@@ -1,0 +1,1 @@
+name = import("../lib/text.pkl").name

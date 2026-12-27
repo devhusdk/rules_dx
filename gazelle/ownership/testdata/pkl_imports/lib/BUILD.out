@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library")
+
+filegroup(
+    name = "notes",
+    srcs = ["notes.txt"],
+    visibility = ["//visibility:public"],
+)
+
+pkl_library(
+    name = "pkl",
+    srcs = ["text.pkl"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -67,11 +67,6 @@ pub(super) fn cue_vet_spec(root: &str, dir: &str, package: &str) -> String {
     spec
 }
 
-pub(super) fn pkl_load_only(text: &str) -> bool {
-    text.lines()
-        .any(|line| line.trim_start().starts_with("abstract module"))
-}
-
 fn cue_package_clause(text: &str) -> String {
     text.lines()
         .map(str::trim)

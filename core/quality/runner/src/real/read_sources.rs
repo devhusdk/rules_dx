@@ -16,7 +16,6 @@ const READERS: &[&str] = &[
     "helm",
     "kubeconform",
     "notebook_outputs",
-    "pkl",
     "ruff",
     "shellcheck",
     "shfmt",

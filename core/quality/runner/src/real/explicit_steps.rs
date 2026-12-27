@@ -1,5 +1,5 @@
 use super::check::{
-    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
+    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, terraform_mirrors,
 };
 use super::config_tools::{
     ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
@@ -301,7 +301,7 @@ pub(super) fn plan(
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
         "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
-        "pkl" => pkl_steps(input, files, around.sources)?,
+        "pkl" => pkl_steps(input, files),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -931,23 +931,17 @@ fn cue(
     Ok(explicit)
 }
 
-fn pkl_steps(
-    input: &CheckInput<'_>,
-    files: &[String],
-    sources: &[FileInput],
-) -> Result<Vec<Invocation>, RunnerError> {
-    const TOOL: &str = "pkl";
-    let mut spawns = Vec::with_capacity(files.len());
-    for name in files {
-        let bytes = source(TOOL, name, sources)?;
-        spawns.push(commands::pkl_eval(
-            &input.tool.binary,
-            &staged_path(input.scratch_root, name),
-            input.scratch_root,
-            pkl_load_only(&text(TOOL, name, bytes)?),
-        ));
-    }
-    Ok(spawns)
+fn pkl_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> {
+    files
+        .iter()
+        .map(|name| {
+            commands::pkl_eval(
+                &input.tool.binary,
+                &staged_path(input.scratch_root, name),
+                input.scratch_root,
+            )
+        })
+        .collect()
 }
 
 fn markdown_step(

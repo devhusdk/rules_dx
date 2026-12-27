@@ -1,7 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//core:defs.bzl", "shell_library")
+load("//core:defs.bzl", "shell_binary")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -22,7 +21,7 @@ framework_pinned(
     actual = ":runner_upstream",
 )
 
-sh_binary(
+shell_binary(
     name = "fsharplint",
     srcs = ["fsharplint.sh"],
     data = [
@@ -30,13 +29,6 @@ sh_binary(
         "//dotnet:target_framework_file",
     ],
     deps = ["@bazel_tools//tools/bash/runfiles"],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "fsharplint.sh",
-    ],
 )
 
 module_srcs(name = "module_srcs")

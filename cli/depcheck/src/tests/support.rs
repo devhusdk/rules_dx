@@ -153,7 +153,7 @@ fn manifest_name(eco: Language) -> &'static str {
         Language::Python => "pyproject.toml",
         Language::Js | Language::Ts => "package.json",
         Language::Go => "go.mod",
-        Language::Java | Language::Kotlin | Language::Scala => "jvm_deps.toml",
+        Language::Java | Language::Kotlin | Language::Scala => "libs.versions.toml",
         Language::Csharp | Language::Fsharp => "Directory.Packages.props",
         Language::Cc => "cc_deps.toml",
         Language::Lua => "mixed-1.0-1.rockspec",

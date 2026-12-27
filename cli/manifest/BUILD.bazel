@@ -4,7 +4,10 @@ load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI_TOOLS + VIS_LOCK_TOOLS + ["//deploy/private:__pkg__"])
+package(default_visibility = VIS_CLI_TOOLS + VIS_LOCK_TOOLS + [
+    "//deploy/private:__pkg__",
+    "//java/private/tools/import:__pkg__",
+])
 
 rust_library(
     name = "dx_manifest",
@@ -22,6 +25,7 @@ rust_library(
         "src/packages_props.rs",
         "src/pubspec.rs",
         "src/pyproject.rs",
+        "src/version_catalog.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
@@ -47,6 +51,7 @@ rust_test(
         "src/pubspec.rs",
         "src/pyproject.rs",
         "src/tests.rs",
+        "src/version_catalog.rs",
     ],
     coverage_lib = ":dx_manifest",
     crate_name = "dx_manifest",

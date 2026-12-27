@@ -63,6 +63,7 @@ json_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = [
         "//android/tests/fixtures/adopt_android:README.md",

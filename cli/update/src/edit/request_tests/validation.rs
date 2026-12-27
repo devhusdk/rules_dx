@@ -1,4 +1,3 @@
-use super::maven_module;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
 use crate::edit::request::WidenVersion;
@@ -219,49 +218,26 @@ fn a_target_or_a_file_is_told_from_a_package_selector() {
 
 #[test]
 fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
-    for (selector, missing, duplicate, malformed) in [
-        (
-            "bazel:demo",
-            "module(name = \"root\")\n",
-            "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.1.0\")\n",
-            "bazel_dep(name = \"demo\")\n",
+    let bazel = UpdateRequest::parse_grammar("bazel:demo", "2.0.0").expect("bazel");
+    assert!(matches!(
+        bazel.plan_edit("module(name = \"root\")\n"),
+        Err(EditError::NotFound { .. })
+    ));
+    assert!(matches!(
+        bazel.plan_edit(
+            "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.1.0\")\n"
         ),
-        (
-            "maven:org.example:demo",
-            "maven.install(artifacts = [])\n",
-            "SKIP",
-            "SKIP",
-        ),
-    ] {
-        let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
-        let (duplicate_owned, malformed_owned) = if duplicate == "SKIP" {
-            (
-                maven_module("\"org.example:demo:1.0.0\",\n\"org.example:demo:1.1.0\",\n"),
-                maven_module("\"org.example:demo:\",\n"),
-            )
-        } else {
-            (duplicate.to_owned(), malformed.to_owned())
-        };
-        let (duplicate_text, malformed_text) = (duplicate_owned.as_str(), malformed_owned.as_str());
-        assert!(
-            matches!(update.plan_edit(missing), Err(EditError::NotFound { .. })),
-            "{selector}"
-        );
-        assert!(
-            matches!(
-                update.plan_edit(duplicate_text),
-                Err(EditError::Ambiguous { count: 2, .. })
-            ),
-            "{selector}"
-        );
-        assert!(
-            matches!(
-                update.plan_edit(malformed_text),
-                Err(EditError::UnsupportedManifest { .. })
-            ),
-            "{selector}"
-        );
-    }
+        Err(EditError::Ambiguous { count: 2, .. })
+    ));
+    assert!(matches!(
+        bazel.plan_edit("bazel_dep(name = \"demo\")\n"),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
+    let maven = UpdateRequest::parse_grammar("maven:org.example:demo", "2.0.0").expect("maven");
+    assert!(matches!(
+        maven.plan_edit("[libraries]\ndemo = { module = \"org.example:demo\" }\n"),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
     let update = UpdateRequest::parse_grammar("npm:demo", "2.0.0").expect("npm");
     assert!(matches!(
         update.plan_edit("not json"),

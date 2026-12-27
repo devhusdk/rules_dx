@@ -10,6 +10,7 @@ use std::path::Path;
 
 const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "loose")
 use_repo(maven, "loose", "maven")

@@ -204,7 +204,7 @@ fn consumer_hex_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
 fn maven_module() -> String {
     let v0 = Ecosystem::Maven.lockfile();
     format!(
-        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
+        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
     )
 }
 

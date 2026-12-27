@@ -56,7 +56,6 @@ rebar.config
 rebar.lock
 requirements.yml
 ruby.lock.json
-rules_android_maven_install.json
 swiftpm.lock.json
 uv.lock
 zig.lock.json

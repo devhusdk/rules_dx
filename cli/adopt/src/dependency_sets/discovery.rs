@@ -159,8 +159,8 @@ pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySet
                 add(Ecosystem::Cargo, "cargo_toml", cargo.name, cargo.line);
             }
         }
-        for (name, line) in module.file.maven_unlocked().map_err(problem)? {
-            add(Ecosystem::Maven, "lock_file", name, line);
+        for (name, line, missing) in module.file.maven_incomplete().map_err(problem)? {
+            add(Ecosystem::Maven, missing, name, line);
         }
         for npm in module.file.npm_translate_locks().map_err(problem)? {
             if npm.pnpm_lock.is_none() {
@@ -331,17 +331,15 @@ fn cargo_maven_sets(
         let Some(lock_label) = install.lock_file else {
             continue;
         };
-        let lock = path(lock_label)?;
-        let manifest = match from_tomls.iter().find(|entry| entry.0 == install.name) {
-            Some(entry) => path(entry.1)?,
-            None => MODULE_BAZEL.to_owned(),
+        let Some(&(_, catalog)) = from_tomls.iter().find(|entry| entry.0 == install.name) else {
+            continue;
         };
         sets.push(module.hub_set(
             install.line,
             install.name,
             Ecosystem::Maven,
-            vec![manifest],
-            vec![lock],
+            vec![path(catalog)?],
+            vec![path(lock_label)?],
         )?);
     }
     Ok(())

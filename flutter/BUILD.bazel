@@ -20,6 +20,7 @@ module_srcs(name = "module_srcs")
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = [
         "//android:markdown_linked_files",

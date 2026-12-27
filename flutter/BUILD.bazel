@@ -10,6 +10,13 @@ exports_files([
 ])
 
 alias(
+    name = "material_icons",
+    actual = "@rules_flutter//flutter:material_icons",
+    target_compatible_with = FLUTTER_COMPATIBLE_WITH,
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "profile",
     actual = "//flutter/private/toolchain:profile",
     visibility = ["//visibility:public"],

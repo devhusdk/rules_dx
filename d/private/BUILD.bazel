@@ -1,7 +1,7 @@
 # gazelle:exclude count_tests.d
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "tool_cases")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":kwargs.bzl", "PLATFORM_SUPPORT")
@@ -41,22 +41,21 @@ dx_unavailable_tool(
     tool = "dscanner",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "defs.bzl",
-        "kwargs.bzl",
         "containers.BUILD.bazel",
         "dcd.BUILD.bazel",
+        "defs.bzl",
         "dscanner.BUILD.bazel",
         "inifiled.BUILD.bazel",
+        "kwargs.bzl",
         "ldc.BUILD.bazel",
         "libddoc.BUILD.bazel",
         "libdparse.BUILD.bazel",
         "rules_d.BUILD.bazel",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":luals.bzl", "luals_tool")
 
@@ -18,16 +18,15 @@ luals_tool(
     tree = "@dx_luals//:tree",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "luals.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 alias(
     name = "stylua",
     actual = "@dx_tools//:stylua",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "luals.bzl",
+    ],
 )

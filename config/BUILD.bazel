@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_setting")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
@@ -249,12 +249,16 @@ workspace_policy_tests(name = "workspace_policy")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "config_flag.bzl",
         "config_flags.bzl",
+        "cross_tests.bzl",
+        "cross_tests_tests.bzl",
         "lang_settings.bzl",
         "optional_cc.bzl",
         "runtime_reset.bzl",
@@ -262,10 +266,5 @@ real_source_target(
         "subject.bzl",
         "tool_defaults.bzl",
         "tool_flag.bzl",
-        "cross_tests.bzl",
-        "cross_tests_tests.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

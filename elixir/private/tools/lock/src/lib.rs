@@ -275,10 +275,7 @@ impl Resolver for Hex {
                 "the set has no {mix} or {REBAR_LOCK}; run mix deps.get or rebar3 lock first"
             )));
         };
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 
     #[inline]

@@ -1,16 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
 
 package(
     default_testonly = True,
     default_visibility = ["//deploy/private/symbols:__subpackages__"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//deploy/private/symbols:__subpackages__",
-    ],
 )
 
 exports_files(["known.c"])
@@ -134,4 +127,11 @@ filegroup(
     srcs = [":known_windows.debug_symbols"],
     output_group = "binary",
     target_compatible_with = ["@platforms//os:windows"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+    ],
 )

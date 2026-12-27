@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_bundle", "macos_framework")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple/private/ios:app.bzl", "apple_ios_app", "apple_ios_xcframework", "ios_xctest_selection")
 load("//apple/private/ios:device.bzl", "apple_ios_export")
 load("//apple/private/ios:simulator.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
@@ -14,7 +15,6 @@ load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -142,33 +142,6 @@ failure_tests(
         "unaccepted_xcode_license_fails": (":unaccepted_xcode_license", "Xcode and Apple SDKs Agreement (https://www.apple.com/legal/sla/docs/xcode.pdf) is not accepted"),
         "x86_app_test": (":x86_app_selection", "apple_macos_app: arch 'x86_64' is outside macos: want arm64"),
     },
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "app_runner_tests.bzl",
-        "binary_check_tests.bzl",
-        "cell_config_tests.bzl",
-        "cell_tests.bzl",
-        "coverage_tests.bzl",
-        "ios_app_test_checks_tests.bzl",
-        "ios_app_tests.bzl",
-        "launcher_tests.bzl",
-        "library_cell_tests.bzl",
-        "license_tests.bzl",
-        "macos_app_tests.bzl",
-        "macos_gate_tests.bzl",
-        "platform_config_tests.bzl",
-        "signing_tests.bzl",
-        "test_runner_tests.bzl",
-        "toolchain_tests.bzl",
-        "xcode_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//visibility:public"],
 )
 
 exports_files(
@@ -1026,4 +999,29 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = ["//apple/tests/fixtures/macos_ledger:ledger_test"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "app_runner_tests.bzl",
+        "binary_check_tests.bzl",
+        "cell_config_tests.bzl",
+        "cell_tests.bzl",
+        "coverage_tests.bzl",
+        "ios_app_test_checks_tests.bzl",
+        "ios_app_tests.bzl",
+        "launcher_tests.bzl",
+        "library_cell_tests.bzl",
+        "license_tests.bzl",
+        "macos_app_tests.bzl",
+        "macos_gate_tests.bzl",
+        "platform_config_tests.bzl",
+        "signing_tests.bzl",
+        "test_runner_tests.bzl",
+        "toolchain_tests.bzl",
+        "xcode_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

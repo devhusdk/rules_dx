@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core/modules:versions.bzl", "SHORT_RUN_JVM_FLAGS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/jvm:scala_version_tests.bzl", "scala_version_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -153,23 +153,26 @@ scala_version_tests(
     shard = "//tools/docs/jvm/fixture:scala_shapes_docs",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-        "scala_version_tests.bzl",
-        "shard.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "defs.bzl",
+        "scala_version_tests.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

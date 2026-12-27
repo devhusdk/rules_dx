@@ -80,7 +80,6 @@ extend-exclude = [
   "nuget.lock.json",
   "opam.lock.json",
   "package-lock.json",
-  "paket.lock",
   "pdm.lock",
   "pnpm-lock.yaml",
   "poetry.lock",

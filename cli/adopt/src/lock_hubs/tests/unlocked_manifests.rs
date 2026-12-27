@@ -181,6 +181,42 @@ fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
 }
 
 #[test]
+fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
+    for (ecosystem, packages, none) in [
+        (
+            "fpm",
+            "name = \"app\"\n[dependencies]\nstdlib = \"*\"\n",
+            "name = \"app\"\n",
+        ),
+        ("powershell", "@{\n  Pester = '5.7.1'\n}\n", "@{\n}\n"),
+        (
+            "zig",
+            ".{ .name = .app, .dependencies = .{ .clap = .{ .url = \"https://example.com/clap.tar.gz\", .hash = \"clap-1\" } } }\n",
+            ".{ .name = .app, .dependencies = .{} }\n",
+        ),
+    ] {
+        let manifest = manifest_of(ecosystem).expect("hub");
+        let lock = lock_of(ecosystem).expect("hub");
+        let nested = format!("{MODULE}{}", lock_stanza(ecosystem, ecosystem, "nested"));
+        for (files, wanted) in [
+            (vec![(manifest, packages)], vec![manifest]),
+            (vec![(manifest, none)], vec![]),
+            (vec![(manifest, packages), (lock, "")], vec![]),
+            (
+                vec![(manifest, packages), (MODULE_FILE, nested.as_str())],
+                vec![],
+            ),
+        ] {
+            assert_eq!(unlocked(&files), wanted, "{ecosystem}: {files:?}");
+        }
+    }
+    for ecosystem in ["fpm", "zig"] {
+        let manifest = manifest_of(ecosystem).expect("hub");
+        assert_eq!(unlocked(&[(manifest, "{ [ (")]), [manifest], "{ecosystem}");
+    }
+}
+
+#[test]
 fn only_pnpm_packages_without_a_lock_are_unlocked() {
     let pnpm = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
     assert_eq!(

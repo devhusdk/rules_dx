@@ -1,0 +1,31 @@
+{
+  "ecosystem": "nuget",
+  "inputs": {
+    "Directory.Packages.props": "9d06397fe1d079de10333439439ec4cbec2c029ed0136132159aa79697ebd008",
+    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "c08223a9d32beb5282ea43676aa8475fe5dd45b91bd5637c41b9f9f0056b6e3f",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fsharp.core/11.0.102/fsharp.core.11.0.102.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-ayKaBUwvuY/rNuXn2BKwehjpy87uegj5+ItM1+XgIbFvN+vTMW5PeAKMY+TPhGqdl3TRepf2EUoEYTXZfTnowA=="
+      },
+      "name": "FSharp.Core",
+      "provides": [
+        "FSharp.Core",
+        "FSharp.Core.resources"
+      ],
+      "version": "11.0.102"
+    }
+  ],
+  "schema": 1
+}

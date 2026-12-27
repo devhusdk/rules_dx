@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library", "yaml_library")
 load("//dart:defs.bzl", "dart_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":flutter_kernel.bzl", "flutter_dart_kernel")
@@ -26,15 +25,6 @@ flutter_dart_kernel(
     deps = _DEPS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "flutter_kernel.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 dx_lock_check(
@@ -46,4 +36,12 @@ dx_lock_check(
 yaml_library(
     name = "yaml_files",
     srcs = ["pubspec.yaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "flutter_kernel.bzl",
+    ],
 )

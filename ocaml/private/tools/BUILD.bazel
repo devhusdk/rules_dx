@@ -1,7 +1,6 @@
 load("@rules_dx//core:cells.bzl", "cell_setting")
-load("@rules_dx//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_dx//core:platform_support.bzl", "lang_cells")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -28,12 +27,6 @@ sh_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 shell_library(
     name = "shell_files",
     srcs = [
@@ -42,3 +35,8 @@ shell_library(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,5 +1,5 @@
 load("@dx_crates//dx_exec_update:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -40,6 +40,7 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/cpanfile:dx_cpanfile",
         "//cli/depcheck:depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -48,6 +49,7 @@ rust_library(
         "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/gemfile:dx_gemfile",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
         "//cli/lock/conflict:dx_conflict",
@@ -119,6 +121,7 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/cpanfile:dx_cpanfile",
         "//cli/depcheck:depcheck_lib",
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
@@ -128,6 +131,7 @@ rust_test(
         "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/gemfile:dx_gemfile",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
         "//cli/lock/conflict:dx_conflict",
@@ -149,14 +153,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-    ],
-    visibility = ["//tools/ci:__pkg__"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

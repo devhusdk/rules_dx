@@ -1,7 +1,7 @@
 use super::file_checks::in_dir;
 use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_ecosystems::{Ecosystem, name_matches};
+use dx_ecosystems::{Ecosystem, is_manifest_path, name_matches};
 use dx_module_bazel::identity;
 
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
@@ -71,8 +71,10 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
     for manifest in &set.manifests {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
-            || pattern_matches(set.ecosystem.manifest_pattern(), file);
-        if file != set.ecosystem.manifest_name() && !allowed {
+            || (pattern_matches(set.ecosystem.manifest_pattern(), file)
+                && is_manifest_path(set.ecosystem.manifest_pattern(), manifest))
+            || is_manifest_path(set.ecosystem.manifest_name(), manifest);
+        if !allowed {
             return Err(DependencySetsError::InvalidManifest {
                 ecosystem: set.ecosystem.name(),
                 name: name.clone(),
@@ -137,9 +139,9 @@ fn escapes_workspace(path: &str) -> bool {
 
 pub(super) fn manifest_dir(manifests: &[String]) -> String {
     let first = manifests.first().map_or("", String::as_str);
-    match first.rsplit_once('/') {
-        Some((dir, _)) => dir.to_owned(),
-        None => ".".to_owned(),
+    match dx_ecosystems::set_folder(first) {
+        "" => ".".to_owned(),
+        dir => dir.to_owned(),
     }
 }
 

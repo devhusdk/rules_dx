@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")
 load(":include_path_tests.bzl", "external_include_paths_test")
 
@@ -54,12 +54,11 @@ build_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "include_path_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

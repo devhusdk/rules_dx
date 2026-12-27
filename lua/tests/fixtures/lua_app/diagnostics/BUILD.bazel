@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
@@ -57,12 +57,7 @@ lua_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

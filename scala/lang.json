@@ -5,7 +5,7 @@
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,
-	"manifests": ["libs.versions.toml"],
+	"manifests": ["gradle/libs.versions.toml"],
 	"lockfiles": ["maven_install.json"],
 	"tools": ["scalac", "scalafix", "scalafmt"],
 	"platforms": [

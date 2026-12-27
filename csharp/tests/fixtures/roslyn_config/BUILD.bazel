@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_tool_config", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
 load(":sarif.bzl", "roslyn_sarif")
@@ -7,16 +6,6 @@ load(":sarif.bzl", "roslyn_sarif")
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "sarif.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 dx_tool_config(
@@ -116,4 +105,12 @@ rust_test(
     },
     tags = ["no-coverage"],
     deps = ["@rules_dx//tools/testing:dx_testing"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "sarif.bzl",
+    ],
 )

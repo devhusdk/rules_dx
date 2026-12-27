@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_go//go:def.bzl", "go_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/go:defs.bzl", "go_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -88,8 +88,7 @@ go_docs(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

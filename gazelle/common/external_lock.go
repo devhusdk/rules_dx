@@ -156,10 +156,17 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		}
 		m := &lockManifest{entry: entry, provides: map[string][]string{}}
 		for _, p := range lock.Packages {
+			pkg := m.key(p.Name)
 			for _, imp := range p.Provides {
-				if !slices.Contains(m.provides[imp], p.Name) {
-					m.provides[imp] = append(m.provides[imp], p.Name)
+				imp = m.key(imp)
+				if !slices.Contains(m.provides[imp], pkg) {
+					m.provides[imp] = append(m.provides[imp], pkg)
 				}
+			}
+		}
+		if m.ignoresCase() {
+			for _, p := range lock.Packages {
+				m.provides[m.key(p.Name)] = []string{m.key(p.Name)}
 			}
 		}
 		return m, nil
@@ -167,7 +174,7 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 }
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
-	candidate := name
+	candidate := m.key(name)
 	for {
 		if pkgs, ok := m.provides[candidate]; ok {
 			labels := make([]label.Label, 0, len(pkgs))
@@ -183,6 +190,17 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 		candidate = candidate[:i]
 	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+}
+
+func (m *lockManifest) ignoresCase() bool {
+	return m.entry.Ecosystem == "nuget"
+}
+
+func (m *lockManifest) key(name string) string {
+	if m.ignoresCase() {
+		return strings.ToLower(name)
+	}
+	return name
 }
 
 func (m *lockManifest) separators() string {

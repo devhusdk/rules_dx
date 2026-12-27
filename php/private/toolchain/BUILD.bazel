@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_library")
 load("//core:cells.bzl", "cell_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -30,5 +31,16 @@ module_srcs(
         "*.bzl",
     ]) + ["BUILD.bazel"] + [
         "version_check.php",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "cells.bzl",
+        "extensions.bzl",
+        "php.bzl",
+        "repos.bzl",
     ],
 )

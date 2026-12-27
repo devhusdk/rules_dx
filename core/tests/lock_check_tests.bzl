@@ -24,22 +24,22 @@ def _options(action):
 
 def _fresh_impl(env, target):
     action = _check_action(env, target)
-    asserts.equals(env, ["nuget.lock.json", "paket.dependencies", "paket.lock"], _basenames(action.inputs.to_list()))
+    asserts.equals(env, ["cpan.lock.json", "cpanfile", "cpanfile.snapshot"], _basenames(action.inputs.to_list()))
     options = _options(action)
     asserts.equals(env, "fresh", options.get("set"), "--set")
-    asserts.equals(env, "nuget", options.get("ecosystem"), "--ecosystem")
-    asserts.true(env, options.get("lock", "").endswith("/fresh/nuget.lock.json"), "--lock=%s" % options.get("lock"))
+    asserts.equals(env, "cpan", options.get("ecosystem"), "--ecosystem")
+    asserts.true(env, options.get("lock", "").endswith("/fresh/cpan.lock.json"), "--lock=%s" % options.get("lock"))
 
 def _stale_impl(env, target):
     action = _check_action(env, target)
-    asserts.equals(env, ["nuget.lock.json", "paket.dependencies"], _basenames(action.inputs.to_list()))
+    asserts.equals(env, ["cpan.lock.json", "cpanfile"], _basenames(action.inputs.to_list()))
     options = _options(action)
     asserts.equals(env, "stale", options.get("set"), "--set")
-    asserts.equals(env, "nuget", options.get("ecosystem"), "--ecosystem")
+    asserts.equals(env, "cpan", options.get("ecosystem"), "--ecosystem")
 
 def _missing_impl(env, target):
     action = _check_action(env, target)
-    asserts.equals(env, ["paket.dependencies"], _basenames(action.inputs.to_list()))
+    asserts.equals(env, ["cpanfile"], _basenames(action.inputs.to_list()))
     asserts.false(env, "lock" in _options(action), "a missing lock passes no --lock")
 
 _fresh_test = target_test(_fresh_impl)
@@ -48,9 +48,9 @@ _missing_test = target_test(_missing_impl)
 
 def lock_check_tests(name):
     """Declares a fresh, a stale and a missing lock check and their analysis tests."""
-    dx_lock_check(name = name + "_fresh", set = "fresh", ecosystem = "nuget", dir = _DIR + "fresh")
+    dx_lock_check(name = name + "_fresh", set = "fresh", ecosystem = "cpan", dir = _DIR + "fresh")
     for case in ["stale", "missing"]:
-        dx_lock_check(name = name + "_" + case, set = case, ecosystem = "nuget", dir = _DIR + case, tags = ["manual"])
+        dx_lock_check(name = name + "_" + case, set = case, ecosystem = "cpan", dir = _DIR + case, tags = ["manual"])
     _fresh_test(name = name + "_fresh_test", size = "small", target_under_test = ":" + name + "_fresh")
     _stale_test(name = name + "_stale_test", size = "small", target_under_test = ":" + name + "_stale")
     _missing_test(name = name + "_missing_test", size = "small", target_under_test = ":" + name + "_missing")

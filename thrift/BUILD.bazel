@@ -1,19 +1,9 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "pins.json",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 exports_files([
     "defs.bzl",
@@ -33,4 +23,14 @@ module_srcs(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

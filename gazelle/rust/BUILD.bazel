@@ -1,29 +1,12 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/modules:platforms.bzl", "PLATFORMS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "UNSHIPPED_PACKAGES", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    [
-        "testdata/consumer_root/MODULE.bazel",
-        "testdata/crate_hub_not_imported/MODULE.bazel",
-        "testdata/crate_hubs/MODULE.bazel",
-        "testdata/crate_hubs_ambiguous/MODULE.bazel",
-        "testdata/crate_other_workspace/MODULE.bazel",
-        "testdata/crate_versions_ambiguous/MODULE.bazel",
-        "testdata/proto_ambiguous/MODULE.bazel",
-        "testdata/proto_import/MODULE.bazel",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 write_file(
     name = "unshipped_packages",
@@ -47,7 +30,6 @@ go_library(
         "cargo.go",
         "cargo_lock.go",
         "cargo_toml.go",
-        "corpus.go",
         "crate_hubs.go",
         "doc.go",
         "includes.go",
@@ -55,6 +37,7 @@ go_library(
         "lang_generate.go",
         "lang_resolve.go",
         "layout.go",
+        "module_srcs.go",
         "naming.go",
         "package_tests.go",
         "parser.go",
@@ -79,7 +62,6 @@ go_library(
         "@gazelle//language",
         "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//rule",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
@@ -123,7 +105,6 @@ go_test(
     size = "small",
     srcs = [
         "cargo_test.go",
-        "corpus_symlink_test.go",
         "crate_hubs_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
@@ -133,6 +114,7 @@ go_test(
         "naming_test.go",
         "package_tests_test.go",
         "parser_test.go",
+        "symlink_test.go",
     ],
     data = [
         "//core/modules:versions.bzl",
@@ -143,25 +125,18 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "@gazelle//merger",
+        "@gazelle//rule",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = glob(["testdata/**/*.md"]),
-    starlark_srcs = [
-        "BUILD.bazel",
-        "testdata/package_tests/checks/defs.bzl",
-        "testdata/cargo/MODULE.bazel",
-        "testdata/cargo_gating/MODULE.bazel",
-        "testdata/cargo_lib_name/MODULE.bazel",
-        "testdata/cargo_lib_name_typo/MODULE.bazel",
-        "testdata/cargo_workspace/MODULE.bazel",
-        "testdata/merge/MODULE.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = glob(["**/*.toml"]),
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

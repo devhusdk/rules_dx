@@ -24,8 +24,19 @@ use dx_platforms::RUST_TRIPLES;
 use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
-pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
-    "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
+pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 12] = [
+    "composer",
+    "luarocks",
+    "dub",
+    "zig",
+    "swiftpm",
+    "hex",
+    "cabal",
+    "opam",
+    "cpan",
+    "ruby",
+    "fpm",
+    "powershell",
 ];
 
 const GO_WORK: &str = "go.work";
@@ -165,6 +176,19 @@ impl Planner<'_> {
 
     fn exists(&self, rel: &str) -> bool {
         self.root.join(rel).is_file()
+    }
+
+    fn file_label(&self, rel: &str) -> String {
+        rel.rsplit_once('/')
+            .filter(|(folder, _)| {
+                ["BUILD.bazel", "BUILD"]
+                    .iter()
+                    .any(|build| self.exists(&format!("{folder}/{build}")))
+            })
+            .map_or_else(
+                || root_label(rel),
+                |(folder, name)| format!("//{folder}:{name}"),
+            )
     }
 
     fn free_hub_name(&self, hub: &str, dir: &str, names: &[String]) -> String {
@@ -414,7 +438,10 @@ impl Planner<'_> {
                 tag_name,
                 vec![
                     ("name", string(&maven.hub)),
-                    ("libs_versions_toml", string(&root_label(&maven.manifest))),
+                    (
+                        "libs_versions_toml",
+                        string(&self.file_label(&maven.manifest)),
+                    ),
                 ],
             ),
             tag(

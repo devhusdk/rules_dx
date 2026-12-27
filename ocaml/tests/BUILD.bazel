@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:native_coverage.bzl", "dx_native_coverage_tool_env")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
@@ -289,21 +289,6 @@ rust_test(
 ocaml_skip_notes_tests(
     name = "skip_notes_test",
     size = "small",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "skip_notes_tests.bzl",
-        "toolchain_tests.bzl",
-        "defs_tests.bzl",
-        "gate_tests.bzl",
-        "quality_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 dx_wrapper_contract_tests(
@@ -652,4 +637,17 @@ dx_wrapper_contract_tests(
         ),
     ],
     file_classes = ["ocaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "gate_tests.bzl",
+        "quality_tests.bzl",
+        "skip_notes_tests.bzl",
+        "toolchain_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

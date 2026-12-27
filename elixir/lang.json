@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "hex",
 				"resolver": "@rules_dx//elixir/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["mix.exs"],
+					"tool": "@rules_dx//elixir/private/tools/import"
+				}
 			}
 		]
 	},

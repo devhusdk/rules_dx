@@ -34,9 +34,6 @@ mod locks_maven;
 #[path = "locks_opam.rs"]
 mod locks_opam;
 
-#[path = "locks_paket.rs"]
-mod locks_paket;
-
 #[path = "locks_pnpm.rs"]
 mod locks_pnpm;
 
@@ -70,7 +67,6 @@ pub use locks_julia::*;
 pub use locks_licenses::*;
 pub use locks_maven::*;
 pub use locks_opam::*;
-pub use locks_paket::*;
 pub use locks_pnpm::*;
 pub use locks_pub::*;
 pub use locks_ruby::*;

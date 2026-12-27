@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_config")
 
 package(default_visibility = ["//visibility:public"])
@@ -12,15 +11,17 @@ dart_config(
     visibility = _PUBLIC,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 yaml_library(
     name = "yaml_files",
     srcs = ["analysis_options.yaml"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

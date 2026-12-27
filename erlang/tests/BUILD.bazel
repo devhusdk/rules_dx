@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
@@ -56,23 +56,6 @@ erlang_skip_notes_tests(
     name = "skip_notes_test",
     size = "small",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "skip_notes_tests.bzl",
-        "beam_deps_tests.bzl",
-        "toolchain_tests.bzl",
-        "defs_tests.bzl",
-        "elixirc_logs.bzl",
-        "escript_tool_tests.bzl",
-        "warnings_path_mapping_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 test_suite(
@@ -172,4 +155,18 @@ erlc_path_mapping_test(
     size = "small",
     mnemonics = ["ErlcWarnings"],
     target_under_test = "//erlang/tests/conformance:hello_app_upstream",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "beam_deps_tests.bzl",
+        "defs_tests.bzl",
+        "elixirc_logs.bzl",
+        "escript_tool_tests.bzl",
+        "skip_notes_tests.bzl",
+        "toolchain_tests.bzl",
+        "warnings_path_mapping_tests.bzl",
+    ],
 )

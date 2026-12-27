@@ -135,7 +135,6 @@ license = "ISC"
 versions = "=0.8.5"
 text_present = true
 EOF
-cp "$(execpath sets_ok/apps/php/composer.json)" "$$orig/consumer_sets_composer_json.orig"
 printf 'opam-version: "2.0"
 depends: [
   "astring" {>= "0.8.5"}
@@ -147,7 +146,6 @@ depends: [
 ]
 ' > "$(execpath sets_ok/apps/ml/ocaml_app.opam.locked)"
 echo '{"schema": 1, "ecosystem": "opam", "inputs": {"ocaml_app.opam": "00", "ocaml_app.opam.locked": "00"}, "packages": [{"name": "astring", "version": "0.8.5"}]}' > "$(execpath sets_ok/apps/ml/opam.lock.json)"
-cp "$(execpath sets_ok/apps/ml/ocaml_app.opam)" "$$orig/consumer_sets_opam.orig"
 cat > "$(execpath sets_ok/apps/rs/Cargo.toml)" <<'EOF'
 [package]
 name = "app"
@@ -237,15 +235,20 @@ if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --wo
 fi
 DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" rocks > "$(execpath security_luarocks_json.txt)"
 if "$$public" add vendor:acme/other 1.0.0 --apply --output=json --workspace "$$ok" > "$(execpath edit_composer.txt)" 2>/dev/null; then
-  echo "update declared a package in a configured composer set" >&2
+  echo "add locked a composer package without Bazel" >&2
   exit 1
 fi
-cmp "$$orig/consumer_sets_composer_json.orig" "$(execpath sets_ok/apps/php/composer.json)"
+echo '{"require": {"psr/log": "^1.1", "acme/other": "^1.0.0"}}' | cmp - "$(execpath sets_ok/apps/php/composer.json)"
 if "$$public" add ocaml_app:lwt 5.7.0 --apply --output=json --workspace "$$ok" > "$(execpath edit_opam.txt)" 2>/dev/null; then
-  echo "update declared a package in a configured opam set" >&2
+  echo "add locked an opam package without a cache directory" >&2
   exit 1
 fi
-cmp "$$orig/consumer_sets_opam.orig" "$(execpath sets_ok/apps/ml/ocaml_app.opam)"
+printf 'opam-version: "2.0"
+depends: [
+  "astring" {>= "0.8.5"}
+  "lwt" {>= "5.7.0"}
+]
+' | cmp - "$(execpath sets_ok/apps/ml/ocaml_app.opam)"
 if "$$public" update --offline --output=json --workspace "$$ok" gems > "$(execpath update_ruby.txt)" 2>/dev/null; then
   echo "update checked a configured ruby set offline" >&2
   exit 1

@@ -52,7 +52,6 @@ type family struct {
 	sniffAll       bool
 	schemas        bool
 	besideUpstream bool
-	topOfCorpus    bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
 	config         string

@@ -1,14 +1,6 @@
 use dx_error::DxError;
 use dx_gemfile::Gemfile;
 use dx_manifest::{Format as _, NORMAL, New};
-use dx_merge::block::eol;
-
-fn splice(content: &str, at: usize, text: &str) -> Result<String, DxError> {
-    let (before, after) = content
-        .split_at_checked(at)
-        .ok_or_else(|| DxError::failure("edit offset is out of range"))?;
-    Ok([before, text, after].concat())
-}
 
 pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<String, DxError> {
     let mut parts = version.split('.');

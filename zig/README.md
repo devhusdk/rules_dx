@@ -66,6 +66,25 @@ fails unless the binary or test sets `allow_release_fast = True`. An
 A `zig_test` without a `test` block fails. A skipped test does not. The target
 runs every `test` block: Zig ignores `--test_filter`.
 
+Set `module` to run the `test` blocks of a `zig_library` or `zig_binary` without
+listing its sources again:
+
+```starlark
+zig_test(
+    name = "greet_test",
+    module = ":greet",
+)
+```
+
+Zig runs the `test` blocks of the main file. It runs those of another file only
+when a `test` block of the main file refers to that file:
+
+```zig
+test {
+    _ = @import("util.zig");
+}
+```
+
 Set `test_runner` to use your own runner. It then decides what fails.
 
 ## Generate
@@ -76,6 +95,10 @@ of their own:
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
 - `*_test.zig` and `build.zig` are skipped.
+- A library or program whose main file has a `test` block gets a `zig_test`
+  named `<target>_test`, or `<target>_unit_test` when that name is taken. A
+  `zig_test` you wrote for that file or target replaces it. A target with the
+  tag `manual` gets none.
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
 - `@import("name")` adds the library whose import name is `name`. `@import` of

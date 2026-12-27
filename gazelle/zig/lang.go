@@ -16,7 +16,13 @@ const languageName = "zig"
 var zigKinds = map[string]rule.KindInfo{
 	LibraryKind: mainKindInfo(),
 	BinaryKind:  mainKindInfo(),
-	TestKind:    common.LibraryKindInfo("main"),
+	TestKind:    testKindInfo(),
+}
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("main", moduleAttr)
+	info.SubstituteAttrs = map[string]bool{moduleAttr: true}
+	return info
 }
 
 func mainKindInfo() rule.KindInfo {
@@ -146,6 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 	}, rep)
 	if !rep.Failed() {
+		result = addUnitTests(args, files, result)
 		rules.noticeKept(result)
 	}
 	return result

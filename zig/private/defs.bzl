@@ -2,7 +2,7 @@
 
 load("@rules_zig//zig:defs.bzl", _zig_binary = "zig_binary", _zig_configure_binary = "zig_configure_binary", _zig_library = "zig_library", _zig_test = "zig_test")
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "ZigModuleInfo")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_rejection")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -78,7 +78,8 @@ _zig_binary_forward = dx_executable_forward_rule(
     _ZIG,
     "executable",
     dx_forward_spec(
-        provides = DX_EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES + [_ZigModuleInfo],
+        required_providers = [(_ZigModuleInfo, "ZigModuleInfo")],
         extra_attrs = _release_mode_attrs(no_coverage_transition),
         upstream_cfg = no_coverage_transition,
         upstream_aspects = [zig_opts_aspect],
@@ -140,9 +141,24 @@ def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_relea
 
 _TEST_RUNNER = Label("//zig/private:test_runner.zig")
 
-def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
-    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src. A test without test blocks fails. Coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
-    main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+def zig_test_module_rejection(name, root_attrs):
+    """Returns the rejection for the attributes set next to module, or None."""
+    unread = [attr for attr, value in root_attrs.items() if value]
+    if unread:
+        return dx_rejection("zig_test", name, "takes its sources and deps from module; remove " + ", ".join(unread) + ".")
+    return None
+
+_ROOT_ATTRS = ["csrcs", "deps", "extra_srcs", "import_names"]
+
+def zig_test(name, *, srcs = None, main = None, module = None, visibility = None, allow_release_fast = False, **kwargs):
+    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src. With module, a zig_library or zig_binary, it runs the test blocks of that target and takes no sources. A test without test blocks fails. Coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
+    if module == None:
+        main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+    else:
+        rejection = zig_test_module_rejection(name, {"main": main, "srcs": srcs} | {attr: kwargs.get(attr) for attr in _ROOT_ATTRS})
+        if rejection != None:
+            fail(rejection)
+        kwargs["deps"] = [module]
     test_runner = kwargs.get("test_runner") or _TEST_RUNNER
     if dx_is_wasi_test("zig_test", name, kwargs.get("platforms")):
         dx_wrap_wasi_test(

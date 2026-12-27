@@ -601,7 +601,7 @@ These targets leave out:
 - `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
 - Elixir files in `deps` and `_build` next to a `mix.exs`
 
-When a JSON, TOML or YAML file names a schema, the target lists the schema in `schemas`, with every file the schema refers to. For a schema in another package, dx adds a public `filegroup` named `schema_linked_files` to that package. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+When a JSON, TOML or YAML file names a schema, the target lists the schema in `schemas`, with every file the schema refers to. For a schema in another package, dx adds a public `filegroup` named `schema_linked_files` to that package. dx owns a `filegroup` with the name `schema_linked_files` or `markdown_linked_files`: it changes the files in it and deletes it when no target needs it. To keep an entry in `srcs`, mark it with `# keep`. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
 
 When a Pkl file names another module in `import`, `import*`, `amends` or `extends`, the target lists the target of that file in `deps`. Mark a dependency that Gazelle does not find, such as a path put together from strings, with `# keep`.
 

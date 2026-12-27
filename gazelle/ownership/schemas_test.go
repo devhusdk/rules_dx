@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,10 +11,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/bazel-gazelle/merger"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 func TestDeclaredSchemasMatchTheCheck(t *testing.T) {
@@ -96,6 +92,27 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 			srcs:    []string{"b.json"},
 			outside: true,
 			foreign: true,
+		},
+		{
+			name:        "other package with an ignore line",
+			files:       map[string]string{"a.json": named, "b.json": "{}"},
+			srcs:        []string{"b.json"},
+			schemaBuild: "# gazelle:ignore",
+			foreign:     true,
+		},
+		{
+			name:        "other package with an ignore line and a group",
+			files:       map[string]string{"a.json": named},
+			srcs:        []string{"a.json"},
+			schemas:     []string{group},
+			schemaBuild: "# gazelle:ignore\n\n" + written,
+		},
+		{
+			name:        "other package with a language list without ownership",
+			files:       map[string]string{"a.json": named, "b.json": "{}"},
+			srcs:        []string{"b.json"},
+			schemaBuild: "# gazelle:lang dispatch,go",
+			foreign:     true,
 		},
 		{
 			name:        "other package outside the run with a group",
@@ -183,21 +200,7 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 				args.Config.Exts = map[string]any{}
 				common.SetRunScope(args.Config, func(rel string) bool { return rel == args.Rel })
 			}
-			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			args.File = file
-			lang := NewLanguage()
-			result := fixture.GenerateAndFinish(lang, args)
-			fixture.WantRefusals(t, lang, nil)
-			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
-			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
-			index.Finish()
-			for i, r := range result.Gen {
-				lang.Resolve(args.Config, index, nil, r, result.Imports[i], label.New("", args.Rel, r.Name()))
-			}
-			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+			file := resolved(t, args, tc.build)
 			target := cmp.Or(tc.target, "json_files")
 			var got *rule.Rule
 			for _, r := range file.Rules {

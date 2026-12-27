@@ -2,6 +2,7 @@ package ownership
 
 import (
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -17,16 +18,73 @@ import (
 
 const fileGroupKind = "filegroup"
 
-type fileGroup struct {
-	name    string
-	targets map[string]string
-	names   func(base string) bool
-	named   func(l *leftovers, file string) []string
+type namedFiles struct {
+	files    []string
+	complete bool
 }
 
-var fileGroups = []fileGroup{
-	{name: linkedFilesName, targets: pageTargets, names: isPage, named: (*leftovers).linksOf},
-	{name: schemaFilesName, targets: schemaTargets, names: canNameSchema, named: (*leftovers).groupableSchemasOf},
+type fileGroup struct {
+	name    string
+	attr    string
+	targets map[string]string
+	names   func(base string) bool
+	named   func(l *leftovers, file string) namedFiles
+	lists   func(base string) bool
+}
+
+var (
+	linkedFiles = fileGroup{name: "markdown_linked_files", attr: "links", targets: pageTargets, names: isPage, named: (*leftovers).linksOf, lists: func(string) bool { return true }}
+	schemaFiles = fileGroup{name: "schema_linked_files", attr: "schemas", targets: schemaTargets, names: canNameSchema, named: (*leftovers).groupableSchemasOf, lists: isSchema}
+	fileGroups  = []fileGroup{linkedFiles, schemaFiles}
+)
+
+type groupPlan struct {
+	group   fileGroup
+	entries *common.Entries
+	from    label.Label
+	files   []string
+	byHand  map[string]bool
+	known   bool
+}
+
+func (l *leftovers) newGroupPlan(group fileGroup, entries *common.Entries, existing *rule.Rule) *groupPlan {
+	plan := &groupPlan{group: group, entries: entries, from: label.New(l.args.Config.RepoName, l.args.Rel, ""), byHand: make(map[string]bool), known: true}
+	if existing != nil {
+		plan.known = onlyFiles(entries, existing.Attr("srcs"))
+		plan.byHand = writtenByHand(l.args.Config, plan.from, l.args.File, existing.Attr(group.attr), group.name)
+	}
+	return plan
+}
+
+func (p *groupPlan) list(files map[string]bool) {
+	p.files = slices.DeleteFunc(slices.Sorted(maps.Keys(files)), func(file string) bool { return p.byHand[file] })
+}
+
+func (p *groupPlan) resolve(c *config.Config, r *rule.Rule) {
+	var listed []string
+	grouped := make(map[string]bool)
+	for _, file := range p.files {
+		pkg, found := packageHolding(c, file)
+		name := nameIn(pkg, file)
+		switch {
+		case pkg == p.from.Pkg:
+			listed = append(listed, name)
+		case found && slices.Contains(groupedFiles(c, p.group.name, pkg), name):
+			listed = append(listed, label.New("", pkg, p.group.name).String())
+			grouped[file] = true
+		}
+	}
+	slices.Sort(listed)
+	p.entries.Set(r, p.group.attr, slices.Compact(listed), func(entry string, kind common.EntryKind) bool {
+		target := common.CanonicalLabel(p.from, entry)
+		switch {
+		case target.Repo != "":
+			return false
+		case kind == common.LabelEntry:
+			return grouped[path.Join(target.Pkg, target.Name)] || p.known && target.Name == p.group.name && target.Pkg != p.from.Pkg
+		}
+		return p.known && (kind == common.MissingEntry || kind == common.FileEntry && p.group.lists(target.Name))
+	})
 }
 
 func generatedGroups(c *config.Config, group string) map[string][]string {
@@ -96,11 +154,7 @@ func (l *leftovers) addFileGroups(merged language.GenerateArgs, entries *common.
 		taken := nameTaken(rules, group.name)
 		var files []string
 		if !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
-			for _, file := range l.namedElsewhere(group) {
-				if name, own := l.ownFile(file); own && !shadowed[name] {
-					files = append(files, name)
-				}
-			}
+			files = slices.DeleteFunc(l.members(group), func(name string) bool { return shadowed[name] })
 		}
 		switch {
 		case len(files) > 0:
@@ -131,57 +185,129 @@ func (l *leftovers) ownFile(file string) (string, bool) {
 	return name, !l.anyFolder(name, l.packaged)
 }
 
-func (l *leftovers) namedElsewhere(group fileGroup) []string {
-	var named []string
-	for file, users := range l.namedInRepository(group) {
-		if slices.ContainsFunc(users, func(user string) bool {
-			_, own := l.ownFile(user)
-			return !own && !l.listedByHand(group, user)
-		}) {
-			named = append(named, file)
+func (l *leftovers) members(group fileGroup) []string {
+	named := l.namedInRepository(group)
+	members := make(map[string]bool)
+	for file, users := range named.users {
+		if name, own := l.ownFile(file); own && slices.ContainsFunc(users, func(user string) bool { return l.needsGroup(group, user) }) {
+			members[name] = true
 		}
 	}
-	slices.Sort(named)
-	return named
+	if !named.complete {
+		for _, name := range writtenGroup(l.args.Config, group.name, l.args.Rel) {
+			if _, own := l.ownFile(path.Join(l.args.Rel, name)); own && common.IsFile(l.args.Config, path.Join(l.args.Rel, name)) {
+				members[name] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(members))
 }
 
-func (l *leftovers) listedByHand(group fileGroup, user string) bool {
-	return common.Cached(l.args.Config, "by hand for "+group.name, user, func() bool {
+func (l *leftovers) needsGroup(group fileGroup, user string) bool {
+	byHand := l.listedByHand(group, user)
+	_, own := l.ownFile(user)
+	return slices.Contains(byHand.groups, l.args.Rel) || !own && !byHand.listed
+}
+
+type handListing struct {
+	listed bool
+	groups []string
+}
+
+func (l *leftovers) listedByHand(group fileGroup, user string) handListing {
+	return common.Cached(l.args.Config, "by hand for "+group.name, user, func() handListing {
+		var listing handListing
 		pkg, found := packageHolding(l.args.Config, user)
 		file := common.BuildFile(l.args.Config, pkg)
 		if !found || file == nil {
-			return false
+			return listing
 		}
-		return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		from := label.New(l.args.Config.RepoName, pkg, "")
+		for _, r := range file.Rules {
 			target := group.targets[r.Kind()]
-			return target != "" && r.Name() != target && !common.IsConfigLibrary(r) && slices.Contains(common.LocalSources(file, r, "srcs"), nameIn(pkg, user))
-		})
+			if target == "" || r.Name() == target || common.IsConfigLibrary(r) || !slices.Contains(common.LocalSources(file, r, "srcs"), nameIn(pkg, user)) {
+				continue
+			}
+			listing.listed = true
+			for _, entry := range common.ExprSources(file, r.Attr(group.attr)) {
+				if used := common.CanonicalLabel(from, entry); used.Repo == "" && used.Name == group.name {
+					listing.groups = append(listing.groups, used.Pkg)
+				}
+			}
+		}
+		return listing
 	})
 }
 
-func (l *leftovers) namedInRepository(group fileGroup) map[string][]string {
+type repositoryNames struct {
+	users    map[string][]string
+	complete bool
+}
+
+func (l *leftovers) namedInRepository(group fileGroup) repositoryNames {
 	c := l.args.Config
-	return common.Cached(c, "named in repository", group.name, func() map[string][]string {
-		users := make(map[string][]string)
+	return common.Cached(c, "named in repository", group.name, func() repositoryNames {
+		found := repositoryNames{users: make(map[string][]string), complete: true}
 		err := common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				common.NoteSkipped(languageName, rel, err)
+				found.complete = false
 			case d.IsDir():
 				if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
 					return fs.SkipDir
 				}
 			case d.Type().IsRegular() && group.names(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
-				for _, file := range group.named(l, rel) {
-					users[file] = append(users[file], rel)
+				named := group.named(l, rel)
+				found.complete = found.complete && named.complete
+				for _, file := range named.files {
+					found.users[file] = append(found.users[file], rel)
 				}
 			}
 			return nil
 		})
 		if err != nil {
 			common.NoteSkipped(languageName, "", err)
+			found.complete = false
 		}
-		return users
+		return found
+	})
+}
+
+func (l *leftovers) canGroup(group fileGroup, file string) bool {
+	c := l.args.Config
+	pkg, found := packageHolding(c, file)
+	switch {
+	case !found:
+		return false
+	case !common.InRun(c, pkg) || !generatesIn(c, pkg):
+		return slices.Contains(writtenGroup(c, group.name, pkg), nameIn(pkg, file))
+	}
+	build := common.BuildFile(c, pkg)
+	return l.groupable(file) && (build == nil || !nameTaken(build.Rules, group.name))
+}
+
+func (l *leftovers) groupable(file string) bool {
+	return !common.Excluded(l.args.Config, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file)
+}
+
+func generatesIn(c *config.Config, pkg string) bool {
+	return common.Cached(c, "generates in", pkg, func() bool {
+		if file := common.BuildFile(c, pkg); file != nil && slices.ContainsFunc(file.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
+			return false
+		}
+		for dir := range common.Ancestors(pkg) {
+			file := common.BuildFile(c, dir)
+			if file == nil {
+				continue
+			}
+			for _, d := range slices.Backward(file.Directives) {
+				if d.Key == "lang" {
+					return d.Value == "" || slices.Contains(strings.Split(d.Value, ","), languageName)
+				}
+			}
+		}
+		return true
 	})
 }
 

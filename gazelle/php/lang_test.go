@@ -760,3 +760,22 @@ func TestImportsReportUnreadableSource(t *testing.T) {
 		fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, attr, "functions.php")
 	}
 }
+
+func TestQuotedClassesOfComposerPackages(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	lock := `{"ecosystem": "composer", "packages": [
+		{"name": "acme/http", "provides": ["Acme\\Http", "Shared"]},
+		{"name": "acme/log", "provides": ["Acme\\Log", "Shared"]}]}`
+	for _, tc := range []struct{ name, source, build, want string }{
+		{"package", `'Acme\Http\Client'`, "", `["@composer//acme/http"]`},
+		{"also imported", `[new \Acme\Http\Client(), 'Acme\Http\Client', 'Acme\Log\Logger']`, "", `["@composer//acme/http", "@composer//acme/log"]`},
+		{"unknown class", `[new \Acme\Http\Client(), 'Gone\Client']`, "", `["@composer//acme/http"]`},
+		{"two packages", `[new \Acme\Http\Client(), 'Shared\Client']`, "", `["@composer//acme/http"]`},
+		{"class of another target", `[new \Acme\Log\Logger(), 'Acme\Http\Own']`, "php_library(name = \"own\", srcs = [\"Own.php\"])\n", `["@composer//acme/log"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"composer.lock.json": lock, "Own.php": "<?php\nnamespace Acme\\Http;\nclass Own {}\n", "Main.php": "<?php\n$x = " + tc.source + ";\n"}
+			fixture.CheckMergedDeps(t, NewLanguage, files, directives+tc.build, tc.want)
+		})
+	}
+}

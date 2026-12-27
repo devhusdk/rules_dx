@@ -110,6 +110,11 @@ nodeModule.registerHooks({
 				throw error;
 			}
 			if (ours) {
+				// Why: node 22 ignores a changed parentURL for require, such as the one a plugin makes from the working directory to find the parser.
+				if (context.conditions.includes("require")) {
+					const url = pathToFileURL(require.resolve(specifier)).href;
+					return { url, shortCircuit: true };
+				}
 				return nextResolve(specifier, {
 					...context,
 					parentURL: import.meta.url,

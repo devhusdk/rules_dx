@@ -83,6 +83,8 @@ canaryvalue
         let child = start(work, &format!("read -r _ < '{}/never'", work.display()));
         dx_test_wait::path_appears(&work.join("started"), dx_test_wait::time_left())
             .expect("xcodebuild starts");
+        dx_test_wait::path_appears(&work.join("run/test.log"), dx_test_wait::time_left())
+            .expect("tee starts");
         let group = i32::try_from(child.id()).expect("pid");
         signal(-group, SIGTERM).expect("stop the runner as Bazel does");
         let status = finish(child);

@@ -292,7 +292,14 @@
 	{
 		"url": "https://github.com/scopt/scopt",
 		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
-		"languages": ["scala"]
+		"languages": ["scala"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/sharkdp/fd",
@@ -307,6 +314,7 @@
 				"rustc",
 				"shellcheck",
 				"typos",
+				"vale",
 				"yamllint",
 				"zizmor"
 			],

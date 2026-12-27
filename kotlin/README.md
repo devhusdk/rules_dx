@@ -36,6 +36,23 @@ kotlin_library(
 )
 ```
 
+### Multiplatform code
+
+A `kotlin_library` compiles the common code of a multiplatform module together
+with its JVM code. List the common files in `common_srcs` too, so each `expect`
+declaration finds its `actual` one:
+
+```python
+kotlin_library(
+    name = "platform",
+    srcs = [
+        "src/commonMain/kotlin/Platform.kt",
+        "src/jvmMain/kotlin/Platform.jvm.kt",
+    ],
+    common_srcs = ["src/commonMain/kotlin/Platform.kt"],
+)
+```
+
 ### Third-party dependencies
 
 List your Maven artifacts in `gradle/libs.versions.toml`:

@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "tool",
+    srcs = ["Fill.cs"],
+    visibility = ["//visibility:public"],
+    deps = ["//app/protos:protos_proto_cs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Tool.csproj"],
+    visibility = ["//visibility:public"],
+)

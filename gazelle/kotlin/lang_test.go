@@ -344,6 +344,27 @@ func TestResolveMavenInstall(t *testing.T) {
 	fixture.CheckMavenInstall(t, NewLanguage, LibraryKind)
 }
 
+func TestLeftOut(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"lib/src/jsMain/kotlin/a":     true,
+		"src/jsTest/kotlin":           true,
+		"lib/src/iosArm64Main/kotlin": true,
+		"lib/src/nonJvmMain/kotlin":   true,
+		"lib/src/jvmMain/kotlin":      false,
+		"lib/src/androidMain/kotlin":  false,
+		"lib/src/zlibMain/kotlin":     false,
+		"lib/src/jsonMain/kotlin":     false,
+		"lib/src/main/kotlin/js":      false,
+		"lib/jsMain":                  false,
+		"lib/src":                     false,
+		"":                            false,
+	} {
+		if got := leftOut(nil, rel); got != want {
+			t.Errorf("leftOut(%q) = %t, want %t", rel, got, want)
+		}
+	}
+}
+
 func TestResolveMultiplatformSourceSets(t *testing.T) {
 	sources := func(names ...string) []string {
 		var dirs []string
@@ -356,10 +377,10 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 		shared  = "//lib/src/commonMain/kotlin"
 		jvm     = "//lib/src/jvmMain/kotlin"
 		android = "//lib/src/androidMain/kotlin"
-		js      = "//lib/src/jsMain/kotlin"
-		nonJVM  = "//lib/src/nonJvmMain/kotlin"
+		zlib    = "//lib/src/zlibMain/kotlin"
+		joined  = "//lib/src"
 	)
-	all := sources("commonMain", "jvmMain", "nonJvmMain")
+	all := sources("commonMain", "jvmMain", "zlibMain")
 	for _, tc := range []struct {
 		name, from, written string
 		in                  []string
@@ -373,16 +394,16 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 		{"common of the same module", "lib/src/commonMain/kotlin/internal", "", all, shared, ""},
 		{"jvm of the same module", "lib/src/jvmMain/kotlin/internal", "", all, shared + " " + jvm, ""},
 		{"a shared set of the same module", "lib/src/zlibMain/kotlin", "", all, shared, ""},
+		{"a shared set of another module", "app/src/zipMain/kotlin", "", all, shared + " " + jvm, ""},
+		{"common and jvm together", "app", "", append(sources("zlibMain"), "lib/src"), joined, ""},
+		{"android beside common and jvm together", "app/src/androidMain/kotlin", "", append(sources("androidMain"), "lib/src"), joined + " " + android, ""},
 		{"the platform library itself", "lib/src/jvmMain/kotlin", "", all, shared, ""},
 		{"the common library itself", "lib/src/commonMain/kotlin", "", all, "", ""},
-		{"js without a set of its own", "app/src/jsMain/kotlin", "", all, shared + " " + nonJVM, ""},
-		{"js with a set of its own", "app/src/jsTest/kotlin", "", sources("commonMain", "jsMain", "jvmMain", "nonJvmMain"), shared + " " + js, ""},
-		{"js with two possible sets", "app/src/jsMain/kotlin", "", sources("commonMain", "nativeMain", "nonJvmMain"), "", "ambiguous import"},
 		{"android", "app/src/androidMain/kotlin", "", sources("androidMain", "commonMain", "jvmMain"), android + " " + shared, ""},
-		{"only android runs on the jvm", "app", "", sources("androidMain", "commonMain", "iosMain"), android + " " + shared, ""},
-		{"no set for the jvm", "app", "", sources("commonMain", "nonJvmMain"), "", "ambiguous import"},
-		{"a written platform", "app", nonJVM, all, shared + " " + nonJVM, ""},
-		{"two written platforms", "app", jvm + " " + nonJVM, all, "", "ambiguous import"},
+		{"only android runs on the jvm", "app", "", sources("androidMain", "commonMain", "zlibMain"), android + " " + shared, ""},
+		{"no set for the jvm", "app", "", sources("commonMain", "zlibMain"), "", "ambiguous import"},
+		{"a written platform", "app", zlib, all, shared + " " + zlib, ""},
+		{"two written platforms", "app", jvm + " " + zlib, all, "", "ambiguous import"},
 		{"two modules", "app", "", []string{"one/src/commonMain/kotlin", "two/src/jvmMain/kotlin"}, "", "ambiguous import"},
 		{"one set twice", "app", "", append(sources("jvmMain/java"), all...), "", "ambiguous import"},
 		{"unrelated folders", "app", "", []string{"commonMain/kotlin", "jvmMain/kotlin"}, "", "ambiguous import"},

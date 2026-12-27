@@ -19,9 +19,15 @@ List each PowerShell Gallery module with its exact version in
 1. Run `dx generate --apply`. It writes `powershell.lock.json` with the digest
    of each package and adds the hub to `MODULE.bazel`. `@psgallery` is a hub:
    one Bazel repository that holds a target for every locked package.
-2. Depend on a module as `@psgallery//Pester`.
+2. Depend on a module as `@psgallery//Pester`. `dx generate --apply` writes that
+   line for a module that your code imports.
 
 A wrong digest fails the fetch.
+
+Does the project already list its modules in `requirements.psd1`,
+`*.depend.psd1`, `RequiredModules.psd1` or in `RequiredModules` of a module
+manifest? `dx init --apply` writes `PSGallery.requirements.psd1` from them, with
+the newest version that fits and the modules those modules need.
 
 ### Runfiles
 

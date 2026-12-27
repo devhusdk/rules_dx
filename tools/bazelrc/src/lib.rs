@@ -280,7 +280,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 33] = [
+const RESOURCE_FLAGS: [Flag; 32] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -328,10 +328,6 @@ const RESOURCE_FLAGS: [Flag; 33] = [
     (
         "startup --shutdown_on_low_sys_mem",
         "Stop an idle Bazel server when the host runs low on memory.",
-    ),
-    (
-        "common --noexperimental_check_external_repository_files",
-        "Trust the files of fetched external repositories between commands, so a command does not stat all of them; a hand edit under the output base is seen after `bazel shutdown`.",
     ),
     (
         "common --disk_cache_gc_max_age=14d",
@@ -438,10 +434,14 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 2] = [
+const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
-        "common --experimental_output_paths=strip",
-        "Drop the configuration from output paths of actions that support it.",
+        "common:linux --experimental_output_paths=strip",
+        "On Linux, drop the configuration from output paths of actions that support it.",
+    ),
+    (
+        "common:macos --experimental_output_paths=strip",
+        "On macOS, drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:rules_xcodeproj --experimental_output_paths=off",

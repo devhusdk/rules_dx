@@ -45,8 +45,12 @@ scratch = File.expand_path(options["--scratch"])
 root = Dir.pwd
 absolute = ->(path) { File.expand_path(path, root) }
 files = {}
-own_rows.each { |exec, rel, generated| files[absolute.call(exec)] = {rel: rel, generated: generated == "1", owner: ""} }
-context_rows.each { |exec, rel, generated| files[absolute.call(exec)] ||= {rel: rel, generated: generated == "1", owner: nil} }
+own_rows.each { |exec, rel, generated|
+  files[absolute.call(exec)] = { rel: rel, generated: generated == "1", owner: "" }
+}
+context_rows.each { |exec, rel, generated|
+  files[absolute.call(exec)] ||= { rel: rel, generated: generated == "1", owner: nil }
+}
 dep_rows.each do |package, exec|
   entry = files[absolute.call(exec)]
   fail_with("--deps names #{exec}, which --srcs does not list") if entry.nil?
@@ -69,19 +73,17 @@ Encoding.default_external = Encoding::UTF_8
 Encoding.default_internal = nil
 
 require "json"
-begin
-  require "yard"
-rescue LoadError => e
-  fail_with("cannot load YARD: #{e.message}")
-end
+require "yard"
 
 problems = []
-YARD::Logger.prepend(Module.new do
-  define_method(:log) do |severity, message|
-    problems << message.to_s if severity >= YARD::Logger::Severity::WARN
-    super(severity, message)
+YARD::Logger.prepend(
+  Module.new do
+    define_method(:log) do |severity, message|
+      problems << message.to_s if severity >= YARD::Logger::Severity::WARN
+      super(severity, message)
+    end
   end
-end)
+)
 log.io = $stderr
 log.show_backtraces = false
 plugins = YARD::Config.options[:autoload_plugins] + YARD::Config.options[:load_plugins].then { |on| on ? ["gems"] : [] }
@@ -111,9 +113,10 @@ end
 
 def attribute_of(object)
   return nil unless object.type == :method && object.is_attribute?
+
   name = object.name.to_s.delete_suffix("=")
   pair = object.namespace.attributes[object.scope][name.to_sym]
-  {"name" => name, "read" => !pair[:read].nil?, "write" => !pair[:write].nil?}
+  { "name" => name, "read" => !pair[:read].nil?, "write" => !pair[:write].nil? }
 end
 
 def source_of(object, files, scratch)
@@ -130,6 +133,7 @@ objects = []
 YARD::Registry.all(:module, :class, :method, :constant).each do |object|
   entry, line = source_of(object, files, scratch)
   next if entry.nil? || entry[:owner].nil?
+
   namespace = object.namespace
   record = {
     "path" => object.path,
@@ -173,10 +177,5 @@ end
 objects.sort_by! { |record| [record["path"], record["scope"]] }
 fail_with("the library's own files define no Ruby object") if objects.none? { |record| record["owner"] == "" }
 
-document = {
-  "format" => FORMAT,
-  "ruby" => RUBY_VERSION,
-  "yard" => YARD::VERSION,
-  "objects" => objects
-}
+document = { "format" => FORMAT, "ruby" => RUBY_VERSION, "yard" => YARD::VERSION, "objects" => objects }
 File.open(out, "wb") { |file| file.write(JSON.pretty_generate(document) + "\n") }

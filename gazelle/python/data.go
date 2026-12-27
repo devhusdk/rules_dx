@@ -1,0 +1,75 @@
+package python
+
+import (
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common"
+)
+
+const cacheDir = "__pycache__"
+
+func filesBesideSources(args language.GenerateArgs, rep common.Reporter) ([]string, error) {
+	if args.Rel == "" {
+		return nil, nil
+	}
+	isData := func(name string) bool {
+		base := path.Base(name)
+		file := path.Join(args.Rel, name)
+		return !isPythonFile(base) && !strings.HasPrefix(base, ".") &&
+			!slices.Contains(args.Config.ValidBuildFileNames, base) &&
+			isTargetName(name) && common.IsFile(args.Config, file) &&
+			!common.GitIgnored(args.Config, file, false, languageName, rep.Fail)
+	}
+	placedByOthers := common.PlacedByOthers(languageName)
+	var files []string
+	for _, name := range args.RegularFiles {
+		if isData(name) && !isProjectFile(name) && !isForeignSource(name) && !placedByOthers(name) {
+			files = append(files, name)
+		}
+	}
+	tree := common.SourceTree{FS: os.DirFS(args.Dir), Config: args.Config, Rel: args.Rel}
+	for _, dir := range args.Subdirs {
+		if dir == cacheDir || strings.HasPrefix(dir, ".") || common.IsPackage(args.Config, path.Join(args.Rel, dir)) {
+			continue
+		}
+		below, err := tree.Tree(dir, func(string) bool { return true })
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(below, isPythonFile) {
+			continue
+		}
+		for _, name := range below {
+			if isData(name) {
+				files = append(files, name)
+			}
+		}
+	}
+	slices.Sort(files)
+	return files, nil
+}
+
+func isProjectFile(name string) bool {
+	return name == "pyproject.toml" || strings.HasSuffix(name, ".lock")
+}
+
+func isForeignSource(name string) bool {
+	return common.HasExt(name, []string{".bzl", ".c", ".cc", ".cpp", ".go", ".h", ".java", ".kt", ".rs"})
+}
+
+func isPythonFile(name string) bool {
+	return common.HasExt(name, SupportedExts) || strings.HasSuffix(name, ".pyc")
+}
+
+func isTargetName(name string) bool {
+	return !strings.HasPrefix(name, "@") && !strings.ContainsFunc(name, func(r rune) bool { return r == ':' || r == '\\' || r < ' ' || r == 0x7f })
+}
+
+func setData(entries *common.Entries, r *rule.Rule, files []string) {
+	entries.Set(r, "data", files, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
+}

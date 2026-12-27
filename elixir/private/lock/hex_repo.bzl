@@ -39,6 +39,7 @@ def _hex_repo_impl(rctx):
         output = package["name"],
         package = package["name"],
         sha256 = archive["sha256"],
+        strip_prefix = archive.get("strip_prefix", ""),
         urls = archive["urls"],
         version = package["version"],
     ) for package in packages for archive in package["archives"]])

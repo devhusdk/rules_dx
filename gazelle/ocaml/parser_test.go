@@ -33,6 +33,12 @@ func TestReferences(t *testing.T) {
 		{"before an open", "let x = Inner.y\nopen Greet\nlet z = Inner.y", []string{"Greet", "Inner"}, nil},
 		{"local open", "let x = Greet.(Inner.y)\nlet z = Other.y", []string{"Greet", "Other"}, []string{"Inner"}},
 		{"open of a stdlib module", "open Format\nlet x = Args.empty\nlet z = Other.y", []string{"Format", "Other"}, nil},
+		{"open of a local module", "open Greet\nmodule Key = struct module Bail = Flag (struct end) end\nopen Key\nlet x = Bail.y", []string{"Greet"}, []string{"Flag"}},
+		{"local open of a local module", "open Greet\nmodule Key = struct module Bail = struct end end\nlet f () = let open Key in Bail.y", []string{"Greet"}, nil},
+		{"open of a local module that lacks the name", "module Key = struct module Bail = struct end end\nopen Key\nlet x = Other.y", []string{"Other"}, nil},
+		{"open of a local module that includes another", "module Key = struct include Greet end\nopen Key\nlet x = Other.y", []string{"Greet"}, []string{"Other"}},
+		{"open of a local module behind a signature", "module Key : Sig.S = struct end\nopen Key\nlet x = Other.y", []string{"Sig"}, []string{"Other"}},
+		{"open inside a local module", "module Key = struct module Bail = struct module Deep = struct end end end\nopen Key.Bail\nlet x = Deep.y", nil, []string{"Deep"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkReferences(t, ParseImplementation([]byte(tc.source+"\n"), Prelude{}), tc.required, tc.optional)

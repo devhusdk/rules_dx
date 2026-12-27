@@ -1,0 +1,5 @@
+(executable (name generate) (modules generate) (modes byte) (libraries compiler-libs.common))
+(rule
+ (targets typed.ml)
+ (action (with-stdout-to typed.ml (run ./generate.bc))))
+(library (name typed) (public_name typed) (modules typed))

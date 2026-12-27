@@ -1,6 +1,8 @@
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
 load("//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//haskell:defs.bzl", "haskell_binary")
+load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_testonly = True)
@@ -28,6 +30,7 @@ haskell_cabal_library(
         "greeting.cabal",
     ],
     haddock = False,
+    target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
     version = "1",
     deps = [
         "//haskell/lib:base",

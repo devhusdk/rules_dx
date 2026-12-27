@@ -12,7 +12,7 @@ pub(super) fn folders_with(
 ) -> Result<Vec<String>, AdoptError> {
     let nested = listing.files.iter().filter_map(|file| {
         let (dir, base) = file.rsplit_once('/')?;
-        (base == name).then_some(dir)
+        (base == manifest).then_some(dir)
     });
     let mut excludes = Excludes::new(root);
     let mut found: Vec<String> = Vec::new();

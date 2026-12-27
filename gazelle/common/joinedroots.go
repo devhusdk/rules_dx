@@ -19,7 +19,7 @@ func (p *ProjectFolders) WithSourceSets(sets *SourceSets) *ProjectFolders {
 }
 
 func (p *ProjectFolders) leavesOut(c *config.Config, rel string) bool {
-	return p.sets != nil && p.sets.LeftOut(c, rel)
+	return p.sets != nil && p.sets.LeftOut(c, rel) || p.circles != nil && buildCode(c, rel).found
 }
 
 func (p *ProjectFolders) joinedRoots(c *config.Config, base string) []string {
@@ -52,6 +52,9 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 			src, ok := p.circles.load(absPath(c, rel), file, p.Exts, shared)
 			if !ok {
 				continue
+			}
+			if src.src.Expects {
+				return true
 			}
 			src.node = root
 			if !joins {

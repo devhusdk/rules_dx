@@ -372,28 +372,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func ExportedFiles(file *rule.File) map[string]bool {
-	files := make(map[string]bool)
-	if file == nil {
-		return files
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != "exports_files" || len(r.Args()) == 0 {
-			continue
-		}
-		list, ok := r.Args()[0].(*build.ListExpr)
-		if !ok {
-			continue
-		}
-		for _, item := range list.List {
-			if s, sOK := item.(*build.StringExpr); sOK {
-				files[s.Value] = true
-			}
-		}
-	}
-	return files
-}
-
 func FormatMatches(matches []resolve.FindResult) string {
 	return "[" + JoinMatches(matches) + "]"
 }
@@ -656,6 +634,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	Expects     bool
 
 	PackageObject *ParsedSource
 	GlobalUsings  bool
@@ -1284,6 +1263,8 @@ type ResolveSpec struct {
 	OneProvider         bool
 	LockedPrefixes      bool
 	OwnPackageFirst     bool
+	PrefersProject      bool
+	ProjectDirs         []string
 	StdLibKind          func(name, kind string) bool
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
@@ -1839,7 +1820,27 @@ func preferred(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, from l
 			return locked, true
 		}
 	}
+	if spec.PrefersProject {
+		return preferredByProject(spec, from, imp)
+	}
 	return nil, false
+}
+
+func preferredByProject(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
+	dirs := append([]string{from.Pkg}, spec.ProjectDirs...)
+	for _, m := range imp.matches {
+		within := slices.ContainsFunc(dirs, func(dir string) bool {
+			return dir == "" || m.Label.Pkg == dir || strings.HasPrefix(m.Label.Pkg, dir+"/")
+		})
+		if within && !slices.Contains(chosen, m.Label) {
+			chosen = append(chosen, m.Label)
+		}
+	}
+	if len(chosen) > 0 || spec.External == nil {
+		return chosen, false
+	}
+	declared, _ := spec.External(imp.ref.Root)
+	return declared, len(declared) == 1
 }
 
 func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, lang, name string) (label.Label, bool) {

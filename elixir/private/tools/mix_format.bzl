@@ -20,7 +20,7 @@ mix_format = rule(
     implementation = _mix_format_impl,
     doc = "Runs mix (format unless mix_args says otherwise) with no user home on the resolved Elixir and OTP.",
     executable = True,
-    attrs = dict(NATIVE_LAUNCHER_ATTRS, mix_args = attr.string_list(default = ["format"]), caller_homes = attr.bool(default = False, doc = "Keep the caller's HOME, MIX_HOME and HEX_HOME and leave Hex online.")),
+    attrs = dict(NATIVE_LAUNCHER_ATTRS, mix_args = attr.string_list(default = ["format"]), caller_homes = attr.bool(default = False, doc = "Keep the caller's HOME, MIX_HOME and HEX_HOME and leave Hex online. Without MIX_HOME or HEX_HOME, mix uses the folders below HOME.")),
     toolchains = [
         Label("//elixir:toolchain_type"),
         Label("//erlang:exec_toolchain_type"),

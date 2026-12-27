@@ -208,8 +208,9 @@ fn wants_uv_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn wants_pnpm_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
-    let locked = ["package-lock.json", "yarn.lock", lock_of("npm")?]
-        .iter()
+    let locked = dx_ecosystems::unmanaged_lockfiles()
+        .filter_map(|(lock, registry)| (registry == "npm").then_some(lock))
+        .chain([lock_of("npm")?])
         .any(|lock| root.join(in_dir(dir, lock)).exists());
     if locked {
         return Ok(false);

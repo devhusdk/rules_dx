@@ -11,7 +11,7 @@ use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, emit_started, report_dx_error,
 };
 use dx_exec_reports::lock_tools::{self, Resolver};
-use dx_families::Hub;
+use dx_families::{Hub, Unlocked};
 use dx_import::Imported;
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
@@ -22,6 +22,7 @@ use dx_plan::resolve::QueryRunner;
 use dx_process::Runner;
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
+use serde_json::Value;
 use std::env;
 use std::fs;
 use std::io;
@@ -85,6 +86,30 @@ fn dx_reads(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
     Ok(core::str::from_utf8(&text).is_ok_and(|text| format.read(text).is_ok()))
 }
 
+fn folder(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool, DxError> {
+    if root
+        .join(folder(file))
+        .join(&unlocked.not_beside)
+        .is_file()
+    {
+        return Ok(false);
+    }
+    let text = fs::read(root.join(file))
+        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
+    let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text);
+    Ok(serde_json::from_slice::<Value>(text)
+        .is_ok_and(|manifest| manifest.get(&unlocked.key).is_some()))
+}
+
+fn is_below(file: &str, other: &str) -> bool {
+    let dir = folder(other);
+    file != other && (dir.is_empty() || Path::new(file).starts_with(dir))
+}
+
 fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
     if !manifest.contains('*') {
         let there = root.join(manifest).exists();
@@ -123,11 +148,19 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             continue;
         }
         let mut files = Vec::new();
+        let mut manifests = BTreeSet::new();
         let mut renamed = Vec::new();
         for file in dx_adopt::old_formats(&tree, &import.files)
             .map_err(|error| DxError::infra(error.to_string()))?
         {
             if name_matches(base(&hub.manifest), base(&file)) {
+                if let Some(unlocked) = &import.unlocked {
+                    if lists_workspaces(root, unlocked, &file)? {
+                        let _new = manifests.insert(file.clone());
+                        files.push(file);
+                    }
+                    continue;
+                }
                 if dx_reads(root, hub, &file)? {
                     continue;
                 }
@@ -135,6 +168,10 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             }
             files.push(file);
         }
+        let all_files = files.clone();
+        files.retain(|file| {
+            !manifests.contains(file) || !all_files.iter().any(|other| is_below(file, other))
+        });
         let there = root_manifests(root, &hub.manifest)?;
         if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
             continue;
@@ -406,7 +443,7 @@ impl Program<'_> {
 mod tests {
     use super::{Hub, ImportEnv, import_with, planned};
     use crate::test_support::{events_of_kind, invocation, json_events};
-    use dx_families::Import;
+    use dx_families::{Import, Unlocked};
     use dx_import::{Imported, Unmoved};
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
@@ -470,6 +507,7 @@ mod tests {
             files: files.iter().map(|file| (*file).to_owned()).collect(),
             locks: false,
             tool: tool.to_owned(),
+            unlocked: None,
         });
         hub
     }
@@ -661,6 +699,63 @@ mod tests {
             (read("Gemfile"), read("Gemfile.old")),
             ("Gemfile".to_owned(), text.to_owned())
         );
+    }
+
+    #[test]
+    fn a_manifest_without_a_lock_is_imported_when_it_lists_workspaces() {
+        const LISTS: &str = "\u{feff}{\"workspaces\": [\"packages/*\"]}";
+        let mut npm = hub(
+            "package.json",
+            &["yarn.lock", "package.json"],
+            "//javascript:import",
+        );
+        npm.lock = Some("pnpm-lock.yaml".to_owned());
+        let import = npm.import.as_mut().unwrap();
+        import.locks = true;
+        import.unlocked = Some(Unlocked {
+            key: "workspaces".to_owned(),
+            not_beside: "pnpm-workspace.yaml".to_owned(),
+        });
+        let hubs = [npm];
+        for (files, want) in [
+            (
+                &[("package.json", LISTS), ("packages/a/package.json", LISTS)][..],
+                Some("package.json"),
+            ),
+            (
+                &[
+                    ("package.json", "{}"),
+                    ("web/package.json", LISTS),
+                    ("web2/package.json", LISTS),
+                    ("web/a/package.json", LISTS),
+                ],
+                Some("web/package.json, web2/package.json"),
+            ),
+            (
+                &[
+                    ("app/package.json", LISTS),
+                    ("app/yarn.lock", ""),
+                    ("web/package.json", LISTS),
+                ],
+                Some("app/yarn.lock, web/package.json"),
+            ),
+            (
+                &[("package.json", LISTS), ("pnpm-workspace.yaml", "")],
+                None,
+            ),
+            (&[("package.json", LISTS), ("pnpm-lock.yaml", "")], None),
+            (&[("package.json", "{}"), ("web/package.json", "{{x}}")], None),
+        ] {
+            let dir = tempdir("dx-import-unlocked-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            let want: Vec<String> = want
+                .map(|listed| format!("would import {listed} into pnpm-lock.yaml"))
+                .into_iter()
+                .collect();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), want, "{files:?}");
+        }
     }
 
     #[test]

@@ -14,7 +14,9 @@ pub(crate) const WORKSPACE_YAML: &str = "pnpm-workspace.yaml";
 const PUBLIC: &str = "https://registry.npmjs.org/";
 const PUBLIC_HOSTS: [&str; 2] = ["registry.npmjs.org", "registry.yarnpkg.com"];
 const CREDENTIALS: [&str; 2] = ["npmAuthToken", "npmAuthIdent"];
+const ALLOW_BUILDS: &str = "allowBuilds";
 const OVERRIDES: &str = "overrides";
+const PATCHES: &str = "patchedDependencies";
 const REGISTRIES: &str = "registries";
 
 type Choices = BTreeMap<(&'static str, String), (String, Value)>;
@@ -77,6 +79,12 @@ fn resolution_path(key: &str) -> (Vec<String>, bool) {
         })
         .collect();
     (names, is_deep)
+}
+
+fn credential_host(url: &str) -> String {
+    let host = url.split_once("//").map_or(url, |(_, host)| host);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    format!("//{}/", host.trim_end_matches('/'))
 }
 
 impl Settings {
@@ -154,6 +162,83 @@ impl Settings {
         }
     }
 
+    fn bun_manifest(&mut self, manifest: &Manifest) {
+        let file = manifest.path();
+        let entries = |at: Option<&Value>, key: &str| {
+            let found = at.and_then(|at| at.get(key)?.as_mapping());
+            found.cloned().into_iter().flatten().collect::<Vec<_>>()
+        };
+        let top = Value::Mapping(manifest.value.clone());
+        for at in [top.get("workspaces"), Some(&top)] {
+            for section in ["catalog", "catalogs"] {
+                for (key, value) in entries(at, section) {
+                    self.choose(section, key.as_str().unwrap_or_default(), value, &file);
+                }
+            }
+        }
+        for (key, path) in entries(Some(&top), PATCHES) {
+            let path = join(&manifest.dir, path.as_str().unwrap_or_default());
+            self.choose(
+                PATCHES,
+                key.as_str().unwrap_or_default(),
+                Value::from(path),
+                &file,
+            );
+        }
+        let trusted = top.get("trustedDependencies").and_then(Value::as_sequence);
+        for name in trusted.into_iter().flatten().filter_map(Value::as_str) {
+            self.choose(ALLOW_BUILDS, name, Value::from(true), &file);
+        }
+    }
+
+    fn bunfig(&mut self, file: &str, text: &str) -> Result<(), Error> {
+        let settings: toml::Table =
+            toml::from_str(text).map_err(|error| Error::new(format!("{file}: {error}")))?;
+        let Some(install) = settings.get("install") else {
+            return Ok(());
+        };
+        if let Some(entry) = install.get("registry") {
+            self.bun_registry(file, None, entry);
+        }
+        let scopes = install.get("scopes").and_then(toml::Value::as_table);
+        for (scope, entry) in scopes.into_iter().flatten() {
+            let scope = format!("@{}", scope.trim_start_matches('@'));
+            self.bun_registry(file, Some(&scope), entry);
+        }
+        Ok(())
+    }
+
+    fn bun_registry(&mut self, file: &str, scope: Option<&str>, entry: &toml::Value) {
+        let field = |key: &str| entry.get(key).and_then(toml::Value::as_str);
+        let url = entry.as_str().or_else(|| field("url"));
+        if let Some(url) = url {
+            self.registry(file, scope, url);
+        }
+        if !["token", "username", "password"]
+            .iter()
+            .any(|key| field(key).is_some())
+        {
+            return;
+        }
+        let host = credential_host(url.unwrap_or(PUBLIC));
+        if let Some(token) = field("token") {
+            let token = token
+                .strip_prefix('$')
+                .map_or_else(|| token.to_owned(), |name| format!("${{{name}}}"));
+            self.credentials.push(format!("{host}:_authToken={token}"));
+        }
+        self.credential(file, &host);
+    }
+
+    #[must_use]
+    pub(crate) fn patches(&self) -> Vec<String> {
+        self.chosen
+            .iter()
+            .filter(|((section, _), _)| *section == PATCHES)
+            .map(|(_, (_, path))| text_of(path))
+            .collect()
+    }
+
     fn by_hand(&mut self, file: &str, section: &str, key: &str, value: &Value) {
         self.leave(
             file,
@@ -218,7 +303,7 @@ impl Settings {
         if user {
             self.credential(file, &clean);
         }
-        if clean.contains("${") {
+        if clean.contains('$') {
             self.leave(
                 file,
                 format!("the {key} registry {clean}"),
@@ -340,8 +425,7 @@ impl Settings {
         if !CREDENTIALS.iter().any(|key| entry.get(*key).is_some()) {
             return;
         }
-        let host = url.split_once("//").map_or(url, |(_, host)| host);
-        let host = format!("//{}/", host.trim_end_matches('/'));
+        let host = credential_host(url);
         if let Some(token) = entry.get("npmAuthToken").and_then(Value::as_str) {
             self.credentials.push(format!("{host}:_authToken={token}"));
         }
@@ -364,12 +448,19 @@ impl Settings {
                 settings.npmrc(&join(dir, NPMRC), &text);
             }
             let is_yarn = lock.ends_with("yarn.lock");
+            let is_npm = lock.ends_with("package-lock.json") || lock.ends_with("shrinkwrap.json");
             if let Some(manifest) = workspace.members.get(dir) {
-                if is_yarn {
-                    settings.yarn_resolutions(manifest);
-                } else {
+                if !is_yarn {
                     settings.npm_overrides(manifest);
                 }
+                if !is_npm {
+                    settings.yarn_resolutions(manifest);
+                }
+                settings.bun_manifest(manifest);
+            }
+            let bunfig = join(dir, "bunfig.toml");
+            if let Some(text) = read_optional(root, &bunfig)? {
+                settings.bunfig(&bunfig, &text)?;
             }
             if !is_yarn {
                 continue;
@@ -413,7 +504,9 @@ impl Settings {
                 let _new = entry.insert(Value::from(key.as_str()), value.clone());
             }
         }
-        let _new = rest.insert(Value::from("allowBuilds"), Value::Mapping(Mapping::new()));
+        let _builds = rest
+            .entry(Value::from(ALLOW_BUILDS))
+            .or_insert_with(|| Value::Mapping(Mapping::new()));
         lines.push(yaml_serde::to_string(&rest).map_err(failed)?);
         Ok(lines.concat())
     }
@@ -500,6 +593,69 @@ allowBuilds: {}
                 "web/package.json: resolutions w is patch:w@npm%3A1.0.0#./w.patch; write it under overrides in pnpm-workspace.yaml",
             ]
         );
+    }
+
+    #[test]
+    fn catalogs_patches_trust_and_registries_of_bun_move() {
+        let (yaml, unmoved, credentials) = read(
+            &[
+                (
+                    "web/package.json",
+                    r#"{"workspaces": {"packages": [], "catalog": {"a": "^1"},
+                      "catalogs": {"old": {"a": "^0.9"}}},
+                      "overrides": {"b": "2"}, "resolutions": {"c": "3"},
+                      "patchedDependencies": {"d@4.0.0": "patches/d.patch"},
+                      "trustedDependencies": ["e"]}"#,
+                ),
+                (
+                    "web/bunfig.toml",
+                    r#"[install]
+registry = "https://one.example/npm"
+[install.scopes]
+two = { url = "https://two.example/npm/", token = "$TWO" }
+"@three" = { url = "https://three.example", username = "u", password = "p" }
+four = "https://$HOST/"
+"#,
+                ),
+            ],
+            &[("web", "web/bun.lock")],
+            None,
+        );
+        assert_eq!(
+            yaml,
+            "---
+packages:
+  - .
+  - web
+linkWorkspacePackages: true
+preferWorkspacePackages: true
+allowBuilds:
+  e: true
+catalog:
+  a: ^1
+catalogs:
+  old:
+    a: ^0.9
+overrides:
+  b: '2'
+  c: '3'
+patchedDependencies:
+  d@4.0.0: web/patches/d.patch
+registries:
+  '@three': https://three.example/
+  '@two': https://two.example/npm/
+  default: https://one.example/npm/
+"
+        );
+        assert_eq!(
+            unmoved,
+            [
+                "web/bunfig.toml: the credentials for //three.example/; put them in ~/.npmrc",
+                "web/bunfig.toml: the @four registry https://$HOST/; write its full address under registries in pnpm-workspace.yaml",
+                "web/bunfig.toml: the credentials for //two.example/npm/; put them in ~/.npmrc",
+            ]
+        );
+        assert_eq!(credentials, ["//two.example/npm/:_authToken=${TWO}"]);
     }
 
     #[test]

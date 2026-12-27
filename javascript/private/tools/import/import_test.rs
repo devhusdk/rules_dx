@@ -166,6 +166,87 @@ mod tests {
     }
 
     #[test]
+    fn a_bun_workspace_keeps_its_versions_catalog_patches_and_trust() {
+        let imported = import(
+            &[
+                (
+                    "package.json",
+                    r#"{"workspaces": {"packages": ["packages/*"], "catalog": {"a": "^1.0.0"}},
+                      "dependencies": {"a": "catalog:", "lib": "workspace:*"},
+                      "patchedDependencies": {"b@1.5.0": "patches/b.patch"},
+                      "trustedDependencies": ["native"]}"#,
+                ),
+                (
+                    "packages/lib/package.json",
+                    r#"{"name": "lib", "version": "1.0.0", "dependencies": {"native": "^1.0.0"}}"#,
+                ),
+                (
+                    "patches/b.patch",
+                    "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n",
+                ),
+                (
+                    "bun.lock",
+                    r#"{"lockfileVersion": 1, "packages": {
+                      "a": ["a@1.0.0", "", {"dependencies": {"b": "^1.0.0"}}, "sha512-x"],
+                      "b": ["b@1.5.0", "", {}, "sha512-x"],
+                      "lib": ["lib@workspace:packages/lib"],
+                      "native": ["native@1.0.0", "", {}, "sha512-x"],
+                    }}"#,
+                ),
+            ],
+            &["bun.lock"],
+        )
+        .unwrap();
+        let (packages, links) = locked(&imported);
+        assert_eq!(packages, ["a@1.0.0", "b@1.5.0", "native@1.0.0"]);
+        assert_eq!(links, [". lib packages/lib"]);
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
+        for moved in [
+            "native: true",
+            "a: ^1.0.0",
+            "b@1.5.0: patches/b.patch",
+        ] {
+            assert!(imported.extra["pnpm-workspace.yaml"].contains(moved), "{moved}");
+        }
+    }
+
+    #[test]
+    fn a_workspace_without_a_lock_gets_the_newest_versions_that_fit() {
+        let imported = import(
+            &[
+                (
+                    "package.json",
+                    r#"{"workspaces": ["packages/*"], "dependencies": {"a": "^1.0.0"}, "overrides": {"b": "1.5.0"}}"#,
+                ),
+                (
+                    "packages/lib/package.json",
+                    r#"{"name": "lib", "version": "1.0.0", "dependencies": {"native": "^1.0.0"}}"#,
+                ),
+            ],
+            &["package.json"],
+        )
+        .unwrap();
+        assert_eq!(
+            locked(&imported).0,
+            ["a@1.2.0", "b@1.5.0", "native@1.1.0"]
+        );
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_binary_bun_lock_is_an_error_that_says_how_to_make_the_text_one() {
+        for (file, place) in [("bun.lockb", "the root"), ("web/bun.lockb", "web")] {
+            let error = import(&[], &[file]).unwrap_err();
+            assert_eq!(
+                error,
+                format!(
+                    "{file} is a binary lock; run `bun install --save-text-lockfile --frozen-lockfile --lockfile-only` in {place}, which writes bun.lock, then delete {file}"
+                )
+            );
+        }
+    }
+
+    #[test]
     fn a_project_that_pnpm_cannot_hold_is_an_error_that_says_what_to_write() {
         let lock = "# yarn lockfile v1\n";
         for (range, reason) in [

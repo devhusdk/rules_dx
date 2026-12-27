@@ -92,7 +92,7 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 ## Import
 
-`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm and Yarn projects the [lock](#npm-and-yarn-locks) decides instead.
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
 
@@ -114,18 +114,26 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 
-### npm and Yarn locks
+### npm, Yarn and Bun locks
 
-dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:
+dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `bun.lock`, `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:
 
 ```text
 wrote pnpm-lock.yaml
 wrote pnpm-workspace.yaml
 ```
 
-- `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides` or `resolutions` and your registries. Tokens and passwords are left out.
+- A `package.json` that lists `workspaces` and has no lock is imported too. It gets the newest versions that fit its ranges.
+- `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
+- A binary `bun.lockb` stops the import. Turn it into a `bun.lock` in its folder, then run `dx init --apply` again:
+
+  ```sh
+  bun install --save-text-lockfile --frozen-lockfile --lockfile-only
+  rm bun.lockb
+  ```
+
 - A dependency that starts with `patch:`, `portal:` or `exec:` stops the import. The error says what to write instead. Change it, then run `dx init --apply` again.
 
 ## Build scripts

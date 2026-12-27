@@ -245,7 +245,7 @@ fn only_pnpm_packages_without_a_lock_are_unlocked() {
         unlocked(&[(expand("<npm:manifest>"), "{\"packageManager\": \"yarn@4\"}")]),
         Vec::<&str>::new()
     );
-    for lock in [expand("<npm:lock>"), "package-lock.json", "yarn.lock"] {
+    for lock in [expand("<npm:lock>"), "bun.lock", "yarn.lock"] {
         assert!(
             unlocked(&[(expand("<npm:manifest>"), pnpm), (lock, "")]).is_empty(),
             "{lock}"

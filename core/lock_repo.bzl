@@ -4,6 +4,13 @@ load(":fetch.bzl", "fetch_pinned")
 
 visibility("//...")
 
+def delete_build_files(rctx, folder):
+    """Deletes the BUILD files at the top of `folder`. A `build` folder stays: on a case-insensitive disk its path is `BUILD` too."""
+    for name in ["BUILD", "BUILD.bazel"]:
+        path = rctx.path(folder + "/" + name)
+        if path.exists and not path.is_dir:
+            rctx.delete(path)
+
 def _lock_repo_impl(rctx):
     lock = json.decode(rctx.attr.lock)
     for package in lock["packages"]:
@@ -18,8 +25,8 @@ def _lock_repo_impl(rctx):
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )
-        for build in ["BUILD", "BUILD.bazel"] if rctx.attr.files_root else []:
-            rctx.delete(files + "/" + build)
+        if rctx.attr.files_root:
+            delete_build_files(rctx, files)
         rctx.file(name + "/BUILD.bazel", rctx.attr.builds[name])
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)

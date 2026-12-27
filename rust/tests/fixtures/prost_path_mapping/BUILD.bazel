@@ -2,8 +2,8 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library")
 load("@rules_rust//rust:toolchain.bzl", "rustfmt_toolchain")
-load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_proto_exec_pair_test", "prost_rustfmt_libraries_test")
 
@@ -28,7 +28,7 @@ protobuf_library(
     ],
 )
 
-rust_prost_library(
+rust_proto_library(
     name = "route_proto_rs",
     proto = ":route_proto",
 )

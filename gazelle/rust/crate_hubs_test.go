@@ -25,8 +25,6 @@ crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.from_cargo(name = "main", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 crate.from_cargo(name = "tools", cargo_lock = "//tools:Cargo.lock", cargo_toml = "//tools:Cargo.toml")
 use_repo(crate, "main", "tools")
-prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
-use_repo(prost, "rules_rust_prost")
 `
 
 const twoRandLock = `version = 4

@@ -3,7 +3,6 @@ package rust
 import (
 	"maps"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -1303,23 +1302,9 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 }
 
 func TestBuiltinProstImports(t *testing.T) {
-	moduleRoot := func(t *testing.T, module string) string {
-		t.Helper()
-		root := t.TempDir()
-		if err := os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(module), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return root
-	}
-	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
-bazel_dep(name = "rules_rs", version = "0.2.7")
-rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
-use_repo(rules_rust_prost, "rules_rust_prost")
-`
-	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
+	newCfg := func(t *testing.T, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
 		c := fixture.ResolverConfig(t, directives)
-		c.RepoRoot = root
 		c.RepoName = repoName
 		c.ModuleToApparentName = func(m string) string { return apparent[m] }
 		c.Exts[languageName] = &rustConfig{}
@@ -1334,10 +1319,9 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 	bare := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{}, devDeps: map[string]cargoDependency{}}
 
 	t.Run("dependency", func(t *testing.T) {
-		root := moduleRoot(t, withProst)
 		l := &rustLang{}
 		for _, name := range []string{"prost", "prost_types", "tonic", "tokio", "tokio_stream"} {
-			c := newCfg(t, root, "", nil, nil)
+			c := newCfg(t, "", nil, nil)
 			if err := validateCargoImports(c, bare, libraryKind, targetImports{production: []string{name}}); err != nil {
 				t.Errorf("builtin %s rejected: %v", name, err)
 			}
@@ -1351,45 +1335,35 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 	})
 	t.Run("inside rules_dx", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "rules_dx", nil, nil)
+		c := newCfg(t, "rules_dx", nil, nil)
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "//rust:prost" {
 			t.Errorf("deps = %q, want //rust:prost", got)
 		}
 	})
 	t.Run("repo_name", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", map[string]string{"rules_dx": "dx"}, nil)
+		c := newCfg(t, "", map[string]string{"rules_dx": "dx"}, nil)
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@dx//rust:prost" {
 			t.Errorf("deps = %q, want @dx//rust:prost", got)
 		}
 	})
-	t.Run("no dependency", func(t *testing.T) {
-		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\nbazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n"), "", nil, nil)
-		if builtinImport(c, bare, "prost") || !undeclaredImport(c, bare, "prost") {
-			t.Error("prost took the built-in without a visible rules_rust_prost repo")
-		}
-		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "" || len(l.errors) != 1 {
-			t.Errorf("deps = %q errors = %v, want one unresolved error", got, l.errors)
-		}
-	})
 	t.Run("directive wins", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, []rule.Directive{{Key: "resolve", Value: "rust prost @crates//:prost"}})
+		c := newCfg(t, "", nil, []rule.Directive{{Key: "resolve", Value: "rust prost @crates//:prost"}})
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@crates//:prost" {
 			t.Errorf("deps = %q, want @crates//:prost", got)
 		}
 	})
 	t.Run("local crate wins", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		c := newCfg(t, "", nil, nil)
 		ix := resolverIndex(l, struct{ pkg, name string }{"lib/prost", "prost"})
 		if got := resolveDeps(t, l, c, ix, "prost"); got != "//lib/prost" {
 			t.Errorf("deps = %q, want //lib/prost", got)
 		}
 	})
 	t.Run("cargo declared", func(t *testing.T) {
-		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		c := newCfg(t, "", nil, nil)
 		declared := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"prost": {external: true}}, devDeps: map[string]cargoDependency{}}
 		if got := localCargoImports(c, declared, targetImports{production: []string{"prost"}}, true); len(got.production) != 0 {
 			t.Errorf("declared external prost became local: %v", got.production)

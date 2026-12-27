@@ -170,7 +170,7 @@ my_protobuf_library(
     data = [":crate"],
 )
 
-rust_prost_transform(
+rust_proto_transform(
     name = "crate",
     crate_name = "renamed",
 )
@@ -201,7 +201,7 @@ rust_prost_transform(
 }
 
 func TestBindings(t *testing.T) {
-	module := "use_repo(repos, \"" + rustRepo + "\", \"" + common.HubName("nuget") + "\")\n"
+	module := "cargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\nuse_repo(repos, \"" + common.HubName("nuget") + "\")\n"
 	for _, name := range []string{"rules_go", "rules_python", "rules_java", "rules_cc", "grpc-java", "grpc", "rules_dx", "aspect_rules_ts"} {
 		module += "bazel_dep(name = \"" + name + "\")\n"
 	}

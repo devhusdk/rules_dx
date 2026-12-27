@@ -83,6 +83,7 @@ starlark_library(
         "crate_licenses_repo.bzl",
         "defs.bzl",
         "probe.bzl",
+        "proto.bzl",
         "selene.BUILD.bazel",
         "upstream.bzl",
         "wasm_bindgen.bzl",

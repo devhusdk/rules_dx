@@ -363,7 +363,7 @@ func (l *rustLang) resolveWritten(c *config.Config, ix *resolve.RuleIndex, _ *re
 	spec.MacroUses = l.macroUses
 	spec.WellKnown = make(map[string]string)
 	for _, ref := range written.refs {
-		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrate(c, ref.Root) {
+		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrates[ref.Root] {
 			spec.WellKnown[ref.Root] = builtinLabel(c, from, ref.Root)
 		}
 	}

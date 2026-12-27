@@ -101,9 +101,6 @@ rules_rust.patch(
 )
 use_repo(rules_rust, "rules_rust")
 
-rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
-use_repo(rules_rust_prost, "rules_rust_prost")
-
 rules_rust_bindgen = use_extension("@rules_rs//rs:rules_rust_bindgen.bzl", "rules_rust_bindgen")
 use_repo(rules_rust_bindgen, "rules_rust_bindgen")
 

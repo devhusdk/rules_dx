@@ -103,7 +103,9 @@ hub:
    [Another Rust version](#another-rust-version). Replace
    `@rules_rust//rust/settings:<setting>` with `@rules_dx//rust:<setting>`, as
    in [Compiler flags](#compiler-flags), and `@rules_rust//rust/runfiles` with
-   `@rules_dx//rust:runfiles`.
+   `@rules_dx//rust:runfiles`. Load `rust_proto_library` and
+   `rust_proto_transform` from `@rules_dx//rust:proto.bzl` in place of
+   `rust_prost_library` and `rust_prost_transform`.
 5. In each `BUILD.bazel` file, change the hub loads:
 
    | Before | After |
@@ -125,6 +127,48 @@ hub:
    ```sh
    dx test //...
    ```
+
+## Generate
+
+### Protocol Buffers and gRPC
+
+`rust_proto_library` turns a `protobuf_library` into a Rust crate of prost
+messages:
+
+```starlark
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library")
+
+protobuf_library(
+    name = "user_proto",
+    srcs = ["user.proto"],
+)
+
+rust_proto_library(
+    name = "user_rust_proto",
+    proto = ":user_proto",
+)
+
+rust_binary(
+    name = "app",
+    srcs = ["main.rs"],
+    deps = [
+        ":user_rust_proto",
+        "@rules_dx//rust:prost",
+    ],
+)
+```
+
+The crate is named after the `protobuf_library`, so `main.rs` starts with
+`use user_proto::`. When the proto has a `service`, the crate also holds its
+tonic client and server. Add `data = ["@rules_dx//rust:tonic_runtime"]` to the
+`protobuf_library` and `@rules_dx//rust:tonic` to the `deps` of the code that
+serves or calls it.
+
+`dx generate` writes these targets and entries for you. `rust_proto_transform`,
+from the same file, adds compiler options or extra sources to one
+`protobuf_library`: list it in the library's `data`.
 
 ## Quality
 

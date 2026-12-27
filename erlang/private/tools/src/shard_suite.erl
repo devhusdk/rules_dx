@@ -2,6 +2,17 @@
 
 -export([filter/5, list/1]).
 
+-callback all() -> [term()] | {skip, term()}.
+-callback groups() -> [tuple()].
+-optional_callbacks([groups/0]).
+
+-type testcase() :: {[atom()], atom()}.
+-export_type([listing/0, method/0]).
+
+-type listing() :: [testcase()] | skipped | {error, term()}.
+-type method() :: group | 'case'.
+
+-spec list(module()) -> listing().
 list(Suite) ->
     try
         {module, Suite} = code:ensure_loaded(Suite),
@@ -13,6 +24,8 @@ list(Suite) ->
         _:Reason -> {error, Reason}
     end.
 
+-spec filter(method(), module(), listing(), non_neg_integer(), pos_integer()) ->
+    {ok, [string()]} | {error, term()}.
 filter(_, Suite, skipped, _, _) ->
     {ok, ["-suite", atom_to_list(Suite)]};
 filter(_, _, {error, Reason}, _, _) ->
@@ -22,6 +35,8 @@ filter(_, _, Cases, _, Total) when length(Cases) < Total ->
 filter(Method, Suite, Cases, Index, Total) ->
     pick(Method, Suite, Cases, Index, Total).
 
+-spec pick(method(), module(), [testcase()], non_neg_integer(), pos_integer()) ->
+    {ok, [string()]} | {error, term()}.
 pick(group, Suite, Cases, Index, Total) ->
     case by_group(Cases) of
         Groups when length(Groups) =:= Total ->
@@ -36,11 +51,13 @@ pick('case', Suite, Cases, Index, Total) when length(Cases) =:= Total ->
 pick('case', _, Cases, _, Total) ->
     {error, {case_count_is_not_shard_count, length(Cases), Total}}.
 
+-spec args(module(), [[atom()]], [atom()]) -> [string()].
 args(Suite, Paths, Names) ->
     ["-suite", atom_to_list(Suite), "-group"] ++
         [lists:flatten(io_lib:format("~w", [P])) || P <- Paths] ++
         ["-case" | [atom_to_list(N) || N <- Names]].
 
+-spec by_group([testcase()]) -> [{[atom()], [atom()]}].
 by_group(Cases) ->
     lists:foldl(
         fun({Path, Name}, Acc) ->
@@ -53,27 +70,32 @@ by_group(Cases) ->
         Cases
     ).
 
+-spec cases(module()) -> [testcase()] | skipped.
 cases(Suite) ->
     case Suite:all() of
         {skip, _} -> skipped;
         All -> cases(Suite, All)
     end.
 
+-spec cases(module(), [term()]) -> [testcase()].
 cases(Suite, All) ->
-    Groups = case erlang:function_exported(Suite, groups, 0) of
-        true -> Suite:groups();
-        false -> []
-    end,
+    Groups =
+        case erlang:function_exported(Suite, groups, 0) of
+            true -> Suite:groups();
+            false -> []
+        end,
     flatten(entries(All, Groups), []).
 
+-spec entries([term()], [tuple()]) -> [term()].
 entries(Defs, Groups) ->
     lists:flatmap(fun(Def) -> entry(Def, Groups) end, Defs).
 
+-spec entry(term(), [tuple()]) -> [term()].
 entry({testcase, Name, _}, _) ->
     [Name];
 entry({group, Name}, Groups) ->
     case [Group || Group <- Groups, element(1, Group) =:= Name] of
-        [] -> throw({group_missing_from_groups_0, Name});
+        [] -> error({group_missing_from_groups_0, Name});
         Found -> entries(Found, Groups)
     end;
 entry({group, Name, _}, Groups) ->
@@ -85,6 +107,7 @@ entry({Name, _, Members}, Groups) ->
 entry(Name, _) ->
     [Name].
 
+-spec flatten([term()], [atom()]) -> [testcase()].
 flatten(Entries, Path) ->
     lists:flatmap(
         fun

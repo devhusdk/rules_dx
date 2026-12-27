@@ -124,6 +124,22 @@ impl Checks {
         self.unchecked.extend(holders.unchecked());
     }
 
+    pub(super) fn settled_files(self) -> BTreeSet<String> {
+        let Self {
+            mut files,
+            found,
+            unchecked,
+            ..
+        } = self;
+        let checked: BTreeSet<&String> = found.values().map(|check| &check.target).collect();
+        for (name, target) in &unchecked {
+            if checked.contains(name) || target.opted_out.len() == QUALITY_COMMANDS.len() {
+                files.extend(target.files.iter().cloned());
+            }
+        }
+        files
+    }
+
     #[inline]
     pub fn keep_unchecked_sources(&mut self, tree: &SourceTree) -> Result<(), ResolveError> {
         for check in self.found.values() {

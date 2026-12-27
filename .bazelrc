@@ -20,7 +20,6 @@ coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 common --local_resources=nested_bazel=2
 common --local_resources=msix_package_store=1
 common --local_resources=android_emulator=1
-common --local_resources=ios_simulator=1
 build --test_env=DX_NESTED_BAZEL_HEAP
 build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
 test:linux --sandbox_writable_path=/var/tmp
@@ -31,12 +30,10 @@ build:linux --sandbox_block_path=/usr/local/bin/git
 build:macos --sandbox_block_path=/usr/bin/git
 build:macos --sandbox_block_path=/usr/local/bin/git
 build:macos --sandbox_block_path=/opt/homebrew/bin/git
-common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
 
 common --downloader_config=tools/workspace/downloader.cfg
 
-startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 
 build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static
@@ -66,6 +63,7 @@ common:ci --bes_results_url=https://app.buildbuddy.io/invocation/
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 common:ci --//config:cross_tests
+common:ci --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets

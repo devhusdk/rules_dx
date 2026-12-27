@@ -143,7 +143,7 @@ _BOOTCLASSPATHS = {
     )
     for name, (target, strict) in {
         "dependency": ("@protobuf//java/core", False),
-        "own": ("//java/private/jmh:jmh_generate", True),
+        "own": (":toolchain_upstream", True),
     }.items()
 ]
 
@@ -213,12 +213,12 @@ starlark_library(
 
 java_library(
     name = "toolchain",
-    srcs = ["PatchJar.java"],
+    srcs = ["src/dx/toolchain/PatchJar.java"],
     visibility = ["//visibility:public"],
 )
 
 java_binary(
     name = "PatchJar",
-    main_class = "PatchJar",
+    main_class = "dx.toolchain.PatchJar",
     runtime_deps = [":toolchain"],
 )

@@ -1,5 +1,5 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -81,6 +81,11 @@ toml_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [".claude/settings.json"],
 )
 
 markdown_library(

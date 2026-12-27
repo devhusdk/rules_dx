@@ -2,6 +2,7 @@
 
 -export([convert/2]).
 
+-spec convert(file:filename(), file:filename()) -> ok.
 convert(Coverdata, Lcov) ->
     ok = cover:import(Coverdata),
     Dirs = string:split(os:getenv("COVERDATA_TO_LCOV_APPS_DIRS", "apps"), ":", all),
@@ -10,6 +11,7 @@ convert(Coverdata, Lcov) ->
     Records = lists:map(fun(Module) -> record(Module, Dirs, Root) end, cover:imported_modules()),
     ok = file:write_file(Lcov, unicode:characters_to_binary(Records)).
 
+-spec record(module(), [string()], string()) -> unicode:chardata().
 record(Module, Dirs, Root) ->
     case source(atom_to_list(Module) ++ ".erl", Dirs, Root) of
         {ok, Source} ->
@@ -26,6 +28,7 @@ record(Module, Dirs, Root) ->
             []
     end.
 
+-spec source(string(), [string()], string()) -> {ok, file:filename()} | not_found.
 source(_, [], _) ->
     not_found;
 source(File, [Dir | Rest], Root) ->
@@ -33,7 +36,11 @@ source(File, [Dir | Rest], Root) ->
         [Path] ->
             {ok, Path};
         _ ->
-            case filelib:wildcard(filename:join(["bazel-out", "*", "bin", Dir, "*", "src", File]), Root) of
+            case
+                filelib:wildcard(
+                    filename:join(["bazel-out", "*", "bin", Dir, "*", "src", File]), Root
+                )
+            of
                 [Path] ->
                     App = filename:basename(filename:dirname(filename:dirname(Path))),
                     {ok, filename:join(["bazel-bin", Dir, App, "src", File])};

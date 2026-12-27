@@ -90,6 +90,9 @@ build:linux --sandbox_default_allow_network=false
 # Build a runfiles tree only when an action or bazel run reads it, not for every target.
 common --nobuild_runfile_links
 
+# On Windows, keep Bazel output in a short folder, so paths stay under the Windows path limit.
+startup:windows --output_user_root=C:/bz
+
 # On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.
 common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
 
@@ -241,6 +244,9 @@ common:ci-pr --noremote_upload_local_results
 
 # Resources: memory, CPU and cache limits for the host.
 
+# Run one iOS simulator test at a time, and let Bazel schedule it.
+common --local_resources=ios_simulator=1
+
 # Let the Bazel server return unused heap to the system sooner.
 startup --host_jvm_args=-XX:MaxHeapFreeRatio=30
 
@@ -273,6 +279,9 @@ build --experimental_prevent_local_action_starvation
 
 # Stop an idle Bazel server when the host runs low on memory.
 startup --shutdown_on_low_sys_mem
+
+# Trust the files of fetched external repositories between commands, so a command does not stat all of them; a hand edit under the output base is seen after `bazel shutdown`.
+common --noexperimental_check_external_repository_files
 
 # Drop disk cache entries unused for 14 days.
 common --disk_cache_gc_max_age=14d
@@ -347,7 +356,7 @@ common:ci --repo_contents_cache_gc_max_age=60d
 common --repo_env=DX_FAMILIES=ansible,api_spec,asciidoc,astro,avro,bicep,capnp,cc,cloudformation,cmake,core,csharp,css,cuda,cue,d,dart,dockerfile,elixir,erlang,flatbuffers,fortran,fsharp,gherkin,go,go_module,graphql,haskell,helm,html,html_template,java,javascript,json,jsonnet,julia,jupyter,kotlin,kubernetes,latex,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,php,pkl,powershell,protobuf,python,qml,rego,rst,ruby,rust,scala,shell,sql,starlark,svelte,swift,terraform,text,thrift,toml,typescript,typst,vue,xml,yaml,zig
 
 # Your own config files that dx check uses.
-common --repo_env=DX_CONFIGS=.vale.ini,cli/clippy.toml,cli/plan_argv/clippy.toml,core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_mdx/covered/eslint.config.mjs,core/quality/testdata/eslint_mdx/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/testdata/split_sources/mod_clean/go.mod,core/quality/testdata/split_sources/mod_dirty/go.mod,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,deploy/private/sbom_demo/go.mod,gazelle/dispatch/testdata/name_clash/go.mod,gazelle/go/testdata/entries/go.mod,gazelle/go/testdata/external_gomod/go.mod,gazelle/go/testdata/external_same_package/go.mod,gazelle/go/testdata/importpath/go.mod,gazelle/go/testdata/main_binary/go.mod,gazelle/go/testdata/no_tests/go.mod,gazelle/go/testdata/root/go.mod,gazelle/go/testdata/runfiles_without_rules_go/go.mod,gazelle/ownership/testdata/leftover_owners/mod/go.mod,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,go/private/deps/go.mod,go/tests/fixtures/adopt_go/go.mod,rust/tests/fixtures/nearest_clippy/clippy.toml,rust/tests/fixtures/nearest_clippy/crates/clippy.toml,rust/tests/fixtures/nearest_clippy/explicit/clippy.toml,rust/tests/fixtures/nearest_clippy/global/clippy.toml,rust/tests/fixtures/nearest_clippy/inner/.clippy.toml,rust/tests/fixtures/nearest_clippy/inner/clippy.toml
+common --repo_env=DX_CONFIGS=cli/clippy.toml,cli/plan_argv/clippy.toml,core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_mdx/covered/eslint.config.mjs,core/quality/testdata/eslint_mdx/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/testdata/split_sources/mod_clean/go.mod,core/quality/testdata/split_sources/mod_dirty/go.mod,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,deploy/private/sbom_demo/go.mod,gazelle/dispatch/testdata/name_clash/go.mod,gazelle/go/testdata/entries/go.mod,gazelle/go/testdata/external_gomod/go.mod,gazelle/go/testdata/external_same_package/go.mod,gazelle/go/testdata/importpath/go.mod,gazelle/go/testdata/main_binary/go.mod,gazelle/go/testdata/no_tests/go.mod,gazelle/go/testdata/root/go.mod,gazelle/go/testdata/runfiles_without_rules_go/go.mod,gazelle/ownership/testdata/leftover_owners/mod/go.mod,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,go/private/deps/go.mod,go/tests/fixtures/adopt_go/go.mod,rust/tests/fixtures/nearest_clippy/clippy.toml,rust/tests/fixtures/nearest_clippy/crates/clippy.toml,rust/tests/fixtures/nearest_clippy/explicit/clippy.toml,rust/tests/fixtures/nearest_clippy/global/clippy.toml,rust/tests/fixtures/nearest_clippy/inner/.clippy.toml,rust/tests/fixtures/nearest_clippy/inner/clippy.toml
 
 # The clippy configs in subfolders.
 common --@rules_dx//config:nested_clippy_configs=@rules_dx//config:workspace_nested_clippy_configs

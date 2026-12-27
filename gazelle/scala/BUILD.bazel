@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("//core/modules:versions.bzl", "SCALA_VERSION")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -25,11 +26,13 @@ go_library(
         "//gazelle/twirl:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
+    x_defs = {"defaultVersion": SCALA_VERSION},
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/scala",
+        "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/label",
     ],
@@ -65,7 +68,6 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/java/stdlibcheck",
-        "@gazelle//config",
         "@gazelle//v2/rule",
     ],
 )

@@ -86,6 +86,7 @@ go_library(
         "idl.go",
         "ignore.go",
         "importorigin.go",
+        "joinedroots.go",
         "jsadopt.go",
         "jsgen.go",
         "jsprograms.go",

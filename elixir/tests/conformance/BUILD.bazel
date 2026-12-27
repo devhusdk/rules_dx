@@ -297,7 +297,10 @@ rebuilt_identical_test(
 
 check_tools_tests(
     name = "own_checks",
-    only_classes = ["elixir"],
+    only_classes = [
+        "elixir",
+        "erlang",
+    ],
     owner = "greet_app",
 )
 

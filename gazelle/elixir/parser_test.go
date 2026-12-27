@@ -103,7 +103,7 @@ end
 	want := []string{
 		"Abs", "App.Behaviour", "App.Server.Nested", "App.Server.State", "Capture", "Catalog.Item",
 		"Ecto.Query", "GenServer", "Jason", "Jason.Encode", "Jason.Encoder", "Logger",
-		"Multi.One", "Multi.Two.Three", "Other.Long", "Shared", "Shared.Util",
+		"Multi.One", "Multi.Two.Three", "Other.Long", "Shared", "Shared.Util", "erlang",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ParseReferences =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -134,6 +134,11 @@ func TestParseReferencesAliasScope(t *testing.T) {
 			name: "function alias ends with the function",
 			src:  "defmodule A do\n  def f do\n    alias Foo.Bar\n    Bar.go()\n  end\n  def g, do: Bar.run()\nend\n",
 			want: []string{"Bar", "Foo.Bar"},
+		},
+		{
+			name: "Erlang modules are atoms",
+			src:  "defmodule A do\n  @behaviour :cowboy_stream\n  @derive [:decoy]\n  alias :queue, as: Q\n  import :math, only: [pi: 0]\n  defdelegate f(x), to: :lager\n  def g(x) when x in [:decoy, :other] do\n    Q.new()\n    :telemetry.span(x, :decoy, &:jsx.decode/1)\n    :\"Elixir.Plain\".go()\n  end\nend\n",
+			want: []string{"Plain", "cowboy_stream", "jsx", "lager", "math", "queue", "telemetry"},
 		},
 		{
 			name: "fn alias ends with the fn",

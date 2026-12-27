@@ -1282,6 +1282,7 @@ type ResolveSpec struct {
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
 	OneProvider         bool
+	LockedPrefixes      bool
 	OwnPackageFirst     bool
 	StdLibKind          func(name, kind string) bool
 	NearestLocked       func(name string) []label.Label
@@ -1327,6 +1328,12 @@ func matchedLabels(matches []resolve.FindResult) []label.Label {
 	return labels
 }
 
+func (spec *ResolveSpec) silence() {
+	spec.FailConflict = func(label.Label, string) {}
+	spec.FailUnresolved = func(label.Label, string, string) {}
+	spec.FailAmbiguous = func(label.Label, string, string) {}
+}
+
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
 	refs, ok := unwrapRefs(raw, spec)
 	if !ok || r.Kind() != spec.WantKind {
@@ -1335,9 +1342,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	graph := buildGraphOf(c)
 	graph.runPending(ix)
 	if graph.dropping {
-		spec.FailConflict = func(label.Label, string) {}
-		spec.FailUnresolved = func(label.Label, string, string) {}
-		spec.FailAmbiguous = func(label.Label, string, string) {}
+		spec.silence()
 	}
 	defer KeepComputed(r, from)
 	imported := lookupImports(c, ix, r, refs, from, spec)
@@ -1885,6 +1890,9 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 				return ownMatches{}, true
 			}
 		}
+		if key != name && spec.LockedPrefixes && lockedDeeper(spec.External, name, key) && len(indexed(spec.LanguageName, key)) > 0 {
+			return ownMatches{}, false
+		}
 		own := slices.Clone(indexed(spec.LanguageName, key))
 		for _, lang := range spec.ProvidedBy {
 			own = append(own, ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}, lang)...)
@@ -1902,6 +1910,15 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 	}
 	return ownMatches{}, false
+}
+
+func lockedDeeper(external func(name string) ([]label.Label, string), name, key string) bool {
+	if external == nil {
+		return false
+	}
+	locked, _ := external(name)
+	above, _ := external(key)
+	return len(locked) > 0 && !slices.Equal(locked, above)
 }
 
 func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, packages []string, from label.Label, add func(label.Label)) (ownMatches, bool) {

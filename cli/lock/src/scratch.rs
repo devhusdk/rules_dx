@@ -13,10 +13,12 @@ use std::io;
 
 pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
-const DIRS: [(&str, &[&str]); 4] = [
+const DIRS: [(&str, &[&str]); 6] = [
     ("home", &["HOME", "USERPROFILE"]),
-    ("cache", &["XDG_CACHE_HOME", "LOCALAPPDATA"]),
-    ("config", &["XDG_CONFIG_HOME", "APPDATA"]),
+    ("home/AppData/Local", &["LOCALAPPDATA"]),
+    ("home/AppData/Roaming", &["APPDATA"]),
+    ("cache", &["XDG_CACHE_HOME"]),
+    ("config", &["XDG_CONFIG_HOME"]),
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 

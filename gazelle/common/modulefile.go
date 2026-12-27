@@ -69,6 +69,18 @@ func (t ModuleTag) String(key string) (string, TagString) {
 	return "", TagStringAbsent
 }
 
+func (t ModuleTag) isFalse(key string) bool {
+	return slices.ContainsFunc(t.call.List, func(arg build.Expr) bool {
+		assign, ok := arg.(*build.AssignExpr)
+		if !ok {
+			return false
+		}
+		name, named := assign.LHS.(*build.Ident)
+		value, plain := assign.RHS.(*build.Ident)
+		return named && plain && name.Name == key && value.Name == "False"
+	})
+}
+
 func (t ModuleTag) Imported(repo string) (string, bool) {
 	apparent, ok := t.imports.names[repo]
 	return apparent, ok

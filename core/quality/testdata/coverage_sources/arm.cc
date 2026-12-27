@@ -1,1 +1,1 @@
-int arm_value(void) { return 4; }
+extern "C" int arm_value() { return 4; }

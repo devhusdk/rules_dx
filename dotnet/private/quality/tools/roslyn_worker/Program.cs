@@ -14,6 +14,7 @@ namespace Dx.Quality.Roslyn;
 internal static class Program
 {
     private const string DeclaredReferences = "_ReferenceTrimmer_DeclaredReferences.tsv";
+    private const string UnusedReference = "warning RT0001: ";
     private const string Usage =
         "usage: roslyn_worker CSC_DLL @params... | CSC_DLL --persistent_worker";
 
@@ -120,19 +121,21 @@ internal static class Program
     }
 
     private static (int ExitCode, string Output) Handle(
-        IReadOnlyList<string> lines,
+        List<string> lines,
         IReadOnlyDictionary<string, string> digests,
         Compiler csc
     )
     {
+        if (lines.Count > 0 && lines[0] == "--runtime_packages")
+        {
+            return RuntimePackages.Handle(lines);
+        }
         var cscArgs = new List<string>(lines);
-        var statusFlag = cscArgs.IndexOf("--status");
-        if (statusFlag < 0 || statusFlag + 1 == cscArgs.Count)
+        var status = TakeOption(cscArgs, "--status");
+        if (status == null)
         {
             return (1, "roslyn_worker: request has no --status PATH\n");
         }
-        var status = cscArgs[statusFlag + 1];
-        cscArgs.RemoveRange(statusFlag, 2);
         cscArgs.Remove("/utf8output");
         var cwd = Directory.GetCurrentDirectory();
         cscArgs.Add($"/pathmap:{cwd}=.");
@@ -145,6 +148,7 @@ internal static class Program
             {
                 var directory = Path.GetDirectoryName(Path.GetFullPath(assembly))!;
                 Directory.CreateDirectory(directory);
+                File.Delete(assembly);
                 UseAbsoluteDeclaredReferences(cscArgs, directory);
             }
             catch (Exception err) when (err is IOException or UnauthorizedAccessException)
@@ -178,6 +182,10 @@ internal static class Program
             {
                 File.WriteAllText(log, Sarif.Normalize(File.ReadAllText(log), cwd));
             }
+            if (assembly != null && !File.Exists(assembly))
+            {
+                File.WriteAllBytes(assembly, []);
+            }
         }
         catch (Exception err)
             when (err is IOException or UnauthorizedAccessException or JsonException)
@@ -194,8 +202,16 @@ internal static class Program
             captured.WriteLine($"roslyn_worker: {status}: {err.Message}");
             return (1, captured.ToString());
         }
-        return (0, captured.ToString());
+        return (0, WithoutUnusedReferences(captured.ToString()));
     }
+
+    private static string WithoutUnusedReferences(string output) =>
+        string.Concat(
+            output
+                .Split('\n')
+                .Where(line => !line.StartsWith(UnusedReference, StringComparison.Ordinal))
+                .Select((line, index) => index == 0 ? line : $"\n{line}")
+        );
 
     private static void UseAbsoluteDeclaredReferences(List<string> cscArgs, string directory)
     {
@@ -216,6 +232,18 @@ internal static class Program
                 .Select(row => $"{Path.GetFullPath(row[0])}\t{row[1]}")
         );
         cscArgs[index] = flag + absolute;
+    }
+
+    private static string? TakeOption(List<string> args, string option)
+    {
+        var index = args.IndexOf(option);
+        if (index < 0 || index + 1 == args.Count)
+        {
+            return null;
+        }
+        var value = args[index + 1];
+        args.RemoveRange(index, 2);
+        return value;
     }
 
     private static string? FlagValue(IEnumerable<string> cscArgs, string flag)

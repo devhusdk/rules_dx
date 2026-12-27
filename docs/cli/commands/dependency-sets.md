@@ -55,6 +55,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
 | `terraform.lock` of `@rules_dx//terraform:extensions.bzl` | `name` | `*.tf` and `*.tf.json` beside the lock | `lock` |
+| `apt.ubuntu` of `@bazel_linux_packages//apt:extensions.bzl`, with `lockfile` | `name` | `MODULE.bazel` | `lockfile` |
 | `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
@@ -516,6 +517,26 @@ use_repo(terraform, "providers")
 - The manifests are the `*.tf` and `*.tf.json` files beside `terraform.lock.json`. The lock holds the version and archives of each provider that their `required_providers` blocks name. A check fails when a manifest or the `.terraform.lock.hcl` beside the lock changed after dx wrote it.
 - To move a provider, edit its `version` constraint and run `dx generate --apply` or `dx update --apply <set>`.
 - `dx security` matches providers from `registry.terraform.io` and `registry.opentofu.org` against the `go` advisories of their source module, such as `github.com/hashicorp/terraform-provider-vault`. A provider from another registry is reported as not assessed.
+
+## apt
+
+```starlark
+apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
+apt.ubuntu(
+    name = "sysroot",
+    architectures = ["amd64"],
+    lockfile = "//sysroot:ubuntu.lock.json",
+    packages = ["libc6-dev"],
+    suites = ["jammy", "jammy-security", "jammy-updates"],
+    uri = "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z",
+)
+use_repo(apt, "sysroot")
+```
+
+- The lock holds the version of each Ubuntu package at the snapshot in `uri`. Several `apt.ubuntu` sets can share one `MODULE.bazel`.
+- To move the packages, change the snapshot date in `uri` and run `bazel run @<set>//:lock`. `dx update` leaves the lock as it is, and refuses a `set:package` selector.
+- `dx security` compares each package with the Ubuntu security notices (USN) of the release that the suites name, such as `jammy` for 22.04. It covers 20.04, 22.04 and 24.04. All suites of a set must belong to one release.
+- A problem that Ubuntu has not fixed yet has no notice, so dx doesn't report it. dx also leaves out fixes that only Ubuntu Pro customers get.
 
 ## powershell
 

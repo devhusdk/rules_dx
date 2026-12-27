@@ -111,7 +111,7 @@ fn every_use_of_an_extension_that_is_no_plain_tag_call_is_found() {
 
 #[test]
 fn lock_tags_follow_their_extensions() {
-    let cases: [LockCase; 17] = [
+    let cases: [LockCase; 18] = [
         (
             |file| pairs(file.ansible_collections(), |entry| (entry.name, entry.lock)),
             r#"ansible = use_extension("//ansible:extensions.bzl", "ansible")
@@ -125,6 +125,15 @@ ansible.lock(name = "cols", lock = "//app:lock.json")
 bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")
 "#,
             &[("bicep", "//infra:bicep.lock.json")],
+        ),
+        (
+            |file| pairs(file.apt_locks(), |entry| (entry.name, entry.lock)),
+            r#"apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
+apt.ubuntu(name = "sysroot", lockfile = "//sys:ubuntu.lock.json")
+apt.ubuntu(name = "unlocked")
+apt.debian(name = "other", lockfile = "//sys:debian.lock.json")
+"#,
+            &[("sysroot", "//sys:ubuntu.lock.json")],
         ),
         (
             |file| pairs(file.terraform_locks(), |entry| (entry.name, entry.lock)),

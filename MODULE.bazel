@@ -2172,6 +2172,7 @@ dx_pins.archive(
         "//patches/rules_ruby:install_without_coverage.patch",
         "//patches/rules_ruby:cc_toolchain_when_needed.patch",
         "//patches/rules_ruby:preload.patch",
+        "//patches/rules_ruby:java_runtime_of_jruby.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

@@ -41,6 +41,10 @@ pub(super) struct Unchecked {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Lacking {
+    Features {
+        line: usize,
+        name: String,
+    },
     Hub,
     Label {
         line: usize,
@@ -97,6 +101,10 @@ impl Display for Unchecked {
             ref set,
         } = *self;
         match *reason {
+            Lacking::Features { ref line, ref name } => write!(
+                f,
+                "{set}: {name} (declared in {manifest}:{line}): it may only turn on features for a crate that depends on it"
+            ),
             Lacking::Hub => write!(f, "{set}: {manifest}: its packages have no Bazel labels"),
             Lacking::Label { ref line, ref name } => write!(
                 f,
@@ -267,6 +275,12 @@ impl Evidence for InHub<'_> {
     }
 
     fn doubt(&self, dep: &DeclaredDep) -> Result<Option<Lacking>, DxError> {
+        if self.hub.may_be_for_features(dep) {
+            return Ok(Some(Lacking::Features {
+                line: dep.line,
+                name: dep.name.clone(),
+            }));
+        }
         Ok(self.hub.unknown().map(|label| Lacking::Unknown {
             label: label.to_owned(),
             line: dep.line,
@@ -605,7 +619,8 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![match item.reason {
-                    Lacking::Label { ref name, .. }
+                    Lacking::Features { ref name, .. }
+                    | Lacking::Label { ref name, .. }
                     | Lacking::LockEntry { ref name, .. }
                     | Lacking::Named { ref name, .. }
                     | Lacking::Peer { ref name, .. }

@@ -251,7 +251,8 @@ Unused dependencies:
   - the set has no lock file;
   - there are no targets under the directory of the manifest;
   - a target uses a label of the hub that matches no locked package;
-  - `MODULE.bazel`, a file it includes or `.bazelrc` names the package;
+  - `MODULE.bazel`, a file it includes, `.bazelrc`, a script or a CI file names the package. A script is a shell, batch or PowerShell file, a `Makefile`, a `justfile` or a `Dockerfile`. A CI file is one under `.github/`, `.buildkite/` or `.circleci/`, or `.gitlab-ci.yml` or `azure-pipelines.yml`;
+  - a Rust crate lists `features` and another crate depends on it, because you may declare it only to turn those on;
   - a script in `package.json` may run a program of the package, or `composer.json` has scripts or allows plugins;
   - `requirements.yml` lists Ansible roles, which dx does not lock;
   - `pnpm-lock.yaml` may lack a package on purpose (see below).

@@ -620,3 +620,22 @@ fn a_lock_that_cannot_be_read_is_an_error_and_not_an_empty_table() {
         "{absent:?}"
     );
 }
+
+#[test]
+fn maven_coordinates_that_share_a_label_are_twins() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    write_file(
+        dir.path(),
+        "lock",
+        r#"{"artifacts": {"a.b:c": {"version": "1"}, "a_b:c": {"version": "2"}, "d:e": {"version": "1"}}}"#,
+    );
+    let table = HubLabels::read(Ecosystem::Maven, dir.path(), "lock", &[], &BTreeMap::new())
+        .expect("labels");
+    for (package, twins) in [
+        ("a.b:c", &["a_b:c"][..]),
+        ("a_b:c", &["a.b:c"][..]),
+        ("d:e", &[][..]),
+    ] {
+        assert_eq!(table.twins(package).collect::<Vec<_>>(), twins, "{package}");
+    }
+}

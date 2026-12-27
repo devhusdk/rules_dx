@@ -52,7 +52,7 @@ pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
     render_license_accept,
 };
-pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets};
+pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets, script_labels};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, ResolverSet, Unlocked, UnlockedManifest, lock_inputs, plan_lock_hubs,

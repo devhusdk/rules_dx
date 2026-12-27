@@ -584,6 +584,26 @@ use_repo(other, "broken")"#;
     }
 }
 
+#[test]
+fn a_shared_hub_beside_a_broken_manifest_is_an_error_not_a_missing_package() {
+    const BESIDE: &str = r#"ext.project(hub_name = "deps", lock = "//rs:uv.lock", pyproject = "//rs:pyproject.toml")"#;
+    let row = ROWS
+        .iter()
+        .find(|row| row.ecosystem == Ecosystem::Uv)
+        .expect("a row");
+    let dir = dx_test_scratch::tempdir("dx-exec-update-hub-");
+    let root = dir.path();
+    row.write(root, &format!("{}\n{BESIDE}", row.repos()));
+    write_file(root, "rs/pyproject.toml", "[project\n");
+    write_file(root, "rs/uv.lock", UV_LOCK);
+    let [_, idle] = row.idle;
+    let [_, extra] = row.extra;
+    let error = row
+        .report(root, &[row.used, idle, extra])
+        .expect_err("a broken manifest");
+    assert!(error.starts_with("read rs/pyproject.toml:"), "{error}");
+}
+
 struct Special {
     ecosystem: Ecosystem,
     files: &'static [(&'static str, &'static str)],
@@ -593,6 +613,39 @@ struct Special {
 }
 
 const SPECIAL: &[Special] = &[
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[(
+            ".github/workflows/ci.yml",
+            "jobs:\n  a:\n    steps:\n      - run: bazel run @deps//idle -- --check\n",
+        )],
+        name: "a label only a CI workflow runs",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): .github/workflows/ci.yml names it\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[("tools/run.sh", "#!/bin/sh\nbazel run \"@deps//idle\"\n")],
+        name: "a label only a script runs",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): tools/run.sh names it\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\n\n[dependencies]\nused = \"1\"\nidle = { version = \"1\", features = [\"vendored\"] }\n",
+            ),
+            (
+                "app/Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.0.0\"\ndependencies = [\"idle\", \"used\"]\n\n[[package]]\nname = \"used\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"idle\"]\n\n[[package]]\nname = \"idle\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            ),
+        ],
+        name: "a crate declared to turn on a feature",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): it may only turn on features for a crate that depends on it\n",
+    },
     Special {
         ecosystem: Ecosystem::Go,
         files: &[

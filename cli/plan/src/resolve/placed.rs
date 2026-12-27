@@ -68,6 +68,12 @@ pub(super) struct Holder<'rule> {
     pub(super) tags: &'rule BTreeSet<&'rule str>,
 }
 
+pub(super) struct Links<'rule> {
+    pub(super) data: &'rule [String],
+    pub(super) inputs: &'rule [String],
+    pub(super) upstream: Option<&'rule str>,
+}
+
 impl Holder<'_> {
     pub(super) fn holds(&self, attribute: &str) -> bool {
         if self.class == ALIAS {
@@ -102,6 +108,7 @@ impl Holder<'_> {
 pub struct Placed {
     pub(super) complete: bool,
     pub(super) files: BTreeSet<String>,
+    pub(super) unsourced: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -110,6 +117,7 @@ pub struct Unplaced {
     pub files: Vec<String>,
     pub is_uncertain: bool,
     pub unread: BTreeMap<String, String>,
+    pub unsourced: BTreeMap<String, Vec<String>>,
 }
 
 #[inline]
@@ -144,7 +152,7 @@ pub fn unplaced_files(
         Unplaced {
             is_uncertain: !found.generated.is_empty() && !placed.complete,
             files: found.generated,
-            unread: BTreeMap::new(),
+            ..Unplaced::default()
         }
     } else {
         let near = |package: &str| !covered(&trees, package);
@@ -161,6 +169,7 @@ pub fn unplaced_files(
         files,
         is_uncertain: generated.is_uncertain || programs.is_uncertain,
         unread: found.unread,
+        unsourced: programs.unsourced,
     })
 }
 
@@ -186,10 +195,24 @@ fn without_owners(
     }
     let everywhere = ask(&[EVERYTHING.to_owned()])?;
     files.retain(|file| !everywhere.files.contains(file));
+    let mut unsourced: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if everywhere.complete {
+        files.retain(|file| {
+            let Some(target) = everywhere.unsourced.get(file) else {
+                return true;
+            };
+            unsourced
+                .entry(target.clone())
+                .or_default()
+                .push(file.clone());
+            false
+        });
+    }
     Ok(Unplaced {
         is_uncertain: !files.is_empty() && !everywhere.complete,
         files,
-        unread: BTreeMap::new(),
+        unsourced,
+        ..Unplaced::default()
     })
 }
 
@@ -216,6 +239,8 @@ pub(super) struct Holders {
     passing: BTreeMap<String, BTreeSet<String>>,
     placing: BTreeSet<String>,
     unchecked: BTreeMap<String, Unchecked>,
+    upstreams: BTreeMap<String, String>,
+    used: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Holders {
@@ -225,6 +250,8 @@ impl Holders {
         self.passing.extend(other.passing);
         self.placing.extend(other.placing);
         self.unchecked.extend(other.unchecked);
+        self.upstreams.extend(other.upstreams);
+        self.used.extend(other.used);
     }
 
     pub(super) fn checked_files(&self) -> BTreeSet<String> {
@@ -232,13 +259,24 @@ impl Holders {
     }
 
     pub(super) fn placed(&self, complete: bool) -> Placed {
+        let mut files = self.files(&self.placing);
+        files.extend(file_paths(&self.listed));
+        let mut unsourced = BTreeMap::new();
+        for (rule, used) in &self.used {
+            match self.upstreams.get(rule) {
+                None => files.extend(file_paths(used)),
+                Some(target) => {
+                    for file in file_paths(used) {
+                        let _first = unsourced.entry(file).or_insert_with(|| target.clone());
+                    }
+                }
+            }
+        }
+        unsourced.retain(|file, _| !files.contains(file));
         Placed {
             complete,
-            files: self
-                .files(&self.placing)
-                .into_iter()
-                .chain(file_paths(&self.listed))
-                .collect(),
+            files,
+            unsourced,
         }
     }
 
@@ -280,10 +318,25 @@ impl Holders {
         &mut self,
         holder: &Holder<'_>,
         held: impl Iterator<Item = &'held str>,
-        inputs: impl Iterator<Item = &'held str>,
+        links: &Links<'held>,
     ) {
         if holder.lists() {
-            self.listed.extend(inputs.map(str::to_owned));
+            let data_files: BTreeSet<&String> = links.data.iter().collect();
+            let (data, used) = links
+                .inputs
+                .iter()
+                .cloned()
+                .partition(|input| data_files.contains(input));
+            self.listed.extend::<BTreeSet<String>>(data);
+            drop(self.used.insert(holder.name.to_owned(), used));
+        }
+        if let Some(upstream) = links.upstream
+            && holder.tags.contains(OWNER_TAG)
+        {
+            drop(
+                self.upstreams
+                    .insert(upstream.to_owned(), holder.name.to_owned()),
+            );
         }
         self.hold(
             holder,

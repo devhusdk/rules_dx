@@ -1015,6 +1015,7 @@ mod tests {
             Some(Placed {
                 complete: false,
                 files: BTreeSet::from(["pkg/a.py".to_owned()]),
+                ..Placed::default()
             })
         );
         let rerun = FakeQuery::new(vec![

@@ -97,13 +97,11 @@ def _field(name, value):
 def _bool(value):
     return "true" if value else "false"
 
-_CONFIGS_DIR = "core/quality/configs/"
-
 def configs_prefix(workspace_root, package):
     """Returns the path from a generated file in package to the shipped configs, in any repo."""
     depth = 3 + len(package.split("/")) + (len(workspace_root.split("/")) if workspace_root else 0)
     root = workspace_root + "/" if workspace_root else ""
-    return "../" * depth + root + _CONFIGS_DIR
+    return "../" * depth + root + "core/quality/configs/"
 
 def _shipped(tool):
     pairs = [
@@ -159,33 +157,23 @@ _SHIPPED_HEADER = """// Generated from core/quality/tools.bzl.
 pub const SHIPPED_CONFIGS: &[(&str, &str)] = &[
 """
 
-def _shipped_include(ctx, config):
-    path = config.short_path.removeprefix("../%s/" % config.owner.repo_name)
-    if not config.is_source:
-        return "../" * len(ctx.label.package.split("/")) + path
-    return configs_prefix(ctx.label.workspace_root, ctx.label.package) + path.removeprefix(_CONFIGS_DIR)
-
-def _shipped_configs_impl(ctx):
-    files = {
-        config.short_path.removeprefix("../%s/" % config.owner.repo_name).removeprefix(_CONFIGS_DIR): config
-        for config in ctx.files.configs
-    }
+def shipped_configs_rust(prefix):
+    """Returns the full text of the generated table of shipped config paths and contents."""
     paths = sorted({
         path: None
         for tool in _configured_tools()
         for path in shipped_files(tool).values()
     })
-    rows = ['    (\n        "%s",\n        include_str!("%s"),\n    ),\n' % (path, _shipped_include(ctx, files[path])) for path in paths]
-    ctx.actions.write(ctx.outputs.out, _SHIPPED_HEADER + "".join(rows) + "];\n")
+    return _SHIPPED_HEADER + "".join(['    (\n        "%s",\n        include_str!("%s%s"),\n    ),\n' % (path, prefix, path) for path in paths]) + "];\n"
 
-shipped_configs_gen = rule(
-    implementation = _shipped_configs_impl,
-    doc = "The generated table of shipped config contents.",
-    attrs = {
-        "configs": attr.label_list(allow_files = True, doc = "Every shipped config, checked in or built."),
-        "out": attr.output(mandatory = True, doc = "The Rust source that includes them."),
-    },
-)
+def shipped_configs_gen(name, out, visibility):
+    """Declares the generated table of shipped config contents as a build output."""
+    write_file(
+        name = name,
+        out = out,
+        content = shipped_configs_rust(configs_prefix(Label("//:BUILD.bazel").repo_root, native.package_name())).splitlines() + [""],
+        visibility = visibility,
+    )
 
 _SEVERITY_HEADER = """// Generated from core/quality/tools.bzl.
 

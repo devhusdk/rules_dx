@@ -22,7 +22,6 @@ rust_library(
 shipped_configs_gen(
     name = "shipped_configs_gen",
     out = "shipped_configs.rs",
-    configs = ["//core/quality/configs:files"],
     visibility = ["//visibility:private"],
 )
 

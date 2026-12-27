@@ -76,8 +76,8 @@ toml_library(
         "security.toml",
     ],
     schemas = [
-        ".dx/schema/license.schema.json",
-        ".dx/schema/security.schema.json",
+        "//cli/audit/schema:license.schema.json",
+        "//cli/audit/schema:security.schema.json",
     ],
 )
 

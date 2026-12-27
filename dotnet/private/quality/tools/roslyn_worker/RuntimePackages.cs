@@ -66,7 +66,7 @@ internal static class RuntimePackages
         {
             return root.ToJsonString() + "\n";
         }
-        var compiled = new FileInfo(program).Length > 0;
+        var compiled = File.ReadAllBytes(program).Length > 0;
         var facts = new Dictionary<string, Facts>(StringComparer.Ordinal);
         var kept = sections
             .Except(candidates)

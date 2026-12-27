@@ -972,8 +972,10 @@ impl Runner {
                 && events
                     .iter()
                     .any(|event| event.code.as_deref() == Some("tests_failed"));
-            return Ok((!tests_failed && !matches!(status.code(), Some(0i32 | 1i32)))
-                .then(|| format!("findings do not explain the {status}")));
+            return Ok(
+                (!tests_failed && !matches!(status.code(), Some(0i32 | 1i32)))
+                    .then(|| format!("findings do not explain the {status}")),
+            );
         };
         if let Some(refused) = refused(&events) {
             return Ok(Some(refused));

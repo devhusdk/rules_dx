@@ -341,11 +341,11 @@ esac
             case: "TestBuild".to_owned(),
             reason: "runs go build".to_owned(),
         };
-        for (expected, want) in [
-            (vec![named], "check"),
-            (Vec::new(), "baseline"),
-        ] {
-            let mut fixture = fixture("outside-baseline-tests", &only("check", &[red, finished], 3));
+        for (expected, want) in [(vec![named], "check"), (Vec::new(), "baseline")] {
+            let mut fixture = fixture(
+                "outside-baseline-tests",
+                &only("check", &[red, finished], 3),
+            );
             fixture.repo.expect_findings = Some(expect("finds an import"));
             fixture.repo.expect_failed_tests = expected;
             assert_eq!(report_of(&fixture)["repos"][0]["first_failing_step"], want);

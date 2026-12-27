@@ -131,7 +131,7 @@ func setIncludes(args language.GenerateArgs, gen []*rule.Rule) error {
 		if selfContained(r) {
 			inherited = crateCompileData(args.File, unitTestOf(r))
 		}
-		files := slices.DeleteFunc(slices.Clone(includesOf(r)), func(file string) bool { return !ownsFile(args, file) })
+		files := slices.DeleteFunc(slices.Clone(includesOf(r)), func(file string) bool { return !common.OwnsFile(args, file) })
 		merged, ok := entries.Inherit(old, inherited, files, missing)
 		switch {
 		case !ok:
@@ -184,16 +184,4 @@ func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 	}
 	return slices.ContainsFunc(sources, func(src string) bool { return src != "" && entries.Gone(src) }) &&
 		entries.CouldHaveWritten(r.Attr(compileDataAttr), crates)
-}
-
-func ownsFile(args language.GenerateArgs, file string) bool {
-	if !common.IsFile(args.Config, path.Join(args.Rel, file)) {
-		return false
-	}
-	for dir := path.Dir(file); dir != "."; dir = path.Dir(dir) {
-		if dir == ".." || common.HasBuildFile(args.Config, path.Join(args.Rel, dir)) {
-			return false
-		}
-	}
-	return true
 }

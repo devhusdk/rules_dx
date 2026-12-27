@@ -21,19 +21,14 @@ const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:
 
 const unnamedHint = "name the handwritten elixir_app, for example after its application, so dx generate can merge into it"
 
-func ruleKind() rule.KindInfo {
-	return rule.KindInfo{
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"deps": true,
-			"srcs": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	}
+func ruleKind(extraMergeable ...string) rule.KindInfo {
+	info := common.LibraryKindInfo(extraMergeable...)
+	info.MatchAttrs = nil
+	return info
 }
 
 var elixirKinds = map[string]rule.KindInfo{
-	AppKind:  ruleKind(),
+	AppKind:  ruleKind("data"),
 	TestKind: ruleKind(),
 }
 
@@ -163,13 +158,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var result language.GenerateResult
 	if len(lib) > 0 {
-		imports, externalErr := external(args.Dir, lib)
+		imports, infos, externalErr := external(args.Dir, lib)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
+		data, dataErr := compileData(args, lib, infos)
+		if dataErr != nil {
+			return fail("%v", dataErr)
+		}
+		entries := common.NewEntries(args, kinds)
 		for _, app := range names {
 			r := rule.NewRule(AppKind, app)
 			r.SetAttr("srcs", lib)
+			entries.Set(r, "data", data, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
 			if app != mix.App {
 				r.SetAttr("app_name", mix.App)
 			}
@@ -185,7 +186,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if len(tests) > 0 {
-		imports, externalErr := external(args.Dir, tests)
+		imports, _, externalErr := external(args.Dir, tests)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
@@ -210,16 +211,36 @@ func underTestDir(r *rule.Rule) bool {
 	return true
 }
 
-func external(root string, files []string) ([]common.ImportRef, error) {
+func external(root string, files []string) ([]common.ImportRef, []fileInfo, error) {
 	infos := make([]fileInfo, 0, len(files))
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		infos = append(infos, analyze(content))
 	}
-	return importsOf(infos), nil
+	return importsOf(infos), infos, nil
+}
+
+func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]string, error) {
+	data, err := common.ProjectFiles(args, LibDir, MixFile, func(file string) bool {
+		return !IsLibSource(file) && !strings.HasPrefix(path.Base(file), ".")
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, info := range infos {
+		for _, text := range info.strings {
+			for _, file := range []string{path.Join(path.Dir(lib[i]), text), path.Clean(text)} {
+				if !IsLibSource(file) && !strings.HasPrefix(file, "priv/") && common.OwnsFile(args, file) {
+					data = append(data, file)
+				}
+			}
+		}
+	}
+	slices.Sort(data)
+	return slices.Compact(data), nil
 }
 
 func importsOf(infos []fileInfo) []common.ImportRef {

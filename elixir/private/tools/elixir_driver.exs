@@ -118,12 +118,23 @@ defmodule DxElixirDriver do
     end
   end
 
-  defp elixirc(out, args) do
+  defp elixirc(out, [package | args]) do
     {erl_libs, rest} = erl_libs(args, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
+    srcs = Enum.map(srcs, &Path.expand/1)
 
-    System.cmd(erl(), elixir_args(["+elixirc", "-o", out | opts ++ srcs]),
-      env: [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)],
+    System.cmd(
+      erl(),
+      [
+        "-eval",
+        "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
+        | elixir_args(["+elixirc", "-o", Path.expand(out) | opts ++ srcs])
+      ],
+      cd: if(File.dir?(package), do: package, else: "."),
+      env: [
+        {"ERL_COMPILER_OPTIONS", "deterministic"},
+        {"ERL_CRASH_DUMP_BYTES", "0"} | erl_libs_env(erl_libs)
+      ],
       stderr_to_stdout: true
     )
   end
@@ -305,6 +316,8 @@ defmodule DxBeamScrub do
     <<byte_size(body)::32, :zlib.compress(body)::binary>>
   end
 
+  defp chunk(~c"Line", data, cwd), do: line_files(data, cwd <> "/")
+
   defp chunk(id, data, cwd) when id in [~c"Dbgi", ~c"Docs"] do
     :erlang.term_to_binary(scrub(:erlang.binary_to_term(data), cwd), [
       :compressed,
@@ -313,6 +326,19 @@ defmodule DxBeamScrub do
   end
 
   defp chunk(_, data, _), do: data
+
+  defp line_files(data, prefix) do
+    case :binary.match(data, prefix) do
+      {at, length} ->
+        <<before::binary-size(^at - 2), size::16, _::binary-size(^length),
+          rest::binary>> = data
+
+        <<before::binary, size - length::16, line_files(rest, prefix)::binary>>
+
+      :nomatch ->
+        data
+    end
+  end
 
   defp cwd_in_strings?(chunks, cwd) do
     {_, strings} = List.keyfind(chunks, ~c"StrT", 0, {~c"StrT", ""})

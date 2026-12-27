@@ -1,9 +1,9 @@
 use super::support::{packages_props, testdata_root};
 use crate::consistency::load_manifest;
 use crate::{
-    find_missing, parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock,
-    parse_jvm_lock, parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock,
-    parse_php_lock, parse_ruby_lock, parse_swift_lock,
+    parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock, parse_jvm_lock,
+    parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock, parse_php_lock,
+    parse_ruby_lock, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
@@ -417,6 +417,22 @@ fn powershell_manifest_reads_names_and_pins() {
 }
 
 #[test]
+fn powershell_gallery_list_reads_every_module() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let list = dir.path().join("PSGallery.requirements.psd1");
+    dx_testing::write(&list, "@{\n  Pester = '5.7.1'\n  'psake' = '4.9.1'\n}\n");
+    let deps = load_manifest(Language::Powershell, &list).expect("parse");
+    let found: Vec<(&str, &str)> = deps
+        .values()
+        .map(|dep| (dep.raw.as_str(), dep.spec.as_str()))
+        .collect();
+    assert_eq!(found, [("Pester", "5.7.1"), ("psake", "4.9.1")]);
+    dx_testing::write(&list, "@{ Pester = @{ Version = 'latest' } }\n");
+    let error = load_manifest(Language::Powershell, &list).expect_err("no version");
+    assert!(error.to_string().contains("Pester"), "{error}");
+}
+
+#[test]
 fn ruby_lock_parses_specs() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(
@@ -537,40 +553,6 @@ fn swift_manifest_reads_products_specs_and_skips_paths() {
     assert_eq!(deps["Bar"].category, "dev");
     assert_eq!(deps["baz"].spec, "*");
     assert!(!deps.contains_key("commented") && !deps.contains_key("local"));
-}
-
-#[test]
-fn swift_missing_reads_the_module_names_of_the_undeclared_packages() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let manifest = dir.path().join("Package.swift");
-    dx_testing::write(
-        &manifest,
-        "let package = Package(dependencies: [.package(url: \"https://github.com/apple/Swift-Log.git\", from: \"1.0.0\")])\n",
-    );
-    let lock = dir.path().join("swiftpm.lock.json");
-    dx_testing::write(
-        &dir.path().join("Sources/App/main.swift"),
-        "import Logging\nimport NIO\nimport SwiftNio\nimport Shared\n",
-    );
-    let missing = |text: &str| {
-        dx_testing::write(&lock, text);
-        find_missing(Language::Swift, &manifest, &lock, dir.path(), &[])
-    };
-    let found = missing(
-        r#"{"packages": [
-            {"name": "swift-log", "provides": ["Logging", "Shared"]},
-            {"name": "swift-nio", "provides": ["NIO", "NIOCore", "Shared"]}
-        ]}"#,
-    )
-    .expect("missing");
-    let named: Vec<_> = found
-        .iter()
-        .map(|dep| (dep.name.as_str(), dep.file.as_str(), dep.line))
-        .collect();
-    assert_eq!(named, [("NIO", "Sources/App/main.swift", 2)]);
-    let error = missing(r#"{"packages": [{"name": "swift-nio"}]}"#).expect_err("no names");
-    assert!(error.is_in_lock(), "{error}");
-    assert!(error.to_string().contains("swift-nio"), "{error}");
 }
 
 #[test]

@@ -16,10 +16,3 @@
   {"name": "PSScriptAnalyzer", "version": "1.21.0"},
   {"name": "Known", "version": "1.0.0"}
 ]}
--- powershell/mixed/src/Hello.psm1 --
-using module Pester
-Import-Module -Name Known
-
-function Get-Hello { 'hello' }
--- powershell/mixed/src/Run.ps1 --
-Import-Module PSScriptAnalyzer

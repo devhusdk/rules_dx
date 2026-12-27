@@ -230,7 +230,9 @@ fn name_in_extension<'name>(
     })
 }
 
-fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
+#[must_use]
+#[inline]
+pub fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
     let Some(name) = hub.name.as_deref() else {
         return Some(0);
     };

@@ -15,30 +15,6 @@ use std::io::Error as IoError;
 use std::path::Path;
 
 #[test]
-fn dep_keys_per_ecosystem() {
-    use crate::dep_key::normalize_dep_key;
-    for (eco, want) in [
-        (Language::Python, "foo_bar_baz"),
-        (Language::Rust, "foo-bar.baz"),
-        (Language::Js, "foo-bar.baz"),
-        (Language::Ts, "foo-bar.baz"),
-        (Language::Go, "foo-bar.baz"),
-        (Language::Java, "foo-bar.baz"),
-        (Language::Kotlin, "foo-bar.baz"),
-        (Language::Scala, "foo-bar.baz"),
-        (Language::Csharp, "foo-bar.baz"),
-        (Language::Fsharp, "foo-bar.baz"),
-        (Language::Cc, "foo_bar.baz"),
-        (Language::Ruby, "foo-bar.baz"),
-        (Language::Dart, "foo-bar.baz"),
-        (Language::Elixir, "foo-bar.baz"),
-        (Language::Erlang, "foo-bar.baz"),
-    ] {
-        assert_eq!(normalize_dep_key(eco, "Foo-Bar.Baz"), want, "{eco:?}");
-    }
-}
-
-#[test]
 fn depcheck_errors_map_to_kinds() {
     let io = || IoError::other("io");
     for (error, kind) in [

@@ -1473,7 +1473,10 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
-    patches = ["//patches/java_tools:declared_class_path.patch"],
+    patches = [
+        "//patches/java_tools:declared_class_path.patch",
+        "//patches/java_tools:module_source_path.patch",
+    ],
     pins = "//java:pins.json",
 )
 dx_pins.archive(

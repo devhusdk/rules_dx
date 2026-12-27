@@ -105,6 +105,7 @@ check_logs(
         ":old_guava",
         ":option_processor",
         "//core/quality/configs/errorprone:config.flags",
+        "//java/tests/fixtures/modules/text/src/main/java",
         "@dx_error_prone//jar",
         "@dx_error_prone_dataflow//jar",
     ],

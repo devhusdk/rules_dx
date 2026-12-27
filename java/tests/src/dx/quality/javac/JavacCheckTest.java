@@ -20,6 +20,7 @@ public final class JavacCheckTest {
     clean();
     CompilerChecks.strictFlagsLogs(
         log("strict_clean"), log("strict_dirty"), "compiler.warn.raw.class.use");
+    module();
     typeError();
     werror();
     unmatchedProcessorOption();
@@ -38,6 +39,12 @@ public final class JavacCheckTest {
     final String log = log("clean");
     expect(log.contains(EXIT_OK), "clean exits 0", log);
     expect(log.contains(NO_DIAGNOSTICS), "clean has no diagnostics", log);
+  }
+
+  private static void module() throws IOException {
+    final String log = log("module");
+    expect(log.contains(EXIT_OK), "a module finds the modules it requires", log);
+    expect(log.contains(NO_DIAGNOSTICS), "a module has no diagnostics", log);
   }
 
   private static void typeError() throws IOException {

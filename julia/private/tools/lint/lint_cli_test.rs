@@ -4,10 +4,27 @@ mod tests {
     use dx_testing::assert_exit_code;
     use dx_testing::{env_file, resolve_runfiles};
     use std::fs;
-    use std::process::Command;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
     use std::sync::OnceLock;
 
     const FIXTURES: [&str; 3] = ["buggy.jl", "clean.jl", "unicode.jl"];
+
+    fn lint(dir: &Path, report: &Path, config: &Path, files: &[PathBuf]) -> Output {
+        Command::new(env_file("JULIA_LINT"))
+            .arg("--root")
+            .arg(dir)
+            .arg("--scratch")
+            .arg(dir.join("work"))
+            .arg("--report")
+            .arg(report)
+            .arg("--config")
+            .arg(config)
+            .args(files)
+            .env("TMPDIR", dir)
+            .run_output()
+            .unwrap_or_else(|error| panic!("spawn: {error}"))
+    }
 
     fn lint_all() -> String {
         let scratch = dx_test_scratch::tempdir("julia-lint");
@@ -26,15 +43,9 @@ mod tests {
             })
             .collect();
         let report = dir.join("report.json");
-        let out = Command::new(env_file("JULIA_LINT"))
-            .arg("--scratch")
-            .arg(dir.join("work"))
-            .arg("--report")
-            .arg(&report)
-            .args(&files)
-            .env("TMPDIR", dir)
-            .run_output()
-            .unwrap_or_else(|error| panic!("spawn: {error}"));
+        let config = dir.join("mine.toml");
+        fs::write(&config, "").unwrap();
+        let out = lint(dir, &report, &config, &files);
         assert_exit_code(&out, 0);
         fs::read_to_string(report).unwrap()
     }
@@ -71,6 +82,47 @@ mod tests {
     fn columns_count_characters_not_bytes() {
         let body = report_of("unicode.jl");
         assert!(body.contains("\"line\":3,\"col\":17"), "{body}");
+    }
+
+    #[test]
+    fn the_config_applies_from_the_root() {
+        let scratch = dx_test_scratch::tempdir("julia-lint-config");
+        let dir = scratch.path();
+        let source = resolve_runfiles("_main/julia/private/tools/lint/testdata/buggy.jl");
+        let files = [dir.join("src").join("buggy.jl")];
+        fs::create_dir_all(dir.join("src")).unwrap();
+        assert!(fs::copy(&source, &files[0]).unwrap() > 0u64);
+        let config = dir.join("mine.toml");
+        let report = dir.join("report.json");
+        let rule = "\"rule\":\"index_from_length\"";
+        for (text, code, found, printed) in [
+            ("[rules]\nindex_from_length = \"warning\"\n", 0i32, true, ""),
+            ("[rules]\nindex_from_length = \"off\"\n", 0i32, false, ""),
+            ("exclude = [\"src/**\"]\n", 0i32, false, ""),
+            ("exclude = [\"test/**\"]\n", 0i32, true, ""),
+            (
+                "[[override]]\npaths = [\"src/**\"]\nrules = { index_from_length = \"off\" }\n",
+                0i32,
+                false,
+                "",
+            ),
+            ("no_such_key = 1\n", 2i32, false, "no_such_key"),
+            (
+                "[rules]\nno_such_rule = \"off\"\n",
+                2i32,
+                false,
+                "no_such_rule",
+            ),
+        ] {
+            fs::write(&report, "").unwrap();
+            fs::write(&config, text).unwrap();
+            let out = lint(dir, &report, &config, &files);
+            assert_exit_code(&out, code);
+            let body = fs::read_to_string(&report).unwrap();
+            assert_eq!(body.contains(rule), found, "{text}: {body}");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains(printed), "{text}: {stderr}");
+        }
     }
 
     #[test]

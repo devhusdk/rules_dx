@@ -470,7 +470,13 @@ TOOLS = [
         id = "qmlformat",
         suppressions = NO_MARKERS,
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], ships_config = True, unread = [".qmlformat.ini"]),
+        config = config(
+            suffixes = [".qmlformat.ini"],
+            files = [".qmlformat.ini"],
+            ext = "qmlformat.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -488,7 +494,13 @@ TOOLS = [
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], ships_config = True, unread = [".qmllint.ini"]),
+        config = config(
+            suffixes = [".qmllint.ini"],
+            files = [".qmllint.ini"],
+            ext = "qmllint.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

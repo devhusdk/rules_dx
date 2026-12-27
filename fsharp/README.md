@@ -115,6 +115,9 @@ dx.tools(language = "fsharp", format = ["-fantomas"])
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
 
+To choose your own lint rules, put a `fsharplint.json` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
 `fsc` compiles each target a second time with the pinned F# compiler and
 reports its `FS` diagnostics. It checks every framework in a
 `target_frameworks` list. When `target_frameworks` is a `select()`, only the

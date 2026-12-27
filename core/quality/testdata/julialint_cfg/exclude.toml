@@ -1,0 +1,4 @@
+exclude = ["**/julialint_root/test/**"]
+
+[rules]
+const_if_condition = "off"

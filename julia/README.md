@@ -117,7 +117,9 @@ All these tools and `typos` run by default:
 - A syntax error is reported with its line and column, and the file is never
   rewritten.
 - Lint findings are named `julialint/<code>` at their line and column. The
-  linter works offline and reads only the files dx passes.
+  linter works offline and reads only the files dx passes. To choose your own
+  rules, put a `JuliaLint.toml` in the workspace root. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 - JET findings are reported at their line. An error that a package or Julia's
   own library has for every caller is not reported, and neither is a function
   that only throws. A wrong call that fails inside a package is reported at

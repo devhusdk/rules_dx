@@ -30,6 +30,7 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestClass      bool
+	SbtFrameworks  []SbtFramework
 	Binary         bool
 	Binaries       *BinarySpec
 	Friends        bool
@@ -151,8 +152,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				for _, r := range result.Gen {
-					if s.TestClass && r.Kind() == tests.Kind {
-						setJVMRunner(args, r)
+					switch {
+					case tests == nil || r.Kind() != tests.Kind:
+					case s.TestClass:
+						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+					case len(s.SbtFrameworks) > 0:
+						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
 				}
 				return result
@@ -217,7 +222,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
-		} else if s.Dotnet {
+		} else if s.Dotnet || len(s.SbtFrameworks) > 0 {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()

@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:resolve_regexp java ^sbt[.]testing$ @dx_sbt_test_interface//jar
+
+java_library(
+    name = "test_jar",
+    srcs = ["src/dx/scala/TestJar.java"],
+    visibility = ["//visibility:private"],
+    deps = ["@rules_java//java/runfiles"],
+)
+
+java_library(
+    name = "junit_platform_runner",
+    srcs = ["src/dx/scala/JUnitPlatformRunner.java"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":test_jar",
+        "//java/private/junit:platform_runner",
+    ],
+)
+
+java_library(
+    name = "sbt_runner",
+    srcs = [
+        "src/dx/scala/SbtRunner.java",
+        "src/dx/scala/Suites.java",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":test_jar",
+        "@dx_sbt_test_interface//jar",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

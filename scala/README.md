@@ -56,6 +56,27 @@ attributes pass through to `rules_scala`.
 
 ## Tests
 
+A `scala_test` runs ScalaTest suites. For another test framework, set `runner`:
+
+| Framework | `runner` | `runtime_deps` |
+| --- | --- | --- |
+| MUnit, uTest | `sbt` | none |
+| ZIO Test, specs2 and others that run in sbt | `sbt` | the library that connects it to sbt, such as `zio-test-sbt` |
+| JUnit Jupiter | `junit_platform` | the Jupiter engine and the JUnit launcher |
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "greet_suite",
+    srcs = ["GreetSuite.scala"],
+    runner = "sbt",
+    deps = ["@maven//:org_scalameta_munit_2_13"],
+)
+```
+
+`dx generate` writes all of this for you.
+
 A `scala_test` whose suites have no test fails. A filter that matches nothing,
 or an ignored test, does not. The same holds for a `main_class` of
 `org.junit.platform.console.ConsoleLauncher`, the JUnit console launcher.

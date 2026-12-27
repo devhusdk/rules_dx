@@ -1,6 +1,7 @@
 package common
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
 const definitionSuffix = "#definition"
@@ -70,6 +72,32 @@ func UnqualifiedNames(packages, names, imports []string) []Unqualified {
 		return nil
 	}
 	return []Unqualified{{Packages: packages, Names: names}}
+}
+
+var qualifiedClassRe = regexp.MustCompile(`^[a-z_][\w$]*(?:\.[a-z_][\w$]*)*\.[A-Z][\w$]*$`)
+
+func (p *ParsedSource) AddQualifiedClasses(tree *treesitter.Tree, kinds ...string) {
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		if strings.HasPrefix(kind, "import_") || strings.HasPrefix(kind, "package_") {
+			return false
+		}
+		if !slices.Contains(kinds, kind) {
+			return true
+		}
+		name, _, _ := strings.Cut(tree.Dotted(n), "<")
+		name = strings.TrimPrefix(name, "_root_.")
+		first, _, _ := strings.Cut(name, ".")
+		if !qualifiedClassRe.MatchString(name) || first == "this" || first == "super" || slices.Contains(p.Imports, name) {
+			return true
+		}
+		if p.Conditional == nil {
+			p.Conditional = make(map[string]bool)
+		}
+		p.Conditional[name] = true
+		p.Imports = append(p.Imports, name)
+		return true
+	})
 }
 
 func StartsLower(name string) bool {

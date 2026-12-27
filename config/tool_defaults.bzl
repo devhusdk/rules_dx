@@ -202,6 +202,7 @@ HELPER_DEFAULTS = {
     "helper_scala_dependency_analyzer": "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
     "helper_scalac_check": "@dx_prebuilt//:scalac_check",
     "helper_scaladoc_extract": "@dx_prebuilt//:scaladoc_extract",
+    "helper_schema_extract": "@dx_prebuilt//dx:schema_extract",
     "helper_svelte_component_meta": "//javascript/private/quality/bin:svelte_component_meta",
     "helper_svelte_tsc": "//javascript/private/quality/bin:svelte_tsc",
     "helper_swift_extract": "@dx_prebuilt//dx:swift_extract",

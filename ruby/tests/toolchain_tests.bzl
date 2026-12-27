@@ -192,10 +192,7 @@ _fake_ruby = rule(
 
 _NO_CC_TOOLCHAIN = {
     "//command_line_option:extra_execution_platforms": [str(Label("//ruby/tests:linux_without_cc_toolchain"))],
-    "//command_line_option:extra_toolchains": [
-        str(Label("//ruby/tests:any_host_ruby")),
-        str(Label("//ruby/tests:any_host_java")),
-    ],
+    "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_ruby"))],
 }
 
 _missing_cc_toolchain_test = failure_test_rule(_NO_CC_TOOLCHAIN)
@@ -232,12 +229,11 @@ def ruby_missing_cc_toolchain_tests(name, size):
             ruby = "%s_%s" % (name, ruby),
             tags = ["manual"],
         )
-    for tool, toolchain_type in [("ruby", _TOOLCHAIN_TYPE), ("java", "@bazel_tools//tools/jdk:runtime_toolchain_type")]:
-        native.toolchain(
-            name = "any_host_" + tool,
-            toolchain = name + "_ruby",
-            toolchain_type = toolchain_type,
-        )
+    native.toolchain(
+        name = "any_host_ruby",
+        toolchain = name + "_ruby",
+        toolchain_type = _TOOLCHAIN_TYPE,
+    )
     _missing_cc_toolchain_test(
         name = name + "_ruby_test",
         expected_failure_substring = "compiles its native gems with a C++ toolchain, and none is registered",
@@ -286,10 +282,7 @@ def _no_gem_compiler_impl(ctx):
     return analysistest.end(env)
 
 def _for_platform(platform):
-    return {
-        "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_java"))],
-        "//command_line_option:platforms": [str(platform)],
-    }
+    return {"//command_line_option:platforms": [str(platform)]}
 
 _gem_compiler_test = platform_analysistest(_gem_compiler_impl, config_settings = _for_platform(Label("//tools/platforms:linux_riscv64")))
 

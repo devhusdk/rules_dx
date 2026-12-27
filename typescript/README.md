@@ -89,6 +89,13 @@ do without it; `dx generate` does so when the config does not set
 `isolatedDeclarations`. On Windows, a target with `False` can fail with
 `TS5033` when it imports a file of another target. Every rule that compiles also writes `.d.ts` files, unless you set `declaration = False`.
 
+Some exports have a type that a `.d.ts` file cannot name, for example one that
+its module does not export. `tsc` reports `TS4082`, `TS4023` or `TS2742` for
+them. The build then uses the source text as the `.d.ts` file, so the targets
+that import it still check against the real types. To get the error instead, set
+`"declaration": true` in the `tsconfig.json` or `declaration = True` on the
+target.
+
 The attributes of the target decide what it writes, not the `tsconfig.json`.
 So a config made for a bundler, such as the one of Astro or Vite, works
 unchanged: `noEmit`, `allowJs`, `composite`, `sourceMap`, `outDir` and similar

@@ -18,5 +18,9 @@
 	"quality": {
 		"bzl": "thrift/private/quality:thrift.bzl",
 		"file_extensions": [".thrift"]
+	},
+	"docs": {
+		"bzl": "tools/docs/schema:aspect.bzl",
+		"aspects": ["real_thrift_docs_aspect"]
 	}
 }

@@ -16,6 +16,7 @@ const (
 	junitPlatform = "junit_platform"
 	kotlinTest    = "kotlin.test"
 	junitDepsAttr = "runtime_deps"
+	scalaTest     = "org.scalatest"
 )
 
 var junitPlatformPackages = []string{"org.junit.jupiter.engine", "org.junit.platform.launcher.core"}
@@ -49,7 +50,61 @@ func junitPlatformLabels(c *config.Config) []string {
 	return UnionStrings(out, nil)
 }
 
-func setJVMRunner(args language.GenerateArgs, r *rule.Rule) {
+type SbtFramework struct {
+	Import  string
+	Package string
+}
+
+type jvmRunner struct {
+	name     string
+	selected bool
+	deps     []string
+}
+
+func junitRunner(c *config.Config, junit string) jvmRunner {
+	labels := junitPlatformLabels(c)
+	if junit == kotlinTest {
+		junit = ""
+		if hasMavenPackage(c, kotlinTestJupiter) {
+			junit = junitJupiter
+		}
+	}
+	return jvmRunner{
+		name:     junitPlatform,
+		selected: len(labels) > 0 && (junit == junitJupiter || junit == "" && !hasMavenPackage(c, junit4)),
+		deps:     labels,
+	}
+}
+
+func sbtRunner(c *config.Config, sources []ParsedSource, frameworks []SbtFramework) jvmRunner {
+	uses := func(name string) bool {
+		return slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.uses(name) })
+	}
+	if uses(scalaTest) {
+		return jvmRunner{}
+	}
+	used := slices.DeleteFunc(slices.Clone(frameworks), func(f SbtFramework) bool { return !uses(f.Import) })
+	if len(used) == 0 && !hasMavenPackage(c, scalaTest) {
+		used = frameworks
+	}
+	runner := jvmRunner{name: "sbt"}
+	for _, framework := range used {
+		labels, _ := ExternalLabels(c, "maven", framework.Package)
+		known, _ := ExternalLabels(c, "maven", framework.Import)
+		runner.selected = runner.selected || len(labels) > 0
+		for _, label := range labels {
+			if !slices.Contains(known, label) {
+				runner.deps = UnionStrings(runner.deps, []string{label.String()})
+			}
+		}
+	}
+	if !runner.selected && uses("org.junit.jupiter") {
+		return junitRunner(c, junitJupiter)
+	}
+	return runner
+}
+
+func setJVMRunner(args language.GenerateArgs, r *rule.Rule, runner jvmRunner) {
 	old := rule.NewRule(r.Kind(), r.Name())
 	if args.File != nil {
 		if i := slices.IndexFunc(args.File.Rules, func(old *rule.Rule) bool { return old.Kind() == r.Kind() && old.Name() == r.Name() }); i >= 0 {
@@ -59,32 +114,24 @@ func setJVMRunner(args language.GenerateArgs, r *rule.Rule) {
 	if old.Attr("main_class") != nil || old.Attr("use_testrunner") != nil {
 		return
 	}
-	labels := junitPlatformLabels(args.Config)
-	junit := As[string](r.PrivateAttr(junitKey))
-	if junit == kotlinTest {
-		junit = ""
-		if hasMavenPackage(args.Config, kotlinTestJupiter) {
-			junit = junitJupiter
-		}
-	}
 	switch {
-	case len(labels) > 0 && (junit == junitJupiter || junit == "" && !hasMavenPackage(args.Config, junit4)):
-		r.SetAttr(runnerAttr, junitPlatform)
 	case old.Attr(runnerAttr) != nil:
 		r.SetAttr(runnerAttr, old.Attr(runnerAttr))
+	case runner.selected:
+		r.SetAttr(runnerAttr, runner.name)
 	}
-	if r.AttrString(runnerAttr) != junitPlatform || len(labels) == 0 {
+	if r.AttrString(runnerAttr) != runner.name || len(runner.deps) == 0 {
 		return
 	}
 	if old.Attr(junitDepsAttr) == nil {
-		r.SetAttr(junitDepsAttr, labels)
+		r.SetAttr(junitDepsAttr, runner.deps)
 		return
 	}
 	list, literal := old.Attr(junitDepsAttr).(*build.ListExpr)
 	if !literal {
 		return
 	}
-	for _, label := range labels {
+	for _, label := range runner.deps {
 		if !slices.ContainsFunc(list.List, func(item build.Expr) bool { return SameExpr(item, rule.ExprFromValue(label)) }) {
 			list.List = append(list.List, rule.ExprFromValue(label))
 			old.SetAttr(junitDepsAttr, list)

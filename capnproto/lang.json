@@ -19,5 +19,9 @@
 		"bzl": "capnproto/private/quality:capnproto.bzl",
 		"family": "capnp",
 		"file_extensions": [".capnp"]
+	},
+	"docs": {
+		"bzl": "tools/docs/schema:aspect.bzl",
+		"aspects": ["real_capnproto_docs_aspect"]
 	}
 }

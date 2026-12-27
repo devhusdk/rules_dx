@@ -1,0 +1,9 @@
+filegroup(
+    name = "files",
+    srcs = glob([
+        "flang-rt/**",
+        "flang/**",
+        "libc/**",
+    ]),
+    visibility = ["//visibility:public"],
+)

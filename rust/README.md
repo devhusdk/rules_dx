@@ -240,7 +240,10 @@ rust_test(
 When a test runs a program of its own Cargo package, name the program in
 `cargo_binaries`. The test then finds its path in `CARGO_BIN_EXE_<name>`, as
 with `cargo test`. `dx generate` writes it for you when the test names the
-program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`:
+program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`. When the
+test works out the name as it runs, `dx generate` lists every program of the
+package. If the test is in a folder with its own `BUILD.bazel`, write
+`cargo_binaries` yourself, and make the program visible to that folder:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
@@ -258,7 +261,9 @@ rust_test(
 ```
 
 `env!` gives a path from the folder where the test starts. To run the program
-from another folder, read the full path with `std::env::var`.
+from another folder, read the full path with `std::env::var`. With
+`use_libtest_harness = False`, that path also starts at the folder of the test,
+so join it to `std::env::current_dir()` first.
 
 ## Debug symbols and SBOM
 

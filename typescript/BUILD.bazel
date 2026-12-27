@@ -6,7 +6,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "defs.bzl",
-    "extensions.bzl",
     "proto.bzl",
     "README.md",
     "lang.json",
@@ -40,7 +39,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
         "proto.bzl",
     ],
     visibility = ["//visibility:public"],

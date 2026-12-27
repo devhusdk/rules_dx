@@ -58,7 +58,11 @@ const JS_MODULE: &str = "aspect_rules_js";
 
 const PY_MODULE: &str = "rules_py";
 
-const DX_UV_EXTENSIONS: [&str; 3] = ["uv", "quality_uv", "grpc_uv"];
+const DX_UV_EXTENSIONS: [(&str, &str); 3] = [
+    ("python", "uv"),
+    ("python/private", "quality_uv"),
+    ("python/private", "grpc_uv"),
+];
 
 const GAZELLE_MODULE: &str = "gazelle";
 
@@ -157,6 +161,7 @@ pub fn is_lock_extension(module: &str, extension: &str) -> bool {
         .chain(
             DX_UV_EXTENSIONS
                 .into_iter()
+                .map(|(_, name)| name)
                 .chain([DX_MAVEN_EXTENSION])
                 .map(|name| (RULES_DX, name)),
         )

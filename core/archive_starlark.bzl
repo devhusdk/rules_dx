@@ -1,6 +1,6 @@
 """Repository rule that copies the Starlark files of pinned archives, so tests read them without loading their packages."""
 
-visibility(["//core/tests"])
+visibility(["//core/private", "//core/tests"])
 
 _BUILD = """exports_files(["archives.json"])
 

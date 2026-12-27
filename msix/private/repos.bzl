@@ -5,7 +5,7 @@ load("//core:pinned_archive.bzl", "pinned_archive")
 load("//core:repo.bzl", "hub_repo")
 load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_SHA256", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "LICENSE_URL", "TOOL_ARCHES")
 
-visibility(["//msix", "//msix/tests"])
+visibility(["//msix/tests"])
 
 HUB_NAME = "dx_msix_tools"
 

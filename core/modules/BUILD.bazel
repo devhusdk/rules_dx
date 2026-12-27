@@ -438,6 +438,7 @@ write_source_files(
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
+        "//patches/rules_py:update_pbs_index",
         "//python/tests:update_stdlib_bytecode",
         "//tools/ci/maintenance:update",
     ] + select({

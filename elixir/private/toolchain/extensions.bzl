@@ -3,7 +3,7 @@
 load(":pins.bzl", "CREDO_PACKAGES", "ELIXIR", "ELIXIR_VERSION")
 load(":repos.bzl", "CREDO_NAME", "DIST_NAME", "credo_repo", "dist_repo")
 
-visibility(["//elixir"])
+visibility("private")
 
 def _elixir_impl(mctx):
     dist_repo(

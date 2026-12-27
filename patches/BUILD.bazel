@@ -25,6 +25,18 @@ rust_test(
     crate = ":module_patches",
 )
 
+rust_binary(
+    name = "pbs_index",
+    srcs = ["src/pbs_index.rs"],
+    visibility = ["//patches/rules_py:__pkg__"],
+    deps = ["@dx_crates//serde_json"],
+)
+
+rust_test(
+    name = "pbs_index_test",
+    crate = ":pbs_index",
+)
+
 run_binary(
     name = "module_patches_data",
     srcs = [

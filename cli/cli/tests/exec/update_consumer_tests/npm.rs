@@ -2,6 +2,7 @@ use super::harness::Outcomes;
 use super::harness::consumer_harness;
 use super::harness::outcomes;
 use super::harness::read_bytes;
+use super::harness::rewrite_lock;
 use super::harness::run_with;
 use super::harness::set_outcomes;
 use super::harness::uv_call;
@@ -127,6 +128,7 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
     .map(|rel| read_bytes(&harness, rel))
     .collect();
     let runner = ScriptRunner::new(&[]);
+    rewrite_lock(&runner, &harness, "consumer-npm/web/pnpm-lock.yaml");
     let (code, out, err) = run_with(
         &["update", "--apply", "web", "--output=json"],
         &runner,
@@ -166,6 +168,7 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
         "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\n    \"@types/node\": \"^20.0.0\",\n    \"react\": \"^18.0.0\"\n  }\n}\n",
     );
     let runner_4 = ScriptRunner::new(&[]);
+    rewrite_lock(&runner_4, &harness, "consumer-npm/web/pnpm-lock.yaml");
     let (code_20, out_4, err_20) = run_with(
         &[
             "update",

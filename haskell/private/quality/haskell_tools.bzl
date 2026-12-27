@@ -70,7 +70,6 @@ TOOLS = [
             row(
                 capability = "lint",
                 classes = ["haskell"],
-                off = "It looks at one target at a time, so it reports every export of a library (#20738).",
                 context = "target_coupled",
                 family = "haskell",
                 fix = "check_only",

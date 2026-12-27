@@ -1066,7 +1066,8 @@ fn weeder_step(
     let config = staged_path(input.scratch_root, super::weeder::CONFIG_FILE);
     made.files.push((
         tokenized(TOOL, root, config.as_os_str())?,
-        super::weeder::DEFAULT_CONFIG.to_owned(),
+        super::weeder::config(&input.tool.args, input.staged)
+            .map_err(|message| execution(TOOL, message))?,
     ));
     let hie = staged_path(input.scratch_root, super::weeder::HIE_REL);
     Ok(vec![commands::weeder_check(

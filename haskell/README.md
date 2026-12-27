@@ -91,19 +91,15 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 | Check | Default tools |
 | --- | --- |
 | Format | `ormolu` |
-| Lint | `ast_grep`, `hlint`, `typos` |
+| Lint | `ast_grep`, `hlint`, `typos`, `weeder` |
 | Typecheck | `ghc` |
 
 `ghc` typechecks with `ghc -fno-code`.
 
-`weeder` finds unused code. It is off by default because it looks at one target
-at a time, so it reports every export of a library. To turn it on, add this to
-`MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "haskell", lint = ["+weeder"])
-```
+`weeder` finds unused code inside one target. The exports of a library's modules
+count as used, except those in `hidden_modules`. In a binary or a test the
+exports of the main module count as used. `weeder` can't see uses inside a
+Template Haskell splice, so it can report code that only a splice uses.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.

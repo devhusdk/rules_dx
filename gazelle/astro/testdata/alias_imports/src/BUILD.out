@@ -8,6 +8,7 @@ astro_library(
     deps = [
         "//:node_modules/astro",
         "//:node_modules/dayjs",
+        "//:tsconfig",
         "//src/components:Button",
         "//src/lib:count",
     ],

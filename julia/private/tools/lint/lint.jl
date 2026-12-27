@@ -24,12 +24,21 @@ end
 
 const PARSED = parse_args(ARGS)
 if PARSED === nothing
-    println(stderr, "usage: lint.jl --scratch DIR --report OUT [--config JuliaLint.toml] FILE...")
+    println(
+        stderr,
+        "usage: lint.jl --scratch DIR --report OUT [--config JuliaLint.toml] FILE...",
+    )
     exit(2)
 end
 
 import Pkg, REPL
-using JuliaWorkspaces: JuliaWorkspaces, DynamicOff, JuliaWorkspace, SourceText, TextFile, get_diagnostics_blocking
+using JuliaWorkspaces:
+    JuliaWorkspaces,
+    DynamicOff,
+    JuliaWorkspace,
+    SourceText,
+    TextFile,
+    get_diagnostics_blocking
 
 const filepath2uri = JuliaWorkspaces.URIs2.filepath2uri
 const REPORT_VERSION = 1
@@ -109,10 +118,19 @@ function main((; scratch, report, config, files))
     root = common_dir(files)
     textfiles = TextFile[
         TextFile(filepath2uri(joinpath(root, "Project.toml")), SourceText("", "toml")),
-        TextFile(filepath2uri(joinpath(root, "Manifest.toml")), SourceText("manifest_format = \"2.0\"\n", "toml")),
+        TextFile(
+            filepath2uri(joinpath(root, "Manifest.toml")),
+            SourceText("manifest_format = \"2.0\"\n", "toml"),
+        ),
     ]
     if config !== nothing
-        push!(textfiles, TextFile(filepath2uri(joinpath(root, "JuliaLint.toml")), SourceText(read(config, String), "toml")))
+        push!(
+            textfiles,
+            TextFile(
+                filepath2uri(joinpath(root, "JuliaLint.toml")),
+                SourceText(read(config, String), "toml"),
+            ),
+        )
     end
     for file in files
         text = read(file, String)

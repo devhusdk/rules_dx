@@ -9,6 +9,6 @@ use English qw(-no_match_vars);
 use Test::More;
 
 exec $EXECUTABLE_NAME, '-e', 'exit 0'
-  or die "cannot exec: $OS_ERROR\n";
+    or die "cannot exec: $OS_ERROR\n";
 
 1;

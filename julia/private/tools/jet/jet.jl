@@ -75,7 +75,8 @@ function places_in(method, analyzer, places)
 end
 
 is_checked(file, scratch) =
-    startswith(file, joinpath(scratch, "")) && !startswith(file, joinpath(scratch, "dx-jet", ""))
+    startswith(file, joinpath(scratch, "")) &&
+    !startswith(file, joinpath(scratch, "dx-jet", ""))
 
 has_union(::Any) = false
 has_union(::Union) = true
@@ -83,7 +84,9 @@ has_union(type::UnionAll) = has_union(Base.unwrap_unionall(type))
 has_union(type::DataType) = any(has_union, type.parameters)
 
 split_inside(report, entry) =
-    hasproperty(report, :union_split) && report.union_split > 0 && !has_union(entry.linfo.specTypes)
+    hasproperty(report, :union_split) &&
+    report.union_split > 0 &&
+    !has_union(entry.linfo.specTypes)
 
 is_unknown(type) = !(type isa Union) && !isconcretetype(type) && !(type <: Type)
 
@@ -103,7 +106,10 @@ function argument_types(frame)
     Meta.isexpr(call, :(=)) && (call = call.args[2])
     Meta.isexpr(call, :call) || return []
     known = Core.Compiler.sptypes_from_meth_instance(frame.linfo)
-    return [Core.Compiler.widenconst(Core.Compiler.argextype(arg, source, known)) for arg in call.args]
+    return [
+        Core.Compiler.widenconst(Core.Compiler.argextype(arg, source, known)) for
+        arg in call.args
+    ]
 end
 
 function is_guess(caller, callee)
@@ -135,7 +141,7 @@ function is_unrelated_error(report, scratch, analyzer, places)
     (caller === nothing || caller == length(report.vst)) && return false
     split_inside(report, report.vst[caller+1]) && return true
     place = error_place(report)
-    return any(report.vst[caller+1:end]) do frame
+    return any(report.vst[(caller+1):end]) do frame
         method = frame.linfo.def
         return method isa Method && place in places_in(method, analyzer, places)
     end

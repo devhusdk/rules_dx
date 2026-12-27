@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//qt:defs.bzl", "qt_qml_module")
+
+qt_qml_module(
+    name = "view",
+    qml_srcs = ["Main.qml"],
+    uri = "View",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

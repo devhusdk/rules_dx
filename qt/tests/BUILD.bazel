@@ -1,7 +1,6 @@
-# gazelle:ignore
-
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@dx_crates//qt_tests:data.bzl", "all_crate_deps")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -239,14 +238,16 @@ rust_test(
         ":msvc_windows_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ] + on_os(
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + on_os(
         [],
         macos = ["//tools/testing:dx_testing_artifacts"],
-    ),
+    ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -276,10 +277,10 @@ rust_test(
         "@dx_qt//:linux_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 qt_cc_library(
@@ -675,10 +676,12 @@ starlark_library(
         "rules_tests.bzl",
         "toolchain_tests.bzl",
     ],
+    visibility = ["//visibility:public"],
 )
 
 toml_library(
     name = "toml_files",
     testonly = True,
     srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

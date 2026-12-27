@@ -15,6 +15,7 @@ go_library(
         "lexer_fallback.go",
         "naming.go",
         "parser.go",
+        "qt.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/cc",
     visibility = [

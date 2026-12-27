@@ -1,0 +1,35 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
+
+qt_cc_library(
+    name = "written",
+    testonly = True,
+    srcs = ["suite.cc"],
+    hdrs = ["suite.h"],
+    linkopts = ["-lm"],
+    visibility = ["//visibility:public"],
+)
+
+qt_cc_test(
+    name = "bare_test",
+    size = "small",
+    srcs = ["bare_test.cc"],
+    deps = [":written"],
+)
+
+qt_cc_test(
+    name = "view_test",
+    size = "small",
+    srcs = ["view_test.cc"],
+    modules = ["quick_test"],
+    deps = [
+        ":written",
+        "//pkg/view",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

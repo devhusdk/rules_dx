@@ -80,6 +80,19 @@ func generatedTestNames(file *rule.File, t *TestSpec) map[string]bool {
 	return names
 }
 
+func testsWithoutSources(file *rule.File, t *TestSpec) map[string]bool {
+	names := make(map[string]bool)
+	if file == nil {
+		return names
+	}
+	for _, r := range file.Rules {
+		if t.generatedKind(r.Kind()) && r.Attr("srcs") == nil && r.Attr("main") == nil && r.Attr("deps") != nil {
+			names[r.Name()] = true
+		}
+	}
+	return names
+}
+
 func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests []string) map[string]bool {
 	generated := generatedTestNames(args.File, t)
 	owned := owners.Where(func(o Owner) bool {
@@ -95,10 +108,11 @@ func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests [
 			}
 		}
 	}
-	if unread {
-		for _, src := range tests {
-			owned[src] = true
-		}
+	linked := testsWithoutSources(args.File, t)
+	for _, src := range tests {
+		name, err := t.Name(src)
+		owned[src] = owned[src] || unread || err == nil && linked[name] &&
+			slices.ContainsFunc(owners.Of(src), func(o Owner) bool { return o.Ours() && o.Attr == "srcs" && !isTestKind(t, o.Kind) })
 	}
 	return owned
 }

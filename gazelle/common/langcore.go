@@ -1261,6 +1261,7 @@ type ResolveSpec struct {
 	OwnPackageFirst     bool
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
+	UnnamedKinds        []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
@@ -1316,7 +1317,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		resolveAdopted(c, r, adopted, from, spec, imported)
 		return
 	}
-	union := UnionLabels(from, r.AttrStrings(spec.Attr), imported.deps, runtimeData(c, r, spec.Attr))
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
 	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
@@ -1348,6 +1349,17 @@ func undeclaredPackage(c *config.Config, dep label.Label) bool {
 		return err
 	})
 	return err == nil && (manifest == nil || !MustAs[*npmManifest](manifest).packages[name])
+}
+
+func (g *buildGraph) unnamedDeps(r *rule.Rule, from label.Label, spec ResolveSpec) []string {
+	var kept []string
+	for _, dep := range dependedLabels(r, spec.Attr, from) {
+		if slices.Contains(spec.UnnamedKinds, g.kinds[dep]) {
+			kept = append(kept, dep.Rel(from.Repo, from.Pkg).String())
+		}
+	}
+	slices.Sort(kept)
+	return kept
 }
 
 type importedDeps struct {

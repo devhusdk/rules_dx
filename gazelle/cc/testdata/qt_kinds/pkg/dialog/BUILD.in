@@ -1,0 +1,9 @@
+load("@rules_dx//qt:defs.bzl", "qt_cc_library")
+
+qt_cc_library(
+    name = "dialog",
+    srcs = ["dialog.cc"],
+    forms = ["dialog.ui"],
+    modules = ["widgets"],
+    visibility = ["//visibility:public"],
+)

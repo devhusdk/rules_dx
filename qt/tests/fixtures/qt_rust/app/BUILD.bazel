@@ -87,3 +87,9 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

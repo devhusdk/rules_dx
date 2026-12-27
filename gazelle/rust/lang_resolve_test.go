@@ -1763,6 +1763,7 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, "all_crate_deps(\n    cargo_only = True,\n    normal = True,\n)" + ` + COMMON + ["//lib/dep"] + ` + win},
 		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
 		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
+		{"loaded constant and crate", loaded, log, `COMMON + ["//hand:y", "@crates//log"]`, `COMMON + ["//hand:y", "@crates//log"]`},
 		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

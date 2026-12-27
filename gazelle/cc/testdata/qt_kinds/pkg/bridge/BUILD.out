@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//qt:defs.bzl", "qt_rust_library")
+
+qt_rust_library(
+    name = "bridge",
+    bridges = ["item.rs"],
+    crate_root = "item.rs",
+    edition = "2021",
+    uri = "Bridge",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

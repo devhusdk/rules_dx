@@ -1,0 +1,61 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test", "twirl_library")
+load("//scala/private/toolchain:releases.bzl", "version_suffix")
+
+package(default_testonly = True)
+
+_API = {
+    "2.13.18": "@dx_twirl//:org_playframework_twirl_twirl_api_2_13",
+    "3.3.9": "@dx_scala3_test//:org_playframework_twirl_twirl_api_3",
+}
+
+_XML = {
+    "3.3.9": ["@dx_scala3_test//:org_scala_lang_modules_scala_xml_3"],
+}
+
+[
+    scala_library(
+        name = "models" + version_suffix(version),
+        srcs = ["Person.scala"],
+        scala_version = version,
+    )
+    for version in _API
+]
+
+[
+    twirl_library(
+        name = "templates" + version_suffix(version),
+        srcs = [
+            "mail/hello.scala.txt",
+            "views/main.scala.html",
+            "views/users/list.scala.html",
+        ],
+        imports = ["models.Person"],
+        scala_version = version,
+        deps = [
+            ":models" + version_suffix(version),
+            api,
+        ] + _XML.get(version, []),
+    )
+    for version, api in _API.items()
+]
+
+[
+    scala_test(
+        name = "templates{}_test".format(version_suffix(version)),
+        size = "small",
+        srcs = ["TemplatesTest.scala"],
+        scala_version = version,
+        deps = [
+            ":models" + version_suffix(version),
+            ":templates" + version_suffix(version),
+            api,
+        ],
+    )
+    for version, api in _API.items()
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

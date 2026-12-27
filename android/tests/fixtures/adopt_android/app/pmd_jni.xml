@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<ruleset name="dx-pmd-jni" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+  <description
+  >The shipped rules, for code that calls native methods.</description>
+  <rule ref="core/quality/configs/pmd/config.xml">
+    <exclude name="AvoidUsingNativeCode" />
+  </rule>
+</ruleset>

@@ -47,6 +47,17 @@ _SETTINGS = build_file({
     "version": "1.0.0",
 })
 
+def _links(layout):
+    """Returns the BUILD file of a package with `layout` in a hub that knows only the library ssl."""
+    return build_file(
+        {"deps": ["base"], "extra": {"d_library": layout}, "name": "tls", "version": "1.0.0"},
+        libs = {"ssl": Label("//third_party/ssl")},
+    )
+
+_SSL = str(Label("//third_party/ssl"))
+
+_SSL_ON_LINUX = {"settings": [{"libs": ["ssl"], "platforms": ["linux_x86_64"]}]}
+
 def _library(text):
     return [call for call in build_targets(text).values() if call.kind == "d_library"][0]
 
@@ -76,6 +87,10 @@ def _checks():
         expect_equal("a platform has its own link options", _on(_library(_SETTINGS).kwargs["linkopts"], "linux_arm64"), ["-ldl"]),
         expect_equal("a platform without the field has none", _on(_library(_SETTINGS).kwargs["linkopts"], "macos_arm64"), []),
         expect_equal("a platform has its own dependencies", _on(_library(_SETTINGS).kwargs["deps"], "windows_x86_64"), ["//base", "//winapi"]),
+        expect_equal("a named library is a dependency", _library(_links({"libs": ["ssl", "crypto"]})).kwargs["deps"].args, [["//base"], [_SSL]]),
+        expect_equal("a library without a label is left out", _library(_links({"libs": ["crypto"]})).kwargs["deps"], ["//base"]),
+        expect_equal("a platform has its own libraries", _on(_library(_links(_SSL_ON_LINUX)).kwargs["deps"], "linux_x86_64"), [_SSL]),
+        expect_equal("another platform has none", _on(_library(_links(_SSL_ON_LINUX)).kwargs["deps"], "macos_arm64"), []),
         expect_equal("the load is the d defs", parse_build(_PLAIN).calls[0].args, [str(Label("//d:defs.bzl")), "d_library"]),
     ]
 

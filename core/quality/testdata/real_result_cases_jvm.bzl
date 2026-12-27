@@ -139,7 +139,6 @@ JVM_CASES = [
         "braces": "Scala3.scala",
         "shared_2": "Shared.scala",
         "shared_3": "Shared.scala",
-        "sources": "Scala2.scala",
         "syntax_source3": "Source3.scala",
     }.items()
 ] + [

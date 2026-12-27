@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//lua:defs.bzl", "lua_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library")
@@ -15,16 +16,25 @@ module_srcs(
         "launcher.cc",
         "launcher_script.lua",
         "launcher_script_helper.lua",
+        "native_none.c",
     ],
 )
 
 cc_binary(
     name = "launcher",
+    srcs = ["native_none.c"],
+    deps = [":launcher_lib"],
+)
+
+cc_library(
+    name = "launcher_lib",
     srcs = ["launcher.cc"],
+    visibility = ["//lua/private/toolchain:__pkg__"],
     deps = [
         "@lua//:liblua",
         "@rules_cc//cc/runfiles",
     ],
+    alwayslink = True,
 )
 
 write_file(
@@ -43,7 +53,10 @@ write_file(
 cc_test(
     name = "launcher_test",
     size = "small",
-    srcs = ["launcher.cc"],
+    srcs = [
+        "launcher.cc",
+        "native_none.c",
+    ],
     args = ["one"],
     data = [
         "launcher_script.lua",

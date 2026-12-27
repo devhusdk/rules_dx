@@ -1,7 +1,7 @@
 {
   "ecosystem": "luarocks",
   "inputs": {
-    "fixture.rockspec": "b3ef9f74dff4653fdc77edef33bf87fd4e9a9dff593e9d91cafb043fbb3d7822"
+    "fixture.rockspec": "3f43790ba4cbdb6e031e4d261138b399c456595131af63c59e99d85a05957068"
   },
   "packages": [
     {
@@ -25,6 +25,135 @@
         "inspect"
       ],
       "version": "3.1.3-0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "1142c1876e999b3e28d1c236bf21ffd9b023018e336ac25120fb5373aade1450",
+          "strip_prefix": "luafilesystem-1_9_0",
+          "urls": [
+            "https://github.com/lunarmodules/luafilesystem/archive/refs/tags/v1_9_0.tar.gz"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "c_modules": {
+          "lfs": {
+            "linux": {
+              "defines": [],
+              "incdirs": [],
+              "libraries": [],
+              "sources": [
+                "src/lfs.c"
+              ]
+            },
+            "macos": {
+              "defines": [],
+              "incdirs": [],
+              "libraries": [],
+              "sources": [
+                "src/lfs.c"
+              ]
+            },
+            "windows": {
+              "defines": [],
+              "incdirs": [],
+              "libraries": [],
+              "sources": [
+                "src/lfs.c"
+              ]
+            }
+          }
+        },
+        "lua_modules": {}
+      },
+      "name": "luafilesystem",
+      "provides": [
+        "lfs"
+      ],
+      "version": "1.9.0-1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "c85fb1e05ba5059a767ee0f6c8db8b9a30b86760224085b687ffbdf4892895cd",
+          "strip_prefix": "luasystem-0.7.1",
+          "urls": [
+            "https://github.com/lunarmodules/luasystem/archive/refs/tags/v0.7.1.tar.gz"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "c_modules": {
+          "system.core": {
+            "linux": {
+              "defines": [],
+              "incdirs": [],
+              "libraries": [
+                "rt"
+              ],
+              "sources": [
+                "src/core.c",
+                "src/compat.c",
+                "src/time.c",
+                "src/environment.c",
+                "src/random.c",
+                "src/term.c",
+                "src/bitflags.c",
+                "src/wcwidth.c"
+              ]
+            },
+            "macos": {
+              "defines": [],
+              "incdirs": [],
+              "libraries": [],
+              "sources": [
+                "src/core.c",
+                "src/compat.c",
+                "src/time.c",
+                "src/environment.c",
+                "src/random.c",
+                "src/term.c",
+                "src/bitflags.c",
+                "src/wcwidth.c"
+              ]
+            },
+            "windows": {
+              "defines": [
+                "WINVER=0x0600",
+                "_WIN32_WINNT=0x0600"
+              ],
+              "incdirs": [],
+              "libraries": [
+                "advapi32",
+                "winmm",
+                "bcrypt"
+              ],
+              "sources": [
+                "src/core.c",
+                "src/compat.c",
+                "src/time.c",
+                "src/environment.c",
+                "src/random.c",
+                "src/term.c",
+                "src/bitflags.c",
+                "src/wcwidth.c"
+              ]
+            }
+          }
+        },
+        "lua_modules": {
+          "system.init": "system/init.lua"
+        }
+      },
+      "name": "luasystem",
+      "provides": [
+        "system",
+        "system.core"
+      ],
+      "version": "0.7.1-1"
     }
   ],
   "schema": 1

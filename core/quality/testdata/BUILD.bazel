@@ -163,6 +163,13 @@ dx_tool_config(
 )
 
 dx_tool_config(
+    name = "djlint_config",
+    src = "djlint.toml",
+    tool = "djlint",
+    visibility = ["//core/quality/testdata:__subpackages__"],
+)
+
+dx_tool_config(
     name = "rustfmt_config",
     src = "rustfmt.toml",
     tool = "rustfmt",

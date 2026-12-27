@@ -19,11 +19,18 @@ type sourceCircles struct {
 }
 
 func NewJVMSourceRoots(exts []string, tests TestNames, parse func(content []byte) ParsedSource) *ProjectFolders {
-	return &ProjectFolders{
-		Exts:    exts,
-		IsRoot:  isJVMSourceRoot,
-		circles: &sourceCircles{parse: parse, candidates: JVMCandidates, names: tests},
+	circles := &sourceCircles{parse: parse, candidates: JVMCandidates, names: tests}
+	p := &ProjectFolders{Exts: exts, IsRoot: isJVMSourceRoot, circles: circles}
+	p.closes = func(c *config.Config, root string, files []string) bool {
+		return circles.closes(absPath(c, root), files, exts, p.sharedTests(c, root))
 	}
+	return p
+}
+
+func NewSourceRoots(exts, trees []string, isRoot func(c *config.Config, rel string) bool, folderNeeds func(dir string, files []string) map[string]map[string]bool) *ProjectFolders {
+	return &ProjectFolders{Exts: exts, IsRoot: isRoot, trees: trees, closes: func(c *config.Config, root string, files []string) bool {
+		return hasCircle(folderNeeds(absPath(c, root), files))
+	}}
 }
 
 func isJVMSourceRoot(_ *config.Config, rel string) bool {
@@ -46,7 +53,7 @@ func (s *sourceCircles) take(content []byte) ParsedSource {
 func joinsCircles(c *config.Config, root string) bool {
 	return Cached(c, "circles", root, func() bool {
 		for _, p := range projectFolders {
-			if p.circles != nil && (p.listed(c, root) || p.circular(c, root)) {
+			if p.closes != nil && p.IsRoot(c, root) && (p.listed(c, root) || p.circular(c, root)) {
 				return true
 			}
 		}
@@ -61,7 +68,8 @@ func (p *ProjectFolders) listed(c *config.Config, root string) bool {
 	}
 	for _, r := range file.Rules {
 		for _, src := range LocalSources(file, r, "srcs") {
-			if strings.Contains(src, "/") && HasExt(src, p.Exts) {
+			top, _, nested := strings.Cut(src, "/")
+			if nested && !slices.Contains(p.trees, top) && HasExt(src, p.Exts) {
 				return true
 			}
 		}
@@ -87,7 +95,7 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 			files = append(slices.Clip(files), entry.Name())
 		}
 	}
-	return p.circles.closes(absPath(c, root), files, p.Exts, p.sharedTests(c, root))
+	return p.closes(c, root, files)
 }
 
 func (s *sourceCircles) closes(dir string, files, exts []string, shared map[string]bool) bool {

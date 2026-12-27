@@ -1,0 +1,10 @@
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "plain",
+    srcs = [
+        "Total.php",
+        "src/In/In.php",
+        "src/Out/Out.php",
+    ],
+)

@@ -22,6 +22,8 @@ type ProjectFolders struct {
 
 	fileExt string
 	circles *sourceCircles
+	trees   []string
+	closes  func(c *config.Config, root string, files []string) bool
 }
 
 type projectSources struct {
@@ -79,7 +81,7 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (names []string,
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 	for dir := range Ancestors(rel) {
 		if p.IsRoot(c, dir) {
-			return dir, p.circles == nil || joinsCircles(c, dir)
+			return dir, p.closes == nil || joinsCircles(c, dir)
 		}
 		if HasBuildFile(c, dir) {
 			break
@@ -132,7 +134,7 @@ func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 	return fmt.Sprintf("//%s:%s", root, name), true
 }
 
-func (p *ProjectFolders) join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
+func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
 	root, found := p.root(args.Config, args.Rel)
 	if !found {
 		return args, false, true

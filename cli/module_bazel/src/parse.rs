@@ -62,14 +62,42 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     Ok(out)
 }
 
-#[inline]
-pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
-    let ast = parse_starlark(source)?;
-    Ok(ast
-        .loads()
+#[derive(Debug, Eq, PartialEq)]
+pub struct BuildLabels {
+    pub loads: Vec<String>,
+    pub named: Vec<String>,
+}
+
+fn loads(ast: &AstModule) -> Vec<String> {
+    ast.loads()
         .into_iter()
         .map(|load| load.module_id.to_owned())
-        .collect())
+        .collect()
+}
+
+#[inline]
+pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
+    parse_starlark(source).map(|ast| loads(&ast))
+}
+
+#[inline]
+pub fn build_labels(source: &str) -> Result<BuildLabels, ModuleError> {
+    fn walk(expr: &AstExpr, out: &mut Vec<String>) {
+        if let ExprP::Literal(AstLiteral::String(ref literal)) = expr.node
+            && literal.node.starts_with('@')
+            && literal.node.contains("//")
+        {
+            out.push(literal.node.clone());
+        }
+        expr.visit_expr(|child| walk(child, out));
+    }
+    let ast = parse_starlark(source)?;
+    let mut named = Vec::new();
+    ast.statement().visit_expr(|expr| walk(expr, &mut named));
+    Ok(BuildLabels {
+        loads: loads(&ast),
+        named,
+    })
 }
 
 pub(crate) fn literal<'life_a>(

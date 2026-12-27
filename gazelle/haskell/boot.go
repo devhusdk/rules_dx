@@ -4,7 +4,10 @@ import (
 	_ "embed"
 	"strings"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed boot_modules.txt
@@ -24,7 +27,7 @@ func parseBootModules(text string) map[string]string {
 
 func IsStdLib(module string) bool { return bootModules[module] == basePackage }
 
-func bootLibrary(module string) (label.Label, bool) {
+func bootLibrary(c *config.Config, module string) (label.Label, bool) {
 	pkg, ok := bootModules[module]
-	return label.New(bootHub, bootPackage, pkg), ok
+	return common.RulesDxLabel(c, bootPackage, pkg), ok
 }

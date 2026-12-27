@@ -14,7 +14,7 @@ haskell_library(
     testonly = True,
     srcs = ["Greet.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -22,7 +22,7 @@ haskell_library(
     srcs = ["LintDirty.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -30,7 +30,7 @@ haskell_library(
     srcs = ["FormatDirty.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -39,7 +39,7 @@ haskell_library(
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -50,7 +50,7 @@ haskell_binary(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -61,7 +61,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -72,7 +72,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 

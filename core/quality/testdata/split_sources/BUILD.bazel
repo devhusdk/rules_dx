@@ -197,7 +197,7 @@ haskell_library(
     name = "haskell_files",
     testonly = True,
     srcs = ["Clean.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 starlark_library(

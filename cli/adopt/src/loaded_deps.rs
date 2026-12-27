@@ -42,7 +42,16 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     };
     let declared = module_deps(root)?;
     let labels = build_file_labels(tree).map_err(refuse_at)?;
-    let loaded: BTreeSet<&str> = labels.iter().filter_map(|label| repo_of(label)).collect();
+    let loaded: BTreeSet<&str> = labels
+        .loads
+        .iter()
+        .filter_map(|label| repo_of(label))
+        .collect();
+    let named: BTreeSet<&str> = labels
+        .named
+        .iter()
+        .filter_map(|label| repo_of(label))
+        .collect();
     let modules = included_modules(root, &text)?;
     let mut notes = Vec::new();
     let mut links_npm = false;
@@ -70,14 +79,15 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         let needed = loaded.contains(name)
             || (name == JS_MODULE && links_npm)
             || (name == RS_MODULE && needs_prost);
-        if !needed || declared.contains(name) {
+        let label = named.contains(name) && !defined(name);
+        if !(needed || label) || declared.contains(name) {
             continue;
         }
         new = ModuleFile::parse(&new)
             .and_then(|file| file.insert_bazel_dep(name, version))
             .map_err(refuse)?;
         notes.push(format!(
-            "BUILD files load from {name}; {MODULE_FILE} needs bazel_dep {name} {version}"
+            "BUILD files use {name}; {MODULE_FILE} needs bazel_dep {name} {version}"
         ));
     }
     if needs_ts_compiler {
@@ -192,6 +202,33 @@ mod tests {
             )
         );
         assert_eq!(hubs.notes.len(), 3, "{:?}", hubs.notes);
+    }
+
+    #[test]
+    fn a_label_gets_a_bazel_dep_when_nothing_else_names_its_repository() {
+        let build = (
+            "api/BUILD.bazel",
+            "load(\"@rules_dx//protobuf:defs.bzl\", \"protobuf_library\")\n\nprotobuf_library(\n    name = \"api_proto\",\n    srcs = [\"api.proto\"],\n    deps = [\"@protobuf//:timestamp_proto\"],\n)\n",
+        );
+        let hubs = plan(&[("MODULE.bazel", MODULE), build]);
+        assert_eq!(
+            hubs.edit.expect("edit").new,
+            format!(
+                "{MODULE}bazel_dep(name = \"protobuf\", version = \"{}\")\n",
+                version("protobuf")
+            )
+        );
+        for line in [
+            "bazel_dep(name = \"protobuf\", version = \"30.0\")\n",
+            "use_repo(ext, \"protobuf\")\n",
+        ] {
+            let module = format!("{MODULE}{line}");
+            assert_eq!(
+                plan(&[("MODULE.bazel", module.as_str()), build]).edit,
+                None,
+                "{line}"
+            );
+        }
     }
 
     #[test]

@@ -182,7 +182,7 @@ ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
 		{"sibling before the stdlib", `ocaml_module(name = "queue", src = "greet.ml")
 `, "let x = Queue.y", `[":queue"]`},
 		{"stdlib", modules, "let x = Queue.create Greet.y", `[":greet"]`},
-		{"toolchain library", modules, "let x = Unix.time ()", `["@dx_ocaml_toolchains//:unix"]`},
+		{"toolchain library", modules, "let x = Unix.time ()", `["@rules_dx//ocaml:unix"]`},
 		{"own toolchain name", `ocaml_module(name = "str", src = "greet.ml")
 `, "let x = Str.y", `[":str"]`},
 		{"directive", "# gazelle:resolve ocaml Greet @opam//greet\n" + modules, "let x = Greet.y", `["@opam//greet"]`},
@@ -278,14 +278,17 @@ func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
 
 func TestImportsResolveThroughTheLock(t *testing.T) {
 	source := "let x = Astring.y Mirage_clock.y (Queue.create ()) (Unix.time ())"
-	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
-		Kind: ModuleKind,
-		Lock: common.LockName(ecosystem),
-		Content: `{"ecosystem": "opam", "packages": [
-			{"name": "astring", "provides": ["Astring"]},
-			{"name": "mirage-clock", "provides": ["Mirage_clock"]},
-			{"name": "queue", "provides": ["Queue"]}]}`,
-		Imports: common.WrapRefImportSet(ParseImplementation([]byte(source), Prelude{})),
-		Deps:    "@dx_ocaml_toolchains//:unix,@opam//astring,@opam//mirage-clock",
-	})
+	for repo, apparentName := range fixture.RulesDxNames() {
+		fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+			ApparentName: apparentName,
+			Kind:         ModuleKind,
+			Lock:         common.LockName(ecosystem),
+			Content: `{"ecosystem": "opam", "packages": [
+				{"name": "astring", "provides": ["Astring"]},
+				{"name": "mirage-clock", "provides": ["Mirage_clock"]},
+				{"name": "queue", "provides": ["Queue"]}]}`,
+			Imports: common.WrapRefImportSet(ParseImplementation([]byte(source), Prelude{})),
+			Deps:    strings.ReplaceAll("@REPO//ocaml:unix,@opam//astring,@opam//mirage-clock", "REPO", repo),
+		})
+	}
 }

@@ -100,6 +100,11 @@ WITHOUT_CC_LANGS = [
     "zig",
 ]
 
+TOOLCHAIN_LIBRARY_LANGS = [
+    "haskell",
+    "ocaml",
+]
+
 CONSUMER_ROWS = [
     "android",
     "astro",

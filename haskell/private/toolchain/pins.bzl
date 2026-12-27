@@ -3,7 +3,7 @@
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
-visibility(["//core/tests", "//haskell", "//haskell/private", "//haskell/tests"])
+visibility(["//core/tests", "//haskell", "//haskell/lib", "//haskell/private", "//haskell/tests"])
 
 _PINS = DATA
 
@@ -117,6 +117,10 @@ CELLS = {
 def qualified_cells(cells = CELLS):
     """Returns the cells that are not blocked."""
     return [cell for cell in sorted(cells.keys()) if cells[cell].blocker == ""]
+
+def ghc_libraries():
+    """Returns the sorted names of the libraries that the GHC of any cell ships."""
+    return sorted({name: None for cell in ALL_CELLS.values() for name in cell.boot_packages})
 
 def lock_platforms():
     """Returns the target triple and the boot packages of the GHC of each cell, for which a cabal lock is solved."""

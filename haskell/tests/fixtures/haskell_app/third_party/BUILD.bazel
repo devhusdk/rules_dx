@@ -17,7 +17,7 @@ exports_files(_PROJECT + [
 haskell_library(
     name = "third_party",
     srcs = ["src/ThirdParty.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 starlark_library(

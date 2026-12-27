@@ -34,7 +34,7 @@ pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
 };
 use parse::parse_starlark;
-pub use parse::{load_labels, loaded_calls};
+pub use parse::{BuildLabels, build_labels, load_labels, loaded_calls};
 use repo_names::RepoNames;
 pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};

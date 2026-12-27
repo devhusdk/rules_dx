@@ -19,7 +19,7 @@ dx_dune_build(
 ocaml_binary(
     name = "bisect_bytecode",
     instrument_coverage = False,
-    deps = ["@dx_ocaml_toolchains//:unix"],
+    deps = ["//ocaml:unix"],
 )
 
 bisect_bytecode_tool(

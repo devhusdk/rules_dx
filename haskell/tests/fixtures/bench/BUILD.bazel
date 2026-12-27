@@ -21,7 +21,7 @@ haskell_bench(
     ],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
         "@haskell_bench_hackage//:tasty-bench",
     ],
 )
@@ -59,7 +59,7 @@ dx_sized_bench_test(
     ],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
         "@haskell_bench_hackage//:tasty-bench",
     ],
 )
@@ -87,7 +87,7 @@ haskell_library(
     name = "bench_lib",
     srcs = ["src/Bench.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 starlark_library(

@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//haskell/private/toolchain:pins.bzl", "ghc_libraries")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:public"])
+
+[
+    alias(
+        name = name,
+        actual = "@dx_haskell_toolchains//lib:" + name,
+    )
+    for name in ghc_libraries()
+]
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -4,7 +4,7 @@ load("@rules_dx//haskell:defs.bzl", "haskell_binary")
 haskell_binary(
     name = "One",
     srcs = ["One.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -12,7 +12,7 @@ haskell_binary(
     srcs = ["Two.hs"],
     deps = [
         "//pkg/app",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
 )
 

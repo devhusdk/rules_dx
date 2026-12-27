@@ -6,7 +6,7 @@ haskell_binary(
     srcs = ["Main.hs"],
     deps = [
         "//lib/Demo",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
 )
 

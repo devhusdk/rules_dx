@@ -5,7 +5,7 @@ haskell_binary(
     name = "server",
     srcs = ["Main.hs"],
     tags = ["manual"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -15,7 +15,7 @@ haskell_binary(
     deps = [
         "//pkg/app",
         "//third_party:queue",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
 )
 
@@ -23,7 +23,7 @@ haskell_library(
     name = "existing",
     srcs = ["Helper.hs"],
     visibility = ["//visibility:public"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 starlark_library(

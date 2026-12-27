@@ -88,6 +88,7 @@ php_test(
         "TREE_A": "$(rootpath :autoload_a)",
         "TREE_B": "$(rootpath :autoload_b)",
     },
+    deps = ["@php_fixture_vendor//psr/http-message"],
 )
 
 [

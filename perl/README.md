@@ -54,7 +54,13 @@ A wrong digest fails the fetch.
   - sources of another language, such as `.py`
   - files that a `filegroup` or another `perl_library` in the package lists.
     Add that `filegroup` to `data` yourself.
-- Each `t/*.t` gets one `perl_test`.
+- Each `.t` file under `t/` gets one `perl_test`, unless its folder has its own
+  `BUILD` file. The name holds the folders below `t/`: `t/web/client.t` becomes
+  `web_client_test`.
+- The `.pm` helpers and the other files under `t/` go in one `perl_library`
+  named `<package>_test_support`. Every generated test of the package depends
+  on it. Its `includes` list `t/` or the `lib/` folders that hold the helpers.
+  Files that another `perl_library` lists are left out.
 - A module is named by its path under `lib/`, never by its `package`
   statement: `lib/Inventory/Item.pm` is `Inventory::Item`. This matches the
   default `includes` of rules_perl.
@@ -71,7 +77,6 @@ A wrong digest fails the fetch.
   to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
-- Helper libraries under `t/lib` are not generated.
 
 ## Quality
 

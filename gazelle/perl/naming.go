@@ -38,5 +38,6 @@ func ModuleName(pkg, src string) string {
 }
 
 func TestTargetName(src string) (string, error) {
-	return common.Normalize(strings.TrimSuffix(path.Base(src), testExt) + "_test")
+	name := strings.TrimSuffix(strings.TrimPrefix(src, testDir+"/"), testExt)
+	return common.Normalize(strings.ReplaceAll(name, "/", "_") + "_test")
 }

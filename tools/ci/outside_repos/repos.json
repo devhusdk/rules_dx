@@ -182,13 +182,38 @@
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import perl EV",
 				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import perl Role::Tiny",
+				"reason": "t/mojo/roles.t is skipped without the optional module Role::Tiny, which Makefile.PL does not declare"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import perl Test::Future::AsyncAwait::Awaitable",
+				"reason": "t/mojo/promise_async_await.t is skipped without the optional module Test::Future::AsyncAwait::Awaitable, which Makefile.PL does not declare"
 			}
 		],
 		"expect_failed_tests": [
 			{
-				"target": "//examples/login:login_test",
-				"case": "examples/login/login_test",
-				"reason": "the app finds its pages in templates/ by path, and no import names them"
+				"target": "//:mojo_exception_test",
+				"case": "mojo_exception_test",
+				"reason": "the test expects a path that starts with t/ in its traceback, and the test runner starts it by its full path"
+			},
+			{
+				"target": "//:mojolicious_static_lite_app_test",
+				"case": "mojolicious_static_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
+			},
+			{
+				"target": "//:mojolicious_static_prefix_lite_app_test",
+				"case": "mojolicious_static_prefix_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
+			},
+			{
+				"target": "//:mojolicious_tag_helper_lite_app_test",
+				"case": "mojolicious_tag_helper_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
 			}
 		],
 		"expect_findings": {
@@ -198,13 +223,15 @@
 				"eslint",
 				"markdown_check",
 				"perlcritic",
+				"perltidy",
 				"stylelint",
 				"typos",
+				"vale",
 				"yamlfmt",
 				"yamllint",
 				"zizmor"
 			],
-			"reason": "two templates in t/mojolicious are not valid JSON and YAML, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+			"reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
 		}
 	},
 	{

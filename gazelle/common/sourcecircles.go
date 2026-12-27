@@ -18,6 +18,7 @@ type sourceCircles struct {
 	parse      func(content []byte) ParsedSource
 	candidates func(name string) []string
 	names      TestNames
+	module     string
 	read       sync.Map
 }
 
@@ -35,6 +36,25 @@ func NewJVMSourceRoots(languageName string, exts []string, tests TestNames, pars
 		return circles.closes(absPath(c, root), files, exts, p.sharedTests(c, root))
 	}
 	return p
+}
+
+func (p *ProjectFolders) WithModules(file string) *ProjectFolders {
+	p.circles.module = file
+	return p
+}
+
+func (p *ProjectFolders) declaresModule(c *config.Config, root string) bool {
+	return p != nil && p.circles != nil && p.circles.module != "" && p.IsRoot(c, root) && slices.Contains(p.direct(c, root), p.circles.module)
+}
+
+func (p *ProjectFolders) holdsTests(c *config.Config, root string) bool {
+	return Cached(c, "holdstests"+p.Exts[0], root, func() bool {
+		return slices.ContainsFunc(p.tree(c, root), func(file string) bool { return p.circles.names.match(file, p.Exts) })
+	})
+}
+
+func (p *ProjectFolders) isTestModule(c *config.Config, root, file string) bool {
+	return p.declaresModule(c, root) && file == p.circles.module && p.holdsTests(c, root)
 }
 
 func NewSourceRoots(exts, trees []string, isRoot func(c *config.Config, rel string) bool, folderNeeds func(dir string, files []string) map[string]map[string]bool) *ProjectFolders {
@@ -94,6 +114,9 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 	}
 	if len(found.files) == 0 {
 		return false
+	}
+	if p.declaresModule(c, root) && !p.holdsTests(c, root) {
+		return true
 	}
 	return p.closes(c, root, slices.Concat(found.files, p.direct(c, root)))
 }

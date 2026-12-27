@@ -145,7 +145,8 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
     fs::create_dir_all(&site).unwrap();
     edited(&request, |doc| {
         doc["resolves"] = json!([{"workspace": "lib/b.py", "exec": helper.to_str().unwrap()}]);
-        doc["tools"]["ty"]["search_paths"] = json!([wheel.to_str().unwrap(), "no/such.install"]);
+        doc["tools"]["ty"]["search_paths"] =
+            json!([wheel.to_str().unwrap(), "external/no/such.install"]);
     });
     let (plan_path, planned) = planned_from(&root, &request);
     let step = &planned.stages[0].checks[0].command;
@@ -153,7 +154,7 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
     let tool_paths = [
         Path::new(EXECROOT).join(&site).to_str().unwrap().to_owned(),
         Path::new(EXECROOT)
-            .join("no/such.install")
+            .join("external/no/such.install")
             .to_str()
             .unwrap()
             .to_owned(),

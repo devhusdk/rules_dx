@@ -178,7 +178,28 @@ func WrittenGoPackage(c *config.Config, r *rule.Rule, attr string, from label.La
 		return found
 	}
 	slices.SortFunc(written, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) })
-	return slices.Compact(written)
+	return closestToPath(slices.Compact(written), imp)
+}
+
+// Why: a module that is a Bazel dependency can hold two packages of one name, such as rule and v2/rule, and the import path ends in the folder of the right one.
+func closestToPath(packages []label.Label, imp string) []label.Label {
+	longest := -1
+	var closest []label.Label
+	for _, l := range packages {
+		if l.Pkg != "" && l.Pkg != imp && !strings.HasSuffix(imp, "/"+l.Pkg) {
+			continue
+		}
+		if len(l.Pkg) > longest {
+			longest, closest = len(l.Pkg), nil
+		}
+		if len(l.Pkg) == longest {
+			closest = append(closest, l)
+		}
+	}
+	if len(closest) == 0 {
+		return packages
+	}
+	return closest
 }
 
 func importedRepos(c *config.Config) map[string]string {

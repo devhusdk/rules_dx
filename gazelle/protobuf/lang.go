@@ -183,7 +183,7 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 		return l.csImports(c, r, f)
 	}
 	for _, b := range bindings {
-		if r.Kind() == b.kind {
+		if r.Kind() == b.kind || b.grpc != nil && r.Kind() == b.grpc.kind {
 			return l.bindingImports(c, r, f)
 		}
 	}
@@ -286,14 +286,18 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 		return result
 	}
 	setLibraryData(args, result, files)
-	result = addRustLibraries(args, result)
+	result = addRustLibraries(args, result, files)
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result)
 	return addBindings(args, result, files)
 }
 
-func addRustLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return addProtoRefs(args, result, common.UsesCargo(args.Config.RepoRoot), rustKind, rustSuffix)
+func addRustLibraries(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {
+	if !common.UsesCargo(args.Config.RepoRoot) {
+		return result
+	}
+	// Why: prost-build stops on a file with an edition, so its Rust library could not be built.
+	return addProtoRefs(args, result, func(lib *rule.Rule) bool { return !files.library(args.Dir, lib).HasEdition }, rustKind, rustSuffix)
 }
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
@@ -316,24 +320,26 @@ func setLibraryData(args language.GenerateArgs, result language.GenerateResult, 
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return addProtoRefs(args, result, common.ModuleDeps(args.Config.RepoRoot)[tsModule], tsKind, tsSuffix)
+	if !common.ModuleDeps(args.Config.RepoRoot)[tsModule] {
+		return result
+	}
+	return addProtoRefs(args, result, everyLibrary, tsKind, tsSuffix)
 }
 
 func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	if !strings.Contains(common.ModuleText(args.Config.RepoRoot), `"`+common.HubName("nuget")+`"`) {
+	if !strings.Contains(common.ModuleText(args.Config.RepoRoot), `"`+common.HubName("nuget")+`"`) || !common.ModuleDeps(args.Config.RepoRoot)[csModule] {
 		return result
 	}
-	return addProtoRefs(args, result, common.ModuleDeps(args.Config.RepoRoot)[csModule], csKind, csSuffix)
+	return addProtoRefs(args, result, everyLibrary, csKind, csSuffix)
 }
 
-func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, enabled bool, kind, suffix string) language.GenerateResult {
-	if !enabled {
-		return result
-	}
+func everyLibrary(*rule.Rule) bool { return true }
+
+func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, supported func(lib *rule.Rule) bool, kind, suffix string) language.GenerateResult {
 	var refs []*rule.Rule
 	var refImports []any
 	for i, lib := range result.Gen {
-		if lib.Kind() != LibraryKind {
+		if lib.Kind() != LibraryKind || !supported(lib) {
 			continue
 		}
 		r := rule.NewRule(kind, lib.Name()+suffix)

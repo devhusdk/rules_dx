@@ -31,17 +31,17 @@ func TestParse(t *testing.T) {
 		{
 			"one line",
 			`syntax="proto3";package a.b;option go_package="x.dev/a;a";import"x.proto";import "y.proto";service S{}`,
-			File{Imports: []string{"x.proto", "y.proto"}, HasService: true, GoImportPath: "x.dev/a", JavaPackage: "a.b", CSharpNamespace: "A.B", Java: JavaNames{Declared: []string{"S"}}},
+			File{Imports: []string{"x.proto", "y.proto"}, HasService: true, GoImportPath: "x.dev/a", JavaPackage: "a.b", CSharpNamespace: "A.B", Java: JavaNames{Declared: []string{"S"}, Services: []string{"S"}}},
 		},
 		{
 			"option import",
 			"edition = \"2024\";\nimport option \"options.proto\";\nimport \"x.proto\";\n",
-			File{Imports: []string{"x.proto"}, OptionImports: []string{"options.proto"}, Java: JavaNames{OnePerFile: true}},
+			File{Imports: []string{"x.proto"}, OptionImports: []string{"options.proto"}, HasEdition: true, Java: JavaNames{OnePerFile: true}},
 		},
 		{
 			"comment markers in strings",
 			"option java_package = \"dev.x\";\noption (doc) = \"https://x.dev/*\";\noption go_package = \"x.dev//a\";\nservice S {}\n/* end */\n",
-			File{HasService: true, GoImportPath: "x.dev//a", JavaPackage: "dev.x", Java: JavaNames{Declared: []string{"S"}}},
+			File{HasService: true, GoImportPath: "x.dev//a", JavaPackage: "dev.x", Java: JavaNames{Declared: []string{"S"}, Services: []string{"S"}}},
 		},
 		{
 			"statements in strings",

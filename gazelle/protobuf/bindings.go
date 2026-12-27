@@ -2,7 +2,7 @@ package protobuf
 
 import (
 	"maps"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 
@@ -21,6 +21,10 @@ const (
 	pyKind   = "py_proto_library"
 	javaKind = "java_proto_library"
 	ccKind   = "cc_proto_library"
+
+	pyGRPCKind   = "python_grpc_library"
+	javaGRPCKind = "java_grpc_library"
+	ccGRPCKind   = "cc_grpc_library"
 
 	javaModule = "rules_java"
 )
@@ -44,19 +48,19 @@ type grpcBinding struct {
 var bindings = []binding{
 	{"rules_go", goKind, "_go", "@rules_go//proto:def.bzl", nil},
 	{"rules_python", pyKind, "_py", "@protobuf//bazel:py_proto_library.bzl", &grpcBinding{
-		"rules_dx", "python_grpc_library", "@rules_dx//python:grpc.bzl", "proto",
+		"rules_dx", pyGRPCKind, "@rules_dx//python:grpc.bzl", "proto",
 		func(proto, binding string) map[string]any {
 			return map[string]any{"proto": proto, "py_proto": binding}
 		},
 	}},
 	{javaModule, javaKind, "_java", "@protobuf//bazel:java_proto_library.bzl", &grpcBinding{
-		"grpc-java", "java_grpc_library", "@grpc-java//:java_grpc_library.bzl", "srcs",
+		"grpc-java", javaGRPCKind, "@grpc-java//:java_grpc_library.bzl", "srcs",
 		func(proto, binding string) map[string]any {
 			return map[string]any{"srcs": []string{proto}, "deps": []string{binding}}
 		},
 	}},
 	{"rules_cc", ccKind, "_cc", "@protobuf//bazel:cc_proto_library.bzl", &grpcBinding{
-		"grpc", "cc_grpc_library", "@grpc//bazel:cc_grpc_library.bzl", "srcs",
+		"grpc", ccGRPCKind, "@grpc//bazel:cc_grpc_library.bzl", "srcs",
 		func(proto, binding string) map[string]any {
 			return map[string]any{"srcs": []string{proto}, "deps": []string{binding}, "grpc_only": true}
 		},
@@ -301,17 +305,22 @@ func protoLabel(c *config.Config, pkg, name string) string {
 	return label.New(c.RepoName, pkg, name).String()
 }
 
+func wrappedLibrary(r *rule.Rule, f *rule.File) *rule.Rule {
+	name := r.AttrString("proto")
+	for _, attr := range []string{"srcs", "deps"} {
+		if listed := r.AttrStrings(attr); name == "" && len(listed) == 1 {
+			name = listed[0]
+		}
+	}
+	name = strings.TrimPrefix(name, ":")
+	if lib := common.ExistingRule(f, LibraryKind, name); lib != nil {
+		return lib
+	}
+	return common.ExistingRule(f, upstreamKind, name)
+}
+
 func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	var wrapped string
-	if r.Kind() == goKind {
-		wrapped = strings.TrimPrefix(r.AttrString("proto"), ":")
-	} else if deps := r.AttrStrings("deps"); len(deps) == 1 {
-		wrapped = strings.TrimPrefix(deps[0], ":")
-	}
-	lib := common.ExistingRule(f, LibraryKind, wrapped)
-	if lib == nil {
-		lib = common.ExistingRule(f, upstreamKind, wrapped)
-	}
+	lib := wrappedLibrary(r, f)
 	if lib == nil {
 		return nil
 	}
@@ -324,27 +333,37 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: imp})
 		}
 	}
-	switch r.Kind() {
-	case goKind:
+	if r.Kind() == goKind {
 		add(keyGo, r.AttrString("importpath"))
 		add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
 		return specs
 	}
 	for _, src := range common.LocalSources(f, lib, "srcs") {
-		stem := importPath(lib, f.Pkg, common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src))))
-		switch r.Kind() {
-		case pyKind:
-			add(keyPython, strings.ReplaceAll(stem, "/", ".")+"_pb2")
-		case ccKind:
-			add(keyCC, stem+".pb.h")
-		case javaKind:
-			file := l.source(c, f.Pkg, src)
-			add(keyJava, file.JavaPackage)
-			for _, class := range file.Java.classes(src) {
+		stem := importPath(lib, f.Pkg, path.Join(f.Pkg, strings.TrimSuffix(src, path.Ext(src))))
+		module := strings.NewReplacer("-", "_", "/", ".").Replace(stem)
+		addClasses := func(file File, classes []string) {
+			for _, class := range classes {
 				if file.JavaPackage != "" {
 					add(keyJava, file.JavaPackage+"."+class)
 				}
 			}
+		}
+		switch r.Kind() {
+		case pyKind:
+			add(keyPython, module+"_pb2")
+		case pyGRPCKind:
+			add(keyPython, module+"_pb2_grpc")
+		case ccKind:
+			add(keyCC, stem+".pb.h")
+		case ccGRPCKind:
+			add(keyCC, stem+".grpc.pb.h")
+		case javaKind:
+			file := l.source(c, f.Pkg, src)
+			add(keyJava, file.JavaPackage)
+			addClasses(file, file.Java.classes(src))
+		case javaGRPCKind:
+			file := l.source(c, f.Pkg, src)
+			addClasses(file, file.Java.grpcClasses())
 		}
 	}
 	return specs

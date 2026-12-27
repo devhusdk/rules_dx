@@ -1,0 +1,8 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "load",
+    srcs = ["load.py"],
+    imports = ["."],
+    deps = ["@fixtures//pyyaml"],
+)

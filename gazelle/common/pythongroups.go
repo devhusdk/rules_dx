@@ -124,12 +124,9 @@ func (p pythonProject) preferred(rel string) []string {
 }
 
 func readPythonProject(c *config.Config, src externalSource) pythonProject {
-	project := pythonProject{hub: src.Repo}
+	project := pythonProject{hub: src.apparentRepo()}
 	file := path.Join(packageDir(src.Path), registryEntry("uv").Manifest)
 	if src.Tag != nil {
-		if apparent, imported := src.Tag.Imported(src.Repo); imported {
-			project.hub = apparent
-		}
 		written, state := src.Tag.String("pyproject")
 		if state == TagStringComputed {
 			return project

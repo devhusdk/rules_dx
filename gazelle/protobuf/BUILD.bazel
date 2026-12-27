@@ -5,8 +5,6 @@ load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude tests
-
 package(default_visibility = ["//visibility:private"])
 
 go_library(
@@ -81,16 +79,9 @@ build_test(
 )
 
 starlark_library(
-    name = "roundtrip_sources",
+    name = "testdata_files",
     testonly = True,
-    srcs = [
-        "testdata/grpc_go/MODULE.bazel",
-        "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/java_app:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/json/src/test/java/com/example/json:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/json/src/test/protobuf/json/v1:BUILD.bazel",
-    ],
+    srcs = ["testdata/grpc_go/MODULE.bazel"],
 )
 
 module_srcs(name = "module_srcs")

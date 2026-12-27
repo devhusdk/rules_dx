@@ -3,10 +3,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":generation.bzl", "gazelle_without_coverage")
 
-# gazelle:resolve_regexp go ^github\.com/bazelbuild/bazel-gazelle/(.+)$ @gazelle//$1
-# gazelle:resolve_regexp go ^github\.com/bazel-contrib/bazel-gazelle/(v2/.+)$ @gazelle//$1
-# gazelle:resolve go github.com/odvcencio/gotreesitter @com_github_odvcencio_gotreesitter//:gotreesitter
-# gazelle:resolve_regexp go ^github\.com/odvcencio/gotreesitter/(.+)$ @com_github_odvcencio_gotreesitter//$1
 # gazelle:exclude */testdata
 
 write_file(

@@ -1,11 +1,12 @@
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
-load("//core:defs.bzl", "json_library", "starlark_library", "toml_library")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//go:defs.bzl", "go_binary")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
+load("//typescript:defs.bzl", "typescript_config")
 load(":package_tests.bzl", "proto_package_tests")
 load(":protoc_flag_tests.bzl", "protoc_flag_tests")
 
@@ -57,15 +58,14 @@ python_test(
     data = [":server"],
     dep_group = "grpc-tests",
     env = {"GREETER_SERVER": "$(rootpath :server)"},
+    imports = ["."],
     tags = ["requires-network"],
     x86_64_on_windows_arm64 = True,
     deps = [
         ":echo_py_grpc",
-        ":echo_py_proto",
         ":greeter_py_grpc",
         ":greeter_py_proto",
         ":ping_py_grpc",
-        ":ping_py_proto",
         "@pypi//coverage",
         "@pypi//grpcio",
         "@pypi//pytest",
@@ -142,7 +142,8 @@ starlark_library(
     ],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

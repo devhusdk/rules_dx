@@ -31,9 +31,9 @@ java_test(
     deps = [
         ":greeter_java_grpc",
         ":greeter_java_proto",
-        "@grpc-java//api",
         "@grpc-java//inprocess",
-        "@grpc-java//stub",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_grpc_grpc_stub",
         "@maven//:junit_junit",
     ],
 )
@@ -42,4 +42,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

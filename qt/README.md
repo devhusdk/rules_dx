@@ -405,5 +405,9 @@ Qt targets on Windows need `--//cc:compiler=msvc`. Without it, they are
 incompatible and skipped. Other platforms fail analysis and list the
 supported cells.
 
+On a host build, `dx check`, `dx format`, `dx lint` and `dx typecheck` check
+every Qt target for the Qt platform of the host. You need no `--platforms`,
+also for a library.
+
 A real display and GPU rendering are not supported. Fetching needs a
 Linux x86_64 or Linux arm64 host.

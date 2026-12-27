@@ -81,7 +81,6 @@ flatbuffers_rust_library(
 
 flatbuffers_library(
     name = "points",
-    visibility = ["//flatbuffers/tests/fixtures/track:__pkg__"],
     deps = ["//flatbuffers/tests/fixtures/base"],
 )
 
@@ -91,9 +90,15 @@ flatbuffers_rust_library(
     deps = [":base_rs"],
 )
 
+flatbuffers_library(
+    name = "track",
+    srcs = ["fixtures/track/track.fbs"],
+    deps = [":points"],
+)
+
 flatbuffers_rust_library(
     name = "track_rs",
-    library = "//flatbuffers/tests/fixtures/track",
+    library = ":track",
     deps = [
         ":points_rs",
         "@dx_crates//serde_json",
@@ -253,10 +258,34 @@ path_mapped_actions_test(
     target_under_test = ":conform_added_field_test_conform",
 )
 
+flatbuffers_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.fbs"],
+    tags = ["manual"],
+)
+
+flatbuffers_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["fixtures/lost/hidden.fbs"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 flatbuffers_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//flatbuffers/tests/fixtures/lost:lost_rs_generated",
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(

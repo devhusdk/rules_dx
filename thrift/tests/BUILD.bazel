@@ -104,7 +104,6 @@ thrift_rust_library(
 
 thrift_library(
     name = "points",
-    visibility = ["//thrift/tests/fixtures/track:__pkg__"],
     deps = ["//thrift/tests/fixtures/base"],
 )
 
@@ -114,9 +113,15 @@ thrift_rust_library(
     deps = [":base_rs"],
 )
 
+thrift_library(
+    name = "track",
+    srcs = ["fixtures/track/track.thrift"],
+    deps = [":points"],
+)
+
 thrift_rust_library(
     name = "track_rs",
-    library = "//thrift/tests/fixtures/track",
+    library = ":track",
     deps = [":points_rs"],
 )
 
@@ -148,10 +153,22 @@ codegen_shard_argv_test(
     target_under_test = ":shapes_rs_generated",
 )
 
+thrift_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.thrift"],
+    tags = ["manual"],
+)
+
+thrift_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
 thrift_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//thrift/tests/fixtures/lost:lost_rs_generated",
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(

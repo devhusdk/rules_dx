@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
 load("//core:defs.bzl", "starlark_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
 
@@ -29,4 +29,16 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+flatbuffers_cc_library(
+    name = "same_cc",
+    visibility = ["//visibility:public"],
+    deps = [":same"],
+)
+
+flatbuffers_java_library(
+    name = "same_java",
+    visibility = ["//visibility:public"],
+    deps = [":same"],
 )

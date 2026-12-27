@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//thrift:defs.bzl", "thrift_library")
@@ -31,4 +31,16 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+thrift_cc_library(
+    name = "api_cc",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+thrift_java_library(
+    name = "api_java",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
 )

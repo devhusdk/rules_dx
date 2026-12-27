@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library")
 load("//capnproto:defs.bzl", "capnproto_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -31,4 +31,16 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+capnproto_cc_library(
+    name = "api_cc",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+capnproto_java_library(
+    name = "api_java",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
 )

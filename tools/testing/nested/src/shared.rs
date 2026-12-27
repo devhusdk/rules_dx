@@ -46,6 +46,17 @@ impl Shares {
     }
 }
 
+#[must_use]
+#[inline]
+pub const fn default_limit(disk: u64) -> u64 {
+    let quarter = disk >> 2i32;
+    if quarter < DEFAULT_LIMIT {
+        quarter
+    } else {
+        DEFAULT_LIMIT
+    }
+}
+
 #[inline]
 pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     let leases = root.join(LEASES);
@@ -355,6 +366,12 @@ mod tests {
 
     fn leases(root: &Path) -> usize {
         fs::read_dir(root.join(LEASES)).expect("leases").count()
+    }
+
+    #[test]
+    fn a_small_disk_lowers_the_limit_of_the_shared_root() {
+        assert_eq!(default_limit(64 << 30i32), 16 << 30i32);
+        assert_eq!(default_limit(1 << 40i32), DEFAULT_LIMIT);
     }
 
     #[test]

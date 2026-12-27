@@ -2,10 +2,12 @@ use crate::msvc;
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
+use dx_os_sys_core::fs::link_file;
 use dx_path_core::without_verbatim;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use dx_tool_sys::fs::make_writable;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{Error, Write as _};
 use std::path::{Path, PathBuf};
@@ -15,6 +17,18 @@ pub(crate) const FIXED_LIBRARY_DEFAULT: [&str; 2] = [
     "-set-runtime-default",
     "standard_library_default=/dx/root/lib/ocaml",
 ];
+
+const EMPTY_ARCHIVE: &[u8] = b"!<arch>\n";
+
+const PROJECT: &str = "dune-project";
+
+const STANDARD_META: &[u8] = b"version = \"[distributed with OCaml]\"\nrequires = \"\"\n";
+
+const STANDARD_PACKAGES: [&str; 2] = ["bytes", "seq"];
+
+const TOOLS: &str = "_bin";
+
+const WORKSPACE: &str = "dune-workspace";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -32,8 +46,8 @@ pub(crate) enum Step {
         archives: Vec<(String, String)>,
         dune: String,
         package: String,
-        stubs: Option<String>,
-        stubs_name: String,
+        shell: Option<String>,
+        stubs: Vec<(String, String)>,
         tree: String,
         workspace: String,
     },
@@ -124,8 +138,8 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
-            stubs: found.get("stubs").and_then(|value| value.first()).cloned(),
-            stubs_name: one(&found, "stubs-name")?,
+            shell: found.get("shell").and_then(|values| values.first()).cloned(),
+            stubs: pairs(&found, "stubs")?,
             tree: one(&found, "tree")?,
             workspace: one(&found, "workspace")?,
         },
@@ -328,6 +342,7 @@ fn step_env(
     set(&mut env, "TMPDIR", &tmp);
     let lib_dir = root.join(ocaml_bin).join("../lib");
     let lib = fs::canonicalize(&lib_dir).map_or(lib_dir, |path| without_verbatim(&path));
+    set(&mut env, "OCAMLLIB", &lib.join("ocaml"));
     if cfg!(windows) {
         let shell = msvc::command_interpreter()?;
         msvc_env(
@@ -371,7 +386,7 @@ fn step_env(
 }
 
 pub(crate) fn fix_library_default(workspace: &Path) -> Result<(), String> {
-    let path = workspace.join("dune-workspace");
+    let path = workspace.join(WORKSPACE);
     fs::File::create_new(&path)
         .and_then(|mut file| {
             write!(
@@ -381,14 +396,6 @@ pub(crate) fn fix_library_default(workspace: &Path) -> Result<(), String> {
             )
         })
         .map_err(|error| io(&path.display().to_string(), &error))
-}
-
-fn require_file(path: &Path, message: &str) -> Result<(), String> {
-    if path.is_file() {
-        Ok(())
-    } else {
-        Err(format!("ocaml_dune_library: {} {message}", path.display()))
-    }
 }
 
 pub(crate) fn build_library(
@@ -403,9 +410,13 @@ pub(crate) fn build_library(
     let failed = |verb: &str, reason: &str| {
         format!("ocaml_dune_library {package}: cannot {verb} the package's dune file: {reason}")
     };
-    let vendored = read_file_if_exists(&dune_file)
-        .map_err(|error| failed("read", &read_reason(&dune_file, &error)))?
-        .and_then(|text| without_vendored_dirs(&String::from_utf8_lossy(&text)));
+    let vendored = if dir.join(package).join(PROJECT).exists() {
+        read_file_if_exists(&dune_file)
+            .map_err(|error| failed("read", &read_reason(&dune_file, &error)))?
+            .and_then(|text| without_vendored_dirs(&String::from_utf8_lossy(&text)))
+    } else {
+        None
+    };
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {
         dx_atomic_fs::write_scratch(&dune_file, text.as_bytes())
@@ -425,49 +436,172 @@ pub(crate) fn build_library(
     run(&root.join(dune), &args, dir, env)
 }
 
+pub(crate) fn add_standard_packages(
+    env: &mut BTreeMap<String, String>,
+    dir: &Path,
+) -> Result<(), String> {
+    for package in STANDARD_PACKAGES {
+        let meta = dir.join(package).join("META");
+        fs::create_dir_all(dir.join(package))
+            .map_err(|error| io(&meta.display().to_string(), &error))?;
+        dx_atomic_fs::write_scratch(&meta, STANDARD_META).map_err(|error| error.to_string())?;
+    }
+    let listed = env.get("OCAMLPATH").cloned().unwrap_or_default();
+    let dirs = env::split_paths(&listed)
+        .filter(|path| !path.as_os_str().is_empty())
+        .chain([dir.to_path_buf()]);
+    let path = env::join_paths(dirs).map_err(|error| error.to_string())?;
+    let _old = env.insert("OCAMLPATH".to_owned(), path.to_string_lossy().into_owned());
+    Ok(())
+}
+
+pub(crate) fn add_shell(
+    env: &mut BTreeMap<String, String>,
+    dir: &Path,
+    shell: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| io(&dir.display().to_string(), &error))?;
+    for name in ["bash", "sh"] {
+        link_file(shell, &dir.join(name)).map_err(|error| io(name, &error))?;
+    }
+    let old = env.get("PATH").cloned().unwrap_or_default();
+    let path = env::join_paths(env::split_paths(&old).chain([dir.to_path_buf()]))
+        .map_err(|error| error.to_string())?;
+    let _old = env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
+    Ok(())
+}
+
+pub(crate) fn add_package_tools(
+    env: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    let Some(packages) = env.get("OCAMLPATH") else {
+        return Ok(());
+    };
+    let mut found = Vec::new();
+    for dir in env::split_paths(packages) {
+        for entry in
+            fs::read_dir(&dir).map_err(|error| io(&dir.display().to_string(), &error))?
+        {
+            let tools = entry
+                .map_err(|error| io(&dir.display().to_string(), &error))?
+                .path()
+                .join(TOOLS);
+            if tools.is_dir() {
+                found.push(tools);
+            }
+        }
+    }
+    found.sort();
+    let old = env.get("PATH").cloned().unwrap_or_default();
+    found.extend(env::split_paths(&old));
+    let path = env::join_paths(found).map_err(|error| error.to_string())?;
+    let _old = env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
+    Ok(())
+}
+
+pub(crate) fn unlisted_stubs(
+    lib: &Path,
+    archives: &[(String, String)],
+    stubs: &[(String, String)],
+) -> Option<String> {
+    archives
+        .iter()
+        .filter_map(|(archive, _)| {
+            let path = Path::new(archive);
+            let name = path.file_stem()?.to_str()?;
+            let folder = path.parent()?;
+            Some(["a", "lib"].map(|extension| {
+                folder
+                    .join(format!("lib{name}_stubs.{extension}"))
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            }))
+        })
+        .flatten()
+        .find(|name| lib.join(name).is_file() && stubs.iter().all(|(listed, _)| listed != name))
+}
+
+struct Installed<'request> {
+    archives: &'request [(String, String)],
+    package: &'request str,
+    stubs: &'request [(String, String)],
+    tree: &'request str,
+}
+
 fn install_library(
     root: &Path,
-    lib: &Path,
-    stubs: Option<&str>,
-    stubs_name: &str,
-    tree: &str,
-    archives: &[(String, String)],
+    install: &Path,
+    installed: &Installed<'_>,
+    empty_archive: &dyn Fn(&str, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    let built = lib.join(stubs_name);
-    match stubs {
-        Some(output) => {
-            require_file(
-                &built,
-                "was not built; stubs = True needs the package's C stubs",
-            )?;
-            copy_tree(&built, &root.join(output))?;
-        }
-        None if built.is_file() => {
-            return Err(format!(
-                "ocaml_dune_library: {} holds C stubs; set stubs = True to link them",
-                built.display()
-            ));
-        }
-        None => {}
+    let &Installed {
+        archives,
+        package,
+        stubs,
+        tree,
+    } = installed;
+    let lib = install.join("lib").join(package);
+    if let Some(name) = unlisted_stubs(&lib, archives, stubs) {
+        return Err(format!(
+            "ocaml_dune_library {package}: the package has the C stubs {name}; add them to stubs"
+        ));
     }
-    for archive in archives {
-        require_file(
-            &lib.join(&archive.0),
-            "was not built; set library = to the dune (name) of the library",
-        )?;
+    if !archives.is_empty() && archives.iter().all(|(name, _)| !lib.join(name).is_file()) {
+        let names: Vec<&str> = archives.iter().map(|(name, _)| name.as_str()).collect();
+        return Err(format!(
+            "ocaml_dune_library {package}: dune built none of {}; set libraries to the dune names of the package's libraries",
+            names.join(", ")
+        ));
     }
-    copy_tree(lib, &root.join(tree))?;
-    for archive in archives {
-        copy_tree(&lib.join(&archive.0), &root.join(&archive.1))?;
+    let output = root.join(tree);
+    if lib.is_dir() {
+        copy_tree(&lib, &output)?;
+    }
+    let tools = install.join("bin");
+    if tools.is_dir() {
+        copy_tree(&tools, &output.join(TOOLS))?;
+    }
+    for (name, to) in archives.iter().chain(stubs) {
+        let built = lib.join(name);
+        let target = root.join(to);
+        if built.is_file() {
+            copy_tree(&built, &target)?;
+        } else {
+            empty_archive(name, &target)?;
+        }
     }
     Ok(())
+}
+
+fn write_empty_archive(
+    compilers: &Path,
+    dir: &Path,
+    env: &BTreeMap<String, String>,
+    name: &str,
+    output: &Path,
+) -> Result<(), String> {
+    let compiler = match Path::new(name).extension().and_then(OsStr::to_str) {
+        Some("cmxa") => "ocamlopt.opt",
+        Some("cma") => "ocamlc.opt",
+        _ => {
+            return dx_atomic_fs::write_scratch(output, EMPTY_ARCHIVE)
+                .map_err(|error| error.to_string());
+        }
+    };
+    let target = output.to_string_lossy();
+    run(
+        &compilers.join(executable(compiler)),
+        &["-a", "-o", &target],
+        dir,
+        env,
+    )
 }
 
 pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
     let scratch = scratch_in(&env::temp_dir())?;
     let ocaml_bin = root.join(&request.ocaml_bin);
-    let env = step_env(&root, scratch.path(), Path::new(&request.ocaml_bin))?;
+    let mut env = step_env(&root, scratch.path(), Path::new(&request.ocaml_bin))?;
     let jobs = request.jobs.as_str();
     match &request.step {
         Step::Bootstrap { source, output } => {
@@ -503,21 +637,32 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             archives,
             dune,
             package,
+            shell,
             stubs,
-            stubs_name,
             tree,
             workspace,
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
+            if !dir.join(WORKSPACE).exists() {
+                fix_library_default(&dir)?;
+            }
+            add_package_tools(&mut env)?;
+            add_standard_packages(&mut env, &scratch.path().join("standard"))?;
+            if let Some(shell) = shell {
+                add_shell(&mut env, &scratch.path().join("shell"), &root.join(shell))?;
+            }
             build_library(&root, &dir, &env, jobs, dune, package)?;
             install_library(
                 &root,
-                &dir.join("_build/install/default/lib").join(package),
-                stubs.as_deref(),
-                stubs_name,
-                tree,
-                archives,
+                &dir.join("_build/install/default"),
+                &Installed {
+                    archives,
+                    package,
+                    stubs,
+                    tree,
+                },
+                &|name, output| write_empty_archive(&ocaml_bin, scratch.path(), &env, name, output),
             )
         }
     }

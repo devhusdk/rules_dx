@@ -64,6 +64,23 @@ fn compiler_and_linkers_search_the_library_directory() {
 }
 
 #[test]
+fn a_compiler_that_makes_a_program_gets_the_linker_flags() {
+    let env = env(&[
+        ("CONDA_OCAML_CC", "x/clang -g"),
+        ("CONDA_OCAML_MKEXE", "x/clang++ -fuse-ld=lld"),
+    ]);
+    for (args, flags) in [
+        (vec!["-o", "a.exe", "a.c"], vec!["-g", "-fuse-ld=lld"]),
+        (vec!["-o", "a.o", "-c", "a.c"], vec!["-g"]),
+        (vec!["-E", "a.c"], vec!["-g"]),
+    ] {
+        let planned = plan("cc", &env, words(&args)).unwrap();
+        assert_eq!(planned.program, "x/clang");
+        assert_eq!(planned.args, words(&[flags, args].concat()));
+    }
+}
+
+#[test]
 fn linker_runs_without_a_library_directory() {
     let planned = plan(
         "mkexe",

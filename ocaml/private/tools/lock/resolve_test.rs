@@ -1,11 +1,14 @@
 #[cfg(test)]
 mod tests {
+    use core::cell::RefCell;
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
 
-    use dx_lock::{Error, Lock, Outcome, Spec};
-    use dx_lock_testing::FixtureFetch;
+    use dx_archive::gzip;
+    use dx_archive_testing::RawTar;
+    use dx_lock::{Download, Error, Lock, Outcome, Spec};
+    use dx_lock_testing::NoFetch;
     use dx_lockfiles::opam;
     use ocaml_lock::{Opam, UNPINNED};
 
@@ -33,7 +36,7 @@ depends: [
 url {
   src: "https://example.org/either-sum-1.0.0.tbz"
   checksum: [
-    "sha256=1111111111111111111111111111111111111111111111111111111111111111"
+    "sha256={sha256}"
     "sha512=00ff"
   ]
 }
@@ -45,7 +48,7 @@ depends: ["ocaml" "dune"]
 url {
   src:
     "https://example.org/fmt-lite-0.9.0.tbz"
-  checksum: "sha512=807010d57af34b03e572933d5d157ed93dcd738070cfd996acda416e6083e0df59790ceb32ab3132f49ca7fdff863909ea0a6b06c41575cfde3a54fbf876f334"
+  checksum: "sha512={sha512}"
 }
 "#;
 
@@ -55,17 +58,78 @@ url {
 
     const CHECKER: &str = r#"opam-version: "2.0"
 depends: ["ocaml" "conf-sum"]
-url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=2222222222222222222222222222222222222222222222222222222222222222" }
+url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
 "#;
 
+    const EITHER_SUM_FILES: [(&str, &str); 4] = [
+        ("dune-project", "(lang dune 3.0)"),
+        (
+            "src/dune",
+            "(library (name either_sum) (public_name either-sum) (wrapped false))",
+        ),
+        ("src/either_sum.ml", ""),
+        ("src/either_list.ml", ""),
+    ];
+
+    const FMT_LITE_FILES: [(&str, &str); 3] = [
+        (
+            "pkg/META",
+            "archive(native) = \"fmt_lite.cmxa\"\npackage \"tty\" (\n requires = \"unix fmt-lite\"\n archive(native) = \"fmt_tty.cmxa\"\n)\n",
+        ),
+        ("src/fmt_lite.mllib", "Fmt_lite"),
+        ("src/tty/fmt_tty.mllib", "Fmt_tty"),
+    ];
+
+    const CHECKER_FILES: [(&str, &str); 2] = [("configure", ""), ("check.mli", "")];
+
+    fn archive(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut writer = RawTar::new();
+        for (name, text) in files {
+            writer
+                .add_file(&format!("top/{name}"), text.as_bytes())
+                .expect("append");
+        }
+        gzip(&writer.finish().expect("tar")).expect("tar.gz")
+    }
+
+    #[derive(Default)]
+    struct Site {
+        asked: RefCell<Vec<String>>,
+        is_changed: bool,
+    }
+
+    impl Download for Site {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.asked.borrow_mut().push(url.to_owned());
+            if self.is_changed {
+                return Ok(archive(&[]));
+            }
+            match url {
+                "https://example.org/either-sum-1.0.0.tbz" => Ok(archive(&EITHER_SUM_FILES)),
+                "https://example.org/fmt-lite-0.9.0.tbz" => Ok(archive(&FMT_LITE_FILES)),
+                "https://example.org/checker-2.0.0.tbz" => Ok(archive(&CHECKER_FILES)),
+                _ => Err(Error::new("not found".to_owned())),
+            }
+        }
+    }
+
+    fn with_checksum(opam: &str, files: &[(&str, &str)]) -> String {
+        let bytes = archive(files);
+        opam.replace("{sha256}", &dx_digest::sha256_hex(&bytes))
+            .replace("{sha512}", &dx_digest::sha512_hex(&bytes))
+    }
+
     fn repository() -> dx_lock_testing::TempDir {
+        let checker = with_checksum(CHECKER, &CHECKER_FILES);
+        let either_sum = with_checksum(EITHER_SUM, &EITHER_SUM_FILES);
+        let fmt_lite = with_checksum(FMT_LITE, &FMT_LITE_FILES);
         dx_lock_testing::dir_with(&[
             ("repo", "opam-version: \"2.0\"\n"),
-            ("packages/checker/checker.2.0.0/opam", CHECKER),
+            ("packages/checker/checker.2.0.0/opam", &checker),
             ("packages/conf-sum/conf-sum.1/opam", CONF_SUM),
-            ("packages/either-sum/either-sum.1.0.0/opam", EITHER_SUM),
-            ("packages/fmt-lite/fmt-lite.0.9.0/opam", FMT_LITE),
-            ("packages/fmt-lite/fmt-lite.0.8.0/opam", FMT_LITE),
+            ("packages/either-sum/either-sum.1.0.0/opam", &either_sum),
+            ("packages/fmt-lite/fmt-lite.0.9.0/opam", &fmt_lite),
+            ("packages/fmt-lite/fmt-lite.0.8.0/opam", &fmt_lite),
             ("packages/dune/dune.3.20.2/opam", "opam-version: \"2.0\"\n"),
             (
                 "packages/ocaml/ocaml.5.5.2/opam",
@@ -86,26 +150,23 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
         ])
     }
 
-    fn opam(repository: &Path) -> Opam {
+    fn opam<'site>(repository: &Path, site: &'site Site) -> Opam<'site> {
         Opam::new(
             dx_testing::env_file("OPAM"),
             repository.join("repo"),
             COMPILER.to_owned(),
+            site,
         )
-    }
-
-    fn archives() -> FixtureFetch {
-        FixtureFetch::new(&[("https://example.org/fmt-lite-0.9.0.tbz", "FMT_LITE")])
     }
 
     fn set() -> dx_lock_testing::TempDir {
         dx_lock_testing::dir_with(&[("app.opam", MANIFEST), ("app.opam.locked", LOCKED)])
     }
 
-    fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
+    fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
         let hub = dx_families::hub("opam").expect("opam is registered");
         let source = repository();
-        dx_lock_testing::lock(&Spec::from(hub), dir, &opam(source.path()), archives)
+        dx_lock_testing::lock(&Spec::from(hub), dir, &opam(source.path(), site), &NoFetch)
     }
 
     fn locked(dir: &Path) -> Vec<(String, String, Vec<String>)> {
@@ -122,9 +183,10 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
     fn the_locked_file_writes_the_golden_lock() {
         let hub = dx_families::hub("opam").expect("opam is registered");
         let dir = set();
-        let archives = archives();
-        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
-        assert_eq!(archives.asked().len(), 1);
+        assert_eq!(
+            lock(dir.path(), &Site::default()),
+            Ok(Outcome::Written)
+        );
         dx_lock_testing::assert_golden(
             "GOLDEN",
             &dir.path().join(hub.lock.as_deref().expect("lock")),
@@ -135,10 +197,46 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
     #[test]
     fn a_fresh_lock_downloads_nothing() {
         let dir = set();
-        assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
-        let archives = archives();
-        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-        assert_eq!(archives.asked(), Vec::<String>::new());
+        assert_eq!(
+            lock(dir.path(), &Site::default()),
+            Ok(Outcome::Written)
+        );
+        let site = Site::default();
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Fresh));
+        assert_eq!(site.asked.into_inner(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_new_package_downloads_only_its_own_archive() {
+        let dir = set();
+        let one = LOCKED.replace("  \"either-sum\" {= \"1.0.0\"}\n", "");
+        dx_testing::write(&dir.path().join("app.opam.locked"), &one);
+        assert_eq!(
+            lock(dir.path(), &Site::default()),
+            Ok(Outcome::Written)
+        );
+        dx_testing::write(&dir.path().join("app.opam.locked"), LOCKED);
+        let site = Site::default();
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        assert_eq!(
+            site.asked.into_inner(),
+            ["https://example.org/either-sum-1.0.0.tbz"]
+        );
+    }
+
+    #[test]
+    fn an_archive_with_another_checksum_is_an_error() {
+        let site = Site {
+            is_changed: true,
+            ..Site::default()
+        };
+        let error = lock(set().path(), &site).expect_err("another archive");
+        assert!(
+            error.to_string().contains(
+                "https://example.org/either-sum-1.0.0.tbz: the download does not have the checksum"
+            ),
+            "{error}"
+        );
     }
 
     #[test]
@@ -167,7 +265,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
                 ("app.opam.locked", locked.as_str()),
             ]);
             assert_eq!(
-                lock(dir.path(), &archives()),
+                lock(dir.path(), &Site::default()),
                 Err(Error::new(format!("app.opam.locked {problem}"))),
                 "{pins}"
             );
@@ -182,7 +280,10 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
     fn a_dependency_the_lock_leaves_out_is_listed() {
         let pins = BTreeMap::from([("either-sum".to_owned(), "1.0.0".to_owned())]);
         let source = repository();
-        let packages = opam(source.path()).packages(&pins).expect("packages");
+        let site = Site::default();
+        let packages = opam(source.path(), &site)
+            .packages(&pins, None)
+            .expect("packages");
         assert_eq!(packages[0].deps, Vec::<String>::new());
         assert_eq!(packages[0].extra[UNPINNED], serde_json::json!(["fmt-lite"]));
     }
@@ -200,10 +301,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
             ),
         ]);
         assert_eq!(
-            lock(
-                dir.path(),
-                &FixtureFetch::new(&[("https://example.org/fmt-lite-0.9.0.tbz", "FMT_LITE")])
-            ),
+            lock(dir.path(), &Site::default()),
             Ok(Outcome::Written)
         );
         let package = |name: &str, version: &str, deps: &[&str]| {
@@ -234,7 +332,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
             "app.opam",
             "opam-version: \"2.0\"\ndepends: [\"fmt-lite\" {>= \"2.0\"}]\n",
         )]);
-        let error = lock(dir.path(), &archives()).expect_err("no version fits");
+        let error = lock(dir.path(), &Site::default()).expect_err("no version fits");
         assert!(error.to_string().contains("fmt-lite"), "{error}");
         assert_eq!(fs::read_dir(dir.path()).expect("set").count(), 1);
     }
@@ -254,7 +352,7 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256=222222222222
             let dir =
                 dx_lock_testing::dir_with(&[("app.opam", MANIFEST), ("app.opam.locked", locked)]);
             assert_eq!(
-                lock(dir.path(), &archives()),
+                lock(dir.path(), &Site::default()),
                 Err(Error::new(problem.to_owned()))
             );
         }

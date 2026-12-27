@@ -12,7 +12,7 @@ ocaml_dune_library(
         "*.opam",
     ]) + ["dune-project"],
     dune = "//ocaml:dune",
-    library = "greet",
+    libraries = ["greet"],
     package = "greet",
     workspace = "dune-project",
 )
@@ -24,9 +24,9 @@ ocaml_dune_library(
         "*.opam",
     ]) + ["dune-project"],
     dune = "//ocaml:dune",
-    library = "farewell",
+    libraries = ["farewell"],
     package = "farewell",
-    stubs = True,
+    stubs = ["farewell_stubs"],
     workspace = "dune-project",
     deps = [":greet"],
 )

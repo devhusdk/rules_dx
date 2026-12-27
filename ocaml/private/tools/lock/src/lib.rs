@@ -1,15 +1,22 @@
 extern crate alloc;
 
+mod libraries;
+mod meta;
+mod sexp;
+
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use dx_archive::{EntryKind, Format, Limits};
 use dx_lock::{
-    Archive, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
 use dx_path::without_verbatim;
+use libraries::{Contents, Files};
 
 const CACHE: &str = "https://opam.ocaml.org/cache";
 
@@ -21,16 +28,37 @@ const WINDOWS_INIT: [&str; 2] = ["--no-cygwin-setup", "--no-git-location"];
 
 pub const UNPINNED: &str = "opam_unpinned";
 
-#[derive(Debug)]
-#[non_exhaustive]
-pub struct Opam {
-    pub compiler: String,
-    pub opam: PathBuf,
-    pub repository: PathBuf,
+const DUNE: &str = "opam_dune";
+
+const LIBRARIES: &str = "opam_libraries";
+
+const MANUAL: &str = "opam_manual";
+
+const STUBS: &str = "opam_stubs";
+
+const TOOLCHAIN: &str = "opam_toolchain";
+
+pub struct Opam<'download> {
+    compiler: String,
+    download: &'download dyn Download,
+    program: PathBuf,
+    repository: PathBuf,
+}
+
+impl fmt::Debug for Opam<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opam")
+            .field("compiler", &self.compiler)
+            .field("program", &self.program)
+            .field("repository", &self.repository)
+            .finish_non_exhaustive()
+    }
 }
 
 struct Entry {
     deps: BTreeSet<String>,
+    optional: BTreeSet<String>,
     source: Option<Source>,
 }
 
@@ -56,13 +84,19 @@ impl Links {
     }
 }
 
-impl Opam {
+impl<'download> Opam<'download> {
     #[inline]
     #[must_use]
-    pub const fn new(opam: PathBuf, repository: PathBuf, compiler: String) -> Self {
+    pub const fn new(
+        program: PathBuf,
+        repository: PathBuf,
+        compiler: String,
+        download: &'download dyn Download,
+    ) -> Self {
         Self {
             compiler,
-            opam,
+            download,
+            program,
             repository,
         }
     }
@@ -79,7 +113,7 @@ impl Opam {
     fn solve(&self, scratch: &Scratch, manifests: &[String]) -> Result<(), Error> {
         let root = scratch.home().join("opam");
         let run = |args: &[&str], files: &[String]| {
-            let mut command = scratch.command(&self.opam);
+            let mut command = scratch.command(&self.program);
             let _configured = command
                 .env("OPAMNODEPEXTS", "1")
                 .env("OPAMROOT", &root)
@@ -144,59 +178,128 @@ impl Opam {
             }
         })?;
         let failed = |error: dx_lockfiles::Error| Error::new(format!("{name} {version} {error}"));
-        Ok(Entry {
-            deps: opam::dependencies(&text, "depends")
+        let named = |field: &str| {
+            Ok(opam::dependencies(&text, field)
                 .map_err(failed)?
                 .into_iter()
                 .filter(|dep| !dep.dev && !opam::is_toolchain(&dep.name) && dep.name != name)
                 .map(|dep| dep.name)
-                .collect(),
+                .collect())
+        };
+        Ok(Entry {
+            deps: named("depends")?,
+            optional: named("depopts")?,
             source: opam::source(&text).map_err(failed)?,
         })
     }
 
-    #[inline]
-    pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
-        let snapshot = self.snapshot()?;
-        let mut entries = BTreeMap::new();
-        for (name, version) in pins {
-            if !opam::is_toolchain(name) {
-                let _new = entries.insert(name.clone(), Self::entry(&snapshot, name, version)?);
+    fn read(&self, name: &str, version: &str, archive: &Archive) -> Result<Vec<u8>, Error> {
+        let mut problems = Vec::new();
+        for url in &archive.urls {
+            match self.download.bytes(url) {
+                Ok(bytes) if has_checksum(&bytes, archive) => return Ok(bytes),
+                Ok(_) => problems.push(format!(
+                    "\n{url}: the download does not have the checksum that the package names"
+                )),
+                Err(error) => problems.push(format!("\n{url}: {error}")),
             }
         }
+        Err(Error::new(format!(
+            "package {name} {version} has no archive to read:{}",
+            problems.concat()
+        )))
+    }
+
+    fn package(
+        &self,
+        name: &str,
+        version: &str,
+        source: &Source,
+        old: Option<&Lock>,
+    ) -> Result<Package, Error> {
+        let mut archive = archive(source);
+        let known = old.into_iter().flat_map(|lock| &lock.packages).find(|package| {
+            package.name == name
+                && package.version == version
+                && package.archives.iter().any(|known| {
+                    known.urls == archive.urls
+                        && (archive.sha256.is_empty() || known.sha256 == archive.sha256)
+                })
+        });
+        if let Some(known) = known {
+            let mut package = known.clone();
+            let _unpinned = package.extra.remove(UNPINNED);
+            return Ok(package);
+        }
+        let bytes = self.read(name, version, &archive)?;
+        let contents = match Format::from_magic(&bytes) {
+            Some(format) => {
+                let files = files(&bytes, format)
+                    .map_err(|error| Error::new(format!("package {name} {version}: {error}")))?;
+                libraries::contents(name, &files)
+            }
+            None => libraries::default_contents(name),
+        };
+        archive.sha256 = dx_digest::sha256_hex(&bytes);
+        archive.sha512 = String::new();
+        Ok(Package {
+            archives: vec![archive],
+            extra: extra(name, &contents),
+            name: name.to_owned(),
+            provides: contents.modules.into_iter().collect(),
+            version: version.to_owned(),
+            ..Package::default()
+        })
+    }
+
+    #[inline]
+    pub fn packages(
+        &self,
+        pins: &BTreeMap<String, String>,
+        old: Option<&Lock>,
+    ) -> Result<Vec<Package>, Error> {
+        let snapshot = self.snapshot()?;
+        let mut entries = BTreeMap::new();
         let mut out = Vec::new();
         for (name, version) in pins {
-            let Some((entry, source)) = entries
-                .get(name)
-                .and_then(|entry| Some((entry, entry.source.as_ref()?)))
-            else {
+            if opam::is_toolchain(name) {
                 continue;
-            };
-            let mut links = Links::default();
-            links.follow(entry, &entries);
-            let _itself = links.pinned.remove(name);
-            let mut extra = BTreeMap::new();
-            if !links.unpinned.is_empty() {
-                let _previous =
-                    extra.insert(UNPINNED.to_owned(), serde_json::json!(links.unpinned));
             }
-            out.push(Package {
-                archives: vec![archive(source)],
-                deps: links.pinned.into_iter().collect(),
-                extra,
-                name: name.clone(),
-                provides: vec![main_module(name)],
-                version: version.clone(),
-                ..Package::default()
-            });
+            let mut entry = Self::entry(&snapshot, name, version)?;
+            if let Some(source) = &entry.source {
+                let package = self.package(name, version, source, old)?;
+                if let Some(dune) = package.extra.get(DUNE).and_then(|text| text.as_str()) {
+                    let (deps, optional) = libraries::required(dune)
+                        .into_iter()
+                        .partition(|dep| entry.deps.contains(dep));
+                    entry.deps = deps;
+                    entry.optional = optional;
+                }
+                out.push(package);
+            }
+            let _new = entries.insert(name.clone(), entry);
+        }
+        link_optional(&mut entries);
+        for package in &mut out {
+            let mut links = Links::default();
+            if let Some(entry) = entries.get(&package.name) {
+                links.follow(entry, &entries);
+            }
+            let _itself = links.pinned.remove(&package.name);
+            package.deps = links.pinned.into_iter().collect();
+            if !links.unpinned.is_empty() {
+                let _previous = package
+                    .extra
+                    .insert(UNPINNED.to_owned(), serde_json::json!(links.unpinned));
+            }
         }
         Ok(out)
     }
 }
 
-impl Resolver for Opam {
+impl Resolver for Opam<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let manifests = names(scratch, MANIFEST_SUFFIX)?;
         let mut locked = names(scratch, LOCKED_SUFFIX)?;
         if locked.is_empty() {
@@ -233,7 +336,7 @@ impl Resolver for Opam {
             }
         }
         Ok(Resolution {
-            packages: self.packages(&pins)?,
+            packages: self.packages(&pins, old)?,
         })
     }
 
@@ -280,12 +383,94 @@ fn archive(source: &Source) -> Archive {
     }
 }
 
-fn main_module(package: &str) -> String {
-    let mut module = package.replace(['-', '.'], "_");
-    if let Some(first) = module.get_mut(..1) {
-        first.make_ascii_uppercase();
+fn has_checksum(bytes: &[u8], archive: &Archive) -> bool {
+    if archive.sha256.is_empty() {
+        dx_digest::sha512_hex(bytes) == archive.sha512
+    } else {
+        dx_digest::sha256_hex(bytes) == archive.sha256
     }
-    module
+}
+
+fn files(bytes: &[u8], format: Format) -> io::Result<Files> {
+    let mut found = Files::new();
+    let limits = Limits {
+        max_entries: 1 << 16_i32,
+        ..Limits::default()
+    };
+    dx_archive::visit(Cursor::new(bytes), format, limits, |path, kind, body| {
+        let Some((_, name)) = path.trim_start_matches("./").split_once('/') else {
+            return Ok(());
+        };
+        if kind != EntryKind::File {
+            return Ok(());
+        }
+        let text = if libraries::is_wanted(name) {
+            let mut text = Vec::new();
+            let _read = body.read_to_end(&mut text)?;
+            Some(String::from_utf8_lossy(&text).into_owned())
+        } else {
+            None
+        };
+        let _new = found.insert(name.to_owned(), text);
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+fn extra(package: &str, contents: &Contents) -> BTreeMap<String, serde_json::Value> {
+    let mut extra = BTreeMap::new();
+    let mut add = |key: &str, is_default: bool, value: serde_json::Value| {
+        if !is_default {
+            let _new = extra.insert(key.to_owned(), value);
+        }
+    };
+    add(MANUAL, !contents.is_unbuildable, serde_json::json!(true));
+    add(
+        LIBRARIES,
+        contents.is_unbuildable
+            || contents.libraries == [libraries::default_library(package)],
+        serde_json::json!(contents.libraries),
+    );
+    add(
+        STUBS,
+        contents.stubs.is_empty(),
+        serde_json::json!(contents.stubs),
+    );
+    add(
+        TOOLCHAIN,
+        contents.toolchain.is_empty(),
+        serde_json::json!(contents.toolchain),
+    );
+    add(
+        DUNE,
+        contents.dune.is_none(),
+        serde_json::json!(contents.dune),
+    );
+    extra
+}
+
+fn link_optional(entries: &mut BTreeMap<String, Entry>) {
+    let wanted: Vec<(String, String)> = entries
+        .iter()
+        .flat_map(|(name, entry)| entry.optional.iter().map(|dep| (name.clone(), dep.clone())))
+        .filter(|(_, dep)| entries.contains_key(dep))
+        .collect();
+    for (name, dep) in wanted {
+        let mut reached = BTreeSet::new();
+        let mut open = vec![dep.clone()];
+        while let Some(next) = open.pop() {
+            if let Some(entry) = entries.get(&next)
+                && reached.insert(next)
+            {
+                open.extend(entry.deps.iter().cloned());
+            }
+        }
+        if !reached.contains(&name)
+            && let Some(entry) = entries.get_mut(&name)
+        {
+            let _new = entry.deps.insert(dep);
+        }
+    }
 }
 
 #[must_use]
@@ -296,11 +481,12 @@ pub fn run_process(args: &[String]) -> i32 {
         ["--opam", "--repository"],
         args,
         |[opam, repository], rest| {
-            dx_lock::run_hub("opam", Spec::from, rest, |_, _, _| {
+            dx_lock::run_hub("opam", Spec::from, rest, |_, _, http| {
                 Box::new(Opam::new(
                     opam,
                     repository,
                     env!("OCAML_VERSION").to_owned(),
+                    http,
                 ))
             })
         },

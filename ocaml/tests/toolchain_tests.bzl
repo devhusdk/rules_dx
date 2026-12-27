@@ -156,12 +156,12 @@ def _checks():
             ]),
             ["lib/libzstd.so.1"],
         ),
-        expect_contains("dune package build passes hub deps", dune_package_build("a", "a", "//d", "//r:d.bzl", ["b"]), "deps = [\"//b\"]"),
-        expect_contains("dune package build names the library", dune_package_build("a-b", "a_b", "//d", "//r:d.bzl"), "library = \"a_b\""),
+        expect_contains("dune package build passes hub deps", dune_package_build("a", ["a"], "//d", "//r:d.bzl", ["//b"]), "deps = [\"//b\"]"),
+        expect_contains("dune package build names the libraries", dune_package_build("a-b", ["a_b", "unix/a_unix"], "//d", "//r:d.bzl"), "libraries = [\"a_b\", \"unix/a_unix\"]"),
         expect_equal("afl-persistent default", str(pick_annotation("afl-persistent", {}).build_file), str(Label("//ocaml/private:afl-persistent.BUILD.bazel"))),
         expect_equal("cmdliner default", str(pick_annotation("cmdliner", {}).build_file), str(Label("//ocaml/private:cmdliner.BUILD.bazel"))),
         expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),
-        expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "")}).build_file, "x"),
+        expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
     ]
 

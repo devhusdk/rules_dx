@@ -2,13 +2,13 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library")
 
 scala_library(
-    name = "main",
-    srcs = ["Demo.scala"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//lib/js/src/main",
-        "//lib/shared/src/main",
+    name = "scala_2_13",
+    srcs = [
+        "shop/Cart.scala",
+        "shop/item/Item.scala",
+        "shop/package.scala",
     ],
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(

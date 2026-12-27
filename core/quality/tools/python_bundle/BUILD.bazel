@@ -47,23 +47,23 @@ _MODULES = {
     "ansible_lint_tool": ["//core/quality/tools/python:ansible_windows.py"],
 }
 
-_PROJECTS = {
-    "ansible_lint_tool": ("//core/quality/tools/python", "ansible-lint"),
-    "cfn_lint": ("//core/quality/tools/python", "cfn-lint"),
-    "cmakelint": ("//core/quality/tools/python", "cmakelint"),
-    "djlint": ("//core/quality/tools/python", "djlint"),
-    "docstrfmt": ("//core/quality/tools/python/docstrfmt_deps", "docstrfmt"),
-    "mbake": ("//core/quality/tools/python", "mbake"),
-    "sqlfluff": ("//core/quality/tools/python/sqlfluff_deps", "sqlfluff"),
-    "yamllint": ("//core/quality/tools/python", "yamllint"),
+_REQUIREMENTS = {
+    "ansible_lint_tool": ("dx-python-tools", "ansible_lint"),
+    "cfn_lint": ("dx-python-tools", "cfn_lint"),
+    "cmakelint": ("dx-python-tools", "cmakelint"),
+    "djlint": ("dx-python-tools", "djlint"),
+    "docstrfmt": ("dx-docstrfmt", "docstrfmt"),
+    "mbake": ("dx-python-tools", "mbake"),
+    "sqlfluff": ("dx-sqlfluff", "sqlfluff"),
+    "yamllint": ("dx-python-tools", "yamllint"),
 }
 
 [
     python_tool_bundle(
         name = asset_name(tool, platform).removesuffix(".tar.gz"),
-        lock_file = _PROJECTS[tool][0] + ":uv.lock",
-        package = _PROJECTS[tool][1],
-        project = _PROJECTS[tool][0] + ":pyproject.toml",
+        dep_group = _REQUIREMENTS[tool][0],
+        platform = platform,
+        requirement = "@dx_quality_pypi//" + _REQUIREMENTS[tool][1],
         target_compatible_with = only_on(["//config:python_bundles_or_" + platform]),
         tool_main = "//core/quality/tools/python:{}_main.py".format(PYTHON_BUNDLE_TOOLS[tool].launcher),
         tool_modules = ["//core/quality/tools/python:tool_bootstrap.py"] + _MODULES.get(tool, []),

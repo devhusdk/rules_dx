@@ -10,6 +10,8 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/modules.rs",
+        "src/refs.rs",
+        "src/settings.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "fortran_lock",

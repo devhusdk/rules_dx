@@ -37,11 +37,6 @@
 	"rule_files": ["@rules_dart//dart/private:dart_library.bzl"],
 	"quality": {
 		"bzl": "dart/private/quality:dart.bzl",
-		"defaults": {
-			"format": ["dart"],
-			"lint": ["dart", "typos"],
-			"typecheck": ["dart"]
-		},
 		"file_extensions": [".dart"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

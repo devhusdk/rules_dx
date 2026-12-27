@@ -2,13 +2,17 @@ use toml as _;
 
 #[cfg(test)]
 mod tests {
+    extern crate alloc;
 
+    use alloc::collections::BTreeMap;
+    use core::cell::RefCell;
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
     use dx_families::hub;
     use dx_lock::{Download, Error, Lock, Outcome, Package, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use fortran_lock::{Fpm, read_archive};
+    use serde_json::json;
     use std::fs;
     use std::path::Path;
 
@@ -97,18 +101,6 @@ local = { path = \"../local\" }
     }
 
     #[test]
-    fn a_branch_dependency_fails() {
-        let dir = set(&MANIFEST.replace("tag = \"v1.2.0\"", "branch = \"main\""));
-        let error = lock(dir.path(), &Archives::new()).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("fsparse must pin its git source with tag or rev"),
-            "{error}"
-        );
-    }
-
-    #[test]
     fn a_registry_dependency_fails() {
         let dir = set(&MANIFEST.replace(
             "fsparse = { git = \"https://github.com/jalvesz/FSPARSE.git\", tag = \"v1.2.0\" }",
@@ -118,7 +110,7 @@ local = { path = \"../local\" }
         assert!(
             error
                 .to_string()
-                .contains("fsparse is not supported; only git dependencies are"),
+                .contains("fsparse is not supported; only git dependencies, minpack = \"*\" and stdlib = \"*\" are"),
             "{error}"
         );
     }
@@ -294,6 +286,219 @@ local = { path = \"../local\" }
         fs::write(&path, old.to_bytes()).expect("lock");
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
         assert_eq!(fs::read_to_string(&path).expect("lock"), current);
+    }
+
+    struct Site(RefCell<BTreeMap<String, Vec<u8>>>);
+
+    impl Site {
+        fn new(pages: &[(&str, Vec<u8>)]) -> Self {
+            Self(RefCell::new(
+                pages
+                    .iter()
+                    .map(|(path, bytes)| (format!("https://github.com/{path}"), bytes.clone()))
+                    .collect(),
+            ))
+        }
+
+        fn serve(&self, path: &str, bytes: Vec<u8>) {
+            let _previous: Option<Vec<u8>> = self
+                .0
+                .borrow_mut()
+                .insert(format!("https://github.com/{path}"), bytes);
+        }
+    }
+
+    impl Download for Site {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.0
+                .borrow()
+                .get(url)
+                .cloned()
+                .ok_or_else(|| Error::new(format!("{url} is not served")))
+        }
+    }
+
+    fn references(lines: &[(&str, &str)]) -> Vec<u8> {
+        let mut out = b"001e# service=git-upload-pack\n0000".to_vec();
+        for (index, (sha, name)) in lines.iter().enumerate() {
+            let capabilities = if index == 0 { "\0multi_ack" } else { "" };
+            let line = format!("{sha} {name}{capabilities}\n");
+            out.extend(format!("{:04x}{line}", line.len() + 4).bytes());
+        }
+        out.extend(b"0000");
+        out
+    }
+
+    fn demo_archive() -> Vec<u8> {
+        tar_gz(&[("demo-1/fpm.toml", b"name = \"demo\"\n")])
+    }
+
+    fn lock_site(dir: &Path, site: &Site) -> Result<Vec<Package>, Error> {
+        let family = hub("fpm").expect("fpm is registered");
+        let spec = Spec::from(family);
+        let _outcome: Outcome =
+            dx_lock_testing::lock(&spec, dir, &Fpm::new(&spec, site), &NoFetch)?;
+        let path = dir.join(family.lock.as_deref().expect("lock"));
+        let text = fs::read_to_string(path).expect("lock");
+        Ok(Lock::from_json(&text)?.packages)
+    }
+
+    #[test]
+    fn a_branch_is_locked_to_its_commit_until_it_is_upgraded() {
+        let (first, second) = ("a".repeat(40), "b".repeat(40));
+        for (source, reference, branch) in [
+            ("branch = \"main\"", "refs/heads/main", "main"),
+            ("", "HEAD", "HEAD"),
+        ] {
+            let site = Site::new(&[
+                (
+                    "example/demo/info/refs?service=git-upload-pack",
+                    references(&[(&second, "refs/heads/other"), (&first, reference)]),
+                ),
+                (
+                    &format!("example/demo/archive/{first}.tar.gz"),
+                    demo_archive(),
+                ),
+                (
+                    &format!("example/demo/archive/{second}.tar.gz"),
+                    demo_archive(),
+                ),
+            ]);
+            let separator = if source.is_empty() { "" } else { ", " };
+            let manifest = format!(
+                "[dependencies]\ndemo = {{ git = \"https://github.com/example/demo\"{separator}{source} }}\n"
+            );
+            let dir = set(&manifest);
+            let locked = lock_site(dir.path(), &site).expect("locked");
+            assert_eq!(locked[0].version, first, "{source}");
+            assert_eq!(locked[0].extra["fpm_branch"], branch, "{source}");
+
+            site.serve(
+                "example/demo/info/refs?service=git-upload-pack",
+                references(&[(&second, reference)]),
+            );
+            let family = hub("fpm").expect("fpm is registered");
+            fs::write(dir.path().join(&family.manifest), format!("{manifest}\n"))
+                .expect("manifest");
+            let kept = lock_site(dir.path(), &site).expect("kept");
+            assert_eq!(kept[0].version, first, "{source}");
+
+            let spec = Spec::from(family);
+            let mut upgrade = dx_lock_testing::args(dir.path(), false);
+            upgrade.upgrade = vec!["demo".to_owned()];
+            let _outcome: Outcome =
+                dx_lock::run(&spec, &upgrade, &Fpm::new(&spec, &site), &NoFetch).expect("upgraded");
+            let moved = lock_site(dir.path(), &site).expect("moved");
+            assert_eq!(moved[0].version, second, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_branch_that_cannot_be_read_fails() {
+        let sha = "a".repeat(40);
+        for (answer, want) in [
+            (
+                references(&[(&sha, "HEAD"), (&sha, "refs/heads/main-2")]),
+                "https://github.com/example/demo has no branch main",
+            ),
+            (
+                b"<html>".to_vec(),
+                "dependency demo: the answer is not a list of git references",
+            ),
+            (
+                references(&[("abc", "refs/heads/main")]),
+                "the answer is not a list of git references",
+            ),
+        ] {
+            let site = Site::new(&[("example/demo/info/refs?service=git-upload-pack", answer)]);
+            let dir = set(
+                "[dependencies]\ndemo = { git = \"https://github.com/example/demo\", branch = \"main\" }\n",
+            );
+            let error = lock_site(dir.path(), &site).expect_err("refused");
+            assert!(error.to_string().contains(want), "{error}");
+        }
+    }
+
+    #[test]
+    fn fpm_names_for_known_packages_are_locked() {
+        let sha = "c".repeat(40);
+        let site = Site::new(&[
+            (
+                "fortran-lang/stdlib/info/refs?service=git-upload-pack",
+                references(&[(&sha, "refs/heads/stdlib-fpm")]),
+            ),
+            (
+                &format!("fortran-lang/stdlib/archive/{sha}.tar.gz"),
+                demo_archive(),
+            ),
+            (
+                "fortran-lang/minpack/archive/v2.0.0-rc.1.tar.gz",
+                demo_archive(),
+            ),
+        ]);
+        let dir = set("[dependencies]\nminpack = \"*\"\nstdlib = \"*\"\n");
+        let locked = lock_site(dir.path(), &site).expect("locked");
+        let versions: Vec<(&str, &str)> = locked
+            .iter()
+            .map(|package| (package.name.as_str(), package.version.as_str()))
+            .collect();
+        assert_eq!(
+            versions,
+            [("minpack", "v2.0.0-rc.1"), ("stdlib", sha.as_str())]
+        );
+    }
+
+    #[test]
+    fn build_settings_of_a_package_are_locked() {
+        for (manifest, want) in [
+            ("[library]\ninclude-dir = \"include\"\n", json!({})),
+            (
+                "[library]\ninclude-dir = [\"include\", \"./more/\"]\n",
+                json!({"fpm_include_dirs": ["include", "more"]}),
+            ),
+            (
+                "version = \"1.2\"\n[preprocess.cpp]\nmacros = [\"MAXRANK=7\", \"V={version}\"]\nsuffixes = [\".F90\"]\n",
+                json!({"fpm_defines": ["MAXRANK=7", "V=1.2"]}),
+            ),
+            (
+                "[preprocess.cpp]\nsuffixes = [\"F90\", \"f90\"]\n",
+                json!({"fpm_preprocess": true}),
+            ),
+        ] {
+            let package = lock_one(
+                set(ONE_MANIFEST).path(),
+                &[("demo-1/fpm.toml", manifest.as_bytes())],
+            )
+            .expect("locked");
+            let mut extra = package.extra;
+            assert_eq!(extra.remove("fpm_source_dir"), Some(json!("src")));
+            assert_eq!(json!(extra), want, "{manifest}");
+        }
+    }
+
+    #[test]
+    fn build_settings_that_cannot_be_read_fail() {
+        for (manifest, want) in [
+            (
+                "[library]\ninclude-dir = [\"../include\"]\n",
+                "include-dir \"../include\" of [library] is not a directory below the package",
+            ),
+            (
+                "[preprocess.cpp]\nmacros = \"A\"\n",
+                "macros of [preprocess.cpp] is not a list of strings",
+            ),
+            (
+                "[preprocess.cpp]\nmacros = [\"V={version}\"]\n",
+                "macro \"V={version}\" of [preprocess.cpp] needs a version number in fpm.toml",
+            ),
+        ] {
+            let error = lock_one(
+                set(ONE_MANIFEST).path(),
+                &[("demo-1/fpm.toml", manifest.as_bytes())],
+            )
+            .expect_err("refused");
+            assert!(error.to_string().contains(want), "{error}");
+        }
     }
 
     #[test]

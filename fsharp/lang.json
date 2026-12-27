@@ -26,11 +26,6 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
-		"defaults": {
-			"format": ["fantomas"],
-			"lint": ["ast_grep", "fsharplint", "typos"],
-			"typecheck": ["fsc"]
-		},
 		"file_extensions": [".fs", ".fsproj", ".fsx"]
 	},
 	"docs": {

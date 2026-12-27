@@ -1,0 +1,18 @@
+load("@rules_dx//mdx:defs.bzl", "mdx_library")
+
+mdx_library(
+    name = "by_hand",
+    srcs = [
+        "changelog.mdx",
+        "grouped.mdx",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+mdx_library(
+    name = "home",
+    srcs = ["home.mdx"],
+    links = ["old.txt"],
+    site_root = "docs",
+    visibility = ["//visibility:public"],
+)

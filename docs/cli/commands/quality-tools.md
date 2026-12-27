@@ -318,7 +318,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
+| `redocly` | Lint OpenAPI and AsyncAPI. | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) | |
@@ -472,7 +472,7 @@ flatbuffers_conform_test(
 
 `lychee` never uses the network in `dx lint` and `dx check`: it checks links to files in the repository and leaves out links to other sites. The file a page links to must be in `srcs` or `links` of the same target. [`dx generate`](generate.md#files-that-are-only-checked) fills `links`.
 
-A link in an HTML page that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the `html_library`, as a path from the workspace root:
+A link in an HTML or MDX page that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the `html_library` or `mdx_library`, as a path from the workspace root:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "html_library")

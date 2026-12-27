@@ -67,11 +67,6 @@
 	],
 	"quality": {
 		"bzl": "d/private/quality:d.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["ast_grep", "dscanner", "typos"],
-			"typecheck": ["ldc"]
-		},
 		"file_extensions": [".d"],
 		"capabilities": ["lint", "typecheck"]
 	},

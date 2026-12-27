@@ -5,12 +5,12 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::name_matches;
-use dx_generate::{Detected, is_clippy_name, is_listed_name};
+use dx_generate::{Detected, SyncError, is_clippy_name, is_listed_name};
 use std::fs;
 use std::path::Path;
 
 #[inline]
-pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
+pub fn detected(tree: &SourceTree) -> Result<Detected, SyncError> {
     let listing = tree.listing()?;
     let mut configs = BTreeSet::new();
     for rel in &listing.files {
@@ -87,7 +87,9 @@ fn is_test_data(dir: &str) -> bool {
 pub fn selected_tools(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
     let root = tree.root();
     let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
-    let families = detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+    let families = detected_families(tree).map_err(|error| AdoptError::Generate {
+        detail: error.in_workspace(root),
+    })?;
     Ok(dx_generate::selected_configs(&settings, &families)
         .iter()
         .map(|tool| tool.id.to_owned())

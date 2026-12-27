@@ -874,6 +874,7 @@ single_version_override(
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
         "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
+        "//patches/rules_jvm_external:break_dependency_cycles.patch",
     ],
     version = "7.2",
 )
@@ -1137,10 +1138,6 @@ dx.settings(
         "//core/modules:update_all",
     ],
 )
-dx.tools(language = "api_spec")
-dx.tools(language = "jupyter")
-dx.tools(language = "oci_image")
-dx.tools(language = "xml")
 use_repo(dx, "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")

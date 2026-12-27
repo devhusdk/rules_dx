@@ -262,7 +262,7 @@ SCHEMAS_ATTRS = {
 
 LINKS_ATTRS = {
     "links": attr.label_list(allow_files = True, doc = "The files that the checked pages link to. They are never checked as sources."),
-    "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and an HTML page has no root unless root_dir in lychee.toml names one."),
+    "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and an HTML or MDX page has no root unless root_dir in lychee.toml names one."),
 }
 
 def links_error(what, links, pages, srcs_attr, generated_links = False):

@@ -32,10 +32,11 @@ no dependency.
 
 `dx generate --apply` writes these targets and their `deps`. The sources of a
 directory become one `fortran_library`, each source with a `program` statement
-a `fortran_binary`, and each `*_test` program a `fortran_test`. A file that a
-source includes from its own directory goes into `hdrs`. Each `use` and
-`submodule` statement is matched to the target or locked package that declares
-the module. A target of your own wins over a locked package. Outside an
+a `fortran_binary`. A program is a `fortran_test` instead if its file name ends
+in `_test` or it is in a `test` directory; `test/check.f90` becomes
+`//test:check_test`. A file that a source includes from its own directory goes
+into `hdrs`. Each `use` and `submodule` statement is matched to the target or
+locked package that declares the module. A target of your own wins over a locked package. Outside an
 `#if`, the run fails if nothing declares the module, or if several do and none
 of them is the target itself or in its `deps`. To choose one, add a directive
 to a BUILD file:
@@ -50,8 +51,11 @@ its `deps`.
 ### Locked packages
 
 List git dependencies in `fpm.toml`. Each one needs a
-`https://github.com/<owner>/<repo>` URL pinned with `tag` or `rev`. Path
-dependencies are skipped.
+`https://github.com/<owner>/<repo>` URL. A `tag` or `rev` is used as it is. A
+`branch`, or the default branch when you name nothing, is locked to its current
+commit, and `dx update` moves it. `stdlib = "*"` and `minpack = "*"` work as
+they do in fpm. Path dependencies are skipped. Packages of the fpm registry and
+the other `"*"` names, such as `openmp` and `mpi`, are not supported.
 
 Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and of
 every archive they name, writes `fpm.lock.json` and adds the hub to
@@ -61,9 +65,10 @@ every locked package.
 The lock also records the modules each package provides, so the same command
 adds `@fpm//<package>` to the `deps` of the targets that `use` one.
 
-Each package compiles the Fortran sources under the `source-dir` of the
+Each package compiles the Fortran and C sources under the `source-dir` of the
 `[library]` table in its `fpm.toml`, `src` by default, and depends on the
-packages that file lists. Modules in its tests, examples and programs are not
+packages that file lists. Its `include-dir` and the `macros` and `suffixes` of
+its `[preprocess.cpp]` table apply too. Modules in its tests, examples and programs are not
 provided. `dx security` and `dx license` list
 the locked packages.
 

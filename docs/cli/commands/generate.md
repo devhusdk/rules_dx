@@ -450,8 +450,7 @@ To choose a library, map the import to it with `# gazelle:resolve`.
 | `javascript`, `typescript`, `vue`, `svelte`, `astro`, `mdx` | `package.json`, as `//<its directory>:node_modules/<package>`. A module that a framework provides needs the package of the framework: `astro` for `astro:content`, `@astrojs/db` for `astro:db`, and `@sveltejs/kit` for `$app/state`, `$env/static/public` and `$service-worker`. |
 | `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
-| `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
-| `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
+| `csharp`, `d`, `elixir`, `erlang`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `haskell` | `cabal.lock.json`, as `@<repo>//:<package>`. A module that no locked package has, such as `Data.Map`, resolves to the library that GHC ships, as `@dx_haskell_toolchains//lib:<package>`. |
 | `ocaml` | `opam.lock.json`, as `@<repo>//<package>`, for the module with the name of the package. Any other module, such as `Lwt_list`, needs a `resolve` line. |
 | `powershell` | One `resolve` line per import. |
@@ -624,10 +623,10 @@ text_library(
 )
 ```
 
-`dx generate` fills the `links` of `markdown_files` and `html_files` with the files in your repository that their pages link to and that are not in `srcs`. For a linked file in another package, it adds a public `filegroup` named `markdown_linked_files` to that package. It leaves out folders, files that Git or Bazel ignores, and files in a nested workspace.
+`dx generate` fills the `links` of `markdown_files`, `html_files` and each `mdx_library` with the files in your repository that their pages link to and that are not in `srcs`. For a linked file in another package, it adds a public `filegroup` named `markdown_linked_files` to that package. It leaves out folders, files that Git or Bazel ignores, and files in a nested workspace.
 
-In an HTML page, a link to a folder stands for the `index.html` in it. A link that starts with `/` is added only when the page has a [site root](quality-tools.md#docs-and-markup).
+In an HTML page, a link to a folder stands for the `index.html` in it. In an HTML or MDX page, a link that starts with `/` is added only when the page has a [site root](quality-tools.md#docs-and-markup).
 
-In a `markdown_library` or `html_library` that you write yourself, list those files in `links`. A link to a file that neither `srcs` nor `links` lists is reported as broken. An `html_library` can list a file that a build makes. In a `markdown_library` that is an error: the file is missing when someone reads the page on GitHub, so link to the page on your site instead.
+In a `markdown_library`, `html_library` or `mdx_library` that you write yourself, list those files in `links`. A link to a file that neither `srcs` nor `links` lists is reported as broken. An `html_library` or `mdx_library` can list a file that a build makes. In a `markdown_library` that is an error: the file is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
 A `yaml_library` that lists files directly in a `.github/workflows` folder checks them as GitHub workflows. The folder can be in any directory, such as a project template. Other YAML files, such as an `action.yml`, are checked as plain YAML.

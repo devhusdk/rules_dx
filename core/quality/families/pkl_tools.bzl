@@ -23,6 +23,7 @@ TOOLS = [
             row(
                 capability = "typecheck",
                 classes = ["pkl"],
+                off = "It reports the unset properties of a template module as errors (#20760).",
                 context = "target_coupled",
                 family = "pkl",
                 fix = "check_only",

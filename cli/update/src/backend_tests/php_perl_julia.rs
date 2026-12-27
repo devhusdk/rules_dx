@@ -226,37 +226,56 @@ fn cpan_check_installs_the_snapshot_in_deployment_mode() {
     ));
 }
 
-fn julia_set() -> ResolvedSet {
-    ResolvedSet {
-        name: "julia".to_owned(),
-        ecosystem: Ecosystem::Julia,
+fn upgrading_sets() -> [(ResolvedSet, &'static str); 2] {
+    let set = |ecosystem, manifest: &str, locks: &[&str]| ResolvedSet {
+        name: "deps".to_owned(),
+        ecosystem,
         dir: "app".to_owned(),
-        manifests: vec!["app/Project.toml".to_owned()],
-        locks: vec![
-            "app/Manifest.toml".to_owned(),
-            "app/Manifest.bazel.json".to_owned(),
-        ],
+        manifests: vec![manifest.to_owned()],
+        locks: locks.iter().map(|&lock| lock.to_owned()).collect(),
         repository: None,
         unread: None,
-    }
+    };
+    [
+        (
+            set(Ecosystem::Fpm, "app/fpm.toml", &["app/fpm.lock.json"]),
+            "@rules_dx//fortran/private/tools/lock",
+        ),
+        (
+            set(
+                Ecosystem::Julia,
+                "app/Project.toml",
+                &["app/Manifest.toml", "app/Manifest.bazel.json"],
+            ),
+            "@rules_dx//julia/private/tools/lock",
+        ),
+    ]
 }
 
-fn julia_update(request: &Selection, offline: bool) -> Result<BackendPlan, BackendError> {
+fn upgrade(
+    set: &ResolvedSet,
+    selection: &Selection,
+    offline: bool,
+) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace: ws(),
-        set: &julia_set(),
-        selection: request,
+        set,
+        selection,
         offline,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
 }
 
-fn julia_check(request: &Selection, offline: bool) -> Result<CheckPlan, BackendError> {
+fn check(
+    set: &ResolvedSet,
+    selection: &Selection,
+    offline: bool,
+) -> Result<CheckPlan, BackendError> {
     check_configured(&Request {
         workspace: ws(),
-        set: &julia_set(),
-        selection: request,
+        set,
+        selection,
         offline,
         head: &no_head(),
         closure: &UvClosure::default(),
@@ -264,41 +283,47 @@ fn julia_check(request: &Selection, offline: bool) -> Result<CheckPlan, BackendE
 }
 
 #[test]
-fn julia_runs_the_lock_step() {
+fn a_lock_step_that_upgrades_gets_the_named_packages_or_all() {
     let app = ws().join("app").to_string_lossy().into_owned();
-    let ends_with = |argv: &[String], flags: &str| {
-        let want = format!("run @rules_dx//julia/private/tools/lock -- --dir {app} {flags}");
-        assert!(argv.join(" ").ends_with(&want), "{argv:?}");
-    };
-    for (request, flags) in [
-        (
-            Selection::Packages(vec!["JSON".to_owned(), "CSV".to_owned()]),
-            "--upgrade JSON --upgrade CSV",
-        ),
-        (Selection::Full, "--upgrade-all"),
-    ] {
-        let BackendPlan::Run { argv, .. } = julia_update(&request, false).expect("plan") else {
+    for (set, resolver) in upgrading_sets() {
+        let ends_with = |argv: &[String], flags: &str| {
+            let want = format!("run {resolver} -- --dir {app} {flags}");
+            assert!(argv.join(" ").ends_with(&want), "{argv:?}");
+        };
+        for (request, flags) in [
+            (
+                Selection::Packages(vec!["one".to_owned(), "two".to_owned()]),
+                "--upgrade one --upgrade two",
+            ),
+            (Selection::Full, "--upgrade-all"),
+        ] {
+            let BackendPlan::Run { argv, .. } = upgrade(&set, &request, false).expect("plan")
+            else {
+                panic!("expected a run");
+            };
+            ends_with(&argv, flags);
+        }
+        let CheckPlan::Run { argv, .. } = check(&set, &Selection::Full, false).expect("plan")
+        else {
             panic!("expected a run");
         };
-        ends_with(&argv, flags);
+        ends_with(&argv, "--check");
     }
-    let CheckPlan::Run { argv, .. } = julia_check(&Selection::Full, false).expect("plan") else {
-        panic!("expected a run");
-    };
-    ends_with(&argv, "--check");
 }
 
 #[test]
-fn julia_refuses_offline_and_a_check_of_one_package() {
-    for error in [
-        julia_update(&Selection::Full, true).expect_err("update"),
-        julia_check(&Selection::Full, true).expect_err("check"),
-    ] {
-        assert!(matches!(error, BackendError::OfflineRequired { .. }));
+fn a_lock_step_that_upgrades_refuses_offline_and_a_check_of_one_package() {
+    for (set, _) in upgrading_sets() {
+        for error in [
+            upgrade(&set, &Selection::Full, true).expect_err("update"),
+            check(&set, &Selection::Full, true).expect_err("check"),
+        ] {
+            assert!(matches!(error, BackendError::OfflineRequired { .. }));
+        }
+        let one = Selection::Packages(vec!["one".to_owned()]);
+        assert!(matches!(
+            check(&set, &one, false),
+            Err(BackendError::Unsupported { .. })
+        ));
     }
-    let one = Selection::Packages(vec!["JSON".to_owned()]);
-    assert!(matches!(
-        julia_check(&one, false),
-        Err(BackendError::Unsupported { .. })
-    ));
 }

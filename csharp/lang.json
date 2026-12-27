@@ -52,11 +52,6 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
-		"defaults": {
-			"format": ["csharpier"],
-			"lint": ["ast_grep", "roslyn", "typos"],
-			"typecheck": ["csc"]
-		},
 		"file_extensions": [".cs", ".csproj"]
 	},
 	"docs": {

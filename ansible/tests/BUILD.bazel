@@ -99,6 +99,7 @@ check_results_tests(
             "yaml",
         ],
         "lint": [
+            "ansible",
             "text",
             "yaml",
         ],

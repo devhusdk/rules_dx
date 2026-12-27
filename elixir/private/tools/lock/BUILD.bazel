@@ -6,7 +6,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "elixir_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/modules.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "elixir_lock",
     visibility = [
@@ -14,6 +17,7 @@ rust_library(
         "//cli/lock_tools:__pkg__",
     ],
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
@@ -43,19 +47,35 @@ rust_test(
     size = "small",
     srcs = ["resolve_test.rs"],
     data = [
+        "testdata/benchee.tar",
+        "testdata/deep_merge.tar",
         "testdata/mix.lock.json",
+        "testdata/statistex.tar",
     ],
     env = {
+        "BENCHEE": "$(rootpath testdata/benchee.tar)",
+        "DEEP_MERGE": "$(rootpath testdata/deep_merge.tar)",
         "MIX_GOLDEN": "$(rootpath testdata/mix.lock.json)",
+        "STATISTEX": "$(rootpath testdata/statistex.tar)",
     },
     tags = ["block-network"],
     deps = [
         ":elixir_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
         "//cli/test_scratch:dx_test_scratch",
     ],
+)
+
+rust_test(
+    name = "elixir_lock_test",
+    size = "small",
+    crate = ":elixir_lock_lib",
+    deps = [],
 )
 
 module_srcs(name = "module_srcs")

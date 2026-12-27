@@ -83,7 +83,7 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 			d.included[path.Clean(ref.name)] = true
 		}
 		d.uses[name] = facts.uses
-		d.helpers[name] = IsTestSource(name) && len(facts.modules) > 0 && !facts.program
+		d.helpers[name] = !facts.program && (len(facts.modules) > 0 || !IsTestSource(name))
 	}
 	return d
 }
@@ -103,7 +103,8 @@ func (d *directory) facts(content []byte) fileFacts {
 }
 
 func (d *directory) isTest(name string) bool {
-	return IsTestSource(name) && !d.helpers[name] && !d.included[name]
+	named := IsTestSource(name) || isSupported(name) && inTestDir(d.args.Rel)
+	return named && !d.helpers[name] && !d.included[name]
 }
 
 func (d *directory) isSource(name string) bool {
@@ -148,7 +149,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: d.isTest,
-			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			Name:     testName,
 			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("srcs", []string{src})

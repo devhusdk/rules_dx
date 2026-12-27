@@ -60,6 +60,7 @@ impl From<CoreTable> for Core {
                         row.files.file_names.clone(),
                     ]
                     .concat(),
+                    rules: row.rules,
                 });
                 if row.aspect_file_extensions.is_some() || !row.files.aspect_rule_kinds.is_empty() {
                     scoped.push(QualityFiles {
@@ -122,6 +123,7 @@ impl DocsFiles {
 pub struct FamilyMarks {
     pub family: String,
     pub marks: Vec<String>,
+    pub rules: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -225,6 +227,8 @@ struct ManifestQuality {
     family: Option<String>,
     #[serde(flatten)]
     files: QualityFiles,
+    #[serde(default)]
+    rules: Vec<String>,
     #[serde(default)]
     source_edges: BTreeMap<String, BTreeSet<String>>,
 }

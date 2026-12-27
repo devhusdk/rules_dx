@@ -240,6 +240,31 @@ def _evidence_checks():
             "",
         ),
         expect_equal(
+            "a tool collides with another known tool",
+            support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single", "collides_with": "typos"}),
+            "",
+        ),
+        expect_equal(
+            "a tool does not collide with itself",
+            support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single", "collides_with": "keep_sorted"}),
+            "support: tool 'keep_sorted' needs 'collides_with' to name another tool, got 'keep_sorted'",
+        ),
+        expect_equal(
+            "a tool does not collide with an unknown tool",
+            support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single", "collides_with": "nope"}),
+            "support: tool 'keep_sorted' needs 'collides_with' to name another tool, got 'nope'",
+        ),
+        expect_equal(
+            "a tool that is off needs a reason",
+            support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single", "off": ""}),
+            "support: tool 'keep_sorted' needs 'off' to be a one-line reason",
+        ),
+        expect_equal(
+            "a tool is off for one cause",
+            support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single", "collides_with": "typos", "off": "why"}),
+            "support: tool 'keep_sorted' needs one of 'collides_with' and 'off', got both",
+        ),
+        expect_equal(
             "unknown platform in platforms is rejected",
             support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_amd64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
             "support: unknown platform 'linux_amd64' for tool 'keep_sorted'",

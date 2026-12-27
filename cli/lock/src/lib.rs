@@ -458,7 +458,8 @@ use std::thread;
 pub const USAGE: &str = "\
 --dir <path>  the absolute directory of the dependency set
 --check       compare only; exit 1 when the lock is stale
---upgrade <name>  resolve this package afresh; repeatable";
+--upgrade <name>  resolve this package afresh; repeatable
+--upgrade-all  resolve every package afresh";
 
 const FETCH_JOBS: usize = 8;
 
@@ -578,6 +579,7 @@ pub struct Args {
     pub check: bool,
     pub dir: PathBuf,
     pub upgrade: Vec<String>,
+    pub upgrade_all: bool,
 }
 
 impl Args {
@@ -589,12 +591,14 @@ impl Args {
         let mut dir_flag = None;
         let mut check = false;
         let mut upgrade = Vec::new();
+        let mut upgrade_all = false;
         let mut items = args.into_iter();
         while let Some(arg) = items.next() {
             match arg.as_str() {
                 "--check" => check = true,
                 "--dir" => dir_flag = items.next(),
                 "--upgrade" => upgrade.extend(items.next()),
+                "--upgrade-all" => upgrade_all = true,
                 other => match (
                     other.strip_prefix("--dir="),
                     other.strip_prefix("--upgrade="),
@@ -614,10 +618,14 @@ impl Args {
                 dir.display()
             )));
         }
+        if upgrade_all && !upgrade.is_empty() {
+            return Err(Error::new("--upgrade-all and --upgrade cannot be combined"));
+        }
         Ok(Self {
             check,
             dir,
             upgrade,
+            upgrade_all,
         })
     }
 }
@@ -922,7 +930,8 @@ pub fn run(
         .as_deref()
         .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
-    if args.upgrade.is_empty()
+    let upgrading = args.upgrade_all || !args.upgrade.is_empty();
+    if !upgrading
         && old.as_ref().is_some_and(|lock| {
             inputs
                 .digests(dir, &toolchain)
@@ -945,8 +954,8 @@ pub fn run(
     }
     let upgraded = old
         .as_ref()
-        .filter(|_| !args.upgrade.is_empty())
-        .map(|lock| without(lock, &args.upgrade));
+        .filter(|_| upgrading)
+        .map(|lock| without(lock, args));
     let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
@@ -989,14 +998,14 @@ pub fn run(
     Ok(Outcome::Written)
 }
 
-fn without(lock: &Lock, upgrade: &[String]) -> Lock {
+fn without(lock: &Lock, args: &Args) -> Lock {
     Lock {
         ecosystem: lock.ecosystem.clone(),
         inputs: lock.inputs.clone(),
         packages: lock
             .packages
             .iter()
-            .filter(|package| !upgrade.contains(&package.name))
+            .filter(|package| !args.upgrade_all && !args.upgrade.contains(&package.name))
             .cloned()
             .collect(),
         schema: lock.schema,

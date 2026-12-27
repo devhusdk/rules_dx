@@ -9,7 +9,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_atomic_fs::path_io::PathIoError;
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
+use dx_generate::SyncError;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, read_module};
 use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -259,10 +260,74 @@ fn untracked_unread<'path>(
 }
 
 #[inline]
-pub fn detected_families(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
+pub fn detected_families(tree: &SourceTree) -> Result<BTreeSet<String>, SyncError> {
     let listing = tree.listing()?;
-    without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
-        .map(|(paths, _)| families_of(paths))
+    let (paths, _) =
+        without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)?;
+    let mut found = families_of(paths);
+    found.extend(loaded_families(tree, &found)?);
+    Ok(found)
+}
+
+fn loaded_families(
+    tree: &SourceTree,
+    found: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, SyncError> {
+    let root = tree.root();
+    let mut repos = vec![format!(
+        "@{}",
+        dx_module_bazel::rules_dx_repo(root).map_err(SyncError::ModuleFile)?
+    )];
+    let own_name = ModuleFile::parse(&read_module(&root.join(MODULE_BAZEL))?);
+    if own_name.is_ok_and(|module| {
+        module
+            .calls_named("module")
+            .any(|call| call.str("name") == Some(RULES_DX))
+    }) {
+        repos.push(String::new());
+    }
+    let languages: BTreeMap<&str, &str> = dx_families::quality_marks()
+        .iter()
+        .filter(|language| !found.contains(&language.family))
+        .map(|language| (language.language.as_str(), language.family.as_str()))
+        .collect();
+    let rules: BTreeMap<&str, &str> = dx_families::core_families()
+        .iter()
+        .filter(|family| !found.contains(&family.family))
+        .flat_map(|family| {
+            family
+                .rules
+                .iter()
+                .map(|rule| (rule.as_str(), family.family.as_str()))
+        })
+        .collect();
+    let needles: Vec<String> = repos
+        .iter()
+        .flat_map(|repo| languages.keys().map(move |name| format!("{repo}//{name}")))
+        .chain(rules.keys().map(|rule| (*rule).to_owned()))
+        .collect();
+    let family_of = |module: &str, symbol: &str| {
+        rules.get(symbol).copied().or_else(|| {
+            let file = repos
+                .iter()
+                .find_map(|repo| module.strip_prefix(repo.as_str()))
+                .filter(|file| file.starts_with("//"))?;
+            dx_families::rule_owners(file)
+                .languages(&[])
+                .into_iter()
+                .find_map(|language| languages.get(language).copied())
+        })
+    };
+    Ok(tree
+        .build_files()?
+        .iter()
+        .filter_map(|build| build.text.as_deref().ok())
+        .filter(|text| needles.iter().any(|needle| text.contains(needle.as_str())))
+        .filter_map(|text| dx_module_bazel::loaded_calls(text).ok())
+        .flatten()
+        .filter_map(|(module, symbol)| family_of(&module, &symbol))
+        .map(str::to_owned)
+        .collect())
 }
 
 #[must_use]
@@ -607,7 +672,7 @@ mod tests {
         let marks = project_quality_marks(
             paths.iter().map(String::as_str),
             "",
-            dx_module_bazel::RULES_DX,
+            RULES_DX,
             &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
         )
         .expect("marks");
@@ -622,7 +687,7 @@ mod tests {
         let plain_marks = project_quality_marks(
             paths.iter().map(String::as_str),
             "",
-            dx_module_bazel::RULES_DX,
+            RULES_DX,
             &settings(""),
         )
         .expect("marks");
@@ -825,6 +890,7 @@ mod tests {
             ("web/theme.scss", "css"),
             ("lib/Greet.pm", "perl"),
             ("t/greet.t", "perl"),
+            ("notes/plot.ipynb", "jupyter"),
         ] {
             assert_eq!(
                 families_of([path]),
@@ -925,6 +991,107 @@ mod tests {
             if !marks.is_empty() {
                 assert!(ids.contains(id), "{id} is no language of `dx.tools`");
             }
+        }
+    }
+
+    #[test]
+    fn a_loaded_rule_turns_on_the_language_it_belongs_to() {
+        const NAMED: &str =
+            "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n";
+        let load = |label: &str, rule: &str| {
+            format!("load(\"{label}\", \"{rule}\")\n\n{rule}(name = \"a\")\n")
+        };
+        for (module, build, family, on) in [
+            (
+                MODULE,
+                load("@rules_dx//api_spec:defs.bzl", "openapi_library"),
+                "api_spec",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_dx//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_dx//cuda:defs.bzl", "cuda_library"),
+                "cuda",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_dx//capnproto:defs.bzl", "capnp_library"),
+                "capnp",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_dx//deploy:defs.bzl", "oci_image_from_binary"),
+                "oci_image",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_oci//oci:defs.bzl", "oci_image"),
+                "oci_image",
+                true,
+            ),
+            (
+                MODULE,
+                load("@rules_dx//deploy:defs.bzl", "npm_deploy"),
+                "oci_image",
+                false,
+            ),
+            (
+                MODULE,
+                load("//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                false,
+            ),
+            (
+                MODULE,
+                load("@other//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                false,
+            ),
+            (
+                MODULE,
+                "load(\"@rules_dx//kubernetes:defs.bzl\", \"x\")\n".to_owned(),
+                "kubernetes",
+                false,
+            ),
+            (
+                NAMED,
+                load("@dx//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                true,
+            ),
+            (
+                NAMED,
+                load("@rules_dx//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                false,
+            ),
+            (
+                "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\ninclude(\"//:not_written_yet.MODULE.bazel\")\n",
+                load("@rules_dx//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                true,
+            ),
+            (
+                "module(name = \"rules_dx\")\n",
+                load("//kubernetes:defs.bzl", "kubernetes_library"),
+                "kubernetes",
+                true,
+            ),
+        ] {
+            let dir = tempdir("dx-loaded-families-");
+            write(dir.path(), MODULE_FILE, module).unwrap();
+            write(dir.path(), "deploy/BUILD.bazel", &build).unwrap();
+            let found = detected_families(&SourceTree::changing(dir.path())).unwrap();
+            assert_eq!(found.contains(family), on, "{module}{build}{found:?}");
         }
     }
 
@@ -1309,12 +1476,7 @@ mod tests {
         for result in [
             quality_marks(&tree),
             consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
-            project_quality_marks(
-                core::iter::empty(),
-                broken,
-                dx_module_bazel::RULES_DX,
-                &defaults,
-            ),
+            project_quality_marks(core::iter::empty(), broken, RULES_DX, &defaults),
         ] {
             let error = result.expect_err("broken module file");
             assert_eq!(

@@ -74,11 +74,6 @@
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"classes": ["c", "cpp"],
-		"defaults": {
-			"format": ["clang_format"],
-			"lint": ["ast_grep", "clang_tidy", "typos"],
-			"typecheck": ["clang_syntax"]
-		},
 		"file_extensions": [
 			".c",
 			".cc",

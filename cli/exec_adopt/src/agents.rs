@@ -128,28 +128,23 @@ mod tests {
     use dx_test_scratch::tempdir;
 
     #[test]
-    fn the_block_is_short_and_names_the_agent_commands() {
+    fn the_block_is_short_and_every_command_in_it_parses() {
         let text = block();
         assert!(text.lines().count() <= 10, "{text}");
-        for want in [
-            "dx worktree add <branch>",
-            "dx worktree release",
-            "dx check --apply <paths>",
-            "dx test <paths>",
-            "dx check <paths>",
-            "CI runs the full gate.",
-            "dx test <file>",
-            "dx test <label> -- --test_filter=<name>",
-            "--output=json",
-        ] {
-            assert!(text.contains(want), "{want}: {text}");
-        }
-    }
-
-    #[test]
-    fn the_block_commands_are_real_dx_commands() {
-        for command in [Command::Worktree, Command::Check, Command::Test] {
-            assert!(Command::parse(command.name()).is_some());
+        let commands: Vec<&str> = text
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|span| span.starts_with("dx "))
+            .collect();
+        assert!(!commands.is_empty(), "{text}");
+        for command in commands {
+            let argv: Vec<String> = command
+                .split_whitespace()
+                .skip(1)
+                .map(str::to_owned)
+                .collect();
+            assert!(args::parse(&argv).is_ok(), "{command}");
         }
     }
 

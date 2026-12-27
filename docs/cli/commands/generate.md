@@ -211,7 +211,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `*.opam` | `opam.lock.json` | `@opam` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
-- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those.
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those. When a `package.json` with dependencies gets no lock, dx prints a note that names it and the step to take.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. A `mix.exs` that lists a package and has no `mix.lock` gets one from the pinned mix. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
@@ -222,7 +222,8 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - dx skips directories named `testdata`, `fixtures`, `fixture`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`, directories you exclude with `# gazelle:exclude`, and other Bazel modules.
 - A `go.mod` in another directory is wired when a `.go` file in or below that directory has it as its nearest `go.mod`. It gets its own `use_extension` with `isolate = True`, so two directories can have different versions of one module. The repository of a module it requires is named after the directory, such as `@com_github_pkg_errors_app` for `app`. When a name is taken, dx adds a number.
-- dx leaves such a `go.mod` alone and prints why when its `go.sum` is missing, when a `go.work` lists its directory, or when no `.bazelrc` line sets `--experimental_isolated_extension_usages`. The preset of `dx init --apply` sets it.
+- dx leaves such a `go.mod` alone and prints why when its `go.sum` is missing or when no `.bazelrc` line sets `--experimental_isolated_extension_usages`. The preset of `dx init --apply` sets it.
+- When a `go.work` uses a `go.mod`, dx wires the `go.work` instead, once for all its modules. Imports between those modules resolve to the targets in your repository. When two of the modules require different versions of a package, all of them get the highest one, as in Go. dx prints why when it can't wire a `go.work`, such as when a `use` line leaves its directory. `dx update` does not update the packages of a `go.work`: run `go get` in the module, then `go work sync`.
 - The Cargo, npm or Python hub of another directory is named after it, such as `@crates_tools` for `tools`, `@npm_apps_web` for `apps/web` or `@pypi_svc` for `svc`. So two directories can have different versions of one package. When that name is taken, dx adds a number, such as `@crates_tools_2`.
 - Cargo reads one `Cargo.lock` for a whole workspace. When a directory with a `Cargo.lock` belongs to a workspace above it, dx adds no hub for it and prints which workspace covers it.
 - A stanza you wrote is left alone.
@@ -503,7 +504,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Java, Kotlin and Scala: when a folder has Java files and also Kotlin or Scala files, each language gets its own library. The first one has the name of the folder, and the other one ends in its language, such as `greet_kotlin`. A library that already has the name of the folder keeps it. When the files of the two languages use each other, the folder gets one `kotlin_library` or `scala_library` with the Java files too. When a rule you wrote already lists those Java files, dx adds the dependency one way and names both targets, because Bazel allows no circle.
 - Java, Kotlin and Scala: when `src/main/java` and `src/main/kotlin` (or `src/main/scala`) import each other in a circle, `src/main` gets one library with the files of both, and so does `src/test`. A `BUILD.bazel` file in `src/main/java` or `src/main/kotlin` keeps the two apart.
 - Java, Kotlin and Scala: a class that the code names in full without an import, such as `munit.FunSuite`, also gives a dependency when dx finds its package.
-- Java, Kotlin and Scala: a class that the code uses without an import, because it is in the same package, also gives a dependency. When `src/main` and `src/test` hold the same package, code in `src/main` depends only on `src/main`. For a function in Kotlin that you use without an import, add the dependency yourself and mark it with `# keep`.
+- Java, Kotlin and Scala: a class that the code uses without an import, because it is in the same package, also gives a dependency. When `src/main` and `src/test` hold the same package, code in `src/main` depends only on `src/main`. The same goes for a top-level function or property in Kotlin. An operator such as `+` gives no dependency, so add that one yourself and mark it with `# keep`.
 - Java and Kotlin: an `android.*` or `dalvik.*` import sets `platforms = ["android"]` on the library. Gazelle never derives resources, the `R` class, or manifests.
 - C and C++: each source with a `main` gets its own `cc_binary` or `qt_cc_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A `main` inside `#if` or `#ifdef` does not count.
 - C and C++: a source in the `srcs` of a binary stays there, even when Gazelle sees no `main` in it. A handwritten binary keeps its name and attributes, and gets its missing dependencies. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
@@ -575,7 +576,7 @@ yaml_library(
 | `cue_library` | `cue` | `*.cue` |
 | `elixir_library` | `elixir_files` | `*.ex`, `*.exs`, such as `mix.exs`, `.formatter.exs` and `config/*.exs` |
 | `gherkin_library` | `gherkin` | `*.feature` |
-| `go_module_library` | `go_module_files` | `go.mod` |
+| `go_module_library` | `go_module_files` | `go.mod`, `go.work` |
 | `graphql_library` | `graphql_files` | `*.graphql`, `*.gql` |
 | `html_library` | `html_files` | `*.html`, `*.htm`, except templates |
 | `html_template_library` | `html_template_files` | `*.html` and `*.htm` files that contain `{{`, `{%` or `<%`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |

@@ -711,6 +711,7 @@ single_version_override(
         "//patches/rules_kotlin:options_base.patch",
         "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
         "//patches/rules_kotlin:ksp_jars_of_plugin.patch",
+        "//patches/rules_kotlin:ksp_output_path_mapping.patch",
     ],
     version = "2.5.0",
 )

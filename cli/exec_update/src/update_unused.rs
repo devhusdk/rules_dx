@@ -2,8 +2,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::{self, Display, Formatter};
 use core::mem;
 use dx_adopt::dependency_sets::{
-    self, Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
-    hex_backend,
+    self, Ecosystem, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
 };
 use dx_depcheck::{DeclaredDep, Origin, WorkspaceCrate};
 use dx_ecosystems::Language;
@@ -141,18 +140,6 @@ impl Via {
             Self::Label(ref label) => format!("used by {label}"),
         }
     }
-}
-
-fn depcheck_language(set: &ResolvedSet) -> Result<Option<Language>, DxError> {
-    let prefer = match (
-        set.ecosystem,
-        hex_backend(set)
-            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()))?,
-    ) {
-        (Ecosystem::Hex, Some(HexBackend::Rebar3)) => Some(Language::Erlang),
-        _ => None,
-    };
-    Ok(Language::of_ecosystem(set.ecosystem, prefer))
 }
 
 fn crate_name(label: &str) -> Option<String> {
@@ -555,7 +542,7 @@ pub(super) fn find(
     let graph = Graph::new(workspace, query, startup).with_tool_configs(npm);
     let mut out = Findings::default();
     for target in readable(resolved) {
-        let Some(eco) = depcheck_language(&target.set)? else {
+        let Some(eco) = Language::of_ecosystem(target.set.ecosystem) else {
             continue;
         };
         let inherited = inherited_crates(workspace, &target.set)?;
@@ -657,7 +644,7 @@ pub(super) fn find_missing(
     let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
     for target in readable(resolved) {
-        let Some(eco) = depcheck_language(&target.set)? else {
+        let Some(eco) = Language::of_ecosystem(target.set.ecosystem) else {
             continue;
         };
         let ecosystem = target.set.ecosystem;

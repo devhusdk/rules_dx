@@ -742,8 +742,8 @@ func missingImport(t *testing.T, lang language.Language, name, root string) stri
 
 func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 	type lockHint struct {
-		ecosystem, manifest, declares string
-		create, unread                bool
+		ecosystem, declares string
+		create, unread      bool
 	}
 	hints := map[string]lockHint{
 		"ansible":    {ecosystem: "ansible"},
@@ -752,7 +752,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"d":          {ecosystem: "dub"},
 		"dart":       {ecosystem: "pub"},
 		"elixir":     {ecosystem: "hex"},
-		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
+		"erlang":     {ecosystem: "hex"},
 		"fortran":    {ecosystem: "fpm"},
 		"fsharp":     {ecosystem: "nuget"},
 		"go":         {ecosystem: "go", declares: "go.mod", create: true},
@@ -789,10 +789,10 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 			got := missingImport(t, lang, name, t.TempDir())
 			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
 			for text, want := range map[string]bool{
-				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": hint.declares == "",
-				"declare " + lock + " in MODULE.bazel with a ":                                            true,
-				"create " + lock + ", ":   hint.create,
-				"run dx generate --apply": true,
+				"for a package from " + common.ManifestName(hint.ecosystem) + ", ": hint.declares == "",
+				"declare " + lock + " in MODULE.bazel with a ":                     true,
+				"create " + lock + ", ":                                            hint.create,
+				"run dx generate --apply":                                          true,
 				"dx does not find modules in that lock yet, so also add a mapping": hint.unread,
 				"go.sum": false,
 			} {

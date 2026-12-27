@@ -114,20 +114,14 @@ fn every_language_row_is_complete() {
 }
 
 #[test]
-fn language_of_ecosystem_prefers_the_hint_when_it_claims_the_ecosystem() {
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, None),
-        Some(Language::Elixir)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, Some(Language::Erlang)),
-        Some(Language::Erlang)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Cargo, Some(Language::Erlang)),
-        Some(Language::Rust)
-    );
-    assert_eq!(Language::of_ecosystem(Ecosystem::Bazel, None), None);
+fn an_ecosystem_is_read_by_the_first_language_that_claims_it() {
+    for (ecosystem, language) in [
+        (Ecosystem::Hex, Some(Language::Elixir)),
+        (Ecosystem::Cargo, Some(Language::Rust)),
+        (Ecosystem::Bazel, None),
+    ] {
+        assert_eq!(Language::of_ecosystem(ecosystem), language, "{ecosystem:?}");
+    }
 }
 
 #[test]
@@ -204,7 +198,7 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("stack.yaml.lock", Some("hackage"), &[], None),
         ("vcpkg.json", None, &[], Some("vcpkg")),
         ("app.opam", None, &[Ecosystem::Opam], None),
-        ("rebar.config", None, &[Ecosystem::Hex], None),
+        ("mix.exs", None, &[Ecosystem::Hex], None),
         ("requirements-dev.txt", None, &[], Some("pypi")),
         ("requirements.md", None, &[], None),
         ("demo.cabal", None, &[], Some("hackage")),

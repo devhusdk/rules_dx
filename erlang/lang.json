@@ -6,9 +6,9 @@
 	"ecosystems": ["hex"],
 	"semver": false,
 	"manifests": ["mix.exs"],
-	"lockfiles": ["mix.lock", "rebar.lock"],
-	"commands": {
-		"rebar3": "@rules_dx//erlang/private/tools:rebar3"
+	"lockfiles": ["mix.lock"],
+	"unmanaged_lockfiles": {
+		"rebar.lock": "hex"
 	},
 	"tools": ["dialyzer", "elvis", "erlc", "erlfmt"],
 	"platforms": [

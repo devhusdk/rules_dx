@@ -1,4 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
 
 package(
@@ -8,7 +10,7 @@ package(
 
 exports_files([
     "hex.lock.json",
-    "rebar.config",
+    "mix.exs",
 ])
 
 erlang_app(
@@ -33,4 +35,15 @@ erlang_escript_archive(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_lock_check(
+    name = "erlang_lock_deps_lock_check",
+    ecosystem = "hex",
+    set = "erlang_lock_deps",
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
 )

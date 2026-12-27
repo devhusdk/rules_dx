@@ -1,5 +1,4 @@
 use super::MODULE_BAZEL;
-use super::backends::hex_backend;
 use super::hubs::{check_cargo_hub, check_maven_hub, maven_resolver_set};
 use super::layouts::{
     check_ansible_layout, check_cabal_layout, check_composer_layout, check_cpan_layout,
@@ -169,10 +168,7 @@ pub fn check_backend_settings(
         Ecosystem::Uv => check_uv_settings(workspace, set),
         Ecosystem::Npm => check_npm_layout(workspace, set),
         Ecosystem::Cpan => check_cpan_layout(workspace, set),
-        Ecosystem::Hex => match hex_backend(set)? {
-            Some(_) => Ok(()),
-            None => check_pinned_lock(set, mix_lock()?),
-        },
+        Ecosystem::Hex => check_pinned_lock(set, mix_lock()?),
         Ecosystem::Julia => check_julia_layout(workspace, set),
         Ecosystem::Composer => check_composer_layout(set),
         Ecosystem::Opam => check_opam_layout(set),

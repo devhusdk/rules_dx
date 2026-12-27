@@ -70,9 +70,7 @@ fn is_name_char(ch: char) -> bool {
 }
 
 const fn comment_starts(language: Language) -> &'static [&'static str] {
-    if matches!(language, Language::Erlang) {
-        &["%"]
-    } else if matches!(language, Language::Haskell | Language::Lua) {
+    if matches!(language, Language::Haskell | Language::Lua) {
         &["--"]
     } else if matches!(language, Language::Go | Language::Swift | Language::Zig) {
         &["//"]
@@ -335,12 +333,6 @@ mod tests {
                 "tokio",
                 "[dependencies]\ntokio.version = \"1\"\ntokio.optional = true\nserde = { version = \"1\", optional = true }\n",
                 "[dependencies]\nserde = { version = \"1\", optional = true }\n",
-            ),
-            (
-                Language::Erlang,
-                "cowlib",
-                "{deps, [\n  {cowboy, \"2.0.0\"}, % http\n  {cowlib, \"2.0.0\"}\n]}.\n",
-                "{deps, [\n  {cowboy, \"2.0.0\"} % http\n]}.\n",
             ),
             (
                 Language::Ruby,

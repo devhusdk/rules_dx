@@ -53,11 +53,11 @@ type lockRegistryEntry struct {
 
 func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock) }
 
-func (e lockRegistryEntry) declareLock(manifest string) string {
+func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
 	var steps string
-	if file != manifest {
-		steps = "for a package from " + manifest + ", "
+	if file != e.Manifest {
+		steps = "for a package from " + e.Manifest + ", "
 	}
 	if e.Resolver == "" {
 		steps += "create " + file + ", "
@@ -74,7 +74,7 @@ func unreadLockHint(c *config.Config, ecosystem string) string {
 	if len(found.locks) > 0 {
 		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
 	}
-	return entry.declareLock(entry.Manifest) + "; dx does not find modules in that lock yet, so also add a mapping"
+	return entry.declareLock() + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {

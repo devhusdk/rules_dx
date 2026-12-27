@@ -189,16 +189,10 @@ impl Language {
 
     #[must_use]
     #[inline]
-    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Self>) -> Option<Self> {
-        let reads = |row: &&LanguageRow| row.ecosystems.contains(&ecosystem);
-        let rows = language_rows();
-        prefer
-            .and_then(|language| {
-                rows.iter()
-                    .filter(reads)
-                    .find(|row| row.id == Some(language))
-            })
-            .or_else(|| rows.iter().find(reads))?
+    pub fn of_ecosystem(ecosystem: Ecosystem) -> Option<Self> {
+        language_rows()
+            .iter()
+            .find(|row| row.ecosystems.contains(&ecosystem))?
             .id
     }
 

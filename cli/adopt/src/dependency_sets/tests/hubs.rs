@@ -380,13 +380,6 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
         rel: "rs/a/Cargo.toml",
     },
     Manifest {
-        absent: &["ex/rebar.config"],
-        broken: Ok(&["ex/mix.exs"]),
-        bytes: b"\xff",
-        read: |root| manifests_of(root, "hexes"),
-        rel: "ex/mix.exs",
-    },
-    Manifest {
         absent: &["d/dub.sdl"],
         broken: Ok(&["d/dub.json"]),
         bytes: b"\xff",
@@ -419,7 +412,7 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
 #[test]
 fn a_broken_manifest_is_not_treated_as_absent() {
     let module = format!(
-        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\nhex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"hexes\", lock = \"//ex:hex.lock.json\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
     );
     for case in BROKEN_MANIFESTS {
         let scratch = dx_test_scratch::tempdir("dx-dependency-sets-broken-");
@@ -428,8 +421,6 @@ fn a_broken_manifest_is_not_treated_as_absent() {
             (MODULE_BAZEL, module.as_str()),
             ("rs/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
             ("rs/a/Cargo.toml", "[package]\nname = \"a\"\n"),
-            ("ex/BUILD.bazel", ""),
-            ("ex/rebar.config", "{deps, []}.\n"),
             ("d/BUILD.bazel", ""),
             ("d/dub.sdl", ""),
             ("web/BUILD.bazel", ""),

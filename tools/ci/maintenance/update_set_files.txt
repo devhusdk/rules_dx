@@ -52,8 +52,6 @@ powershell.lock.json
 pubspec.lock
 pubspec.yaml
 pyproject.toml
-rebar.config
-rebar.lock
 requirements.yml
 ruby.lock.json
 swiftpm.lock.json

@@ -24,16 +24,16 @@ func TestNamedLockResolvesImports(t *testing.T) {
 			manifest: ManifestName("hex"),
 		},
 		{
-			name:     "hex from rebar",
+			name:     "hex from erlang",
 			eco:      "hex",
-			lockText: `{"ecosystem": "hex", "inputs": {"rebar.config": "0", "rebar.lock": "0"}, "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
+			lockText: `{"ecosystem": "hex", "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
 			imports: map[string]string{
 				"cowboy":                   "@hex//cowboy",
 				"cowboy_req":               "@hex//cowboy",
 				ErlangAppImport + "cowlib": "@hex//cowlib",
 			},
 			unknown:  "cow_http",
-			manifest: RebarConfig,
+			manifest: ManifestName("hex"),
 		},
 		{
 			name:     "julia",

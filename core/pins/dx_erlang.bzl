@@ -44,16 +44,6 @@ DATA = {
             ],
             "version": "2.5.4",
         },
-        "dx_rebar3": {
-            "executable": True,
-            "path": "rebar3",
-            "sha256": "5a28b1cca082d3b023ec0f5df9d9f9d52557036c6f2a21c1ffa11b93a984dd42",
-            "type": "file",
-            "urls": [
-                "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
-            ],
-            "version": "3.28.0",
-        },
         "erlang_app_thoas": {
             "sha256": "9187a4a283a4cdb0640d9ab84575e2cbe47fe68366fd47ea4a8a983def415207",
             "strip_prefix": "thoas-1.2.1",

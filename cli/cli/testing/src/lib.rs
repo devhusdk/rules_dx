@@ -6,7 +6,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::cell::{Cell, RefCell};
-use core::fmt::Write as _;
 use core::marker::PhantomData;
 #[cfg(unix)]
 use core::time::Duration;
@@ -242,18 +241,22 @@ impl ScriptQuery {
             .collect();
     }
 
-    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+    pub fn stand_records(&self, code: i32, records: &[String]) {
         *self.standing_sources.borrow_mut() = Some(QueryResult {
             code: Some(code),
             stderr: Vec::new(),
-            stdout: labels
-                .iter()
-                .fold(String::new(), |mut out, label| {
-                    writeln!(out, "{label}").unwrap_or_default();
-                    out
-                })
-                .into_bytes(),
+            stdout: records.join("\n").into_bytes(),
         });
+    }
+
+    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+        let records: Vec<String> = labels
+            .iter()
+            .map(|name| {
+                serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}}).to_string()
+            })
+            .collect();
+        self.stand_records(code, &records);
     }
 }
 
@@ -354,19 +357,7 @@ impl QueryRunner for ScriptQuery {
             && argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
             && expression.starts_with("set(")
         {
-            let records = String::from_utf8_lossy(&sources.stdout)
-                .lines()
-                .map(|name| {
-                    serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}})
-                        .to_string()
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            return Ok(QueryResult {
-                code: sources.code,
-                stderr: Vec::new(),
-                stdout: records.into_bytes(),
-            });
+            return Ok(sources.clone());
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {

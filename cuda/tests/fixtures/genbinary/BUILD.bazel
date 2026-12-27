@@ -2,9 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-# gazelle:dx_cuda_gpu_archs sm_89
-# gazelle:lang cc,ownership,dx_dispatch
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

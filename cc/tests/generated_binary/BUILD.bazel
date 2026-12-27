@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary", "cc_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-# gazelle:lang cc,ownership,dx_dispatch
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

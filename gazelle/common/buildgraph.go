@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -31,6 +32,7 @@ type buildGraph struct {
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
+	groups   map[label.Label]func() []string
 	pending  []func(ix *resolve.RuleIndex)
 	drops    []func(ix *resolve.RuleIndex)
 	dropping bool
@@ -42,6 +44,7 @@ func newBuildGraph() *buildGraph {
 		edges:    make(map[label.Label][]label.Label),
 		aliases:  make(map[label.Label][]label.Label),
 		kinds:    make(map[label.Label]string),
+		groups:   make(map[label.Label]func() []string),
 	}
 }
 
@@ -65,6 +68,9 @@ func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 		g.kinds[inRepo(from)] = r.Kind()
 		for _, attr := range r.AttrKeys() {
 			g.add(from, attrLabels(f, r, attr))
+		}
+		if r.Kind() == "filegroup" {
+			g.groups[inRepo(from)] = func() []string { return LocalSources(f, r, "srcs") }
 		}
 		if attr := reexports[r.Kind()]; attr != "" {
 			for _, actual := range attrLabels(f, r, attr) {
@@ -217,6 +223,15 @@ func (g *buildGraph) writtenReexport(depended, targets []label.Label) (label.Lab
 		return label.NoLabel, false
 	}
 	return slices.MinFunc(covers, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) }), true
+}
+
+func (g *buildGraph) builtFrom(target label.Label, file string) bool {
+	return slices.ContainsFunc(g.reachable(map[label.Label]bool{target: true}), func(l label.Label) bool {
+		sources := g.groups[l]
+		return sources != nil && slices.ContainsFunc(sources(), func(src string) bool {
+			return strings.HasSuffix("/"+path.Join(l.Pkg, src), "/"+file)
+		})
+	})
 }
 
 func (g *buildGraph) actuals(from label.Label, deps []string) map[label.Label]bool {

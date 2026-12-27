@@ -21,8 +21,6 @@ load(":exec_config_tests.bzl", "cuda_exec_config_tests")
 load(":license_gate_tests.bzl", "cuda_license_gate_tests")
 load(":runtime_tests.bzl", "cuda_runtime_tests")
 
-# gazelle:lang rust,ownership,dx_dispatch
-
 package(default_visibility = ["//visibility:private"])
 
 rust_test(

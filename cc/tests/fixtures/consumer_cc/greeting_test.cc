@@ -1,7 +1,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "greeting.h"
+#include "consumer_greeting.h"
 
 namespace {
 void Check(bool holds) {

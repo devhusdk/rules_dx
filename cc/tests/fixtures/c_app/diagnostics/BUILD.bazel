@@ -39,3 +39,20 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "clean.c",
+        "lint_error.c",
+        "syntax_error.c",
+        "type_error.c",
+        "unused.c",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

@@ -479,6 +479,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 	for r, old := range regenerated(args.File, gen) {
 		for _, attr := range []string{"srcs", "hdrs"} {
 			list, ok := r.Attr(attr).(*build.ListExpr)
+			if r.Attr(attr) == nil {
+				list, ok = &build.ListExpr{}, true
+			}
 			if !ok {
 				continue
 			}
@@ -492,6 +495,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 					listed[name] = true
 					list.List = append(list.List, &build.StringExpr{Value: src})
 				}
+			}
+			if r.Attr(attr) == nil && len(list.List) > 0 {
+				r.SetAttr(attr, list)
 			}
 		}
 	}

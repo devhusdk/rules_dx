@@ -31,6 +31,7 @@ cc_binary(
     local_defines = ['MENU_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/cpp_app/core:menu.csv)\\"'],
     deps = [
         ":report",
+        "//cc/tests/fixtures/cpp_app/core",
         "@rules_cc//cc/runfiles",
     ],
 )
@@ -46,6 +47,7 @@ cc_test(
     data = ["//cc/tests/fixtures/cpp_app/core:menu.csv"],
     deps = [
         ":report",
+        "//cc/tests/fixtures/cpp_app/core",
         "@googletest//:gtest_main",
     ],
 )

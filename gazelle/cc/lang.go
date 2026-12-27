@@ -116,7 +116,7 @@ func swiftModules(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 
 func (l *ccLang) headerImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	specs := l.SingleLang.Imports(c, r, f)
-	if f == nil || !slices.Contains(indexKinds, r.Kind()) {
+	if f == nil || r.Kind() != LibraryKind && !slices.Contains(indexKinds, r.Kind()) {
 		return specs
 	}
 	add := func(spec resolve.ImportSpec) {
@@ -131,11 +131,15 @@ func (l *ccLang) headerImports(c *config.Config, r *rule.Rule, f *rule.File) []r
 			add(spec)
 		}
 	}
-	for _, header := range producedHeaders(f, r) {
+	for _, header := range slices.Concat(producedHeaders(f, r), generatedHeaders(f, r)) {
 		add(resolve.ImportSpec{Lang: languageName, Imp: path.Join(f.Pkg, header)})
 		add(resolve.ImportSpec{Lang: languageName, Imp: path.Base(header)})
 	}
 	return l.Indexed(r, f, specs)
+}
+
+func generatedHeaders(f *rule.File, r *rule.Rule) []string {
+	return slices.DeleteFunc(common.GeneratedSources(f, r, "hdrs"), func(name string) bool { return !isCudaLibraryHeader(name) })
 }
 
 func isPlaced(name string) bool {
@@ -172,6 +176,7 @@ func NewLanguage() language.Language {
 		Places:         isPlaced,
 		CompileDeps:    []string{"implementation_deps"},
 		UnnamedKinds:   []string{QtModuleKind, QtRustKind},
+		ForeignKinds:   []string{"cmake_library", "make_library"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}

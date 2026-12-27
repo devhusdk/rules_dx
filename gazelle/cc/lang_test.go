@@ -573,3 +573,73 @@ func TestSourceOfAnotherRuleNotClaimed(t *testing.T) {
 		})
 	}
 }
+
+func TestWrittenDepsNobodyCanReadProvideHeaders(t *testing.T) {
+	const load = `load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+
+`
+	const cmake = `filegroup(
+    name = "sources",
+    srcs = ["project/include/greet.h"],
+)
+
+cmake_library(
+    name = "greet",
+    lib_source = ":sources",
+)
+
+cc_library(
+    name = "same_header",
+    hdrs = ["project/include/greet.h"],
+)
+
+`
+	const generated = `genrule(
+    name = "config_h",
+    outs = ["config.h"],
+    cmd = "touch $@",
+)
+
+cc_library(
+    name = "demo",
+    srcs = ["demo.cc"],
+    hdrs = [":config_h"],
+    visibility = ["//visibility:public"],
+)
+
+`
+	test := func(deps string) string {
+		return "cc_test(\n    name = \"demo_test\",\n    srcs = [\"demo_test.cc\"],\n" + deps + ")\n"
+	}
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct {
+		name, build, source, deps, want string
+		files                           map[string]string
+	}{
+		{
+			name: "quoted include of another repository", source: "#include \"cJSON.h\"\n",
+			deps: "    deps = [\"@json//:cjson\"],\n", want: "    deps = [\"@json//:cjson\"],\n",
+		},
+		{
+			name: "system include of another repository", source: "#include <gtest/gtest.h>\n",
+			deps: "    deps = [\"@googletest//:gtest_main\"],\n", want: "    deps = [\"@googletest//:gtest_main\"],\n",
+		},
+		{
+			name: "header of a CMake project", build: cmake, source: "#include \"greet.h\"\n",
+			deps: "    deps = [\":greet\"],\n", want: "    deps = [\":greet\"],\n",
+			files: map[string]string{"project/include/greet.h": ""},
+		},
+		{
+			name: "header a rule of the package writes", build: generated, source: "#include \"pkg/demo/config.h\"\n",
+			want:  "    deps = [\":demo\"],\n",
+			files: map[string]string{"demo.cc": "#include \"pkg/demo/config.h\"\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"demo_test.cc": tc.source}
+			maps.Copy(files, tc.files)
+			fixture.Rerun(t, NewLanguage, load+tc.build+test(tc.deps), fixture.Step{Write: files, Resolved: load + tc.build + test(tc.want)})
+		})
+	}
+}

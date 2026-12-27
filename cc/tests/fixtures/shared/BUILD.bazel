@@ -35,7 +35,10 @@ cc_test(
     name = "dynamic_test",
     srcs = ["shared_test.cc"],
     linkstatic = False,
-    deps = [":greet"],
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
 )
 
 starlark_library(

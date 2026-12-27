@@ -15,3 +15,19 @@ starlark_library(
         "defs.bzl",
     ],
 )
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "own.cc",
+        "prefixed.cc",
+        "quoted.cc",
+        "warning.h",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

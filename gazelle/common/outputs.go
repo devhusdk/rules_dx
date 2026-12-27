@@ -67,7 +67,7 @@ func declaredOutputs(r *rule.Rule) []string {
 	return outs
 }
 
-func writtenSources(file *rule.File, r *rule.Rule, attr string) []string {
+func GeneratedSources(file *rule.File, r *rule.Rule, attr string) []string {
 	var written []string
 	for _, src := range LocalSources(file, r, attr) {
 		for _, other := range file.Rules {

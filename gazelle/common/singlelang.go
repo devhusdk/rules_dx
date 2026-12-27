@@ -89,6 +89,7 @@ type SingleLangSpec struct {
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	UnnamedKinds        []string
+	ForeignKinds        []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
@@ -292,7 +293,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 	}
 	if l.spec.PackageClass != nil && f != nil && len(packages) == 1 {
 		for name := range packages {
-			for _, src := range writtenSources(f, r, l.spec.ImportAttr) {
+			for _, src := range GeneratedSources(f, r, l.spec.ImportAttr) {
 				if isSource(src) {
 					add(name + "." + l.spec.PackageClass(src))
 				}
@@ -504,6 +505,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Lookups:             l.spec.Lookups,
 		Groups:              l.spec.Groups,
 		UnnamedKinds:        l.spec.UnnamedKinds,
+		ForeignKinds:        l.spec.ForeignKinds,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,

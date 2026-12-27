@@ -7,6 +7,7 @@ const REASON_MARKS: &str = ".,;'()/-_!?";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Place {
+    LineAbove,
     LineEnd,
 }
 
@@ -14,6 +15,7 @@ pub enum Place {
 pub struct Form {
     pub(crate) never: Vec<String>,
     pub(crate) place: Place,
+    pub(crate) separator: String,
     pub(crate) tool: String,
     close: String,
     gap: String,
@@ -65,6 +67,7 @@ impl Form {
         Ok(Self {
             never: never.iter().map(|&rule| rule.to_owned()).collect(),
             place,
+            separator: ", ".to_owned(),
             tool: tool.to_owned(),
             close: before_gap.trim_start().to_owned(),
             gap: gap.to_owned(),
@@ -72,6 +75,19 @@ impl Form {
             marker: marker.to_owned(),
             template: template.to_owned(),
         })
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_separator(self, separator: &str) -> Self {
+        Self {
+            separator: separator.to_owned(),
+            ..self
+        }
+    }
+
+    fn lists_one_word(&self) -> bool {
+        !self.separator.contains(' ')
     }
 
     #[inline]
@@ -91,11 +107,11 @@ impl Form {
     }
 
     pub(crate) fn takes_rule(&self, rule: &str) -> bool {
-        if self.close.is_empty() {
+        if self.close.is_empty() && !self.lists_one_word() {
             return code_length(rule) == Some(rule.len());
         }
         !rule.is_empty()
-            && !rule.contains(&self.close)
+            && (self.close.is_empty() || !rule.contains(&self.close))
             && !rule.contains(|ch: char| ch == ',' || ch.is_whitespace() || ch.is_control())
     }
 
@@ -118,6 +134,10 @@ impl Form {
         }
         let ends = !rest.starts_with(|ch: char| ch.is_alphanumeric() || ch == '_');
         ends.then_some(text.len().saturating_sub(rest.len()))
+    }
+
+    pub(crate) fn starts(&self, comment: &str) -> bool {
+        self.marker_length(comment).is_some()
     }
 
     fn find(&self, comment: &str) -> Option<(usize, usize)> {
@@ -145,7 +165,9 @@ impl Form {
             .trim_start()
             .strip_prefix(self.list.as_str())?;
         let start = comment.len().saturating_sub(list.len());
-        let existing = if self.close.is_empty() {
+        let existing = if self.close.is_empty() && self.lists_one_word() {
+            read_word(list)?
+        } else if self.close.is_empty() {
             read_codes(list)?
         } else {
             read_enclosed(list, &self.close)?
@@ -164,6 +186,16 @@ fn read_enclosed<'text>(list: &'text str, close: &str) -> Option<Existing<'text>
     (!kept.is_empty()).then(|| Existing {
         after: inside.len().saturating_add(close.len()),
         rules: kept.split(',').map(str::trim).collect(),
+        rules_end: kept.len(),
+    })
+}
+
+fn read_word(list: &str) -> Option<Existing<'_>> {
+    let word = list.split(char::is_whitespace).next()?;
+    let kept = word.trim_end_matches(',');
+    (!kept.is_empty()).then(|| Existing {
+        after: word.len(),
+        rules: kept.split(',').collect(),
         rules_end: kept.len(),
     })
 }

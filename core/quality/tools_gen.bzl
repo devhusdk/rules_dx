@@ -267,12 +267,13 @@ _FORMS_HEADER = """// Generated from core/quality/tools.bzl.
 const ROWS: &[Row] = &[
 """
 
-_PLACES = {"line_end": "Place::LineEnd"}
+_PLACES = {"line_above": "Place::LineAbove", "line_end": "Place::LineEnd"}
 
 def _form_row(tool, form):
     fields = [
         ("never", form.never),
         ("place", _PLACES[form.place]),
+        ("separator", _str(form.separator or ", ")),
         ("template", _str(form.template)),
         ("tool", _str(tool.id)),
     ]
@@ -280,7 +281,7 @@ def _form_row(tool, form):
 
 def ignore_forms_gen(name, out):
     """Declares the generated table of the ignores that dx check --accept-existing writes as a build output."""
-    rows = [_form_row(tool, form) for tool in TOOLS for form in tool.suppressions.ignores if form.place]
+    rows = [_form_row(tool, form) for tool in TOOLS for form in tool.suppressions.accepts + tool.suppressions.ignores if form.place]
     write_file(
         name = name,
         out = out,

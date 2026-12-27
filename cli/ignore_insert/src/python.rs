@@ -1,13 +1,6 @@
-use core::ops::Range;
+use crate::layout::Layout;
 
 const MAX_NESTING: usize = 150;
-
-#[derive(Debug, Default)]
-pub(crate) struct Layout {
-    pub(crate) comments: Vec<Range<usize>>,
-    pub(crate) line_starts: Vec<usize>,
-    pub(crate) open_ends: Vec<Range<usize>>,
-}
 
 #[derive(Clone, Copy)]
 struct Literal {

@@ -102,15 +102,17 @@ def is_canonical_token(text):
             return False
     return True
 
-def _suppressions(guard = "", ignores = [], markers = [], unguarded = ""):
-    return struct(guard = guard, ignores = ignores, markers = markers, unguarded = unguarded)
+def _suppressions(accepts = [], guard = "", ignores = [], markers = [], unguarded = ""):
+    return struct(accepts = accepts, guard = guard, ignores = ignores, markers = markers, unguarded = unguarded)
 
 NO_MARKERS = _suppressions()
 
-_PLACES = ["line_end"]
+_FORM_LISTS = ["accepts", "ignores"]
 
-def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
-    return struct(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
+_PLACES = ["line_above", "line_end"]
+
+def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = [], separator = ""):
+    return struct(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
 
 def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
     """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
@@ -130,11 +132,13 @@ def markers(ignores):
         fail("markers: name the ignores")
     return _suppressions(ignores = ignores)
 
-def own_guard(rule):
-    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule."""
+def own_guard(rule, template = "", place = "", separator = "", never = []):
+    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never."""
     if not rule:
         fail("own_guard: name the rule")
-    return _suppressions(guard = rule)
+    if bool(template) != bool(place) or ((separator or never) and not template) or (place and place not in _PLACES):
+        fail("own_guard: %s needs both a template and a place of %s, or neither" % (rule, _PLACES))
+    return _suppressions(accepts = [_ignore(never = never, place = place, separator = separator, template = template)] if template else [], guard = rule)
 
 def unguarded(texts, why):
     """Returns the markers of a tool that nothing reports, and why."""
@@ -175,7 +179,7 @@ def pack_tool(tool):
         "config": _changed(_fields(tool.config), _fields(_NO_CONFIG)),
         "severity": _changed(_fields(tool.severity), _fields(_NO_SEVERITY)),
         "support": [_changed(record, row(tool = tool.id)) for record in tool.support],
-        "suppressions": _changed(_fields(tool.suppressions) | {"ignores": [_changed(_fields(form), _fields(_ignore())) for form in tool.suppressions.ignores]}, _fields(NO_MARKERS)),
+        "suppressions": _changed(_fields(tool.suppressions) | {name: [_changed(_fields(form), _fields(_ignore())) for form in getattr(tool.suppressions, name)] for name in _FORM_LISTS}, _fields(NO_MARKERS)),
         "unsafe_fixes": tool.unsafe_fixes,
     }
     return {"adapters": tool.adapters, "id": tool.id} | {name: value for name, value in optional.items() if value}
@@ -190,6 +194,6 @@ def unpack_tool(packed):
         id = packed["id"],
         severity = struct(**(_fields(_NO_SEVERITY) | packed.get("severity", {}))),
         support = [row(tool = packed["id"]) | record for record in packed.get("support", [])],
-        suppressions = struct(**(_fields(NO_MARKERS) | suppressions | {"ignores": [_ignore(**form) for form in suppressions.get("ignores", [])]})),
+        suppressions = struct(**(_fields(NO_MARKERS) | suppressions | {name: [_ignore(**form) for form in suppressions.get(name, [])] for name in _FORM_LISTS})),
         unsafe_fixes = packed.get("unsafe_fixes", False),
     )

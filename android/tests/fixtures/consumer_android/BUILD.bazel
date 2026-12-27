@@ -1,7 +1,6 @@
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
+load("//android:defs.bzl", "android_apk", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library", "xml_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 
 package(
@@ -55,32 +54,9 @@ android_apk(
     deps = [":consumer_android_activity"],
 )
 
-android_check(
-    name = "consumer_android_check_test",
-    package = ":consumer_android_apk_unsigned_file",
-    target_compatible_with = platform_constraints("linux_x86_64"),
-)
-
 android_sign(
     name = "consumer_android_release_sign",
     package = ":consumer_android_apk_unsigned_file",
-)
-
-android_adb_install(
-    name = "consumer_android_install",
-    apk = ":consumer_android_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "consumer_android_start",
-    app_id = "com.example.consumer_android",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "consumer_android_log",
-    serial = "emulator-5554",
 )
 
 starlark_library(

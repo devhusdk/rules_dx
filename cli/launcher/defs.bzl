@@ -6,10 +6,10 @@ load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//..."])
 
-def native_launcher_attrs(launcher = Label("@dx_prebuilt//:launcher")):
-    """Returns the attributes of a rule that runs the native launcher built from `launcher`."""
+def native_launcher_attrs(launcher = Label("@dx_prebuilt//:launcher"), cfg = no_coverage_transition):
+    """Returns the attributes of a rule that runs the native launcher built from `launcher` for the configuration `cfg`."""
     return {
-        "_exec_launcher": attr.label(default = launcher, executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
+        "_exec_launcher": attr.label(default = launcher, executable = True, cfg = cfg, doc = "The native launcher."),
         "_windows_os": windows_os_attr(),
     }
 
@@ -24,13 +24,17 @@ def native_launch_descriptor_path(exe_path):
     """Returns the launcher descriptor path for `exe_path`."""
     return strip_exe(exe_path) + ".launch"
 
+def _tool_runfiles(tool):
+    target = tool[0] if type(tool) == "list" else tool
+    return target[DefaultInfo].default_runfiles
+
 def write_native_launcher(ctx, descriptor_text, launcher_name = None):
     """Writes the native launcher and its descriptor."""
     launcher = ctx.actions.declare_file(exe_name(launcher_name or ctx.label.name, target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
     ctx.actions.write(descriptor, descriptor_text)
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)
-    runfiles = ctx.runfiles(files = [launcher, descriptor]).merge(ctx.attr._exec_launcher[0][DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [launcher, descriptor]).merge(_tool_runfiles(ctx.attr._exec_launcher))
     return launcher, descriptor, runfiles
 
 def script_launcher(ctx, program, script, runtime):
@@ -42,9 +46,14 @@ def script_launcher(ctx, program, script, runtime):
         runfiles = runfiles.merge(ctx.runfiles(files = [program, script], transitive_files = runtime)),
     )
 
-RUNTIME_LAUNCHER_ATTRS = {
-    "_runtime": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition, doc = "dx-runtime, whose helper the launcher runs."),
-} | NATIVE_LAUNCHER_ATTRS
+def _runtime_launcher_attrs(cfg):
+    return {
+        "_runtime": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = cfg, doc = "dx-runtime, whose helper the launcher runs."),
+    } | native_launcher_attrs(cfg = cfg)
+
+RUNTIME_LAUNCHER_ATTRS = _runtime_launcher_attrs(no_coverage_transition)
+
+EXEC_RUNTIME_LAUNCHER_ATTRS = _runtime_launcher_attrs("exec")
 
 def runtime_descriptor(ctx, runtime, tool, lines):
     """Returns the launch descriptor text that runs the `tool` helper of the dx-runtime file `runtime` with the descriptor lines."""
@@ -59,7 +68,7 @@ def runtime_launcher(ctx, tool, lines, runfiles = [], files = None):
     return DefaultInfo(
         files = files,
         executable = launcher,
-        runfiles = launcher_runfiles.merge_all([ctx.attr._runtime[0][DefaultInfo].default_runfiles] + runfiles),
+        runfiles = launcher_runfiles.merge_all([_tool_runfiles(ctx.attr._runtime)] + runfiles),
     )
 
 def subcommand_descriptor(program_key, subcommand, path_args = [], args = []):

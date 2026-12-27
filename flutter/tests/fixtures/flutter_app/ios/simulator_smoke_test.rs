@@ -93,29 +93,6 @@ impl Drop for Installed<'_> {
     }
 }
 
-fn bundle(app: &str, scratch: &Path) -> PathBuf {
-    if Path::new(app).extension().is_some_and(|end| end == "app") {
-        return PathBuf::from(app);
-    }
-    assert!(
-        Path::new(app).extension().is_some_and(|end| end == "ipa"),
-        "{app} is neither an .app nor an .ipa"
-    );
-    let _members = dx_archive::extract(
-        Path::new(app),
-        dx_archive::Format::Zip,
-        scratch,
-        dx_archive::Limits::default(),
-    )
-    .unwrap_or_else(|error| panic!("unpack {app}: {error}"));
-    std::fs::read_dir(scratch.join("Payload"))
-        .unwrap_or_else(|error| panic!("{app} has no Payload: {error}"))
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|end| end == "app"))
-        .unwrap_or_else(|| panic!("{app} holds no Payload/*.app"))
-}
-
 #[test]
 fn the_app_launches_on_the_booted_template() {
     let start = Instant::now();
@@ -145,15 +122,20 @@ fn the_app_launches_on_the_booted_template() {
     let deadline = Instant::now() + dx_test_wait::time_left();
 
     let scratch = dx_test_scratch::tempdir("simulator_app");
-    let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());
-    let app = app.to_string_lossy();
     let bundle_id = env("DX_SIMCTL_BUNDLE_ID");
     let device = Installed {
         simulators: &simulators,
         udid,
         bundle_id: bundle_id.clone(),
     };
-    let _output = simulators.until_ready(&["install", &device.udid, &app], deadline);
+    let installed = dx_testing::command_for(&dx_testing::env_file("DX_IOS_APP_RUN"), &[])
+        .expect("launcher command")
+        .env("DEVELOPER_DIR", &simulators.developer_dir)
+        .env("TMPDIR", scratch.path())
+        .args(["--device", &device.udid, "--no-open"])
+        .run_output()
+        .unwrap_or_else(|error| panic!("run the app launcher: {error}"));
+    dx_testing::assert_success(&installed);
     step(start, "install");
 
     let launched = simulators.until_ready(&["launch", &device.udid, &bundle_id], deadline);

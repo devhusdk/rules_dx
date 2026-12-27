@@ -38,8 +38,8 @@ android.toolchain(
 ```
 
 - `api_level`: the SDK platform, 31 to 34. The default is 34.
-- `extra_packages`: `platform-tools` gives the
-  [device launchers](#run-on-a-device) a pinned adb. `emulator` adds the
+- `extra_packages`: `platform-tools` gives
+  [`dx run`](#run-on-a-device) a pinned adb. `emulator` lets it start an
   emulator, a download of 350 to 490 MB without a system image.
 - `mirror`: an `https` base URL to download the packages from.
 - `enabled`: `False` turns the SDK downloads off.
@@ -140,11 +140,18 @@ the APK with the debug key. Builds never use a release key.
 Analysis, the step where Bazel reads BUILD files before it runs
 anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
 `min_os` below 31, a non-positive version code, an empty launch
-activity, a setting your own `manifest` would drop, or an adb launcher without a serial.
+activity, or a setting your own `manifest` would drop.
 
 The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and
 [App Bundles](#app-bundles).
+
+Each `android_apk` also declares a test, `:app_apk_check_test`. `dx test`
+runs it with your other tests. It checks that both packages are readable and
+unsigned, that `bundletool` accepts the App Bundle, that every resource the
+manifest names exists, and that every ABI holds a native library when one
+does. It exits `0` for good packages, `1` when it rejects one, and `2` when a
+file is missing.
 
 ### Java and Kotlin libraries
 
@@ -187,33 +194,34 @@ not pass them on.
 
 ### Run on a device
 
-Device operations are launchers: targets that do their work only when
-you `bazel run` them, never at build time:
-
-```python
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start")
-
-android_adb_install(name = "install", apk = ":app_apk_file", serial = "emulator-5554")
-android_adb_start(name = "start", app_id = "com.example.app", serial = "emulator-5554")
-android_adb_log(name = "log", serial = "emulator-5554")
-```
+Install the app and open it:
 
 ```sh
-bazel run //path:install
-bazel run //path:start
-bazel run //path:log
+dx run //path:app_apk
 ```
 
-- `serial` names the device or emulator.
-- `android_adb_install` takes exactly one of `apk` or `apk_set`. `apk_set`
-  names an [`android_apk_set`](#apk-sets).
-- `android_adb_start` starts `android.app.NativeActivity`. Set `activity`
-  to start your own.
-- `android_adb_log` prints the device log so far and stops.
+dx uses the device or emulator that is connected. If none is, it starts your
+emulator. With several, name one:
 
-The launchers run the pinned adb when `extra_packages` lists
-`platform-tools`. Set `ADB` to the path of another adb to use that one
-instead. They exit `127` without an adb, and with adb's own code otherwise.
+```sh
+dx run //path:app_apk -- --device emulator-5554
+```
+
+`--device` takes the serial `adb devices` prints, or the name of an emulator.
+Nothing touches a device in a build or a test.
+
+- `--log` follows the app's log until you press Ctrl-C.
+- `--dump-log` prints the device log so far and exits.
+- `--activity` opens another activity than the one the home screen opens.
+- `--no-install` opens the copy that is already on the device.
+- `--no-open` installs the app and does not open it.
+
+`dx run` needs adb. List `platform-tools` in `extra_packages` for a pinned
+one, or set `ANDROID_HOME` to your own SDK. Set `ADB` or `EMULATOR` to the
+path of a program to use that one instead.
+
+See [Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the
+exit codes.
 
 ### Release signing
 
@@ -221,14 +229,12 @@ instead. They exit `127` without an adb, and with adb's own code otherwise.
 launcher that runs only when you ask:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_check", "android_sign")
+load("@rules_dx//android:defs.bzl", "android_sign")
 
 android_sign(name = "sign", package = ":app_apk_unsigned_file")
-android_check(name = "sign_check", package = ":app_apk_unsigned_file")
 ```
 
-`bazel test :sign_check` checks the package without signing it. The
-package must be a readable zip with an `AndroidManifest.xml` and no
+The package must be a readable zip with an `AndroidManifest.xml` and no
 signature yet.
 
 `android_sign` takes:
@@ -278,49 +284,14 @@ APK. The bundle keeps the APK's app ID, version, API floor, ABIs,
 resources, assets and native library. For the example above,
 `:app_apk_aab_file` builds `app_apk_bundle_unsigned.aab`.
 
-Check an App Bundle with a test:
-
-```python
-load("@rules_dx//android:defs.bzl", "android_check")
-
-android_check(
-    name = "aab_check",
-    package = ":app_apk_aab_file",
-    platforms = ["android_arm64", "android_x86_64"],
-    resources = ["string/app_name"],
-)
-```
-
-| Attribute | Default | Meaning |
-| --- | --- | --- |
-| `package` | required | The `.apk` or `.aab` to check. |
-| `platforms` | `[]` | Platforms whose ABI must ship a `base/lib/<abi>/*.so`. App Bundles only. |
-| `resources` | `[]` | `type/name` resources the bundle must resolve. App Bundles only. |
-| `size`, `tags`, `visibility` | `"small"`, none, none | Passed to the test. |
-
-For a bundle, the test runs `bundletool validate`, reads the base module
-manifest, checks each ABI entry, and resolves each resource with
-`bundletool dump resources`. For an APK, it checks that the package is
-readable, has a manifest, and carries no signature.
-
-The test exits:
-
-- `0` for a good package;
-- `1` when the package is rejected;
-- `2` when the package or bundletool is missing.
-
-Unknown ABIs, resources that are not `type/name`, and `platforms` or
-`resources` on an APK fail at analysis.
-
 #### APK sets
 
 Turn a bundle into the split APKs one device installs:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_apk_set")
+load("@rules_dx//android:defs.bzl", "android_apk_set")
 
 android_apk_set(name = "app_set", aab = ":app_apk_aab_file", device_spec = "device.json")
-android_adb_install(name = "install_set", apk_set = ":app_set", serial = "emulator-5554")
 ```
 
 `device_spec` is a bundletool device spec JSON. Write one by hand or
@@ -345,8 +316,8 @@ rule on Linux arm64, which has no Android SDK.
 - An `aab` without one `.aab` or a `device_spec` without one `.json`
   fails at analysis.
 
-`bazel run //path:install_set` installs the set with
-`adb install-multiple -r`.
+`dx run //path:app_set` installs the set and opens the app, with the same
+[flags](#run-on-a-device) as an APK.
 
 #### Upload signing
 

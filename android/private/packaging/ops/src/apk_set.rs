@@ -4,7 +4,7 @@ use std::process::Command;
 
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
-use crate::util::{Captured, apks_in, capture, scratch_beside};
+use crate::util::{Captured, apks_in, capture, printed, scratch_beside};
 
 pub(crate) const PREFIX: &str = "dx-android-apk-set";
 
@@ -41,13 +41,23 @@ pub(crate) fn run(args: &[String]) -> Outcome {
         keystore_arg,
         apks_arg,
         out_dir_arg,
+        app_id_arg,
     ] = args
     else {
         return Err(usage(
-            "usage: apk-set <bundletool> <aapt2> <aab> <device_spec.json> <keystore> <out.apks> <out_dir>",
+            "usage: apk-set <bundletool> <aapt2> <aab> <device_spec.json> <keystore> <out.apks> <out_dir> <out.app_id>",
         ));
     };
-    let [bundletool, aapt2, aab, spec, keystore, apks, out_dir] = [
+    let [
+        bundletool,
+        aapt2,
+        aab,
+        spec,
+        keystore,
+        apks,
+        out_dir,
+        app_id,
+    ] = [
         bundletool_arg,
         aapt2_arg,
         aab_arg,
@@ -55,6 +65,7 @@ pub(crate) fn run(args: &[String]) -> Outcome {
         keystore_arg,
         apks_arg,
         out_dir_arg,
+        app_id_arg,
     ]
     .map(PathBuf::from);
     for (path, what) in [
@@ -112,5 +123,15 @@ pub(crate) fn run(args: &[String]) -> Outcome {
             aab.display()
         )));
     }
+    let package = printed(
+        Command::new(&bundletool)
+            .arg(&tmp)
+            .args(["dump", "manifest", "--xpath=/manifest/@package"])
+            .arg(format!("--bundle={}", aab.display())),
+    )
+    .filter(|name| !name.is_empty())
+    .ok_or_else(|| reject(format!("{} names no application id", aab.display())))?;
+    fs::write(&app_id, package)
+        .map_err(|error| reject(format!("cannot write {}: {error}", app_id.display())))?;
     Ok(0)
 }

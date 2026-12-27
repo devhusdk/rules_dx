@@ -115,6 +115,7 @@ pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
         extra: code::state(request, |_| Some(STATE), STATE)?,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

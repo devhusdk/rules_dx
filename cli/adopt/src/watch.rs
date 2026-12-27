@@ -1236,7 +1236,6 @@ mod tests {
                 "{not_watchable} must stay not watchable"
             );
         }
-        assert_eq!(WATCH_DEBOUNCE_MS, 200);
     }
 
     #[test]

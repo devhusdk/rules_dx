@@ -79,8 +79,8 @@ dx security npm                 # one dependency set
 - dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too. When you pass a file that is not a lock file or manifest of a set, every package must load, because a target in any package can use it. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are the exception: dx names one that does not load as not checked.
 - If a scope matches no target, the command exits `2`. If another scope in the same command matches, dx names the empty one as not checked.
 - If your targets use a lock extension such as `maven` only through another module, dx names its repositories as not checked: they belong to no dependency set in your `MODULE.bazel`.
-- If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list or lists at a lower version, and an `npm.npm_import`.
-- dx checks the version in your own `go.mod`, so it does not detect a Go module version that another Bazel module's `go.mod` raises.
+- If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list, and an `npm.npm_import`.
+- dx checks Go modules at the versions Bazel builds, so it covers a version that another Bazel module raises above your `go.mod`. It names two cases as not checked: a Go module that Bazel takes from a Bazel module instead, and a set whose raised versions dx cannot see because `MODULE.bazel` has no `use_repo` for it.
 - dx names an external repository that Bazel has not downloaded as not checked. Many of these are for another platform.
 - With no dependency set in `MODULE.bazel`, a run passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. If dx finds one, both commands exit `2` and name it. `dx security` still scans for secrets.
 

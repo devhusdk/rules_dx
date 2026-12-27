@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use dx_module_bazel::RepoImport;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError};
 use dx_process::SettinglessVerb;
 use std::path::Path;
@@ -33,6 +34,14 @@ impl RepoMapping {
     #[must_use]
     pub fn canonical(&self, apparent: &str) -> Option<&str> {
         self.0.get(apparent).map(String::as_str)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn extension_prefix(&self, import: &RepoImport) -> Option<&str> {
+        self.canonical(&import.alias)?
+            .strip_suffix(&import.repo)
+            .filter(|prefix| prefix.ends_with('+'))
     }
 
     #[inline]

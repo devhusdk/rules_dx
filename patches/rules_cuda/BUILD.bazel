@@ -1,16 +1,10 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(glob(
     ["*.patch"],
     allow_empty = True,
 ))
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -33,4 +27,10 @@ test_suite(
         "@rules_cuda//tests/toolchain_configs:nvcc_host_debug_prefix_map_test",
         "@rules_cuda//tests/toolchain_configs:nvcc_msvc_host_debug_prefix_map_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

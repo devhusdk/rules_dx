@@ -1,7 +1,7 @@
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load(":defs.bzl", "HOST_PLATFORM", "WINDOWS_MSVC_HOST_CONSTRAINTS")
@@ -74,14 +74,13 @@ platform(
 
 exec_platform_tests(name = "windows_msvc_host_test")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "exec_platform_tests.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

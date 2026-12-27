@@ -1,5 +1,5 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
@@ -17,15 +17,6 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ),
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "flags.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 genrule(
@@ -50,3 +41,12 @@ write_source_files(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "flags.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

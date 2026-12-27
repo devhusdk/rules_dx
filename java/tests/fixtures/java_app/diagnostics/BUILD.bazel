@@ -3,7 +3,8 @@
 # gazelle:exclude TypeError.java
 # gazelle:exclude Unformatted.java
 # gazelle:exclude UnusedImport.java
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library")
 load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 
@@ -52,18 +53,13 @@ dx_diagnostics_test(
     language = "java",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//:__pkg__",
-    ],
-)
-
 java_library(
     name = "diagnostics",
     testonly = True,
     srcs = ["Clean.java"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

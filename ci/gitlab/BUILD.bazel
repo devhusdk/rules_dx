@@ -1,20 +1,18 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["dx.gitlab-ci.yml"])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 yaml_library(
     name = "yaml_files",
     srcs = ["dx.gitlab-ci.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

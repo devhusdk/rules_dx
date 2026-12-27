@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_DX_COMMANDS", "VIS_DX_ROOTS")
 load(":generate.bzl", "dx_generate")
@@ -50,12 +50,11 @@ filegroup(
     visibility = ["//tools/visibility:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "generate.bzl",
         "generate_tests.bzl",
     ],
-    tags = ["corpus"],
 )

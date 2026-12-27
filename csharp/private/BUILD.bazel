@@ -1,6 +1,6 @@
 # gazelle:exclude BenchMain.cs
 
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//csharp:__subpackages__"])
@@ -9,15 +9,14 @@ exports_files([
     "BenchMain.cs",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "checks.bzl",
         "defs.bzl",
         "proto.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

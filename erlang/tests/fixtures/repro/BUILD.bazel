@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
@@ -32,9 +32,8 @@ rebuilt_identical_test(
     targets = [":repro_escript_upstream"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

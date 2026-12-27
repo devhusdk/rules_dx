@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":plain_transition_test.bzl", "plain_transition_test", "root_probe")
 
 root_probe(
@@ -13,12 +13,11 @@ plain_transition_test(
     target_under_test = ":probe",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "plain_transition_test.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

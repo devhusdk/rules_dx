@@ -1,6 +1,6 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_binary = "fsharp_binary", upstream_fsharp_library = "fsharp_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
@@ -294,14 +294,12 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "fsc_platforms.bzl",
     ],
-    tags = ["corpus"],
 )
 
 json_library(

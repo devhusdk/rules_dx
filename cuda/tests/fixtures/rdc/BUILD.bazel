@@ -1,14 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects")
 
 package(default_visibility = ["//cuda/tests:__subpackages__"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//cuda/tests:__subpackages__",
-    ],
-)
 
 cuda_library(
     name = "scale",
@@ -80,4 +73,9 @@ cuda_binary(
         "sm_120",
     ],
     deps = [":axpy_from_objects"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

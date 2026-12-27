@@ -2,7 +2,7 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:linters_gen.bzl", "linters_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
@@ -319,16 +319,6 @@ nested_bazel_test(
     deps = PREBUILT_GUARD_DEPS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "fixtures.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 filegroup(
     name = "prebuilt_guard_closure",
     testonly = True,
@@ -365,3 +355,12 @@ diff_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "fixtures.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

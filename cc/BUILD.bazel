@@ -1,8 +1,8 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 string_flag(
@@ -84,23 +84,32 @@ module_srcs(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//docs:bazel-for-dx-users.md",
-        "//docs:own-cc-toolchain.md",
-    ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
         "windows_extensions.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["pins.json"],
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -8,16 +7,15 @@ _PROJECT = ["cabal.project"]
 
 exports_files(_PROJECT + ["cabal.lock.json"])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 dx_lock_check(
     name = "haskell_ormolu_hackage_lock_check",
     ecosystem = "cabal",
     set = "haskell_ormolu_hackage",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
@@ -735,31 +735,6 @@ notice_file_tests(
     want = "=== shared 1.0.0 (MIT) [cargo] ===\nFixture license words for shared (cargo).\n=== shared 1.0.0 (MIT) [npm] ===\nFixture license words for shared (npm).",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "bcr.bzl",
-        "bcr_tests.bzl",
-        "inventory.bzl",
-        "inventory_tests.bzl",
-        "inventory_texts.bzl",
-        "matrix.bzl",
-        "matrix_tests.bzl",
-        "notice.bzl",
-        "notice_tests.bzl",
-        "sbom.bzl",
-        "sbom_tests.bzl",
-        "signing.bzl",
-        "signing_tests.bzl",
-        "tool.bzl",
-        "consumer/consumer.BUILD.bazel",
-        "tool_notices.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 rust_binary(
     name = "release_deploy_tool",
     srcs = ["src/bin/release_deploy_tool.rs"],
@@ -779,9 +754,37 @@ binary_exit_test(
 
 module_srcs(name = "module_srcs")
 
-foreign_repos_tests(name = "foreign_repos")
-
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
 )
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bcr.bzl",
+        "bcr_tests.bzl",
+        "consumer/consumer.BUILD.bazel",
+        "inventory.bzl",
+        "inventory_tests.bzl",
+        "inventory_texts.bzl",
+        "matrix.bzl",
+        "matrix_tests.bzl",
+        "notice.bzl",
+        "notice_tests.bzl",
+        "sbom.bzl",
+        "sbom_tests.bzl",
+        "signing.bzl",
+        "signing_tests.bzl",
+        "tool.bzl",
+        "tool_notices.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+foreign_repos_tests(name = "foreign_repos")

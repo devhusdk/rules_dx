@@ -4,6 +4,7 @@ load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 python_library(
     name = "show",
     srcs = ["show.py"],
+    dep_group = "prod",
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = ["@pypi_two//idna"],
@@ -11,7 +12,7 @@ python_library(
 
 python_binary(
     name = "show_bin",
-    dep_group = "test",
+    dep_group = "prod",
     imports = ["."],
     main = "show.py",
     deps = [":show"],

@@ -39,7 +39,7 @@ pub use fetch_options::{fetch_options, module_head, repository_options};
 pub use git::{commit_of, git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
-pub use inert::{Inert, exclude_inert};
+pub use inert::{Inert, exclude_inert, settled_files};
 pub use info_cache::CachedInfo;
 pub use no_targets::no_targets;
 pub(crate) use packages::PackageCache;

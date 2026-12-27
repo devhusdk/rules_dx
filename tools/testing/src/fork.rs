@@ -153,7 +153,31 @@ pub fn spawning() -> ForkGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{ForkSide, ForkState};
+    use super::{ForkSide, ForkState, fork_state, forking, holding};
+    use std::sync::mpsc;
+    use std::thread;
+
+    #[test]
+    fn holding_waits_for_a_forking_test_to_finish() {
+        let forking = forking();
+        let (sender, receiver) = mpsc::channel();
+        let holder = thread::spawn(move || {
+            let _holding = holding();
+            sender.send(()).expect("report the hold");
+        });
+        while fork_state().waiting_holding == 0 {
+            thread::yield_now();
+        }
+        assert!(
+            receiver.try_recv().is_err(),
+            "a holding test ran during a spawn"
+        );
+        drop(forking);
+        receiver
+            .recv_timeout(dx_test_wait::time_left())
+            .expect("holding runs once the spawn ends");
+        holder.join().expect("holder thread");
+    }
 
     #[test]
     fn a_waiting_fork_side_keeps_new_peers_of_the_running_side_out() {

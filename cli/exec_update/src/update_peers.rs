@@ -116,6 +116,49 @@ impl<'set> Peers<'set> {
         Ok(Needs { peers, suspect })
     }
 
+    pub(super) fn may_run_in_script(&self, manifest: &str, name: &str) -> Result<bool, DxError> {
+        let Some(path) = self.set.locks.first() else {
+            return Ok(true);
+        };
+        let root = manifest_dir(path);
+        let dir = manifest_dir(manifest);
+        let mut is_scripted = false;
+        // Why: pnpm puts the binaries of the lock's folder on the path of every package below it.
+        for other in &self.set.manifests {
+            if other == manifest || dir == root {
+                is_scripted |=
+                    dx_depcheck::may_run_commands(self.set.ecosystem, &self.workspace.join(other))
+                        .map_err(|error| depcheck_failed(other, None, error))?;
+            }
+        }
+        if !is_scripted {
+            return Ok(false);
+        }
+        let lock = self.lock(path)?;
+        let importers = importers(lock, root);
+        let entry = importers
+            .get(dir)
+            .and_then(|entries| entries.iter().find(|entry| entry.name == name));
+        let Some(version) = entry.and_then(|found| found.version.split('(').next()) else {
+            return Ok(true);
+        };
+        let package = lock.packages.iter().find(|package| {
+            (package.name == name && package.reference == version)
+                || version
+                    .strip_prefix(package.name.as_str())
+                    .and_then(|rest| rest.strip_prefix('@'))
+                    == Some(package.reference.as_str())
+        });
+        Ok(package.is_none_or(|found| found.has_bin))
+    }
+
+    pub(super) fn declares_peer(&self, manifest: &str, name: &str) -> Result<bool, DxError> {
+        Ok(self
+            .project(manifest)?
+            .get("peerDependencies")
+            .is_some_and(|peers| peers.get(name).is_some()))
+    }
+
     pub(super) fn doubts(&self, manifest: &str) -> Result<Option<&Doubts>, DxError> {
         Ok(self.all_doubts()?.get(manifest))
     }
@@ -150,7 +193,7 @@ impl<'set> Peers<'set> {
     }
 
     fn project(&self, manifest: &str) -> Result<serde_json::Value, DxError> {
-        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
+        let unreadable = |error| depcheck_failed(manifest, None, error);
         let text = dx_conflict::read_to_string(self.workspace.join(manifest))
             .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
         serde_json::from_str(&text).map_err(|error| unreadable(DepcheckError::ManifestJson(error)))
@@ -224,7 +267,7 @@ impl<'set> Peers<'set> {
         manifest: &str,
         locked: &[Dependency],
     ) -> Result<Vec<(String, Absence)>, DxError> {
-        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
+        let unreadable = |error| depcheck_failed(manifest, None, error);
         let file = self.workspace.join(manifest);
         let missing: Vec<String> = dx_depcheck::declared(self.eco, &file)
             .map_err(unreadable)?

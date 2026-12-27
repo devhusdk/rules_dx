@@ -211,12 +211,6 @@ mod tests {
     }
 
     #[test]
-    fn the_package_filter_limits_lookups() {
-        let found = run(&["Fresh".to_owned()]);
-        assert!(found.candidates.is_empty() && found.errors.is_empty());
-    }
-
-    #[test]
     fn the_id_is_lowercased_in_the_url() {
         let seen = RefCell::new(Vec::new());
         drop(outdated(

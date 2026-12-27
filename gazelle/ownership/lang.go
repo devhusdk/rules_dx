@@ -113,7 +113,7 @@ func sourceFamilies() []family {
 
 func hasExtension(language string) func(string) bool {
 	return func(name string) bool {
-		return slices.ContainsFunc(sourceExtensions.Languages[language], func(extension string) bool { return strings.HasSuffix(name, "."+extension) })
+		return !common.IsTwirlTemplate(name) && slices.ContainsFunc(sourceExtensions.Languages[language], func(extension string) bool { return strings.HasSuffix(name, "."+extension) })
 	}
 }
 
@@ -266,6 +266,9 @@ func kinds() map[string]rule.KindInfo {
 		}
 		out[f.kind] = info
 	}
+	for _, kind := range shellProgramKinds {
+		out[kind] = common.LibraryKindInfo()
+	}
 	out[appimageKind] = rule.KindInfo{
 		MatchAttrs:     []string{"desktop"},
 		NonEmptyAttrs:  map[string]bool{"binary": true, "desktop": true, "icon": true, "notice": true},
@@ -286,7 +289,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	heads := newHeadCache(args, rep)
 	entries := common.NewEntries(args, kinds)
 	owners := common.FileOwners(args, kinds)
-	adoptReferences(args, rep)
+	adoptReferences(args, rep, families)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	for _, f := range families {
 		listed := owners.Where(func(o common.Owner) bool {
@@ -398,13 +401,14 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	merged := args
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
 	left := newLeftovers(merged, kinds, rep)
+	adoptReferences(args, rep, shellFamilies)
 	leftovers, claimants := left.rules(entries)
 	if err := common.CheckClaims(merged.File, merged.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	listed := common.MergeStaleOwned(args, language.GenerateResult{Gen: leftovers, Imports: make([]any, len(leftovers))}, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(left.families, existing) || left.configLibraries[existing.Name()]
+	listed := common.MergeStaleOwned(args, language.GenerateResult{Gen: leftovers, Imports: left.imports(leftovers)}, kinds, func(existing *rule.Rule) bool {
+		return left.isStaleProgram(entries, existing) || generatedBy(left.families, existing) || left.configLibraries[existing.Name()]
 	})
 	listed = dropExcluded(args, listed, entries, left.families, left.dropped)
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(merged.OtherGen, listed.Gen), slices.Concat(merged.OtherEmpty, listed.Empty)
@@ -553,7 +557,7 @@ func newAppimage(name, binary, icon string, notices []string) *rule.Rule {
 func soleBinary(args language.GenerateArgs, removed map[string]bool) string {
 	names := map[string]bool{}
 	add := func(r *rule.Rule) {
-		if strings.HasSuffix(r.Kind(), "_binary") && r.Name() != "" {
+		if strings.HasSuffix(r.Kind(), "_binary") && r.Kind() != shellBinaryKind && r.Name() != "" {
 			names[r.Name()] = true
 		}
 	}
@@ -650,6 +654,10 @@ func NewLanguage() language.Language {
 	kindDefs[msixKind] = "msix:defs.bzl"
 	kindDefs[lockCheckKind] = "core:lock_check.bzl"
 	extra = append(extra, appimageKind, msixKind, lockCheckKind)
+	for _, kind := range shellProgramKinds {
+		kindDefs[kind] = shellFamily.defs
+		extra = append(extra, kind)
+	}
 	return &ownershipLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    families[0].kind,

@@ -99,6 +99,13 @@ mod tests {
             .iter()
             .map(|row| row["name"].as_str().expect("name").to_owned())
             .collect();
+        let of_bazel: BTreeSet<&str> = table["ecosystems"]
+            .as_array()
+            .expect("ecosystems")
+            .iter()
+            .filter(|row| row["manifest"] == "MODULE.bazel")
+            .filter_map(|row| row["name"].as_str())
+            .collect();
         let mut used = BTreeSet::new();
         let mut unknown = Vec::new();
         for dir in language_dirs(&root) {
@@ -115,7 +122,7 @@ mod tests {
         assert!(unknown.is_empty(), "{}", unknown.join("\n"));
         let unused: Vec<&String> = ids
             .iter()
-            .filter(|id| id.as_str() != "bazel" && !used.contains(*id))
+            .filter(|id| !of_bazel.contains(id.as_str()) && !used.contains(*id))
             .collect();
         assert!(unused.is_empty(), "no lang.json lists {unused:?}");
     }

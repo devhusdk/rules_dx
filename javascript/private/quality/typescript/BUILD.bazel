@@ -1,12 +1,26 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_npm_tools//javascript/private/quality:typescript/package_json.bzl", typescript_bin = "bin")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+js_library(
+    name = "tsc_or_source_js",
+    srcs = ["tsc_or_source.mjs"],
+    visibility = ["//typescript/tests:__pkg__"],
+    deps = ["//javascript/private/quality:node_modules/typescript"],
+)
+
 typescript_bin.tsc_binary(
     name = "tsc",
+    visibility = ["//visibility:public"],
+)
+
+js_binary(
+    name = "tsc_or_source",
+    data = ["//javascript/private/quality:node_modules/typescript"],
+    entry_point = "tsc_or_source.mjs",
     visibility = ["//visibility:public"],
 )
 

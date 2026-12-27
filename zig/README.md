@@ -43,12 +43,12 @@ Coverage runs build tests in Debug.
 
 What a panic trace shows depends on the build:
 
-| Build | Panic trace |
-| --- | --- |
-| `-c opt` on macOS | function names, no files or lines; add `--strip=never` for those |
-| `-c opt` on Linux, `-c dbg` | function names, files and lines |
-| `fastbuild` (the default) without `--strip=never` | none |
-| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
+| Build                                                                | Panic trace                                                      |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `-c opt` on macOS                                                    | function names, no files or lines; add `--strip=never` for those |
+| `-c opt` on Linux, `-c dbg`                                          | function names, files and lines                                  |
+| `fastbuild` (the default) without `--strip=never`                    | none                                                             |
+| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none                                                             |
 
 On macOS, `-c opt` also drops the file and line information of linked C and C++
 objects that a debugger reads; `--strip=never` keeps it.
@@ -132,11 +132,11 @@ covers its name and sources.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `zig_fmt` |
-| Lint | `zig_ast_check`, `typos` |
-| Typecheck | `zig` |
+| Check     | Default tools            |
+| --------- | ------------------------ |
+| Format    | `zig_fmt`                |
+| Lint      | `zig_ast_check`, `typos` |
+| Typecheck | `zig`                    |
 
 The tools need no setup. Bazel fetches the Zig SDK only for Zig targets.
 

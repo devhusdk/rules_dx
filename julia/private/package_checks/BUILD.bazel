@@ -25,12 +25,6 @@ julia_test(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "dx_julia_package_test_lock_check",
-    ecosystem = "julia",
-    set = "dx_julia_package_test",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -39,4 +33,10 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Project.toml"],
+)
+
+dx_lock_check(
+    name = "dx_julia_package_test_lock_check",
+    ecosystem = "julia",
+    set = "dx_julia_package_test",
 )

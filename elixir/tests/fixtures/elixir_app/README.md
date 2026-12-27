@@ -2,11 +2,11 @@
 
 An Elixir application split into three packages. It builds and tests on the pinned Elixir and Erlang/OTP runtimes with nothing installed on the host.
 
-| Package | Role |
-| --- | --- |
+| Package   | Role                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------- |
 | `catalog` | `catalog` library: item parsing, a unit table generated from `units.txt`, and JSON through `jason` |
-| `stock` | `stock` application: a supervised `GenServer` ledger with a per-item limit from `app_env` |
-| `cli` | `stockctl` escript that runs commands against the ledger |
+| `stock`   | `stock` application: a supervised `GenServer` ledger with a per-item limit from `app_env`          |
+| `cli`     | `stockctl` escript that runs commands against the ledger                                           |
 
 ```sh
 bazel build //elixir/tests/fixtures/elixir_app/...

@@ -71,6 +71,7 @@ go_test(
         "rerun_test.go",
         "rust_adopt_test.go",
         "rust_owner_rerun_test.go",
+        "shell_programs_rerun_test.go",
         "test_names_test.go",
         ":all_languages_test_go",
     ],

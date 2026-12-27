@@ -117,6 +117,20 @@ func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesTheSourcesOfErlangRules(t *testing.T) {
+	file := buildFile(t, `load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+erlang_app(name = "hello", srcs = ["src/hello.erl"])
+`)
+	tree := map[string]string{
+		"mix.exs":       "defmodule Hello.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :hello, version: \"1.0.0\"]\n  end\nend\n",
+		"src/hello.erl": "-module(hello).\n",
+	}
+	if got := summary(generate(t, NewLanguage(), "apps/hello", file, tree)); got != "" {
+		t.Fatalf("rules = %s, want none beside the erlang_app", got)
+	}
+}
+
 func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 	for _, rel := range []string{"deps/jason", "_build/dev/lib/jason", "apps/app/deps/jason"} {
 		root := t.TempDir()
@@ -262,7 +276,7 @@ func TestImports(t *testing.T) {
 	for _, spec := range NewLanguage().Imports(nil, app, f) {
 		got = append(got, spec.Imp)
 	}
-	if strings.Join(got, ",") != "A,A.B,C" {
+	if strings.Join(got, ",") != "A,A.B,C,app:pkg" {
 		t.Errorf("imports = %v", got)
 	}
 	unnamed := rule.NewRule(AppKind, "")

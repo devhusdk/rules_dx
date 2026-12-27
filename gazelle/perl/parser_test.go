@@ -19,6 +19,8 @@ func TestParseImports(t *testing.T) {
 		{"require file", "require \"file.pl\";\nrequire $x;\nrequire \"$x/Dir.pm\";\n", nil},
 		{"require module file", "require \"Req/One.pm\";\n", []string{"Req::One"}},
 		{"use_ok", "BEGIN { use_ok('Foo::Bar', 'baz') }\nrequire_ok \"Foo::Qux\";\nrequire_ok('Foo/Path.pm');\nuse_ok($_);\n", []string{"Foo::Bar", "Foo::Path", "Foo::Qux"}},
+		{"mojo test application", "use Test::Mojo;\nmy $a = Test::Mojo->new('LoginApp');\nTest::Mojo->new('My::App', {foo => 'bar'});\nTest::Mojo->new(Quoted => {a => 1});\n", []string{"LoginApp", "My::App", "Quoted", "Test::Mojo"}},
+		{"mojo test application of the same file", "package Own;\nuse Test::Mojo;\nTest::Mojo->new('Own');\nTest::Mojo->new(app);\nTest::Mojo->new($path, {a => 'B'});\nOther->new('LoginApp');\n", []string{"Test::Mojo"}},
 		{"require version", "require 5.006;\n", nil},
 		{"parent qw", "use parent qw(Base::B Base::C);\n", []string{"Base::C", "Base::B", "parent"}},
 		{"parent string", "use parent 'Base::A';\n", []string{"Base::A", "parent"}},

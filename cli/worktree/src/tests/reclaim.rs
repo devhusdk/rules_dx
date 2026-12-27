@@ -691,7 +691,7 @@ fn low_disk_keeps_the_base_of_the_main_checkout() {
 fn plenty_of_disk_reclaims_nothing_and_takes_no_lock() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = Duration::from_millis(200);
+    pool.lock_wait = Duration::ZERO;
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());

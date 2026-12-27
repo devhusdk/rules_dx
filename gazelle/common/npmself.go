@@ -26,6 +26,14 @@ func ExportsItself(c *config.Config, dir string) (bool, error) {
 	return err == nil && manifest.exportsItself(), err
 }
 
+func IsRootModulePackage(c *config.Config, dir string) (bool, error) {
+	if dir != "" || !IsFile(c, npmManifestFile) {
+		return false, nil
+	}
+	manifest, err := readPackageJSON(c, npmManifestFile)
+	return err == nil && manifest.Type == "module", err
+}
+
 func (p packageJSON) exportsItself() bool {
 	return p.Name != "" && len(p.Exports) > 0 && string(p.Exports) != "null"
 }

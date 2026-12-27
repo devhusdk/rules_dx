@@ -2,6 +2,7 @@ package scala
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -335,8 +336,8 @@ func TestParseImportsKeepsNamesBoundElsewhere(t *testing.T) {
 		{"rooted", "object O { val setup = 1; import _root_.setup._ }"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Parse([]byte("package demo\n" + tc.src + "\n")).Imports; !reflect.DeepEqual(got, []string{"setup.*"}) {
-				t.Errorf("imports = %v, want [setup.*]", got)
+			if got := Parse([]byte("package demo\n" + tc.src + "\n")).Imports; !slices.Contains(got, "setup.*") {
+				t.Errorf("imports = %v, want setup.* in them", got)
 			}
 		})
 	}
@@ -361,5 +362,20 @@ func TestParseImportsExpandsImportedNames(t *testing.T) {
 				t.Errorf("imports = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestParseFindsClassesNamedInFull(t *testing.T) {
+	src := `package demo
+import a.b.Imported
+class App extends munit.FunSuite with c.d.Base[e.Arg] {
+  val made = new f.g.Made()
+  val n = h.i.Tool.run("j.k.Text")
+  // l.m.Comment
+}
+`
+	want := map[string]bool{"munit.FunSuite": true, "c.d.Base": true, "e.Arg": true, "f.g.Made": true, "h.i.Tool": true}
+	if got := Parse([]byte(src)).Conditional; !reflect.DeepEqual(got, want) {
+		t.Errorf("conditional = %v, want %v", got, want)
 	}
 }

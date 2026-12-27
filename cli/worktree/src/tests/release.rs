@@ -711,7 +711,7 @@ fn release_stops_the_server_of_its_slot_only() {
 fn release_of_a_slot_waits_for_the_pool_lock() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = Duration::from_millis(200);
+    pool.lock_wait = Duration::ZERO;
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");

@@ -33,6 +33,7 @@ cc_library(
     name = "c_add",
     srcs = ["c_add.c"],
     hdrs = ["c_add.h"],
+    visibility = ["//fortran/tests/fixtures/fpm_package:__pkg__"],
 )
 
 fortran_test(

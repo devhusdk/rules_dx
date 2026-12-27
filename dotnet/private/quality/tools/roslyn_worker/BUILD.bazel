@@ -6,7 +6,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 csharp_binary(
     name = "roslyn_worker",
-    srcs = ["Program.cs"],
+    srcs = [
+        "Program.cs",
+        "RuntimePackages.cs",
+    ],
     nullable = "enable",
     target_frameworks = [DOTNET_FRAMEWORK],
 )

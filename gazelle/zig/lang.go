@@ -79,10 +79,7 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if inParentModule(args, rep) {
-		return language.GenerateResult{}
-	}
+func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) (writtenRules, language.GenerateResult) {
 	var joined span
 	if slices.ContainsFunc(args.RegularFiles, isModuleSource) {
 		joined = spanOf(args.Config, args.Rel)
@@ -158,9 +155,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}, rep)
 	if !rep.Failed() {
 		result = addUnitTests(args, files, result)
-		rules.noticeKept(result)
 	}
-	return result
+	return rules, result
 }
 
 func init() {

@@ -1,6 +1,7 @@
 use super::VersionScope;
+use crate::terraform_provider;
 use core::cmp::Ordering;
-use dx_version_order::{ComposerVersion, CpanVersion, Numbers, OpamVersion};
+use dx_version_order::{ComposerVersion, CpanVersion, DebianVersion, Numbers, OpamVersion};
 
 pub(crate) const VERSION_FAMILIES: &[&str] = &[
     "hex",
@@ -11,16 +12,19 @@ pub(crate) const VERSION_FAMILIES: &[&str] = &[
     "julia",
     "opam",
     "cran",
+    "ubuntu",
 ];
 
 #[must_use]
 pub(crate) fn is_version_family(set: &str) -> bool {
-    VERSION_FAMILIES.contains(&set)
+    VERSION_FAMILIES.contains(&set) || set == terraform_provider::SET
 }
 
 pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
-        "hex" | "pub" | "swifturl" | "julia" => assess_with(scope, version, semver_key),
+        "hex" | "pub" | "swifturl" | "julia" | "terraform" => {
+            assess_with(scope, version, semver_key)
+        }
         "packagist" => assess_bounds(scope, version, ComposerVersion::parse, |op, text| {
             if op == ">=" {
                 ComposerVersion::parse_lower_bound(text)
@@ -29,6 +33,7 @@ pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionSco
             }
         }),
         "hackage" | "cran" => assess_with(scope, version, |text| Numbers::parse(text, &['.', '-'])),
+        "ubuntu" => assess_with(scope, version, |text| Some(DebianVersion::new(text))),
         "opam" => assess_with(scope, version, |text| Some(OpamVersion::new(text))),
         "cpan" => match assess_with(scope, version, CpanVersion::parse) {
             VersionScope::Unaffected => assess_with(
@@ -133,7 +138,7 @@ mod tests {
 
     #[test]
     fn semver_families_order_prereleases_and_strip_v() {
-        for set in ["hex", "pub", "swifturl", "julia"] {
+        for set in ["hex", "pub", "swifturl", "julia", "terraform"] {
             assert!(affected(set, ">=1.0.0, <1.4.2", "1.3.9"), "{set}");
             assert!(!affected(set, ">=1.0.0, <1.4.2", "1.4.2"), "{set}");
             assert!(affected(set, "<1.0.0", "1.0.0-rc.1"), "{set}");

@@ -104,6 +104,7 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
   ```
 
   `--source-ref` rejects a signature that an edited workflow made on another branch. Add `--predicate-type https://github.com/devhusdk/rules_dx/prebuilt-source/v1 --format json` to read the commit that was built.
+
 - A file is public before `main` pins it, so a branch that is never merged leaves releases behind. `.github/workflows/prebuilt-clean.yml` lists the ones that are older than 30 days and that `main`, a tag, a branch and an open pull request never pinned, in any file of any commit. It deletes them only when dispatched with `-f delete=true`. A shallow clone, a failed query or a history without the present pins ends the run before the first delete. Right before each deletion it reads the pins and the open pull requests again, and it stops while a run of `prebuilt.yml` has not finished. It takes no concurrency group of `publish`, because a run that joins a group cancels the one that waits in it.
 - A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs both builds of `build.sh` on every host.
 - The `prebuilt-verify` job gathers both builds of every host's assets and runs `release verify`. It fails when the builds differ, when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. It also fails when a pinned release is not public in the repository that `urls` names, lacks a file, or holds a binary with another digest, so a version never ships a pin that a consumer cannot download. A source or licence bundle that differs is reported. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
@@ -116,6 +117,7 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 - `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names, as `inputs_sha256`, the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the patches of the root module's `llvm.prebuilt_runtimes` tag, which the llvm extension computes. A patch that can't change the runtimes goes only in the llvm override, and `<recipe>_pin_test` fails if it does change them. The extension takes the archives only when the pinned `inputs_sha256` is its own key, so a commit that changes a patch of the tag builds the runtimes from source until a dispatch pins archives of the new key.
 
+- The `flang_rt` archive holds the trees of the pinned LLVM sources that flang-rt builds from, so a Fortran build does not download all of LLVM. Its key is the sha256 of those sources. A consumer takes it only when the keys match.
 - The `source_files` archive has no key: it holds only pinned files. `raw.githubusercontent.com` is not made for downloads, so every file a `pins.json` or `license.toml` pins there is also in this archive, at `<sha256>/<file name>`, with its licence text beside it when it is not one itself. `@dx_source_index` lists those files without a download, so a file that is not one of them, such as a pin of a consumer, never fetches the archive. `fetch_pinned` and `fetch_files` copy a file from `@dx_source_files` only when `SOURCES` in the archive names its URL. Any other file comes from its origin, so a new URL with an old `sha256` fails.
 - `//cli/prebuilt:source_pins.bzl` derives the content from the pins data. `redistributable`, set to `false` in a `pins.json` pin or a `license.toml` text, keeps a file whose licence does not allow copies out of the archive. A new or changed pin on that host changes the archive and fails `source_files_any_pin_test` until a dispatch pins it. Write such a pin in a `pins.json`, not in a `.bzl` file, and pin the licence of a file that is not a licence text there too.
 
@@ -144,20 +146,20 @@ A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools w
 
 `up` is fetch upstream, `rel` is release build, `own` is consumer build, `no` is unsupported.
 
-Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | windows_x86_64
---- | --- | --- | --- | --- | --- | ---
-nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
-deadnix | GPL-3.0 | source only | rel | rel | rel | rel
-selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
-taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
-kcov | GPL-2.0 | source only | rel | rel | no | no
-zanuda | LGPL-3.0 | source only | rel | rel | rel | no
-odoc | ISC | source only | rel | rel | rel | no
-ldc2 | BSD-3-Clause | Linux, macOS and Windows archives | rel | rel | rel | rel
-weeder | BSD-3-Clause | source only | rel | rel | rel | rel
-hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | rel | rel | up
-ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | rel | up | up
-core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
+| Tool              | Licence      | Upstream ships                                        | linux_x86_64 | linux_arm64 | macos_arm64 | windows_x86_64 |
+| ----------------- | ------------ | ----------------------------------------------------- | ------------ | ----------- | ----------- | -------------- |
+| nixfmt            | MPL-2.0      | one static Linux x86_64 binary                        | up           | rel         | rel         | no             |
+| deadnix           | GPL-3.0      | source only                                           | rel          | rel         | rel         | rel            |
+| selene            | MPL-2.0      | Linux x86_64, macOS and Windows x86_64 zips           | rel          | rel         | rel         | rel            |
+| taplo             | MIT          | static Linux, macOS and Windows binaries              | rel          | rel         | rel         | rel            |
+| kcov              | GPL-2.0      | source only                                           | rel          | rel         | no          | no             |
+| zanuda            | LGPL-3.0     | source only                                           | rel          | rel         | rel         | no             |
+| odoc              | ISC          | source only                                           | rel          | rel         | rel         | no             |
+| ldc2              | BSD-3-Clause | Linux, macOS and Windows archives                     | rel          | rel         | rel         | rel            |
+| weeder            | BSD-3-Clause | source only                                           | rel          | rel         | rel         | rel            |
+| hlint             | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries              | up           | rel         | rel         | up             |
+| ormolu            | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up           | rel         | up          | up             |
+| core Python tools | per wheel    | wheels on PyPI                                        | rel          | rel         | rel         | rel            |
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.

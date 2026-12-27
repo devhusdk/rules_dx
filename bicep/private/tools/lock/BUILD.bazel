@@ -5,6 +5,11 @@ load("//core:defs.bzl", "json_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    ["testdata/golden.lock.json"],
+    visibility = ["//cli/depcheck:__pkg__"],
+)
+
 rust_library(
     name = "bicep_lock_lib",
     srcs = ["src/lib.rs"],

@@ -10,14 +10,16 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
-load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
-load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
+load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo")
+load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
 
 _RESOURCE_DIR = "-resource-dir="
+
+_SHELL_TOOLCHAIN_TYPE = "@rules_shell//shell:toolchain_type"
 
 _TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE]
 
@@ -64,13 +66,41 @@ def sdk_root(files):
             return head + "/sysroot"
     fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
-def _directory_flags(features, cc, prefixes):
-    """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
-    line = cc_common.get_memory_inefficient_command_line(
+def absolute_flag(flag):
+    """Returns a C toolchain flag with the execroot path in it, if any, made absolute; dune runs the C tools in another working directory."""
+    for root in ["bazel-out/", "external/"]:
+        prefix, found, path = flag.partition(root)
+        if found:
+            return prefix + "$ROOT/" + found + path
+    return flag
+
+def one_resource_dir(flags):
+    """Returns the flags without the Clang resource directories that a later one overrides."""
+    last = ([None] + [flag for flag in flags if flag.startswith(_RESOURCE_DIR)])[-1]
+    return [flag for flag in flags if flag == last or not flag.startswith(_RESOURCE_DIR)]
+
+def _compile_flags(features, cc):
+    return cc_common.get_memory_inefficient_command_line(
         feature_configuration = features,
         action_name = ACTION_NAMES.c_compile,
         variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
     )
+
+def _link_flags(features, cc, action):
+    line = cc_common.get_memory_inefficient_command_line(
+        feature_configuration = features,
+        action_name = action,
+        variables = cc_common.create_link_variables(
+            feature_configuration = features,
+            cc_toolchain = cc,
+            is_linking_dynamic_library = action == ACTION_NAMES.cpp_link_dynamic_library,
+        ),
+    )
+    return [absolute_flag(flag) for flag in line if flag not in DROPPED_LINK_OPTS]
+
+def _directory_flags(features, cc, prefixes):
+    """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
+    line = _compile_flags(features, cc)
     return [prefix + _abs(arg.removeprefix(prefix)) for arg in line for prefix in prefixes if arg.startswith(prefix)]
 
 def _msvc_env(ctx, cc, features, compiler, tool, applets):
@@ -121,16 +151,25 @@ def _env(ctx, tree):
     macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
+    if macos:
+        compile_flags = _directory_flags(features, cc, [_RESOURCE_DIR])
+        link_flags = []
+        dll_link_flags = []
+    else:
+        link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_executable)
+        dll_link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_dynamic_library)
+        compile_flags = one_resource_dir([absolute_flag(flag) for flag in _compile_flags(features, cc)] + ["-Qunused-arguments"] + link_flags)
     env = native_cc_env(
-        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR])),
+        cc = " ".join([tool(ACTION_NAMES.c_compile)] + compile_flags),
         assembler = tool(ACTION_NAMES.assemble),
-        linker = tool(ACTION_NAMES.cpp_link_executable),
+        linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + link_flags),
+        dll_linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + dll_link_flags),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
         path = ":".join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
         macos = macos,
         macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         link_env = link_env,
-        lld = not xcode,
+        lld = macos and not xcode,
         reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
     )
     if macos and not xcode:
@@ -209,44 +248,50 @@ _dx_dune_build = rule(
     fragments = ["apple", "cpp"],
 )
 
+def _stubs_path(stub, extension):
+    folder, slash, name = stub.rpartition("/")
+    return folder + slash + "lib" + name + extension
+
 def _dune_library_impl(ctx):
     context = _context(ctx)
     dune = ctx.executable.dune
     package = ctx.attr.package
-    library = ctx.attr.library or package
+    libraries = ctx.attr.libraries
     native = ctx.attr._emitter[BuildSettingInfo].value == "sys"
     windows = target_is_windows(ctx)
-    names = [library + ".cmxa", library + archive_ext(windows)] if native else [library + ".cma"]
+    extension = ".cmxa" if native else ".cma"
     tree = ctx.actions.declare_directory(ctx.label.name + "_ocamlpath/" + package)
     dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
-    dep_trees = depset(transitive = [d.sigs for d in dep_info] + [d.archives for d in dep_info] + [d.afiles for d in dep_info])
-    dep_dirs = {}
-    for path in depset(transitive = [d.paths for d in dep_info]).to_list():
-        dep_dirs[_abs(path.rpartition("/")[0])] = True
+    dep_sigs = depset(transitive = [d.sigs for d in dep_info])
+    dep_trees = depset(transitive = [dep_sigs] + [d.archives for d in dep_info] + [d.afiles for d in dep_info])
+    dep_dirs = {_abs(f.dirname): True for f in dep_sigs.to_list() if f.is_directory}
     env = dict(context.env)
     if dep_dirs:
         env["OCAMLPATH"] = path_list_separator(windows).join(sorted(dep_dirs))
-    stubs_name = "lib{}_stubs{}".format(library, archive_ext(windows))
-    stubs = ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, stubs_name)) if ctx.attr.stubs else None
-    archives = [ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, n)) for n in names]
+    declare = lambda path: ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, path))
+    stubs = {path: declare(path) for path in [_stubs_path(stub, archive_ext(windows)) for stub in ctx.attr.stubs]}
+    archives = {path: declare(path) for path in [library + extension for library in libraries]}
+    afiles = {path: declare(path) for path in [library + archive_ext(windows) for library in libraries if native]}
+    outputs = archives.values() + afiles.values() + stubs.values()
     args = _args(ctx, context, "library")
-    args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--stubs-name", stubs_name, "--tree", tree.path])
-    if stubs:
-        args.add_all(["--stubs", stubs])
-    for name, archive in zip(names, archives):
+    args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--tree", tree.path])
+    if not windows:
+        args.add("--shell", ctx.toolchains[_SHELL_TOOLCHAIN_TYPE].path)
+    for path, file in (archives | afiles).items():
         args.add("--archive")
-        args.add(name + "=" + archive.path)
+        args.add(path + "=" + file.path)
+    for path, file in stubs.items():
+        args.add("--stubs")
+        args.add(path + "=" + file.path)
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
         env = env,
-        outputs = [tree] + archives + ([stubs] if stubs else []),
+        outputs = [tree] + outputs,
         inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, dep_trees]),
         mnemonic = "DxDuneLibrary",
         progress_message = "Building %{label} with dune",
     )
-    archive = archives[0]
-    afiles = archives[1:]
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
@@ -254,41 +299,42 @@ def _dune_library_impl(ctx):
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
             cc_common.create_linker_input(
                 owner = ctx.label,
-                libraries = depset([cc_common.create_library_to_link(
-                    actions = ctx.actions,
-                    static_library = stubs,
-                    alwayslink = True,
-                )]),
+                libraries = depset([
+                    cc_common.create_library_to_link(
+                        actions = ctx.actions,
+                        static_library = file,
+                        alwayslink = True,
+                    )
+                    for file in stubs.values()
+                ]),
             ),
         ]))))
     cc_info = cc_common.merge_cc_infos(cc_infos = cc_infos)
     return [
-        DefaultInfo(files = depset([tree] + archives + ([stubs] if stubs else []))),
+        DefaultInfo(files = depset([tree] + outputs)),
         OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
-            cli_link_deps = merge("cli_link_deps", [archive]),
-            archives = merge("archives", [archive]),
-            afiles = merge("afiles", afiles),
+            cli_link_deps = merge("cli_link_deps", archives.values()),
+            archives = merge("archives", archives.values()),
+            afiles = merge("afiles", afiles.values()),
             ofiles = merge("ofiles", []),
-            paths = merge("paths", [tree.path]),
         ),
-        OCamlArchiveInfo(archive = archive),
         cc_info,
-        OutputGroupInfo(archive = depset([archive])),
+        OutputGroupInfo(archive = depset(archives.values())),
         QualitySourcesInfo(direct_sources = {}),
     ]
 
 _dx_dune_library = rule(
     implementation = _dune_library_impl,
-    doc = "Builds one library package of a dune workspace and exposes it to the deps of OCaml targets.",
+    doc = "Builds one package of a dune workspace and exposes its libraries to the deps of OCaml targets.",
     attrs = _WORKSPACE_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
-        "library": attr.string(doc = "The dune (name) of the library whose archive is linked; defaults to the package."),
+        "libraries": attr.string_list(mandatory = True, doc = "The libraries to link, each after those it needs: the dune (name), after its folder in the installed package if it has one, for example unix/lwt_unix. Empty for a package that has only programs."),
         "package": attr.string(mandatory = True, doc = "The opam package, built with dune build -p."),
-        "stubs": attr.bool(doc = "Link lib<library>_stubs.a, the package's C stubs, into native links."),
+        "stubs": attr.string_list(doc = "The C stubs to link into native links, named like libraries, for example unix/lwt_unix_stubs for unix/liblwt_unix_stubs.a."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
     },
-    toolchains = _TOOLCHAINS,
+    toolchains = _TOOLCHAINS + [_SHELL_TOOLCHAIN_TYPE],
     fragments = ["apple", "cpp"],
 )
 

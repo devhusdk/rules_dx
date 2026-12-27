@@ -48,6 +48,7 @@
 		"cc/pins.json": [
 			"archives/c_app_cjson",
 			"archives/cpp_app_fmt",
+			"archives/dx_gazelle_cc",
 			"archives/foreign_cmake_zlib",
 			"archives/gcc_linux_aarch64",
 			"archives/gcc_linux_aarch64_to_x86_64",
@@ -303,6 +304,7 @@
 			"archives/dx_junit_platform_engine",
 			"archives/dx_junit_platform_launcher",
 			"archives/dx_sbt_launch",
+			"archives/dx_sbt_test_interface",
 			"archives/dx_thrift_commons_lang3",
 			"archives/dx_thrift_slf4j",
 			"cells"

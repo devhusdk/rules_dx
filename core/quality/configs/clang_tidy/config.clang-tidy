@@ -498,4 +498,4 @@ Checks: >
 CheckOptions:
   bugprone-unused-return-value.CheckedReturnTypes: '^::std::error_code$;^::std::error_condition$;^::std::errc$;^::std::expected$;^::boost::system::error_code$;^::cudaError(_enum)?$;^::cublasStatus_t$;^::cufftResult_t$;^::curandStatus$'
   misc-use-internal-linkage.FixMode: None
-  misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h;(^|.*[/\\])[Ww]indows\.h;.*python_?3[._][0-9]+[^/\\]*[/\\].*\.h'
+  misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h;(^|.*[/\\])[Ww]indows\.h;.*python_?3[._][0-9]+[^/\\]*[/\\].*\.h;(^|.*[/\\])ruby([-0-9.+]*[/\\].*)?\.h(pp)?'

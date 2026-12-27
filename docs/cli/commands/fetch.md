@@ -7,7 +7,7 @@ dx fetch //...
 dx fetch --vendor //...
 ```
 
-A *target* is one thing Bazel can build or test. A *repository* is a dependency Bazel downloads, such as a toolchain or a crate. Bazel keeps downloaded repositories in its *repository cache*.
+A _target_ is one thing Bazel can build or test. A _repository_ is a dependency Bazel downloads, such as a toolchain or a crate. Bazel keeps downloaded repositories in its _repository cache_.
 
 `dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build`, `dx test`, `dx bench`, `dx run` and `dx fuzz` with `--offline` use only that cache, with no network.
 
@@ -19,14 +19,14 @@ dx fetch [--vendor[=DIR]] [--here] [--debug|--release] [scope ...] [-- bazel-opt
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--vendor[=DIR]` | Run `bazel vendor` into `DIR` instead of `bazel fetch`. Default `vendor_src`. |
-| `--here` | Use the current directory tree. |
-| `--debug` | Fetch for the `dx_build_debug` build mode. |
-| `--release` | Fetch for the `dx_build_release` build mode. No flag uses `dx_build_dev`. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace`, `-q`, `-v`, `--color`, `--bazel-startup-option` | Global flags. |
+| Flag                                                           | What it does                                                                  |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `--vendor[=DIR]`                                               | Run `bazel vendor` into `DIR` instead of `bazel fetch`. Default `vendor_src`. |
+| `--here`                                                       | Use the current directory tree.                                               |
+| `--debug`                                                      | Fetch for the `dx_build_debug` build mode.                                    |
+| `--release`                                                    | Fetch for the `dx_build_release` build mode. No flag uses `dx_build_dev`.     |
+| `-o, --output text\|json`                                      | Choose the output format.                                                     |
+| `--workspace`, `-q`, `-v`, `--color`, `--bazel-startup-option` | Global flags.                                                                 |
 
 Fetch with the build mode you build with. A repository only a release build needs is not fetched by `dx fetch`.
 
@@ -56,10 +56,10 @@ Output is the same as `dx build`: Bazel's output, the process and action summary
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Operational failure. |
-| `2` | Usage, scope, or owner error. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | Bazel failed. |
+| Code         | Meaning                                                        |
+| ------------ | -------------------------------------------------------------- |
+| `0`          | Success.                                                       |
+| `1`          | Operational failure.                                           |
+| `2`          | Usage, scope, or owner error.                                  |
+| `36`         | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| Bazel's code | Bazel failed.                                                  |

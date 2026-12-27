@@ -14,16 +14,29 @@ Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 bazel_dep(name = "fmt", version = "11.0.2")
 ```
 
-Then list it in `deps`. dx does not add these labels for you. The page of the
-module in the registry links to its targets:
+Include its header and run `dx generate`. dx finds the target that has the header
+and adds it to `deps`:
 
 ```starlark
 cc_binary(
     name = "app",
     srcs = ["main.cpp"],
-    deps = ["@fmt//:fmt"],
+    deps = ["@fmt"],
 )
 ```
+
+A test file without a `main` also gets `@googletest//:gtest_main` or
+`@catch2//:catch2_main`. If a header of your own has the same path, yours is used.
+
+If dx does not know a header, or you want another target of the module, name the
+target once in a `BUILD.bazel` file. The line works for that folder and the
+folders below it:
+
+```starlark
+# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only
+```
+
+The page of the module in the registry links to its targets.
 
 If you come from Conan or vcpkg, `dx init --apply` adds your packages to
 `MODULE.bazel`, see
@@ -92,15 +105,15 @@ cc_binary(
 
 These attributes cover most projects:
 
-| Attribute | What you put in it |
-| --- | --- |
-| `lib_source` | The filegroup of the project's files. |
-| `cache_entries` | The project's options, as you pass them to CMake with `-D`. |
+| Attribute                            | What you put in it                                                  |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `lib_source`                         | The filegroup of the project's files.                               |
+| `cache_entries`                      | The project's options, as you pass them to CMake with `-D`.         |
 | `out_static_libs`, `out_shared_libs` | The names of the library files that the install step puts in `lib`. |
-| `out_interface_libs` | On Windows, the `.lib` file that belongs to a `.dll`. |
-| `out_headers_only` | `True` for a library that is only headers. |
-| `deps` | Other libraries the project needs. |
-| `srcs` | Your own CMake files that `dx format` and `dx lint` check. |
+| `out_interface_libs`                 | On Windows, the `.lib` file that belongs to a `.dll`.               |
+| `out_headers_only`                   | `True` for a library that is only headers.                          |
+| `deps`                               | Other libraries the project needs.                                  |
+| `srcs`                               | Your own CMake files that `dx format` and `dx lint` check.          |
 
 If the build fails, Bazel prints the end of the CMake log and the path of the
 whole log. If it says an output was not created, the library file has another
@@ -283,11 +296,11 @@ bazel build //pkg:app.debug_symbols
 Bazel prints the path of each file. The platform you build for decides which
 files you get:
 
-| Platform | Binary | Debug symbols | Manifest |
-| --- | --- | --- | --- |
-| Linux | `app`, stripped | `app.debug` | `app.symbols.json`: build ID, `llvm-objcopy` version |
-| macOS | `app` | `app.dSYM` | `app.dsym.json`: UUID, DWARF path, `dsymutil` version |
-| Windows | `app.exe` | `app.pdb` | `app.pdb.json`: GUID, age, PDB name, CodeView path, linker version |
+| Platform | Binary          | Debug symbols | Manifest                                                           |
+| -------- | --------------- | ------------- | ------------------------------------------------------------------ |
+| Linux    | `app`, stripped | `app.debug`   | `app.symbols.json`: build ID, `llvm-objcopy` version               |
+| macOS    | `app`           | `app.dSYM`    | `app.dsym.json`: UUID, DWARF path, `dsymutil` version              |
+| Windows  | `app.exe`       | `app.pdb`     | `app.pdb.json`: GUID, age, PDB name, CodeView path, linker version |
 
 Each manifest also holds the architecture and the sha256 of the binary. Ship
 this binary, and store the other two files.

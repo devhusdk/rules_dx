@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//erlang/private:app.bzl", "erlang_app")
+load("//erlang:defs.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt", "dialyzer_tool", "otp_tool_binary")
 load("//erlang/private:escript.bzl", "escript_archive")

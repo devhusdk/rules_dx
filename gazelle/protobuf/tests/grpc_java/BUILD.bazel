@@ -1,7 +1,7 @@
-load("@rules_dx//java:grpc.bzl", "java_grpc_library")
-load("@rules_dx//java:proto.bzl", "java_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_test")
+load("@rules_dx//java:grpc.bzl", "java_grpc_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 protobuf_library(
@@ -20,8 +20,8 @@ java_proto_library(
 java_grpc_library(
     name = "greeter_java_grpc",
     testonly = True,
-    proto = ":greeter_proto",
     java_proto = ":greeter_java_proto",
+    proto = ":greeter_proto",
 )
 
 java_test(

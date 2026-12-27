@@ -7,11 +7,22 @@ load("//rust:defs.bzl", "rust_test")
 
 package(default_visibility = ["//d/tests/fixtures/d_app:__subpackages__"])
 
+alias(
+    name = "compiler",
+    testonly = True,
+    actual = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
+    target_compatible_with = D_COMPATIBLE_WITH,
+    visibility = [
+        "//d/tests:__pkg__",
+        "//d/tests/conformance:__pkg__",
+    ],
+)
+
 exec_tool(
     name = "ldc",
     testonly = True,
     target_compatible_with = D_COMPATIBLE_WITH,
-    tool = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
+    tool = ":compiler",
 )
 
 exec_tool(

@@ -42,19 +42,19 @@ dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [--
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--serve` | Preview the built site locally. |
-| `--port <n>` | Preview port, `1`-`65535`. Default `8000`. Needs `--serve`. |
-| `--host <addr>` | Preview bind address. Default `127.0.0.1`. Needs `--serve`. |
-| `--open` | Open the preview in your browser. Needs `--serve`. |
-| `--here` | Build the current directory tree. Cannot be combined with explicit scopes. |
-| `-o, --output text\|json` | Choose the output format. Default `text`. |
-| `--workspace <dir>` | Run in this workspace. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                               |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `--serve`                        | Preview the built site locally.                                            |
+| `--port <n>`                     | Preview port, `1`-`65535`. Default `8000`. Needs `--serve`.                |
+| `--host <addr>`                  | Preview bind address. Default `127.0.0.1`. Needs `--serve`.                |
+| `--open`                         | Open the preview in your browser. Needs `--serve`.                         |
+| `--here`                         | Build the current directory tree. Cannot be combined with explicit scopes. |
+| `-o, --output text\|json`        | Choose the output format. Default `text`.                                  |
+| `--workspace <dir>`              | Run in this workspace.                                                     |
+| `-q, --quiet`                    | Hide summaries.                                                            |
+| `-v, --verbose`                  | Show more logs.                                                            |
+| `--color auto\|always\|never`    | Set color output.                                                          |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                 |
 
 Arguments after `--` go to Bazel unchanged.
 
@@ -82,14 +82,14 @@ Reports: none.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | The site could not be written, such as a broken link in your pages, or the preview failed, such as a port in use. |
-| `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`). |
-| Bazel's code | Bazel failed. |
-| `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
+| Code         | Meaning                                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                          |
+| `1`          | The site could not be written, such as a broken link in your pages, or the preview failed, such as a port in use. |
+| `2`          | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`.                     |
+| `36`         | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`).      |
+| Bazel's code | Bazel failed.                                                                                                     |
+| `128`+N      | Signal N stopped the preview, such as `130` for Ctrl-C.                                                           |
 
 ## One library
 
@@ -115,20 +115,20 @@ python_library(
 )
 ```
 
-| Attribute | Languages | What it does |
-| --- | --- | --- |
-| `docs_package` | All but Protobuf and `cc_objc_library` | The package name in the ids of the API reference. Defaults to the name of the library. |
-| `docs_build_tags` | Go | Build tags that choose the files to document. |
-| `docs_config` | D, Haskell, OCaml, PowerShell, Swift, Zig | A configuration name recorded on every symbol. |
-| `docs_data` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | More files the docs tool reads, such as `README.md`, `package.json`, or a file `docs_tsconfig` extends. |
-| `docs_deps` | Java, Kotlin, Ruby, Scala | Libraries to link to. For a library in another JVM language, name its `.docs` target. |
-| `docs_entry_points` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The files whose exports are documented. Defaults to every source that is no test. |
-| `docs_goos`, `docs_goarch` | Go | The platform the docs are for. Default `linux` and `amd64`. |
-| `docs_manifest` | PowerShell | The module manifest. Defaults to the one `.psd1` file in `srcs`. |
-| `docs_module` | Julia | The root module. Defaults to the name of the library. |
-| `docs_options` | JavaScript, TypeScript | More TypeDoc options, such as `--includeVersion`. |
-| `docs_style` | Python | The docstring style: `google`, `numpy` or `sphinx`. Default `google`. |
-| `docs_tsconfig` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The `tsconfig.json` the docs tool reads. Defaults to the one the library uses. |
+| Attribute                  | Languages                                       | What it does                                                                                            |
+| -------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `docs_package`             | All but Protobuf and `cc_objc_library`          | The package name in the ids of the API reference. Defaults to the name of the library.                  |
+| `docs_build_tags`          | Go                                              | Build tags that choose the files to document.                                                           |
+| `docs_config`              | D, Haskell, OCaml, PowerShell, Swift, Zig       | A configuration name recorded on every symbol.                                                          |
+| `docs_data`                | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | More files the docs tool reads, such as `README.md`, `package.json`, or a file `docs_tsconfig` extends. |
+| `docs_deps`                | Java, Kotlin, Ruby, Scala                       | Libraries to link to. For a library in another JVM language, name its `.docs` target.                   |
+| `docs_entry_points`        | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The files whose exports are documented. Defaults to every source that is no test.                       |
+| `docs_goos`, `docs_goarch` | Go                                              | The platform the docs are for. Default `linux` and `amd64`.                                             |
+| `docs_manifest`            | PowerShell                                      | The module manifest. Defaults to the one `.psd1` file in `srcs`.                                        |
+| `docs_module`              | Julia                                           | The root module. Defaults to the name of the library.                                                   |
+| `docs_options`             | JavaScript, TypeScript                          | More TypeDoc options, such as `--includeVersion`.                                                       |
+| `docs_style`               | Python                                          | The docstring style: `google`, `numpy` or `sphinx`. Default `google`.                                   |
+| `docs_tsconfig`            | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The `tsconfig.json` the docs tool reads. Defaults to the one the library uses.                          |
 
 ## Your own pages
 
@@ -193,5 +193,9 @@ dx reads the languages in scope from the rules of your targets, also when your o
 - C, C++, CUDA, Objective-C and Qt: the docs cover the public `hdrs` of a `cc_library`, `cuda_library`, `cc_objc_library`, `qt_cc_library` or `qt_qml_module` with the pinned Doxygen. For Qt they also cover `moc_hdrs`, with the properties, signals and slots of each class. A `qt_rust_library` gets the docs of its Rust crate. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the hosts that get none, and why.
 - Protobuf: a message becomes a class, a field a field, an enum and its values an enum and its variants, a service an interface, and an rpc a method. The comment above an item, or after it on the same line, is its doc text. A `map<K, V>` field shows as a map. Streaming rpcs say `stream`.
 - Avro: the `doc` attribute of the schemas is the doc text. A record becomes a class, a field a field, an enum an enum and its symbols variants, a fixed type a type alias, and a protocol message a method. Ids start with the schema namespace. `.avdl` files work too. Enum symbols carry no doc, so they are marked incomplete.
+- Thrift: the `/** ... */` comment above an item is its doc text. A struct, union or exception becomes a class, and a service an interface with its functions as methods. Ids start with the path of the file in the package, such as `v1/shop.Order`.
+- FlatBuffers: the `///` lines above an item are its doc text. A table or struct becomes a class, a union an enum, and an `rpc_service` an interface. Ids start with the `namespace`.
+- Cap'n Proto: the `#` lines right after a declaration are its doc text, as in the Cap'n Proto style guide. A struct becomes a class, an interface keeps its methods, and an annotation becomes a macro. Ids start with the path of the file in the package.
+- OpenAPI and AsyncAPI: an `api_spec_library` gets one function per operation, named by its method and path, with its parameters, responses, `summary` and `description`. A channel becomes an interface, and a schema a class, an enum or a type alias. A `$ref` to another file of the library is followed. One that dx cannot resolve fails the build.
 
 A source error fails the build and writes no pages. dx exits with Bazel's code.

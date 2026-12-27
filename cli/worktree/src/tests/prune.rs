@@ -234,7 +234,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
 fn prune_apply_deletes_nothing_when_the_pool_lock_is_held_elsewhere() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = Duration::from_millis(200);
+    pool.lock_wait = Duration::ZERO;
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");

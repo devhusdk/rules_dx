@@ -108,13 +108,13 @@ hub:
    `rust_prost_library` and `rust_prost_transform`.
 5. In each `BUILD.bazel` file, change the hub loads:
 
-   | Before | After |
-   | --- | --- |
+   | Before                                                    | After                                                           |
+   | --------------------------------------------------------- | --------------------------------------------------------------- |
    | `load("@crates//:defs.bzl", "aliases", "all_crate_deps")` | `load("@crates//<name>:data.bzl", "aliases", "all_crate_deps")` |
-   | `all_crate_deps(normal = True, package_name = "<name>")` | `all_crate_deps(normal = True)` |
-   | `proc_macro_deps = all_crate_deps(proc_macro = True)` | delete it |
-   | `crate_deps(["serde"])` | `["@crates//serde"]` |
-   | `@crates//:serde` | `@crates//serde` |
+   | `all_crate_deps(normal = True, package_name = "<name>")`  | `all_crate_deps(normal = True)`                                 |
+   | `proc_macro_deps = all_crate_deps(proc_macro = True)`     | delete it                                                       |
+   | `crate_deps(["serde"])`                                   | `["@crates//serde"]`                                            |
+   | `@crates//:serde`                                         | `@crates//serde`                                                |
 
 6. Keep your `rust_*` targets and their
    `load("@rules_dx//rust:defs.bzl", ...)` lines.
@@ -240,7 +240,10 @@ rust_test(
 When a test runs a program of its own Cargo package, name the program in
 `cargo_binaries`. The test then finds its path in `CARGO_BIN_EXE_<name>`, as
 with `cargo test`. `dx generate` writes it for you when the test names the
-program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`:
+program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`. When the
+test works out the name as it runs, `dx generate` lists every program of the
+package. If the test is in a folder with its own `BUILD.bazel`, write
+`cargo_binaries` yourself, and make the program visible to that folder:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
@@ -258,7 +261,9 @@ rust_test(
 ```
 
 `env!` gives a path from the folder where the test starts. To run the program
-from another folder, read the full path with `std::env::var`.
+from another folder, read the full path with `std::env::var`. With
+`use_libtest_harness = False`, that path also starts at the folder of the test,
+so join it to `std::env::current_dir()` first.
 
 ## Debug symbols and SBOM
 
@@ -377,15 +382,15 @@ build --@rules_dx//rust:extra_rustc_flag=-Ctarget-cpu=x86-64-v3
 build --@rules_dx//rust:lto=thin
 ```
 
-| Setting | What it sets |
-| --- | --- |
-| `extra_rustc_flag` | A `rustc` flag for your code and its crates. Repeat it for more flags. |
-| `extra_exec_rustc_flag` | The same for programs that run during the build, such as build scripts. |
-| `extra_rustc_env`, `extra_exec_rustc_env` | An environment variable for `rustc`, as `NAME=value`. |
-| `per_crate_rustc_flag` | A `rustc` flag for some crates, as `<path or label prefix>@<flag>`. |
-| `clippy_flag` | A Clippy flag. |
-| `codegen_units` | How many parts `rustc` splits a crate into. `-1` leaves it to `rustc`. |
-| `lto` | Link-time optimization: `unspecified`, `manual`, `off`, `thin_local`, `thin` or `fat`. |
+| Setting                                   | What it sets                                                                           |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `extra_rustc_flag`                        | A `rustc` flag for your code and its crates. Repeat it for more flags.                 |
+| `extra_exec_rustc_flag`                   | The same for programs that run during the build, such as build scripts.                |
+| `extra_rustc_env`, `extra_exec_rustc_env` | An environment variable for `rustc`, as `NAME=value`.                                  |
+| `per_crate_rustc_flag`                    | A `rustc` flag for some crates, as `<path or label prefix>@<flag>`.                    |
+| `clippy_flag`                             | A Clippy flag.                                                                         |
+| `codegen_units`                           | How many parts `rustc` splits a crate into. `-1` leaves it to `rustc`.                 |
+| `lto`                                     | Link-time optimization: `unspecified`, `manual`, `off`, `thin_local`, `thin` or `fat`. |
 
 For one target, set `rustc_flags` on it instead.
 

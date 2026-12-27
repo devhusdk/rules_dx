@@ -2,7 +2,7 @@ use crate::locks::{
     parse_cabal_freeze, parse_cargo_lock, parse_composer_lock, parse_cpanfile_snapshot,
     parse_dub_selections, parse_dx_lock, parse_gemfile_lock, parse_hex_lock, parse_julia_manifest,
     parse_maven_install, parse_nuget_lock, parse_package_resolved, parse_pubspec_lock,
-    parse_uv_lock,
+    parse_terraform_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::{LockedPackage, PackageSource};
@@ -758,5 +758,23 @@ fn a_swift_package_from_a_registry_or_a_private_host_is_not_a_public_release() {
     assert_eq!(
         swift("registry", "", ""),
         ("own.a".to_owned(), PackageSource::UnnamedRegistry)
+    );
+}
+
+#[test]
+fn a_provider_from_another_registry_is_private() {
+    let text = r#"{"packages":[{"name":"registry.opentofu.org/a/b","version":"1.0.0"},{"name":"registry.terraform.io/a/b","version":"1.0.0"},{"name":"tf.example.com/a/b","version":"1.0.0"}]}"#;
+    let sources: Vec<_> = parse_terraform_lock(text)
+        .expect("parses")
+        .into_iter()
+        .map(|package| package.source)
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            PackageSource::Registry,
+            PackageSource::Registry,
+            PackageSource::PrivateRegistry("tf.example.com".to_owned()),
+        ]
     );
 }

@@ -6,6 +6,7 @@ load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "single_target")
 load(":image_checks.bzl", "oci_image")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
@@ -43,7 +44,7 @@ def image_default_main(base, binary, package):
     name = image_binary_name(binary)
     path = (pkg + "/" if pkg else "") + name
     if base == "dotnet":
-        return path + "/net10.0/" + name + ext
+        return path + "/" + DOTNET_FRAMEWORK + "/" + name + ext
     return path + ext
 
 def image_entrypoint(base, app, main = None, main_class = None, runtime = False):

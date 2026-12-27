@@ -16,9 +16,14 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "opam_toolchain": [
+          "unix"
+        ]
+      },
       "name": "afl-persistent",
       "provides": [
-        "Afl_persistent"
+        "AflPersistent"
       ],
       "version": "1.4"
     },
@@ -33,9 +38,24 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "opam_dune": "(subdir src\n (library\n  (name cmdliner)\n  (public_name cmdliner)\n  (wrapped false)\n  (modules Cmdliner_trie Cmdliner_base Cmdliner_manpage Cmdliner_def Cmdliner_docgen Cmdliner_msg Cmdliner_cline Cmdliner_arg Cmdliner_term Cmdliner_cmd Cmdliner_eval Cmdliner Cmdliner_completion)))\n"
+      },
       "name": "cmdliner",
       "provides": [
-        "Cmdliner"
+        "Cmdliner",
+        "Cmdliner_arg",
+        "Cmdliner_base",
+        "Cmdliner_cline",
+        "Cmdliner_cmd",
+        "Cmdliner_completion",
+        "Cmdliner_def",
+        "Cmdliner_docgen",
+        "Cmdliner_eval",
+        "Cmdliner_manpage",
+        "Cmdliner_msg",
+        "Cmdliner_term",
+        "Cmdliner_trie"
       ],
       "version": "2.1.1"
     },
@@ -53,6 +73,11 @@
         "afl-persistent",
         "cmdliner"
       ],
+      "extra": {
+        "opam_toolchain": [
+          "str"
+        ]
+      },
       "name": "crowbar",
       "provides": [
         "Crowbar"

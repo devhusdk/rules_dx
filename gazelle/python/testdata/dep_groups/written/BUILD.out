@@ -1,6 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
+LISTED_DEPS = ["@pypi_two//pytest"]
+
 python_library(
     name = "fixed",
     srcs = ["fixed.py"],
@@ -62,6 +64,23 @@ python_binary(
     srcs = ["trial.py"],
     dep_group = "one",
     main = "trial.py",
+)
+
+python_binary(
+    name = "listed",
+    srcs = ["listed.py"],
+    data = ["//one:show_bin"],
+    dep_group = "test",
+    main = "listed.py",
+    deps = LISTED_DEPS,
+)
+
+python_binary(
+    name = "relay",
+    srcs = ["relay.py"],
+    dep_group = "test",
+    main = "relay.py",
+    deps = ["//two/shared"],  # keep
 )
 
 starlark_library(

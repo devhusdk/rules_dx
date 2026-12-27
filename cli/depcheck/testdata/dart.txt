@@ -1,8 +1,3 @@
--- dart/app/lib/app.dart --
-import 'package:flutter/widgets.dart';
-import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
-import 'package:app/other.dart';
 -- dart/app/pubspec.lock --
 packages:
   flutter:
@@ -53,5 +48,3 @@ dependencies:
 
 dev_dependencies:
   test: ^1.25.0
--- dart/app/test/app_test.dart --
-import 'package:test/test.dart';

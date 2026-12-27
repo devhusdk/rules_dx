@@ -143,22 +143,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command.name()
     );
     if invocation.here {
-        let Env {
-            out,
-            err,
-            workspace: _workspace,
-            runner: _runner,
-            query_runner: _query_runner,
-            temp_dir: _temp_dir,
-            tree: _tree,
-            pid: _pid,
-            nonce: _nonce,
-            ci: _ci,
-            audit_today: _audit_today,
-            actions: _actions,
-            proc_root: _proc_root,
-            edit_commit_json: _edit_commit_json,
-        } = env;
+        let Env { out, err, .. } = env;
         return common::pre_exec(
             invocation.output,
             out,
@@ -168,43 +153,13 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
-            let Env {
-                out,
-                err,
-                workspace: _workspace,
-                runner: _runner,
-                query_runner: _query_runner,
-                temp_dir: _temp_dir,
-                tree: _tree,
-                pid: _pid,
-                nonce: _nonce,
-                ci: _ci,
-                audit_today: _audit_today,
-                actions: _actions,
-                proc_root: _proc_root,
-                edit_commit_json: _edit_commit_json,
-            } = env;
+            let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
         held => held.and_then(Result::ok),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
-        let Env {
-            out,
-            err,
-            workspace: _workspace,
-            runner: _runner,
-            query_runner: _query_runner,
-            temp_dir: _temp_dir,
-            tree: _tree,
-            pid: _pid,
-            nonce: _nonce,
-            ci: _ci,
-            audit_today: _audit_today,
-            actions: _actions,
-            proc_root: _proc_root,
-            edit_commit_json: _edit_commit_json,
-        } = env;
+        let Env { out, err, .. } = env;
         return common::refusal(invocation.output, out, err, &refusal);
     }
     let holding = busy
@@ -402,34 +357,36 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         Err(exit) => return exit,
     };
     let generate = invocation.init_generate_request();
-    let generated = dx_exec_check::relay_command(
-        (init, Command::Generate.name()),
-        output,
-        out,
-        err,
-        &mut |phase_out, phase_err| {
-            dx_exec_generate::execute_generate_request(
-                &generate,
-                Env {
-                    workspace: &root,
-                    runner,
-                    query_runner,
-                    temp_dir,
-                    tree: &changed_tree,
-                    pid,
-                    nonce,
-                    out: phase_out,
-                    err: phase_err,
-                    ci,
-                    audit_today,
-                    actions,
-                    proc_root,
-                    edit_commit_json,
-                },
-            )
-        },
-    );
-    match generated {
+    let run_generate = |sink: &mut dyn Write, errors: &mut dyn Write| {
+        dx_exec_check::relay_command(
+            (init, Command::Generate.name()),
+            output,
+            sink,
+            errors,
+            &mut |phase_out, phase_err| {
+                dx_exec_generate::execute_generate_request(
+                    &generate,
+                    Env {
+                        workspace: &root,
+                        runner,
+                        query_runner,
+                        temp_dir,
+                        tree: &changed_tree,
+                        pid,
+                        nonce,
+                        out: phase_out,
+                        err: phase_err,
+                        ci,
+                        audit_today,
+                        actions,
+                        proc_root,
+                        edit_commit_json,
+                    },
+                )
+            },
+        )
+    };
+    match run_generate(out, err) {
         Ok(0) => {}
         Ok(code) => return finish(out, code),
         Err(exit) => return exit,
@@ -451,6 +408,11 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
         );
         match copied {
+            Ok(0) => {}
+            Ok(code) => return finish(out, code),
+            Err(exit) => return exit,
+        }
+        match run_generate(out, err) {
             Ok(0) => {}
             Ok(code) => return finish(out, code),
             Err(exit) => return exit,
@@ -956,7 +918,7 @@ mod tests {
         let slot = scratch.path().join("pool").join("1");
         let busy = scratch.path().join("pool").join(".dx").join("1.busy");
         let switching = lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
-        let refusal = hold_slot(Command::Build, &slot, Duration::from_millis(100))
+        let refusal = hold_slot(Command::Build, &slot, Duration::ZERO)
             .expect("in a slot")
             .expect_err("refused");
         assert_eq!(

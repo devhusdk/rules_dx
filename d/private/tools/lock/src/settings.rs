@@ -16,6 +16,7 @@ const UNITS: &[&[&str]] = &[
     &["deps"],
     &["exclude", "srcs"],
     &["imports"],
+    &["libs"],
     &["linkopts"],
     &["string_imports"],
     &["versions"],
@@ -137,14 +138,13 @@ impl Recipe<'_> {
         let mut versions = Vec::new();
         extend(&mut versions, strings(&layers, "versions", platform));
         let _versions = fields.insert("versions", versions);
-        let _linkopts = fields.insert(
-            "linkopts",
-            linkopts(
-                platform,
-                &strings(&layers, "libs", platform),
-                strings(&layers, "lflags", platform),
-            ),
+        let links = links(
+            platform,
+            &strings(&layers, "libs", platform),
+            strings(&layers, "lflags", platform),
         );
+        let _linkopts = fields.insert("linkopts", links.options);
+        let _libs = fields.insert("libs", links.libs);
         if kind == Some("none") {
             return Ok(fields);
         }
@@ -430,15 +430,28 @@ fn extend(items: &mut Vec<String>, more: Vec<String>) {
     }
 }
 
-fn linkopts(platform: &str, libs: &[String], lflags: Vec<String>) -> Vec<String> {
+#[derive(Default)]
+struct Links {
+    libs: Vec<String>,
+    options: Vec<String>,
+}
+
+impl Links {
+    fn add(&mut self, platform: &str, lib: &str) {
+        if let Some(option) = system_library(platform, lib) {
+            extend(&mut self.options, vec![option]);
+        } else if let Some(name) = library_name(lib) {
+            extend(&mut self.libs, vec![name.to_owned()]);
+        }
+    }
+}
+
+fn links(platform: &str, libs: &[String], lflags: Vec<String>) -> Links {
     let is_windows = platform.starts_with("windows");
-    let mut wanted: Vec<String> = Vec::new();
-    extend(
-        &mut wanted,
-        libs.iter()
-            .filter_map(|lib| system_library(platform, lib))
-            .collect(),
-    );
+    let mut links = Links::default();
+    for lib in libs {
+        links.add(platform, lib);
+    }
     let mut flags = lflags.into_iter();
     while let Some(first) = flags.next() {
         let flag = if matches!(first.as_str(), "-framework" | "-rpath") {
@@ -450,7 +463,8 @@ fn linkopts(platform: &str, libs: &[String], lflags: Vec<String>) -> Vec<String>
             first
         };
         let option = if let Some(lib) = flag.strip_prefix("-l") {
-            system_library(platform, lib)
+            links.add(platform, lib);
+            None
         } else if flag.contains('$') || flag.starts_with("-L") || flag.starts_with("/LIBPATH") {
             None
         } else if is_windows {
@@ -458,9 +472,20 @@ fn linkopts(platform: &str, libs: &[String], lflags: Vec<String>) -> Vec<String>
         } else {
             flag.starts_with('-').then(|| format!("-Wl,{flag}"))
         };
-        extend(&mut wanted, option.into_iter().collect());
+        extend(&mut links.options, option.into_iter().collect());
     }
-    wanted
+    links
+}
+
+fn library_name(lib: &str) -> Option<&str> {
+    let name = lib.strip_prefix(':').map_or(lib, |file| {
+        let file = file.strip_prefix("lib").unwrap_or(file);
+        file.split_once(".so")
+            .map_or_else(|| file.strip_suffix(".a").unwrap_or(file), |(name, _)| name)
+    });
+    let name = name.strip_suffix(".lib").unwrap_or(name);
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "+-._".contains(letter);
+    (!name.is_empty() && name.chars().all(is_plain)).then_some(name)
 }
 
 fn system_library(platform: &str, lib: &str) -> Option<String> {

@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test", "julia_test")
+load("@rules_dx//julia/tests:defs_tests.bzl", "julia_coverage_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -24,6 +25,13 @@ julia_test(
 julia_package_test(
     name = "stats_package_test",
     library = ":Stats",
+)
+
+julia_coverage_test(
+    name = "stats_package_coverage_test",
+    instrumented = False,
+    source = "julia/tests/fixtures/julia_app/stats/src/Stats.jl",
+    target = ":stats_package_test",
 )
 
 starlark_library(

@@ -99,7 +99,8 @@ fn generate(root: &Path, stack: &Path, ghc: &str, dirs: &[&str]) -> Result<Scrat
 }
 
 fn without_header(text: &str) -> String {
-    let parts: Vec<&str> = text
+    let unix = text.replace("\r\n", "\n");
+    let parts: Vec<&str> = unix
         .split("\n\n")
         .filter(|part| !part.starts_with("--"))
         .collect();

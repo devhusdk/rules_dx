@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -10,16 +9,14 @@ exports_files([
     "buildbuddy-credential-helper.sh",
 ])
 
-shell_library(
-    name = "shell_files",
-    srcs = [
-        ":buildbuddy-credential-helper.sh",
-    ],
-)
-
 module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "buildbuddy_credential_helper_bin",
+    srcs = ["buildbuddy-credential-helper.sh"],
 )

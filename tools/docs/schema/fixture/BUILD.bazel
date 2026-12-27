@@ -1,0 +1,41 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//api_spec:defs.bzl", "api_spec_library")
+load("//capnproto:defs.bzl", "capnproto_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_library")
+load("//thrift:defs.bzl", "thrift_library")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+api_spec_library(
+    name = "shop_api_spec",
+    srcs = [
+        "specs/events.yaml",
+        "specs/shop.yaml",
+    ],
+    docs_package = "shop",
+    refs = ["specs/parts/common.yaml"],
+)
+
+capnproto_library(
+    name = "shop_capnproto",
+    srcs = ["shop.capnp"],
+    docs_package = "shop",
+)
+
+flatbuffers_library(
+    name = "shop_flatbuffers",
+    srcs = ["shop.fbs"],
+    docs_package = "shop",
+)
+
+thrift_library(
+    name = "shop_thrift",
+    srcs = ["shop.thrift"],
+    docs_package = "shop",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

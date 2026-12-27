@@ -49,6 +49,12 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
+### Native methods
+
+A C or C++ library that includes `<jni.h>` needs
+`deps = ["@rules_dx//java:jni"]`. `dx generate` writes that too. The target
+uses the headers of your JDK, and those of the NDK on Android.
+
 ### Protobuf and gRPC
 
 `dx generate` writes a `java_proto_library` for each `protobuf_library`, and a
@@ -82,6 +88,9 @@ java_grpc_library(
   another name, or when you use the `grpc-java` module.
 - The code generator is downloaded, not compiled. On Linux it needs glibc 2.34
   or newer. Windows on Arm runs the x86_64 one.
+- Generated classes only run with the `protobuf-java` of their compiler. When
+  your Maven lock has another version, `dx generate --apply` adds a
+  `maven.override` to `MODULE.bazel`, so your program gets one copy.
 
 ## Tests
 
@@ -111,22 +120,21 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `google_java_format` |
-| Lint | `ast_grep`, `pmd`, `spotbugs`, `typos` |
-| Typecheck | `javac` |
+| Check     | Default tools                          |
+| --------- | -------------------------------------- |
+| Format    | `google_java_format`                   |
+| Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
+| Typecheck | `javac`                                |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
-ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
-and assignments as info. See the
+`pmd` uses the shipped ruleset below. To use your own, bind it with `dx_tool_config(tool = "pmd")`. `pmd`
+carries only the Java rules, so the ruleset can name only those. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 
-| `javac` | `pmd` | `spotbugs` |
-| --- | --- | --- |
-| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                  | `spotbugs`                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every PMD category, without the rules that [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml) excludes | Every rank and confidence, with maximum analysis effort |
 
 Error Prone leaves out the nullness annotation checks, checks that need an
 Android API level or the errorprone annotations library, `CannotMockFinalClass`
@@ -147,9 +155,46 @@ these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
 `FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
+To turn off one check on one target, add it to `javacopts`. Your options come
+last, so they win:
+
+```python
+java_library(
+    name = "legacy",
+    srcs = ["Legacy.java"],
+    javacopts = ["-Xep:ThrowSpecificExceptions:OFF"],
+)
+```
+
+A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
+`System.loadLibrary`, for code that calls native methods.
+
+`pmd` takes a ruleset for one target instead. Copy the shipped
+[`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
+to `pmd_jni.xml` next to your `BUILD.bazel`. In the category of each rule you
+want off, add a line such as `<exclude name="AvoidUsingNativeCode" />`. Then list
+the ruleset in the `aspect_hints` of the target. Every other rule stays on:
+
+```python
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "pmd_jni",
+    src = "pmd_jni.xml",
+    tool = "pmd",
+)
+
+java_library(
+    name = "bridge",
+    srcs = ["NativeBridge.java"],
+    aspect_hints = [":pmd_jni"],
+    javacopts = ["-Xlint:-restricted"],
+)
+```
+
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-those checks as warnings. To do it for the whole repository, add this line to
-`.bazelrc`:
+every Error Prone check as a warning. To do it for the whole repository, add
+this line to `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

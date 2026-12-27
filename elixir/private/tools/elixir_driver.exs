@@ -119,10 +119,25 @@ defmodule DxElixirDriver do
   end
 
   defp elixirc(out, [package | args]) do
-    {erl_libs, rest} = erl_libs(args, [])
+    {erl_libs, rest} = values("--erl-libs", args, [])
+    {erlang, rest} = values("--erlang", rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
-    srcs = Enum.map(srcs, &Path.expand/1)
+    File.mkdir_p!(out)
 
+    Enum.each(
+      erlang,
+      &File.write!(Path.join(out, Path.basename(&1)), File.read!(&1))
+    )
+
+    if srcs == [] do
+      {"", 0}
+    else
+      opts = ["-pa", Path.expand(out), "-o", Path.expand(out) | opts]
+      elixirc(out, package, erl_libs, opts ++ Enum.map(srcs, &Path.expand/1))
+    end
+  end
+
+  defp elixirc(out, package, erl_libs, args) do
     args_file = Path.expand(out <> ".args")
 
     File.write!(
@@ -131,7 +146,7 @@ defmodule DxElixirDriver do
         [
           "-eval",
           "{ok,_}=application:ensure_all_started(elixir),'Elixir.Code':put_compiler_option(relative_paths,false)."
-          | elixir_args(["+elixirc", "-o", Path.expand(out) | opts ++ srcs])
+          | elixir_args(["+elixirc" | args])
         ],
         "\n",
         &escaped/1
@@ -192,10 +207,10 @@ defmodule DxElixirDriver do
   defp parse(["--require", file | rest], config),
     do: parse(rest, %{config | requires: [file | config.requires]})
 
-  defp erl_libs(["--erl-libs", dir | rest], acc),
-    do: erl_libs(rest, [dir | acc])
+  defp values(flag, [flag, value | rest], acc),
+    do: values(flag, rest, [value | acc])
 
-  defp erl_libs(rest, acc), do: {Enum.reverse(acc), rest}
+  defp values(_, rest, acc), do: {Enum.reverse(acc), rest}
 
   defp erl_libs_env([]), do: []
 

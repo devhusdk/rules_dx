@@ -1,10 +1,12 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+load("//python/tests:dep_group_tests.bzl", "checked_release_test")
 
 python_library(
     name = "show_cart",
     testonly = True,
     srcs = ["show_cart.py"],
+    dep_group = "cart",
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = ["@dx_pypi_split//markdown_it_py"],
@@ -18,6 +20,13 @@ python_binary(
     main = "show_cart.py",
     visibility = ["//python/tests/fixtures/split_groups:__pkg__"],
     deps = [":show_cart"],
+)
+
+checked_release_test(
+    name = "checked_release_test",
+    check = ":show_cart.typecheck",
+    other_release = "2_2_0",
+    release = "3_0_0",
 )
 
 starlark_library(

@@ -1,7 +1,8 @@
+use crate::AdoptError;
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::{
     LockHubs, MODULE_FILE, Unlocked, UnlockedManifest, lock_of, manifest_of, plan_lock_hubs,
-    plan_pnpm_settings, unlocked_manifests,
+    plan_lock_hubs_for_init, plan_pnpm_settings, unlocked_manifests,
 };
 use crate::source_tree::SourceTree;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, RepoImport, Value};
@@ -172,13 +173,26 @@ pub(super) fn planned(hubs: &LockHubs) -> Vec<Block> {
 }
 
 pub(super) fn plan(files: &[(&str, &str)]) -> LockHubs {
+    plan_with(files, plan_lock_hubs)
+}
+
+pub(super) fn plan_for_init(files: &[(&str, &str)]) -> LockHubs {
+    plan_with(files, |tree| {
+        plan_lock_hubs_for_init(tree, MODULE.to_owned())
+    })
+}
+
+fn plan_with(
+    files: &[(&str, &str)],
+    run: impl FnOnce(&SourceTree) -> Result<LockHubs, AdoptError>,
+) -> LockHubs {
     let dir = tempdir("lock_hubs");
     write(dir.path(), MODULE_FILE, MODULE).unwrap();
     for entry in files {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan")
+    run(&SourceTree::changing(dir.path())).expect("plan")
 }
 
 pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {

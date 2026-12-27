@@ -81,7 +81,7 @@ def _lint(ctx, srcs):
     )
     return [marker]
 
-def _autoload(ctx, info, suffix):
+def _autoload(ctx, info, suffix, bootstrap = None):
     """Stages every source under <name>.php/ and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     tree = ctx.actions.declare_directory(ctx.label.name + ".php")
@@ -91,12 +91,14 @@ def _autoload(ctx, info, suffix):
     args.add_all(info.autoload_files, map_each = _file_args)
     args.add_all(info.packages, map_each = _package_args)
     args.add_all(info.package_files, before_each = "--package-file")
+    if bootstrap:
+        args.add_all(["--bootstrap", bootstrap.path, external_path(bootstrap.short_path)])
     args.use_param_file("@%s")
     args.set_param_file_format("multiline")
     ctx.actions.run(
         executable = php.interpreter,
         arguments = ["-n", ctx.file._tool.path, "autoload", args],
-        inputs = depset([ctx.file._tool, ctx.file._composer], transitive = [info.transitive_srcs, info.package_files]),
+        inputs = depset([ctx.file._tool, ctx.file._composer] + ([bootstrap] if bootstrap else []), transitive = [info.transitive_srcs, info.package_files]),
         outputs = [tree],
         mnemonic = "PhpAutoload",
         progress_message = "Writing the Composer autoloader of %{label}",
@@ -203,10 +205,10 @@ def _php_binary_impl(ctx):
 def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
-    tree = _autoload(ctx, info, autoloader_suffix(ctx.label))
+    tree = _autoload(ctx, info, autoloader_suffix(ctx.label), ctx.file.bootstrap)
     root = runfiles_path(ctx.workspace_name, tree.short_path)
     phpunit = ctx.file._phpunit
-    tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + "/vendor/autoload.php")]
+    tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + ("/vendor/bootstrap.php" if ctx.file.bootstrap else "/vendor/autoload.php"))]
     if ctx.file.config:
         tokens += [lit("--configuration"), rf(runfiles_path(ctx.workspace_name, ctx.file.config.short_path))]
     else:
@@ -261,6 +263,7 @@ php_test = rule(
     implementation = _php_test_impl,
     doc = "Runs PHPUnit test files on the pinned PHP and PHPUnit. An empty suite, a risky test, test output and any PHP deprecation, notice or warning fail it.",
     attrs = _RUN_ATTRS | {
+        "bootstrap": attr.label(allow_single_file = PHP_SOURCE_EXTS, doc = "A script PHPUnit runs after the autoloader is set up and before the tests load, like `bootstrap` in phpunit.xml."),
         "config": attr.label(allow_single_file = [".xml", ".dist"], doc = "A phpunit.xml; without it PHPUnit runs with --no-configuration."),
         "framework_phars": attr.label_list(allow_files = [".phar"], doc = "More phars whose classes the checked files use, for the type check."),
         "srcs": attr.label_list(mandatory = True, allow_files = PHP_SOURCE_EXTS, doc = "PHPUnit test files PHPUnit runs."),

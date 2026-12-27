@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "controllers",
+    srcs = ["Users.scala"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//app/models",
+        "//app/views",
+        "@maven//:org_playframework_play_2_13",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

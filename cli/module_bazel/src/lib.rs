@@ -39,10 +39,11 @@ use repo_names::RepoNames;
 pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
-    AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
-    ExtensionUse, FpmLock, GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock,
-    MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock, OpamPackages, PowerShellLock,
-    PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
+    AnsibleCollections, AptLock, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall,
+    DubLock, ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages,
+    JuliaManifest, LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock,
+    OpamPackages, PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, TerraformLock,
+    UvProject, Value, ZigLock,
 };
 pub use version::compare_module_versions;
 
@@ -67,6 +68,8 @@ const DX_UV_EXTENSIONS: [(&str, &str); 3] = [
 ];
 
 const GAZELLE_MODULE: &str = "gazelle";
+
+const APT_MODULE: &str = "bazel_linux_packages";
 
 const RUBY_MODULE: &str = "rules_dx";
 
@@ -122,7 +125,8 @@ const UPSTREAM_HUBS: [UpstreamHub; 5] = [
     },
 ];
 
-const OTHER_LOCK_EXTENSIONS: [(&str, &str); 4] = [
+const OTHER_LOCK_EXTENSIONS: [(&str, &str); 5] = [
+    (APT_MODULE, "apt"),
     (FLUTTER_MODULE, "pub"),
     (GAZELLE_MODULE, "go_deps"),
     (JULIA_MODULE, "pkg"),
@@ -140,17 +144,33 @@ pub struct ModuleFile {
     source: String,
 }
 
+fn read_in(workspace: &Path, path: &Path) -> Result<String, DxError> {
+    read_module(path).map_err(|error| {
+        DxError::from_io(error.to_string(), error.io_error())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
+}
+
+fn read_include_in(workspace: &Path, label: &str) -> Result<String, DxError> {
+    let rel = label_path(label).map_err(DxError::failure)?;
+    read_in(workspace, &workspace.join(rel))
+}
+
 #[inline]
 pub fn rules_dx_repo(workspace: &Path) -> Result<String, DxError> {
-    let read = |path: &Path| {
-        read_module(path).map_err(|error| {
-            DxError::from_io(error.to_string(), error.io_error())
-                .with_location(Some(Location::within(workspace, error.path())))
-        })
-    };
-    let read_include =
-        |label: &str| read(&workspace.join(label_path(label).map_err(DxError::failure)?));
-    rules_dx_repo_with(&read(&workspace.join(MODULE_BAZEL))?, &read_include)
+    rules_dx_repo_with(
+        &read_in(workspace, &workspace.join(MODULE_BAZEL))?,
+        &|label| read_include_in(workspace, label),
+    )
+}
+
+#[inline]
+pub fn workspace_module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+    load_with_includes(
+        &read_in(workspace, &workspace.join(MODULE_BAZEL))?,
+        &|label| read_include_in(workspace, label),
+    )
+    .map_err(|error| error.into_error(|problem| problem))
 }
 
 #[must_use]

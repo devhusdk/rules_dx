@@ -144,6 +144,13 @@ python_client_config_test(
 python_test(
     name = "client_python_test",
     srcs = ["client_python_test.py"],
+    data = [
+        "Cargo.toml",
+        "fixtures/refs/order.yaml",
+        "openapi.yaml",
+        "petstore.yaml",
+        "tsconfig.json",
+    ],
     dep_group = "dx-python-tools",
     imports = ["."],
     main = "client_python_test.py",

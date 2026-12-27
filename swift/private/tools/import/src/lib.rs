@@ -1,3 +1,6 @@
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use dx_import::code::{self, Left, Listed, Package, Project};
 use dx_import::{Imported, Request, Unmoved};
 use dx_lock::Error;
@@ -8,6 +11,8 @@ use std::path::Path;
 
 const STATE: &str = "Package.resolved";
 const DEFAULT_TRAITS: &str = ".defaults";
+const SOURCE_FOLDERS: &[&str] = &["Sources", "Source", "src", "srcs"];
+const TEST_FOLDERS: &[&str] = &["Tests", "Sources", "Source", "src", "srcs"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,8 +21,29 @@ struct Dumped {
     name: String,
     platforms: Vec<serde_json::Value>,
     products: Vec<serde_json::Value>,
-    targets: Vec<serde_json::Value>,
+    targets: Vec<Target>,
     tools_version: ToolsVersion,
+}
+
+#[derive(Deserialize)]
+struct Target {
+    #[serde(default)]
+    exclude: Vec<String>,
+    #[serde(rename = "type")]
+    kind: String,
+    name: String,
+    path: Option<String>,
+    #[serde(default)]
+    resources: Vec<Resource>,
+    #[serde(default)]
+    settings: Vec<serde_json::Value>,
+    sources: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct Resource {
+    path: String,
+    rule: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -94,7 +120,8 @@ struct Condition {
 
 #[inline]
 pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
-    let projects = code::projects(
+    let mut targets = Vec::new();
+    let mut projects = code::projects(
         request,
         |scratch, _, _| {
             let mut run = scratch.command(swift);
@@ -106,11 +133,15 @@ pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
         },
         |written| {
             serde_json::from_slice(written)
-                .map(project)
+                .map(|mut dumped: Dumped| {
+                    targets.push(core::mem::take(&mut dumped.targets));
+                    project(dumped)
+                })
                 .map_err(|error| Error::new(format!("Swift gave no package list: {error}")))
         },
     )?;
-    let (manifest, unmoved) = manifest(projects)?;
+    let targets = moved_targets(&request.root, &mut projects, targets);
+    let (manifest, unmoved) = manifest(projects, &targets)?;
     Ok(Imported {
         extra: code::state(request, |_| Some(STATE), STATE)?,
         manifest,
@@ -172,7 +203,6 @@ fn project(dumped: Dumped) -> Project {
         });
     }
     let parts: Vec<&str> = [
-        ("targets", dumped.targets.is_empty()),
         ("products", dumped.products.is_empty()),
         ("platforms", dumped.platforms.is_empty()),
     ]
@@ -210,7 +240,101 @@ impl Trait {
     }
 }
 
-fn manifest(mut projects: Vec<(String, Project)>) -> Result<(String, Vec<Unmoved>), Error> {
+fn moved_targets(
+    root: &Path,
+    projects: &mut [(String, Project)],
+    listed: Vec<Vec<Target>>,
+) -> Vec<String> {
+    let mut all: Vec<_> = projects.iter_mut().zip(listed).collect();
+    all.sort_by_key(|((file, _), _)| file.contains('/'));
+    let mut moved = BTreeMap::new();
+    for ((file, project), targets) in all {
+        let folder = file.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let mut left = Vec::new();
+        let mut set = Vec::new();
+        let tests = targets.iter().filter(|target| target.is_test()).count();
+        let others = targets.len().saturating_sub(tests);
+        for target in targets {
+            let alone = 1 == if target.is_test() { tests } else { others };
+            match target.code(root, folder, alone) {
+                Some(code) if !moved.contains_key(&target.name) => {
+                    if !target.settings.is_empty() {
+                        set.push(target.name.clone());
+                    }
+                    let _new = moved.insert(target.name, code);
+                }
+                _ => left.push(target.name),
+            }
+        }
+        for (what, names, next) in [
+            ("the targets", left, "write them in your BUILD files"),
+            (
+                "the build settings of",
+                set,
+                "write them on the Swift targets in your BUILD files",
+            ),
+        ] {
+            if !names.is_empty() {
+                project.unmoved.push(Left {
+                    line: None,
+                    next: next.to_owned(),
+                    what: format!("{what} {}", names.join(", ")),
+                });
+            }
+        }
+    }
+    moved.into_values().collect()
+}
+
+impl Target {
+    fn is_test(&self) -> bool {
+        self.kind == "test"
+    }
+
+    fn code(&self, root: &Path, folder: &str, alone: bool) -> Option<String> {
+        let (call, folders) = match self.kind.as_str() {
+            "executable" => ("executableTarget", SOURCE_FOLDERS),
+            "regular" => ("target", SOURCE_FOLDERS),
+            "test" => ("testTarget", TEST_FOLDERS),
+            _ => return None,
+        };
+        let mut parts = vec![format!("name: {:?}", self.name)];
+        if folder.is_empty() {
+            parts.extend(self.path.iter().map(|path| format!("path: {path:?}")));
+        } else {
+            let own = folders
+                .iter()
+                .map(|parent| format!("{parent}/{}", self.name));
+            let path = self.path.clone().or_else(|| {
+                let shared = folders.iter().filter(|_| alone);
+                own.chain(shared.map(|&parent| parent.to_owned()))
+                    .find(|path| root.join(folder).join(path).is_dir())
+            })?;
+            parts.push(format!("path: {:?}", format!("{folder}/{path}")));
+        }
+        if !self.exclude.is_empty() {
+            parts.push(format!("exclude: {:?}", self.exclude));
+        }
+        if let Some(sources) = &self.sources {
+            parts.push(format!("sources: {sources:?}"));
+        }
+        let copied: Vec<String> = self
+            .resources
+            .iter()
+            .filter(|resource| resource.rule.contains_key("copy"))
+            .map(|resource| format!(".copy({:?})", resource.path))
+            .collect();
+        if !copied.is_empty() {
+            parts.push(format!("resources: [{}]", copied.join(", ")));
+        }
+        Some(format!(".{call}({})", parts.join(", ")))
+    }
+}
+
+fn manifest(
+    mut projects: Vec<(String, Project)>,
+    targets: &[String],
+) -> Result<(String, Vec<Unmoved>), Error> {
     projects.sort_by_key(|(file, _)| file.contains('/'));
     let setting = |project: &Project, name: &str| project.settings.get(name).cloned();
     let name = projects
@@ -254,7 +378,13 @@ fn manifest(mut projects: Vec<(String, Project)>) -> Result<(String, Vec<Unmoved
         }
         lines.push("    ],\n".to_owned());
     }
-    lines.push("    targets: []\n)\n".to_owned());
+    if targets.is_empty() {
+        lines.push("    targets: []\n)\n".to_owned());
+    } else {
+        lines.push("    targets: [\n".to_owned());
+        lines.extend(targets.iter().map(|target| format!("        {target},\n")));
+        lines.push("    ]\n)\n".to_owned());
+    }
     Ok((code::checked(&PackageSwift, lines.concat())?, unmoved))
 }
 

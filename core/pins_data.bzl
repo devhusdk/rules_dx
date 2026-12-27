@@ -409,6 +409,14 @@ PINS = {
                 ],
                 "version": "2.1.4",
             },
+            "dx_sbt_test_interface": {
+                "sha256": "15f70b38bb95f3002fec9aea54030f19bb4ecfbad64c67424b5e5fea09cd749e",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar",
+                ],
+                "version": "1.0",
+            },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
                 "type": "jar",
@@ -1064,12 +1072,12 @@ QUALITY_NAMES = [
 
 ARCHIVES = {
     "apicompat_tool": {
-        "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
+        "sha256": "5b2684fd9984e706d33b5731484db04b87b6848c0bf2fd506c2920f9c714fe64",
         "type": "zip",
         "urls": [
-            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/10.0.403/microsoft.dotnet.apicompat.tool.10.0.403.nupkg",
+            "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/11.0.101/microsoft.dotnet.apicompat.tool.11.0.101.nupkg",
         ],
-        "version": "10.0.403",
+        "version": "11.0.101",
     },
     "c_app_cjson": {
         "sha256": "7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562",
@@ -1435,6 +1443,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gazelle_cc": {
+        "sha256": "413aa8fb75dcb9ff6218de3e46a33c410a1cae007a0e41b70180adfc63381aec",
+        "strip_prefix": "gazelle_cc-0.6.0",
+        "urls": [
+            "https://github.com/EngFlow/gazelle_cc/releases/download/v0.6.0/gazelle_cc-v0.6.0.tar.gz",
+        ],
+        "version": "0.6.0",
+    },
     "dx_gcc_toolchain": {
         "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
         "strip_prefix": "gcc-toolchain-0.13.0",
@@ -1742,6 +1758,14 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
         ],
         "version": "2.1.4",
+    },
+    "dx_sbt_test_interface": {
+        "sha256": "15f70b38bb95f3002fec9aea54030f19bb4ecfbad64c67424b5e5fea09cd749e",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar",
+        ],
+        "version": "1.0",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",

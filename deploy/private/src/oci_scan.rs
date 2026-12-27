@@ -1,6 +1,7 @@
 use crate::Env;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::signing::ImageSigning;
+use dx_atomic_fs::path_io;
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
@@ -130,8 +131,20 @@ pub(crate) fn scan_layout(
     let cache = trivy_cache(workspace, &today, false, &download).map_err(ScanError::Audit)?;
     let report = run(&trivy_args(layout, &severities, cache.as_deref(), None))?;
     let findings = parse_report(&report).map_err(ScanError::Audit)?;
-    let toml = workspace.and_then(|root| fs::read_to_string(root.join("security.toml")).ok());
+    let toml = security_toml(workspace)?;
     apply_exceptions(findings, label, toml.as_deref(), &today)
+}
+
+fn security_toml(workspace: Option<&Path>) -> Result<Option<String>, ScanError> {
+    let Some(path) = workspace.map(|root| root.join("security.toml")) else {
+        return Ok(None);
+    };
+    path_io::if_exists(fs::read_to_string(&path)).map_err(|error| {
+        ScanError::Audit(DxError::from_io(
+            format!("cannot read {}: {error}", path.display()),
+            &error,
+        ))
+    })
 }
 
 pub(crate) fn run_trivy(env: &Env, args: &[OsString]) -> Result<String, ScanError> {

@@ -25,7 +25,21 @@ func Parse(content []byte) common.ParsedSource {
 	if len(packages) > 0 {
 		first = packages[0]
 	}
-	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional, GlobalUsings: onlyGlobalUsings(tree)}
+}
+
+func onlyGlobalUsings(tree *treesitter.Tree) bool {
+	found := false
+	for _, n := range tree.Root.Children() {
+		switch kind := tree.Type(n); {
+		case kind == "using_directive" && tree.FirstChild(n, "global") != nil:
+			found = true
+		case kind == "comment" || strings.HasPrefix(kind, "preproc_"):
+		default:
+			return false
+		}
+	}
+	return found
 }
 
 func insideIf(before []byte) bool {

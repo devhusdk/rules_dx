@@ -2,6 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/docs/typescript:shard.bzl", "typedoc_inputs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//typescript:defs.bzl", "typescript_library")
@@ -200,6 +201,22 @@ typescript_library(
     isolated_typecheck = False,
     no_emit = True,
     tsconfig = "tsconfig.json",
+)
+
+typescript_library(
+    name = "linked",
+    srcs = [
+        "src/linked.ts",
+        "src/unexported.ts",
+    ],
+    isolated_typecheck = False,
+    no_emit = True,
+    tsconfig = "tsconfig.json",
+)
+
+javascript_library(
+    name = "scripts",
+    srcs = ["src/uncopied.js"],
 )
 
 markdown_library(

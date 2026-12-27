@@ -1,6 +1,7 @@
 load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_nuspec")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:pins_data.bzl", "ARCHIVES")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
@@ -55,9 +56,9 @@ starlark_test(
     name = "wrapper_defaults",
     checks = [
         expect_equal(
-            "empty kwargs gain net10.0",
+            "empty kwargs gain the framework of the pinned SDK",
             dotnet_with_defaults({})["target_frameworks"],
-            ["net10.0"],
+            [DOTNET_FRAMEWORK],
         ),
         expect_equal(
             "empty kwargs follow the warnings flag",
@@ -196,6 +197,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "content_root_tests.bzl",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
         "rid_tests.bzl",

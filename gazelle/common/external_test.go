@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -222,6 +223,43 @@ func TestExternalGoMod(t *testing.T) {
 		if labelStrings(got) != tc.want || !strings.Contains(hint, tc.hint) || (tc.hint == "" && hint != "") {
 			t.Errorf("%s: labels = %v hint = %q, want %q %q", tc.imp, got, hint, tc.want, tc.hint)
 		}
+	}
+}
+
+func TestExternalGoWork(t *testing.T) {
+	const tagged = `go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
+go_deps.from_file(go_work = "//svc:go.work")
+use_repo(go_deps, com_github_a_b_svc = "com_github_a_b")
+`
+	files := map[string]string{
+		"svc/go.work":     "use (\n\t./api\n\t./core\n)\n",
+		"svc/api/go.mod":  "module example.com/api\n\nrequire example.com/core v0.0.0\n",
+		"svc/core/go.mod": "module example.com/core\n\nrequire github.com/a/b v1.0.0\n",
+	}
+	for _, tc := range []struct {
+		name, module, work, want, refused string
+	}{
+		{name: "every module it uses is read", module: tagged, work: files["svc/go.work"], want: "@com_github_a_b_svc//c"},
+		{name: "a file that does not parse", module: tagged, work: "use (\n", refused: "cannot read svc/go.work, the go_work of go_deps.from_file"},
+		{name: "a module that is missing", module: tagged, work: "use ./gone\n", refused: "names the lock svc/gone/go.mod, which does not exist"},
+		{name: "a computed label", module: strings.Replace(tagged, `"//svc:go.work"`, "WORK", 1), refused: "cannot read go_work of go_deps.from_file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			for rel, text := range files {
+				dotFile(t, root, rel, text)
+			}
+			dotFile(t, root, "svc/go.work", tc.work)
+			dotFile(t, root, "MODULE.bazel", tc.module)
+			errs := ConfigureExternal(cfg, "", nil)
+			got, hint := ExternalLabels(cfg, "go", "github.com/a/b/c")
+			if text := fmt.Sprint(errs, hint); !strings.Contains(text, tc.refused) {
+				t.Errorf("got %q, want %q", text, tc.refused)
+			}
+			if labelStrings(got) != tc.want {
+				t.Errorf("labels = %v, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -584,6 +622,31 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	}
 }
 
+func TestIsPnpmPackage(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pnpm-lock.yaml", `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      tool:
+        specifier: file:./tool
+        version: file:tool
+  docs:
+    devDependencies:
+      app:
+        specifier: ^1
+        version: link:..
+`)
+	for _, rel := range []string{"", "docs", "tool", "other"} {
+		dotFile(t, root, path.Join(rel, "package.json"), "{}")
+	}
+	for rel, want := range map[string]bool{"": true, "tool": true, "docs": false, "other": false} {
+		if got, err := IsPnpmPackage(&config.Config{RepoRoot: root}, rel); got != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", rel, got, err, want)
+		}
+	}
+}
+
 func TestExternalNpmBOM(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "package.json", "\xEF\xBB\xBF"+`{"dependencies":{"react":"1"}}`)
@@ -706,7 +769,7 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 		MarkUsed:            func(string) bool { return false },
 		External:            func(string) ([]label.Label, string) { return nil, "" },
 		MissingExternalHint: func(pkg, name string) string { return "declare " + name + " for " + pkg },
-		FailUnresolved:      func(_ label.Label, _ string, hint string) { hints = append(hints, hint) },
+		FailUnresolved:      func(_ label.Label, _, _, hint string) { hints = append(hints, hint) },
 	}
 	ResolveSingle(cfg, index, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"chalk"}), label.New("", "app", "app"), spec)
 	if strings.Join(hints, "|") != "declare chalk for app" {

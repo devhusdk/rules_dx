@@ -70,13 +70,13 @@ field dx_results=fixture_real_kotlin-real-format-kotlin.pb,fixture_real_kotlin-r
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_kotlin
 subject //core/quality/testdata:fixture_real_markdown_sibling_subject
-field dx_count=3
-field dx_results=fixture_real_markdown_sibling-real-lint-text.pb,fixture_real_markdown_sibling-real-lint-vale.pb,fixture_real_markdown_sibling-real-lint.pb
+field dx_count=4
+field dx_results=fixture_real_markdown_sibling-real-format-prettier.pb,fixture_real_markdown_sibling-real-lint-text.pb,fixture_real_markdown_sibling-real-lint-vale.pb,fixture_real_markdown_sibling-real-lint.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_markdown_sibling
 subject //core/quality/testdata:fixture_real_markdown_subject
-field dx_count=3
-field dx_results=fixture_real_markdown-real-lint-text.pb,fixture_real_markdown-real-lint-vale.pb,fixture_real_markdown-real-lint.pb
+field dx_count=4
+field dx_results=fixture_real_markdown-real-format-prettier.pb,fixture_real_markdown-real-lint-text.pb,fixture_real_markdown-real-lint-vale.pb,fixture_real_markdown-real-lint.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_markdown
 subject //core/quality/testdata:fixture_real_mixed_subject
@@ -208,7 +208,13 @@ def real_aspect_fixture_tests(name, subjects):
         expected_observations = EXPECTED_OBSERVATIONS,
     )
 
-EXPECTED_DOCS_OBSERVATIONS = """subject //core/quality/testdata:docs_astro_library_subject
+EXPECTED_DOCS_OBSERVATIONS = """subject //core/quality/testdata:docs_api_spec_library_subject
+field docs_shard_count=1
+field docs_shards=tools/docs/schema/fixture/_dx_docs/shop_api_spec.ir.pb
+field dx_docs_sites=(none)
+field dx_results=shop_api_spec.ir.pb
+field label=//tools/docs/schema/fixture:shop_api_spec
+subject //core/quality/testdata:docs_astro_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/components/fixture/astro/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
@@ -220,6 +226,12 @@ field docs_shards=tools/docs/avro/fixture/_dx_docs/shop_avro.ir.pb
 field dx_docs_sites=(none)
 field dx_results=shop_avro.ir.pb
 field label=//tools/docs/avro/fixture:shop_avro
+subject //core/quality/testdata:docs_capnproto_library_subject
+field docs_shard_count=1
+field docs_shards=tools/docs/schema/fixture/_dx_docs/shop_capnproto.ir.pb
+field dx_docs_sites=(none)
+field dx_results=shop_capnproto.ir.pb
+field label=//tools/docs/schema/fixture:shop_capnproto
 subject //core/quality/testdata:docs_csharp_ledger_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/dotnet/fixture/csharp/_dx_docs/ledger.ir.pb
@@ -244,6 +256,12 @@ field docs_shards=(none)
 field dx_docs_sites=demo_site.dx_docs_site
 field dx_results=demo_site
 field label=//tools/docs/site:demo_site
+subject //core/quality/testdata:docs_flatbuffers_library_subject
+field docs_shard_count=1
+field docs_shards=tools/docs/schema/fixture/_dx_docs/shop_flatbuffers.ir.pb
+field dx_docs_sites=(none)
+field dx_results=shop_flatbuffers.ir.pb
+field label=//tools/docs/schema/fixture:shop_flatbuffers
 subject //core/quality/testdata:docs_flutter_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/dart/flutter_fixture/_dx_docs/badge.ir.pb
@@ -364,6 +382,12 @@ field docs_shards=tools/docs/components/fixture/svelte/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
 field dx_results=ui.ir.pb
 field label=//tools/docs/components/fixture/svelte:ui
+subject //core/quality/testdata:docs_thrift_library_subject
+field docs_shard_count=1
+field docs_shards=tools/docs/schema/fixture/_dx_docs/shop_thrift.ir.pb
+field dx_docs_sites=(none)
+field dx_results=shop_thrift.ir.pb
+field label=//tools/docs/schema/fixture:shop_thrift
 subject //core/quality/testdata:docs_typescript_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/typescript/fixture/_dx_docs/geometry.ir.pb

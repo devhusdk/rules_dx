@@ -18,13 +18,13 @@ dx sync [<label>] [-- bazel-options...]
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
+| Flag                             | What it does                               |
+| -------------------------------- | ------------------------------------------ |
+| `-o, --output text\|json`        | Choose the output format.                  |
+| `--workspace <dir>`              | Use this workspace directory.              |
+| `-q, --quiet`                    | Hide summaries.                            |
+| `-v, --verbose`                  | Show more logs.                            |
+| `--color auto\|always\|never`    | Set color output.                          |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 `--apply`, `--fail-on` and `--report` are usage errors. `dx sync` writes no reports.
@@ -64,13 +64,13 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
-| `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | Bazel failed. |
+| Code         | Meaning                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                                                                  |
+| `1`          | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
+| `2`          | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query.                                                            |
+| `36`         | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                                            |
+| Bazel's code | Bazel failed.                                                                                                                                             |
 
 ## Codegen pairs
 

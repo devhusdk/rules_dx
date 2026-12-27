@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +17,12 @@ import (
 func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]bool {
 	if p == nil || p.circles == nil {
 		return nil
+	}
+	if m := p.mixtureOfSet(c, rel); m != nil {
+		return p.sharedTestsAt(c, rel, setRoots(c, rel, m.into))
+	}
+	if roots := p.joinedRoots(c, rel); roots != nil {
+		return p.sharedTestsAt(c, rel, roots)
 	}
 	for root := range Ancestors(rel) {
 		if !p.IsRoot(c, root) {
@@ -32,26 +39,44 @@ func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]
 	return p.sharedTests(c, rel)
 }
 
+func (p *ProjectFolders) sharedTestsAt(c *config.Config, dir string, roots []string) map[string]bool {
+	shared := maps.Clone(p.sharedTests(c, dir))
+	for _, root := range roots {
+		for name := range p.sharedTests(c, path.Join(dir, root)) {
+			if shared == nil {
+				shared = make(map[string]bool)
+			}
+			shared[path.Join(root, name)] = true
+		}
+	}
+	return shared
+}
+
 func (p *ProjectFolders) sharedTests(c *config.Config, root string) map[string]bool {
 	return Cached(c, "sharedtests"+p.Exts[0], root, func() map[string]bool {
-		var files []string
-		nested := p.IsRoot(c, root)
-		err := WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
-			switch {
-			case dir && name != "." && (!nested || strings.HasPrefix(path.Base(name), ".")), Excluded(c, path.Join(root, name)):
-				if dir {
-					return fs.SkipDir
-				}
-			case !dir && HasExt(name, p.Exts):
-				files = append(files, name)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil
-		}
+		files := p.tree(c, root)
 		return p.circles.sharedTests(absPath(c, root), files, p.Exts)
 	})
+}
+
+func (p *ProjectFolders) tree(c *config.Config, root string) []string {
+	var files []string
+	nested := p.IsRoot(c, root)
+	err := WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
+		switch {
+		case dir && name != "." && (!nested || strings.HasPrefix(path.Base(name), ".")), Excluded(c, path.Join(root, name)):
+			if dir {
+				return fs.SkipDir
+			}
+		case !dir && HasExt(name, p.Exts):
+			files = append(files, name)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil
+	}
+	return files
 }
 
 func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string]bool {

@@ -84,6 +84,7 @@ func TestLeftoverNames(t *testing.T) {
 		{"html", "index.htm", true},
 		{"html", "page.html.j2", false},
 		{"go_module", "go.mod", true},
+		{"go_module", "go.work", true},
 		{"go_module", "go.sum", false},
 		{"starlark", "BUILD", true},
 		{"starlark", "defs.bzl", true},
@@ -496,6 +497,31 @@ func TestHandwrittenMsixPackage(t *testing.T) {
 				t.Errorf("generated %q, want %q", got, tc.want)
 			}
 			fixture.WantRefusals(t, lang, tc.refusals)
+		})
+	}
+}
+
+func TestAFolderWhoseFileTheModuleNamesBecomesAPackage(t *testing.T) {
+	for _, tc := range []struct{ name, label, want string }{
+		{"named in its own folder", "//svc:go.work", "go_module_files starlark_files"},
+		{"named from the root package", "//:svc/go.work", ""},
+		{"of another repository", "@other//svc:go.work", ""},
+		{"gone", "//svc:go.mod", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "svc", map[string]string{
+				"MODULE.bazel": "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_work = \"" + tc.label + "\")\n",
+				"svc/go.work":  "go 1.25\n",
+			}, []string{"go.work"})
+			lang := NewLanguage()
+			var names []string
+			for _, r := range fixture.GenerateAndFinish(lang, args).Gen {
+				names = append(names, r.Name())
+			}
+			fixture.WantRefusals(t, lang, nil)
+			if got := strings.Join(names, " "); got != tc.want {
+				t.Errorf("generated %q, want %q", got, tc.want)
+			}
 		})
 	}
 }

@@ -13,9 +13,11 @@ import (
 const (
 	LibraryKind  = "powershell_library"
 	TestKind     = "powershell_test"
+	BinaryKind   = "powershell_binary"
 	ModuleExt    = ".psm1"
 	ManifestExt  = ".psd1"
 	TestSuffix   = ".Tests.ps1"
+	scriptExt    = ".ps1"
 	languageName = "powershell"
 )
 
@@ -53,8 +55,12 @@ func TestTargetName(src string) (string, error) {
 
 func isLocalSrc(src string) bool { return src != "" && !strings.ContainsAny(src, "/:\\") }
 
+func isScript(src string) bool {
+	return isLocalSrc(src) && !IsTestSource(src) && path.Ext(src) == scriptExt
+}
+
 func isLibrarySource(name string) bool {
-	return isLocalSrc(name) && !IsTestSource(name) && slices.Contains([]string{ModuleExt, ManifestExt, ".ps1"}, path.Ext(name))
+	return isLocalSrc(name) && !IsTestSource(name) && slices.Contains([]string{ModuleExt, ManifestExt, scriptExt}, path.Ext(name))
 }
 
 func Owns(r *rule.Rule) bool {
@@ -72,6 +78,8 @@ func Owns(r *rule.Rule) bool {
 		return true
 	case TestKind:
 		return len(srcs) == 1 && isLocalSrc(srcs[0]) && IsTestSource(srcs[0])
+	case BinaryKind:
+		return len(srcs) > 0 && !slices.ContainsFunc(srcs, func(src string) bool { return !isScript(src) })
 	}
 	return false
 }

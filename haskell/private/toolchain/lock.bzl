@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "read_lock")
 load("//core:repo.bzl", "hub_repo")
 load(":hackage_package.bzl", "hackage_package")
-load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub_build", "is_sha256", "package_deps", "repo_name", "tool_labels")
+load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub_build", "is_sha256", "package_deps", "package_flags", "repo_name", "tool_labels")
 load(":pins.bzl", "qualified_cells")
 
 visibility(["//haskell/..."])
@@ -34,6 +34,7 @@ def declare_packages(mctx, tag):
             deps = package_deps(tag.name, lock, package, cells),
             cabal_sha256 = package["extra"]["cabal_revision"]["sha256"] if revised else "",
             cabal_url = cabal_url(package) if revised else "",
+            flags = package_flags(package, cells),
             package = name,
             sha256 = archive["sha256"],
             strip_prefix = archive.get("strip_prefix", ""),

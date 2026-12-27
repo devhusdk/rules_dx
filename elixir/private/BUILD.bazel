@@ -26,5 +26,6 @@ starlark_library(
         "kwargs.bzl",
         "library.bzl",
         "providers.bzl",
+        "sources.bzl",
     ],
 )

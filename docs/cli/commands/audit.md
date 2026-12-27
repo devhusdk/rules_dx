@@ -30,22 +30,22 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--here` | Uses the current directory tree. Not with scopes. |
-| `--offline` | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
-| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`. |
-| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`. |
-| `--report spdx=<dest>` | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses. |
-| `--report cyclonedx=<dest>` | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license. |
-| `--accept <finding>` | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding). |
-| `--reason <text>` | Why the accepted finding is allowed. Needs `--accept`. |
-| `--expires <YYYY-MM-DD>` | When the exception must be reviewed again. Needs `--accept`. |
-| `--verify <file>` | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`. |
-| `--repo <owner/name>` | The GitHub repository that must have signed the asset. Needs `--verify`. |
-| `--bundle <file>` | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                              |
+| `--offline`                                                                            | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
+| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`.                                                             |
+| `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`.                     |
+| `--report spdx=<dest>`                                                                 | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses.                                    |
+| `--report cyclonedx=<dest>`                                                            | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license.                                                 |
+| `--accept <finding>`                                                                   | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding).              |
+| `--reason <text>`                                                                      | Why the accepted finding is allowed. Needs `--accept`.                                                                                                         |
+| `--expires <YYYY-MM-DD>`                                                               | When the exception must be reviewed again. Needs `--accept`.                                                                                                   |
+| `--verify <file>`                                                                      | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`.                                                                     |
+| `--repo <owner/name>`                                                                  | The GitHub repository that must have signed the asset. Needs `--verify`.                                                                                       |
+| `--bundle <file>`                                                                      | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`.                                                                                         |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                         |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                                        |
 
 `dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
 
@@ -59,14 +59,14 @@ dx security apps/web            # the lock files the targets in this folder use
 dx security npm                 # one dependency set
 ```
 
-| Scope | Lock files dx checks |
-| --- | --- |
-| None, `//...` or `MODULE.bazel` | Every dependency set |
-| A dependency set name, such as `npm` | That set |
-| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file |
-| A target, such as `//apps/web:server` | The sets the target uses, wherever their lock files are |
-| Any other file, such as `apps/web/server.ts` | The sets used by the targets that own the file |
-| A folder, such as `apps/web` or `//apps/web/...` | The sets used by the targets in the folder |
+| Scope                                                                                    | Lock files dx checks                                    |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                    |
+| A dependency set name, such as `npm`                                                     | That set                                                |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                              |
+| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are |
+| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file          |
+| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder              |
 
 - dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
 - dx reads each selected lock file whole.
@@ -88,19 +88,18 @@ dx security npm                 # one dependency set
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
 - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
 
-| Package list | Result |
-| --- | --- |
-| Used, and its ecosystem has advisories | Finding `unowned-lock` or `unowned-manifest` |
-| Used, but the file is missing | The run fails |
-| Used, a `terraform.lock.json` | Named as not checked with its number of packages. The run fails if the lock is stale or unreadable |
-| Used, any other ecosystem without advisories | Named as not checked |
-| Not used by `MODULE.bazel` | Named as not checked |
-| A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub` |
+| Package list                                  | Result                                       |
+| --------------------------------------------- | -------------------------------------------- |
+| Used, and its ecosystem has advisories        | Finding `unowned-lock` or `unowned-manifest` |
+| Used, but the file is missing                 | The run fails                                |
+| Used, any other ecosystem without advisories  | Named as not checked                         |
+| Not used by `MODULE.bazel`                    | Named as not checked                         |
+| A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub`                       |
 
 - A finding has the tool and rule prefix `vuln` in `dx security`, where it is a warning, and `license` in `dx license`, where it is an error. Give the file a dependency set, or set the attribute that the message names on the hub. You cannot accept these findings.
 - A run that names something as not checked still passes, but it does not say `clean`, and `--quiet` still prints that line on stderr:
@@ -157,12 +156,12 @@ JSON emits `command_started`, the events below and `command_finished`. Each find
 
 Both commands share these.
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
-| `2` | Usage error, a scope that matches no target, a file that no target owns, a scope whose packages Bazel cannot load, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
+| `2`  | Usage error, a scope that matches no target, a file that no target owns, a scope whose packages Bazel cannot load, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                   |
+| `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions.                                                                                                                                                                                               |
 
 ## Vulnerabilities
 

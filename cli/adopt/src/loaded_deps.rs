@@ -1,8 +1,11 @@
 use alloc::collections::BTreeSet;
 use core::fmt::Display;
+use std::path::Path;
 
 use dx_error::DxError;
-use dx_module_bazel::{Arg, ExtensionUse, ModuleFile, NewTag, RepoImport};
+use dx_module_bazel::{
+    Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RULES_DX, RepoImport, label_path,
+};
 use dx_path::label::repo_of;
 
 use crate::AdoptError;
@@ -19,6 +22,9 @@ const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
 const TS_BINDING: &str = "rules_ts";
+const PROTOBUF_MODULE: &str = "protobuf";
+const PROTOBUF_JAVA: &str = "com.google.protobuf:protobuf-java";
+const MAVEN: &str = "maven";
 
 fn refuse(detail: impl Display) -> AdoptError {
     refuse_at(DxError::failure(detail.to_string()))
@@ -29,6 +35,80 @@ fn refuse_at(detail: DxError) -> AdoptError {
         detail,
         path: MODULE_FILE.to_owned(),
     }
+}
+
+fn protobuf_java_hubs(root: &Path, modules: &[ModuleFile]) -> Result<BTreeSet<String>, AdoptError> {
+    let overridden: BTreeSet<&str> = modules
+        .iter()
+        .flat_map(ModuleFile::maven_overrides)
+        .filter(|&(_, coordinates)| coordinates == PROTOBUF_JAVA)
+        .map(|(hub, _)| hub)
+        .collect();
+    let mut hubs = BTreeSet::new();
+    for module in modules {
+        for install in module.maven_installs().map_err(refuse)? {
+            let Some(label) = install.lock_file else {
+                continue;
+            };
+            if overridden.contains(install.name) || hubs.contains(install.name) {
+                continue;
+            }
+            let path = label_path(label).map_err(refuse)?;
+            let Some(text) = read_if_exists(root, &path)? else {
+                continue;
+            };
+            let lock: serde_json::Value =
+                serde_json::from_str(&text).map_err(|error| AdoptError::ModulePin {
+                    detail: DxError::failure(error.to_string()),
+                    path,
+                })?;
+            if lock
+                .get("artifacts")
+                .and_then(|artifacts| artifacts.get(PROTOBUF_JAVA))
+                .is_some()
+            {
+                let _new = hubs.insert(install.name.to_owned());
+            }
+        }
+    }
+    Ok(hubs)
+}
+
+fn insert_protobuf_overrides(
+    text: &str,
+    hubs: &BTreeSet<String>,
+    dx_repo: &str,
+    protobuf_repo: &str,
+) -> Result<String, ModuleError> {
+    let tags: Vec<NewTag> = hubs
+        .iter()
+        .map(|hub| {
+            let named = (hub != MAVEN).then(|| ("name".to_owned(), Arg::Str(hub.clone())));
+            let args = named
+                .into_iter()
+                .chain([
+                    ("coordinates".to_owned(), Arg::Str(PROTOBUF_JAVA.to_owned())),
+                    (
+                        "target".to_owned(),
+                        Arg::Str(format!("@{protobuf_repo}//java/core")),
+                    ),
+                ])
+                .collect();
+            NewTag {
+                args,
+                name: "override".to_owned(),
+            }
+        })
+        .collect();
+    let file = ModuleFile::parse(text)?;
+    let own = format!("@{dx_repo}//java:extensions.bzl");
+    let extension = file.maven_extension().unwrap_or(ExtensionUse {
+        binding: MAVEN,
+        bzl: &own,
+        isolate: false,
+        name: MAVEN,
+    });
+    file.insert_extension_block(extension, &tags, &[])
 }
 
 #[inline]
@@ -60,9 +140,23 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let defined = |repo: &str| modules.iter().any(|module| module.defines_repo(repo));
     let needs_ts_compiler =
         loaded.contains(TS_MODULE) && !is_rules_dx_root(root)? && !defined(TS_COMPILER);
+    let dx_repo = repo_of_module(RULES_DX);
+    let protobuf_repo = repo_of_module(PROTOBUF_MODULE);
+    let java_protos = [
+        format!("@{dx_repo}//java:proto.bzl"),
+        format!("@{protobuf_repo}//bazel:java_proto_library.bzl"),
+    ]
+    .iter()
+    .any(|label| labels.loads.contains(label));
+    let protobuf_hubs = if java_protos && !is_rules_dx_root(root)? {
+        protobuf_java_hubs(root, &modules)?
+    } else {
+        BTreeSet::new()
+    };
     let mut new = text.clone();
     for &(name, version) in RULES_DX_DEPS {
-        let label = named.contains(name) && !defined(name);
+        let overridden = name == PROTOBUF_MODULE && !protobuf_hubs.is_empty();
+        let label = (named.contains(name) || overridden) && !defined(name);
         if !(loaded.contains(name) || label) || declared.contains(name) {
             continue;
         }
@@ -105,6 +199,15 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         notes.push(format!(
             "BUILD files load TypeScript rules; {MODULE_FILE} needs use_repo {TS_COMPILER} from the {TS_MODULE} {TS_EXTENSION} extension"
         ));
+    }
+    if !protobuf_hubs.is_empty() {
+        new = insert_protobuf_overrides(&new, &protobuf_hubs, dx_repo, protobuf_repo)
+            .map_err(refuse)?;
+        notes.extend(protobuf_hubs.iter().map(|hub| {
+            format!(
+                "Java code generated from .proto files needs the {PROTOBUF_MODULE} runtime of its compiler; {MODULE_FILE} needs a maven.override of {PROTOBUF_JAVA} in {hub}"
+            )
+        }));
     }
     let edit = (new != text).then(|| ModuleEdit {
         new,
@@ -337,6 +440,95 @@ mod tests {
             ]),
             LockHubs::default()
         );
+    }
+
+    const PROTO_BUILD: &str = "load(\"@rules_dx//java:proto.bzl\", \"java_proto_library\")\n";
+    const PROTO_LOCK: &str =
+        r#"{"artifacts":{"com.google.protobuf:protobuf-java":{"version":"3.25.5"}}}"#;
+
+    fn maven(hub: &str) -> String {
+        format!(
+            "maven = use_extension(\"@rules_dx//java:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"{hub}\",\n    lock_file = \"//:maven_install.json\",\n)\nuse_repo(maven, \"{hub}\")\n"
+        )
+    }
+
+    fn protobuf_override(name: &str, target: &str) -> String {
+        format!(
+            "\nmaven.override(\n{name}    coordinates = \"{PROTOBUF_JAVA}\",\n    target = \"{target}\",\n)\n"
+        )
+    }
+
+    fn proto_plan(module: &str, included: &str, lock: &str, build: &str) -> Option<String> {
+        plan(&[
+            ("MODULE.bazel", module),
+            ("java.MODULE.bazel", included),
+            ("maven_install.json", lock),
+            ("api/BUILD.bazel", build),
+        ])
+        .edit
+        .map(|edit| edit.new)
+    }
+
+    #[test]
+    fn generated_java_protos_and_maven_share_one_protobuf_runtime() {
+        let hub = maven("maven");
+        let dep = format!(
+            "bazel_dep(name = \"protobuf\", version = \"{}\")\n",
+            version("protobuf")
+        );
+        let own = protobuf_override("", "@protobuf//java/core");
+        let other = maven("libs");
+        let renamed = "bazel_dep(name = \"protobuf\", version = \"30.0\", repo_name = \"pb\")\n";
+        let include = "include(\"//:java.MODULE.bazel\")\n";
+        let binding = "\nmaven = use_extension(\"@rules_dx//java:extensions.bzl\", \"maven\")";
+        for (module, included, new) in [
+            (
+                format!("{MODULE}{hub}"),
+                "",
+                format!("{MODULE}{dep}{hub}{own}"),
+            ),
+            (
+                format!("{MODULE}{other}"),
+                "",
+                format!(
+                    "{MODULE}{dep}{other}{}",
+                    protobuf_override("    name = \"libs\",\n", "@protobuf//java/core")
+                ),
+            ),
+            (
+                format!("{MODULE}{renamed}{hub}"),
+                "",
+                format!(
+                    "{MODULE}{renamed}{hub}{}",
+                    protobuf_override("", "@pb//java/core")
+                ),
+            ),
+            (
+                format!("{MODULE}{include}"),
+                hub.as_str(),
+                format!("{MODULE}{dep}{include}{binding}{own}"),
+            ),
+        ] {
+            let edited = proto_plan(&module, included, PROTO_LOCK, PROTO_BUILD);
+            assert_eq!(edited.as_deref(), Some(new.as_str()), "{module}");
+            assert_eq!(
+                proto_plan(&new, included, PROTO_LOCK, PROTO_BUILD),
+                None,
+                "{module}"
+            );
+        }
+    }
+
+    #[test]
+    fn maven_keeps_its_protobuf_without_generated_java_protos() {
+        let module = format!("{MODULE}{}", maven("maven"));
+        let java = "load(\"@rules_dx//java:defs.bzl\", \"java_library\")\n";
+        for (lock, build) in [
+            (PROTO_LOCK, java),
+            (r#"{"artifacts":{"junit:junit":{}}}"#, PROTO_BUILD),
+        ] {
+            assert_eq!(proto_plan(&module, "", lock, build), None, "{lock}");
+        }
     }
 
     #[test]

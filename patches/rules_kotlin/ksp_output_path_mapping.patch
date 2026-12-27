@@ -1,0 +1,16 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: the KSP2 action supports path mapping, so its output JARs are File arguments that Bazel maps, not path strings that name a directory the action does not have
+diff --git a/kotlin/internal/jvm/compile.bzl b/kotlin/internal/jvm/compile.bzl
+--- a/kotlin/internal/jvm/compile.bzl
++++ b/kotlin/internal/jvm/compile.bzl
+@@ -563,8 +563,8 @@
+         args.add_all("--source_jars", srcs.src_jars)
+ 
+     # Output JAR paths
+-    args.add("--generated_sources_output", ksp_generated_java_srcjar.path)
+-    args.add("--generated_classes_output", ksp_generated_classes_jar.path)
++    args.add("--generated_sources_output", ksp_generated_java_srcjar)
++    args.add("--generated_classes_output", ksp_generated_classes_jar)
+ 
+     # Compiler settings
+     args.add("--jvm_target", toolchains.kt.jvm_target)

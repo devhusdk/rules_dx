@@ -72,7 +72,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 ## Extension
 
 - A consumer loads a hub extension only from `@rules_dx//<lang>:extensions.bzl`, named for the ecosystem. When the language's toolchain extension has that name, `extension_name` in `lang.json` names the hub extension, such as `go_deps` and `julia_pkg`.
-- A dx class extension has one tag, `lock`, with attributes `name` and `lock`. A development hub sets `dev_dependency = True`.
+- A dx class extension has one tag, `lock`, with attributes `name` and `lock`, and `patches` for a fix to a locked package. A development hub sets `dev_dependency = True`.
 - An upstream class extension is the upstream one under the rules_dx label. Its tag takes the lock label, and the manifest label if upstream needs it.
 - No tag has a `sha256`, `integrity`, `digest`, `digests`, `checksums`, `version` or `url` attribute.
 - No package is declared with `use_repo_rule` or one tag per package.
@@ -113,11 +113,11 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the nearest lock at or above it and no other. Without one, it resolves through the extension's default hub, then the other hubs. Two hubs at one step fail, as does a default hub without a lock when another has the import.
 - `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
-- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. NuGet names match in any case, and a package name wins over an assembly name. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
+- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. NuGet names match in any case. A package name wins over an assembly name, and an assembly name wins over a namespace the assembly declares. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
 - `uv.lock` has no import names. `dx generate --apply` reads them from the locked wheels, only for imports that failed, and writes `# gazelle:resolve` lines. Gazelle itself uses no network.
 - `cabal` lists the modules each main library exposes, and only an exact match counts. A module that no locked package has resolves to the GHC boot package that owns it.
-- `opam` lists the main module of the library that has the name of the package. Other modules need `# gazelle:resolve ocaml`.
+- `opam` lists the public modules of every library of the package.
 - `terraform` lists provider addresses, such as `registry.terraform.io/hashicorp/null`, and only an exact match counts.
 - A Gazelle language reads the lock by naming its ecosystem in `External`. A locked import then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
 

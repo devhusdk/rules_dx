@@ -217,7 +217,7 @@ func TestOmittedDefault(t *testing.T) {
 		{"typescript_library", "tsconfig", `"//:tsconfig"`, true},
 		{"typescript_library", "tsconfig", `"//:tsconfig",  # keep`, false},
 		{"typescript_library", "tsconfig", `"//web:tsconfig"`, false},
-		{"typescript_library", "declaration", "False", false},
+		{"typescript_library", "declaration", "True", false},
 		{"javascript_test", "node_modules", `"//web:node_modules"`, false},
 		{"svelte_test", "node_modules", `"//:node_modules"`, false},
 		{"svelte_test", "package_json", `"//:package_json"`, false},

@@ -58,7 +58,7 @@ load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test"
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
-load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test")
+load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test", "twirl_library")
 load("//sql:defs.bzl", "sql_library")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library", "svelte_test")
 load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_test")
@@ -222,7 +222,7 @@ ENTRY_MACROS = {
     "msix_sign": _takes(msix_sign, package = ":a"),
     "ocaml_bench": _takes(ocaml_bench, main = "a.ml"),
     "ocaml_binary": _takes(ocaml_binary, main = "a.ml"),
-    "ocaml_dune_library": _refuses(ocaml_dune_library, srcs = ["a.ml"], dune = ":a", library = "a", package = "a", workspace = "dune-project"),
+    "ocaml_dune_library": _refuses(ocaml_dune_library, srcs = ["a.ml"], dune = ":a", libraries = ["a"], package = "a", workspace = "dune-project"),
     "ocaml_fuzz_test": _takes(ocaml_fuzz_test, main = "a.ml"),
     "ocaml_library": _takes(ocaml_library, manifest = [":a"]),
     "ocaml_module": _takes(ocaml_module, src = "a.ml"),
@@ -293,6 +293,7 @@ ENTRY_MACROS = {
     "terraform_library": _wraps(terraform_library, srcs = [":a.tf"], deps = [":b"]),
     "thrift_library": _wraps(thrift_library, srcs = [":a.thrift"], deps = [":b"]),
     "thrift_rust_library": _refuses(thrift_rust_library, library = ":a"),
+    "twirl_library": _takes(twirl_library, srcs = ["a.scala.html"]),
     "typescript_bench": _takes(typescript_bench, srcs = ["bench.ts"], package_json = "//:package_json", tsconfig = "tsconfig.json"),
     "typescript_binary": _takes(typescript_binary, srcs = ["binary.ts"], tsconfig = "tsconfig.json"),
     "typescript_config": _refuses(typescript_config, src = "tsconfig.json"),

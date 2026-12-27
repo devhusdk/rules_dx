@@ -1,3 +1,4 @@
+mod apt;
 mod bazel;
 mod cabal;
 mod cargo;
@@ -69,11 +70,7 @@ const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
 
 pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 
-const UV_BIN_WHAT: &str = concat!(
-    "the pinned uv ",
-    env!("DX_UV_VERSION"),
-    " from @rules_dx//core/quality/artifacts:uv"
-);
+const UV_BIN_WHAT: &str = concat!("the pinned uv ", env!("DX_UV_VERSION"), " of rules_dx");
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 
@@ -505,6 +502,7 @@ pub fn host_env_refusal(
         Ecosystem::Uv => uv::host_env_refusal(set, lookup),
         Ecosystem::Maven => maven::host_env_refusal(set, check, lookup),
         Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -523,7 +521,8 @@ pub fn host_env_refusal(
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => None,
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => None,
     }
 }
 
@@ -801,6 +800,7 @@ pub fn check_configured(request: &Request<'_>) -> Result<CheckPlan, BackendError
 
 fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
     Some(match name {
+        "apt" => (apt::plan, apt::check),
         "bazel" => (bazel::plan, bazel::check),
         "cabal" => (cabal::plan, cabal::check),
         "cargo" => (cargo::plan, cargo::check),
@@ -1055,10 +1055,11 @@ fn carton_argv(
     workspace: &Path,
     set: &ResolvedSet,
     head: &dx_process::BazelHead,
+    setup: &str,
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&{setup}", shell::quote(&dir));
     let mut argv = bazel(
         head,
         "run",

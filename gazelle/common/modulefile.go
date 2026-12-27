@@ -69,6 +69,18 @@ func (t ModuleTag) String(key string) (string, TagString) {
 	return "", TagStringAbsent
 }
 
+func (t ModuleTag) isFalse(key string) bool {
+	return slices.ContainsFunc(t.call.List, func(arg build.Expr) bool {
+		assign, ok := arg.(*build.AssignExpr)
+		if !ok {
+			return false
+		}
+		name, named := assign.LHS.(*build.Ident)
+		value, plain := assign.RHS.(*build.Ident)
+		return named && plain && name.Name == key && value.Name == "False"
+	})
+}
+
 func (t ModuleTag) Imported(repo string) (string, bool) {
 	apparent, ok := t.imports.names[repo]
 	return apparent, ok
@@ -84,6 +96,20 @@ func (t ModuleTag) unreadImport(repo string) string {
 func (t ModuleTag) LocalFile(label string) (string, bool) {
 	repo, pkg, name := splitLabel(label)
 	return path.Join(pkg, name), repo == "" || repo == t.self
+}
+
+func (t ModuleTag) localLabels() []string {
+	var labels []string
+	for _, arg := range t.call.List {
+		if assign, ok := arg.(*build.AssignExpr); ok {
+			if value, read := stringValue(assign.RHS); read && strings.Contains(value, "//") {
+				if _, local := t.LocalFile(value); local {
+					labels = append(labels, value)
+				}
+			}
+		}
+	}
+	return labels
 }
 
 func (t ModuleTag) Position() string {

@@ -45,6 +45,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.Definitions = treeDefinitions(tree, tree.Root)
 	names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_clause", "import_declaration"}, []string{"class_definition", "object_definition", "trait_definition", "enum_definition", "function_definition", "class_parameter", "parameter", "_type_parameter"})
 	src.Unqualified = common.UnqualifiedNames(enclosing, names, imports)
+	src.AddQualifiedClasses(tree, "field_expression", "stable_type_identifier")
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "extends_clause")
 	if object := onlyPackageObject(tree); object != nil && err == nil {

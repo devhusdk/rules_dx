@@ -613,7 +613,7 @@ func TestParseImportRefsRelative(t *testing.T) {
 		{"grandparent", "import x from \"../..\";\n", []ImportRef{{Spec: "../..", Root: "..", Relative: true}}},
 		{"dotParent", "import x from \"./x/..\";\n", []ImportRef{{Spec: "./x/..", Root: "pkg", Relative: true}}},
 		{"requireDot", "const x = require('.');\n", []ImportRef{{Spec: ".", Root: "pkg", Relative: true}}},
-		{"sameTarget", "import a from \"./x/../util.js\";\nimport b from \"./util\";\n", []ImportRef{{Spec: "./x/../util.js", Root: "pkg/util", ModuleExt: ".js", Relative: true}}},
+		{"sameTarget", "import a from \"./x/../util.js\";\nimport b from \"./util\";\n", []ImportRef{{Spec: "./util", Root: "pkg/util", Relative: true}, {Spec: "./x/../util.js", Root: "pkg/util", ModuleExt: ".js", Relative: true}}},
 	}
 	for _, tc := range cases {
 		if got := ParseImportRefs([]byte(tc.source), "pkg"); !reflect.DeepEqual(got, tc.want) {
@@ -1016,24 +1016,5 @@ genrule(name = "e", outs = ["e.txt"] + select({":x": ["x.txt"]}), cmd = "")
 	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true, "e.txt": true, "x.txt": true}
 	if got := RuleOutputs(file.Rules...); !reflect.DeepEqual(got, want) {
 		t.Errorf("RuleOutputs = %v, want %v", got, want)
-	}
-}
-
-func TestExportedFiles(t *testing.T) {
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`exports_files(["a.py", "b.txt"])
-
-exports_files(["c.py"], visibility = ["//visibility:public"])
-
-exports_files(FILES)
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{"a.py": true, "b.txt": true, "c.py": true}
-	if got := ExportedFiles(file); !reflect.DeepEqual(got, want) {
-		t.Errorf("ExportedFiles = %v, want %v", got, want)
-	}
-	if got := ExportedFiles(nil); len(got) != 0 {
-		t.Errorf("ExportedFiles(nil) = %v, want empty", got)
 	}
 }

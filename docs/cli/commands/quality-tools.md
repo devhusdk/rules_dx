@@ -86,29 +86,29 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ## Native languages
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `clang_format` | Format C, C++, CUDA, Objective-C | |
-| `clang_tidy` | Lint C, C++, CUDA, Objective-C | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
-| `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
-| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64` |
-| `rustfmt` | Format Rust | |
-| `clippy` | Lint Rust | |
-| `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
-| `gofumpt` | Format Go | |
-| `govet`, `staticcheck`, `errcheck` | Lint Go | |
-| `gotype` | Typecheck Go | |
-| `modfmt` | Format `go.mod` | |
-| `zig_fmt` | Format Zig | |
-| `zig_ast_check` | Lint Zig | |
-| `zig` | Typecheck Zig | |
-| `dscanner` | Lint D | |
-| `ldc` | Typecheck D | |
-| `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran | `windows_x86_64`, `windows_arm64` |
-| `swift_format` | Format Swift | |
-| `swift_lint`, `swiftlint` | Lint Swift | |
-| `swiftc` | Typecheck Swift | |
+| Tool                               | Checks                                                                       | Not on                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `clang_format`                     | Format C, C++, CUDA, Objective-C                                             |                                                                     |
+| `clang_tidy`                       | Lint C, C++, CUDA, Objective-C                                               | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
+| `clang_syntax`                     | Typecheck C, C++, Objective-C with `-fsyntax-only`                           | Objective-C: not on Linux or Windows                                |
+| `nvcc_syntax`                      | Typecheck CUDA with `nvcc -cuda`                                             | `macos_arm64`                                                       |
+| `rustfmt`                          | Format Rust                                                                  |                                                                     |
+| `clippy`                           | Lint Rust                                                                    |                                                                     |
+| `rustc`                            | Typecheck Rust with `--emit=metadata`, without linking test or binary crates |                                                                     |
+| `gofumpt`                          | Format Go                                                                    |                                                                     |
+| `govet`, `staticcheck`, `errcheck` | Lint Go                                                                      |                                                                     |
+| `gotype`                           | Typecheck Go                                                                 |                                                                     |
+| `modfmt`                           | Format `go.mod`                                                              |                                                                     |
+| `zig_fmt`                          | Format Zig                                                                   |                                                                     |
+| `zig_ast_check`                    | Lint Zig                                                                     |                                                                     |
+| `zig`                              | Typecheck Zig                                                                |                                                                     |
+| `dscanner`                         | Lint D                                                                       |                                                                     |
+| `ldc`                              | Typecheck D                                                                  |                                                                     |
+| `fortitude`                        | Lint Fortran                                                                 |                                                                     |
+| `flang`                            | Typecheck Fortran                                                            | `windows_x86_64`, `windows_arm64`                                   |
+| `swift_format`                     | Format Swift                                                                 |                                                                     |
+| `swift_lint`, `swiftlint`          | Lint Swift                                                                   |                                                                     |
+| `swiftc`                           | Typecheck Swift                                                              |                                                                     |
 
 ### C, C++, CUDA and Objective-C
 
@@ -137,13 +137,13 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 `zig_ast_check` also fails on these patterns:
 
-| Rule | Pattern |
-| --- | --- |
-| `catch_unreachable` | `catch unreachable` |
-| `empty_catch` | `catch {}` |
-| `debug_print` | `std.debug.print` outside a `test` block |
-| `todo_panic` | `@panic("TODO...")` |
-| `unsafe_cast` | `@ptrCast`, `@alignCast` or `@intCast` without a `// SAFETY:` comment |
+| Rule                | Pattern                                                               |
+| ------------------- | --------------------------------------------------------------------- |
+| `catch_unreachable` | `catch unreachable`                                                   |
+| `empty_catch`       | `catch {}`                                                            |
+| `debug_print`       | `std.debug.print` outside a `test` block                              |
+| `todo_panic`        | `@panic("TODO...")`                                                   |
+| `unsafe_cast`       | `@ptrCast`, `@alignCast` or `@intCast` without a `// SAFETY:` comment |
 
 ### Swift
 
@@ -151,63 +151,63 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ## JVM and .NET
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `google_java_format` | Format Java | |
-| `pmd`, `spotbugs` | Lint Java | |
-| `javac` | Typecheck Java | |
-| `ktfmt` | Format Kotlin | |
-| `detekt` | Lint Kotlin | |
-| `kotlinc` | Typecheck Kotlin | |
-| `scalafmt` | Format Scala | |
-| `scalafix` | Lint Scala | |
-| `scalac` | Typecheck Scala | |
-| `csharpier` | Format C# | |
-| `roslyn` | Lint C# | |
-| `csc` | Typecheck C# | |
-| `fantomas` | Format F# | |
-| `fsharplint` | Lint F# | |
-| `fsc` | Typecheck F# | |
+| Tool                 | Checks           | Not on |
+| -------------------- | ---------------- | ------ |
+| `google_java_format` | Format Java      |        |
+| `pmd`, `spotbugs`    | Lint Java        |        |
+| `javac`              | Typecheck Java   |        |
+| `ktfmt`              | Format Kotlin    |        |
+| `detekt`             | Lint Kotlin      |        |
+| `kotlinc`            | Typecheck Kotlin |        |
+| `scalafmt`           | Format Scala     |        |
+| `scalafix`           | Lint Scala       |        |
+| `scalac`             | Typecheck Scala  |        |
+| `csharpier`          | Format C#        |        |
+| `roslyn`             | Lint C#          |        |
+| `csc`                | Typecheck C#     |        |
+| `fantomas`           | Format F#        |        |
+| `fsharplint`         | Lint F#          |        |
+| `fsc`                | Typecheck F#     |        |
 
 ## Scripting languages
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter. Skips notebooks in another language | |
-| `pydoclint` | Lint Python | |
-| `ty` | Typecheck Python and Jupyter. Skips notebooks in another language, and accepts any import in a notebook | |
-| `rubocop` | Format and lint Ruby | |
-| `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
-| `phpcs` | Lint PHP | |
-| `phpstan` | Typecheck PHP | |
-| `perltidy` | Format Perl | |
-| `perlcritic` | Lint Perl | |
-| `stylua` | Format Lua | |
-| `selene` | Lint Lua | `windows_arm64` |
-| `luals` | Typecheck Lua | |
-| `julia_format` | Format Julia | |
-| `julialint` | Lint Julia | |
-| `jet` | Typecheck Julia | |
-| `mix_format` | Format Elixir | |
-| `credo` | Lint Elixir | |
-| `dialyzer` | Typecheck Erlang and Elixir | |
-| `erlfmt` | Format Erlang | |
-| `elvis` | Lint Erlang | |
-| `erlc` | Typecheck Erlang | |
-| `elixirc` | Typecheck Elixir | |
-| `ormolu` | Format Haskell | |
-| `hlint` | Lint Haskell | |
-| `weeder` | Lint Haskell for unused code | `windows_arm64` |
-| `ghc` | Typecheck Haskell | `windows_arm64` |
-| `topiary` | Format OCaml | |
-| `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | |
-| `dart` | Format, lint and typecheck Dart | |
-| `psscriptanalyzer` | Format and lint PowerShell | |
-| `shfmt` | Format shell | |
-| `shellcheck` | Lint shell | |
-| `qmlformat` | Format QML | |
-| `qmllint` | Lint and typecheck QML | |
+| Tool               | Checks                                                                                                  | Not on                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `ruff`             | Format and lint Python and Jupyter. Skips notebooks in another language                                 |                                   |
+| `pydoclint`        | Lint Python                                                                                             |                                   |
+| `ty`               | Typecheck Python and Jupyter. Skips notebooks in another language, and accepts any import in a notebook |                                   |
+| `rubocop`          | Format and lint Ruby                                                                                    |                                   |
+| `sorbet`           | Typecheck Ruby                                                                                          | `windows_x86_64`, `windows_arm64` |
+| `phpcs`            | Lint PHP                                                                                                |                                   |
+| `phpstan`          | Typecheck PHP                                                                                           |                                   |
+| `perltidy`         | Format Perl                                                                                             |                                   |
+| `perlcritic`       | Lint Perl                                                                                               |                                   |
+| `stylua`           | Format Lua                                                                                              |                                   |
+| `selene`           | Lint Lua                                                                                                | `windows_arm64`                   |
+| `luals`            | Typecheck Lua                                                                                           |                                   |
+| `julia_format`     | Format Julia                                                                                            |                                   |
+| `julialint`        | Lint Julia                                                                                              |                                   |
+| `jet`              | Typecheck Julia                                                                                         |                                   |
+| `mix_format`       | Format Elixir                                                                                           |                                   |
+| `credo`            | Lint Elixir                                                                                             |                                   |
+| `dialyzer`         | Typecheck Erlang and Elixir                                                                             |                                   |
+| `erlfmt`           | Format Erlang                                                                                           |                                   |
+| `elvis`            | Lint Erlang                                                                                             |                                   |
+| `erlc`             | Typecheck Erlang                                                                                        |                                   |
+| `elixirc`          | Typecheck Elixir                                                                                        |                                   |
+| `ormolu`           | Format Haskell                                                                                          |                                   |
+| `hlint`            | Lint Haskell                                                                                            |                                   |
+| `weeder`           | Lint Haskell for unused code                                                                            | `windows_arm64`                   |
+| `ghc`              | Typecheck Haskell                                                                                       | `windows_arm64`                   |
+| `topiary`          | Format OCaml                                                                                            |                                   |
+| `zanuda`           | Lint OCaml                                                                                              | `windows_x86_64`, `windows_arm64` |
+| `ocaml`            | Typecheck OCaml                                                                                         |                                   |
+| `dart`             | Format, lint and typecheck Dart                                                                         |                                   |
+| `psscriptanalyzer` | Format and lint PowerShell                                                                              |                                   |
+| `shfmt`            | Format shell                                                                                            |                                   |
+| `shellcheck`       | Lint shell                                                                                              |                                   |
+| `qmlformat`        | Format QML                                                                                              |                                   |
+| `qmllint`          | Lint and typecheck QML                                                                                  |                                   |
 
 ### Ruby
 
@@ -221,29 +221,29 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 `perlcritic` also fails on these patterns:
 
-| Rule | Pattern |
-| --- | --- |
+| Rule                         | Pattern                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `guard/reasonless_no_critic` | `## no critic (Policy)` with no reason. Add one: `## no critic (ProhibitNoStrict) # symbol table lookup` |
-| `guard/warnings_not_fatal` | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';` |
+| `guard/warnings_not_fatal`   | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';`                            |
 
 ### Dart
 
 The lint check of `dart` also fails on these comments:
 
-| Rule | Pattern |
-| --- | --- |
-| `guard/ignore_for_file` | `// ignore_for_file:`. Put `// ignore: <code>` on the line instead |
-| `guard/ignore_type` | `// ignore: type=lint` or another `type=`. Name the diagnostic codes |
+| Rule                    | Pattern                                                              |
+| ----------------------- | -------------------------------------------------------------------- |
+| `guard/ignore_for_file` | `// ignore_for_file:`. Put `// ignore: <code>` on the line instead   |
+| `guard/ignore_type`     | `// ignore: type=lint` or another `type=`. Name the diagnostic codes |
 
 ### PowerShell
 
 `psscriptanalyzer` also fails on these patterns:
 
-| Rule | Pattern |
-| --- | --- |
-| `guard/script_preamble` | A script that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that hold definitions or Pester blocks and nothing else pass |
-| `guard/reasonless_suppression` | `SuppressMessageAttribute` without a `Justification` |
-| `guard/silenced_error` | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above |
+| Rule                           | Pattern                                                                                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `guard/script_preamble`        | A script that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that hold definitions or Pester blocks and nothing else pass |
+| `guard/reasonless_suppression` | `SuppressMessageAttribute` without a `Justification`                                                                                                                                    |
+| `guard/silenced_error`         | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above                                                                             |
 
 ### Shell
 
@@ -257,16 +257,16 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 ## Web
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `biome` | Format and lint JavaScript, TypeScript, JSON | |
-| `eslint` | Lint Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
-| `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
-| `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
-| `stylelint` | Lint CSS, SCSS, Less | |
-| `graphql_eslint` | [Lint and typecheck GraphQL](#graphql) | |
-| `remark` | Format MDX | |
-| `djlint` | Format and lint HTML templates | |
+| Tool             | Checks                                                              | Not on |
+| ---------------- | ------------------------------------------------------------------- | ------ |
+| `biome`          | Format and lint JavaScript, TypeScript, JSON                        |        |
+| `eslint`         | Lint Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue      |        |
+| `tsc`            | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue |        |
+| `prettier`       | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5    |        |
+| `stylelint`      | Lint CSS, SCSS, Less                                                |        |
+| `graphql_eslint` | [Lint and typecheck GraphQL](#graphql)                              |        |
+| `remark`         | Format MDX                                                          |        |
+| `djlint`         | Format and lint HTML templates                                      |        |
 
 ### MDX
 
@@ -292,48 +292,48 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 
 ## Config, data and build files
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `tombi` | Format and lint TOML | |
-| `schema_check` | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas) | |
-| `taplo` | Format and lint TOML | |
-| `yamlfmt` | Format YAML, Ansible, Kubernetes manifests, GitHub workflows | |
-| `yamllint` | Lint YAML | |
-| `xml_check` | Check XML is well-formed | |
-| `prettier` | Format XML, Dockerfiles, Gherkin, PHP, Markdown, Avro, CloudFormation, Helm charts, API specs | |
-| `sqlfluff` | Format and lint SQL | |
-| `buildifier` | Format and lint Starlark | |
-| `cmakelint`, `gersemi` | Lint and format CMake | |
-| `checkmake`, `mbake` | Lint and format Make | |
-| `docstrfmt` | Format reStructuredText | |
-| `asciidoctor` | Lint the structure of AsciiDoc | |
-| `hadolint` | Lint Dockerfiles | |
-| `actionlint` | Lint GitHub workflows | |
-| `zizmor` | Lint GitHub workflows | |
-| `ansible_lint` | Lint Ansible | |
-| `kubeconform` | Validate Kubernetes manifests | |
-| `helm` | Lint Helm charts and validate rendered manifests | |
-| `terraform` | Format and typecheck Terraform | |
-| `tflint` | Lint Terraform | |
-| `bicep` | Format and lint Bicep | |
-| `cfn_lint` | Lint CloudFormation | |
-| `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations | |
-| `trivy_image_config` | Lint the config of an `oci_image` or `oci_image_from_binary` image | |
-| `container_structure_test` | Typecheck an `oci_image` or `oci_image_from_binary` image against its `structure_tests`, without a container runtime | |
-| `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
-| `deadnix` | Lint Nix | `windows_arm64` |
-| `opa` | Format and typecheck Rego | |
-| `regal` | Lint Rego | |
-| `cue` | Format and typecheck CUE | |
-| `pkl` | Format and typecheck Pkl | |
-| `pkl_lsp` | Lint Pkl | |
-| `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI. | |
-| `gplint` | Lint Gherkin | |
-| `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
-| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) | |
-| `keep_sorted` | Lint `keep-sorted` blocks in text | |
-| `typos` | Spell check source, config, docs and text, file names included | |
+| Tool                         | Checks                                                                                                                         | Not on                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `tombi`                      | Format and lint TOML                                                                                                           |                                   |
+| `schema_check`               | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas)                                       |                                   |
+| `taplo`                      | Format and lint TOML                                                                                                           |                                   |
+| `yamlfmt`                    | Format YAML, Ansible, Kubernetes manifests, GitHub workflows                                                                   |                                   |
+| `yamllint`                   | Lint YAML                                                                                                                      |                                   |
+| `xml_check`                  | Check XML is well-formed                                                                                                       |                                   |
+| `prettier`                   | Format XML, Dockerfiles, Gherkin, PHP, Markdown, Avro, CloudFormation, Helm charts, API specs                                  |                                   |
+| `sqlfluff`                   | Format and lint SQL                                                                                                            |                                   |
+| `buildifier`                 | Format and lint Starlark                                                                                                       |                                   |
+| `cmakelint`, `gersemi`       | Lint and format CMake                                                                                                          |                                   |
+| `checkmake`, `mbake`         | Lint and format Make                                                                                                           |                                   |
+| `docstrfmt`                  | Format reStructuredText                                                                                                        |                                   |
+| `asciidoctor`                | Lint the structure of AsciiDoc                                                                                                 |                                   |
+| `hadolint`                   | Lint Dockerfiles                                                                                                               |                                   |
+| `actionlint`                 | Lint GitHub workflows                                                                                                          |                                   |
+| `zizmor`                     | Lint GitHub workflows                                                                                                          |                                   |
+| `ansible_lint`               | Lint Ansible                                                                                                                   |                                   |
+| `kubeconform`                | Validate Kubernetes manifests                                                                                                  |                                   |
+| `helm`                       | Lint Helm charts and validate rendered manifests                                                                               |                                   |
+| `terraform`                  | Format and typecheck Terraform                                                                                                 |                                   |
+| `tflint`                     | Lint Terraform                                                                                                                 |                                   |
+| `bicep`                      | Format and lint Bicep                                                                                                          |                                   |
+| `cfn_lint`                   | Lint CloudFormation                                                                                                            |                                   |
+| `trivy_config`               | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations                           |                                   |
+| `trivy_image_config`         | Lint the config of an `oci_image` or `oci_image_from_binary` image                                                             |                                   |
+| `container_structure_test`   | Typecheck an `oci_image` or `oci_image_from_binary` image against its `structure_tests`, without a container runtime           |                                   |
+| `nixfmt`                     | Format Nix                                                                                                                     | `windows_x86_64`, `windows_arm64` |
+| `deadnix`                    | Lint Nix                                                                                                                       | `windows_arm64`                   |
+| `opa`                        | Format and typecheck Rego                                                                                                      |                                   |
+| `regal`                      | Lint Rego                                                                                                                      |                                   |
+| `cue`                        | Format and typecheck CUE                                                                                                       |                                   |
+| `pkl`                        | Format and typecheck Pkl                                                                                                       |                                   |
+| `pkl_lsp`                    | Lint Pkl                                                                                                                       |                                   |
+| `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet                                                                                                        |                                   |
+| `redocly`                    | Lint OpenAPI and AsyncAPI.                                                                                                     |                                   |
+| `gplint`                     | Lint Gherkin                                                                                                                   |                                   |
+| `notebook_outputs`           | Lint Jupyter notebooks for stored outputs                                                                                      |                                   |
+| `ast_grep`                   | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) |                                   |
+| `keep_sorted`                | Lint `keep-sorted` blocks in text                                                                                              |                                   |
+| `typos`                      | Spell check source, config, docs and text, file names included                                                                 |                                   |
 
 ### Spelling
 
@@ -343,11 +343,11 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 
 `dx typecheck` checks a file against the JSON Schema it names. A file that names none is not checked.
 
-| File | How it names a schema |
-| --- | --- |
-| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object |
-| `*.yaml`, `*.yml` | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
-| `*.toml` | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key |
+| File                | How it names a schema                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object                                             |
+| `*.yaml`, `*.yml`   | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
+| `*.toml`            | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key            |
 
 Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
 
@@ -383,14 +383,14 @@ When the schema is in another package, `dx generate` adds a public `filegroup` n
 
 `dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
-| Rule | Fix |
-| --- | --- |
-| `schema_check/schema-mismatch` | Change the file so it follows the schema. |
-| `schema_check/schema-missing` | Add the file to `schemas`, or correct the path. |
-| `schema_check/schema-remote` | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
-| `schema_check/schema-invalid` | Correct the schema, which is not a usable JSON Schema. |
-| `schema_check/schema-unread` | Name one schema, written exactly as the table above shows. |
-| `schema_check/syntax` | Correct the syntax of the file. |
+| Rule                           | Fix                                                                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `schema_check/schema-mismatch` | Change the file so it follows the schema.                                                                               |
+| `schema_check/schema-missing`  | Add the file to `schemas`, or correct the path.                                                                         |
+| `schema_check/schema-remote`   | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
+| `schema_check/schema-invalid`  | Correct the schema, which is not a usable JSON Schema.                                                                  |
+| `schema_check/schema-unread`   | Name one schema, written exactly as the table above shows.                                                              |
+| `schema_check/syntax`          | Correct the syntax of the file.                                                                                         |
 
 A schema that names a JSON Schema draft in `$schema` is checked against that draft.
 
@@ -408,11 +408,11 @@ dx.tools(language = "json", typecheck = [])
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
 
-| Rule | Pattern |
-| --- | --- |
+| Rule                      | Pattern                                                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. If your own config allows ignores, write `# hadolint ignore=DL3008 # apt pins drift weekly` |
-| `guard/unpinned_image` | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass |
-| `guard/tls_off` | `curl` or `wget` in `RUN` with certificate checks turned off |
+| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass                                            |
+| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                                                     |
 
 ### Kubernetes
 
@@ -444,13 +444,13 @@ A problem in a file of a dependency shows up on one of your files and names the 
 
 ## Schema languages
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `buf` | Format, lint and typecheck (`buf build`) Protocol Buffers; [breaking changes](quality.md#breaking-protocol-buffers-changes) | |
-| `flatc` | Lint and typecheck FlatBuffers | |
-| `capnp` | Lint and typecheck Cap'n Proto | |
-| `thrift` | Lint and typecheck Thrift | |
-| `avro_tools` | Lint and typecheck Avro | |
+| Tool         | Checks                                                                                                                      | Not on |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `buf`        | Format, lint and typecheck (`buf build`) Protocol Buffers; [breaking changes](quality.md#breaking-protocol-buffers-changes) |        |
+| `flatc`      | Lint and typecheck FlatBuffers                                                                                              |        |
+| `capnp`      | Lint and typecheck Cap'n Proto                                                                                              |        |
+| `thrift`     | Lint and typecheck Thrift                                                                                                   |        |
+| `avro_tools` | Lint and typecheck Avro                                                                                                     |        |
 
 ### FlatBuffers
 
@@ -484,15 +484,15 @@ flatbuffers_conform_test(
 
 ## Docs and markup
 
-| Tool | Checks | Not on |
-| --- | --- | --- |
-| `lychee` | Check links in Markdown, MDX, reStructuredText, AsciiDoc and HTML. External links need `dx lint --online` | |
-| `markdown_check` | Lint Markdown | |
-| `vale` | Lint prose in Markdown, AsciiDoc, reStructuredText | |
-| `typstyle` | Format Typst | |
-| `tinymist` | Lint Typst | |
-| `latexindent` | Format LaTeX | |
-| `chktex` | Lint LaTeX | |
+| Tool             | Checks                                                                                                    | Not on |
+| ---------------- | --------------------------------------------------------------------------------------------------------- | ------ |
+| `lychee`         | Check links in Markdown, MDX, reStructuredText, AsciiDoc and HTML. External links need `dx lint --online` |        |
+| `markdown_check` | Lint Markdown                                                                                             |        |
+| `vale`           | Lint prose in Markdown, AsciiDoc, reStructuredText                                                        |        |
+| `typstyle`       | Format Typst                                                                                              |        |
+| `tinymist`       | Lint Typst                                                                                                |        |
+| `latexindent`    | Format LaTeX                                                                                              |        |
+| `chktex`         | Lint LaTeX                                                                                                |        |
 
 `vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
@@ -521,4 +521,4 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
-In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

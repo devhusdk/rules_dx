@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
-use crate::signing::value;
+use crate::signing::{descendants, is_link, value};
 use crate::util::{in_work_dir, unzip};
 use crate::xcode::{CODESIGN, Tools, components, newest};
 
@@ -199,20 +199,6 @@ fn names(list: &str) -> Vec<&str> {
     list.lines().filter(|item| !item.is_empty()).collect()
 }
 
-fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => files_below(&path, found),
-            Ok(kind) if kind.is_file() => found.push(path),
-            _ => {}
-        }
-    }
-}
-
 fn system_path(path: &str) -> bool {
     path == "/usr/lib"
         || path == "/System/Library"
@@ -285,8 +271,8 @@ fn check_members(
 }
 
 fn scan_mach_o(check: &Check<'_>) -> Result<(String, BTreeSet<String>, BTreeSet<String>), Failure> {
-    let mut files = Vec::new();
-    files_below(&check.contents, &mut files);
+    let mut files = descendants(&check.contents)?;
+    files.retain(|file| !is_link(file) && file.is_file());
     files.sort();
     let mut rpaths = BTreeSet::new();
     let mut loads = BTreeSet::new();

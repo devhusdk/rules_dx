@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app")
+load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 
 flutter_android_app(
@@ -26,6 +27,7 @@ runtime_launcher_test(
         "arg=run",
         "arg=--app=dk.devhus.flutterapp",
     ],
+    target_compatible_with = SDK_COMPATIBLE_WITH,
     target_under_test = ":apk",
     tool = "android_ops",
 )

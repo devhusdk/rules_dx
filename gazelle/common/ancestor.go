@@ -71,7 +71,33 @@ func claimedDirs(c *config.Config, dir string) map[string]string {
 	return Cached(c, "claims", dir, func() map[string]string { return loadClaimedDirs(c, dir) })
 }
 
+const plannedBuildsKey = "dx_planned_builds"
+
+type plannedBuild struct {
+	path    string
+	content []byte
+}
+
+func WithBuildFile(c *config.Config, file *rule.File) *config.Config {
+	planned := map[string]plannedBuild{}
+	if before, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
+		maps.Copy(planned, before)
+	}
+	planned[file.Pkg] = plannedBuild{file.Path, file.Format()}
+	with := c.Clone()
+	with.Exts[plannedBuildsKey] = planned
+	with.Exts[dirCacheKey] = listingsOf(c)
+	return with
+}
+
 func BuildFile(c *config.Config, dir string) *rule.File {
+	if planned, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
+		if build, found := planned[dir]; found {
+			if file, err := rule.LoadData(build.path, dir, build.content); err == nil {
+				return file
+			}
+		}
+	}
 	for _, name := range c.ValidBuildFileNames {
 		if file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir); err == nil {
 			return file

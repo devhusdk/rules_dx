@@ -1,6 +1,7 @@
 package common
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
 const definitionSuffix = "#definition"
@@ -31,6 +33,7 @@ func MergeOrigins(origins []ImportOrigin, more ...ImportOrigin) []ImportOrigin {
 
 type failedImport struct {
 	name      string
+	module    string
 	hint      string
 	providers string
 	unread    bool
@@ -70,6 +73,38 @@ func UnqualifiedNames(packages, names, imports []string) []Unqualified {
 		return nil
 	}
 	return []Unqualified{{Packages: packages, Names: names}}
+}
+
+var qualifiedClassRe = regexp.MustCompile(`^[a-z_][\w$]*(?:\.[a-z_][\w$]*)*\.[A-Z][\w$]*$`)
+
+var qualifiedTemplateRe = regexp.MustCompile(`^(?:[a-z_]\w*\.)+(?:` + strings.Join(TwirlFormats, "|") + `)(?:\.[A-Za-z_][\w$]*)+$`)
+
+func (p *ParsedSource) AddQualifiedClasses(tree *treesitter.Tree, kinds ...string) {
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		if strings.HasPrefix(kind, "import_") || strings.HasPrefix(kind, "package_") {
+			return false
+		}
+		if !slices.Contains(kinds, kind) {
+			return true
+		}
+		name, _, _ := strings.Cut(tree.Dotted(n), "<")
+		name = strings.TrimPrefix(name, "_root_.")
+		p.AddQualified(name)
+		return true
+	})
+}
+
+func (p *ParsedSource) AddQualified(name string) {
+	first, _, _ := strings.Cut(name, ".")
+	if !qualifiedClassRe.MatchString(name) && !qualifiedTemplateRe.MatchString(name) || first == "this" || first == "super" || slices.Contains(p.Imports, name) {
+		return
+	}
+	if p.Conditional == nil {
+		p.Conditional = make(map[string]bool)
+	}
+	p.Conditional[name] = true
+	p.Imports = append(p.Imports, name)
 }
 
 func StartsLower(name string) bool {

@@ -1021,15 +1021,15 @@ func TestEmitFailedCarriesKindImportAndFix(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "intended.json")
 	in := GenerationError{
 		Language: "py", Package: InPackage("app"), Message: "py: unresolved",
-		Kind: KindUnresolvedImport, Import: "x",
+		Kind: KindUnresolvedImport, Import: "x", Modules: []string{"x.y"},
 		Fix: Fix{File: "app/BUILD.bazel", Directive: "# gazelle:dx_ignore_import py x"},
 	}
 	if err := failedRecorder(t, out).EmitFailed([]GenerationError{in}); err != nil {
 		t.Fatalf("EmitFailed: %v", err)
 	}
 	got := readIntended(t, out).Errors[0]
-	if got.Kind != KindUnresolvedImport || got.Import != "x" || got.Fix == nil || *got.Fix != in.Fix {
-		t.Errorf("error = %+v, want kind, import and fix carried", got)
+	if got.Kind != KindUnresolvedImport || got.Import != "x" || !slices.Equal(got.Modules, in.Modules) || got.Fix == nil || *got.Fix != in.Fix {
+		t.Errorf("error = %+v, want kind, import, modules and fix carried", got)
 	}
 }
 

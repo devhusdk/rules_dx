@@ -1,6 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 
 package(default_testonly = True)
 
@@ -96,6 +96,37 @@ html_library(
         "meeting/index.html",
         "output_link/index.html",
         "undeclared_input/index.html",
+    ],
+)
+
+filegroup(
+    name = "broken",
+    srcs = ["build_fail/src/Broken.svelte"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+javascript_library(
+    name = "app_files",
+    srcs = [
+        "build_fail/src/main.js",
+        "build_fail/vite.config.mjs",
+        "bundler_checks/vite.config.mjs",
+        "meeting/vite.config.mjs",
+        "output_link/vite.config.mjs",
+        "shared_classes/classes.js",
+        "undeclared_input/src/undeclared.js",
+        "undeclared_input/vite.config.mjs",
+    ],
+    deps = [
+        "//:node_modules/@sveltejs/vite-plugin-svelte",
+        "//:node_modules/@tailwindcss/vite",
+        "//:node_modules/svelte",
+        "//:node_modules/vite",
     ],
 )
 

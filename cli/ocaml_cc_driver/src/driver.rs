@@ -6,6 +6,8 @@ use std::process::Command;
 
 pub(crate) const PREFIX: &str = "conda-ocaml-";
 
+const COMPILE_ONLY: [&str; 5] = ["-c", "-E", "-S", "-r", "-shared"];
+
 const LINKING: [&str; 3] = ["cc", "mkdll", "mkexe"];
 
 pub(crate) const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"];
@@ -29,6 +31,13 @@ pub(crate) fn tool_of(program: &str) -> Result<&'static str, String> {
 
 fn set(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     env(name).filter(|value| !value.trim().is_empty())
+}
+
+fn makes_program(args: &[OsString]) -> bool {
+    args.iter().any(|arg| arg == "-o")
+        && !args
+            .iter()
+            .any(|arg| COMPILE_ONLY.iter().any(|flag| arg == flag))
 }
 
 pub(crate) fn plan(
@@ -56,6 +65,12 @@ pub(crate) fn plan(
     let mut words = value.split_whitespace().map(OsString::from);
     let program = words.next().unwrap_or_default();
     let mut planned: Vec<OsString> = words.collect();
+    if tool == "cc"
+        && makes_program(&args)
+        && let Some(linker) = set(env, "CONDA_OCAML_MKEXE")
+    {
+        planned.extend(linker.split_whitespace().skip(1).map(OsString::from));
+    }
     if LINKING.contains(&tool)
         && let Some(lib) = set(env, "DX_OCAML_LIB")
     {

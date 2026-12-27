@@ -7,12 +7,7 @@ exports_files([
     "pins.json",
 ])
 
-module_srcs(
-    name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-    ]) + ["BUILD.bazel"],
-)
+module_srcs(name = "module_srcs")
 
 json_library(
     name = "json_files",

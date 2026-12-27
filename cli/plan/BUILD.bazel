@@ -88,6 +88,7 @@ rust_library(
         "//tools/quality/check_coverage:__pkg__",
         "//tools/quality/check_scale:__pkg__",
         "//tools/testing/consumer:__pkg__",
+        "//tools/testing/opt_out_tags:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
@@ -284,6 +285,17 @@ rust_test(
         "//core/quality/tool_sys:dx_tool_sys",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "renamed_repo_test",
+    srcs = ["tests/renamed_repo.rs"],
+    deps = [
+        ":dx_plan",
+        "//cli/process:dx_process",
+        "//cli/setup:dx_setup",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

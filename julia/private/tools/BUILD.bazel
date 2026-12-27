@@ -48,25 +48,7 @@ rust_test(
     ],
 )
 
-rust_binary(
-    name = "julia_src_gen",
-    srcs = ["julia_src_gen.rs"],
-    deps = ["//cli/process_core:dx_process_core"],
-)
-
-rust_test(
-    name = "julia_src_gen_test",
-    crate = ":julia_src_gen",
-    deps = ["//cli/process_core:dx_process_core"],
-)
-
 module_srcs(name = "module_srcs")
-
-dx_lock_check(
-    name = "dx_julia_tools_lock_check",
-    ecosystem = "julia",
-    set = "dx_julia_tools",
-)
 
 starlark_library(
     name = "starlark_files",
@@ -82,4 +64,22 @@ toml_library(
         "Cargo.toml",
         "Project.toml",
     ],
+)
+
+rust_binary(
+    name = "julia_src_gen",
+    srcs = ["src/bin/julia_src_gen.rs"],
+    deps = ["//cli/process_core:dx_process_core"],
+)
+
+rust_test(
+    name = "julia_src_gen_bin_test",
+    crate = ":julia_src_gen",
+    deps = [],
+)
+
+dx_lock_check(
+    name = "dx_julia_tools_lock_check",
+    ecosystem = "julia",
+    set = "dx_julia_tools",
 )

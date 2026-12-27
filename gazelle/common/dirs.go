@@ -23,6 +23,11 @@ type dirListing struct {
 	err     error
 }
 
+const (
+	dirKind     = "dir"
+	packageKind = "package"
+)
+
 type cacheKey struct{ kind, key string }
 
 type dirCache struct {
@@ -34,6 +39,20 @@ func CacheDirs(c *config.Config) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); !ok {
 		c.Exts[dirCacheKey] = &dirCache{values: map[cacheKey]any{}}
 	}
+}
+
+func listingsOf(c *config.Config) *dirCache {
+	listings := &dirCache{values: map[cacheKey]any{}}
+	if d, ok := c.Exts[dirCacheKey].(*dirCache); ok {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		for k, value := range d.values {
+			if k.kind == dirKind || k.kind == packageKind {
+				listings.values[k] = value
+			}
+		}
+	}
+	return listings
 }
 
 func Cached[V any](c *config.Config, kind, key string, load func() V) V {
@@ -90,7 +109,7 @@ func absPath(c *config.Config, rel string) string {
 }
 
 func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
-	listing := Cached(c, "dir", rel, func() dirListing {
+	listing := Cached(c, dirKind, rel, func() dirListing {
 		entries, err := os.ReadDir(absPath(c, rel))
 		return dirListing{entries, err}
 	})
@@ -179,6 +198,13 @@ func Exists(c *config.Config, rel string) bool {
 	return err == nil && exists
 }
 
+func HasFileWithExt(c *config.Config, rel, ext string) bool {
+	entries, err := readDir(c, rel)
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
+	})
+}
+
 func HasBuildFile(c *config.Config, rel string) bool {
 	return slices.ContainsFunc(c.ValidBuildFileNames, func(name string) bool { return IsFile(c, path.Join(rel, name)) })
 }
@@ -186,13 +212,13 @@ func HasBuildFile(c *config.Config, rel string) bool {
 func MarkPackage(c *config.Config, rel string) {
 	if d, ok := c.Exts[dirCacheKey].(*dirCache); ok {
 		d.mu.Lock()
-		d.values[cacheKey{"package", rel}] = true
+		d.values[cacheKey{packageKind, rel}] = true
 		d.mu.Unlock()
 	}
 }
 
 func IsPackage(c *config.Config, rel string) bool {
-	return HasBuildFile(c, rel) || Cached(c, "package", rel, func() bool { return false })
+	return HasBuildFile(c, rel) || Cached(c, packageKind, rel, func() bool { return false })
 }
 
 func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {

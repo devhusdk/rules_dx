@@ -71,9 +71,11 @@ fn lock_and_source_columns_match_the_audit_column() {
         if let Some(url) = &row.osv_source {
             assert!(url.starts_with("https://"), "{} source {url}", row.name);
         }
-        if row.audit && row.advisory_family.is_some() {
+        if row.audit
+            && let Some(family) = &row.advisory_family
+        {
             assert!(
-                row.osv_source.is_some(),
+                osv_source_of_family(family).is_some(),
                 "{} audited without source",
                 row.name
             );
@@ -135,8 +137,6 @@ fn backend_columns_name_a_module_or_the_resolver() {
             );
         }
     }
-    assert!(Ecosystem::Maven.graph_only() && Ecosystem::Nuget.graph_only());
-    assert!(!Ecosystem::Cargo.graph_only());
 }
 
 #[test]

@@ -13,6 +13,17 @@ markdown_library(
     srcs = ["README.md"],
 )
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["Package.swift"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

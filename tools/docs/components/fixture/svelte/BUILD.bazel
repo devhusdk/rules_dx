@@ -1,22 +1,9 @@
 load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//svelte:defs.bzl", "svelte_library")
-load("//tools/docs/components:defs.bzl", "svelte_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
-
-svelte_docs(
-    name = "ui_docs",
-    srcs = glob(["src/*.svelte"]) + ["svelte.config.js"],
-    entry_points = [
-        "src/Card.svelte",
-        "src/Tag.svelte",
-    ],
-    node_modules = "//:node_modules",
-    package = "ui",
-    tsconfig = "tsconfig.json",
-)
 
 javascript_library(
     name = "tsconfig",
@@ -24,7 +11,7 @@ javascript_library(
 )
 
 svelte_library(
-    name = "ui_library",
+    name = "ui",
     testonly = True,
     srcs = glob(["src/*.svelte"]),
     deps = [

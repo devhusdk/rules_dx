@@ -1,0 +1,151 @@
+import groovy.json.JsonOutput
+
+def out = new File(System.getProperty('dx.import.out'))
+def classpath = ~/(?i).*((compile|runtime)Classpath|annotationProcessor(Classpath)?)/
+def processor = ~/(kapt|ksp)((?!Classpath).)*/
+def otherPlatforms = ['js', 'native', 'wasm']
+def toolPrefixes = ~/(kotlin|_|android|ksp|kapt|jacoco|lintC).*/
+
+def write = { String kind, Map result ->
+    File.createTempFile(kind, '.json', out).setText(JsonOutput.toJson(result), 'UTF-8')
+}
+
+def attribute = { holder, String ending ->
+    if (!holder.metaClass.respondsTo(holder, 'getAttributes')) {
+        return null
+    }
+    def key = holder.attributes.keySet().find { it.name.endsWith(ending) }
+    key == null ? null : holder.attributes.getAttribute(key).toString()
+}
+
+def isResolvable = { configuration ->
+    !configuration.metaClass.respondsTo(configuration, 'isCanBeResolved') || configuration.canBeResolved
+}
+
+def isUsed = { configuration ->
+    def isOther = attribute(configuration, 'kotlin.platform.type') in otherPlatforms
+    !isOther && (configuration.name ==~ classpath || configuration.name ==~ processor)
+}
+
+def isFixed = { String version ->
+    version && !version.endsWith('+') && !version.startsWith('latest.') && !(version[0] in ['[', '(', ']'])
+}
+
+def chosen = { Map cache, configuration ->
+    cache.computeIfAbsent(configuration.name) {
+        def versions = [:]
+        try {
+            configuration.incoming.resolutionResult.root.dependencies.each {
+                if (it.hasProperty('selected') && it.requested.hasProperty('module')) {
+                    versions["${it.requested.group}:${it.requested.module}".toString()] = it.selected.moduleVersion.version
+                }
+            }
+        } catch (Exception ignored) {
+            versions.clear()
+        }
+        versions
+    }
+}
+
+def libraryOf = { dependency, String version ->
+    def artifact = dependency.artifacts.find()
+    [
+        artifact: dependency.name,
+        classifier: artifact?.classifier,
+        exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
+        group: dependency.group ?: '',
+        packaging: artifact?.type,
+        version: version ?: null,
+    ]
+}
+
+def fileOf = { project ->
+    def owner = project
+    while (!owner.buildFile.file && owner.parent != null) {
+        owner = owner.parent
+    }
+    owner.buildFile
+}
+
+def describe = { project ->
+    def all = project.configurations.toList()
+    def ends = all.findAll(isUsed)
+    def used = ends.collectMany { it.hierarchy }.toSet()
+    def cache = [:]
+    def libraries = [] as Set
+    def boms = [] as Set
+    def jars = [] as Set
+    def managed = [] as TreeSet
+    def excluded = [] as TreeSet
+    def unused = [] as TreeSet
+    all.each { configuration ->
+        def isOnClasspath = configuration in used
+        if (isOnClasspath) {
+            excluded.addAll(configuration.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() })
+        }
+        configuration.dependencies.each { dependency ->
+            if (dependency instanceof FileCollectionDependency) {
+                if (isOnClasspath) {
+                    jars.addAll(dependency.files.files.findAll { it.isFile() }*.path)
+                }
+            } else if (dependency instanceof ExternalModuleDependency) {
+                def name = "${dependency.group ?: ''}:${dependency.name}".toString()
+                if (!isOnClasspath) {
+                    if (!(configuration.name ==~ toolPrefixes)) {
+                        unused.add(name)
+                    }
+                    return
+                }
+                def version = dependency.version
+                if (!isFixed(version)) {
+                    version = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
+                        .findResult { chosen(cache, it)[name] } ?: version
+                }
+                def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
+                (isBom ? boms : libraries).add(libraryOf(dependency, version))
+            }
+        }
+        if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {
+            managed.addAll(configuration.dependencyConstraints.findAll { it.version }.collect { "${it.group}:${it.name}:${it.version}".toString() })
+        }
+    }
+    def repositories = project.repositories.toList()
+    if (gradle.metaClass.respondsTo(gradle, 'getSettings') && gradle.settings.hasProperty('dependencyResolutionManagement')) {
+        repositories.addAll(gradle.settings.dependencyResolutionManagement.repositories)
+    }
+    [
+        boms: boms,
+        excluded: excluded,
+        file: fileOf(project).path,
+        jars: jars,
+        libraries: libraries,
+        listed: true,
+        managed: managed,
+        module: "${project.group}:${project.name}".toString(),
+        plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
+        repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
+            new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()
+        }.toSet(),
+        unused: unused,
+    ]
+}
+
+if (gradle.parent == null) {
+    allprojects { project ->
+        project.afterEvaluate {
+            def java = project.extensions.findByName('java')
+            if (java?.hasProperty('toolchain') && java.toolchain.languageVersion.present) {
+                java.toolchain.languageVersion.set(java.toolchain.languageVersion.get().of(JavaVersion.current().majorVersion as int))
+            }
+        }
+        project.tasks.create('dxImportProject').doLast {
+            write('project', describe(project))
+        }
+    }
+} else {
+    gradle.projectsEvaluated {
+        if (rootProject.allprojects.any { it.pluginManager.hasPlugin('java-gradle-plugin') }) {
+            write('build', [folder: rootProject.projectDir.path])
+        }
+    }
+}

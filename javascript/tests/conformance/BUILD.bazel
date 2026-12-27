@@ -146,7 +146,7 @@ dx_conformance_suite(
         ],
         "targets": [
             "//javascript/tests/fixtures/web_app:bundle",
-            "//tools/docs/javascript/fixture:greeting_docs",
+            "//tools/docs/javascript/fixture:greeting.docs",
         ],
     },
     lang = "javascript",

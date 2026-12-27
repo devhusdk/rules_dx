@@ -88,6 +88,14 @@ Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `
 
 When the writes succeed, `--apply` [imports](#import) the packages of an old build and runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`, unless an import failed. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
+Some imports in your code may match no package and no target, or more than one. Init still writes every `BUILD.bazel` file, lists each of these imports with the line that fixes it, and exits `0`:
+
+```text
+csharp: //app:app: unresolved import "Acme.Tools"; ...; or add "# gazelle:dx_ignore_import csharp Acme.Tools" to app/BUILD.bazel
+```
+
+Fix them before you run `dx generate` or `dx check`: both fail until you do.
+
 Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff, biome or vale, it writes a root [`ruff.toml`, `biome.json` or `.vale.ini`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
 
 ## Import
@@ -130,6 +138,22 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
+
+### Maven and Gradle projects
+
+The libraries of every Java, Kotlin and Scala project move into one `gradle/libs.versions.toml` at the root. dx reads `pom.xml`, `build.gradle` and `build.gradle.kts`, with their parents, properties and plugins:
+
+```text
+wrote gradle/libs.versions.toml
+dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule for the ones you still need
+```
+
+- For Gradle, dx runs the version in your `gradle/wrapper/gradle-wrapper.properties`. It uses the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your Gradle, set `JAVA_HOME` to another one.
+- dx takes the versions that Gradle or Maven picks for you, such as those of a BOM (a list of versions that a project imports).
+- A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
+- dx reads your `~/.m2/settings.xml`, and the `gradle.properties` and init scripts in your Gradle home.
+- dx names each repository other than Maven Central, because the lock reads Maven Central only.
+- Gradle projects that build plugins, such as `buildSrc`, are not imported.
 
 ### npm, Yarn and Bun locks
 

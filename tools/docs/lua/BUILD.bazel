@@ -2,6 +2,7 @@
 
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
+load("//lua:defs.bzl", "lua_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -28,11 +29,16 @@ module_srcs(
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
 )
 
+lua_library(
+    name = "dx_ldoc_json",
+    srcs = ["dx_ldoc_json.lua"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
+        "shard.bzl",
     ],
 )

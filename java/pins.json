@@ -16,6 +16,22 @@
         "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar"
       ]
     },
+    "dx_gradle": {
+      "version": "9.9.4",
+      "type": "file",
+      "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+      "urls": [
+        "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip"
+      ]
+    },
+    "dx_gradle_wrapper": {
+      "version": "9.9.4",
+      "type": "jar",
+      "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+      "urls": [
+        "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar"
+      ]
+    },
     "dx_java17_classes_linux_arm64": {
       "version": "17.0.21.1+5",
       "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",

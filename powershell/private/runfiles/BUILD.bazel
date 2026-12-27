@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//powershell/private:defs.bzl", "powershell_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude BazelRunfiles
-
 powershell_library(
     name = "runfiles",
     srcs = ["BazelRunfiles/BazelRunfiles.psm1"],

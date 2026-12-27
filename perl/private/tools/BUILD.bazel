@@ -38,6 +38,20 @@ dx_lock_check(
     set = "dx_perl_cpan",
 )
 
+filegroup(
+    name = "critic_testdata",
+    testonly = True,
+    srcs = [
+        "critic/testdata/clean.pl",
+        "critic/testdata/dirty.pl",
+    ],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

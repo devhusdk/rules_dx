@@ -1,14 +1,14 @@
-load("@rules_dx//typescript:defs.bzl", "typescript_docs")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
 )
 
-typescript_docs(
-    name = "root_docs",
+typescript_library(
+    name = "root",
     srcs = ["src/index.ts"],
-    entry_points = ["src/index.ts"],
-    package = "root",
+    isolated_typecheck = False,
+    no_emit = True,
     tsconfig = "tsconfig.json",
 )

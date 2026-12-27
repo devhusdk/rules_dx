@@ -19,6 +19,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - An adapter reads all projects of the repository in one run, so they share one manifest.
 - The import happens once. Afterwards no dx command reads, compares or mentions the old file, and dx never changes or deletes it.
 - The one exception is a file whose name the new manifest takes: a code manifest, a manifest with only settings, or a root manifest that an imported lock changes. `--apply` renames it to `<file>.old`. When that name is taken, the import fails before the tool starts.
+- When the only errors of that `dx generate --apply` are imports it can't place, unresolved or ambiguous, it still writes the BUILD files and lists those imports. Every other error fails it. A later `dx generate` fails on the same imports.
 - A failed adapter writes no manifest. Other ecosystems still import, and `dx init` exits non-zero with the reason of the tool.
 
 ## Registry

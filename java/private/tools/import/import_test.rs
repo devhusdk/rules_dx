@@ -2,12 +2,13 @@
 mod tests {
     use dx_import::{Imported, Request};
     use dx_test_scratch::{tempdir, write_file};
-    use java_import::{Tools, import, run_process};
+    use java_import::{Gradle, Maven, Tools, import, run_process};
+    use mvn_version as _;
     use serde as _;
     use serde_json as _;
     use std::path::Path;
 
-    const CENTRAL: [(&str, &str); 2] = [
+    const CENTRAL: [(&str, &str); 3] = [
         (
             "com/example/base/7/base-7.pom",
             "<groupId>com.example</groupId><artifactId>base</artifactId><version>7</version><packaging>pom</packaging>
@@ -22,6 +23,10 @@ mod tests {
             <dependencyManagement><dependencies>
             <dependency><groupId>org.bom</groupId><artifactId>part</artifactId><version>2.5</version></dependency>
             </dependencies></dependencyManagement>",
+        ),
+        (
+            "org/bom/part/2.5/part-2.5.pom",
+            "<groupId>org.bom</groupId><artifactId>part</artifactId><version>2.5</version>",
         ),
     ];
 
@@ -52,6 +57,11 @@ mod tests {
     fn run(files: &[(&str, String)]) -> Result<Imported, String> {
         let dir = tempdir("java-import-");
         let home = dir.path().join("home");
+        write_file(
+            &home,
+            ".gradle/gradle.properties",
+            &format!("central=file://{}\n", dir.path().join("central").display()),
+        );
         for (path, body) in CENTRAL {
             write_file(&dir.path().join("central"), path, &project(body));
         }
@@ -67,13 +77,38 @@ mod tests {
         for (path, text) in files {
             write_file(&root, path, text);
         }
+        write_file(
+            dir.path(),
+            "default.properties",
+            &format!(
+                "distributionUrl=file\\://{}\n",
+                dx_testing::env_file("DX_GRADLE").display()
+            ),
+        );
+        let java = dx_testing::env_file("DX_MAVEN_JAVA");
         let tools = Tools {
-            home: Some(home),
-            jar: dx_testing::env_file("DX_MAVEN_PROJECTS"),
-            java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            gradle: Gradle {
+                home: Some(home.join(".gradle")),
+                java: java.clone(),
+                wrapper_jar: dx_testing::env_file("DX_GRADLE_WRAPPER"),
+                wrapper_properties: dir.path().join("default.properties"),
+            },
+            maven: Maven {
+                home: Some(home),
+                jar: dx_testing::env_file("DX_MAVEN_PROJECTS"),
+                java,
+            },
         };
         let request = Request {
-            files: files.iter().map(|(path, _)| (*path).to_owned()).collect(),
+            files: files
+                .iter()
+                .map(|(path, _)| (*path).to_owned())
+                .filter(|path| {
+                    ["pom.xml", "build.gradle", "build.gradle.kts"]
+                        .iter()
+                        .any(|name| Path::new(path).ends_with(name))
+                })
+                .collect(),
             root,
         };
         import(&tools, &request)
@@ -151,6 +186,102 @@ tool = { module = "com.example:tool", version = "3.1" }
 "#
         );
         assert_eq!(unmoved(&imported), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_gradle_build_becomes_one_catalog() {
+        let imported = run(&[
+            (
+                "settings.gradle",
+                "rootProject.name = 'app'\ninclude 'api', 'web'\n".to_owned(),
+            ),
+            (
+                "build.gradle",
+                "subprojects {
+    apply plugin: 'java-library'
+    group = 'org.app'
+    repositories {
+        maven { url = uri(central) }
+        maven { url = uri('https://me:secret@repo.example/m2') }
+    }
+    configurations.all { exclude group: 'log', module: 'log' }
+}
+"
+                .to_owned(),
+            ),
+            (
+                "api/build.gradle.kts",
+                "configurations.create(\"generator\")
+dependencies {
+    \"api\"(platform(\"org.bom:all:2\"))
+    \"api\"(\"org.bom:part\")
+    \"implementation\"(\"a:lib:1.9\")
+    \"generator\"(\"a:generator:1\")
+}
+"
+                .to_owned(),
+            ),
+            (
+                "web/build.gradle",
+                "dependencies {
+    implementation project(':api')
+    implementation 'org.app:api:1'
+    implementation('a:lib:1.10') { exclude group: 'b', module: 'c' }
+    testImplementation 'a:lib:1.10:tests'
+    runtimeOnly files('../lib/old.jar')
+    compileOnly gradleApi()
+}
+"
+                .to_owned(),
+            ),
+            ("lib/old.jar", String::new()),
+            (
+                "buildSrc/build.gradle",
+                "plugins { id 'java-gradle-plugin' }\n".to_owned(),
+            ),
+            ("samples/build.gradle", String::new()),
+        ])
+        .expect("import");
+        assert_eq!(
+            imported.manifest,
+            r#"[versions]
+lib = "1.10"
+
+[libraries]
+all = { module = "org.bom:all", version = "2", is_bom = "true" }
+lib = { module = "a:lib", version.ref = "lib" }
+lib-tests = { module = "a:lib", version.ref = "lib", classifier = "tests" }
+part = { module = "org.bom:part", version = "2.5" }
+"#
+        );
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "api/build.gradle.kts: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
+                "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
+                "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
+                "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock reads Maven Central only",
+                "buildSrc/build.gradle: it builds plugins for Gradle, so it was not imported; use a Bazel rule for the ones you still need",
+                "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+                "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
+                "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
+        let error = run(&[(
+            "app/build.gradle",
+            "throw new GradleException('no luck')\n".to_owned(),
+        )])
+        .expect_err("broken");
+        assert!(error.contains("app/build.gradle: "), "{error}");
+        assert!(error.contains("no luck; Gradle ran with "), "{error}");
+        assert!(
+            error.ends_with("set JAVA_HOME if the project needs another Java"),
+            "{error}"
+        );
     }
 
     #[test]

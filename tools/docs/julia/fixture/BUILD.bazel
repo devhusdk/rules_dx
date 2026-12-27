@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//julia:defs.bzl", "julia_library")
-load("//tools/docs/julia:defs.bzl", "julia_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -20,22 +19,11 @@ julia_library(
     deps = [":Shapes"],
 )
 
-julia_docs(
-    name = "shapes_docs",
-    library = ":Shapes",
-)
-
-julia_docs(
-    name = "paint_docs",
-    library = ":Paint",
-)
-
 build_test(
     name = "shards_build_test",
     targets = [
         ":Paint.docs",
-        ":paint_docs",
-        ":shapes_docs",
+        ":Shapes.docs",
     ],
 )
 

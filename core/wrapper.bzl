@@ -809,19 +809,21 @@ def dx_owner_tags_error(name, tags):
         return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
     return None
 
-def _output_tags(owner_tags):
-    """Returns the tags of an output target: dx leaves it out of every scope as it does a check target, and dx-output says that no command selects it."""
+def dx_output_tags(kind, owner_tags):
+    """Returns the tags of an output target, or None when the owner has the tag no-<kind>. They make it manual, dx leaves it out of every scope as it does a check target, and dx-output says that no command selects it."""
+    if "no-" + kind in (owner_tags or []):
+        return None
     return [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS] + [DX_UPSTREAM_TAG, "dx-check", "dx-output"]
 
 def _declare_outputs(owner, target, outputs, kwargs):
     """Declares the <name>.<kind> target of each output rule. Each is manual, so only a build that names it makes the output, and a no-<kind> tag turns it off."""
-    tags = kwargs.get("tags") or []
     for kind, output_rule in (outputs or {}).items():
-        if "no-" + kind not in tags:
+        tags = dx_output_tags(kind, kwargs.get("tags"))
+        if tags != None:
             output_rule(
                 name = owner + "." + kind,
                 target = ":" + target,
-                tags = _output_tags(tags),
+                tags = tags,
                 **dx_pick_kwargs(kwargs, ("testonly", "visibility")),
             )
 

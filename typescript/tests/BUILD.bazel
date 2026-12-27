@@ -22,8 +22,8 @@ build_test(
     size = "small",
     targets = [
         "//svelte/tests/fixtures/app:site",
-        "//tools/docs/components/fixture/svelte:ui_docs",
-        "//tools/docs/typescript/fixture:geometry_docs",
+        "//tools/docs/components/fixture/svelte:ui.docs",
+        "//tools/docs/typescript/fixture:geometry.docs",
         "//typescript/tests/fixtures/hello",
         "//typescript/tests/fixtures/proto:event_proto_ts",
         "//typescript/tests/fixtures/proto:user_proto_ts",

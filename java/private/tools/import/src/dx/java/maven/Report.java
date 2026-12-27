@@ -11,16 +11,11 @@ import java.util.List;
 final class Report {
   private Report() {}
 
-  static void write(
-      final OutputStream stream, final List<Project> projects, final List<String> versions)
-      throws IOException {
+  static void write(final OutputStream stream, final List<Project> projects) throws IOException {
     final JsonArray all = new JsonArray();
     projects.stream().map(Project::json).forEach(all::add);
-    final JsonArray sorted = new JsonArray();
-    versions.forEach(sorted::add);
     final JsonObject output = new JsonObject();
     output.add("projects", all);
-    output.add("versions", sorted);
     stream.write(output.toString().getBytes(StandardCharsets.UTF_8));
   }
 }

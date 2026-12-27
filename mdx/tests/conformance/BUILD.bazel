@@ -100,7 +100,7 @@ dx_conformance_suite(
             "//mdx/tests/fixtures/app:serve",
             "//mdx/tests/fixtures/app:site",
             "//mdx/tests/fixtures/app:site_ssr",
-            "//tools/docs/components/fixture/mdx:ui_docs",
+            "//tools/docs/components/fixture/mdx:ui.docs",
         ],
     },
     lang = "mdx",

@@ -1,6 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:exclude tests
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

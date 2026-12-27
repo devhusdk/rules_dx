@@ -1,6 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
-
-# gazelle:ignore
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
 
 package(default_visibility = ["//visibility:public"])

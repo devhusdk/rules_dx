@@ -23,6 +23,7 @@ const (
 	EnvGenerateScope    = "DX_GENERATE_SCOPE"
 	EnvGenerateMode     = "DX_GENERATE_MODE"
 	EnvGenerateLockSets = "DX_GENERATE_LOCK_SETS"
+	EnvListUnresolved   = "DX_GENERATE_LIST_UNRESOLVED"
 )
 
 type ScopeElement struct {

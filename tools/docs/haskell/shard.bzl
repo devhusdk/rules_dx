@@ -1,9 +1,8 @@
 """Haskell API reference shards from the pinned GHC bindist's haddock Hoogle text."""
 
-load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_row")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest_row")
 
-visibility(["//..."])
+visibility(["//tools/docs/haskell"])
 
 HASKELL_TOOLCHAIN = "@rules_haskell//haskell:toolchain"
 
@@ -73,40 +72,4 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
         ("--package", package),
     ] + ([("--config", config)] if config else [])
     shard = extract_shard_action(ctx, extract_tool, stem, "haskell_extract", "Haskell", flags, depset([hoogle, manifest], transitive = [own]))
-    return struct(shard = shard, hoogle = hoogle, srcs_manifest = manifest)
-
-def _haskell_docs_impl(ctx):
-    lib = ctx.attr.library
-    if not lib[HaskellInfo].source_files:
-        fail("haskell_docs " + str(ctx.label) + ": library has no Haskell srcs")
-    package = ctx.attr.package or lib.label.name
-    action = haskell_shard_action(ctx, lib[HaskellInfo], package, ctx.attr.config, ctx.label.name, ctx.executable._extract)
-    return [
-        DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(
-            hoogle = depset([action.hoogle]),
-            srcs_manifest = depset([action.srcs_manifest]),
-        ),
-        DocsShardInfo(package = package, shard = action.shard),
-    ]
-
-haskell_docs = rule(
-    doc = "Converts one Haskell library's public API into a DocIr shard with the pinned GHC bindist's haddock.",
-    implementation = _haskell_docs_impl,
-    attrs = {
-        "config": attr.string(doc = "Extra configuration identity recorded on every symbol."),
-        "library": attr.label(
-            mandatory = True,
-            providers = [HaskellInfo],
-            doc = "The haskell_library to document.",
-        ),
-        "package": attr.string(doc = "Package name for haddock and the symbol ids. Defaults to the library name."),
-        "_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:haskell_extract"),
-            executable = True,
-        ),
-    },
-    provides = [DocsShardInfo],
-    toolchains = [HASKELL_TOOLCHAIN],
-)
+    return struct(groups = {"hoogle": depset([hoogle]), "srcs_manifest": depset([manifest])}, shard = shard)

@@ -6,12 +6,14 @@ npm_link_all_packages(name = "node_modules")
 json_library(
     name = "json_files",
     srcs = [
+        "foreign.json",
         "one.json",
         "one.schema.json",
         "sub/data.json",
         "sub/two.schema.json",
     ],
     schemas = [
+        "//app/shared:schema_linked_files",
         "one.schema.json",
         "sub/two.schema.json",
     ],

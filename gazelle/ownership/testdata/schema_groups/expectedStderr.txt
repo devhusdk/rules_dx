@@ -1,0 +1,1 @@
+app/taken.json names the schema //taken:s.json, but dx cannot list that schema in its package; dx does not check the file. Run dx generate on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in schemas

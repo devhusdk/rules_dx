@@ -30,7 +30,7 @@ use crate::registries::{
     ecosystems_languages_json, families_languages_json, lock_registry_bzl, lock_registry_entries,
     lock_registry_json, typos_config_toml,
 };
-use crate::toolchains::toolchains_build;
+use crate::toolchains::{toolchain_files_bzl, toolchains_build};
 use alloc::collections::BTreeMap;
 use serde_json::Value;
 use std::env;
@@ -40,7 +40,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const KINDS: [&str; 16] = [
+const KINDS: [&str; 17] = [
     "all_languages.bzl",
     "all_languages_src",
     "core_aspects",
@@ -55,6 +55,7 @@ const KINDS: [&str; 16] = [
     "platforms.bzl",
     "platforms.rs",
     "platforms_json",
+    "toolchain_files.bzl",
     "typos_config.toml",
     "typos_config_src",
 ];
@@ -109,6 +110,7 @@ fn render(
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(languages)?),
         "quality_members.bzl" => quality_members_bzl(core),
+        "toolchain_files.bzl" => toolchain_files_bzl(languages),
         "typos_config.toml" => {
             let src = named
                 .get("typos_config_src")

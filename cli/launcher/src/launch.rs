@@ -1,10 +1,10 @@
 use core::fmt;
 use core::iter;
 use core::mem;
-use std::env::{args_os, current_dir, var_os};
+use std::env::{args_os, current_dir, join_paths, split_paths, var_os};
 use std::ffi::OsString;
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, BufRead as _, BufReader, Read as _};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -27,8 +27,10 @@ pub(crate) struct Descriptor {
     pub env_dir: Vec<(String, String)>,
     pub fail: Option<String>,
     pub items: Vec<Item>,
+    pub path_dir: Option<String>,
     pub program: String,
     pub real_program: bool,
+    pub script: Option<String>,
     pub unset: Vec<String>,
     pub verbs: Vec<String>,
 }
@@ -61,6 +63,16 @@ fn named(line: &str, value: &str, label: &str) -> io::Result<(String, String)> {
     Ok((name, setting))
 }
 
+fn only_key(slot: &mut Option<String>, line: &str, key: &str) -> io::Result<()> {
+    if key.is_empty() || slot.is_some() {
+        return Err(bad(format!(
+            "line needs one key and may appear once: {line}"
+        )));
+    }
+    *slot = Some(key.to_owned());
+    Ok(())
+}
+
 fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
     if let Some(value) = line
         .strip_prefix("program=")
@@ -90,6 +102,10 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
             return Err(bad(format!("env_flag line has an empty flag: {line}")));
         }
         descriptor.items.push(Item::EnvFlag(flag, var));
+    } else if let Some(value) = line.strip_prefix("script=") {
+        only_key(&mut descriptor.script, line, value)?;
+    } else if let Some(value) = line.strip_prefix("path_dir=") {
+        only_key(&mut descriptor.path_dir, line, value)?;
     } else if let Some(value) = line.strip_prefix("env=") {
         descriptor.env.push(named(line, value, "env")?);
     } else if let Some(value) = line.strip_prefix("env_dir=") {
@@ -133,17 +149,19 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.verbs.is_empty()
         && descriptor.default_args.is_empty()
         && descriptor.unset.is_empty()
+        && descriptor.script.is_none()
+        && descriptor.path_dir.is_none()
         && descriptor.env.is_empty()
         && descriptor.env_dir.is_empty()
         && descriptor.env_default.is_empty();
     let valid = if descriptor.fail.is_some() {
         bare && descriptor.program.is_empty()
     } else {
-        !descriptor.program.is_empty()
+        !descriptor.program.is_empty() || descriptor.script.is_some()
     };
     if !valid {
         return Err(bad(
-            "descriptor needs exactly one program line or one fail line",
+            "descriptor needs one program line, one script line or both, or one fail line",
         ));
     }
     Ok(descriptor)
@@ -291,12 +309,73 @@ fn locate(resolver: &Resolver, key: &str) -> io::Result<PathBuf> {
     Err(error)
 }
 
+fn is_shell(word: &str) -> bool {
+    let program = word.strip_prefix("-S").unwrap_or(word);
+    matches!(program.rsplit('/').next(), Some("bash" | "sh"))
+}
+
+fn shebang(script: &Path) -> io::Result<(Vec<String>, usize)> {
+    let mut line = Vec::new();
+    let _read = BufReader::new(File::open(script)?.take(4096)).read_until(b'\n', &mut line)?;
+    let text = String::from_utf8_lossy(&line);
+    let words: Vec<String> = text
+        .strip_prefix("#!")
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let shell = words
+        .iter()
+        .position(|word| is_shell(word))
+        .ok_or_else(|| {
+            bad(format!(
+                "{}: the first line must name bash or sh, such as #!/usr/bin/env bash",
+                script.display()
+            ))
+        })?;
+    Ok((words, shell))
+}
+
+fn script_plan(resolver: &Resolver, descriptor: &Descriptor, key: &str) -> io::Result<Plan> {
+    let script = locate(resolver, key)?;
+    let (mut words, shell) = shebang(&script)?;
+    if descriptor.program.is_empty() {
+        let program = PathBuf::from(words.remove(0));
+        let args = words
+            .into_iter()
+            .map(OsString::from)
+            .chain(iter::once(script.into_os_string()))
+            .collect();
+        return Ok(Plan { args, program });
+    }
+    // Why: scripts take their folder from $0 with dirname, which splits on / only.
+    let slashed = OsString::from(dx_path::manifest(&script));
+    Ok(Plan {
+        args: words
+            .into_iter()
+            .skip(shell.saturating_add(1))
+            .map(OsString::from)
+            .chain(iter::once(slashed))
+            .collect(),
+        program: locate(resolver, &descriptor.program)?,
+    })
+}
+
 pub(crate) fn plan(
     resolver: &Resolver,
     descriptor: &Descriptor,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> io::Result<Plan> {
-    let mut program = locate(resolver, &descriptor.program)?;
+    let Plan {
+        mut args,
+        mut program,
+    } = match descriptor.script {
+        Some(ref key) => script_plan(resolver, descriptor, key)?,
+        None => Plan {
+            args: Vec::new(),
+            program: locate(resolver, &descriptor.program)?,
+        },
+    };
     if descriptor.real_program {
         let short_real_path_beside_its_assemblies =
             exec_path_copy(resolver.source(), &descriptor.program);
@@ -306,7 +385,6 @@ pub(crate) fn plan(
                 .canonicalize()?,
         );
     }
-    let mut args: Vec<OsString> = Vec::new();
     for item in &descriptor.items {
         match *item {
             Item::Arg(ref value) => args.push(value.into()),
@@ -337,17 +415,30 @@ pub(crate) fn child_env(
     resolver: &Resolver,
     descriptor: &Descriptor,
     env: &dyn Fn(&str) -> Option<OsString>,
-) -> io::Result<Vec<(String, String)>> {
-    let mut out = descriptor.env.clone();
+) -> io::Result<Vec<(String, OsString)>> {
+    let mut out: Vec<(String, OsString)> = descriptor
+        .env
+        .iter()
+        .map(|pair| (pair.0.clone(), OsString::from(&pair.1)))
+        .collect();
     for (name, key) in &descriptor.env_dir {
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
-        out.push((name.clone(), dir.to_string_lossy().into_owned()));
+        out.push((name.clone(), dir.into()));
     }
     for (name, value) in &descriptor.env_default {
         if env(name).is_none_or(|current| current.is_empty()) {
-            out.push((name.clone(), value.clone()));
+            out.push((name.clone(), value.into()));
         }
+    }
+    if let Some(ref key) = descriptor.path_dir {
+        let file = locate(resolver, key)?;
+        let dir = file.parent().unwrap_or(&file).to_path_buf();
+        // Why: an empty PATH splits into one empty entry, which means the working directory.
+        let inherited = env("PATH").filter(|path| !path.is_empty());
+        let rest = inherited.iter().flat_map(split_paths);
+        let path = join_paths(iter::once(dir).chain(rest)).map_err(bad)?;
+        out.push(("PATH".to_owned(), path));
     }
     Ok(out)
 }
@@ -355,7 +446,7 @@ pub(crate) fn child_env(
 pub(crate) fn command(
     plan: &Plan,
     unset: &[String],
-    env: &[(String, String)],
+    env: &[(String, OsString)],
     runfiles: (&str, &Path),
     user_args: &[OsString],
 ) -> Command {
@@ -421,7 +512,7 @@ pub(crate) fn run_with(
 fn start(
     plan: &Plan,
     unset: &[String],
-    env: &[(String, String)],
+    env: &[(String, OsString)],
     runfiles: (&str, &Path),
 ) -> io::Result<i32> {
     use std::os::unix::process::CommandExt as _;
@@ -432,7 +523,7 @@ fn start(
 fn start(
     plan: &Plan,
     unset: &[String],
-    env: &[(String, String)],
+    env: &[(String, OsString)],
     runfiles: (&str, &Path),
 ) -> io::Result<i32> {
     use dx_process_core::lifecycle::run_command_streamed;

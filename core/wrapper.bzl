@@ -882,8 +882,8 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
 
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, **kwargs):
-    """Instantiates one private upstream test plus its public forwarder."""
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, checked_target = None, **kwargs):
+    """Instantiates one private upstream test plus its public forwarder. checked_target is that of dx_declare_checked."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
     effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
     forward_srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else [])
@@ -900,6 +900,7 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         forward_rule,
         name = name,
         checks = checks,
+        checked_target = checked_target,
         testonly = True,
         upstream = name + "_upstream",
         srcs = forward_srcs,

@@ -2,19 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load(":reached.bzl", "rule_deps")
 
 visibility(["//cc/tests", "//zig/tests/fixtures/calc"])
 
 _DxToolsInfo = provider("Tools of rules_dx in the dependencies of a target.", fields = ["labels"])
-
-def _targets(value):
-    if type(value) == "Target":
-        return [value]
-    if type(value) == "list":
-        return [item for item in value if type(item) == "Target"]
-    if type(value) == "dict":
-        return [item for item in value.keys() + value.values() if type(item) == "Target"]
-    return []
 
 def _is_dx_tool(target, ctx):
     return ctx.rule.kind.startswith("rust_") or "dx_prebuilt" in target.label.repo_name
@@ -24,8 +16,7 @@ def _dx_tools_aspect_impl(target, ctx):
         [str(target.label)] if _is_dx_tool(target, ctx) else [],
         transitive = [
             dep[_DxToolsInfo].labels
-            for name in dir(ctx.rule.attr)
-            for dep in _targets(getattr(ctx.rule.attr, name))
+            for dep in rule_deps(ctx)
             if _DxToolsInfo in dep
         ],
     ))]

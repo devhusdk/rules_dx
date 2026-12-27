@@ -300,6 +300,7 @@ type cargoDependency struct {
 	crate     string
 	cfgs      string
 	targeted  bool
+	outside   bool
 }
 
 const androidPlatformConstraint = "@platforms//os:android"
@@ -500,6 +501,28 @@ func (d cargoDependency) platformConstraint() string {
 		}
 	}
 	return strings.Join(slices.Sorted(maps.Keys(union)), ",")
+}
+
+func unionConstraint(first, second string) string {
+	keys := slices.Concat(strings.Split(first, ","), strings.Split(second, ","))
+	slices.Sort(keys)
+	return strings.Join(slices.Compact(keys), ",")
+}
+
+func (m *cargoManifest) testDependency(name string) cargoDependency {
+	normal, inNormal := m.normalDeps[name]
+	dev, inDev := m.devDeps[name]
+	switch {
+	case !inNormal:
+		return dev
+	case !inDev || normal.external || dev.external:
+		return normal
+	case dev.platformConstraint() == "":
+		normal.cfgs = ""
+	case normal.platformConstraint() != "":
+		normal.cfgs += "\n" + dev.cfgs
+	}
+	return normal
 }
 
 const rulesDxEdition = "2024"

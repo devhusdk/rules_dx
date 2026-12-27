@@ -55,7 +55,7 @@ module_srcs(
         "REPO.bazel",
         "license.toml",
         "security.toml",
-        "//core/modules:lang_json",
+        "//core/modules:lang_json_files",
     ],
 )
 
@@ -75,10 +75,7 @@ toml_library(
         "license.toml",
         "security.toml",
     ],
-    schemas = [
-        "//cli/audit/schema:license.schema.json",
-        "//cli/audit/schema:security.schema.json",
-    ],
+    schemas = ["//cli/audit/schema:schema_linked_files"],
 )
 
 yaml_library(

@@ -906,7 +906,7 @@ type UncheckedFile struct {
 func (f UncheckedFile) Message() string {
 	switch f.Reason {
 	case reasonForeignSchema:
-		return fmt.Sprintf("%s names the schema %s, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package", f.Path, f.Rule)
+		return fmt.Sprintf("%s names the schema %s, but dx cannot list that schema in its package; dx does not check the file. Run dx generate on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in schemas", f.Path, f.Rule)
 	case reasonThirdParty:
 		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
 	case reasonUnreadableTarget:

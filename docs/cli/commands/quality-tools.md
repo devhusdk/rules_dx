@@ -247,9 +247,9 @@ The lint check of `dart` also fails on these comments:
 
 ### Shell
 
-- `shellcheck` follows `source` lines and reports its findings as warnings.
+- `shellcheck` follows `source` lines into the scripts of `srcs` and `deps`, and reports its findings as warnings.
 - `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
-- Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces.
+- Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces. With `minify = true` in your own config, write `${list[i-1]}` without them.
 
 ### Erlang
 
@@ -353,7 +353,7 @@ Files under the `templates/` directory of a Helm chart are not checked, because 
 
 A file that names a schema by a web address gets a warning, because dx downloads no schema.
 
-The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
@@ -378,6 +378,8 @@ yaml_library(
 ```
 
 `ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
+
+When the schema is in another package, `dx generate` adds a public `filegroup` named `schema_linked_files` to that package and lists it in `schemas`, such as `//config:schema_linked_files`.
 
 `dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 

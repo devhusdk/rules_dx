@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:native_coverage.bzl", "dx_coverage_cc_toolchain")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+dx_coverage_cc_toolchain(
+    name = "coverage_cc_toolchain",
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

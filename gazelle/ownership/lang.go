@@ -252,7 +252,7 @@ func kinds() map[string]rule.KindInfo {
 	for _, f := range slices.Concat(families, leftoverFamilies) {
 		info := common.LibraryKindInfo()
 		if f.schemas {
-			info = common.LibraryKindInfo("schemas")
+			info.ResolveAttrs["schemas"] = true
 		}
 		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
@@ -413,7 +413,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 			left.planLinks(r, r.AttrStrings("srcs"))
 		}
 	}
-	listed = left.addLinkedFiles(merged, entries, listed)
+	listed = left.addFileGroups(merged, entries, listed)
 	return language.GenerateResult{
 		Gen:     slices.Concat(result.Gen, listed.Gen),
 		Imports: slices.Concat(result.Imports, listed.Imports),
@@ -678,5 +678,7 @@ func init() {
 	for _, f := range leftoverFamilies {
 		common.RegisterFileLibrary(f.kind, f.target)
 	}
-	common.RegisterFileLibrary(linkedFilesKind, linkedFilesName)
+	for _, group := range fileGroups {
+		common.RegisterFileLibrary(fileGroupKind, group.name)
+	}
 }

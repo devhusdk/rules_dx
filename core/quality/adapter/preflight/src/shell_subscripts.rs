@@ -1,3 +1,4 @@
+use crate::shfmt_styles::ShfmtStyle;
 use alloc::collections::{BTreeMap, VecDeque};
 use quality_manifest::problem::Problem;
 
@@ -54,6 +55,7 @@ struct Code {
     close: Option<char>,
     head: Head,
     literal: bool,
+    redirects: bool,
     word: String,
 }
 
@@ -64,6 +66,7 @@ impl Code {
             close,
             head: Head::Start,
             literal,
+            redirects: false,
             word: String::new(),
         }
     }
@@ -92,7 +95,15 @@ enum Frame {
     Subscript,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Parentheses,
+    Spaces,
+    TightSpaces,
+}
+
 struct Subscript {
+    change: Change,
     name: String,
     start: usize,
     text: String,
@@ -104,11 +115,12 @@ struct Scan<'text> {
     chars: &'text [char],
     frames: Vec<Frame>,
     heredocs: VecDeque<Heredoc>,
-    respaced: Vec<Subscript>,
+    rewritten: Vec<Subscript>,
+    styles: &'text [ShfmtStyle],
 }
 
 #[must_use]
-pub fn respaced_keys(bytes: &[u8]) -> Vec<Problem> {
+pub fn rewritten_keys(bytes: &[u8], styles: &[ShfmtStyle]) -> Vec<Problem> {
     let text = String::from_utf8_lossy(bytes);
     let chars: Vec<char> = text.chars().collect();
     let mut scan = Scan {
@@ -117,16 +129,17 @@ pub fn respaced_keys(bytes: &[u8]) -> Vec<Problem> {
         chars: &chars,
         frames: vec![Frame::Code(Code::new(None, false))],
         heredocs: VecDeque::new(),
-        respaced: Vec::new(),
+        rewritten: Vec::new(),
+        styles,
     };
     while scan.at < chars.len() {
         scan.step();
     }
     scan.end_word();
     let Scan {
-        arrays, respaced, ..
+        arrays, rewritten, ..
     } = scan;
-    respaced
+    rewritten
         .iter()
         .filter_map(|found| {
             let known = arrays.get(&found.name).copied();
@@ -137,22 +150,32 @@ pub fn respaced_keys(bytes: &[u8]) -> Vec<Problem> {
 }
 
 fn problem(chars: &[char], found: &Subscript, associative: bool) -> Problem {
-    let Subscript { name, start, text } = found;
+    let Subscript {
+        change,
+        name,
+        start,
+        text,
+    } = found;
     let before = chars.get(..*start).unwrap_or_default();
     let line = before.iter().filter(|ch| **ch == '\n').count() + 1;
     let column = before.iter().rev().take_while(|ch| **ch != '\n').count() + 1;
-    let change = if associative {
+    let (changes, rewrite) = match change {
+        Change::Parentheses => ("removes parentheses in", "remove them"),
+        Change::Spaces => ("changes the spaces in", "write the spaces"),
+        Change::TightSpaces => ("changes the spaces in", "write it without spaces"),
+    };
+    let way_out = if associative {
         "put the key in quotes".to_owned()
     } else {
         format!(
-            "put the key in quotes if `{name}` is an associative array; if it is an indexed array, write the spaces or declare it in this file with `declare -a {name}`"
+            "put the key in quotes if `{name}` is an associative array; if it is an indexed array, {rewrite} or declare it in this file with `declare -a {name}`"
         )
     };
     Problem {
         column: column as u64,
         line: line as u64,
         message: format!(
-            "not formatted: shfmt changes the spaces in `{name}[{text}]`, and in an associative array that is another key; {change}"
+            "not formatted: shfmt {changes} `{name}[{text}]`, and in an associative array that is another key; {way_out}"
         ),
         rule: "unquoted-array-key",
     }
@@ -256,8 +279,31 @@ fn has_top_level_comma(chars: &[char]) -> bool {
     false
 }
 
-fn changes_spaces(chars: &[char]) -> bool {
-    let commas = has_top_level_comma(chars);
+fn drops_parentheses(chars: &[char], whole: bool) -> bool {
+    let blank = |from: usize, to: usize| {
+        chars
+            .get(from..to)
+            .unwrap_or_default()
+            .iter()
+            .all(|ch| ch.is_whitespace())
+    };
+    let mut at = 0;
+    while let Some(ch) = chars.get(at) {
+        let end = element_end(chars, at);
+        if *ch == '(' {
+            let inside = chars.get(at + 1..end - 1).unwrap_or_default();
+            let alone = whole && blank(0, at) && blank(end, chars.len());
+            if alone || drops_parentheses(inside, true) {
+                return true;
+            }
+        }
+        at = end;
+    }
+    false
+}
+
+fn changes_spaces(chars: &[char], minify: bool) -> bool {
+    let tight = minify || has_top_level_comma(chars);
     let spaces = |at: usize| {
         chars
             .get(at..)
@@ -267,7 +313,7 @@ fn changes_spaces(chars: &[char]) -> bool {
             .count()
     };
     let single = |at: usize, width: usize, depth: usize| {
-        if commas && depth == 0 {
+        if tight && depth == 0 {
             width == 0
         } else {
             width == 1 && chars.get(at) == Some(&' ')
@@ -385,7 +431,7 @@ impl Scan<'_> {
             return;
         };
         let word = core::mem::take(&mut code.word);
-        if word.is_empty() {
+        if word.is_empty() || core::mem::take(&mut code.redirects) {
             return;
         }
         if code.literal {
@@ -582,19 +628,32 @@ impl Scan<'_> {
                 .checked_sub(1)
                 .is_some_and(|at| self.chars.get(at) == Some(&'$'));
             if is_name(&name) && !expanded {
-                self.check(name, start);
+                self.check(name, start, false);
             }
         }
         self.enter(Frame::Subscript, 1);
     }
 
-    fn check(&mut self, name: String, start: usize) {
+    fn check(&mut self, name: String, start: usize, element: bool) {
         let Some(end) = closing(self.chars, self.at + 1, ']', false) else {
             return;
         };
         let inside = self.chars.get(self.at + 1..end).unwrap_or_default();
-        if changes_spaces(inside) {
-            self.respaced.push(Subscript {
+        let change = self.styles.iter().find_map(|style| {
+            if changes_spaces(inside, style.minify) {
+                Some(if style.minify {
+                    Change::TightSpaces
+                } else {
+                    Change::Spaces
+                })
+            } else {
+                (style.simplify && drops_parentheses(inside, !element))
+                    .then_some(Change::Parentheses)
+            }
+        });
+        if let Some(change) = change {
+            self.rewritten.push(Subscript {
+                change,
                 name,
                 start,
                 text: inside.iter().collect(),
@@ -658,21 +717,22 @@ impl Scan<'_> {
                 self.enter(Frame::Arithmetic(0), 2);
             }
             '(' => self.enter_parentheses(),
-            '<' if next == Some('<') && self.peek(2) == Some('<') => {
-                self.end_word();
-                self.at += 3;
+            '<' | '>' if next == Some('(') => {
+                self.enter(Frame::Code(Code::new(Some(')'), false)), 2);
             }
-            '<' if next == Some('<') => {
-                self.end_word();
+            '<' if next == Some('<') && self.peek(2) != Some('<') => {
+                self.end_descriptor();
                 self.read_heredoc();
             }
+            '<' | '>' => self.redirect(),
+            '&' if next == Some('>') => self.redirect(),
             ';' | '&' | '|' | ')' => {
                 self.end_command();
                 self.at += 1;
             }
             '[' if literal && at_word_start && self.assigns() => {
                 let array = self.literal_name();
-                self.check(array, self.at);
+                self.check(array, self.at, true);
                 self.enter_subscript(false);
             }
             '[' if head == Head::Lets => self.enter_subscript(true),
@@ -688,6 +748,30 @@ impl Scan<'_> {
                 self.at += 1;
             }
         }
+    }
+
+    fn redirect(&mut self) {
+        self.end_descriptor();
+        while matches!(self.peek(0), Some('<' | '>' | '&' | '|')) && self.peek(1) != Some('(') {
+            self.at += 1;
+        }
+        if let Some(code) = self.code() {
+            code.redirects = true;
+        }
+    }
+
+    fn end_descriptor(&mut self) {
+        if let Some(code) = self.code() {
+            let named = code
+                .word
+                .strip_prefix('{')
+                .and_then(|word| word.strip_suffix('}'))
+                .is_some_and(is_name);
+            if named || code.word.chars().all(|ch| ch.is_ascii_digit()) {
+                code.word.clear();
+            }
+        }
+        self.end_word();
     }
 
     fn word_is_name(&mut self) -> bool {
@@ -825,10 +909,11 @@ impl Heredoc {
 
 #[cfg(test)]
 mod tests {
-    use super::respaced_keys;
+    use super::rewritten_keys;
+    use crate::shfmt_styles::shfmt_styles;
 
     fn found(script: &str) -> Vec<(u64, u64)> {
-        respaced_keys(script.as_bytes())
+        rewritten_keys(script.as_bytes(), &shfmt_styles(""))
             .into_iter()
             .map(|problem| (problem.line, problem.column))
             .collect()
@@ -871,6 +956,17 @@ mod tests {
             "true && \\\n  declare given[a-b]=1",
             "x=\"$(case $x in\n  a) echo b ;;\nesac)\"\ngiven[a-b]=1",
             "given[c]=1 given[a-b]=2",
+            ">f given[a-b]=1",
+            "> f given[a-b]=1",
+            ">>f 2>&1 given[a-b]=1",
+            "2>f <\"$x\" given[a-b]=1",
+            "&>f given[a-b]=1",
+            "<<<x given[a-b]=1",
+            "<<EOF given[a-b]=1\nx\nEOF",
+            "< <(x) given[a-b]=1",
+            "{fd}<>f given[a-b]=1",
+            "x=1 >|f$x given[a-b]=1",
+            ">f; given[a-b]=1",
             "function put { given[a-b]=1; }",
             "function put() { given[a-b]=1; }",
             "[[ $x =~ ^(#|;) ]] || given[a-b]=1",
@@ -897,6 +993,9 @@ mod tests {
             "echo ${x#given[a-b]}",
             "cat <<'EOF'\n${given[a-b]}\nEOF",
             "case $x in [a-b]) ;; esac",
+            ">f echo given[a-b]=1",
+            "echo >f given[a-b]=1",
+            "echo <(x) given[a-b]=1",
         ] {
             assert!(!reported(line), "{line}");
         }
@@ -944,6 +1043,61 @@ mod tests {
     }
 
     #[test]
+    fn the_users_shfmt_config_decides_which_keys_change() {
+        for (config, changed, kept) in [
+            (
+                "[*]\nsimplify = true\n",
+                ["(a)", "((a))", "(a - b)", "a - ((b))", "a-b", "(a, b)"].as_slice(),
+                [
+                    "a",
+                    "a - b",
+                    "(a) - b",
+                    "(a),c",
+                    "a - (b - c)",
+                    "$((1))",
+                    "'(a)'",
+                ]
+                .as_slice(),
+            ),
+            (
+                "[*]\nminify = true\n",
+                &["a - b", "! a", "(a)", "a-(b-c)", "a ? b : c", "a-((b))"],
+                &[
+                    "a-b",
+                    "!a",
+                    "a,b",
+                    "a-(b - c)",
+                    "a?b:c",
+                    "(a - b),c",
+                    "\"a - b\"",
+                ],
+            ),
+            (
+                "[*.sh]\nminify = true\n",
+                &["a-b", "a - b", "(a)"],
+                &["a", "a,b", "'a-b'"],
+            ),
+        ] {
+            let styles = shfmt_styles(config);
+            let reported = |key: &str| {
+                let script = format!("declare -A given\necho ${{given[{key}]}}\n");
+                !rewritten_keys(script.as_bytes(), &styles).is_empty()
+            };
+            for key in changed {
+                assert!(reported(key), "{config} {key}");
+            }
+            for key in kept {
+                assert!(!reported(key), "{config} {key}");
+            }
+        }
+        let simplify = shfmt_styles("[*]\nsimplify = true\n");
+        assert_eq!(
+            rewritten_keys(b"declare -A given=([(a)]=1)\n", &simplify),
+            Vec::new()
+        );
+    }
+
+    #[test]
     fn an_indexed_array_is_not_reported() {
         for before in [
             "declare -a list",
@@ -988,7 +1142,7 @@ mod tests {
 
     #[test]
     fn an_array_that_no_line_declares_is_reported_with_both_ways_out() {
-        let problems = respaced_keys("é; echo ${m[a-b]}\n".as_bytes());
+        let problems = rewritten_keys("é; echo ${m[a-b]}\n".as_bytes(), &shfmt_styles(""));
         let [problem] = problems.as_slice() else {
             panic!("{problems:?}");
         };

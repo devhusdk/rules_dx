@@ -290,7 +290,8 @@ fn parse_rejects_unknown_kinds() {
          core_aspects, ecosystems_languages.json, \
          families_languages.json, languages_json, lock_files_json, lock_registry.bzl, \
          lock_registry.json, quality_members.bzl, platform_keys.bzl, platforms.bzl, \
-         platforms.rs, platforms_json, typos_config.toml, typos_config_src or \
+         platforms.rs, platforms_json, toolchain_files.bzl, typos_config.toml, \
+         typos_config_src or \
          toolchains/<lang>"
     );
     let twice: Vec<OsString> = ["platforms.bzl=a", "platforms.bzl=b"]

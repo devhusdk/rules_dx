@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -37,4 +37,10 @@ filegroup(
     name = "markdown_linked_files",
     srcs = ["README.md"],
     visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["lang.json"],
+    schemas = ["//core/modules:schema_linked_files"],
 )

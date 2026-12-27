@@ -2853,6 +2853,17 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
+        name = "matrix_make_format_fail",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_format_dirty/Makefile": "NAME=dx\n\nbuild :\n\t@echo $(NAME)\n",
+        },
+        config = "//core/quality/configs/mbake:config.toml",
+    ),
+    matrix_case(
         name = "matrix_make_format_defaults_pass",
         capability = "format",
         tool = "mbake",

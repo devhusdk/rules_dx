@@ -50,14 +50,16 @@ func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
 	return &ProjectFolders{
 		Exts:    exts,
 		Outputs: outputs,
-		IsRoot: func(c *config.Config, rel string) bool {
-			entries, err := readDir(c, rel)
-			return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-				return !e.IsDir() && strings.HasSuffix(e.Name(), fileExt)
-			})
-		},
+		IsRoot:  func(c *config.Config, rel string) bool { return HoldsSource(c, rel, []string{fileExt}) },
 		fileExt: fileExt,
 	}
+}
+
+func HoldsSource(c *config.Config, rel string, exts []string) bool {
+	entries, err := readDir(c, rel)
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.IsDir() && HasExt(e.Name(), exts)
+	})
 }
 
 type projectReference struct{ name, dir string }

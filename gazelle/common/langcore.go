@@ -1582,6 +1582,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 		}
+		if len(peers) > 0 && strings.HasSuffix(name, ".*") {
+			place(ref, peers...)
+			continue
+		}
 		hint := ""
 		if spec.External != nil && !ref.Relative {
 			var ext []label.Label

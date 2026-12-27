@@ -165,7 +165,8 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 
 Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:
 
-- Templates that a plugin turns into code, such as Twirl. Write a target that runs the template compiler.
+- Templates that a build plugin turns into code, other than Twirl. Write a target that runs the template compiler.
+- Twirl templates that use your own `TwirlKeys.templateImports`. Copy the list to `imports` of the `twirl_library`.
 - Source folders for one Scala version, such as `src/main/scala-2.13`. Keep the folder that matches your Scala version and exclude the others with `# gazelle:exclude`.
 - A test class that a test in another module or source root uses. Move it to a folder that both depend on.
 - A Scala import from a value, such as `import profile.api._`.

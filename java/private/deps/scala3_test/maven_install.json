@@ -1,5 +1,5 @@
 {
-  "__DX_INPUTS_SHA256": "39c6bb0f993d41c9405208a4eb33c54280fe0c5af5141224403c27e721764c2c",
+  "__DX_INPUTS_SHA256": "b993ed322275069503c0044d75009eb5fb1ce885cd4ba094c14f11842c8dd6be",
   "packages": {
     "org.jline:jline-native": [
       "org.jline.nativ"
@@ -310,6 +310,7 @@
         "varargs"
       ],
       "scala.annotation.unchecked": [
+        "uncheckedOverride",
         "uncheckedStable",
         "uncheckedVariance"
       ],
@@ -595,9 +596,9 @@
     },
     "org.scala-lang:scala-library": {
       "shasums": {
-        "jar": "1ebb2b6f9e4eb4022497c19b1e1e825019c08514f962aaac197145f88ed730f1"
+        "jar": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0"
       },
-      "version": "2.13.16"
+      "version": "2.13.18"
     },
     "org.scala-lang:scala3-compiler_3": {
       "shasums": {
@@ -613,9 +614,9 @@
     },
     "org.scala-lang:scala3-library_3": {
       "shasums": {
-        "jar": "cf4ddaf76c0ce71cf68ca5d2dc7bad46c5a921aaf18909317ddc9ba6e67fb12b"
+        "jar": "b98930830a1b32eea10a21a2deb2f7d723265e3016e95c58147646d03e3cb4de"
       },
-      "version": "3.3.6"
+      "version": "3.3.9"
     },
     "org.scala-lang:tasty-core_3": {
       "shasums": {
@@ -635,10 +636,6 @@
       },
       "version": "1.11.5"
     }
-  },
-  "conflict_resolution": {
-    "org.scala-lang:scala3-library_3:3.3.0": "org.scala-lang:scala3-library_3:3.3.6",
-    "org.scala-lang:scala3-library_3:3.3.9": "org.scala-lang:scala3-library_3:3.3.6"
   },
   "dependencies": {
     "org.jline:jline-reader": [
@@ -696,7 +693,6 @@
       "org.scala-sbt:util-interface"
     ],
     "https://repo1.maven.org/maven2/": [
-      "org.jline:jline-native",
       "org.jline:jline-reader",
       "org.jline:jline-terminal-jni",
       "org.playframework.twirl:twirl-api_3",

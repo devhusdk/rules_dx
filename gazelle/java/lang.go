@@ -38,7 +38,7 @@ func NewLanguage() language.Language {
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
-		Peers:          []string{"kotlin", "scala"},
+		Peers:          []string{"kotlin", "scala", "twirl"},
 		Android:        true,
 		External:       "maven",
 		Tests: &common.TestSpec{

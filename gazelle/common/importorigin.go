@@ -76,6 +76,8 @@ func UnqualifiedNames(packages, names, imports []string) []Unqualified {
 
 var qualifiedClassRe = regexp.MustCompile(`^[a-z_][\w$]*(?:\.[a-z_][\w$]*)*\.[A-Z][\w$]*$`)
 
+var qualifiedTemplateRe = regexp.MustCompile(`^(?:[a-z_]\w*\.)+(?:` + strings.Join(TwirlFormats, "|") + `)(?:\.[A-Za-z_][\w$]*)+$`)
+
 func (p *ParsedSource) AddQualifiedClasses(tree *treesitter.Tree, kinds ...string) {
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		kind := tree.Type(n)
@@ -87,17 +89,21 @@ func (p *ParsedSource) AddQualifiedClasses(tree *treesitter.Tree, kinds ...strin
 		}
 		name, _, _ := strings.Cut(tree.Dotted(n), "<")
 		name = strings.TrimPrefix(name, "_root_.")
-		first, _, _ := strings.Cut(name, ".")
-		if !qualifiedClassRe.MatchString(name) || first == "this" || first == "super" || slices.Contains(p.Imports, name) {
-			return true
-		}
-		if p.Conditional == nil {
-			p.Conditional = make(map[string]bool)
-		}
-		p.Conditional[name] = true
-		p.Imports = append(p.Imports, name)
+		p.AddQualified(name)
 		return true
 	})
+}
+
+func (p *ParsedSource) AddQualified(name string) {
+	first, _, _ := strings.Cut(name, ".")
+	if !qualifiedClassRe.MatchString(name) && !qualifiedTemplateRe.MatchString(name) || first == "this" || first == "super" || slices.Contains(p.Imports, name) {
+		return
+	}
+	if p.Conditional == nil {
+		p.Conditional = make(map[string]bool)
+	}
+	p.Conditional[name] = true
+	p.Imports = append(p.Imports, name)
 }
 
 func StartsLower(name string) bool {

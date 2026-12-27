@@ -82,6 +82,9 @@ The names are the same as in sbt: `views/users/list.scala.html` is `views.html.u
 - `imports` lists what every template imports, such as `["models._"]`. Copy it from `TwirlKeys.templateImports` in your sbt build.
 - `deps` needs the `twirl-api` artifact and the libraries that your templates use. Scala 3 also needs `scala-xml`.
 
+`dx generate` writes this target for each `views` folder and each `src/main/twirl` folder. It sets
+`template_package`, and `imports` for a Play project. It keeps the `imports` you change.
+
 Warnings in the compiled templates are off. Set `warnings_as_errors = True` to make them fail the build.
 
 ## Tests

@@ -1,7 +1,5 @@
-load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
-load("//core:defs.bzl", "starlark_library")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("//core:defs.bzl", "shell_test", "starlark_library")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -28,7 +26,7 @@ ocaml_test(
     ],
 )
 
-sh_test(
+shell_test(
     name = "exit_codes_test",
     size = "small",
     srcs = ["exit_codes.sh"],
@@ -67,9 +65,4 @@ ocaml_module(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = ["exit_codes.sh"],
 )

@@ -1,7 +1,5 @@
-load("@rules_dx//core:defs.bzl", "shell_library")
-load("//core:defs.bzl", "markdown_library", "starlark_library")
+load("//core:defs.bzl", "markdown_library", "shell_test", "starlark_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 exports_files([
     "README.md",
@@ -51,14 +49,14 @@ rust_library(
     ]
 ]
 
-sh_test(
+shell_test(
     name = "lifecycle_check_test",
     srcs = ["check_lifecycle.sh"],
     args = ["$(rootpath testdata/lifecycle_ok.log)"],
     data = ["testdata/lifecycle_ok.log"],
 )
 
-sh_test(
+shell_test(
     name = "lifecycle_check_missing_destroy_test",
     srcs = ["check_lifecycle.sh"],
     args = [
@@ -130,11 +128,6 @@ markdown_library(
     name = "markdown_files",
     testonly = True,
     srcs = ["README.md"],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = ["check_lifecycle.sh"],
 )
 
 filegroup(

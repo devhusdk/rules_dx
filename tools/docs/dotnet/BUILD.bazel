@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -62,14 +61,6 @@ module_srcs(
     ] + glob(["*.bzl"]),
 )
 
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "pinned_driver.sh",
-        "runfiles_only_driver.sh",
-    ],
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -83,4 +74,14 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+shell_binary(
+    name = "pinned_driver_bin",
+    srcs = ["pinned_driver.sh"],
+)
+
+shell_binary(
+    name = "runfiles_only_driver_bin",
+    srcs = ["runfiles_only_driver.sh"],
 )

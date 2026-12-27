@@ -61,7 +61,8 @@ impl Scratch {
         if cfg!(windows)
             && let Some(root) = env::var_os("SystemRoot")
         {
-            let _kept = configured.env("SystemRoot", root);
+            let shell = Path::new(&root).join("System32").join("cmd.exe");
+            let _kept = configured.env("SystemRoot", root).env("ComSpec", shell);
         }
         command
     }

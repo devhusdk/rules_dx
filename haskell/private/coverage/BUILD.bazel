@@ -12,9 +12,9 @@ haskell_binary(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     visibility = VIS_TOOLS + ["@dx_prebuilt//:__pkg__"],
     deps = [
-        "@dx_haskell_toolchains//lib:base",
-        "@dx_haskell_toolchains//lib:containers",
-        "@dx_haskell_toolchains//lib:hpc",
+        "//haskell/lib:base",
+        "//haskell/lib:containers",
+        "//haskell/lib:hpc",
     ],
 )
 

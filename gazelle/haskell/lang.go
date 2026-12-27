@@ -16,14 +16,9 @@ import (
 )
 
 const (
-	bootHub     = "dx_haskell_toolchains"
-	bootPackage = "lib"
-	basePackage = "base"
-	preludeDep  = "@" + bootHub + "//" + bootPackage + ":" + basePackage
-)
-
-const (
 	languageName = "haskell"
+	basePackage  = "base"
+	bootPackage  = "haskell/lib"
 	ecosystem    = "cabal"
 )
 
@@ -38,10 +33,11 @@ type haskellLang struct {
 
 func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
+	spec.Implicit = []string{common.RulesDxLabel(c, bootPackage, basePackage).Rel(from.Repo, from.Pkg).String()}
 	locked := spec.External
 	spec.External = func(module string) ([]label.Label, string) {
 		found, hint := locked(module)
-		if boot, ok := bootLibrary(module); ok && len(found) == 0 {
+		if boot, ok := bootLibrary(c, module); ok && len(found) == 0 {
 			return []label.Label{boot}, ""
 		}
 		return found, hint
@@ -63,7 +59,6 @@ func NewLanguage() language.Language {
 		IsTestSource:   IsTestSource,
 		SharedTests:    true,
 		IsStdLib:       IsStdLib,
-		ImplicitDeps:   []string{preludeDep},
 		CompileDeps:    []string{"exports", "narrowed_deps"},
 		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @" + common.HubName(ecosystem) + "//:<package>",
 		External:       ecosystem,
@@ -87,7 +82,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Parse:        Parse,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
-			Implicit: []string{preludeDep},
+			Implicit: []string{common.RulesDxLabel(args.Config, bootPackage, basePackage).String()},
 			Shared: func(file string, parsed common.ParsedSource) bool {
 				return imported(common.MustAs[string](parsed.Facts), file)
 			},

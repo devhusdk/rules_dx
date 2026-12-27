@@ -20,7 +20,7 @@ haskell_library(
         "GenbinaryTool.hs",
         "GenbinaryTwice.hs",
     ],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -29,7 +29,7 @@ haskell_binary(
     main_function = "GenbinaryTool.main",
     deps = [
         ":genbinary",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 

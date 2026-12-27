@@ -690,6 +690,7 @@ type LockedImports struct {
 	Kind, Lock, Content, Directives string
 	Imports                         any
 	Deps                            string
+	ApparentName                    func(module string) string
 }
 
 func CheckLockedImports(t *testing.T, lang language.Language, tc LockedImports) {
@@ -697,6 +698,7 @@ func CheckLockedImports(t *testing.T, lang language.Language, tc LockedImports) 
 	f := DirectivesFile(t, tc.Directives)
 	cfg := ResolverConfig(t, f.Directives)
 	cfg.RepoRoot = t.TempDir()
+	cfg.ModuleToApparentName = tc.ApparentName
 	Write(t, cfg.RepoRoot, tc.Lock, tc.Content)
 	common.MustAs[language.LifecycleManager](lang).Before(context.Background())
 	lang.Configure(cfg, "", f)
@@ -705,8 +707,10 @@ func CheckLockedImports(t *testing.T, lang language.Language, tc LockedImports) 
 	if common.MustAs[common.Reporter](lang).Failed() {
 		t.Fatal("a locked import was reported")
 	}
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.Deps {
-		t.Errorf("deps = %q, want %q", got, tc.Deps)
+	want := strings.Split(tc.Deps, ",")
+	slices.Sort(want)
+	if got := slices.Sorted(slices.Values(r.AttrStrings("deps"))); !slices.Equal(got, want) {
+		t.Errorf("deps = %q, want %q", got, want)
 	}
 }
 

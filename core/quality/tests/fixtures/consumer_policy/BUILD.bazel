@@ -784,7 +784,7 @@ haskell_binary(
         "haskell_module/Main.hs",
     ],
     src_strip_prefix = "haskell_module",
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 quality_family(

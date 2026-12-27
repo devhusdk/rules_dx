@@ -117,7 +117,7 @@ zig_test(
 haskell_test(
     name = "haskell_probe_test",
     srcs = ["haskell_probe.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 powershell_test(

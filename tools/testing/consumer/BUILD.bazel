@@ -9,7 +9,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
 
 rust_test(
     name = "runner",
@@ -120,6 +120,19 @@ run_binary(
         "$(execpath generated/without_cc_consumer.json)",
         "$(execpath @dx_consumer_fixtures//:consumer.json)",
     ] + WITHOUT_CC_LANGS,
+    tool = ":guard_consumer_tool",
+)
+
+run_binary(
+    name = "toolchain_library_consumer",
+    testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/toolchain_library_consumer.json"],
+    args = [
+        "consumer",
+        "$(execpath generated/toolchain_library_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + TOOLCHAIN_LIBRARY_LANGS,
     tool = ":guard_consumer_tool",
 )
 
@@ -290,6 +303,19 @@ nested_bazel_test(
         ":guard_module_srcs",
     ],
     env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/without_cc_consumer.json)"},
+    deps = PREBUILT_GUARD_DEPS,
+)
+
+nested_bazel_test(
+    name = "toolchain_library_consumer_test",
+    srcs = ["toolchain_library_consumer_test.rs"],
+    crate_name = "toolchain_library_consumer_test",
+    crate_root = "toolchain_library_consumer_test.rs",
+    data = [
+        "generated/toolchain_library_consumer.json",
+        ":guard_module_srcs",
+    ],
+    env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/toolchain_library_consumer.json)"},
     deps = PREBUILT_GUARD_DEPS,
 )
 

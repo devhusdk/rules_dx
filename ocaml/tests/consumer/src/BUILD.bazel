@@ -5,6 +5,7 @@ ocaml_module(
     name = "greet",
     src = "greet.ml",
     visibility = ["//visibility:public"],
+    deps = ["@rules_dx//ocaml:unix"],
 )
 
 starlark_library(

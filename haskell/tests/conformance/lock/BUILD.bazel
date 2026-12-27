@@ -12,7 +12,7 @@ haskell_binary(
     srcs = ["LockHello.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
         "@haskell_app_hackage//:split",
     ],
 )

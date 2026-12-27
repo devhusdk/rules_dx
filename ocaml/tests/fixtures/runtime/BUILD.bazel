@@ -81,7 +81,7 @@ ocaml_test(
     name = "threads_test",
     size = "small",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-    deps = ["@dx_ocaml_toolchains//:threads"],
+    deps = ["//ocaml:threads"],
 )
 
 ocaml_binary(

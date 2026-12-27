@@ -141,12 +141,8 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 	}
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.External = func(name string) ([]label.Label, string) {
-		text, ok := WellKnownLabel(name)
+		dep, ok := WellKnownLabel(c, name)
 		if !ok {
-			return nil, ""
-		}
-		dep, err := label.Parse(text)
-		if err != nil {
 			return nil, ""
 		}
 		return []label.Label{dep}, ""

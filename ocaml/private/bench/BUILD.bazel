@@ -7,7 +7,7 @@ ocaml_module(
     testonly = True,
     src = "dx_bench.ml",
     visibility = ["//:__subpackages__"],
-    deps = ["@dx_ocaml_toolchains//:unix"],
+    deps = ["//ocaml:unix"],
 )
 
 module_srcs(name = "module_srcs")

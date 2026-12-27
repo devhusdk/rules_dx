@@ -451,7 +451,7 @@ To choose a library, map the import to it with `# gazelle:resolve`.
 | `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
 | `csharp`, `d`, `elixir`, `erlang`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
-| `haskell` | `cabal.lock.json`, as `@<repo>//:<package>`. A module that no locked package has, such as `Data.Map`, resolves to the library that GHC ships, as `@dx_haskell_toolchains//lib:<package>`. |
+| `haskell` | `cabal.lock.json`, as `@<repo>//:<package>`. A module that no locked package has, such as `Data.Map`, resolves to the library that GHC ships, as `@rules_dx//haskell/lib:<package>`. |
 | `ocaml` | `opam.lock.json`, as `@<repo>//<package>`, for the module with the name of the package. Any other module, such as `Lwt_list`, needs a `resolve` line. |
 | `powershell` | One `resolve` line per import. |
 | `ansible` | `ansible.lock.json`, as `@<repo>//<namespace.collection>`. See [Ansible imports](#ansible-imports). |

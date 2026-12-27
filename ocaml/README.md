@@ -69,9 +69,9 @@ writes the lock.
 The compiler comes with libraries you can put in the `deps` of your
 modules, or of packages you build by hand:
 
-- `@dx_ocaml_toolchains//:unix`: the `Unix` module.
-- `@dx_ocaml_toolchains//:str`: the `Str` module.
-- `@dx_ocaml_toolchains//:threads`: the `Thread` and `Event` modules. It
+- `@rules_dx//ocaml:unix`: the `Unix` module.
+- `@rules_dx//ocaml:str`: the `Str` module.
+- `@rules_dx//ocaml:threads`: the `Thread` and `Event` modules. It
   brings `unix` with it.
 
 ### Dune libraries

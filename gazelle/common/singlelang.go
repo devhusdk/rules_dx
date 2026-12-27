@@ -79,7 +79,6 @@ type SingleLangSpec struct {
 	SharedNames         bool
 	OneProvider         bool
 	Peers               []string
-	ImplicitDeps        []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
 	SourceSets          SourceSetPicker
@@ -187,12 +186,16 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 }
 
 func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	return ModuleLabel(c, rulesDxModule, pkg, name)
+}
+
+func ModuleLabel(c *config.Config, module, pkg, name string) label.Label {
 	if c.ModuleToApparentName != nil {
-		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+		if repo := c.ModuleToApparentName(module); repo != "" {
 			return label.New(repo, pkg, name)
 		}
 	}
-	return label.New(rulesDxModule, pkg, name)
+	return label.New(module, pkg, name)
 }
 
 func loadLabel(defs string, apparentName func(string) string) string {
@@ -483,7 +486,6 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Peers:               l.spec.Peers,
-		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,

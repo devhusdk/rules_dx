@@ -337,7 +337,7 @@ fn run_generate_request(
             env.err,
             &mut wiring,
             "loaded rule sets",
-            "a bazel_dep for each rule set the BUILD files load",
+            "a bazel_dep for each module the BUILD files use",
             dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
     }

@@ -7,7 +7,7 @@ haskell_binary(
     deps = [
         "//tests/Demo",
         "//tests/Demo/Text",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
 )
 

@@ -38,6 +38,12 @@ cc_library(
 )
 "#;
 
+const GENERATED_DEPS: &[&str] = &[
+    "@protobuf//:timestamp_proto",
+    "@rules_dx//haskell/lib:base",
+    "@rules_dx//ocaml:unix",
+];
+
 const GO_BENCH_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_bench")
 
 go_bench(
@@ -82,6 +88,15 @@ const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 const QUERY: &[&str] = &["query", "--color=no", "--curses=no", "--output=label"];
 
 const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
+
+const TIMESTAMP_BUILD: &str = r#"load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "api_proto",
+    srcs = ["api.proto"],
+    deps = ["@protobuf//:timestamp_proto"],
+)
+"#;
 
 const CHECKS_IN_TURN: &[(&str, &[&str])] = &[
     (
@@ -456,6 +471,37 @@ pub fn commands_analyse_without_cc(var: &str) {
         assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
     } else {
         plan(&case, "build", Some(&families), &["//cgo:cgo"]);
+    }
+}
+
+#[inline]
+pub fn generated_deps_resolve(var: &str) {
+    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let composed =
+        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
+    let module = dx_testing::read(&rules.join("MODULE.bazel"));
+    let protobuf = module
+        .lines()
+        .find(|line| line.starts_with("bazel_dep(name = \"protobuf\","))
+        .expect("rules_dx depends on protobuf");
+    let case = Case::composed_consumer_at(
+        "generated_deps",
+        &rules,
+        &composed,
+        &format!("{protobuf}\n"),
+    );
+    case.write("api/BUILD.bazel", TIMESTAMP_BUILD);
+    let mut args = QUERY.to_vec();
+    args.push("deps(labels(deps, //api:all + //ocaml/src:all + //src:all), 1)");
+    let resolved = case.bazel(&args);
+    assert!(resolved.status.success(), "{}", resolved.combined());
+    for dep in GENERATED_DEPS {
+        assert!(
+            resolved.stdout.lines().any(|line| line == *dep),
+            "no target of the consumer depends on {dep}: {}",
+            resolved.combined()
+        );
     }
 }
 

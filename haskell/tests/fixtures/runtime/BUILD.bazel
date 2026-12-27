@@ -29,7 +29,7 @@ haskell_library(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":probe_c",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -51,7 +51,7 @@ haskell_library(
     name = "char_bits",
     srcs = ["src/CharBits.hsc"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 hsc2hs_inputs_test(
@@ -96,7 +96,7 @@ haskell_binary(
     visibility = ["//tools/testing:__pkg__"],
     deps = [
         ":probe",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -107,7 +107,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":probe",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -137,7 +137,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":char_bits",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -147,7 +147,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         "@cc_parse_headers_external//:prefixed_answer_header",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 

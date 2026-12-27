@@ -2,8 +2,8 @@ use super::parse;
 use crate::ModuleError;
 use crate::Str;
 use crate::Value;
-use crate::load_labels;
 use crate::loaded_calls;
+use crate::{build_labels, load_labels};
 use alloc::collections::BTreeSet;
 
 #[test]
@@ -88,6 +88,17 @@ fn load_labels_lists_plain_and_relative_loads_in_order() {
     assert_eq!(
         load_labels("x = 1\n").expect("no loads"),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn build_labels_keep_loads_apart_from_the_labels_in_strings() {
+    let source = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"a\",\n    copts = [\"-I//x\", \"@args\"],\n    deps = [\":b\"] + select({\"@platforms//os:linux\": [\"@protobuf//:any_proto\"]}),\n)\n";
+    let labels = build_labels(source).expect("parses");
+    assert_eq!(labels.loads, ["@rules_cc//cc:defs.bzl"]);
+    assert_eq!(
+        labels.named,
+        ["@platforms//os:linux", "@protobuf//:any_proto"]
     );
 }
 

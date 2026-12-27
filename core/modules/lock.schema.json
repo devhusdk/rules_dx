@@ -126,11 +126,34 @@
 				"d_library": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["imports", "srcs"],
 					"properties": {
+						"configurable": { "const": true },
+						"exclude": { "$ref": "#/$defs/strings" },
 						"imports": { "$ref": "#/$defs/strings" },
+						"linkopts": { "$ref": "#/$defs/strings" },
 						"srcs": { "$ref": "#/$defs/strings" },
-						"string_imports": { "$ref": "#/$defs/strings" }
+						"string_imports": { "$ref": "#/$defs/strings" },
+						"versions": { "$ref": "#/$defs/strings" },
+						"settings": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["platforms"],
+								"minProperties": 2,
+								"properties": {
+									"deps": { "$ref": "#/$defs/strings" },
+									"exclude": { "$ref": "#/$defs/strings" },
+									"imports": { "$ref": "#/$defs/strings" },
+									"linkopts": { "$ref": "#/$defs/strings" },
+									"srcs": { "$ref": "#/$defs/strings" },
+									"string_imports": { "$ref": "#/$defs/strings" },
+									"versions": { "$ref": "#/$defs/strings" },
+									"platforms": { "$ref": "#/$defs/strings" }
+								}
+							}
+						}
 					}
 				},
 				"nuget_sha512": {

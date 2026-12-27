@@ -9,6 +9,13 @@ use std::fs;
 use std::io::{Cursor, ErrorKind};
 use std::path::Path;
 
+mod settings;
+
+use settings::{
+    Picks, Recipe, configurations, has_configuration, layers, package_path, platforms,
+    sub_configurations,
+};
+
 pub const BASE: &str = "https://code.dlang.org";
 
 const MEMBER_LIMIT: u64 = 8 << 20;
@@ -16,6 +23,8 @@ const MEMBER_LIMIT: u64 = 8 << 20;
 const ROUNDS: usize = 64;
 
 const SUB_PACKAGE: char = '.';
+
+type Key = (String, String, BTreeMap<&'static str, String>);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Bound {
@@ -37,7 +46,7 @@ impl Range {
             Bound::Any => true,
             Bound::Caret(wanted) => {
                 let zero = Version::parse("0").is_ok_and(|zero| wanted.same_prefix(&zero, 1));
-                version >= wanted && version.same_prefix(wanted, if zero { 2 } else { 1 })
+                version >= wanted && version.same_prefix(wanted, if zero { 3 } else { 1 })
             }
             Bound::Cmp(op, wanted) => match *op {
                 ">=" => version >= wanted,
@@ -124,16 +133,40 @@ struct Fetched {
     releases: BTreeMap<String, Vec<Release>>,
 }
 
-struct Layout {
-    extra: BTreeMap<String, Value>,
-    provides: BTreeSet<String>,
-}
-
 #[derive(Clone)]
 struct Described {
     kept: bool,
-    nested: BTreeMap<String, Vec<Range>>,
+    missing: Option<String>,
+    needs: Needs,
     package: Package,
+}
+
+#[derive(Clone, Default)]
+struct Needs {
+    picks: Picks,
+    ranges: BTreeMap<String, Vec<Range>>,
+}
+
+impl Needs {
+    fn add(
+        &mut self,
+        ranges: BTreeMap<String, Vec<Range>>,
+        picks: BTreeMap<String, String>,
+        owner: &str,
+        platform: &'static str,
+    ) {
+        for (name, more) in ranges {
+            add_ranges(self.ranges.entry(name).or_default(), &more);
+        }
+        for (key, configuration) in picks {
+            let _pick = self
+                .picks
+                .entry(package_name(&key, owner))
+                .or_default()
+                .entry(platform)
+                .or_insert(configuration);
+        }
+    }
 }
 
 impl<'input> Dub<'input> {
@@ -141,6 +174,7 @@ impl<'input> Dub<'input> {
         &self,
         name: &str,
         version: &str,
+        picked: &BTreeMap<&'static str, String>,
         fetched: &mut Fetched,
     ) -> Result<Described, Error> {
         let (base, sub) = split_name(name);
@@ -160,7 +194,7 @@ impl<'input> Dub<'input> {
         let strip_prefix = dx_archive::top_dir(&members.names)
             .unwrap_or_default()
             .to_owned();
-        let path = |file: &str| {
+        let member_path = |file: &str| {
             if strip_prefix.is_empty() {
                 file.to_owned()
             } else {
@@ -189,7 +223,7 @@ impl<'input> Dub<'input> {
                         "the registry lists no sub-package {sub_name} of {base}"
                     ))
                 })?
-        } else if let Some(manifest_bytes) = members.files.get(&path(&self.manifest)) {
+        } else if let Some(manifest_bytes) = members.files.get(&member_path(&self.manifest)) {
             parse_manifest(&self.manifest, manifest_bytes).map_err(failed)?
         } else if relative.iter().any(|member| member == "dub.sdl") {
             self.recipe(base, version, fetched)?
@@ -198,14 +232,35 @@ impl<'input> Dub<'input> {
         } else {
             return Err(failed(format!("has no {}", self.manifest)));
         };
-        let layout = self
-            .layout(name, &manifest, sub.is_some(), &relative)
-            .map_err(failed)?;
-        let nested =
-            package_dependencies(&manifest, base).map_err(|error| failed(error.to_string()))?;
+        let root = match manifest.get("path").and_then(Value::as_str) {
+            Some(path) if sub.is_some() => package_path(".", path).map_err(failed)?,
+            _ => ".".to_owned(),
+        };
+        let mut needs = Needs::default();
+        let mut deps: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+        for &platform in platforms() {
+            let used = layers(&manifest, platform, picked.get(platform), false);
+            let ranges = layer_dependencies(&used, base, |_, _| true)
+                .map_err(|error| failed(error.to_string()))?;
+            let _deps = deps.insert(platform, ranges.keys().cloned().collect());
+            needs.add(ranges, sub_configurations(&used), base, platform);
+        }
+        let layout = Recipe {
+            files: &relative,
+            manifest: &manifest,
+            name,
+            picked,
+            root,
+        }
+        .layout(&deps)
+        .map_err(failed)?;
+        let missing = picked
+            .values()
+            .find(|configuration| !has_configuration(&manifest, configuration))
+            .cloned();
         Ok(Described {
             kept: false,
-            nested: nested.clone(),
+            missing,
             package: Package {
                 name: name.to_owned(),
                 version: version.to_owned(),
@@ -217,71 +272,12 @@ impl<'input> Dub<'input> {
                     platform: String::new(),
                     kind: String::new(),
                 }],
-                deps: nested.into_keys().collect(),
+                deps: needs.ranges.keys().cloned().collect(),
                 provides: layout.provides.into_iter().collect(),
                 dev: false,
                 extra: layout.extra,
             },
-        })
-    }
-
-    fn layout(
-        &self,
-        name: &str,
-        manifest: &Value,
-        is_sub: bool,
-        relative: &[String],
-    ) -> Result<Layout, String> {
-        if manifest.get("targetType").and_then(Value::as_str) == Some("none") {
-            return Ok(Layout {
-                extra: library_extra(&[], &[], &[]),
-                provides: BTreeSet::new(),
-            });
-        }
-        let root = match manifest.get("path").and_then(Value::as_str) {
-            Some(path) if is_sub => package_path(".", path)?,
-            _ => ".".to_owned(),
-        };
-        let paths = |key: &str| -> Result<Vec<String>, String> {
-            manifest_strings(manifest, key)
-                .iter()
-                .map(|path| package_path(&root, path))
-                .collect()
-        };
-        let default = |dirs: &[&str]| -> Vec<String> {
-            dirs.iter()
-                .filter_map(|dir| package_path(&root, dir).ok())
-                .find(|dir| {
-                    relative
-                        .iter()
-                        .any(|member| member.starts_with(&dir_prefix(dir)))
-                })
-                .into_iter()
-                .collect()
-        };
-        let mut source_paths = paths("sourcePaths")?;
-        if source_paths.is_empty() {
-            source_paths = default(&["source", "src"]);
-        }
-        let source_files = paths("sourceFiles")?;
-        if source_paths.is_empty() && source_files.is_empty() {
-            return Err(format!(
-                "has no sourcePaths or sourceFiles in {} and no source or src directory",
-                self.manifest
-            ));
-        }
-        let mut imports = paths("importPaths")?;
-        if imports.is_empty() {
-            imports.clone_from(&source_paths);
-        }
-        let mut string_imports = paths("stringImportPaths")?;
-        if string_imports.is_empty() {
-            string_imports = default(&["views"]);
-        }
-        let srcs = source_globs(&source_paths, &source_files);
-        Ok(Layout {
-            provides: provided_modules(name, &imports, &source_paths, &source_files, relative),
-            extra: library_extra(&imports, &srcs, &string_imports),
+            needs,
         })
     }
 
@@ -384,19 +380,22 @@ impl Resolver for Dub<'_> {
         };
         let manifest = parse_manifest(&self.manifest, read(&self.manifest)?.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let root = parse_dependencies(&manifest)
+        let root = root_needs(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let previous = selections(&scratch.set().join(&self.state))
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         let any = Range::parse("*")?;
+        let default = BTreeMap::new();
         let mut fetched = Fetched::default();
-        let mut described: BTreeMap<(String, String), Described> = BTreeMap::new();
+        let mut described: BTreeMap<Key, Described> = BTreeMap::new();
         let mut chosen: BTreeMap<String, String> = BTreeMap::new();
-        let mut packages: BTreeSet<String> = BTreeSet::new();
+        let mut packages: BTreeSet<Key> = BTreeSet::new();
+        let mut picks: Picks = root.picks.clone();
         let mut settled = false;
         for _ in 0..ROUNDS {
-            let mut wanted: BTreeMap<String, Vec<Range>> = root.clone();
-            let mut queue: Vec<String> = root.keys().cloned().collect();
+            let mut wanted = root.ranges.clone();
+            let mut next_picks = root.picks.clone();
+            let mut queue: Vec<String> = wanted.keys().cloned().collect();
             let mut seen: BTreeSet<String> = BTreeSet::new();
             while let Some(name) = queue.pop() {
                 if !seen.insert(name.clone()) {
@@ -405,12 +404,20 @@ impl Resolver for Dub<'_> {
                 let Some(version) = chosen.get(split_name(&name).0) else {
                     continue;
                 };
-                let Some(found) = described.get(&(name, version.clone())) else {
+                let Some(found) = described.get(&key(&name, version, &picks)) else {
                     continue;
                 };
-                for (dep, ranges) in &found.nested {
+                for (dep, ranges) in &found.needs.ranges {
                     add_ranges(wanted.entry(dep.clone()).or_default(), ranges);
                     queue.push(dep.clone());
+                }
+                for (dep, configurations) in &found.needs.picks {
+                    let known = next_picks.entry(dep.clone()).or_default();
+                    for (platform, configuration) in configurations {
+                        let _pick = known
+                            .entry(*platform)
+                            .or_insert_with(|| configuration.clone());
+                    }
                 }
             }
             let mut limits: BTreeMap<String, Vec<Range>> = BTreeMap::new();
@@ -429,36 +436,44 @@ impl Resolver for Dub<'_> {
                 let version = self.pick(base, ranges, selected, &mut fetched)?;
                 let _unused12 = next.insert(base.clone(), version);
             }
+            let mut names: BTreeSet<Key> = BTreeSet::new();
             for name in wanted.keys() {
                 let Some(version) = next.get(split_name(name).0) else {
                     continue;
                 };
-                if let Entry::Vacant(slot) = described.entry((name.clone(), version.clone())) {
-                    let entry = match old.and_then(|lock| unchanged(lock, name, version)) {
-                        Some(package) => Described {
+                if let Entry::Vacant(slot) = described.entry(key(name, version, &next_picks)) {
+                    let entry = if let Some(package) =
+                        old.and_then(|lock| unchanged(lock, name, version))
+                    {
+                        Described {
                             kept: true,
-                            nested: package
-                                .deps
-                                .iter()
-                                .map(|dep| (dep.clone(), vec![any.clone()]))
-                                .collect(),
+                            missing: None,
+                            needs: Needs {
+                                picks: Picks::new(),
+                                ranges: package
+                                    .deps
+                                    .iter()
+                                    .map(|dep| (dep.clone(), vec![any.clone()]))
+                                    .collect(),
+                            },
                             package: package.clone(),
-                        },
-                        None => self.describe(name, version, &mut fetched)?,
+                        }
+                    } else {
+                        let picked = next_picks.get(name).unwrap_or(&default);
+                        self.describe(name, version, picked, &mut fetched)?
                     };
                     let _unused11 = slot.insert(entry);
                 }
+                let _name = names.insert(key(name, version, &next_picks));
             }
-            let names: BTreeSet<String> = wanted.into_keys().collect();
             if next == chosen && names == packages {
                 settled = true;
-                for (key, entry) in &mut described {
+                for (id, entry) in &mut described {
                     if entry.kept
-                        && names.contains(&key.0)
-                        && next.get(split_name(&key.0).0) == Some(&key.1)
+                        && names.contains(id)
                         && old.is_some_and(|lock| dependency_moved(lock, &entry.package, &next))
                     {
-                        entry.nested = self.describe(&key.0, &key.1, &mut fetched)?.nested;
+                        entry.needs = self.describe(&id.0, &id.1, &id.2, &mut fetched)?.needs;
                         entry.kept = false;
                         settled = false;
                     }
@@ -469,6 +484,7 @@ impl Resolver for Dub<'_> {
             }
             chosen = next;
             packages = names;
+            picks = next_picks;
         }
         if !settled {
             return Err(Error::new(
@@ -481,12 +497,17 @@ impl Resolver for Dub<'_> {
         Ok(Resolution {
             packages: packages
                 .into_iter()
-                .map(|name| {
-                    let version = chosen.get(split_name(&name).0).cloned().unwrap_or_default();
-                    described
-                        .remove(&(name.clone(), version))
-                        .map(|found| found.package)
-                        .ok_or_else(|| Error::new(format!("{name} was chosen but not described")))
+                .map(|id| {
+                    let found = described
+                        .remove(&id)
+                        .ok_or_else(|| Error::new(format!("{} was chosen but not described", id.0)))?;
+                    match found.missing {
+                        Some(configuration) => Err(Error::new(format!(
+                            "package {} {}: has no configuration {configuration}, which subConfigurations names",
+                            id.0, id.1
+                        ))),
+                        None => Ok(found.package),
+                    }
                 })
                 .collect::<Result<_, _>>()?,
         })
@@ -505,42 +526,47 @@ pub fn archive_url(name: &str, version: &str) -> String {
     format!("{BASE}/packages/{name}/{version}.zip")
 }
 
-#[inline]
-pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range>>, Error> {
+fn root_needs(manifest: &Value) -> Result<Needs, Error> {
     let own = manifest
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let is_local = |key: &str, value: &Value| {
+    let is_remote = |key: &str, value: &Value| {
         let base = key.split(':').next().unwrap_or(key);
-        base.is_empty() || base == own || value.get("path").is_some()
+        !(base.is_empty() || base == own || value.get("path").is_some())
     };
-    let mut remote = manifest.clone();
-    if let Some(entries) = remote
-        .get_mut("dependencies")
-        .and_then(Value::as_object_mut)
-    {
-        entries.retain(|key, value| !is_local(key, value));
+    let every: Vec<&Value> = core::iter::once(manifest)
+        .chain(configurations(manifest))
+        .collect();
+    let ranges = layer_dependencies(&every, own, is_remote)?;
+    let mut needs = Needs {
+        picks: Picks::new(),
+        ranges,
+    };
+    for &platform in platforms() {
+        let picks = sub_configurations(&layers(manifest, platform, None, true));
+        needs.add(BTreeMap::new(), picks, own, platform);
     }
-    package_dependencies(&remote, own)
+    Ok(needs)
 }
 
-fn package_dependencies(
-    manifest: &Value,
+fn layer_dependencies<F>(
+    layers: &[&Value],
     owner: &str,
-) -> Result<BTreeMap<String, Vec<Range>>, Error> {
+    is_wanted: F,
+) -> Result<BTreeMap<String, Vec<Range>>, Error>
+where
+    F: Fn(&str, &Value) -> bool,
+{
     let mut deps: BTreeMap<String, Vec<Range>> = BTreeMap::new();
-    let Some(entries) = manifest.get("dependencies").and_then(Value::as_object) else {
-        return Ok(deps);
-    };
-    for (key, value) in entries {
-        let (named, sub) = key.split_once(':').unwrap_or((key, ""));
-        let base = if named.is_empty() { owner } else { named };
-        let name = if sub.is_empty() {
-            base.to_owned()
-        } else {
-            format!("{base}{SUB_PACKAGE}{sub}")
-        };
+    for (key, value) in layers
+        .iter()
+        .filter_map(|layer| layer.get("dependencies")?.as_object())
+        .flatten()
+        .filter(|(key, value)| is_wanted(key, value))
+    {
+        let name = package_name(key, owner);
+        let base = split_name(&name).0;
         let text = match value {
             Value::String(text) => text.as_str(),
             Value::Object(_) if base == owner => "*",
@@ -561,7 +587,7 @@ fn package_dependencies(
         };
         let range =
             Range::parse(text).map_err(|error| Error::new(format!("dependency {key}: {error}")))?;
-        add_ranges(deps.entry(name).or_default(), &[range]);
+        add_ranges(deps.entry(name.clone()).or_default(), &[range]);
     }
     Ok(deps)
 }
@@ -571,6 +597,21 @@ fn add_ranges(ranges: &mut Vec<Range>, more: &[Range]) {
         if !ranges.contains(range) {
             ranges.push(range.clone());
         }
+    }
+}
+
+fn key(name: &str, version: &str, picks: &Picks) -> Key {
+    let picked = picks.get(name).cloned().unwrap_or_default();
+    (name.to_owned(), version.to_owned(), picked)
+}
+
+fn package_name(key: &str, owner: &str) -> String {
+    let (named, sub) = key.split_once(':').unwrap_or((key, ""));
+    let base = if named.is_empty() { owner } else { named };
+    if sub.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}{SUB_PACKAGE}{sub}")
     }
 }
 
@@ -585,111 +626,6 @@ fn sub_package<'recipe>(recipe: &'recipe Value, name: &str) -> Option<&'recipe V
         .as_array()?
         .iter()
         .find(|package| package.get("name").and_then(Value::as_str) == Some(name))
-}
-
-fn package_path(root: &str, path: &str) -> Result<String, String> {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in root.split('/').chain(path.split('/')) {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if parts.pop().is_none() {
-                    return Err(format!("{path} is outside the package"));
-                }
-            }
-            _ => parts.push(part),
-        }
-    }
-    if parts.is_empty() {
-        return Ok(".".to_owned());
-    }
-    Ok(parts.join("/"))
-}
-
-fn dir_prefix(dir: &str) -> String {
-    if dir == "." {
-        String::new()
-    } else {
-        format!("{dir}/")
-    }
-}
-
-fn manifest_strings(manifest: &Value, key: &str) -> Vec<String> {
-    manifest
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|item| item.trim_end_matches('/').to_owned())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn source_globs(source_paths: &[String], source_files: &[String]) -> Vec<String> {
-    let mut srcs = Vec::new();
-    for dir in source_paths {
-        let prefix = dir_prefix(dir);
-        srcs.push(format!("{prefix}**/*.d"));
-        srcs.push(format!("{prefix}**/*.di"));
-    }
-    srcs.extend(source_files.iter().cloned());
-    srcs
-}
-
-fn provided_modules(
-    name: &str,
-    imports: &[String],
-    source_paths: &[String],
-    source_files: &[String],
-    relative: &[String],
-) -> BTreeSet<String> {
-    let mut provides = BTreeSet::new();
-    for dir in imports {
-        let prefix = dir_prefix(dir);
-        for member in relative {
-            let Some(rest) = member.strip_prefix(&prefix) else {
-                continue;
-            };
-            let compiled = source_paths
-                .iter()
-                .any(|source| member.starts_with(&dir_prefix(source)))
-                || source_files.contains(member);
-            if !compiled {
-                continue;
-            }
-            let root = match rest.split_once('/') {
-                Some((root, _)) => root,
-                None => match rest.strip_suffix(".d").or_else(|| rest.strip_suffix(".di")) {
-                    Some(root) => root,
-                    None => continue,
-                },
-            };
-            let _unused2 = provides.insert(root.to_owned());
-        }
-    }
-    if provides.is_empty() {
-        let _unused3 = provides.insert(name.to_owned());
-    }
-    provides
-}
-
-fn library_extra(
-    imports: &[String],
-    srcs: &[String],
-    string_imports: &[String],
-) -> BTreeMap<String, Value> {
-    let mut layout = serde_json::Map::new();
-    let _unused4 = layout.insert("imports".to_owned(), json!(imports));
-    let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
-    if !string_imports.is_empty() {
-        let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
-    }
-    let mut extra = BTreeMap::new();
-    let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
-    extra
 }
 
 fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
@@ -739,7 +675,12 @@ fn dependency_moved(old: &Lock, package: &Package, chosen: &BTreeMap<String, Str
 
 fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
     old.locked(name, version, &archive_url(split_name(name).0, version))
-        .filter(|package| package.extra.contains_key("d_library"))
+        .filter(|package| {
+            package
+                .extra
+                .get("d_library")
+                .is_some_and(|library| library.get("configurable").is_none())
+        })
 }
 
 fn selections(path: &Path) -> Result<BTreeMap<String, String>, Error> {

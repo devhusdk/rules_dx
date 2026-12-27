@@ -25,10 +25,21 @@ How each package builds:
 - Its own `dependencies` become its deps.
 - `sourcePaths`, `sourceFiles`, `importPaths` and `stringImportPaths` in its
   `dub.json` set the sources and imports.
-- Without `sourcePaths`, the `source` or `src` directory is used.
+- Without `sourcePaths`, the `source` and `src` directories are used, without
+  the program's main file.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
-- `configurations`, `versions`, `libs` and `excludedSourceFiles` are ignored. A
-  package that needs one of them to compile or link, such as `openssl`, fails.
+- Only `.d` files are compiled. A `.di` file is there to import.
+- Its first configuration that fits your platform and is not a program is used.
+  To pick another one, name it in the `subConfigurations` of your `dub.json`,
+  as you do for DUB.
+- `versions`, `excludedSourceFiles`, `lflags` and the system libraries in
+  `libs` are used, for each platform.
+- Any other library in `libs`, such as `ssl`, `pq` or `sqlite3`, is left out,
+  because DUB takes it from your machine. Put a `cc_library` that provides it
+  in the `deps` of your `d_binary`, or the link fails.
+- `dflags`, `buildOptions`, `preBuildCommands`, `preGenerateCommands` and C or
+  object files in `sourceFiles` are ignored. A package that needs one of them
+  to compile or link fails.
 
 A `path` dependency and a sub-package of your own project are not locked: put
 the `d_library` of that directory in `deps`. A `repository` dependency fails. A

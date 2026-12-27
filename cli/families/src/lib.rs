@@ -608,6 +608,16 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
 }
 
 #[inline]
+#[must_use]
+pub fn platforms(language: &str) -> Vec<String> {
+    shipped()
+        .into_iter()
+        .filter(|manifest| manifest.name == language)
+        .flat_map(|manifest| manifest.platforms)
+        .collect()
+}
+
+#[inline]
 pub fn quality_languages() -> &'static [QualityFiles] {
     static ALL: OnceLock<Vec<QualityFiles>> = OnceLock::new();
     ALL.get_or_init(|| merge_quality(shipped()))

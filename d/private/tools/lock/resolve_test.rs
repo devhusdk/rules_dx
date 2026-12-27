@@ -163,6 +163,7 @@ mod tests {
         let catalog = Catalog(&[
             ("lib", "~master", LIB),
             ("lib", "0.9.0", LIB),
+            ("lib", "0.9.1", LIB),
             ("lib", "1.2.0", LIB),
             ("lib", "1.2.9", LIB),
             ("lib", "1.10.0", LIB),
@@ -185,7 +186,7 @@ mod tests {
             (">=1.2.0 <1.10.0", "1.2.9"),
             (">= 1.2.0 < 1.10.0", "1.2.9"),
             (">1.2.9 <=1.10.0", "1.10.0"),
-            ("<1.2.0", "0.9.0"),
+            ("<1.2.0", "0.9.1"),
             (">=2.0.0-rc.1 <2.0.0", "2.0.0-rc.10"),
             (">=2.0.0-rc.1 <2.0.0-rc.10", "2.0.0-rc.9"),
             ("~>1.2-rc.1", "1.10.0"),
@@ -297,7 +298,7 @@ mod tests {
             ),
             (
                 &[("dub.json", "{}"), ("lib/lib.d", "")][..],
-                "package lib 1.0.0: has no sourcePaths or sourceFiles in dub.json and no source or src directory",
+                "package lib 1.0.0: has no sourcePaths or sourceFiles in its recipe and no source or src directory",
             ),
             (
                 &[
@@ -330,7 +331,7 @@ mod tests {
                 &["lib", "top"][..],
                 json!({
                     "imports": ["source"],
-                    "srcs": ["source/**/*.d", "source/**/*.di"],
+                    "srcs": ["source/**/*.d"],
                     "string_imports": ["views"],
                 }),
             ),
@@ -344,10 +345,10 @@ mod tests {
                     ("include/decl.di", ""),
                     ("source/ignored.d", ""),
                 ][..],
-                &["one"][..],
+                &["decl", "one"][..],
                 json!({
                     "imports": ["include", "code"],
-                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                    "srcs": ["code/**/*.d"],
                     "string_imports": ["text"],
                 }),
             ),
@@ -364,6 +365,11 @@ mod tests {
                 json!({"imports": ["."], "srcs": ["only.d"]}),
             ),
             (
+                &[("dub.json", "{}"), ("source/bindings/c.di", "")][..],
+                &["bindings"][..],
+                json!({"imports": ["source"]}),
+            ),
+            (
                 &[
                     ("dub.sdl", "sourcePaths \"code\""),
                     (REGISTRY_RECIPE, "{\"sourcePaths\": [\"code\"]}"),
@@ -372,7 +378,7 @@ mod tests {
                 &["one"][..],
                 json!({
                     "imports": ["code"],
-                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                    "srcs": ["code/**/*.d"],
                 }),
             ),
         ] {
@@ -387,6 +393,249 @@ mod tests {
             assert_eq!(package.provides, provides);
             assert_eq!(package.extra.get("d_library"), Some(&layout));
         }
+    }
+
+    fn packages(manifest: &str, catalog: &Catalog<'_>) -> Vec<Value> {
+        let dir = set(manifest);
+        assert_eq!(lock(dir.path(), catalog), Ok(Outcome::Written));
+        locked_packages(dir.path())
+    }
+
+    fn locked_packages(dir: &Path) -> Vec<Value> {
+        let hub = dx_families::hub("dub").expect("dub is registered");
+        let text = fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        Lock::from_json(&text)
+            .expect("json")
+            .packages
+            .iter()
+            .map(|package| json!([package.name, package.deps, package.extra.get("d_library")]))
+            .collect()
+    }
+
+    #[test]
+    fn the_build_settings_of_a_recipe_are_locked() {
+        const LINUX: [&str; 2] = ["linux_arm64", "linux_x86_64"];
+        const WINDOWS: [&str; 2] = ["windows_arm64", "windows_x86_64"];
+        for (recipe, want) in [
+            (
+                r#"{"versions": ["One", "Two"], "versions-ldc": ["Ldc"], "versions-dmd": ["Dmd"]}"#,
+                json!({"versions": ["One", "Two", "Ldc"]}),
+            ),
+            (
+                r#"{"versions-posix": ["P"], "versions-windows": ["W"]}"#,
+                json!({"settings": [
+                    {"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"], "versions": ["P"]},
+                    {"platforms": WINDOWS, "versions": ["W"]},
+                ]}),
+            ),
+            (
+                r#"{"versions-linux-x86_64": ["A"], "versions-osx-aarch64-ldc": ["B"], "versions-x86": ["C"]}"#,
+                json!({"settings": [
+                    {"platforms": ["linux_x86_64"], "versions": ["A"]},
+                    {"platforms": ["macos_arm64"], "versions": ["B"]},
+                ]}),
+            ),
+            (
+                r#"{"libs-linux": ["dl", "ssl"], "libs-windows": ["Ws2_32"], "lflags-linux": ["-lm", "--gc-sections", "-L/opt/lib", "$HOME"], "lflags-osx": ["-framework", "Cocoa"]}"#,
+                json!({"settings": [
+                    {"platforms": LINUX, "linkopts": ["-ldl", "-lm", "-Wl,--gc-sections"]},
+                    {"platforms": ["macos_arm64"], "linkopts": ["-Wl,-framework,Cocoa"]},
+                    {"platforms": WINDOWS, "linkopts": ["/DEFAULTLIB:ws2_32.lib"]},
+                ]}),
+            ),
+            (
+                r#"{"excludedSourceFiles": ["source/lib/w*.d"]}"#,
+                json!({"exclude": ["source/lib/win.d"]}),
+            ),
+            (
+                r#"{"excludedSourceFiles-posix": ["source/lib/win.d"]}"#,
+                json!({"srcs": null, "settings": [
+                    {
+                        "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+                        "exclude": ["source/lib/win.d"],
+                        "srcs": ["source/**/*.d"],
+                    },
+                    {"platforms": WINDOWS, "srcs": ["source/**/*.d"]},
+                ]}),
+            ),
+            (
+                r#"{"mainSourceFile": "source/lib/win.d"}"#,
+                json!({"exclude": ["source/lib/win.d"]}),
+            ),
+            (
+                r#"{"configurations": [
+                    {"name": "app", "targetType": "executable", "versions": ["App"]},
+                    {"name": "win", "platforms": ["windows"], "versions": ["Win"]},
+                    {"name": "library", "versions": ["Library"]},
+                    {"name": "other", "versions": ["Other"]}
+                ]}"#,
+                json!({"configurable": true, "settings": [
+                    {"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"], "versions": ["Library"]},
+                    {"platforms": WINDOWS, "versions": ["Win"]},
+                ]}),
+            ),
+        ] {
+            let catalog = Catalog(&[(
+                "lib",
+                "1.0.0",
+                &[
+                    ("dub.json", recipe),
+                    ("source/lib/a.d", ""),
+                    ("source/lib/win.d", ""),
+                ],
+            )]);
+            let mut library = json!({
+                "imports": ["source"],
+                "srcs": ["source/**/*.d"],
+            });
+            for (key, value) in want.as_object().expect("object") {
+                if value.is_null() {
+                    let _srcs = library.as_object_mut().expect("object").remove(key);
+                } else {
+                    library[key] = value.clone();
+                }
+            }
+            assert_eq!(
+                packages(r#"{"dependencies": {"lib": "*"}}"#, &catalog),
+                [json!(["lib", [], library])],
+                "{recipe}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_default_program_file_is_left_out_of_a_library() {
+        let catalog = Catalog(&[(
+            "lib",
+            "1.0.0",
+            &[
+                ("dub.json", "{}"),
+                ("source/app.d", ""),
+                ("source/lib.d", ""),
+            ],
+        )]);
+        assert_eq!(
+            packages(r#"{"dependencies": {"lib": "*"}}"#, &catalog),
+            [json!(["lib", [], {
+                "exclude": ["source/app.d"],
+                "imports": ["source"],
+                "srcs": ["source/**/*.d"],
+            }])]
+        );
+    }
+
+    const DRIVER: &str = r#"{"configurations": [
+        {"name": "epoll", "platforms": ["linux"], "versions": ["Epoll"], "dependencies": {"poll": "*"}},
+        {"name": "select", "versions": ["Select"]},
+        {"name": "libasync", "versions": ["Async"], "dependencies": {"async": "*"}}
+    ]}"#;
+
+    const DRIVER_USER: &str =
+        r#"{"dependencies": {"driver": "*"}, "subConfigurations": {"driver": "select"}}"#;
+
+    #[test]
+    fn configurations_choose_the_dependencies() {
+        const PLAIN: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        let catalog = Catalog(&[
+            ("async", "1.0.0", PLAIN),
+            ("poll", "1.0.0", PLAIN),
+            (
+                "driver",
+                "1.0.0",
+                &[("dub.json", DRIVER), ("source/driver.d", "")],
+            ),
+            (
+                "user",
+                "1.0.0",
+                &[("dub.json", DRIVER_USER), ("source/user.d", "")],
+            ),
+        ]);
+        let plain = |name: &str| {
+            json!([name, [], {
+                "imports": ["source"], "srcs": ["source/**/*.d"],
+            }])
+        };
+        let driver = |deps: &[&str], fields: &Value| {
+            let mut library = json!({
+                "configurable": true,
+                "imports": ["source"],
+                "srcs": ["source/**/*.d"],
+            });
+            for (key, value) in fields.as_object().expect("object") {
+                library[key] = value.clone();
+            }
+            json!(["driver", deps, library])
+        };
+        let default = driver(
+            &["poll"],
+            &json!({"settings": [
+                {"platforms": ["linux_arm64", "linux_x86_64"], "deps": ["poll"], "versions": ["Epoll"]},
+                {"platforms": ["macos_arm64", "windows_arm64", "windows_x86_64"], "versions": ["Select"]},
+            ]}),
+        );
+        let select = driver(&[], &json!({"versions": ["Select"]}));
+        let asynchronous = driver(&["async"], &json!({"versions": ["Async"]}));
+        let user = json!(["user", ["driver"], {
+            "configurable": true, "imports": ["source"], "srcs": ["source/**/*.d"],
+        }]);
+        for (manifest, want) in [
+            (
+                r#"{"dependencies": {"driver": "*"}}"#,
+                vec![default, plain("poll")],
+            ),
+            (
+                r#"{"dependencies": {"user": "*"}}"#,
+                vec![select, user.clone()],
+            ),
+            (
+                r#"{"dependencies": {"user": "*"}, "subConfigurations": {"driver": "libasync"}}"#,
+                vec![plain("async"), asynchronous, user],
+            ),
+            (
+                r#"{"configurations": [{"name": "first"}, {"name": "second", "dependencies": {"poll": "*"}}]}"#,
+                vec![plain("poll")],
+            ),
+        ] {
+            assert_eq!(packages(manifest, &catalog), want, "{manifest}");
+        }
+    }
+
+    #[test]
+    fn a_changed_choice_of_configuration_updates_the_lock() {
+        let catalog = Catalog(&[(
+            "driver",
+            "1.0.0",
+            &[
+                (
+                    "dub.json",
+                    r#"{"configurations": [{"name": "a", "versions": ["A"]}, {"name": "b", "versions": ["B"]}]}"#,
+                ),
+                ("source/driver.d", ""),
+            ],
+        )]);
+        let dir = set(r#"{"dependencies": {"driver": "*"}}"#);
+        for (configuration, want) in [("a", "A"), ("b", "B")] {
+            fs::write(
+                dir.path().join("dub.json"),
+                format!(
+                    r#"{{"dependencies": {{"driver": "*"}}, "subConfigurations": {{"driver": "{configuration}"}}}}"#
+                ),
+            )
+            .expect("manifest");
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+            let found = locked_packages(dir.path());
+            assert_eq!(found[0][2]["versions"], json!([want]), "{configuration}");
+        }
+        fs::write(
+            dir.path().join("dub.json"),
+            r#"{"dependencies": {"driver": "*"}, "subConfigurations": {"driver": "gone"}}"#,
+        )
+        .expect("manifest");
+        let error = lock(dir.path(), &catalog).expect_err("refused");
+        assert_eq!(
+            error.to_string(),
+            "package driver 1.0.0: has no configuration gone, which subConfigurations names"
+        );
     }
 
     #[test]
@@ -475,19 +724,19 @@ mod tests {
             found,
             [
                 json!(["web", "1.0.0", ["web.text"], ["web"], {
-                    "imports": ["source"], "srcs": ["source/**/*.d", "source/**/*.di"],
+                    "imports": ["source"], "srcs": ["source/**/*.d"],
                 }]),
                 json!(["web.http", "1.0.0", ["web", "web.text", "wire.core"], ["http"], {
-                    "imports": ["http"], "srcs": ["http/**/*.d", "http/**/*.di"],
+                    "imports": ["http"], "srcs": ["http/**/*.d"],
                 }]),
-                json!(["web.old", "1.0.0", ["web.text"], [], {"imports": [], "srcs": []}]),
+                json!(["web.old", "1.0.0", ["web.text"], [], {}]),
                 json!(["web.text", "1.0.0", [], ["text"], {
                     "imports": ["text/source"],
-                    "srcs": ["text/source/**/*.d", "text/source/**/*.di"],
+                    "srcs": ["text/source/**/*.d"],
                     "string_imports": ["text/views"],
                 }]),
                 json!(["wire.core", "1.4.0", [], ["wire"], {
-                    "imports": ["core/src"], "srcs": ["core/src/**/*.d", "core/src/**/*.di"],
+                    "imports": ["core/src"], "srcs": ["core/src/**/*.d"],
                 }]),
             ]
         );

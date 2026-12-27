@@ -3,7 +3,7 @@
 load("//core/pins:dx_d.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
-visibility(["//core/tests", "//d/private", "//d/tests", "//tools/ci"])
+visibility(["//core/tests", "//d/private", "//d/private/lock", "//d/tests", "//tools/ci"])
 
 _PINS = DATA
 

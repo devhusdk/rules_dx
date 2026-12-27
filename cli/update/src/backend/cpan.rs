@@ -20,6 +20,10 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
             command.extend(modules.iter().map(String::as_str));
             Ok(BackendPlan::Sequence(vec![
                 Run {
+                    argv: carton_argv(workspace, set, head, &["install", "--deployment"])?,
+                    env: carton_env(set)?,
+                },
+                Run {
                     argv: carton_argv(workspace, set, head, &command)?,
                     env: carton_env(set)?,
                 },

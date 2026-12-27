@@ -1,11 +1,12 @@
 use crate::DepcheckError;
 use crate::consistency;
-use crate::dep_key::normalize_dep_key;
-use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, manifest_text, powershell, rust};
+use crate::ecosystem::{
+    ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, powershell, rust,
+};
 use crate::entry::entry_lines;
-use crate::usage;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use dx_ecosystems::{Ecosystem, Language};
+use serde_json::Value;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,15 +19,11 @@ pub struct DeclaredDep {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
+    Indirect,
     Path,
     Registry,
+    Toolchain,
     Workspace,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnusedDep {
-    pub line: usize,
-    pub name: String,
 }
 
 fn declaration_line(eco: Language, manifest: &Path, text: &str, raw: &str) -> usize {
@@ -41,17 +38,20 @@ fn declaration_line(eco: Language, manifest: &Path, text: &str, raw: &str) -> us
 pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, DepcheckError> {
     let text = manifest_text(manifest)?;
     let deps = consistency::own_deps(eco, manifest, &text)?;
-    let ignored = native_ignores(eco, &text)?;
-    let origins = if eco == Language::Rust {
-        rust::origins(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
-    } else {
-        BTreeMap::new()
+    let origins = match eco {
+        Language::Rust => {
+            rust::origins(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
+        }
+        Language::Go => go::origins(&text)?,
+        Language::Haskell => deps
+            .keys()
+            .filter(|name| haskell::ships_with_ghc(name))
+            .map(|name| (name.clone(), Origin::Toolchain))
+            .collect(),
+        _ => BTreeMap::new(),
     };
     let mut out = Vec::new();
     for (key, info) in &deps {
-        if ignored.contains(key) {
-            continue;
-        }
         let line = declaration_line(eco, manifest, &text, &info.raw);
         let hub = if info.package.is_empty() {
             info.raw.clone()
@@ -116,103 +116,28 @@ pub fn declares_unmanaged(registry: &str, manifest: &Path) -> Result<bool, Depch
 }
 
 #[inline]
-pub fn find_unused(
-    eco: Language,
-    manifest: &Path,
-    sources: &Path,
-    used: &[String],
-) -> Result<Vec<UnusedDep>, DepcheckError> {
-    let text = manifest_text(manifest)?;
-    let deps = consistency::own_deps(eco, manifest, &text)?;
-    let mut ignored: BTreeSet<String> = used
-        .iter()
-        .map(|name| normalize_dep_key(eco, name))
-        .collect();
-    ignored.extend(native_ignores(eco, &text)?);
-    let names: Vec<String> = deps.keys().cloned().collect();
-    let usages = usage::find_usages(eco, sources, &names)?;
-    let mut out = Vec::new();
-    for (key, info) in &deps {
-        let usage = usages.get(key).copied().unwrap_or_default();
-        if usage.src || usage.test || usage.build || ignored.contains(key) {
-            continue;
-        }
-        out.push(UnusedDep {
-            name: info.raw.clone(),
-            line: declaration_line(eco, manifest, &text, &info.raw),
-        });
-    }
-    Ok(out)
+pub fn declares_roles(manifest: &Path) -> Result<bool, DepcheckError> {
+    ansible::declares_roles(manifest)
 }
 
-fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, DepcheckError> {
-    let parse = || toml::from_str::<toml::Value>(text).map_err(DepcheckError::manifest_toml(text));
-    let names = match eco {
-        Language::Rust => {
-            let data = parse()?;
-            let mut names = string_list(
-                data.get("package")
-                    .and_then(|value| value.get("metadata"))
-                    .and_then(|value| value.get("cargo-machete"))
-                    .and_then(|value| value.get("ignored")),
-            );
-            names.extend(string_list(
-                data.get("workspace")
-                    .and_then(|value| value.get("metadata"))
-                    .and_then(|value| value.get("cargo-machete"))
-                    .and_then(|value| value.get("ignored")),
-            ));
-            names
-        }
-        Language::Python => string_list(
-            parse()?
-                .get("tool")
-                .and_then(|value| value.get("deptry"))
-                .and_then(|value| value.get("per_rule_ignores"))
-                .and_then(|value| value.get("DEP002")),
-        ),
-        Language::Js
-        | Language::Ts
-        | Language::Go
-        | Language::Java
-        | Language::Kotlin
-        | Language::Scala
-        | Language::Csharp
-        | Language::Fsharp
-        | Language::Cc
-        | Language::Ruby
-        | Language::Perl
-        | Language::Zig
-        | Language::Julia
-        | Language::Dart
-        | Language::Php
-        | Language::Elixir
-        | Language::Erlang
-        | Language::Fortran
-        | Language::Dlang
-        | Language::Haskell
-        | Language::Swift
-        | Language::Powershell
-        | Language::Lua
-        | Language::Ocaml
-        | Language::Ansible => Vec::new(),
+#[inline]
+pub fn may_run_commands(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, DepcheckError> {
+    let settings: &[&[&str]] = match ecosystem {
+        Ecosystem::Npm => &[&["scripts"]],
+        Ecosystem::Composer => &[&["scripts"], &["config", "allow-plugins"]],
+        _ => return Ok(false),
     };
-    Ok(names
-        .iter()
-        .map(|name| normalize_dep_key(eco, name))
-        .collect())
-}
-
-fn string_list(value: Option<&toml::Value>) -> Vec<String> {
-    value
-        .and_then(|found| found.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect()
+    let data = manifest_json(&manifest_text(manifest)?)?;
+    Ok(settings.iter().any(|path| {
+        let found = path
+            .iter()
+            .try_fold(&data, |value, field| value.get(field));
+        found.is_some_and(|value| match *value {
+            Value::Object(ref entries) => !entries.is_empty(),
+            Value::Bool(allowed) => allowed,
+            _ => false,
         })
-        .unwrap_or_default()
+    }))
 }
 
 #[cfg(test)]
@@ -230,27 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn cargo_machete_ignored_is_not_reported() {
-        for scope in ["package", "workspace"] {
-            let dir = dx_test_scratch::tempdir("dx-depcheck-");
-            write_file(
-                dir.path(),
-                cargo_toml(),
-                &format!(
-                    "[{scope}.metadata.cargo-machete]\nignored = [\"cc\"]\n\n[dependencies]\nserde = \"1\"\ncc = \"1\"\n"
-                ),
-            );
-            let manifest = dir.path().join(cargo_toml());
-            let found = find_unused(Language::Rust, &manifest, dir.path(), &[]).expect("unused");
-            let names: Vec<&str> = found.iter().map(|item| item.name.as_str()).collect();
-            assert_eq!(names, vec!["serde"], "{scope}");
-            let got = declared(Language::Rust, &manifest).expect("declared");
-            assert!(got.iter().all(|item| item.name != "cc"), "{scope}");
-        }
-    }
-
-    #[test]
-    fn a_peer_dependency_is_neither_unused_nor_declared() {
+    fn a_peer_dependency_is_not_declared() {
         let dir = dx_test_scratch::tempdir("dx-depcheck-");
         let package_json = Ecosystem::Npm.manifest_name();
         write_file(
@@ -259,9 +164,6 @@ mod tests {
             "{\"dependencies\": {\"vue\": \"^3\"}, \"peerDependencies\": {\"react\": \">=16\"}}",
         );
         let manifest = dir.path().join(package_json);
-        let found = find_unused(Language::Js, &manifest, dir.path(), &[]).expect("unused");
-        let unused: Vec<&str> = found.iter().map(|item| item.name.as_str()).collect();
-        assert_eq!(unused, ["vue"]);
         let got = declared(Language::Js, &manifest).expect("declared");
         let names: Vec<&str> = got.iter().map(|item| item.name.as_str()).collect();
         assert_eq!(names, ["vue"]);
@@ -329,44 +231,68 @@ mod tests {
     }
 
     #[test]
-    fn deptry_dep002_ignore_is_not_reported() {
+    fn a_dependency_says_its_line_and_whether_the_manifest_asks_for_it() {
         let dir = dx_test_scratch::tempdir("dx-depcheck-");
-        write_file(
-            dir.path(),
-            pyproject(),
-            "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"Requests>=2\", \"attrs>=1\"]\n\n[tool.deptry.per_rule_ignores]\nDEP002 = [\"requests\"]\n",
-        );
-        let manifest = dir.path().join(pyproject());
-        let found = find_unused(Language::Python, &manifest, dir.path(), &[]).expect("unused");
-        let names: Vec<&str> = found.iter().map(|item| item.name.as_str()).collect();
-        assert_eq!(names, vec!["attrs"]);
-    }
-
-    fn pyproject() -> &'static str {
-        Ecosystem::Uv.manifest_name()
+        for (language, file, text, want) in [
+            (
+                Language::Go,
+                Ecosystem::Go.manifest_name(),
+                "module x\n\ngo 1.25\n\nrequire example.com/a v1.0.0\nrequire example.com/b v1.0.0 // indirect\nrequire example.com/tool v1.0.0\n\ntool example.com/tool/cmd\n",
+                [
+                    ("example.com/a", 5, Origin::Registry),
+                    ("example.com/b", 6, Origin::Indirect),
+                    ("example.com/tool", 7, Origin::Indirect),
+                ],
+            ),
+            (
+                Language::Haskell,
+                "x.cabal",
+                "cabal-version: 3.0\nname: x\nversion: 1\nlibrary\n  build-depends:\n    aeson,\n    base,\n    text\n",
+                [
+                    ("aeson", 6, Origin::Registry),
+                    ("base", 7, Origin::Toolchain),
+                    ("text", 8, Origin::Toolchain),
+                ],
+            ),
+        ] {
+            write_file(dir.path(), file, text);
+            let got = declared(language, &dir.path().join(file)).expect(file);
+            let found: Vec<_> = got
+                .iter()
+                .map(|dep| (dep.name.as_str(), dep.line, dep.origin))
+                .collect();
+            assert_eq!(found, want, "{file}");
+        }
     }
 
     #[test]
-    fn unused_crate_is_reported_with_its_line() {
+    fn a_manifest_says_whether_a_script_or_plugin_may_run() {
         let dir = dx_test_scratch::tempdir("dx-depcheck-");
-        write_file(
-            dir.path(),
-            cargo_toml(),
-            "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\ncodegen = \"1\"\n",
-        );
-        write_file(dir.path(), "src/lib.rs", "use serde::Serialize;\n");
-        write_file(dir.path(), "build.rs", "fn main() { codegen::run(); }\n");
-        let manifest = dir.path().join(cargo_toml());
-        let found = find_unused(Language::Rust, &manifest, dir.path(), &[]).expect("find unused");
-        assert_eq!(
-            found,
-            vec![UnusedDep {
-                line: 6,
-                name: "regex".into()
-            }]
-        );
-        let remaining = find_unused(Language::Rust, &manifest, dir.path(), &["regex".into()])
-            .expect("find unused");
-        assert_eq!(remaining, Vec::<UnusedDep>::new());
+        for (ecosystem, text, want) in [
+            (Ecosystem::Npm, r#"{"scripts": {"lint": "eslint"}}"#, true),
+            (Ecosystem::Npm, r#"{"scripts": {}}"#, false),
+            (Ecosystem::Npm, "{}", false),
+            (Ecosystem::Composer, r#"{"scripts": {"t": "phpunit"}}"#, true),
+            (
+                Ecosystem::Composer,
+                r#"{"config": {"allow-plugins": {"a/b": true}}}"#,
+                true,
+            ),
+            (
+                Ecosystem::Composer,
+                r#"{"config": {"allow-plugins": true}}"#,
+                true,
+            ),
+            (
+                Ecosystem::Composer,
+                r#"{"config": {"sort-packages": true}}"#,
+                false,
+            ),
+        ] {
+            write_file(dir.path(), ecosystem.manifest_name(), text);
+            let path = dir.path().join(ecosystem.manifest_name());
+            assert_eq!(may_run_commands(ecosystem, &path).expect(text), want, "{text}");
+        }
+        assert!(!may_run_commands(Ecosystem::Cargo, &dir.path().join("absent")).expect("no scripts"));
     }
 }

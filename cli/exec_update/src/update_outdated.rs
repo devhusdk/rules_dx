@@ -1,5 +1,6 @@
 use super::chosen::choose_beside_builtins;
 use super::dep_edit::configured_kind;
+use super::update_graph::Graph;
 use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;
@@ -367,10 +368,11 @@ impl Compared {
         query: &dyn QueryRunner,
         startup: &[String],
     ) -> Self {
+        let graph = Graph::new(workspace, query, startup, resolved);
         let mut compared = Self::default();
-        let read = update_unused::find(workspace, resolved, query, startup).and_then(|unused| {
+        let read = update_unused::find(&graph, resolved).and_then(|unused| {
             compared.unused = unused;
-            update_unused::find_missing(workspace, resolved, query, startup)
+            update_unused::find_missing(&graph, resolved)
         });
         match read {
             Ok(missing) => compared.missing = missing,
@@ -3053,7 +3055,6 @@ pub(crate) mod tests {
             "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
         );
         let graph = GraphRules {
-            hub: "",
             rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
         };
         for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {

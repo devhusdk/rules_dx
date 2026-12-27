@@ -29,11 +29,3 @@ DEPENDENCIES
 
 BUNDLED WITH
    2.5.0
--- ruby/ok_used/hello.rb --
-require "rspec"
-
-module Hello
-  def self.hello(name)
-    "hello #{name}"
-  end
-end

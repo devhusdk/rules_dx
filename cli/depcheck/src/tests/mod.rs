@@ -7,5 +7,4 @@ mod parser_errors;
 mod python;
 mod rust_go;
 mod support;
-mod usage;
 mod versions;

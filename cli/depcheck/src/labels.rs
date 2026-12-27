@@ -2,6 +2,7 @@ use crate::ecosystem::common::lock_json;
 use crate::ecosystem::python::normalize_py;
 use crate::{DeclaredDep, DepcheckError};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cmp::Reverse;
 use dx_ecosystems::{Ecosystem, pep503_name};
 use dx_lockfiles::pnpm::{self, Dependency};
 use dx_lockfiles::{Error, cargo, hub, pubspec_lock, uv};
@@ -15,7 +16,9 @@ const NPM_STORE: &str = ".aspect_rules_js/node_modules/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubLabels {
-    separator: &'static str,
+    ecosystem: Ecosystem,
+    local: BTreeSet<String>,
+    modules: BTreeMap<String, String>,
     packages: BTreeMap<String, String>,
 }
 
@@ -29,11 +32,12 @@ impl HubLabels {
         go_repositories: &BTreeMap<&str, &str>,
     ) -> Result<Self, DepcheckError> {
         let path = workspace.join(lock);
+        let mut local = BTreeSet::new();
+        let mut modules = BTreeMap::new();
         let packages = match ecosystem {
             Ecosystem::Ansible
             | Ecosystem::Bicep
             | Ecosystem::Composer
-            | Ecosystem::Cpan
             | Ecosystem::Dub
             | Ecosystem::Fpm
             | Ecosystem::Hex
@@ -41,13 +45,25 @@ impl HubLabels {
             | Ecosystem::Opam
             | Ecosystem::PowerShell
             | Ecosystem::SwiftPm
-            | Ecosystem::Zig => parsed(&path, hub::packages)?
-                .into_iter()
-                .map(|package| (format!("//{}", package.name), package.name))
-                .collect(),
+            | Ecosystem::Zig => one_directory_each(&path)?,
             Ecosystem::Bazel => BTreeMap::new(),
             Ecosystem::Cabal => cabal(&lock_json(&path)?)?,
-            Ecosystem::Cargo => cargo(&parsed(&path, cargo::packages)?, declared),
+            Ecosystem::Cargo => {
+                let locked = parsed(&path, cargo::packages)?;
+                local.extend(
+                    locked
+                        .iter()
+                        .filter(|package| package.source.is_none())
+                        .map(|package| package.name.clone()),
+                );
+                cargo(&locked, declared)
+            }
+            Ecosystem::Cpan => {
+                for (package, provided) in parsed(&path, hub::provides)? {
+                    modules.extend(provided.into_iter().map(|name| (name, package.clone())));
+                }
+                one_directory_each(&path)?
+            }
             Ecosystem::Go => {
                 let file =
                     dx_gomod::parse_mod(&lock_text(&path)?).map_err(DepcheckError::LockParse)?;
@@ -65,12 +81,30 @@ impl HubLabels {
                 .map(|name| (format!("//:{name}"), name.clone()))
                 .collect(),
             Ecosystem::Maven => maven(&lock_json(&path)?)?,
-            Ecosystem::Npm => npm(lock, parsed(&path, pnpm::lock)?.unwrap_or_default()),
+            Ecosystem::Npm => {
+                let locked = parsed(&path, pnpm::lock)?.unwrap_or_default();
+                local.extend(locked.links.iter().map(|link| link.name.clone()));
+                npm(lock, locked)
+            }
             Ecosystem::Nuget => nuget(&lock_json(&path)?)?,
-            Ecosystem::Pub => parsed(&path, pubspec_lock::packages)?
-                .into_iter()
-                .map(|package| (format!("//:{}", package.name), package.name))
-                .collect(),
+            Ecosystem::Pub => {
+                let locked = parsed(&path, pubspec_lock::packages)?;
+                local.extend(
+                    locked
+                        .iter()
+                        .filter(|package| {
+                            matches!(
+                                package.source,
+                                pubspec_lock::Source::Path(_) | pubspec_lock::Source::Sdk
+                            )
+                        })
+                        .map(|package| package.name.clone()),
+                );
+                locked
+                    .into_iter()
+                    .map(|package| (format!("//:{}", package.name), package.name))
+                    .collect()
+            }
             Ecosystem::Ruby => parsed(&path, hub::packages)?
                 .into_iter()
                 .flat_map(|package| {
@@ -82,37 +116,98 @@ impl HubLabels {
                     .map(|label| (label, package.name.clone()))
                 })
                 .collect(),
-            Ecosystem::Uv => parsed(&path, uv::lock)?
-                .packages
-                .into_iter()
-                .map(|package| {
-                    (
-                        format!("//{}", normalize_py(&package.name)),
-                        pep503_name(&package.name),
-                    )
-                })
-                .collect(),
-        };
-        let separator = if ecosystem == Ecosystem::Cargo {
-            "__"
-        } else {
-            "/"
+            Ecosystem::Uv => {
+                let locked = parsed(&path, uv::lock)?.packages;
+                local.extend(
+                    locked
+                        .iter()
+                        .filter(|package| {
+                            matches!(
+                                package.source,
+                                uv::Source::Directory(_)
+                                    | uv::Source::Editable(_)
+                                    | uv::Source::Path(_)
+                                    | uv::Source::Virtual(_)
+                            )
+                        })
+                        .map(|package| pep503_name(&package.name)),
+                );
+                locked
+                    .into_iter()
+                    .map(|package| {
+                        (
+                            format!("//{}", normalize_py(&package.name)),
+                            pep503_name(&package.name),
+                        )
+                    })
+                    .collect()
+            }
         };
         Ok(Self {
-            separator,
+            ecosystem,
+            local,
+            modules,
             packages,
         })
     }
 
     #[must_use]
     #[inline]
+    pub fn is_local(&self, package: &str) -> bool {
+        self.local.contains(package)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn label_of(&self, package: &str) -> Option<&str> {
+        self.packages
+            .iter()
+            .filter(|&(label, name)| name == package && label.starts_with("//"))
+            .map(|(label, _)| label.as_str())
+            .min_by_key(|&label| (label.len(), Reverse(label)))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn locked(&self, dep: &DeclaredDep) -> Option<&str> {
+        if let Some(package) = self.modules.get(&dep.hub) {
+            return Some(package);
+        }
+        let wanted = self.folded(&dep.hub);
+        self.packages
+            .values()
+            .map(String::as_str)
+            .find(|package| self.folded(package) == wanted)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn knows(&self, package: &str) -> bool {
+        self.packages.values().any(|known| known == package)
+    }
+
+    fn folded(&self, package: &str) -> String {
+        match self.ecosystem {
+            Ecosystem::Cargo => package.to_lowercase().replace('_', "-"),
+            Ecosystem::Uv => pep503_name(package),
+            _ => package.to_lowercase(),
+        }
+    }
+
+    #[must_use]
+    #[inline]
     pub fn package(&self, label: &Label<'_>) -> Option<&str> {
+        let separator = if self.ecosystem == Ecosystem::Cargo {
+            "__"
+        } else {
+            "/"
+        };
         let repository = label
             .repo_name()
             .and_then(|name| name.rsplit('+').next())
             .map(|name| format!("@{name}"));
         let names = store_entry(label.name).unwrap_or_else(|| {
-            with_parents(label.name, self.separator)
+            with_parents(label.name, separator)
                 .map(str::to_owned)
                 .collect()
         });
@@ -120,7 +215,7 @@ impl HubLabels {
             .into_iter()
             .map(|target| format!("//{}:{target}", label.package));
         let directories =
-            with_parents(label.package, self.separator).map(|directory| format!("//{directory}"));
+            with_parents(label.package, separator).map(|directory| format!("//{directory}"));
         repository
             .into_iter()
             .chain(targets)
@@ -151,6 +246,13 @@ fn with_parents<'path>(
     core::iter::successors(Some(path), move |inner| {
         inner.rsplit_once(separator).map(|(parent, _)| parent)
     })
+}
+
+fn one_directory_each(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
+    Ok(parsed(path, hub::packages)?
+        .into_iter()
+        .map(|package| (format!("//{}", package.name), package.name))
+        .collect())
 }
 
 fn lock_text(path: &Path) -> Result<String, DepcheckError> {

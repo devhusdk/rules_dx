@@ -66,10 +66,10 @@ fn go_repositories(
     let modules = load_modules(workspace, &refused)?;
     let mut pins = of_modules(&modules, ModuleFile::go_deps_pins)?;
     pins.retain(|pin| go_set_name(pin.isolated) == set.name);
-    let names: BTreeMap<&str, &str> = of_modules(&modules, ModuleFile::go_deps_repo_names)?
-        .into_iter()
-        .filter(|entry| go_set_name(entry.isolated) == set.name)
-        .map(|entry| (entry.path, entry.name))
+    let names = repository_names(&modules, &set.name)?;
+    let names = names
+        .iter()
+        .map(|(path, name)| (path.as_str(), name.as_str()))
         .collect();
     let mut found = BTreeSet::new();
     for manifest in &set.manifests {
@@ -87,6 +87,25 @@ fn go_repositories(
         );
     }
     Ok(found)
+}
+
+fn repository_names(
+    modules: &[ModuleFile],
+    set: &str,
+) -> Result<BTreeMap<String, String>, DependencySetsError> {
+    Ok(of_modules(modules, ModuleFile::go_deps_repo_names)?
+        .into_iter()
+        .filter(|entry| go_set_name(entry.isolated) == set)
+        .map(|entry| (entry.path.to_owned(), entry.name.to_owned()))
+        .collect())
+}
+
+#[inline]
+pub fn go_repository_names(
+    workspace: &Path,
+    set: &str,
+) -> Result<BTreeMap<String, String>, DependencySetsError> {
+    repository_names(&load_modules(workspace, &refused)?, set)
 }
 
 fn of_modules<'file, Item>(

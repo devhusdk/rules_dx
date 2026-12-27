@@ -197,7 +197,10 @@ public static class DotnetPlatformDump
             $"Public namespaces of Microsoft.AspNetCore.App ({framework}).",
             Framework(Path.GetDirectoryName(typeof(WebApplication).Assembly.Location)!)
         );
-        var fs = Render($"Namespaces and modules of FSharp.Core ({typeof(Microsoft.FSharp.Core.Unit).Assembly.GetName().Version!.ToString(3)}).", FSharpCore());
+        var fs = Render(
+            $"Namespaces and modules of FSharp.Core ({typeof(Microsoft.FSharp.Core.Unit).Assembly.GetName().Version!.ToString(3)}).",
+            FSharpCore()
+        );
         var mode = args.Length > 0 ? args[0] : "";
         if (mode == "--write")
         {

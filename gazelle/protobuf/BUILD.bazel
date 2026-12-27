@@ -66,6 +66,8 @@ go_test(
         "api/v1",
         "java_app",
         "cc_app",
+        "json/src/test/protobuf/json/v1",
+        "json/src/test/java/com/example/json",
     ]
 ]
 
@@ -86,6 +88,8 @@ starlark_library(
         "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/java_app:BUILD.bazel",
+        "//gazelle/protobuf/tests/roundtrip/json/src/test/java/com/example/json:BUILD.bazel",
+        "//gazelle/protobuf/tests/roundtrip/json/src/test/protobuf/json/v1:BUILD.bazel",
     ],
 )
 

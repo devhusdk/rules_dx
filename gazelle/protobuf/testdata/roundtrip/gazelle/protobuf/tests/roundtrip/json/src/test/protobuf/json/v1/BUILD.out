@@ -1,0 +1,37 @@
+load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
+load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+package(default_visibility = ["//visibility:public"])
+
+protobuf_library(
+    name = "v1_proto",
+    testonly = True,
+    srcs = [
+        "annotations.proto",
+        "bag.proto",
+    ],
+    strip_import_prefix = "/gazelle/protobuf/tests/roundtrip/json/src/test/protobuf",
+)
+
+py_proto_library(
+    name = "v1_py_proto",
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [":v1_proto"],
+)
+
+java_proto_library(
+    name = "v1_java_proto",
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [":v1_proto"],
+)
+
+cc_proto_library(
+    name = "v1_cc_proto",
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [":v1_proto"],
+)

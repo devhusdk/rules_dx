@@ -1,0 +1,13 @@
+load("@rules_dx//java:defs.bzl", "java_test")
+
+package(default_visibility = ["//visibility:public"])
+
+java_test(
+    name = "bag_test",
+    srcs = ["BagTest.java"],
+    test_class = "com.example.json.BagTest",
+    deps = [
+        "//gazelle/protobuf/tests/roundtrip/json/src/test/protobuf/json/v1:v1_java_proto",
+        "@maven//:junit_junit",  # keep
+    ],
+)

@@ -101,7 +101,7 @@ pub(super) fn wire_module<'tree>(
         wiring.info(env.err, note);
     }
     let unlocked = unlocked.manifests;
-    let mut seeded_cargo = false;
+    let mut seeded_cargo = Vec::new();
     let mut uv_closure = None;
     for found in &unlocked {
         let UnlockedManifest { dir, manifest } = found;
@@ -124,7 +124,7 @@ pub(super) fn wire_module<'tree>(
         } else if *manifest == manifest_of(Ecosystem::Cargo) {
             match dx_atomic_fs::write_atomic(&workspace.join(&lock), b"") {
                 Ok(()) => {
-                    seeded_cargo = true;
+                    seeded_cargo.push(found);
                     wiring.wrote();
                 }
                 Err(error) => {
@@ -170,12 +170,11 @@ pub(super) fn wire_module<'tree>(
     );
     let unread_locks = seed_lock_builds(env.tree, apply, env.err, &mut wiring);
     wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
-    if seeded_cargo
-        && !unread_locks
-            .iter()
-            .any(|lock| lock == Ecosystem::Cargo.lockfile())
-    {
-        fill_cargo_lock(request, env, &mut wiring);
+    for found in seeded_cargo {
+        let lock = found.beside(Ecosystem::Cargo.lockfile());
+        if !unread_locks.contains(&lock) {
+            fill_cargo_lock(request, env, &mut wiring, found, &lock);
+        }
     }
     (wiring, Some(unlocked))
 }
@@ -610,18 +609,17 @@ pub(super) fn fill_cargo_lock(
     request: &GenerateRequest,
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
+    found: &UnlockedManifest,
+    lock: &str,
 ) {
     let repo = match dx_module_bazel::rules_dx_repo(env.workspace) {
         Ok(repo) => repo,
         Err(error) => {
-            wiring.failed(
-                env.err,
-                format!("{} not written: {error}", Ecosystem::Cargo.lockfile()),
-            );
+            wiring.failed(env.err, format!("{lock} not written: {error}"));
             return;
         }
     };
-    let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
+    let manifest = env.workspace.join(found.path());
     let argv = backend::cargo_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
         &repo,
@@ -632,7 +630,7 @@ pub(super) fn fill_cargo_lock(
         env.workspace,
         env.err,
         wiring,
-        Ecosystem::Cargo.lockfile(),
+        lock,
         "cargo generate-lockfile",
         env.runner.run(&argv, env.workspace, &[]),
     );

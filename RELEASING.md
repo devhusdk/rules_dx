@@ -6,6 +6,8 @@ You need `gh` on `PATH`, logged in to `devhusdk/rules_dx` with rights to push ta
 
 ## 1. Rehearse on main
 
+On Windows, the release workflow accepts the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) for its test project, in dry runs too. Read the license first, and run the workflow only if you accept it.
+
 A dry run builds and checks every release file without uploading anything. Run it on `main` before you bump the version:
 
 ```sh
@@ -35,6 +37,8 @@ It also points these pins at a commit of `main`:
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret`, `remote-cache-helper` and `free-disk-report` action pins
 
 The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main` or update your checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run it again.
+
+Last, it refreshes `MODULE.bazel.lock`.
 
 Open a pull request with the result and merge it to `main`.
 
@@ -124,6 +128,12 @@ It skips this when `main` is no longer at `0.0.1`.
 CI on that pull request fails when `main` builds a runtimes archive other than the one the tag published, and names its platforms. Find what changed the archive between the tag and `main` before you merge.
 
 ## 6. Publish
+
+For a `v0.0.x` release, put the `archive_override` that users need in the notes. Step 7 says why. Take its `integrity`, `strip_prefix` and `url` from `source.json` in the draft:
+
+```sh
+gh release download v0.0.1 --pattern source.json --output -
+```
 
 Open the draft on GitHub, check the notes and files, and publish it.
 

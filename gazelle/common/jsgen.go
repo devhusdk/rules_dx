@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -29,7 +30,7 @@ type JSNaming struct {
 	Language    string
 	LibraryKind string
 	TestKind    string
-	NodeTypes   string
+	Typed       bool
 	Exts        []string
 	ModuleName  func(src string) string
 	IsTest      func(src string) bool
@@ -104,7 +105,7 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			Test:    naming.IsTest(src),
 			Imports: packagesOf(refs),
 			Entry:   entry,
-			Refs:    naming.resolvable(refs),
+			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}
 	return sources
@@ -150,10 +151,29 @@ func needsNodeTypes(refs []ImportRef) bool {
 	})
 }
 
-func (n JSNaming) resolvable(refs []ImportRef) []ImportRef {
+func (n JSNaming) resolvable(c *config.Config, refs []ImportRef) []ImportRef {
 	out := JSImportRefs(refs)
-	if n.NodeTypes != "" && needsNodeTypes(refs) {
-		out = append(out, ImportRef{Spec: n.NodeTypes, Root: n.NodeTypes, Optional: true})
+	if !n.Typed {
+		return out
+	}
+	var types []string
+	if needsNodeTypes(refs) {
+		types = append(types, nodeTypes)
+	}
+	for _, ref := range refs {
+		if ref.Relative {
+			continue
+		}
+		name := typesPackage(ref.Root)
+		if declared, _ := ExternalLabels(c, "npm", name); len(declared) > 0 {
+			types = append(types, name)
+		}
+	}
+	slices.Sort(types)
+	for _, name := range slices.Compact(types) {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return ref.Root == name }) {
+			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
+		}
 	}
 	return out
 }

@@ -53,7 +53,7 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, co
 		out.Partial = out.Partial || open || loadsComputed(file.Content)
 		refs = append(refs, compiled(file.Name, found)...)
 	}
-	out.Imports = WrapRefImportSet(n.resolvable(slices.DeleteFunc(refs, func(ref ImportRef) bool {
+	out.Imports = WrapRefImportSet(n.resolvable(args.Config, slices.DeleteFunc(refs, func(ref ImportRef) bool {
 		return ref.Relative && slices.ContainsFunc(ModuleNames(ref.Root), func(name string) bool { return own[name] })
 	})))
 	return out

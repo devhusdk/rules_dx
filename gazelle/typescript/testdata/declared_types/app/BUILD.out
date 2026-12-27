@@ -1,0 +1,43 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/vite",
+        "//:tsconfig",
+    ],
+)
+
+typescript_library(
+    name = "read",
+    srcs = ["read.ts"],
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/clsx",
+    ],
+)
+
+typescript_library(
+    name = "slug",
+    srcs = ["slug.ts"],
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@scope/pkg",
+        "//:node_modules/@types/lodash.kebabcase",
+        "//:node_modules/@types/scope__pkg",
+        "//:node_modules/lodash.kebabcase",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

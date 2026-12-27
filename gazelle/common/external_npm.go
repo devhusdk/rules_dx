@@ -69,6 +69,22 @@ func NpmPackageName(spec string) string {
 	return parts[0]
 }
 
+const (
+	typesScope = "@types/"
+	nodeTypes  = typesScope + "node"
+)
+
+func typesPackage(spec string) string {
+	if IsNodeBuiltin(spec) {
+		return nodeTypes
+	}
+	name := NpmPackageName(spec)
+	if strings.HasPrefix(name, typesScope) {
+		return name
+	}
+	return typesScope + strings.ReplaceAll(strings.TrimPrefix(name, "@"), "/", "__")
+}
+
 func (m *npmManifest) Lookup(_, name string) ([]label.Label, string) {
 	pkg := NpmPackageName(name)
 	if !m.packages[pkg] {

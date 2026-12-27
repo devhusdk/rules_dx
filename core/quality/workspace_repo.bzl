@@ -32,6 +32,12 @@ _JS_IMPORTS = ["from", "import", "import(", "require("]
 
 _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
 
+_YAML_EMPTY = ["", "null", "~"]
+
+_YAML_UNREADABLE = ["*", "?", "[", "{", "<%", "://"]
+
+_YAML_UNREADABLE_START = ["&", "!", "|", ">"]
+
 _MAX_ENTRIES = 1000000
 
 _BASES = {
@@ -157,6 +163,70 @@ def _js_imports(text):
                     found.append(value)
     return found
 
+def _yaml_text(line):
+    return "" if line.strip().startswith("#") else line.partition(" #")[0].strip()
+
+def _yaml_item(value):
+    value = value.strip()
+    quote = value[:1]
+    if len(value) > 1 and quote in ["\"", "'"] and value.endswith(quote):
+        return value[1:-1]
+    return value
+
+def _yaml_block(key, text):
+    """Lists the texts of a top-level key of a YAML file, the one beside the key first."""
+    found = []
+    inside = False
+    for line in text.splitlines():
+        content = _yaml_text(line)
+        if not content:
+            continue
+        name, colon, value = content.partition(":")
+        in_flow = inside and found[0].startswith("[") and not found[-1].endswith("]")
+        indented = line[0] in " \t"
+        continues = indented or content.startswith("<%") or (content + " ").startswith("- ")
+        if in_flow or (inside and continues):
+            found.append(content)
+        elif colon and not indented and value[:1] in ["", " ", "\t"] and _yaml_item(name) == key:
+            inside = True
+            found.append(value.strip())
+        else:
+            inside = False
+    return [content for content in found if content]
+
+def _yaml_values(key, text):
+    lines = _yaml_block(key, text)
+    joined = " ".join(lines)
+    if joined.startswith("["):
+        items = joined[1:].removesuffix("]").split(",")
+    elif (joined + " ").startswith("- "):
+        items = []
+        for line in lines:
+            if (line + " ").startswith("- "):
+                items.append(line[1:])
+            else:
+                items[-1] += " " + line
+    else:
+        items = [joined]
+    return [item for item in [_yaml_item(item) for item in items] if item not in _YAML_EMPTY]
+
+def is_unreadable_yaml(value):
+    """Returns whether a YAML value is more than a plain path: a glob, a URL, a tag, an anchor, a block or ERB."""
+    return bool(
+        [part for part in _YAML_UNREADABLE if part in value] or
+        [start for start in _YAML_UNREADABLE_START if value.startswith(start)],
+    )
+
+def _yaml_paths(key, suffix, text):
+    values = _yaml_values(key, text)
+    if not suffix:
+        return values
+    return [
+        value if is_unreadable_yaml(value) or value.endswith(suffix) else value + suffix
+        for value in values
+        if value.startswith(".") or is_unreadable_yaml(value)
+    ]
+
 def imported_packages(text):
     """Lists the packages that the imports of a JavaScript file name, without subpaths and `node:` modules."""
     packages = {}
@@ -173,12 +243,15 @@ def links_package(package, manifest, build):
     return "npm_link_all_packages(" in build or "\"node_modules/%s\"" % package in build
 
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>` or `js` reference spec in a config file; TOML keys count above the first table, JSON values and JavaScript imports that name a package do not count."""
+    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>` or `js` reference spec in a config file; TOML keys count above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix."""
     syntax, _, key = spec.partition(":")
     if syntax == "js":
         return [value for value in _js_imports(text) if value.startswith(".")]
     if syntax == "json":
         return _json_paths(key, text)
+    if syntax == "yaml":
+        name, _, suffix = key.partition(":")
+        return _yaml_paths(name, suffix, text)
     found = []
     for line in text.splitlines():
         line = line.strip()
@@ -360,7 +433,7 @@ def _package_labels(rctx, text, folder):
     return [label for label in labels if label]
 
 def _binding(rctx, tool, file, given):
-    """Returns the tool_binding() of one config: the files it names, through other configs too for a tool that extends its base; given lists files the repo makes itself."""
+    """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
     if not tool.config.references:
         return tool_binding(file)
     found = {}
@@ -380,11 +453,13 @@ def _binding(rctx, tool, file, given):
         folder = current.rpartition("/")[0]
         if "js" in tool.config.references:
             packages.update({label: True for label in _package_labels(rctx, text, folder)})
-        for value in [value for spec in tool.config.references for value in referenced_paths(spec, text)]:
+        for spec, value in [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]:
             path = normalized(value, folder)
             problem = ""
             files = []
-            if path == None:
+            if spec.startswith("yaml:") and is_unreadable_yaml(value):
+                problem = "dx reads only a plain path here, no glob, URL, anchor or ERB"
+            elif path == None:
                 problem = "it points outside the repo"
             elif bases_at(path) or path in given:
                 files = bases_at(path) or [path]
@@ -395,7 +470,7 @@ def _binding(rctx, tool, file, given):
                 files = _files_under(rctx, path)
                 if not files:
                     problem = "no such file or directory in the workspace"
-                elif tool.config.extend_base and files == [path]:
+                elif files == [path]:
                     pending.append(path)
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))

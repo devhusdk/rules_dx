@@ -11,6 +11,10 @@ TOOLS = [
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],
+            files = [".rubocop.yml", ".config/.rubocop.yml", ".config/rubocop/config.yml"],
+            ext = "yml",
+            comment = "#",
+            references = ["yaml:inherit_from", "yaml:require:.rb"],
             ships_config = True,
         ),
         severity = severity(default = "warning", categories = {"Security/": "error"}),

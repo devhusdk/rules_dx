@@ -64,6 +64,8 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - For a tool whose row in `core/quality/tool_defs.bzl` sets `extend_base`, dx writes a root file that extends the base. dx compares the file with the text it last wrote, in `.cache/dx/config/<tool>/root.*`, to notice an edit.
 - `dx sync` links the npm packages the shipped ESLint config imports next to that base, only when a selected language runs eslint.
 - For every other tool, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- The user's config replaces the shipped one, unless it extends the base.
+- Bazel binds each file a config names, and the files those name. A name that dx can't read or find fails that tool. dx never skips it silently.
 - `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. When a Go linter runs, it also lists every `go.mod`, for its Go version. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy. When the user owns no `biome.json`, Bazel makes a root one itself, because Biome matches the paths in a config from the folder of its root config.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
 

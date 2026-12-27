@@ -1,10 +1,10 @@
 package lg_test
 
 import (
+	"rules_dx/go/tests/fixtures/xtest_helper/hook"
 	"testing"
 
 	lg "rules_dx/go/tests/fixtures/xtest_helper"
-	"rules_dx/go/tests/fixtures/xtest_helper/hook"
 )
 
 func TestHelperSharesTheLibraryUnderTest(t *testing.T) {

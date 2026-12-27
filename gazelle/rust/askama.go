@@ -44,8 +44,8 @@ func askamaTemplates(c *config.Config, rel string) ([]string, error) {
 	case err != nil:
 		return nil, err
 	default:
-		if err := toml.Unmarshal(content, &settings); err != nil {
-			return nil, err
+		if parseErr := toml.Unmarshal(content, &settings); parseErr != nil {
+			return nil, parseErr
 		}
 		files = append(files, askamaConfig)
 	}
@@ -58,19 +58,19 @@ func askamaTemplates(c *config.Config, rel string) ([]string, error) {
 			continue
 		}
 		top := path.Join(rel, dir)
-		err := common.WalkDir(c, top, func(name string, entry fs.DirEntry, err error) error {
+		walked := common.WalkDir(c, top, func(name string, entry fs.DirEntry, walkErr error) error {
 			switch {
-			case errors.Is(err, fs.ErrNotExist) && name == top:
+			case errors.Is(walkErr, fs.ErrNotExist) && name == top:
 				return nil
-			case err != nil:
-				return err
+			case walkErr != nil:
+				return walkErr
 			case !entry.IsDir() && !common.Excluded(c, name):
 				files = append(files, relativeTo(rel, name))
 			}
 			return nil
 		})
-		if err != nil {
-			return nil, err
+		if walked != nil {
+			return nil, walked
 		}
 	}
 	return files, nil

@@ -4,7 +4,7 @@ load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_man
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS", "ndk_kept", "ndk_toolchain_build")
-load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "newest_build_tools", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 
@@ -186,6 +186,7 @@ def _request(**kwargs):
         enabled = True,
         extra_packages = [],
         mirror = "",
+        use_android_home = False,
     )
     return struct(**{key: kwargs.get(key, getattr(base, key)) for key in [
         "accept_licenses",
@@ -193,6 +194,7 @@ def _request(**kwargs):
         "enabled",
         "extra_packages",
         "mirror",
+        "use_android_home",
     ]})
 
 def _deleted_ndk_inputs(host):
@@ -333,6 +335,14 @@ def _android_checks():
         [["android: api_level %d is not pinned; want one of %s" % (level, ", ".join([str(pinned) for pinned in levels]))] for level in [levels[0] - 1, levels[-1] + 1]],
     ))
     checks.append(expect_equal("pinned api level passes", request_errors(_request(api_level = 32)), []))
+    checks.append(expect_equal("an installed sdk takes any api level", request_errors(_request(api_level = levels[-1] + 1, use_android_home = True)), []))
+    for case, versions, want in [
+        ("the newest installed build-tools win", ["35.0.0", "36.10.0", "36.9.0"], "36.10.0"),
+        ("previews and other folders are skipped", ["35.0.1", "36.0.0-rc1", ".DS_Store"], "35.0.1"),
+        ("build-tools that are too old are not offered", ["34.0.0", "30.0.3"], ""),
+        ("no build-tools", [], ""),
+    ]:
+        checks.append(expect_equal(case, newest_build_tools(versions), want))
     checks.append(expect_equal("platform artifact errors", artifact_errors(PLATFORM_ARTIFACTS, "", False), []))
     checks.append(expect_equal("platform-tools artifact errors", artifact_errors(PLATFORM_TOOLS_ARTIFACTS, PLATFORM_TOOLS_ARCHIVE_PREFIX), []))
     checks.append(expect_equal("emulator artifact errors", artifact_errors(EMULATOR_ARTIFACTS, ""), []))
@@ -364,7 +374,7 @@ def _android_checks():
     checks.append(expect_equal("app sdk macos x86_64 takes the universal build-tools", macos_x64_sdk[0].artifact, BUILD_TOOLS_ARTIFACTS["macos_arm64"]))
     checks.append(expect_equal("app sdk macos x86_64 takes the universal platform-tools", macos_x64_sdk[2].artifact, PLATFORM_TOOLS_ARTIFACTS["macos_arm64"]))
     checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
-    checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(_request(api_level = 33)), {
+    checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(33), {
         "__api_levels__": '"33"',
         "__build_tools_directory__": BUILD_TOOLS,
         "__build_tools_version__": BUILD_TOOLS,

@@ -43,6 +43,7 @@ android.toolchain(
   emulator, a download of 350 to 490 MB without a system image.
 - `mirror`: an `https` base URL to download the packages from.
 - `enabled`: `False` turns the SDK downloads off.
+- `use_android_home`: `True` builds with your own SDK, as shown below.
 
 The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
 `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
@@ -59,27 +60,19 @@ Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
 Google ships no SDK for Linux arm64, so Bazel skips the Android targets
 there, and no emulator for Windows arm64.
 
-To build with the SDK in `ANDROID_HOME` instead, declare it as a toolchain
-in your root `BUILD.bazel`. It needs build-tools 35.0.0 or newer:
+To build with an Android SDK you installed yourself, set
+`use_android_home`. Android targets then use the SDK in `ANDROID_HOME`:
 
 ```python
-toolchain(
-    name = "android_sdk",
-    toolchain = "@androidsdk//:sdk",
-    toolchain_type = "@rules_android//toolchains/android_sdk:toolchain_type",
+android.toolchain(
+    api_level = 36,
+    use_android_home = True,
 )
 ```
 
-Then register it in your root `MODULE.bazel`:
-
-```python
-bazel_dep(name = "rules_android", version = "0.8.2")
-
-android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
-use_repo(android_sdk_repository, "androidsdk")
-
-register_toolchains("//:android_sdk")
-```
+The SDK needs `platform-tools`, build-tools 35.0.0 or newer and the platform
+of your `api_level`, which can then be any level you installed. The NDK and
+the tools in `dx_android_sdk` other than `android_jar` stay downloads.
 
 `rules_android` resolves its Maven dependencies from the
 `rules_android_maven` install. The lock, raised versions and exclusions in

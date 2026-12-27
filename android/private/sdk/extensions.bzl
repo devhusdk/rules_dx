@@ -3,7 +3,7 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("//core:license.bzl", "accepted_ids")
 load("//core:repo.bzl", "hub_repo")
-load(":app_sdk_repo.bzl", "android_app_sdk_repo")
+load(":app_sdk_repo.bzl", "android_app_sdk_repo", "android_home_sdk_repo")
 load(":build_tools_repo.bzl", "android_build_tools_repo")
 load(":emulator_repo.bzl", "android_emulator_repo")
 load(":ndk_repo.bzl", "android_ndk_repo")
@@ -30,6 +30,16 @@ def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
 
 def _declare_app_sdk(request, license_error):
     """Declares the @androidsdk replacement rules_android's SDK template builds on."""
+    android_app_sdk_hub_repo(
+        name = APP_SDK_HUB_NAME,
+        build = app_sdk_hub_build(APP_SDK_FILES_NAME, sdk_level(request)) if request.enabled else "",
+    )
+    if request.enabled and request.use_android_home:
+        android_home_sdk_repo(
+            name = APP_SDK_FILES_NAME,
+            api_level = sdk_level(request),
+        )
+        return
     host_dirs = {}
     mirror = request.mirror if request.mirror != "" else DEFAULT_MIRROR
     for host in sorted(SDK_HOSTS.keys()):
@@ -43,11 +53,7 @@ def _declare_app_sdk(request, license_error):
         name = APP_SDK_FILES_NAME,
         host_dirs = host_dirs,
         license_error = license_error,
-        substitutions = app_sdk_substitutions(request),
-    )
-    android_app_sdk_hub_repo(
-        name = APP_SDK_HUB_NAME,
-        build = app_sdk_hub_build(APP_SDK_FILES_NAME, sdk_level(request)) if request.enabled else "",
+        substitutions = app_sdk_substitutions(sdk_level(request)),
     )
 
 def _android_impl(module_ctx):
@@ -81,7 +87,7 @@ def _android_impl(module_ctx):
             _declare(android_ndk_repo, ndk_repository_name(host), NDK_ARTIFACTS[host], "ndk", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host, prebuilt = NDK_PREBUILT[host])
         for host in sorted({SDK_HOSTS[cell]: True for cell in repos["build_tools"].keys()}.keys()):
             _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[host], "build-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host)
-        for level in sorted(repos["platform"].keys()):
+        for level in [] if request.use_android_home else sorted(repos["platform"].keys()):
             _declare(android_platform_repo, repos["platform"][level], PLATFORM_ARTIFACTS[level], "platform", mirror, license_error)
         for host in sorted({SDK_HOSTS[cell]: True for cell in repos.get("platform_tools", {}).keys()}.keys()):
             _declare(android_platform_tools_repo, platform_tools_repository_name(host), PLATFORM_TOOLS_ARTIFACTS[host], "platform-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host)
@@ -121,6 +127,10 @@ android = module_extension(
             "mirror": attr.string(
                 doc = "Https base URL that SDK archives are downloaded from.",
                 default = "",
+            ),
+            "use_android_home": attr.bool(
+                doc = "Whether Android targets build with the SDK installed in ANDROID_HOME.",
+                default = False,
             ),
         }),
     },

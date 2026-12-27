@@ -150,7 +150,6 @@ scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
-use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
@@ -177,7 +176,7 @@ scala_library(
 To build everything in one command with another version, pass the flag:
 
 ```sh
-bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+bazel build --@rules_dx//scala:scala_version=2.12.21 //...
 ```
 
 ## Platforms

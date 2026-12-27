@@ -11,6 +11,12 @@ exports_files([
 
 module_srcs(name = "module_srcs")
 
+alias(
+    name = "scala_version",
+    actual = "@rules_scala_config//:scala_version",
+    visibility = ["//visibility:public"],
+)
+
 json_library(
     name = "json_files",
     srcs = ["pins.json"],

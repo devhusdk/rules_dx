@@ -25,6 +25,8 @@ const RUN: &str = include_str!("../../../../docs/cli/commands/run.md");
 const STATUS: &str = include_str!("../../../../docs/cli/commands/status.md");
 const SYNC: &str = include_str!("../../../../docs/cli/commands/sync.md");
 const TEST: &str = include_str!("../../../../docs/cli/commands/test.md");
+const ADD: &str = include_str!("../../../../docs/cli/commands/add.md");
+const REMOVE: &str = include_str!("../../../../docs/cli/commands/remove.md");
 const UPDATE: &str = include_str!("../../../../docs/cli/commands/update.md");
 const UPGRADE: &str = include_str!("../../../../docs/cli/commands/upgrade.md");
 const WATCH: &str = include_str!("../../../../docs/cli/commands/watch.md");
@@ -54,6 +56,8 @@ fn page(command: Command) -> &'static str {
         Command::Sync => SYNC,
         Command::Test => TEST,
         Command::Update => UPDATE,
+        Command::Add => ADD,
+        Command::Remove => REMOVE,
         Command::Upgrade => UPGRADE,
         Command::Watch => WATCH,
         Command::Worktree => WORKTREE,

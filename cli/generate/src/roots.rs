@@ -295,8 +295,11 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
     if unread.is_empty() {
         return Ok(None);
     }
+    let Some(entries) = path_io::if_exists(fs::read_dir(root)).map_err(io_error(root))? else {
+        return Ok(None);
+    };
     let mut found = None;
-    for entry in fs::read_dir(root).map_err(io_error(root))? {
+    for entry in entries {
         let entry = entry.map_err(io_error(root))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if unread.iter().any(|pattern| {

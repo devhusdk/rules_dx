@@ -1,0 +1,1 @@
+python_binary "fixed_bin" in written/BUILD.bazel does not build, and Bazel skips it in a pattern such as //...: its dep_group "one" does not have all of @pypi//idna

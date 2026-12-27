@@ -20,8 +20,14 @@ fn ruby_set() -> ResolvedSet {
 
 #[test]
 fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
-    let plan =
-        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", false, &no_head()).expect("plan");
+    let plan = plan_ruby_lock(
+        Path::new("/ws"),
+        &ruby_set(),
+        Some("rake"),
+        false,
+        &no_head(),
+    )
+    .expect("plan");
     assert_eq!(plan.dir, "app");
     assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
@@ -39,12 +45,21 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
             "rake"
         ]
     );
+    let unnamed =
+        plan_ruby_lock(Path::new("/ws"), &ruby_set(), None, false, &no_head()).expect("plan");
+    assert_eq!(unnamed.argv, plan.argv[..plan.argv.len() - 2]);
 }
 
 #[test]
 fn ruby_lock_refuses_offline() {
     assert!(matches!(
-        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", true, &no_head()),
+        plan_ruby_lock(
+            Path::new("/ws"),
+            &ruby_set(),
+            Some("rake"),
+            true,
+            &no_head()
+        ),
         Err(BackendError::OfflineRequired { .. })
     ));
 }

@@ -572,6 +572,14 @@ fn uv_projects_are_named_by_hub_and_directory() {
 }
 
 #[test]
+fn a_uv_hub_named_after_its_folder_names_its_set() {
+    let module = format!(
+        "{UV_EXT}uv.project(hub_name = \"pypi_apps_api\", lock = \"//apps/api:uv.lock\", pyproject = \"//apps/api:pyproject.toml\")\nuv.project(hub_name = \"deps\", lock = \"//web:uv.lock\", pyproject = \"//web:pyproject.toml\")\n"
+    );
+    assert_eq!(found(&module, &[]).names(), ["deps-web", "pypi_apps_api"]);
+}
+
+#[test]
 fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
     let whole = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
     let locks: [(&str, Option<&[u8]>); 4] = [

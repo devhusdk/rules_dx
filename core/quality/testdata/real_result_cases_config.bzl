@@ -28,6 +28,7 @@ _MISSPELLED = {
     "nix": "nix",
     "pkl": "pkl",
     "typst": "typ",
+    "yaml": "yaml",
 }
 
 CONFIG_CASES = [
@@ -128,6 +129,8 @@ CONFIG_CASES = [
     split_case("shellcheck", "lint", "shell", "library_clean", "//core/quality/testdata/file_libraries:shell_clean", "core/quality/testdata/real_clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_dirty", "//core/quality/testdata/file_libraries:shell_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_extensionless_dirty", "//core/quality/testdata/file_libraries:shell_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("ast_grep", "lint", "jsonc", "json_suppressed", "//core/quality/testdata/file_libraries:json_suppressed", "core/quality/testdata/file_libraries/suppressed.jsonc", "biome_suppression", config = "default"),
+    split_case("prettier", "format", "json5", "json5_dirty", "//core/quality/testdata:fixture_real_json5_dirty", "core/quality/testdata/real_dirty.json5", "file is not formatted", config = "default"),
     split_case("gplint", "lint", "gherkin", "dirty", "//core/quality/testdata/steady_sources:gherkin_dirty", "core/quality/testdata/steady_sources/dirty.feature", "no-unnamed-features", config = "default"),
 ] + [
     split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")

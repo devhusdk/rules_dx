@@ -119,6 +119,8 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
         | Command::Check
         | Command::Clean
         | Command::Lock
+        | Command::Add
+        | Command::Remove
         | Command::Update
         | Command::Sync
         | Command::Watch

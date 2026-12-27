@@ -1138,9 +1138,9 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have.
+// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have. A folder without a package.json, such as the $app that SvelteKit generates, names the files of the project beside it, which only a copy has.
 fn is_package(rel: &str, path: &Path) -> bool {
-    rel.split('/').any(|part| part == "node_modules") && path.is_dir()
+    rel.split('/').any(|part| part == "node_modules") && path.join("package.json").is_file()
 }
 
 fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {

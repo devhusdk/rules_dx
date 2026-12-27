@@ -31,6 +31,7 @@ _AST_GREP_CLASSES = {
         "html_template",
         "java",
         "javascript",
+        "jupyter",
         "kotlin",
         "kubernetes",
         "latex",

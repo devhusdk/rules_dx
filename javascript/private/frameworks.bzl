@@ -189,7 +189,7 @@ _dx_framework_inputs = rule(
     attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
 )
 
-def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
+def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
     inputs = list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
@@ -202,11 +202,11 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
         resource_set = "mem_2g",
         name = name,
         srcs = inputs + [":" + name + "_dx_inputs"],
-        args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
+        args = [builder, outs[0], config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
         env = {"VITE_TOOL_INPUTS": name + "_dx_inputs.txt"},
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
-        out_dirs = [out],
+        out_dirs = outs,
         tool = tool,
         visibility = visibility,
         tags = tags,
@@ -222,21 +222,21 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     compatible = kwargs.get("target_compatible_with", None)
     dist = name + "_dist"
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(dist, builder, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
+    _dx_framework_run(dist, builder, [dist + ".out"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
-        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
+        _dx_framework_run(name + "_ssr", builder, [name + "_ssr"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
 
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
 def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
-    """Runs the command of the framework, an npm package, that writes its generated types into a directory of this package."""
+    """Runs the command of the framework, an npm package, that writes its generated types into directories of this package."""
     step = _TYPES_STEPS.get(framework)
     if step == None:
         fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
-    command = {key: step[key] for key in ["command", "declarations", "out", "package"]}
+    command = {key: step[key] for key in ["command", "declarations", "outs", "package"]}
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(name, "types", step["out"], data, shell.quote(json.encode(command)), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
+    _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
 
 def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
     """Gives the files of one folder to the javascript_framework_types of a package above it."""

@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_rust//extensions/wasm_bindgen:defs.bzl", "rust_wasm_bindgen_toolchain")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_wasm_bindgen_toolchain(
+    name = "default_wasm_bindgen_impl",
+    browser = select({
+        "//rust/private/toolchain:test_browser_chrome": "@chrome",
+        "//rust/private/toolchain:test_browser_firefox": "@dx_firefox//:firefox",
+        "//rust/private/toolchain:test_browser_safari": None,
+    }),
+    browser_type = select({
+        "//rust/private/toolchain:test_browser_chrome": "chrome",
+        "//rust/private/toolchain:test_browser_firefox": "firefox",
+        "//rust/private/toolchain:test_browser_safari": "safari",
+    }),
+    visibility = ["//visibility:public"],
+    wasm_bindgen_cli = "//rust:wasm_bindgen_cli",
+    wasm_bindgen_test = "//rust:wasm_bindgen_test",
+    wasm_bindgen_test_runner = "//rust:wasm_bindgen_test_runner",
+    webdriver = select({
+        "//rust/private/toolchain:test_browser_chrome": "@chromedriver",
+        "//rust/private/toolchain:test_browser_firefox": "@dx_geckodriver//:geckodriver",
+        "//rust/private/toolchain:test_browser_safari": "@safaridriver",
+    }),
+    webdriver_args = select({
+        "//rust/private/toolchain:test_browser_chrome": ["--verbose"],
+        "//rust/private/toolchain:test_browser_firefox": [],
+        "//rust/private/toolchain:test_browser_safari": [],
+    }),
+    webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

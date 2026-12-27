@@ -141,6 +141,7 @@ fn a_staged_npm_package_finds_the_dependency_beside_its_real_folder() {
     for (name, text) in [("app", "app"), ("dep", "dependency")] {
         fs::create_dir_all(store.join(name)).expect("package");
         fs::write(store.join(name).join("index.js"), text).expect("package file");
+        fs::write(store.join(name).join("package.json"), "{}").expect("manifest");
     }
     let report = format!("{SCRATCH}/out/report.txt");
     let mut only = stage(&["a.ts"], None);
@@ -161,6 +162,35 @@ fn a_staged_npm_package_finds_the_dependency_beside_its_real_folder() {
     assert_eq!(
         capture.runs[0].files,
         BTreeMap::from([(report, b"dependency".to_vec())])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_staged_folder_in_node_modules_that_is_no_package_finds_the_sources_beside_it() {
+    let root = temp("generated_modules");
+    let generated = root.join("bin").join("node_modules").join("$app");
+    fs::create_dir_all(&generated).expect("generated folder");
+    fs::write(generated.join("tsconfig.json"), "{}").expect("generated file");
+    let report = format!("{SCRATCH}/out/report.txt");
+    let mut only = stage(&["a.ts"], None);
+    only.tool_files = vec![(
+        "node_modules/$app".to_owned(),
+        generated.display().to_string(),
+    )];
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}/node_modules/$app/../../a.ts"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}/out")];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.ts", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"x".to_vec())])
     );
 }
 

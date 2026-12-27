@@ -12,8 +12,6 @@ def _archive(name):
     pin = _PINS["archives"][name]
     return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"])
 
-OPAM_REPOSITORY = _archive("opam_repository")
-
 DUNE = _archive("dune")
 
 OCAML_CELLS = {

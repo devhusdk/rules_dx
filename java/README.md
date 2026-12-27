@@ -126,16 +126,15 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac`                                |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
-ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
-and assignments as info. See the
+`pmd` uses the shipped ruleset below. To use your own, bind it with `dx_tool_config(tool = "pmd")`. `pmd`
+carries only the Java rules, so the ruleset can name only those. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 
-| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                                                                                                                                                                               | `spotbugs`                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                  | `spotbugs`                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every PMD category, without the rules that [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml) excludes | Every rank and confidence, with maximum analysis effort |
 
 Error Prone leaves out the nullness annotation checks, checks that need an
 Android API level or the errorprone annotations library, `CannotMockFinalClass`
@@ -172,9 +171,9 @@ A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
 
 `pmd` takes a ruleset for one target instead. Copy the shipped
 [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
-to `pmd_jni.xml` next to your `BUILD.bazel`, delete the line of each rule you
-want off, such as `AvoidUsingNativeCode`, and list the ruleset in the
-`aspect_hints` of the target. Every other rule stays on:
+to `pmd_jni.xml` next to your `BUILD.bazel`. In the category of each rule you
+want off, add a line such as `<exclude name="AvoidUsingNativeCode" />`. Then list
+the ruleset in the `aspect_hints` of the target. Every other rule stays on:
 
 ```python
 load("@rules_dx//core:defs.bzl", "dx_tool_config")

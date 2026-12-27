@@ -129,14 +129,8 @@ fn finish_collection(
         err,
         proc_root,
         runner,
-        temp_dir: _temp_dir,
         tree,
-        pid: _pid,
-        nonce: _nonce,
-        ci: _ci,
-        audit_today: _audit_today,
-        actions: _actions,
-        edit_commit_json: _edit_commit_json,
+        ..
     } = env;
     prune::prune_and_warn(
         workspace,

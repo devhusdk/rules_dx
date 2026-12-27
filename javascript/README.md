@@ -6,7 +6,14 @@ The [JavaScript page](https://devhusdk.github.io/rules_dx/docs/languages/javascr
 ## Dependencies
 
 Add the package to the root `package.json`, then run `dx generate --apply`.
-dx writes `pnpm-lock.yaml` if it is missing. An import of a package listed in
+dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
+`package.json` must name the pnpm version:
+
+```json
+"packageManager": "pnpm@10.18.0"
+```
+
+An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`.
 
 ### Writing targets

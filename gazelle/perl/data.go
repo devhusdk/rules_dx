@@ -26,7 +26,7 @@ func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, rep 
 			!placedByOthers(name) && common.IsFile(args.Config, file) &&
 			!inNestedPackage(args, name) && !common.GitIgnored(args.Config, file, false, languageName, rep.Fail)
 	}
-	dirs := []string{libDir}
+	dirs := []string{libDir, "public", "templates"}
 	var files []string
 	if slices.Contains(strings.Split(args.Rel, "/"), libDir) {
 		dirs = args.Subdirs

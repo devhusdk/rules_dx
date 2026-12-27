@@ -23,10 +23,17 @@ List your packages in `Package.swift`. Then:
    `@swiftpkg` is a hub: one Bazel repository that holds a target for every
    locked package.
 
-2. Run `dx generate --apply` on Linux or macOS. It writes
-   `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
+2. Run `dx update --apply swiftpkg` on Linux or macOS. It picks the versions and
+   writes `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
 3. Put a product in `deps` as `@swiftpkg//<package>:<product>`, for example
    `@swiftpkg//swift-argument-parser:ArgumentParser`.
+
+To add another package, run
+`dx add --apply swiftpkg:github.com/apple/swift-collections`. It edits
+`Package.swift` and writes both files again. When you edit `Package.swift`
+yourself, run step 2 again. `dx generate --apply` also writes both files when
+every requirement is `exact:`. For any other requirement that
+`Package.resolved` does not meet, it stops and names the package.
 
 A package must be on github.com and must not depend on other packages.
 

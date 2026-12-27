@@ -1093,22 +1093,7 @@ pub fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let (request, discarding) = match umbrella_requests(invocation) {
         Ok(requests) => requests,
         Err(message) => {
-            let Env {
-                out,
-                err,
-                workspace: _workspace,
-                runner: _runner,
-                query_runner: _query_runner,
-                temp_dir: _temp_dir,
-                tree: _tree,
-                pid: _pid,
-                nonce: _nonce,
-                ci: _ci,
-                audit_today: _audit_today,
-                actions: _actions,
-                proc_root: _proc_root,
-                edit_commit_json: _edit_commit_json,
-            } = env;
+            let Env { out, err, .. } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };

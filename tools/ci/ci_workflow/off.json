@@ -10,7 +10,7 @@
 		"workflow": ".github/workflows/ci.yml",
 		"event": "schedule",
 		"reason": "Every push to main runs the same full check, so a nightly run would repeat it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "event",
@@ -35,14 +35,14 @@
 		"off": "trigger",
 		"workflow": ".github/workflows/evidence.yml",
 		"reason": "It runs one scope on chosen hosts when a maintainer asks for it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "host choice",
 		"workflow": ".github/workflows/evidence.yml",
 		"job": "evidence",
 		"reason": "The person who asks for the run names the hosts.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
@@ -56,21 +56,21 @@
 		"workflow": ".github/workflows/evidence.yml",
 		"input": "qualify",
 		"reason": "It proves a compiler setup on demand.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/evidence.yml",
 		"input": "relocate",
 		"reason": "It builds the scope a second time, to compare action keys on demand.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/evidence.yml",
 		"input": "release_cell",
 		"reason": "It builds a release cell without the cache, to try one host before a release.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "disabled",
@@ -83,14 +83,14 @@
 		"workflow": ".github/workflows/lock-refresh.yml",
 		"event": "push",
 		"reason": "A pull request refreshes the locks it changes, so the nightly run is enough.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "event",
 		"workflow": ".github/workflows/lock-refresh.yml",
 		"event": "pull_request",
 		"reason": "The check job fails a pull request whose locks are stale, so no workflow refreshes them there.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",
@@ -102,20 +102,20 @@
 		"off": "trigger",
 		"workflow": ".github/workflows/prebuilt.yml",
 		"reason": "It publishes the tools of the branch that a maintainer names.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",
 		"workflow": ".github/workflows/prebuilt-clean.yml",
 		"reason": "It deletes public releases, so a maintainer starts it and reads the list first.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/prebuilt-clean.yml",
 		"input": "delete",
 		"reason": "Without it the run only lists the releases it would delete.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "job",
@@ -143,7 +143,7 @@
 		"job": "dry-run",
 		"step": "actions/download-artifact",
 		"reason": "The dry run builds its own dx when the cells are missing.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",
@@ -157,7 +157,7 @@
 		"job": "verify",
 		"step": "actions/download-artifact",
 		"reason": "The next step names every missing cell and fails.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",
@@ -171,75 +171,75 @@
 		"job": "haskell",
 		"hosts": ["macos_x86_64", "windows_arm64"],
 		"reason": "Haskell is not qualified on Intel Macs, and GHC 9.12.5 has no Windows arm64 download.",
-		"issue": 20534
+		"issue": 20578
 	},
 	{
 		"off": "trigger",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"reason": "Other repositories call it. No workflow here does.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "host choice",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"job": "checks",
 		"reason": "The repository that calls it names the hosts.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "host choice",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"job": "security-audit",
 		"reason": "The repository that calls it names the hosts.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "bench",
 		"reason": "Benchmarks are optional for the repository that calls it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "buf_breaking_on_pr",
 		"reason": "Only a repository with proto files needs it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "deploy_dry_run",
 		"reason": "Only a repository that deploys needs it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "fuzz",
 		"reason": "Fuzzing is optional for the repository that calls it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "link_check_online",
 		"reason": "It reaches external sites, so only a scheduled run should set it.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",
 		"workflow": ".github/workflows/reusable-release.yml",
 		"reason": "Other repositories call it. No workflow here does.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "host choice",
 		"workflow": ".github/workflows/reusable-release.yml",
 		"job": "dry-run",
 		"reason": "The repository that calls it names the hosts.",
-		"issue": 20534
+		"stays_off": true
 	},
 	{
 		"off": "trigger",

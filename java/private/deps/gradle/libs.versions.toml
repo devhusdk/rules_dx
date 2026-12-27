@@ -31,3 +31,5 @@ org-scalatest-scalatest-propspec-2-13 = { module = "org.scalatest:scalatest-prop
 org-scalatest-scalatest-refspec-2-13 = { module = "org.scalatest:scalatest-refspec_2.13", version = "3.2.20" }
 org-scalatest-scalatest-shouldmatchers-2-13 = { module = "org.scalatest:scalatest-shouldmatchers_2.13", version = "3.2.20" }
 org-scalatest-scalatest-wordspec-2-13 = { module = "org.scalatest:scalatest-wordspec_2.13", version = "3.2.20" }
+munit-2-13 = { module = "org.scalameta:munit_2.13", version = "1.0.4" }
+utest-2-13 = { module = "com.lihaoyi:utest_2.13", version = "0.8.5" }

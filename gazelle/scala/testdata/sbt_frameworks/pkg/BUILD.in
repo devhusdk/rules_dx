@@ -1,0 +1,7 @@
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "own_suite",
+    srcs = ["OwnSuite.scala"],
+    main_class = "pkg.Main",
+)

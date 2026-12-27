@@ -70,6 +70,7 @@ func Parse(content []byte) common.ParsedSource {
 		names := tree.FreeNames([]string{"simple_identifier", "type_identifier"}, []string{"package_header", "import_header"}, []string{"class_declaration", "object_declaration", "type_alias", "type_parameter"})
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
 	}
+	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
 	return src

@@ -1,41 +1,45 @@
 load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_python//python/cc:py_extension.bzl", "py_extension")
 load("//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
-load("//python:defs.bzl", "python_library", "python_test")
+load("//python:defs.bzl", "python_extension", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
-# gazelle:resolve cc Python.h @rules_python//python/cc:current_py_cc_headers
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-py_extension(
+python_extension(
     name = "dxnative",
     srcs = ["dxnative.cc"],
     imports = ["."],
 )
 
-upstream_cc_library(
+python_extension(
+    name = "dxplain",
+    srcs = ["dxplain.c"],
+    imports = ["."],
+)
+
+cc_library(
     name = "dxhelper",
     srcs = ["dxhelper.cc"],
 )
 
 cc_shared_library(
     name = "dxhelper_shared",
-    deps = [":dxhelper"],
+    deps = [":dxhelper_upstream"],
 )
 
-py_extension(
+python_extension(
     name = "dxlinked",
     srcs = ["dxlinked.cc"],
     dynamic_deps = [":dxhelper_shared"],
     imports = ["."],
-    deps = [":dxhelper"],
+    deps = [":dxhelper_upstream"],
 )
 
 python_library(
@@ -44,11 +48,13 @@ python_library(
     srcs = [
         "dxlinked.pyi",
         "dxnative.pyi",
+        "dxplain.pyi",
     ],
     imports = ["."],
     deps = [
         ":dxlinked",
         ":dxnative",
+        ":dxplain",
     ],
 )
 
@@ -97,20 +103,15 @@ cc_toolchain_test(
     test = ":native_ext_test",
 )
 
-rejected_compiler_tests(
-    name = "rejected",
-    target_under_test = ":dxnative",
+upstream_cc_library(
+    name = "rejected_library",
+    srcs = ["dxhelper.cc"],
+    tags = ["manual"],
 )
 
-cc_library(
-    name = "native_ext",
-    testonly = True,
-    srcs = [
-        "dxhelper.cc",
-        "dxlinked.cc",
-        "dxnative.cc",
-    ],
-    deps = ["@rules_python//python/cc:current_py_cc_headers"],
+rejected_compiler_tests(
+    name = "rejected",
+    target_under_test = ":rejected_library",
 )
 
 starlark_library(

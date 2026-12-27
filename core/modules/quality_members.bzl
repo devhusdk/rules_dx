@@ -257,6 +257,7 @@ QUALITY_CARRIERS = [
     "//powershell/private:library.bzl",
     "//protobuf/private:defs.bzl",
     "//python/private:defs.bzl",
+    "//python/private:extension.bzl",
     "//qt/private:defs.bzl",
     "//qt/private:generate.bzl",
     "//qt/private:rust_bridge.bzl",

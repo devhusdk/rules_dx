@@ -67,6 +67,7 @@
     "//ocaml/private:dune.bzl",
     "//platforms/tests:linted_library.bzl",
     "//powershell/private:library.bzl",
+    "//python/private:extension.bzl",
     "//qt/private:generate.bzl",
     "//qt/private:rust_bridge.bzl",
     "//rego/private:library.bzl",

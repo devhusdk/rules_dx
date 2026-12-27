@@ -1,16 +1,5 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
-#include <listobject.h>
-#include <longobject.h>
-#include <methodobject.h>
-#include <modsupport.h>
-#include <moduleobject.h>
-#include <object.h>
-#include <pyerrors.h>
-#include <pyport.h>
-#include <pytypedefs.h>
-#include <tupleobject.h>
-#include <unicodeobject.h>
 
 #ifdef _WIN32
 #include <pyconfig.h>

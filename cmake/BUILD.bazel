@@ -19,6 +19,7 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "cmake.build",
+        "defs.bzl",
         "pins.json",
     ],
 )

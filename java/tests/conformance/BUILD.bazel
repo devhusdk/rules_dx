@@ -131,6 +131,78 @@ java_test(
     deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
 )
 
+java_test(
+    name = "platform_test",
+    srcs = ["PlatformTest.java"],
+    runner = "junit_platform",
+    test_class = "conformance.PlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+java_test(
+    name = "filtered_platform_test",
+    srcs = ["FilteredPlatformTest.java"],
+    env = {"TESTBRIDGE_TEST_ONLY": "FilteredPlatformTest#passes"},
+    runner = "junit_platform",
+    test_class = "conformance.FilteredPlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+java_test(
+    name = "fail_platform_subject_test",
+    srcs = ["FailPlatformTest.java"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    test_class = "conformance.FailPlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+java_test(
+    name = "empty_platform_subject_test",
+    srcs = ["EmptyConsoleTest.java"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    test_class = "conformance.EmptyConsoleTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+dx_conformance_fail_test(
+    name = "fail_platform_test",
+    subject = ":fail_platform_subject_test",
+    text = "failingCase",
+)
+
+dx_conformance_fail_test(
+    name = "empty_platform_test",
+    subject = ":empty_platform_subject_test",
+    text = EMPTY_TEXT,
+)
+
 java_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.java"],

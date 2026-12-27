@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "new_test",
+    srcs = ["NewTest.java"],
+    runner = "junit_platform",
+    test_class = "pkg.NewTest",
+    deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+)
+
+java_test(
+    name = "old_test",
+    srcs = ["OldTest.java"],
+    test_class = "pkg.OldTest",
+)
+
+java_test(
+    name = "wildcard_test",
+    srcs = ["WildcardTest.java"],
+    test_class = "pkg.WildcardTest",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

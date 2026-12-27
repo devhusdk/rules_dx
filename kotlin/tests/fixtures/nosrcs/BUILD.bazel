@@ -49,3 +49,13 @@ starlark_library(
     testonly = True,
     srcs = ["BUILD.bazel"],
 )
+
+kotlin_test(
+    name = "test_suite",
+    srcs = ["TestSuite.kt"],
+    test_class = "nosrcs.TestSuite",
+    deps = [
+        ":impl",
+        "@maven//:junit_junit",
+    ],
+)

@@ -59,7 +59,27 @@ from the host. Windows on Arm runs the x86_64 plugin.
 
 ## Tests
 
-A `java_test` whose `main_class` is the JUnit console launcher,
+Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+
+```starlark
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "greet_test",
+    srcs = ["GreetTest.java"],
+    runner = "junit_platform",
+    deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+)
+```
+
+`dx generate` writes `runner` and these `deps` for you, and adds the engine and
+the launcher to your lock.
+
+A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.
 

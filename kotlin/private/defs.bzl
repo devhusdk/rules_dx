@@ -8,7 +8,7 @@ load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
+load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs", "jvm_android_kwargs")
 load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
 load("//tools/docs/kotlin:aspect.bzl", "KOTLIN_DOCS_ATTRS", "kotlin_library_docs")
 load(":javac_opts.bzl", "kotlin_javac_options")
@@ -52,7 +52,10 @@ def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
     java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = True)
 
 def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Wraps kt_jvm_test with the dx test runner and warnings as errors."""
+    """Wraps kt_jvm_test with the dx test runner and warnings as errors. runner junit_platform runs JUnit 5 and later."""
+    kwargs, rejection = junit_runner_kwargs("kotlin_test", name, kwargs)
+    if rejection:
+        fail(rejection)
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
     package = native.package_name()
     upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))

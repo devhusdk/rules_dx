@@ -10,7 +10,7 @@ load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "jvm_platforms_name_android")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
@@ -931,6 +931,45 @@ dx_wrapper_contract_tests(
             "empty srcs use package path",
             java_entry_class("FooTest", [], "java/foo"),
             "foo.FooTest",
+        ),
+        expect_equal(
+            "a test without a runner keeps its attributes",
+            junit_runner_kwargs(
+                "java_test",
+                "t",
+                {"main_class": "a.B"},
+            ),
+            (
+                {"main_class": "a.B"},
+                None,
+            ),
+        ),
+        expect_equal(
+            "an unknown runner is rejected",
+            junit_runner_kwargs(
+                "java_test",
+                "t",
+                {"runner": "testing"},
+            )[1],
+            "java_test //java/tests:t runner must be \"junit_platform\", got \"testing\".",
+        ),
+        expect_equal(
+            "a runner beside another main class is rejected",
+            [
+                junit_runner_kwargs(
+                    "java_test",
+                    "t",
+                    dict(
+                        other,
+                        runner = "junit_platform",
+                    ),
+                )[1]
+                for other in [
+                    {"main_class": "a.B"},
+                    {"use_testrunner": False},
+                ]
+            ],
+            ["java_test //java/tests:t runner sets the main class; remove runner, or remove main_class and use_testrunner."] * 2,
         ),
         expect_equal(
             "test gains inferred class",

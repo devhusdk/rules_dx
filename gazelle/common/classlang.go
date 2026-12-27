@@ -74,6 +74,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr("test_class", class)
+				r.SetPrivateAttr(junitKey, junitOf(parsed))
 				return r, nil
 			}
 		}
@@ -145,7 +146,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Friends:     s.Friends,
 			}
 			if !s.Dotnet {
-				return GenerateSingleDir(args, kinds, dir, rep)
+				result := GenerateSingleDir(args, kinds, dir, rep)
+				for i, r := range result.Gen {
+					if set, ok := result.Imports[i].(ImportSet); ok && s.TestClass && r.Kind() == tests.Kind {
+						result.Imports[i] = setJVMRunner(args, r, set)
+					}
+				}
+				return result
 			}
 			project := false
 			var references []string
@@ -193,7 +200,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if tests != nil {
 		if s.TestClass {
-			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class")
+			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class", runnerAttr)
 		} else if s.Dotnet {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {

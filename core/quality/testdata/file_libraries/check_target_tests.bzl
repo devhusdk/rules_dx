@@ -19,24 +19,24 @@ _STEADY = "//core/quality/testdata/steady_sources:"
 
 _LIBRARIES = {
     "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier"),
-    "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue", config = "shared"),
+    "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue"),
     "gherkin": struct(library = gherkin_library, dirty = "unformatted.feature", tool = "prettier", config = "opt_in"),
     "go_module": struct(library = go_module_library, dirty = _SPLIT + "mod_dirty/go.mod", tool = "modfmt"),
     "graphql": struct(library = graphql_library, dirty = _TESTDATA + "real_dirty.graphql", tool = "prettier"),
     "html": struct(library = html_library, dirty = _TESTDATA + "real_dirty.html", tool = "prettier"),
-    "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", config = "shared"),
+    "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", misspelled = "misspelled.jinja"),
     "json": struct(library = json_library, classes = ["clean.json", "clean.json5", "clean.jsonc"], dirty = _TESTDATA + "real_dirty.json", tool = "biome"),
-    "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", config = "shared"),
+    "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", misspelled = "misspelled.jsonnet"),
     "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff"),
-    "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", config = "shared"),
+    "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", misspelled = "misspelled.tex"),
     "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "opt_in"),
-    "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", config = "shared"),
-    "pkl": struct(library = pkl_library, dirty = "unformatted.pkl", tool = "pkl", config = "shared"),
+    "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", misspelled = "misspelled.nix"),
+    "pkl": struct(library = pkl_library, dirty = "unformatted.pkl", tool = "pkl", misspelled = "misspelled.pkl"),
     "shell": struct(library = shell_library, dirty = _TESTDATA + "real_format_dirty.sh", tool = "shfmt"),
     "starlark": struct(library = starlark_library, dirty = "unformatted.bzl", tool = "buildifier"),
     "text": struct(library = text_library, dirty = _TESTDATA + "real_dirty.txt", tool = "keep_sorted", kind = "lint"),
     "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "taplo", config = "shared"),
-    "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", config = "shared"),
+    "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", misspelled = "misspelled.typ"),
     "xml": struct(library = xml_library, dirty = "unformatted.xml", tool = "prettier", config = "opt_in"),
     "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
 }
@@ -96,6 +96,8 @@ def check_target_tests(name):
         if native.existing_rule(owner) == None:
             row.library(name = owner, testonly = True, srcs = [row.dirty], tags = ["manual"])
         row.library(name = every_class, testonly = True, srcs = getattr(row, "classes", [row.dirty]), tags = ["manual"])
+        if hasattr(row, "misspelled"):
+            row.library(name = language + "_misspelled", testonly = True, srcs = [row.misspelled], tags = ["manual"])
         kinds[language] = declared_check_kinds(owner)
         check_tools_tests(name = every_class, only_classes = source_library_classes(language), owner = every_class)
         _classes_test(name = every_class + "_classes", size = "small", classes = sorted(source_library_classes(language)), target_under_test = ":" + every_class)

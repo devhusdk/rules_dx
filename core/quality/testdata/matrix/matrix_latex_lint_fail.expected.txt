@@ -5,7 +5,7 @@ stage chktex classes=latex sources=matrix/latex_lint_dirty.tex
 completed_rounds 1
 convergence STABLE
 initial 1
-initial WARNING chktex 2 matrix/latex_lint_dirty.tex 44 45 fixable=false "Non-breaking space (`~') should have been used."
+initial WARNING chktex 2 matrix/latex_lint_dirty.tex 45 46 fixable=false "Non-breaking space (`~') should have been used."
 terminal 1
-terminal WARNING chktex 2 matrix/latex_lint_dirty.tex 44 45 fixable=false "Non-breaking space (`~') should have been used."
+terminal WARNING chktex 2 matrix/latex_lint_dirty.tex 45 46 fixable=false "Non-breaking space (`~') should have been used."
 replacements 0

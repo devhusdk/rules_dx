@@ -429,8 +429,8 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part7() {
     let tex = Path::new("/scratch/doc/sample.tex");
     assert_argv(
         &chktex_check(Path::new(BIN), tex),
-        &["-I0"],
-        &[("-f", CHKTEX_FORMAT)],
+        &["-I0", "-n44"],
+        &[("-S", "TabSize=1"), ("-f", CHKTEX_FORMAT)],
     );
     let cruft = Path::new("/scratch/.latexindent");
     assert_argv(

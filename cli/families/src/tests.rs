@@ -212,7 +212,7 @@ fn core_family_aspects_are_scoped_by_the_files_they_check() {
     assert!(
         core_families()
             .iter()
-            .any(|family| family.family == "cue" && family.marks.is_empty())
+            .any(|family| family.family == "oci_image" && family.marks.is_empty())
     );
 }
 

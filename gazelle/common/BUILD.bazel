@@ -59,7 +59,6 @@ go_library(
         "cargohub.go",
         "classlang.go",
         "computed.go",
-        "corpus.go",
         "cuda.go",
         "deps.go",
         "directive.go",

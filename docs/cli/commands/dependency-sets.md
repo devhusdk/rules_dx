@@ -59,6 +59,16 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
 
+## Keep one set per program
+
+A binary or test uses packages from one set of each language. Two sets can hold two versions of one package, and a program that links both can fail in ways that are hard to trace. `dx check //...` finds such a program and fails with `mixed_dependency_sets`:
+
+```text
+//app:server uses packages from more than one cargo dependency set: crates in //app:server, tools_crates in //tools/log:log
+```
+
+To fix it, add the package to the set the program already uses, and point the target at that set. A program can still use sets of different languages.
+
 ## npm
 
 ```starlark
@@ -128,7 +138,7 @@ use_repo(maven, "maven")
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
-- A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
+- A set whose manifest is a `gradle/libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
 - `dx security` matches the lock's `artifacts` against the `maven` advisories. It reads the registry of an artifact from `repositories`. An artifact that `repositories` does not list is unassessed. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget

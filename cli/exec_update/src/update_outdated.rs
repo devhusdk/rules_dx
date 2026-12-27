@@ -3387,14 +3387,14 @@ pub(crate) mod tests {
             }),
             Ecosystem::Maven => Some(BrokenCase {
                 unread: &[],
-                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:libs.versions.toml\")\n",
+                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:gradle/libs.versions.toml\")\n",
                 files: &[
                     ("maven_install.json", "{\"artifacts\": {}}"),
-                    ("libs.versions.toml", "[libraries]\n"),
+                    ("gradle/libs.versions.toml", "[libraries]\n"),
                 ],
                 broken: &[
                     ("maven_install.json", "{\n  \"packages\": [\n"),
-                    ("libs.versions.toml", "[libraries\n"),
+                    ("gradle/libs.versions.toml", "[libraries\n"),
                 ],
             }),
             Ecosystem::Npm => Some(BrokenCase {

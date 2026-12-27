@@ -517,7 +517,7 @@ def _cuda_header_actions(target, ctx):
     flags += ["-D" + d for d in context.defines.to_list() + context.local_defines.to_list()]
     inputs = depset(transitive = [toolchain.all_files, context.headers])
     return [
-        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs)
+        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs, outputs = depset())
         for hdr in hdrs
     ]
 

@@ -99,13 +99,13 @@ Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of
 Without `--apply`, the check names the files and starts nothing:
 
 ```text
-would import app/pom.xml, pom.xml into libs.versions.toml
+would import app/pom.xml, pom.xml into gradle/libs.versions.toml
 ```
 
 With `--apply`, dx asks the old build's own tool which packages and versions the projects use. This runs the code in those build files. It then writes the manifest and says on stderr what you must move by hand:
 
 ```text
-wrote libs.versions.toml
+wrote gradle/libs.versions.toml
 dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for it
 ```
 

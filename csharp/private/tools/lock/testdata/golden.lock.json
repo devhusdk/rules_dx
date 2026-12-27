@@ -1,87 +1,70 @@
 {
   "ecosystem": "nuget",
-  "groups": {
-    "main": [
-      {
-        "archives": [
-          {
-            "sha256": "14cf409d76656727e4322d3ff006158533f042c494a464d3748f0007a48475d1",
-            "type": "zip",
-            "urls": [
-              "https://api.nuget.org/v3-flatcontainer/alpha.core/1.2.0/alpha.core.1.2.0.nupkg"
-            ]
-          }
-        ],
-        "deps": [],
-        "extra": {
-          "nuget_frameworks": [
-            "net10.0"
-          ],
-          "nuget_sha512": "sha512-KIlO6EGJvF0uWFSLC/FlIqFUE9vRtiYvLPvhCRBsQLEXdgzz1G4CJAzMb5yCXkzHNnL4AZDnP4D7b6Em2Xdqng=="
-        },
-        "name": "Alpha.Core",
-        "provides": [
-          "Alpha.Core"
-        ],
-        "version": "1.2.0"
-      },
-      {
-        "archives": [
-          {
-            "sha256": "aa1f0dddf44f6dc9e2da9137ebb4d5feaf49d3f57a77e1218a9661185409e856",
-            "type": "zip",
-            "urls": [
-              "https://api.nuget.org/v3-flatcontainer/beta/2.0.0/beta.2.0.0.nupkg"
-            ]
-          }
-        ],
-        "deps": [
-          "Alpha.Core"
-        ],
-        "extra": {
-          "nuget_frameworks": [
-            "net10.0"
-          ],
-          "nuget_sha512": "sha512-KQk/s917z2L/RquSnv1eRM5Aw9y9N8875OMLejsr0J1ZfqRCLJqp59IQT8CD0BfI8bPWjzJDxZknfQWmpWlnjQ=="
-        },
-        "name": "Beta",
-        "provides": [
-          "Beta",
-          "Beta.Extra"
-        ],
-        "version": "2.0.0"
-      }
-    ],
-    "tools": [
-      {
-        "archives": [
-          {
-            "sha256": "14cf409d76656727e4322d3ff006158533f042c494a464d3748f0007a48475d1",
-            "type": "zip",
-            "urls": [
-              "https://api.nuget.org/v3-flatcontainer/alpha.core/1.2.0/alpha.core.1.2.0.nupkg"
-            ]
-          }
-        ],
-        "deps": [],
-        "extra": {
-          "nuget_frameworks": [
-            "net10.0"
-          ],
-          "nuget_sha512": "sha512-KIlO6EGJvF0uWFSLC/FlIqFUE9vRtiYvLPvhCRBsQLEXdgzz1G4CJAzMb5yCXkzHNnL4AZDnP4D7b6Em2Xdqng=="
-        },
-        "name": "Alpha.Core",
-        "provides": [
-          "Alpha.Core"
-        ],
-        "version": "1.2.0"
-      }
-    ]
-  },
   "inputs": {
-    "paket.dependencies": "c8222f379dc429dc1a0bd3e8f07db0a925b5c1499b3421182da8db61d92c71f0",
-    "paket.lock": "78242c6c73132b837dab016b634522df71b8495232a3c3c633d2f02f67cfd6d3"
+    "Directory.Packages.props": "89e8e9faf27f4e4984894bf1ce56e22d1700e79b8cc20d74a5004b376125736a",
+    "target_framework": "40502fe0f6d0680794043f61d24fc93ae1d64937c361452705e2f5203bba0ab8"
   },
-  "packages": [],
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "a54f1024d9a5ffbdaa7f9e244292df6acb5099d053257b6265411a29311ccd92",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/alpha.core/1.2.0/alpha.core.1.2.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-2nkRO827f23hxX5KKghlyrzWx46w92TPIEF8awTdbbgooXbM5JKgSyy+ChxOu+5oIG1P6MeCbHyeAKHb3kSTAw=="
+      },
+      "name": "Alpha.Core",
+      "provides": [
+        "Alpha.Core"
+      ],
+      "version": "1.2.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "668fe108b202d1d9386034f25e7ec0e89bc9875a6a479ea0985dd78eea386d2b",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/beta/2.0.0/beta.2.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Alpha.Core"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-5Y2JhK7JdF6T29NkL4DW3NGn235KK3qN1Lhf79qde40wKQVWWj4pry5Waqy1Qqzc1AzDj7VUk5gspMSmvxE+vg=="
+      },
+      "name": "Beta",
+      "provides": [
+        "Beta"
+      ],
+      "version": "2.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "978032ea8fcbfc319d691e7c7a548783b6c101d221ff686b67c3e78721b3cd64",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/gamma.tool/3.0.0-rc.1/gamma.tool.3.0.0-rc.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-KLMtptQP1CTJ15w6LoSXiN1X45LQC0ZjZzGAAIkxTCtm6MGjKOSnwt1SQPQEt6p9EepKjY3ydWZ7DHYb7bqT6w=="
+      },
+      "name": "Gamma.Tool",
+      "provides": [],
+      "version": "3.0.0-rc.1"
+    }
+  ],
   "schema": 1
 }

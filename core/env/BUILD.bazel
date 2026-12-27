@@ -1,9 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "env_config_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
 load(":plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
@@ -239,14 +239,13 @@ env_tree(
     config = ":default_config",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
         "plan_tests.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -2,7 +2,7 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -111,13 +111,12 @@ cc_feature(
     feature_name = "dx_static_cxx_runtime",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )

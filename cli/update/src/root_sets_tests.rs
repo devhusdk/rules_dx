@@ -80,18 +80,24 @@ fn dx_crates_starts_with_the_manifest_beside_its_cargo_lock() {
 }
 
 #[test]
-fn nuget_set_pairs_the_manifest_with_both_locks() {
-    let nuget = set("dx_nuget");
-    assert_eq!(nuget.manifests, ["dotnet/private/deps/paket.dependencies"]);
-    let mut got = nuget.locks;
-    got.sort();
-    assert_eq!(
-        got,
-        [
-            "dotnet/private/deps/nuget.lock.json",
-            "dotnet/private/deps/paket.lock"
-        ]
-    );
+fn every_nuget_set_is_a_directory_with_its_manifest_and_lock() {
+    for (name, dir) in [
+        ("dx_nuget", "dotnet/private/deps"),
+        ("dx_nuget_docs_csharp", "dotnet/private/deps/docs_csharp"),
+        ("dx_nuget_docs_fsharp", "dotnet/private/deps/docs_fsharp"),
+        ("dx_nuget_fsharplint", "dotnet/private/deps/fsharplint"),
+        (
+            "dx_nuget_referencetrimmer",
+            "dotnet/private/deps/referencetrimmer",
+        ),
+    ] {
+        let nuget = set(name);
+        assert_eq!(
+            nuget.manifests,
+            [[dir, "/Directory.Packages.props"].concat()]
+        );
+        assert_eq!(nuget.locks, [[dir, "/nuget.lock.json"].concat()]);
+    }
 }
 
 #[test]

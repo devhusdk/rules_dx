@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core:pins_data.bzl", "PINS")
 load("//php:defs.bzl", "php_library")
@@ -50,4 +51,22 @@ module_srcs(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

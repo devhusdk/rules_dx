@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -32,16 +31,15 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 dx_lock_check(
     name = "haskell_nixfmt_hackage_lock_check",
     ecosystem = "cabal",
     set = "haskell_nixfmt_hackage",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

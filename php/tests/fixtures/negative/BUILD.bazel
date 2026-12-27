@@ -1,27 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
 # gazelle:exclude Answer.php
 # gazelle:exclude Dependent.php
 
 package(default_visibility = ["//visibility:public"])
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "negative_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = [
-        "//:__subpackages__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
-)
 
 filegroup(
     name = "not_php",
@@ -99,4 +85,12 @@ php_autoload_package_test(
     file = "php/tests/fixtures/negative/Answer.php",
     root = "php/tests/fixtures/negative",
     target = ":local_package_tree",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "negative_tests.bzl",
+    ],
 )

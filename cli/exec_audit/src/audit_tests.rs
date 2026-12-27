@@ -54,11 +54,6 @@ fn set_without_a_readable_lock_fails() {
             "deps.lock",
             dependency_sets::cargo_lock().expect("cargo lock name"),
         ),
-        (
-            Ecosystem::Nuget,
-            "other.lock",
-            dependency_sets::paket_lock().expect("paket lock name"),
-        ),
         (Ecosystem::Maven, "pins.txt", "a maven .json lock"),
     ];
     for (ecosystem, lock, want) in cases {
@@ -360,19 +355,19 @@ fn a_malformed_gemfile_lock_is_named_with_its_line() {
 }
 
 #[test]
-fn a_malformed_paket_lock_is_named_with_its_line() {
+fn a_malformed_nuget_lock_is_named_with_its_line() {
     let set = ResolvedSet {
         dir: String::new(),
         ecosystem: Ecosystem::Nuget,
-        locks: vec!["app/paket.lock".to_owned()],
+        locks: vec!["app/nuget.lock.json".to_owned()],
         manifests: Vec::new(),
         name: "app_nuget".to_owned(),
         repository: None,
         unread: None,
     };
     let locks = vec![(
-        "app/paket.lock".to_owned(),
-        "NUGET\n  remote: x\n   A (1.0)\n".to_owned(),
+        "app/nuget.lock.json".to_owned(),
+        "{\n  \"packages\": [\n    {\"name\": \"A\"}}\n".to_owned(),
     )];
     let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
@@ -380,7 +375,7 @@ fn a_malformed_paket_lock_is_named_with_its_line() {
     assert_eq!(
         message.as_deref(),
         Some(
-            "could not parse app/paket.lock: invalid paket.lock: cannot read the line \"A (1.0)\" on line 3"
+            "could not parse app/nuget.lock.json: invalid nuget lock: expected `,` or `]` at line 3 column 18"
         )
     );
 }

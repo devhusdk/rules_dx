@@ -19,7 +19,7 @@ pub mod julia;
 pub mod npm_registries;
 pub mod opam;
 pub mod package_resolved;
-pub mod paket;
+pub mod packages_props;
 pub mod pnpm;
 pub mod pubspec_lock;
 mod scan;

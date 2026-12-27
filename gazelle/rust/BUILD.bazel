@@ -1,29 +1,12 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/modules:platforms.bzl", "PLATFORMS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "UNSHIPPED_PACKAGES", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    [
-        "testdata/consumer_root/MODULE.bazel",
-        "testdata/crate_hub_not_imported/MODULE.bazel",
-        "testdata/crate_hubs/MODULE.bazel",
-        "testdata/crate_hubs_ambiguous/MODULE.bazel",
-        "testdata/crate_other_workspace/MODULE.bazel",
-        "testdata/crate_versions_ambiguous/MODULE.bazel",
-        "testdata/proto_ambiguous/MODULE.bazel",
-        "testdata/proto_import/MODULE.bazel",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 write_file(
     name = "unshipped_packages",
@@ -146,22 +129,14 @@ go_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = glob(["testdata/**/*.md"]),
-    starlark_srcs = [
-        "BUILD.bazel",
-        "testdata/package_tests/checks/defs.bzl",
-        "testdata/cargo/MODULE.bazel",
-        "testdata/cargo_gating/MODULE.bazel",
-        "testdata/cargo_lib_name/MODULE.bazel",
-        "testdata/cargo_lib_name_typo/MODULE.bazel",
-        "testdata/cargo_workspace/MODULE.bazel",
-        "testdata/merge/MODULE.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = glob(["**/*.toml"]),
-    visibility = ["//tools/ci:__pkg__"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

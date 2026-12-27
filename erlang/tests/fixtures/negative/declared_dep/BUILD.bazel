@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 load("@rules_dx//erlang/private:defs.bzl", "erlang_bytecode", "erlang_erlc_opts")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_test_erl_libs_test")
@@ -99,9 +99,8 @@ erlang_test_erl_libs_test(
     target = ":deps_eunit_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

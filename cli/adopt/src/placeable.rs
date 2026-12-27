@@ -125,7 +125,6 @@ fn is_left_alone(path: &str) -> bool {
             .is_some_and(|extension| extension == wanted)
     };
     Path::new(path).starts_with(user_patches::DIR)
-        || (path.starts_with("paket.") && ends_in("bzl"))
         || ends_in("lock")
         || name.contains(".local.")
         || dx_ecosystems::lock_files()

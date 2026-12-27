@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_library", "csharp_test")
 load("//dotnet/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
 
@@ -44,9 +44,7 @@ dx_dotnet_coverage_tests(
     target = ":greeter_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

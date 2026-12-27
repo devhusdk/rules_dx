@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(
@@ -11,13 +11,6 @@ dx_hello_output_test(
     name = "output_test",
     binary = ":Program",
     expected = "hello binary",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 fsharp_library(
@@ -40,4 +33,9 @@ fsharp_test(
     name = "greeter_test",
     srcs = ["GreeterTest.fs"],
     deps = [":genbinary"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

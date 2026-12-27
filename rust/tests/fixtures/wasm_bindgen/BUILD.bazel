@@ -1,9 +1,10 @@
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("@rules_dx//rust/private:wasm_bindgen.bzl", "rust_browser_crate")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests", "rust_browser_own_cli_tests", "rust_browser_wasm_bindgen_tests")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
 load("//core:failure_test.bzl", "failure_tests")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library")
@@ -37,10 +38,7 @@ rust_test(
 
 rust_binary(
     name = "wasm_hello_bin",
-    srcs = [
-        "src/browser_tests.rs",
-        "src/main.rs",
-    ],
+    srcs = ["src/main.rs"],
     crate_name = "wasm_hello_bin",
     crate_root = "src/main.rs",
     edition = "2021",
@@ -202,7 +200,7 @@ typescript_library(
     name = "wasm_ts_consumer",
     testonly = True,
     srcs = ["wasm_ts_consumer.ts"],
-    declaration_srcs = [":wasm_nodejs_types"],
+    declaration_srcs = ["wasm_nodejs_types.d.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
@@ -391,7 +389,8 @@ starlark_library(
     ],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

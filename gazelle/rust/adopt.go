@@ -289,15 +289,23 @@ func (h handDeps) covers() bool { return h.call != nil || h.callInRest || len(h.
 
 func aliasedDeps(aliases bzl.Expr) map[string]string {
 	deps := make(map[string]string)
-	if dict, ok := aliases.(*bzl.DictExpr); ok {
+	for dep, name := range stringDict(aliases) {
+		deps[name] = dep
+	}
+	return deps
+}
+
+func stringDict(e bzl.Expr) map[string]string {
+	entries := make(map[string]string)
+	if dict, ok := e.(*bzl.DictExpr); ok {
 		for _, entry := range dict.List {
-			dep, literal := entry.Key.(*bzl.StringExpr)
-			if name, named := entry.Value.(*bzl.StringExpr); literal && named {
-				deps[name.Value] = dep.Value
+			key, literal := entry.Key.(*bzl.StringExpr)
+			if value, named := entry.Value.(*bzl.StringExpr); literal && named {
+				entries[key.Value] = value.Value
 			}
 		}
 	}
-	return deps
+	return entries
 }
 
 func (found writtenManifest) place(written *writtenImports, kind string, aliased bool) map[string]bool {

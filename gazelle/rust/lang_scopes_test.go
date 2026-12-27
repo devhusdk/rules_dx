@@ -198,7 +198,7 @@ func TestValidateImportScopes(t *testing.T) {
 		devDeps:     map[string]cargoDependency{"dev": {external: true}},
 		buildDeps:   map[string]cargoDependency{"build": {external: true}},
 	}
-	names := []string{"normal", "dev", "build", builtinRunfilesImport, "demo", "undeclared"}
+	names := []string{"normal", "dev", "build", "runfiles", "demo", "undeclared"}
 	c := fixture.ResolverConfig(t, nil)
 	cargo := func(kind string) func(targetImports) error {
 		return func(imports targetImports) error { return validateCargoImports(c, manifest, kind, imports) }
@@ -208,7 +208,7 @@ func TestValidateImportScopes(t *testing.T) {
 		sections string
 	}
 	devTests := scope{[]string{"build"}, "[dev-dependencies]"}
-	script := scope{[]string{"normal", "dev", builtinRunfilesImport, "demo"}, "[build-dependencies]"}
+	script := scope{[]string{"normal", "dev", "runfiles", "demo"}, "[build-dependencies]"}
 	for _, tc := range []struct {
 		name             string
 		validate         func(targetImports) error

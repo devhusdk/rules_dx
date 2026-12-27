@@ -15,7 +15,9 @@ rust_test(
     name = "cli_test",
     size = "small",
     srcs = ["tests/cli.rs"],
-    cargo_binaries = {"greet-user": ":greet"},
+    cargo_binaries = {
+        "greet-user": ":greet",
+    },
 )
 
 starlark_library(

@@ -10,9 +10,9 @@ package(
 rust_checks_tests(name = "checks")
 
 rust_binary(
-    name = "web_test_files",
-    srcs = ["web_test.rs"],
-    crate_name = "checks_web_test_files",
+    name = "web_browser_files",
+    srcs = ["web_browser.rs"],
+    crate_name = "checks_web_browser_files",
 )
 
 starlark_library(

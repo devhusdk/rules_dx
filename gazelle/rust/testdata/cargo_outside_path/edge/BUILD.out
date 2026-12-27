@@ -1,0 +1,27 @@
+load("@dx_crates//edge:data.bzl", "aliases")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "edge",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(),
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//outside:outer",
+        "@dx_crates//serde",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

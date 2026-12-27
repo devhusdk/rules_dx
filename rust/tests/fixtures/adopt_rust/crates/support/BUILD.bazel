@@ -19,9 +19,11 @@ exports_files(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

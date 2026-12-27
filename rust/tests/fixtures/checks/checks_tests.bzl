@@ -28,7 +28,7 @@ def _limits(target):
 def _browser_test_crate_impl(env, target):
     crate = target[rust_common.crate_info]
     asserts.true(env, crate.is_test, "the checks of a browser test leave out its code under cfg(test)")
-    asserts.equals(env, ["web_test.rs"], [f.basename for f in crate.srcs.to_list()])
+    asserts.equals(env, ["web_browser.rs"], [f.basename for f in crate.srcs.to_list()])
 
 _browser_test_crate_test = target_test(_browser_test_crate_impl)
 
@@ -55,13 +55,13 @@ def rust_checks_tests(name):
     rust_wasm_bindgen_binary(name = web, srcs = ["web_main.rs"])
     rust_wasm_bindgen_test(
         name = name + "_web_unit",
-        srcs = ["web_test.rs"],
+        srcs = ["web_browser.rs"],
         tags = ["manual"],
         deps = deps + ["//rust:wasm_bindgen_test"],
     )
     rust_wasm_bindgen_test(
         name = name + "_web_unsafe",
-        srcs = ["web_unsafe_test.rs"],
+        srcs = ["web_browser_unsafe.rs"],
         allow_unsafe_code = True,
         deps = ["//rust:wasm_bindgen_test"],
     )

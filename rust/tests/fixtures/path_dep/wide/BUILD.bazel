@@ -9,7 +9,7 @@ package(
 rust_library(
     name = "wide",
     srcs = ["src/lib.rs"],
-    edition = "2024",
+    deps = [],
 )
 
 starlark_library(

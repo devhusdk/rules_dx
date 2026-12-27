@@ -125,7 +125,19 @@ func providerRelOf(rel, depPath string) string {
 	return providerRel
 }
 
+func (l *rustLang) workspaceDir(repoRoot, rel string, m *cargoManifest) (string, error) {
+	dir, root, err := l.resolveWorkspaceRoot(repoRoot, rel, m)
+	if root == nil {
+		dir = rel
+	}
+	return dir, err
+}
+
 func (l *rustLang) resolveProviderCrates(args language.GenerateArgs, m *cargoManifest) error {
+	workspace, err := l.workspaceDir(args.Config.RepoRoot, args.Rel, m)
+	if err != nil {
+		return err
+	}
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
 		for _, key := range slices.Sorted(maps.Keys(depMap)) {
 			dep := depMap[key]
@@ -134,16 +146,21 @@ func (l *rustLang) resolveProviderCrates(args language.GenerateArgs, m *cargoMan
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
 			if !escapesRepo(providerRel) {
-				provider, err := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
-				if err != nil {
-					return err
+				provider, manifestErr := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+				if manifestErr != nil {
+					return manifestErr
 				}
 				if provider != nil {
 					dep.crate = provider.libCrateName()
+					from, rootErr := l.workspaceDir(args.Config.RepoRoot, providerRel, provider)
+					if rootErr != nil {
+						return rootErr
+					}
+					m.outsidePathDep = m.outsidePathDep || from != workspace
 				}
 			}
 			if dep.crate == "" {
-				if crate, err := CrateName(dep.label); err == nil {
+				if crate, nameErr := CrateName(dep.label); nameErr == nil {
 					dep.crate = crate
 				}
 			}
@@ -1102,6 +1119,24 @@ func isCrateDepsCall(e bzl.Expr) bool {
 	return ok && id.Name == "all_crate_deps"
 }
 
+// cratesOfCalls returns the crates that calls of crate_deps, which rules_rs writes into each hub, name.
+func cratesOfCalls(parts []bzl.Expr) map[string]bool {
+	crates := make(map[string]bool)
+	for _, part := range parts {
+		call, ok := part.(*bzl.CallExpr)
+		if !ok || len(call.List) == 0 {
+			continue
+		}
+		if id, named := call.X.(*bzl.Ident); !named || id.Name != "crate_deps" {
+			continue
+		}
+		for _, name := range common.ListStrings(call.List[0]) {
+			crates[crateNameEscaper.Replace(name.Value)] = true
+		}
+	}
+	return crates
+}
+
 func labelSet(from label.Label, items []*bzl.StringExpr) map[label.Label]bool {
 	labels := make(map[label.Label]bool, len(items))
 	for _, item := range items {
@@ -1526,6 +1561,11 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 			}
 		}
 	}
+	if slices.ContainsFunc(slices.Collect(maps.Values(tree)), func(facts *FileFacts) bool { return facts.TestFeature }) {
+		for _, found := range slices.Concat(sets[:], refs[:], shadowed[:]) {
+			delete(found, testCrate)
+		}
+	}
 	result := targetImports{
 		declared:     declared,
 		shadowedRefs: slices.Sorted(maps.Keys(shadowed[0])),
@@ -1642,15 +1682,19 @@ func usedName(use UseDecl) string {
 		return ""
 	}
 	parts := strings.Split(use.Path, "::")
-	if len(parts) < 2 {
+	name := parts[len(parts)-1]
+	// In "use quote::quote", the first name is the crate, not what this line brings in.
+	if len(parts) < 2 || name == parts[0] {
 		return ""
 	}
-	return parts[len(parts)-1]
+	return name
 }
 
 func useRoot(raw string) string {
 	return strings.Split(strings.TrimPrefix(raw, "::"), "::")[0]
 }
+
+const testCrate = "test"
 
 func builtinRoot(root string) bool {
 	return slices.Contains([]string{"", "crate", "self", "super", "std", "core", "alloc", "proc_macro"}, root)

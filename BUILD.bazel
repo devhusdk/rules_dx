@@ -92,6 +92,7 @@ yaml_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = [
         "AGENTS.md",
         "CLAUDE.md",

@@ -48,6 +48,9 @@ end
    command, with the label of that directory.
 2. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`. The
    packages that it needs come with it.
+3. To build a package with your own BUILD file, add
+   `hex.annotation(package = "cowboy", build_file = "//third_party:cowboy.BUILD.bazel")`.
+   Name its target like the package.
 
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`.

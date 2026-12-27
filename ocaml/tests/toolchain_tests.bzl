@@ -5,25 +5,17 @@ load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
-load("//ocaml/private/toolchain:opam.bzl", "hub_annotations", "pick_annotation")
+load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
 
 visibility("private")
-
-def _annotation(package, library):
-    return struct(build_file = None, library = library, package = package)
-
-def _annotated_module(name, hubs, annotations, is_root = False):
-    return struct(name = name, is_root = is_root, tags = struct(annotation = annotations, lock = [struct(name = hub) for hub in hubs]))
 
 def _file(path):
     dirname, _, basename = path.rpartition("/")
     return struct(basename = basename, dirname = dirname, path = path)
 
 def _checks():
-    root_astring = _annotation("astring", "root")
-    dep_fmt = _annotation("fmt", "dep")
     registered = LANGS["ocaml"]["toolchains"]
     bytecode = {extra["name"]: extra["platforms"] for extra in registered["extra"]}
     hub = build_targets(hub_build())
@@ -171,14 +163,6 @@ def _checks():
         expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
-        expect_equal(
-            "a dependency annotates only its own hubs and the root replaces it there",
-            hub_annotations([
-                _annotated_module("app", ["app_hub"], [root_astring], is_root = True),
-                _annotated_module("dep", ["dep_hub"], [_annotation("astring", "dep"), dep_fmt]),
-            ]),
-            {"app_hub": {"astring": root_astring}, "dep_hub": {"astring": root_astring, "fmt": dep_fmt}},
-        ),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

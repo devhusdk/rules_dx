@@ -8,7 +8,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const NOT_ENTRY_POINTS: [&str; 2] = ["extensions.bzl", "repositories.bzl"];
+    const EXTENSIONS: &str = "extensions.bzl";
 
     type Texts = BTreeMap<String, String>;
 
@@ -85,7 +85,7 @@ mod tests {
                     files.contains_key(&format!("{lang}/lang.json"))
                         && !file.contains('/')
                         && Path::new(file).extension().is_some_and(|ext| ext == "bzl")
-                        && !NOT_ENTRY_POINTS.contains(&file)
+                        && file != EXTENSIONS
                 })
             })
             .flat_map(|(path, text)| {

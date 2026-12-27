@@ -49,6 +49,7 @@ How each package builds:
   `opam.annotation(package, build_file)`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
+- An annotation for a package that no lock holds is an error.
 
 ### Import a dune project
 

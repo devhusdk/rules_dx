@@ -11,7 +11,7 @@ This page fixes the shape of every language directory. A language directory is a
 ## Entries
 
 - `docs/design/layout.md` lists the entries of a language directory.
-- `defs.bzl` and `extensions.bzl` hold the public API, and `repositories.bzl` public repository rules.
+- `defs.bzl` and `extensions.bzl` hold the public API.
 - A language has at most one pin file. The manifest `pins` field is `["pins.json"]` or empty.
 - A repository `BUILD` template is `<lang>/private/<repo>.BUILD.bazel`.
 - A public platform, constraint value or flag is a target in `<lang>/BUILD.bazel`. No public package sits below it.
@@ -46,7 +46,7 @@ Name | Holds
 - A rule with a common role uses its suffix: `library`, `binary`, `test`, `bench` or `fuzz_test`.
 - A provider name ends in `Info`. Lower-cased, it starts with the directory name without underscores.
 - A module extension that creates the language toolchain is named `<lang>`. Any other extension name starts with `<lang>_` or is an ecosystem id from the manifest.
-- The entry points of a language are the rules and macros its `<lang>/*.bzl` files export, without the `extensions.bzl` and `repositories.bzl` files. The language page and the supported surface page read them from there.
+- The entry points of a language are the rules and macros its `<lang>/*.bzl` files export, without `extensions.bzl`. The language page and the supported surface page read them from there.
 - The manifest `title` is the display name and differs from `name`.
 
 ## Executable macros

@@ -1,12 +1,13 @@
 """The ocaml module extension."""
 
 load("//core:lock_repo.bzl", "lock_repo")
+load("//core:module_tags.bzl", "hub_annotations", "unlocked_annotation")
 load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
 load("//core:repo.bzl", "hub_repo")
 load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 load(":archives.bzl", "dist_repo")
-load(":opam.bzl", "hub_annotations", "pick_annotation")
+load(":opam.bzl", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
@@ -29,6 +30,7 @@ def _declare_packages(mctx, tag, annotations):
         annotation = pick_annotation(package["name"], annotations)
         builds[package["name"]] = _package_build(mctx, tag, package, annotation)
     lock_repo(name = tag.name, lock = json.encode(lock), builds = builds, strip_components = 1)
+    return builds.keys()
 
 def _ocaml_impl(mctx):
     for name, cell in sorted(OCAML_CELLS.items()):
@@ -56,13 +58,19 @@ ocaml = module_extension(
 )
 
 def _opam_impl(mctx):
-    annotations = hub_annotations(mctx.modules)
+    annotations = hub_annotations(mctx.modules, "opam")
+    packages = {}
 
     def create(tag):
-        _declare_packages(mctx, tag, annotations[tag.name])
+        for package in _declare_packages(mctx, tag, annotations[tag.name]):
+            packages[package] = True
         return [tag.name]
 
-    return create_hubs(mctx, "opam", create)
+    metadata = create_hubs(mctx, "opam", create)
+    unlocked = unlocked_annotation(mctx.modules, "opam", packages)
+    if unlocked:
+        fail(*unlocked)
+    return metadata
 
 opam = module_extension(
     implementation = _opam_impl,

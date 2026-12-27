@@ -67,6 +67,7 @@ alias(
 exports_files([
     "README.md",
     "defs.bzl",
+    "extensions.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -99,6 +100,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "extensions.bzl",
     ],
     visibility = ["//visibility:public"],
 )

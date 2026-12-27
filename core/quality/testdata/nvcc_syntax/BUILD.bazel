@@ -137,6 +137,25 @@ cuda_library(
     tags = ["manual"],
 )
 
+cuda_library(
+    name = "msvc_flag",
+    srcs = ["clean.cu"],
+    copts = [
+        "-Xcompiler",
+        "/MD",
+    ],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+cuda_library(
+    name = "empty_source",
+    srcs = ["//cuda/private/toolchain:empty.cu"],
+    hdrs = ["dep.cuh"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

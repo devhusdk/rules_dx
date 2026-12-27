@@ -3,6 +3,7 @@ package java
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -470,5 +471,17 @@ func TestIsTestImplicit(t *testing.T) {
 		if !IsTestImplicit(imp) {
 			t.Errorf("parsed JUnit 4 import %q is not implicit", imp)
 		}
+	}
+}
+
+func TestResolveMultiplatformSourceSets(t *testing.T) {
+	srcs := make(map[string]string)
+	for _, set := range []string{"jvmMain", "nonJvmMain"} {
+		srcs["lib/src/"+set+"/java/Buffer.java"] = "package com.acme;\n\npublic class Buffer {}\n"
+	}
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	r := fixture.ResolveImports(t, lang, LibraryKind, "", srcs, "com.acme.Buffer")
+	if deps := r.AttrStrings("deps"); lang.Failed() || !slices.Equal(deps, []string{"//lib/src/jvmMain/java"}) {
+		t.Fatalf("deps = %v, errors = %v", deps, lang.Errors())
 	}
 }

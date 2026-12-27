@@ -118,7 +118,7 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
     if not logs:
-        return without(resolved, "clang_tidy", "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them")
+        return without(resolved, "clang_tidy", info.tidy_unsupported or "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them")
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):

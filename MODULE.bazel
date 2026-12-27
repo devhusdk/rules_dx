@@ -187,15 +187,6 @@ _GCC_PATCHES = [
     "//patches/gcc_toolchain:without_bazel_lib.patch",
 ]
 
-# floor: equals tested; dev only, patched
-bazel_dep(name = "gcc_toolchain", version = "0.13.0", dev_dependency = True)
-single_version_override(
-    module_name = "gcc_toolchain",
-    patch_strip = 1,
-    patches = _GCC_PATCHES + ["//patches/gcc_toolchain:extracted_archive.patch"],
-    version = "0.13.0",
-)
-
 _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:profile_wasi.patch",
     "//patches/llvm:msvc_source_directories.patch",
@@ -1033,18 +1024,8 @@ register_toolchains("//core/exec:all")
 
 register_toolchains("//config/toolchains:all")
 
-gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
-gcc_toolchains.toolchain(
-    name = "custom_gcc_x86_64",
-    extracted_archive = "@dx_gcc_linux_x86_64_16_2_0//:BUILD.bazel",
-    gcc_version = "16.2.0",
-    gcc_versions = """{"16.2.0": {"x86_64": {
-        "url": "https://github.com/f0rmiga/gcc-builds/releases/download/10082026/gcc-toolchain-16.2.0-x86_64.tar.xz",
-        "sha256": "54af34c821e59b03ded8f82d3a1104426ec4baaf3b226233e1fd76ad5dcb78cf"}}}""",
-    target_arch = "x86_64",
-    target_libc = "glibc_2.28",
-)
-use_repo(gcc_toolchains, "custom_gcc_x86_64")
+dev_cc = use_extension("//cc:extensions.bzl", "cc", dev_dependency = True)
+use_repo(dev_cc, "dx_gcc_linux_x86_64_16_2_0")
 
 _gcc_unused_files = use_repo_rule("//cc/tests:gcc_unused_files.bzl", "gcc_unused_files")
 
@@ -1054,8 +1035,8 @@ _gcc_unused_files(
     gcc = "@dx_gcc_linux_x86_64_16_2_0//:BUILD.bazel",
 )
 
-cc = use_extension("//cc/private/toolchain:extensions.bzl", "cc")
-use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_16_2_0", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
+cc = use_extension("//cc:extensions.bzl", "cc")
+use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
 
 cc_windows = use_extension("//cc/private/toolchain:windows_extensions.bzl", "cc_windows")
 cc_windows.msvc_runtime(

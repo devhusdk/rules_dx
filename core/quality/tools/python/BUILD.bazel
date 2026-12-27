@@ -254,10 +254,7 @@ python_binary(
     dep_group = "dx-python-tools",
     interpreter_options = ["-Xutf8"],
     main = "ansible_lint_main.py",
-    target_compatible_with = except_on([
-        ":macos_x86_64",
-        ":windows_arm64",
-    ]),
+    target_compatible_with = except_on([":macos_x86_64"]),
     deps = [
         "@dx_quality_pypi//ansible_core",
         "@dx_quality_pypi//ansible_lint",
@@ -276,7 +273,6 @@ alias(
     name = "ansible_lint_tool",
     actual = select({
         ":macos_x86_64": ":ansible_lint_unsupported",
-        ":windows_arm64": ":ansible_lint_unsupported",
         "//conditions:default": ":ansible_lint",
     }),
 )

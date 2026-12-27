@@ -85,6 +85,7 @@ _UPSTREAM_BZL = [
     "@rules_ruby//ruby:deps",
     "@rules_rs//rs:extensions",
     "@rules_rs//rs:rules_rust_reexported_extensions",
+    "@rules_rs//rs/toolchains:module_extension",
     "@rules_rust//cargo:bzl_lib",
     "@rules_rust_wasm_bindgen//:bzl_lib",
     "@rules_scala//scala:dx_bzl_srcs",

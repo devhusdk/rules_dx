@@ -300,7 +300,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 | `hadolint` | Lint Dockerfiles | |
 | `actionlint` | Lint GitHub workflows | |
 | `zizmor` | Lint GitHub workflows | |
-| `ansible_lint` | Lint Ansible | `windows_x86_64`, `windows_arm64` |
+| `ansible_lint` | Lint Ansible | |
 | `kubeconform` | Validate Kubernetes manifests | |
 | `helm` | Lint Helm charts and validate rendered manifests | |
 | `terraform` | Format and typecheck Terraform | |

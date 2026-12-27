@@ -16,32 +16,41 @@ register_toolchains("@local_config_cc_toolchains//:all")
 
 ## Use a GCC build from your own URL
 
-To download a GCC build from your own URL with your own sha256, use the upstream `gcc_toolchain` module. This works on Linux only.
+rules_dx brings a GCC for Linux. To use your own GCC build in its place, name its URL and its sha256 in your root `MODULE.bazel`:
 
 ```python
-bazel_dep(name = "gcc_toolchain", version = "0.13.0")
-
-gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains")
-gcc_toolchains.toolchain(
-    name = "my_gcc_x86_64",
-    gcc_version = "16.2.0",
-    gcc_versions = """{"16.2.0": {"x86_64": {
-        "url": "https://example.com/gcc-toolchain-16.2.0-x86_64.tar.xz",
-        "sha256": "<sha256 of the archive>"}}}""",
-    target_arch = "x86_64",
+cc = use_extension("@rules_dx//cc:extensions.bzl", "cc")
+cc.gcc(
+    url = "https://example.com/gcc-toolchain-15.2.0-x86_64.tar.xz",
+    sha256 = "<sha256 of the archive>",
+    version = "15.2.0",
 )
-use_repo(gcc_toolchains, "my_gcc_x86_64")
-
-register_toolchains("@my_gcc_x86_64//:all")
 ```
 
-Then run `dx generate --apply`. It patches `gcc_toolchain` with the fixes that rules_dx uses for its own GCC.
+Then choose GCC in `.bazelrc`, or pass the flag to one build:
+
+```text
+common --@rules_dx//cc:compiler=gcc
+```
+
+The archive must have the layout of the [gcc-builds releases](https://github.com/f0rmiga/gcc-builds/releases): `bin/` with the prefixed tools and a `sysroot/` with glibc.
+
+| Attribute | What it sets | Default |
+| --- | --- | --- |
+| `url` | Where to download the archive | required |
+| `sha256` | The sha256 of the archive | required |
+| `version` | The GCC version in the archive | required |
+| `platform` | The platform the compiler builds for: `linux_x86_64` or `linux_arm64` | `linux_x86_64` |
+| `exec_platform` | The platform the compiler runs on, for a cross compiler | the value of `platform` |
+| `glibc` | The glibc version in the sysroot | `2.28` |
+
+Write one `cc.gcc` tag for each platform you replace. The other platforms keep the GCC that rules_dx brings.
 
 ### Coverage and sanitizers with GCC
 
 To collect coverage under GCC, pass `--compiler=gcc` (or `--@rules_dx//cc:compiler=gcc`) with `--collect_code_coverage`. Coverage settings follow that flag, not the toolchain Bazel picked. Without it, the build stops with a message that names the flag.
 
-Under your GCC toolchain, `cc_test` sets `ASAN_OPTIONS=verify_asan_link_order=0` for you.
+With GCC, `cc_test` sets `ASAN_OPTIONS=verify_asan_link_order=0` for you.
 
 ## Which toolchain wins
 
@@ -51,7 +60,7 @@ Bazel picks the first matching toolchain in this order:
 2. `register_toolchains` in your root module, first one first.
 3. The toolchains rules_dx registers.
 
-`--@rules_dx//cc:compiler` only switches between rules_dx's own toolchains. It does not select yours. See [Bazel toolchains](https://bazel.build/extending/toolchains).
+`--@rules_dx//cc:compiler` switches between rules_dx's own toolchains, your `cc.gcc` build included. It does not select a toolchain you registered. See [Bazel toolchains](https://bazel.build/extending/toolchains).
 
 ## Private download sources
 
@@ -61,7 +70,7 @@ Use a Bazel credential helper, a script Bazel runs to get the login for a host:
 common --credential_helper=<host>=<path to helper>
 ```
 
-`~/.netrc` also works, and `gcc_toolchain` reads it. Keep secrets out of `MODULE.bazel`.
+`~/.netrc` also works, and `cc.gcc` reads it. Keep secrets out of `MODULE.bazel`.
 
 ## Support
 

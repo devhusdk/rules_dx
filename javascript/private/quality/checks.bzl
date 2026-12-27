@@ -3,7 +3,7 @@
 load("//core/quality:checks.bzl", "dx_check_aspects", "dx_check_rules")
 load("//core/quality:families/core.bzl", "BIOME_MEMBER", "LINT_MEMBER", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS", "WEB_APP_HTML_SPEC", "WEB_APP_TEXT_SPEC")
+load("//javascript/private:source_specs.bzl", "JSON_SPECS", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS", "WEB_APP_HTML_SPEC", "WEB_APP_TEXT_SPEC")
 load(":js.bzl", _JS_MEMBER = "MEMBER")
 
 visibility(["//core/quality/testdata/config_files", "//javascript/private", "//typescript/private"])
@@ -21,6 +21,9 @@ _javascript_library_format_check, _javascript_library_lint_check, _javascript_li
 
 _typescript_format_aspect, _typescript_lint_aspect, _typescript_typecheck_aspect = dx_check_aspects(_MEMBERS, _classes(TS_SOURCE_SPECS))
 _typescript_format_check, _typescript_lint_check, _typescript_typecheck_check = dx_check_rules([_typescript_format_aspect, _typescript_lint_aspect, _typescript_typecheck_aspect])
+
+_typescript_config_format_aspect, _typescript_config_lint_aspect, _typescript_config_typecheck_aspect = dx_check_aspects(_MEMBERS, _classes(JSON_SPECS))
+_typescript_config_format_check, _typescript_config_lint_check, _typescript_config_typecheck_check = dx_check_rules([_typescript_config_format_aspect, _typescript_config_lint_aspect, _typescript_config_typecheck_aspect])
 
 _web_app_format_aspect, _web_app_lint_aspect, _web_app_typecheck_aspect = dx_check_aspects(_MEMBERS, _classes([WEB_APP_HTML_SPEC, WEB_APP_TEXT_SPEC]))
 _web_app_format_check, _web_app_lint_check, _web_app_typecheck_check = dx_check_rules([_web_app_format_aspect, _web_app_lint_aspect, _web_app_typecheck_aspect])
@@ -53,6 +56,12 @@ TYPESCRIPT_CHECKS = {
     "format": _typescript_format_check,
     "lint": _typescript_lint_check,
     "typecheck": _typescript_typecheck_check,
+}
+
+TYPESCRIPT_CONFIG_CHECKS = {
+    "format": _typescript_config_format_check,
+    "lint": _typescript_config_lint_check,
+    "typecheck": _typescript_config_typecheck_check,
 }
 
 WEB_APP_CHECKS = {

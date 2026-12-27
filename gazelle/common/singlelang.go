@@ -94,7 +94,6 @@ type SingleLangSpec struct {
 	IsIndexSource func(name string) bool
 	Directives    []string
 	External      string
-	UnreadLock    string
 	Source        func(path string) ([]string, SourceAPI, error)
 	PackageClass  func(name string) string
 	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
@@ -439,9 +438,7 @@ func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string 
 	if l.spec.MissingExternalHint != nil {
 		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
 	}
-	if l.spec.UnreadLock != "" {
-		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
-	} else if hint := noLockHint(c, l.spec.External, name); hint != "" {
+	if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)
 	}
 	return strings.Join(hints, "; ")
@@ -457,7 +454,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		external = func(name string) ([]label.Label, string) { return ExternalLabels(c, eco, name) }
 	}
 	var missing func(pkg, name string) string
-	if l.spec.External != "" || l.spec.UnreadLock != "" {
+	if l.spec.External != "" {
 		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }

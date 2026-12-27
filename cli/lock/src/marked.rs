@@ -240,8 +240,13 @@ mod tests {
 
     #[test]
     fn upgrades_name_packages_or_all_and_never_mix_with_a_check() {
+        let dir = if cfg!(windows) {
+            "--dir=C:\\set"
+        } else {
+            "--dir=/set"
+        };
         let parse = |tail: &[&str]| {
-            let mut args = strings(&["--dir=/set"]);
+            let mut args = strings(&[dir]);
             args.extend(strings(tail));
             MarkedArgs::parse(args).map_err(|error| error.to_string())
         };

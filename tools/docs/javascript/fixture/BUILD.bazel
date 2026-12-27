@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -12,11 +12,6 @@ javascript_library(
     name = "greeting",
     srcs = glob(["src/*.js"]),
     deps = [":tsconfig"],
-)
-
-json_library(
-    name = "tsconfig_json",
-    srcs = ["tsconfig.json"],
 )
 
 starlark_library(

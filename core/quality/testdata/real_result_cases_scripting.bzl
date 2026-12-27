@@ -33,6 +33,8 @@ def _eslint_packages_case(name, target, contains):
 SCRIPTING_CASES = [
     _eslint_packages_case("root", ":app", ["eslint_packages/app.js", "acme/words"]),
     _eslint_packages_case("nested", "/sub:app", ["eslint_packages/sub/app.js", "acme/words", "scoped/short"]),
+    split_case("eslint", "lint", "mdx", "mdx_not_covered", "//core/quality/testdata/eslint_mdx:page", "core/quality/testdata/eslint_mdx/page.mdx", "not-checked", config = "default"),
+    split_case("eslint", "lint", "mdx", "mdx_covered", "//core/quality/testdata/eslint_mdx/covered:page", "core/quality/testdata/eslint_mdx/covered/page.mdx", "no-unused-expressions", config = "default"),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
     shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),

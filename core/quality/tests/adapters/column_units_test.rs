@@ -113,9 +113,10 @@ fn assert_sarif_lands(
     for (hit, marker) in found.into_iter().zip(markers) {
         let encoding = match hit.finding.encoding {
             ColumnEncoding::ScalarsTabs { width: _width } => ColumnEncoding::Scalars,
-            other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
-                other
-            }
+            other @ (ColumnEncoding::Scalars
+            | ColumnEncoding::ScalarsAcrossLines
+            | ColumnEncoding::Utf16
+            | ColumnEncoding::Utf8) => other,
         };
         assert_eq!(encoding, expected, "{context}");
         let placed = dx_testing::must(
@@ -161,7 +162,7 @@ fn eslint_columns_are_utf16_units() {
         commands::eslint_check(&launch, &[file.as_path()], Some(&config)).expect("argv");
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
-    let findings = parse_eslint(out.stdout.as_bytes(), out.code, &[name])
+    let findings = parse_eslint(out.stdout.as_bytes(), out.code, &[name], None)
         .unwrap_or_else(|err| panic!("eslint output: {err}: {}", out.combined));
     let start = byte_of(text, "missing");
     assert_eq!(

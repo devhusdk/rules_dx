@@ -2,6 +2,7 @@
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
+load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
@@ -49,15 +50,14 @@ wasm_js_parity_subject = rule(
 )
 
 def _synthetic_bindgen_impl(ctx):
-    """Returns one RustWasmBindgenInfo with the flavor-selected output missing."""
+    """Returns one DxWasmBindgenInfo with the flavor-selected output missing."""
     dummy = ctx.actions.declare_file(ctx.label.name + ".dummy.js")
     ctx.actions.write(output = dummy, content = "export const dummy = 1;\n")
     flavor = ctx.attr.flavor
     return [
         DefaultInfo(files = depset([dummy])),
-        RustWasmBindgenInfo(
+        DxWasmBindgenInfo(
             js = depset() if flavor == "missing_js" else depset([dummy]),
-            root = "dummy",
             snippets = None if flavor == "missing_snippets" else dummy,
             ts = depset() if flavor == "missing_ts" else depset([dummy]),
             wasm = None if flavor == "missing_wasm" else dummy,

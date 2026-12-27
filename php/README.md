@@ -53,6 +53,12 @@ List your requirements in `composer.json`. Then:
    `php_test` as `@composer//<vendor>/<name>`, for example
    `@composer//psr/http-factory`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply composer:monolog/monolog
+```
+
 Bazel fetches every package through its repository cache. Composer never
 runs at fetch time, and package scripts never run.
 

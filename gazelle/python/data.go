@@ -71,5 +71,5 @@ func isTargetName(name string) bool {
 }
 
 func setData(entries *common.Entries, r *rule.Rule, files []string) {
-	entries.Set(r, "data", files, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
+	entries.Set(r, "data", files, ownsPytestLabel)
 }

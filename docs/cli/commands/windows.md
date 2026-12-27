@@ -35,6 +35,16 @@ To use another bash, set `BAZEL_SH`. `dx` then does not download PortableGit and
 and the git on your `PATH`. If the download or unpacking fails, `dx` prints a warning and leaves the
 shell choice to Bazel.
 
+If you also run `bazel` without `dx`, the two can pick different bash programs. Bazel then restarts
+its server each time you switch, and the next build analyzes again. Set `BAZEL_SH` once so both use
+the same bash, for example the one from Git for Windows:
+
+```text
+setx BAZEL_SH "C:\Program Files\Git\usr\bin\bash.exe"
+```
+
+Then open a new terminal.
+
 To set the shell for Bazel only, set `--shell_executable` in `user.bazelrc`:
 
 ```text

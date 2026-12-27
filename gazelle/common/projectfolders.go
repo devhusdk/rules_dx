@@ -1,0 +1,126 @@
+package common
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+type ProjectFolders struct {
+	FileExt string
+	Exts    []string
+	Outputs []string
+}
+
+type projectSources struct {
+	files   []string
+	folders map[string]bool
+	err     error
+}
+
+var projectFolders []*ProjectFolders
+
+func RegisterProjectFolders(p *ProjectFolders) { projectFolders = append(projectFolders, p) }
+
+func (p *ProjectFolders) hasProject(c *config.Config, rel string) bool {
+	entries, err := readDir(c, rel)
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.IsDir() && strings.HasSuffix(e.Name(), p.FileExt)
+	})
+}
+
+func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
+	for dir := range Ancestors(rel) {
+		if p.hasProject(c, dir) {
+			return dir, true
+		}
+		if HasBuildFile(c, dir) {
+			break
+		}
+	}
+	return "", false
+}
+
+func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
+	return Cached(c, "project"+p.FileExt, root, func() projectSources {
+		found := projectSources{folders: make(map[string]bool)}
+		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
+			rel := path.Join(root, name)
+			if Excluded(c, rel) {
+				if dir {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if dir {
+				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.hasProject(c, rel) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !strings.Contains(name, "/") || !HasExt(name, p.Exts) {
+				return nil
+			}
+			found.files = append(found.files, name)
+			for folder := range Parents(name) {
+				if folder != "" {
+					found.folders[path.Join(root, folder)] = true
+				}
+			}
+			return nil
+		})
+		return found
+	})
+}
+
+func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
+	root, ok := p.root(c, rel)
+	if !ok || root == rel || !p.sources(c, root).folders[rel] {
+		return "", false
+	}
+	name, err := dirLibraryName(language.GenerateArgs{Config: c, Rel: root, File: BuildFile(c, root)}, SingleDirSpec{DirName: DirTargetName})
+	if err != nil {
+		return "", false
+	}
+	return fmt.Sprintf("//%s:%s", root, name), true
+}
+
+func (p *ProjectFolders) join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (language.GenerateArgs, bool) {
+	root, ok := p.root(args.Config, args.Rel)
+	if !ok {
+		return args, true
+	}
+	if root != args.Rel {
+		return args, false
+	}
+	found := p.sources(args.Config, root)
+	if found.err != nil {
+		file := "."
+		if failed, isPath := errors.AsType[*fs.PathError](found.err); isPath {
+			file = failed.Path
+		}
+		FailRead(rep.Fail, languageName, args.Rel, file, found.err)
+		return args, false
+	}
+	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, found.files))
+	slices.Sort(args.RegularFiles)
+	args.RegularFiles = slices.Compact(args.RegularFiles)
+	return args, true
+}
+
+func projectOwner(c *config.Config, rel string) (string, bool) {
+	for _, p := range projectFolders {
+		if owner, ok := p.owner(c, rel); ok {
+			return owner, true
+		}
+	}
+	return "", false
+}

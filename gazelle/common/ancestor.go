@@ -62,7 +62,7 @@ func AncestorOwner(c *config.Config, rel string) (string, bool) {
 			return fmt.Sprintf("//%s:%s", dir, name), true
 		}
 	}
-	return "", false
+	return projectOwner(c, rel)
 }
 
 func claimedDirs(c *config.Config, dir string) map[string]string {

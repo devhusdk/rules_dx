@@ -20,7 +20,11 @@ const BinaryKind = "csharp_binary"
 
 const TestKind = "csharp_test"
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+var projects = &common.ProjectFolders{FileExt: ".csproj", Exts: SupportedExts, Outputs: []string{"bin", "obj"}}
+
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -41,7 +45,11 @@ func NewLanguage() language.Language {
 		External:       "nuget",
 		Candidates:     namespaceCandidates,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
+		Projects:       projects,
 	})
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(projects)
+}

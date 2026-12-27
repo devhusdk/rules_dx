@@ -20,9 +20,11 @@ rust_library(
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
     ],
 )

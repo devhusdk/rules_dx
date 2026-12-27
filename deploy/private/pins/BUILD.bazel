@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core:deploy_pins.bzl", "ARCHIVES")
@@ -48,6 +49,11 @@ exports_files([
     )
     for key, pin in SEMVER_CHECKS_PLATFORMS.items()
 ]
+
+selects.config_setting_group(
+    name = "has_semver_checks",
+    match_any = [":semver_checks_" + key for key in SEMVER_CHECKS_PLATFORMS],
+)
 
 filegroup(
     name = "semver_checks_none",

@@ -3424,6 +3424,7 @@ pub(crate) mod tests {
                     ),
                 ],
                 broken: &[
+                    ("swiftpm.lock.json", "{\n  \"packages\": [\n"),
                     ("Package.resolved", "{\n  \"packages\": [\n"),
                     (
                         "Package.swift",

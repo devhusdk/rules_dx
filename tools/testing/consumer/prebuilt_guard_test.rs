@@ -365,7 +365,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         &linters_in(&fetched),
     ));
     let with_coverage = [langs.as_slice(), &["coverage"]].concat();
-    problems.extend(eager_repos(&fetched, &lazy, &with_coverage));
+    problems.extend(eager_repos(&fetched, &lazy, &with_coverage, OS));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
         &external,
@@ -395,11 +395,11 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
     plan(&case, "build", None, &["//..."]);
     assert_none(
         &langs,
-        &eager_repos(&fetched_repos(&external), &lazy, &langs),
+        &eager_repos(&fetched_repos(&external), &lazy, &langs, OS),
     );
     plan(&case, "coverage", None, &["//..."]);
     assert!(
-        !eager_repos(&fetched_repos(&external), &lazy, &langs).is_empty(),
+        !eager_repos(&fetched_repos(&external), &lazy, &langs, OS).is_empty(),
         "coverage fetched nothing that a build leaves out, so lazy_repos.txt names a stale repository"
     );
 }
@@ -634,7 +634,7 @@ fn eager_repos_in_turn(
     for (pattern, langs) in turns {
         plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
-            eager_repos(&fetched_repos(&external), lazy, langs)
+            eager_repos(&fetched_repos(&external), lazy, langs, OS)
                 .into_iter()
                 .map(|problem| format!("{pattern} {problem}")),
         );
@@ -658,7 +658,7 @@ fn eager_checks_in_turn(
         let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
         let langs = [&[root_lang], linter_langs].concat();
         problems.extend(
-            eager_repos(&added, lazy, &langs)
+            eager_repos(&added, lazy, &langs, OS)
                 .into_iter()
                 .map(|problem| format!("the checks of {pattern}: {problem}")),
         );

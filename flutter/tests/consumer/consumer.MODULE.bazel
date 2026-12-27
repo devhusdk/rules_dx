@@ -1,0 +1,13 @@
+# dx: yours; dx adds its missing lines
+module(name = "my_project")
+
+bazel_dep(name = "rules_dx", version = "0.0.3")
+
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+
+pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
+pub.from_lock(
+    name = "pub_deps",
+    lock = "//:pubspec.lock",
+)
+use_repo(pub, "pub_deps")

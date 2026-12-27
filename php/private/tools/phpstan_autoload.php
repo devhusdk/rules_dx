@@ -28,3 +28,13 @@ spl_autoload_register(static function (string $class): void {
         }
     }
 });
+
+$phars = is_dir(__DIR__ . "/phars") ? scandir(__DIR__ . "/phars") : [];
+foreach ($phars ?: [] as $name) {
+    if (!str_ends_with($name, ".phar")) {
+        continue;
+    }
+    $phar = __DIR__ . "/phars/" . $name;
+    $autoload = "phar://" . $phar . "/vendor/autoload.php";
+    require_once is_file($autoload) ? $autoload : $phar;
+}

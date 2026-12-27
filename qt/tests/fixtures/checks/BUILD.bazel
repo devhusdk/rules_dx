@@ -10,6 +10,5 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "checks_tests.bzl",
-        "platform_check.bzl",
     ],
 )

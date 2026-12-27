@@ -456,6 +456,8 @@
 			"archives/dx_wartremover_3_7_4",
 			"archives/dx_wartremover_3_8_4",
 			"archives/dx_wartremover_3_9_0",
+			"archives/dx_scala3_library_jar",
+			"archives/dx_scala_library_jar",
 			"archives/rules_scala"
 		],
 		"swift/pins.json": ["cells", "swift_linux", "swift_macos", "swift_windows"],

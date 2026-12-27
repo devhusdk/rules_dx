@@ -203,7 +203,6 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
-    "//patches/llvm:wide_stdio_record.patch",
 ]
 
 # floor: equals tested
@@ -2589,7 +2588,6 @@ dx_pins.archive(
         "//patches:julia/nested_preserve_lifetime.patch",
         "//patches:julia/deterministic_codegen_order.patch",
         "//patches:julia/nonnull_for_analyzer.patch",
-        "//patches:julia/host_independent_printable.patch",
         "//patches:julia/ordered_type_cache.patch",
     ],
     pins = "//julia:pins.json",

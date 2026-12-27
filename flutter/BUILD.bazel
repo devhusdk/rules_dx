@@ -12,7 +12,19 @@ exports_files([
 
 alias(
     name = "profile",
-    actual = "@rules_flutter//flutter:profile",
+    actual = "//flutter/private/toolchain:profile",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "pub",
+    actual = "@rules_flutter//flutter/pub",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "sdk",
+    actual = "//flutter/private/toolchain:sdk",
     visibility = ["//visibility:public"],
 )
 

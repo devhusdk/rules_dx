@@ -144,6 +144,10 @@
 		"url": "https://github.com/jaspervdj/patat",
 		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
 		"languages": ["haskell"],
+		"expect_findings": {
+			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
+			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
+		},
 		"user_steps": [
 			{
 				"path": ".bazelrc",

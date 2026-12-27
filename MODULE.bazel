@@ -2247,6 +2247,14 @@ dx_pins.archive(
     starlark = "foreign_cc/BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_scala3_library_jar",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_scala_library_jar",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_2_12_21",
     pins = "//scala:pins.json",
 )
@@ -2800,6 +2808,8 @@ use_repo(
     "dx_psscriptanalyzer",
     "dx_sbt_launch",
     "dx_sbt_test_interface",
+    "dx_scala3_library_jar",
+    "dx_scala_library_jar",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",

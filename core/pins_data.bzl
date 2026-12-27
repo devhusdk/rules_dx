@@ -1899,6 +1899,24 @@ ARCHIVES = {
         ],
         "version": "1.0",
     },
+    "dx_scala3_library_jar": {
+        "path": "scala3-library_3.jar",
+        "sha256": "b98930830a1b32eea10a21a2deb2f7d723265e3016e95c58147646d03e3cb4de",
+        "type": "file",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.9/scala3-library_3-3.3.9.jar",
+        ],
+        "version": "3.3.9",
+    },
+    "dx_scala_library_jar": {
+        "path": "scala-library.jar",
+        "sha256": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0",
+        "type": "file",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar",
+        ],
+        "version": "2.13.18",
+    },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",
         "strip_prefix": "selene-0.32.0",

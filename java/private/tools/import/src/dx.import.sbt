@@ -57,7 +57,8 @@ def dxIsUsed(id: ModuleID): Boolean = {
   names.isEmpty || names.exists(dxClasspaths)
 }
 
-def dxIsForJvm(module: ModuleID): Boolean = !module.name.matches(".*_(sjs|native)[0-9].*")
+def dxIsForJvm(module: ModuleID, platform: Option[String]): Boolean =
+  platform.forall(_ == "jvm") && !module.name.matches(".*_(sjs|native)[0-9].*")
 
 def dxWithoutLogin(root: String): Option[String] = {
   val uri = new URI(root)
@@ -88,7 +89,7 @@ def dxWrite(state: State): State = {
   extracted.structure.allProjectRefs.foreach { ref =>
     val named = CrossVersion(extracted.get(ref / scalaVersion), extracted.get(ref / scalaBinaryVersion))
     val module = named(extracted.get(ref / projectID))
-    val isWanted = dxIsForJvm(module)
+    val isWanted = dxIsForJvm(module, extracted.getOpt(ref / SettingKey[String]("platform")))
     val declared = extracted.get(ref / libraryDependencies).filterNot(dxIsStandard).filter(_ => isWanted).map(named)
     val (libraries, unused) = declared.partition(dxIsUsed)
     val excluded = extracted.get(ref / excludeDependencies).filter(_ => isWanted)

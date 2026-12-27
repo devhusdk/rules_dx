@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="coverlet.console" Version="10.1.1" />
+    <PackageVersion Include="FSharp.Core" Version="11.0.102" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="NUnit" Version="5.0.0" />
+    <PackageVersion Include="NUnitLite" Version="5.0.0" />
+    <PackageVersion Include="Pragmastat" Version="[3.2.4]" />
+    <PackageVersion Include="SharpFuzz" Version="2.3.0" />
+    <PackageVersion Include="SharpFuzz.CommandLine" Version="2.3.0" />
+    <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
+    <PackageVersion Include="xunit.assert" Version="2.9.3" />
+    <PackageVersion Include="xunit.core" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.utility" Version="2.9.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

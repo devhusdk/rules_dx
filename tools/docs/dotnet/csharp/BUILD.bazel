@@ -1,7 +1,8 @@
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary", "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//dotnet/private/deps:framework.bzl", "DOTNET_TOOL_FRAMEWORK", "framework_pinned")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
+load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -10,21 +11,21 @@ package(default_visibility = VIS_TOOLS)
 csharp_library(
     name = "reference_sdk",
     srcs = ["ReferenceSdk.cs"],
-    target_frameworks = [DOTNET_TOOL_FRAMEWORK],
+    target_frameworks = [DOTNET_FRAMEWORK],
 )
 
 csharp_binary(
     name = "csharp_api_upstream",
     srcs = ["Program.cs"],
-    target_frameworks = [DOTNET_TOOL_FRAMEWORK],
+    target_frameworks = [DOTNET_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
         ":reference_sdk",
-        "@nuget.docs_csharp//docfx.common",
-        "@nuget.docs_csharp//docfx.dotnet",
-        "@nuget.docs_csharp//docfx.yamlserialization",
-        "@nuget.docs_csharp//microsoft.codeanalysis.common",
-        "@nuget.docs_csharp//microsoft.codeanalysis.csharp",
+        "@dx_nuget_docs_csharp//docfx.common",
+        "@dx_nuget_docs_csharp//docfx.dotnet",
+        "@dx_nuget_docs_csharp//docfx.yamlserialization",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis.common",
+        "@dx_nuget_docs_csharp//microsoft.codeanalysis.csharp",
     ],
 )
 

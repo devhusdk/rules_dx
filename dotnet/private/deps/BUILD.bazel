@@ -1,12 +1,19 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "Directory.Packages.props",
+    "docs_csharp/Directory.Packages.props",
+    "docs_csharp/nuget.lock.json",
+    "docs_fsharp/Directory.Packages.props",
+    "docs_fsharp/nuget.lock.json",
+    "fsharplint/Directory.Packages.props",
+    "fsharplint/nuget.lock.json",
+    "referencetrimmer/Directory.Packages.props",
+    "referencetrimmer/nuget.lock.json",
     "nuget.lock.json",
-    "paket.dependencies",
-    "paket.lock",
 ])
 
 module_srcs(name = "module_srcs")
@@ -17,9 +24,32 @@ dx_lock_check(
     set = "dx_nuget",
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["dotnet-tools.json"],
+dx_lock_check(
+    name = "dx_nuget_docs_csharp_lock_check",
+    dir = "docs_csharp",
+    ecosystem = "nuget",
+    set = "dx_nuget_docs_csharp",
+)
+
+dx_lock_check(
+    name = "dx_nuget_docs_fsharp_lock_check",
+    dir = "docs_fsharp",
+    ecosystem = "nuget",
+    set = "dx_nuget_docs_fsharp",
+)
+
+dx_lock_check(
+    name = "dx_nuget_fsharplint_lock_check",
+    dir = "fsharplint",
+    ecosystem = "nuget",
+    set = "dx_nuget_fsharplint",
+)
+
+dx_lock_check(
+    name = "dx_nuget_referencetrimmer_lock_check",
+    dir = "referencetrimmer",
+    ecosystem = "nuget",
+    set = "dx_nuget_referencetrimmer",
 )
 
 starlark_library(

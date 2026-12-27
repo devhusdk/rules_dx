@@ -181,7 +181,7 @@ This table says what dx reads and skips where that is not obvious:
 | `luarocks` | Packages of `luarocks.lock.json` against luarocks.org. Prints no apply command. |
 | `maven` | Literal `maven.install` coordinates, and version catalogs, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
 | `npm` | `dependencies`, `devDependencies` and `optionalDependencies` against the npm registry. |
-| `nuget` | `nuget` lines of `paket.dependencies` against nuget.org. Lists the newest stable version also when in range. |
+| `nuget` | `PackageVersion` entries of `Directory.Packages.props` against nuget.org. Lists the newest stable version also when in range. |
 | `opam` | Packages of the set's locks against the opam package list. |
 | `pub` | Packages of `pubspec.lock` against pub.dev. |
 | `ruby` | Versioned `gem` lines of the Gemfile against rubygems.org. Lists the newest version also when in range. |
@@ -435,7 +435,7 @@ One `set:package` and one version move that requirement to the new version, whic
 | `julia` | `[compat]` entry in `Project.toml`. See [julia](dependency-sets.md#julia). |
 | `maven` | Literal coordinate in the set's `maven.install`, then `@<set>//:pin`. Use `<set>:<group>:<artifact> <version>`. |
 | `npm`, `uv` | `package.json` or `pyproject.toml`, then refreshes the lock. |
-| `nuget` | `paket.dependencies` only. Run `paket update`, then `dx update --apply <set>`. |
+| `nuget` | `Version` of the `PackageVersion` entry in `Directory.Packages.props`, keeping the brackets of an exact version such as `[1.2.3]`, then the nuget lock step. |
 | `opam` | Constraint in `depends:` of the `.opam` file. See [opam](dependency-sets.md#opam). |
 | `pub` | Constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, then the pub lock step with the package upgraded. See [pub](dependency-sets.md#pub). |
 | `ruby` | Literal requirement on the gem's Gemfile line, then the ruby lock step with the gem upgraded. |
@@ -446,7 +446,6 @@ A package that is not declared, or whose constraint is not one literal version, 
 After the edit, dx refreshes the lock:
 
 - Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `36`.
-- `nuget` refreshes nothing. dx prints the two commands to run.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
 - `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
 - With `--apply`, a pending widen fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.

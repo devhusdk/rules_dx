@@ -1,4 +1,4 @@
-module MainGroupTest
+module MainSetTest
 
 [<EntryPoint>]
 let main _ =

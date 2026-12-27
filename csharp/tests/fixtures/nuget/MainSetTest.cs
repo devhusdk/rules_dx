@@ -1,10 +1,10 @@
 using System;
 
-public static class FsharplintGroupTest
+public static class MainSetTest
 {
     public static int Main()
     {
-        if (new Newtonsoft.Json.JsonSerializerSettings() == null)
+        if (Google.Protobuf.ByteString.Empty == null)
         {
             return 1;
         }

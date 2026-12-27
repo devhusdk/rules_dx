@@ -17,7 +17,7 @@ _DISABLED_PLATFORM_REPOS = [
     "dx_quality_pypi",
     "dx_ruby_toolchains",
     "maven",
-    "paket.main",
+    "nuget",
     "pnpm",
     "python_interpreters",
     "ruby",

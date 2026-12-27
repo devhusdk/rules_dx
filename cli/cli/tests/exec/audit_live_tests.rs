@@ -4,7 +4,6 @@ use super::test_support::{
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::lock_hubs;
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
 use dx_audit::advisory_live::AdvisoryLoadError;
@@ -501,14 +500,7 @@ pub(super) fn write_maven_lock(harness: &Harness) {
 pub(super) fn write_nuget_lock(harness: &Harness) {
     harness.write_source(
         &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
-        "{}\n",
-    );
-    harness.write_source(
-        &format!(
-            "third_party/dotnet/{}",
-            lock_hubs::state_of("nuget").expect("hub")
-        ),
-        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n",
+        "{\"packages\": []}\n",
     );
 }
 
@@ -1376,11 +1368,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         &|harness| {
             harness.write_source(
                 &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
-                "{}\n",
-            );
-            harness.write_source(
-                &format!("third_party/dotnet/{}", lock_hubs::state_of("nuget").expect("hub")),
-                "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n",
+                r#"{"packages": [{"archives": [{"sha256": "00", "type": "zip", "urls": ["https://api.nuget.org/v3-flatcontainer/fsharp.core/10.1.201/fsharp.core.10.1.201.nupkg"]}], "name": "FSharp.Core", "version": "10.1.201"}]}"#,
             );
             harness.write_source(
                 "license.toml",

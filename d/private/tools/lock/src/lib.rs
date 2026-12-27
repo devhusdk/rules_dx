@@ -393,7 +393,6 @@ impl Resolver for Dub<'_> {
         dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: chosen
                 .iter()
                 .map(|(name, version)| {

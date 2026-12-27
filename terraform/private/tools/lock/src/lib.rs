@@ -212,10 +212,7 @@ impl Resolver for Terraform<'_> {
             state(&packages, &wanted).as_bytes(),
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 
     #[inline]

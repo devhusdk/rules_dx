@@ -79,16 +79,13 @@ pub(crate) fn no_dependency_sets() -> String {
 fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
         Ecosystem::Maven => Some(("a maven .json lock", None)),
-        Ecosystem::Nuget => Some((
-            dependency_sets::paket_lock()?,
-            Some(dependency_sets::paket_lock()?),
-        )),
         Ecosystem::Cargo => Some((
             dependency_sets::cargo_lock()?,
             Some(dependency_sets::cargo_lock()?),
         )),
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Nuget
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -167,6 +164,7 @@ pub(crate) fn parse_one_lock(
         | Ecosystem::Bicep
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
+        Ecosystem::Nuget => locks::parse_nuget_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -218,10 +216,6 @@ pub(crate) fn parse_one_lock(
             {
                 locks::parse_maven_install(text)
             }
-            _ => Ok(Vec::new()),
-        },
-        Ecosystem::Nuget => match rel.rsplit('/').next() {
-            Some(name) if name == dependency_sets::paket_lock()? => locks::parse_paket_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Cargo => match rel.rsplit('/').next() {

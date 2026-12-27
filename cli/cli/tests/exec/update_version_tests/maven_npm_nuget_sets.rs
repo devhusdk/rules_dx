@@ -10,8 +10,8 @@ const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions
 const NPM_PACKAGE: &str =
     "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n";
 const NPM_LOCK: &str = "lockfileVersion: '9.0'\n";
-const PAKET_DEPS: &str =
-    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
+const PACKAGES_PROPS: &str = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"12.0.1\" />\n  </ItemGroup>\n</Project>\n";
+const NUGET_LOCK: &str = "{}\n";
 
 fn seed_maven_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", MAVEN_MODULE);
@@ -172,36 +172,75 @@ fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
 }
 
-#[test]
-fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
-    let harness = Harness::new("update-consumer-nuget");
+fn seed_nuget_set(harness: &Harness) {
     harness.write_source(
         "MODULE.bazel",
-        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dotnet:nuget.lock.json\")\n",
+        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dotnet:nuget.lock.json\")\nnuget.lock(name = \"nuget_docs\", lock = \"//dotnet/docs:nuget.lock.json\")\n",
     );
-    let files = [("dotnet/paket.lock", "NUGET\n")];
-    harness.write_source("dotnet/paket.dependencies", PAKET_DEPS);
-    for (rel, text) in files {
-        harness.write_source(rel, text);
+    for dir in ["dotnet", "dotnet/docs"] {
+        harness.write_source(&format!("{dir}/Directory.Packages.props"), PACKAGES_PROPS);
+        harness.write_source(&format!("{dir}/nuget.lock.json"), NUGET_LOCK);
     }
-    let (code_11, out, err_10) = harness.run(&[
+}
+
+#[test]
+fn consumer_nuget_set_edits_its_own_props_and_relocks() {
+    for (name, dir, other) in [
+        ("nuget", "dotnet", "dotnet/docs"),
+        ("nuget_docs", "dotnet/docs", "dotnet"),
+    ] {
+        let harness = Harness::new("update-consumer-nuget");
+        seed_nuget_set(&harness);
+        let selector = format!("{name}:Newtonsoft.Json");
+        let (code, out, err) = harness.run(&["update", &selector, "13.0.3", "--apply"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            out.contains(&format!("refreshed {name} via `dx update --apply {name}`")),
+            "{out}"
+        );
+        assert_eq!(
+            read(&harness, &format!("{dir}/Directory.Packages.props")),
+            PACKAGES_PROPS.replace("12.0.1", "13.0.3")
+        );
+        assert_unchanged(
+            &harness,
+            &[
+                (&format!("{other}/Directory.Packages.props"), PACKAGES_PROPS),
+                (&format!("{other}/nuget.lock.json"), NUGET_LOCK),
+            ],
+        );
+        let runs = harness.build_argv.borrow();
+        assert_eq!(runs.len(), 1, "{runs:?}");
+        assert!(
+            runs[0]
+                .iter()
+                .any(|arg| arg == "@rules_dx//csharp/private/tools/lock"),
+            "{:?}",
+            runs[0]
+        );
+    }
+}
+
+#[test]
+fn consumer_nuget_set_offline_refuses_and_writes_nothing() {
+    let harness = Harness::new("update-consumer-nuget-offline");
+    seed_nuget_set(&harness);
+    let (code, _, err) = harness.run(&[
         "update",
         "nuget:Newtonsoft.Json",
         "13.0.3",
         "--offline",
         "--apply",
     ]);
-    assert_eq!(code_11, 0i32, "{out}{err_10}");
-    assert!(
-        out.contains("run `paket update` in dotnet, then `dx update --apply nuget`"),
-        "{out}"
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("offline_required"), "{err}");
+    assert_unchanged(
+        &harness,
+        &[
+            ("dotnet/Directory.Packages.props", PACKAGES_PROPS),
+            ("dotnet/nuget.lock.json", NUGET_LOCK),
+        ],
     );
-    assert!(!out.contains("refreshed"), "{out}");
-    assert_eq!(
-        read(&harness, "dotnet/paket.dependencies"),
-        PAKET_DEPS.replace("12.0.1", "13.0.3")
-    );
-    assert_unchanged(&harness, &files);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
 }

@@ -1,6 +1,15 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+write_file(
+    name = "target_framework_file",
+    out = "target_framework",
+    content = [DOTNET_FRAMEWORK],
+    visibility = ["//visibility:public"],
+)
 
 toolchain_type(
     name = "toolchain_type",

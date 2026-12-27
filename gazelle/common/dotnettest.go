@@ -152,14 +152,19 @@ func enclosingNamespaces(sources []ParsedSource) []string {
 	return out
 }
 
-func hasNuGetPackage(c *config.Config, name string) bool {
-	labels, _ := ExternalLabels(c, "nuget", name)
+func lockedPackage(c *config.Config, ecosystem, name string) []string {
+	labels, _ := ExternalLabels(c, ecosystem, name)
+	var out []string
 	for _, l := range labels {
 		if strings.EqualFold(l.Pkg, name) {
-			return true
+			out = append(out, l.String())
 		}
 	}
-	return false
+	return out
+}
+
+func hasNuGetPackage(c *config.Config, name string) bool {
+	return len(lockedPackage(c, "nuget", name)) > 0
 }
 
 func (p ParsedSource) uses(namespace string) bool {

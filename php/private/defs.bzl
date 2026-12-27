@@ -12,9 +12,9 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
 load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_SOURCE_SPECS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
+load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
 load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
-load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
 
 visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php/fixture"])
 

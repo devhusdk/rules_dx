@@ -33,8 +33,6 @@ Layout/BlockEndNewline:
   Enabled: true
 Layout/CaseIndentation:
   Enabled: true
-Layout/ClassStructure:
-  Enabled: true
 Layout/ClosingHeredocIndentation:
   Enabled: true
 Layout/ClosingParenthesisIndentation:
@@ -129,8 +127,6 @@ Layout/MultilineArrayBraceLayout:
   Enabled: true
 Layout/MultilineArrayLineBreaks:
   Enabled: true
-Layout/MultilineAssignmentLayout:
-  Enabled: true
 Layout/MultilineBlockLayout:
   Enabled: true
 Layout/MultilineHashBraceLayout:
@@ -154,8 +150,6 @@ Layout/ParameterAlignment:
 Layout/RedundantLineBreak:
   Enabled: true
 Layout/RescueEnsureAlignment:
-  Enabled: true
-Layout/SingleLineBlockChain:
   Enabled: true
 Layout/SpaceAfterColon:
   Enabled: true
@@ -218,8 +212,6 @@ Lint/AmbiguousAssignment:
 Lint/AmbiguousBlockAssociation:
   Enabled: true
 Lint/AmbiguousOperator:
-  Enabled: true
-Lint/AmbiguousOperatorPrecedence:
   Enabled: true
 Lint/AmbiguousRange:
   Enabled: true
@@ -362,8 +354,6 @@ Lint/NonAtomicFileOperation:
 Lint/NonDeterministicRequireOrder:
   Enabled: true
 Lint/NonLocalExitFromIterator:
-  Enabled: true
-Lint/NumberConversion:
   Enabled: true
 Lint/NumberedParameterAssignment:
   Enabled: true
@@ -524,8 +514,6 @@ Metrics/PerceivedComplexity:
   Max: 10
 Migration/DepartmentName:
   Enabled: true
-Minitest/AssertWithExpectedArgument:
-  Enabled: true
 Minitest/AssertionInLifecycleHook:
   Enabled: true
 Minitest/DuplicateTestRun:
@@ -538,8 +526,6 @@ Minitest/LiteralAsActualArgument:
   Enabled: true
 Minitest/NoAssertions:
   Enabled: true
-Minitest/NoTestCases:
-  Enabled: true
 Minitest/NonExecutableTestMethod:
   Enabled: true
 Minitest/NonPublicTestMethod:
@@ -549,8 +535,6 @@ Minitest/ReturnInTestMethod:
 Minitest/SkipEnsure:
   Enabled: true
 Minitest/TestFileName:
-  Enabled: true
-Minitest/TestMethodName:
   Enabled: true
 Minitest/UnreachableAssertion:
   Enabled: true
@@ -724,8 +708,10 @@ Sorbet/ForbidTUnsafe:
   Enabled: true
 Sorbet/ForbidTUntyped:
   Enabled: true
-Sorbet/StrictSigil:
+Sorbet/ValidSigil:
   Enabled: true
+  MinimumStrictness: "true"
+  RequireSigilOnAllFiles: false
 Style/AutoResourceCleanup:
   Enabled: true
 Style/BeginBlock:

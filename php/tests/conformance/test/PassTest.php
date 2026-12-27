@@ -11,6 +11,6 @@ final class PassTest extends TestCase
 {
     public function testCase(): void
     {
-        $this->assertSame('hello world', Greet::greet('world'));
+        $this->assertSame("hello world", Greet::greet("world"));
     }
 }

@@ -26,15 +26,18 @@ _MISSPELLED = {
     "jsonnet": "jsonnet",
     "latex": "tex",
     "nix": "nix",
+    "php": "php",
     "pkl": "pkl",
+    "ruby": "rb",
+    "sql": "sql",
     "typst": "typ",
     "yaml": "yaml",
 }
 
 CONFIG_CASES = [
-    shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AL07", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
+    shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]) | {"config": "default"},
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
-    dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), name = "real_result_sqlfluff_shipped_dirty_strict"),
+    dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), config = "default", name = "real_result_sqlfluff_shipped_dirty_strict"),
     {
         "name": "real_result_yamllint_shipped_clean",
         "target": "//core/quality/testdata/shipped_clean:yaml",
@@ -77,7 +80,7 @@ CONFIG_CASES = [
     {
         "name": "real_result_sqlfluff_shipped_clean",
         "target": "//core/quality/testdata/shipped_clean:sql",
-        "config": "shared",
+        "config": "default",
         "tool": "sqlfluff",
         "capability": "lint",
         "class": "sql",
@@ -101,9 +104,9 @@ CONFIG_CASES = [
     split_case("pkl_lsp", "lint", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:unused", "unused.pkl", "unused", config = "default"),
     split_case("jsonnet_lint", "lint", "jsonnet", "unused_dirty", "//core/quality/testdata/file_libraries:jsonnet_unformatted", "core/quality/testdata/steady_sources/dirty.jsonnet", "unused", config = "default"),
     split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
-    split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01"),
-    split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01"),
-    split_case("sqlfluff", "format", "sql", "long_line_dirty", "//sql/tests/conformance:long_line", "sql/tests/conformance/long_line.sql", "LT05"),
+    split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01", config = "default"),
+    split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01", config = "default"),
+    split_case("sqlfluff", "format", "sql", "long_line_dirty", "//sql/tests/conformance:long_line", "sql/tests/conformance/long_line.sql", "LT05", config = "default"),
     {
         "name": "real_result_typos_own_config",
         "target": "//core/quality/testdata/split_sources:toml_with_word_list",

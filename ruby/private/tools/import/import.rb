@@ -3,7 +3,7 @@
 require "bundler"
 require "json"
 
-RUBYGEMS = %r{\Ahttps?://(?:www\.)?rubygems\.org/?\z}
+RUBYGEMS = %r{\Ahttps?://(?:www\.)?rubygems\.org/?\z}.freeze
 
 class GemfileReader < Bundler::Dsl
   attr_reader :lines, :unmoved
@@ -80,7 +80,7 @@ class GemfileReader < Bundler::Dsl
     unless @gemspecs.any? { |spec| spec.name == dependency.name }
       left(dependency, source.path, "depend on the Bazel target of that folder")
     end
-    local = dependencies.select { |other| other.source.is_a?(Bundler::Source::Path) }.map(&:name)
+    local = dependencies.filter_map { |other| other.name if other.source.is_a?(Bundler::Source::Path) }
     specs = source.specs.select { |spec| spec.name == dependency.name }
     needed = specs.flat_map(&:runtime_dependencies).reject { |other| local.include?(other.name) }
     needed.map { |other| record(other, dependency.groups, @lines[dependency.name], []) }

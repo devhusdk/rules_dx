@@ -65,6 +65,7 @@ func NewLanguage() language.Language {
 		AbsoluteDep: false,
 		Generated:   generated,
 		RustRuntime: "thrift",
+		RustModule:  func(stem string) string { return stem },
 	}, ParseImports, "add a thrift_library that owns that file or an exact # gazelle:resolve thrift mapping")
 }
 

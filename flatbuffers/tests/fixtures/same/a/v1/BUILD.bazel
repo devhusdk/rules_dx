@@ -12,6 +12,7 @@ flatbuffers_library(
 flatbuffers_rust_library(
     name = "v1_rust",
     library = ":v1",
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(

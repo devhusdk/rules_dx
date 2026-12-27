@@ -1,4 +1,4 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_rust_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
@@ -40,4 +40,11 @@ flatbuffers_java_library(
     name = "api_java",
     visibility = ["//visibility:public"],
     deps = [":api"],
+)
+
+flatbuffers_rust_library(
+    name = "api_rust",
+    library = ":api",
+    visibility = ["//visibility:public"],
+    deps = ["//flatbuffers/tests/fixtures/base:base_rust"],
 )

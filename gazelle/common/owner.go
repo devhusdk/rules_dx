@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -140,7 +141,7 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 	if args.File == nil || args.File.File == nil || args.Config == nil {
 		return &Owners{}
 	}
-	key := strings.Join(append([]string{args.Rel}, slices.Sorted(maps.Keys(kinds))...), "\x00")
+	key := args.Rel + ownerKindsKey(kinds)
 	return Cached(args.Config, "owners", key, func() *Owners {
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
@@ -148,6 +149,17 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 		f.claimElsewhere(in)
 		return f.owners
 	})
+}
+
+func ownerKindsKey(kinds map[string]rule.KindInfo) string {
+	var differing strings.Builder
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		registered, known := registeredKinds()[kind]
+		if fills := fillsAttrs(kinds[kind]); !known || fills != fillsAttrs(registered) {
+			differing.WriteString("\x00" + kind + "\x00" + strconv.FormatBool(fills))
+		}
+	}
+	return differing.String()
 }
 
 func (f *ownerFinder) claimElsewhere(in starlarkScope) {
@@ -182,7 +194,7 @@ func (f *ownerFinder) claimElsewhere(in starlarkScope) {
 
 func (f *ownerFinder) sourcesFrom(pkg string) map[label.Label]Owner {
 	c := f.args.Config
-	return Cached(c, "sources of other packages", strings.Join(append([]string{pkg}, slices.Sorted(maps.Keys(f.kinds))...), "\x00"), func() map[label.Label]Owner {
+	return Cached(c, "sources of other packages", pkg+ownerKindsKey(f.kinds), func() map[label.Label]Owner {
 		dir := absPath(c, pkg)
 		for _, name := range c.ValidBuildFileNames {
 			file, err := rule.LoadFile(filepath.Join(dir, name), pkg)
@@ -438,7 +450,13 @@ func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) 
 }
 
 func writtenKinds(c *config.Config, kinds map[string]rule.KindInfo) map[string]string {
-	original := make(map[string]string)
+	original := make(map[string]string, len(kinds))
+	if len(c.KindMap) == 0 {
+		for kind := range kinds {
+			original[kind] = kind
+		}
+		return original
+	}
 	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
 		original[mappedKind(c.KindMap, kind)] = kind
 	}

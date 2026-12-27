@@ -1282,6 +1282,7 @@ type ResolveSpec struct {
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
 	OneProvider         bool
+	LockedPrefixes      bool
 	OwnPackageFirst     bool
 	StdLibKind          func(name, kind string) bool
 	NearestLocked       func(name string) []label.Label
@@ -1574,7 +1575,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
 			if lbl, err := label.Parse(known); err == nil {
-				add(lbl)
+				replaces := func(dep label.Label) bool { return (dep.Repo != "" || foreign(dep)) && replacesLibrary(dep, lbl) }
+				if !keepWritten(replaces) && !slices.ContainsFunc(canonicalLabels(from, spec.Implicit), replaces) {
+					add(lbl)
+				}
 				continue
 			}
 		}
@@ -1747,6 +1751,21 @@ func (spec ResolveSpec) unreadDeps(r *rule.Rule, from label.Label, foreign, need
 	return slices.Collect(maps.Values(written))
 }
 
+// Why: one build may link a library only once, and a name such as gtest_main, fmt_header_only or zlib_static is that library in another form.
+func replacesLibrary(dep, library label.Label) bool {
+	rest, ok := strings.CutPrefix(dep.Name, library.Name)
+	return ok && (rest == "" || strings.ContainsAny(rest[:1], "_-"))
+}
+
+func DependsOn(r *rule.Rule, attr string, matches func(label.Label) bool) bool {
+	for dep := range dependedIn(r, attr) {
+		if matches(dep) {
+			return true
+		}
+	}
+	return false
+}
+
 func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {
 	labels := slices.Collect(maps.Keys(dependedIn(r, attr)))
 	return append(labels, canonicalLabels(from, r.AttrStrings(attr))...)
@@ -1871,6 +1890,9 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 				return ownMatches{}, true
 			}
 		}
+		if key != name && spec.LockedPrefixes && lockedDeeper(spec.External, name, key) && len(indexed(spec.LanguageName, key)) > 0 {
+			return ownMatches{}, false
+		}
 		own := slices.Clone(indexed(spec.LanguageName, key))
 		for _, lang := range spec.ProvidedBy {
 			own = append(own, ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}, lang)...)
@@ -1888,6 +1910,15 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 	}
 	return ownMatches{}, false
+}
+
+func lockedDeeper(external func(name string) ([]label.Label, string), name, key string) bool {
+	if external == nil {
+		return false
+	}
+	locked, _ := external(name)
+	above, _ := external(key)
+	return len(locked) > 0 && !slices.Equal(locked, above)
 }
 
 func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, packages []string, from label.Label, add func(label.Label)) (ownMatches, bool) {

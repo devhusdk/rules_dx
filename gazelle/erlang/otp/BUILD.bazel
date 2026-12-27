@@ -1,0 +1,55 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+go_library(
+    name = "otp",
+    srcs = [
+        "doc.go",
+        "otp.go",
+    ],
+    embedsrcs = ["modules.txt"],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/erlang/otp",
+    visibility = [
+        "//gazelle/elixir:__pkg__",
+        "//gazelle/erlang:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
+)
+
+go_test(
+    name = "otp_test",
+    size = "small",
+    srcs = ["otp_test.go"],
+    embed = [":otp"],
+)
+
+run_binary(
+    name = "modules_generated",
+    srcs = ["modules.escript"],
+    outs = ["generated/modules.txt"],
+    args = [
+        "$(execpath modules.escript)",
+        "$(execpath generated/modules.txt)",
+    ],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    tool = "//erlang/private/tools:escript_bin",
+)
+
+write_source_files(
+    name = "update_modules",
+    files = {"modules.txt": "generated/modules.txt"},
+    visibility = ["//core/modules:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

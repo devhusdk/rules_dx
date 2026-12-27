@@ -6,6 +6,7 @@ exports_files([
     "gradle/libs.versions.toml",
     "maven_install.json",
     "scalafix/gradle/libs.versions.toml",
+    "twirl/gradle/libs.versions.toml",
 ])
 
 module_srcs(name = "module_srcs")
@@ -38,6 +39,13 @@ dx_lock_check(
     set = "dx_scalafix",
 )
 
+dx_lock_check(
+    name = "dx_twirl_lock_check",
+    dir = "twirl",
+    ecosystem = "maven",
+    set = "dx_twirl",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -52,5 +60,6 @@ toml_library(
         "rules_android/gradle/libs.versions.toml",
         "scala3_test/gradle/libs.versions.toml",
         "scalafix/gradle/libs.versions.toml",
+        "twirl/gradle/libs.versions.toml",
     ],
 )

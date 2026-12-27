@@ -1,0 +1,26 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_test(
+    name = "catch_test",
+    srcs = ["catch_test.cc"],
+    deps = ["@catch2//:catch2_main"],
+)
+
+cc_test(
+    name = "main_test",
+    srcs = ["main_test.cc"],
+    deps = ["@googletest//:gtest"],
+)
+
+cc_test(
+    name = "plain_test",
+    srcs = ["plain_test.cc"],
+    deps = ["@googletest//:gtest_main"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

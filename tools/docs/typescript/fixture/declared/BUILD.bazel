@@ -194,14 +194,12 @@ _ALIAS = [
     ]
 ]
 
-filegroup(
-    name = "unchecked",
+typescript_library(
+    name = "packages",
     srcs = glob(["packages/*/src/*.ts"]),
-    tags = [
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
+    isolated_typecheck = False,
+    no_emit = True,
+    tsconfig = "tsconfig.json",
 )
 
 markdown_library(

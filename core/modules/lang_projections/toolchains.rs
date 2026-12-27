@@ -506,7 +506,7 @@ pub(super) fn toolchain_rows(
 
 pub(super) fn build_header(lang: &str) -> String {
     format!(
-        "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\"//core/modules:__pkg__\"],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    tags = [\n        \"no-format\",\n        \"no-lint\",\n        \"no-typecheck\",\n    ],\n    visibility = [\"//:__pkg__\"],\n)\n"
+        "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\"//core/modules:__pkg__\"],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    tags = [\n        \"issue-21092\",\n        \"no-format\",\n        \"no-lint\",\n        \"no-typecheck\",\n    ],\n    visibility = [\"//:__pkg__\"],\n)\n"
     )
 }
 

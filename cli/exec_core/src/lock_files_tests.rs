@@ -169,6 +169,18 @@ x.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
         ],
     ),
     hub(
+        Ecosystem::Apt,
+        r#"bazel_dep(name = "bazel_linux_packages", version = "0.1.0")
+x = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
+x.ubuntu(name = "sysroot", lockfile = "//sys:ubuntu.lock.json")"#,
+        "sysroot",
+        [
+            "sysroot",
+            "bazel_linux_packages++apt+sysroot",
+            "@sysroot//libc6-dev:libc6-dev",
+        ],
+    ),
+    hub(
         Ecosystem::Terraform,
         r#"x = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")
 x.lock(name = "providers", lock = "//infra:terraform.lock.json")"#,

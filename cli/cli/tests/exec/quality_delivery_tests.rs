@@ -114,7 +114,11 @@ fn a_failed_finding_record_ends_the_stream_without_a_terminal_event() {
         let (code, _) = run(&harness, &["lint", "--apply", "--output=json"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
         assert_eq!(sink.names(), ["command_started"]);
-        assert_eq!(launches(&harness), 1, "no second child");
+        assert_eq!(
+            launches(&harness),
+            2,
+            "both builds run before the first finding, and none after it"
+        );
     }
 }
 

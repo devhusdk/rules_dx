@@ -90,7 +90,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
 }
 
 #[test]
-fn a_lint_edit_rebuilds_typecheck_and_is_verified_in_one_build() {
+fn a_lint_edit_is_built_before_typecheck_and_verified_in_one_build() {
     let harness = partial_failure_harness("umbrella-lint-edit");
     let edit = harness.staged_artifacts();
     let clean = clean_results(&edit);
@@ -98,7 +98,7 @@ fn a_lint_edit_rebuilds_typecheck_and_is_verified_in_one_build() {
         &harness,
         clean.clone(),
         Some(intended_witness("check", true, "", "")),
-        5,
+        6,
     );
     staged.apply_files = clean;
     let runner = EditAt {
@@ -117,12 +117,13 @@ fn a_lint_edit_rebuilds_typecheck_and_is_verified_in_one_build() {
             "generate",
             "format",
             "lint+typecheck",
+            "lint",
             "typecheck",
             "generate",
             "generate",
             "format+lint"
         ],
-        "typecheck reads the edited file, then one build verifies format and lint: {out}{err}"
+        "lint builds the edited file and typecheck reads it, then one build verifies format and lint: {out}{err}"
     );
 }
 

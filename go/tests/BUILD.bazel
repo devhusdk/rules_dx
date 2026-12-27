@@ -1,5 +1,3 @@
-# gazelle:exclude fixtures
-
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")

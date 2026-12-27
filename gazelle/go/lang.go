@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -112,8 +113,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if len(sources) == 0 && len(testSources) == 0 {
 		return mergeStale(args, language.GenerateResult{}, rep)
 	}
-	if len(sources) == 0 {
-		rep.Fail(common.InPackage(args.Rel), "go: %s: test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", args.Rel, strings.Join(testSources, ", "))
+	owners := common.FileOwners(args, goKinds)
+	if refusals := refuse(files, sources, testSources); len(refusals) > 0 {
+		if held(owners, sources, LibraryKind, BinaryKind) && held(owners, testSources, TestKind, BenchmarkKind) {
+			return common.MergeStaleOwned(args, language.GenerateResult{}, goKinds, withoutSources(args, rep))
+		}
+		for _, refusal := range refusals {
+			rep.Fail(common.InPackage(args.Rel), "go: %s: %s", args.Rel, refusal)
+		}
 		return language.GenerateResult{}
 	}
 
@@ -130,10 +137,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		var out []string
 		for _, src := range srcs {
 			for _, root := range files[src].Imports {
-				if IsCgoImport(root) {
-					rep.Fail(common.InPackage(args.Rel), "go: %s: %s imports cgo (\"C\"); cgo stays handwritten, so split cgo sources into their own handwritten directory before adopting generation", args.Rel, src)
-					continue
-				}
 				if IsStdLib(root) || seen[root] {
 					continue
 				}
@@ -145,36 +148,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return out
 	}
 
-	packages := make(map[string]bool)
-	for _, src := range sources {
-		packages[files[src].Package] = true
-	}
 	allImports := newImports(sources)
-	if rep.Failed() {
-		return language.GenerateResult{}
-	}
-	if packages["main"] && len(packages) > 1 {
-		rep.Fail(common.InPackage(args.Rel), "go: %s: package main is mixed with another package in one directory; split the package-main sources into their own directory before adopting generation", args.Rel)
-		return language.GenerateResult{}
-	}
-	if len(packages) > 1 {
-		names := slices.Sorted(maps.Keys(packages))
-		rep.Fail(common.InPackage(args.Rel), "go: %s: mixed packages %s in one directory; split the directory before adopting generation", args.Rel, strings.Join(names, ", "))
-		return language.GenerateResult{}
-	}
 	libPkg := files[sources[0]].Package
 
-	for _, src := range testSources {
-		if pkg := files[src].Package; pkg != libPkg && pkg != libPkg+"_test" {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: %s declares package %s, want %s or %s_test; split the directory before adopting generation", args.Rel, src, pkg, libPkg, libPkg)
-		}
-	}
-	newImports(testSources)
-	if rep.Failed() {
-		return language.GenerateResult{}
-	}
-
-	owners := common.FileOwners(args, goKinds)
 	isMain := libPkg == "main"
 	kind := LibraryKind
 	var ruleSrcs []string
@@ -310,6 +286,50 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args, result, rep)
 }
 
+func refuse(files map[string]File, sources, testSources []string) []string {
+	if len(sources) == 0 {
+		return []string{fmt.Sprintf("test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", strings.Join(testSources, ", "))}
+	}
+	cgo := func(srcs []string) (refusals []string) {
+		for _, src := range srcs {
+			if slices.ContainsFunc(files[src].Imports, IsCgoImport) {
+				refusals = append(refusals, fmt.Sprintf("%s imports cgo (\"C\"); cgo stays handwritten, so split cgo sources into their own handwritten directory before adopting generation", src))
+			}
+		}
+		return refusals
+	}
+	if refusals := cgo(sources); len(refusals) > 0 {
+		return refusals
+	}
+	packages := make(map[string]bool)
+	for _, src := range sources {
+		packages[files[src].Package] = true
+	}
+	if len(packages) > 1 {
+		if packages["main"] {
+			return []string{"package main is mixed with another package in one directory; split the package-main sources into their own directory before adopting generation"}
+		}
+		return []string{fmt.Sprintf("mixed packages %s in one directory; split the directory before adopting generation", strings.Join(slices.Sorted(maps.Keys(packages)), ", "))}
+	}
+	var refusals []string
+	libPkg := files[sources[0]].Package
+	for _, src := range testSources {
+		if pkg := files[src].Package; pkg != libPkg && pkg != libPkg+"_test" {
+			refusals = append(refusals, fmt.Sprintf("%s declares package %s, want %s or %s_test; split the directory before adopting generation", src, pkg, libPkg, libPkg))
+		}
+	}
+	return append(refusals, cgo(testSources)...)
+}
+
+func held(owners *common.Owners, files []string, kinds ...string) bool {
+	return common.AllMatch(files, func(file string) bool {
+		return slices.ContainsFunc(kinds, func(kind string) bool {
+			names, unnamed := owners.Names(file, kind)
+			return unnamed || len(names) > 0
+		})
+	})
+}
+
 func binarySources(owners *common.Owners, sources []string, conventional string) (srcs []string, plans bool) {
 	left := owners.Left(sources, BinaryKind, conventional)
 	holds := slices.ContainsFunc(left, func(src string) bool {
@@ -330,19 +350,26 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep 
 	return common.MergeStaleOwned(args, result, goKinds, staleRules(args, rep))
 }
 
-func staleRules(args language.GenerateArgs, rep common.Reporter) func(*rule.Rule) bool {
+func withoutSources(args language.GenerateArgs, rep common.Reporter) func(*rule.Rule) bool {
 	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
 		return common.PackageTargetName(args, goRootHint(args, rep))
 	})
-	owners := common.FileOwners(args, goKinds)
-	name, err := common.PackageTargetName(args, goRootHint(args, rep))
-	conventional := map[string]string{LibraryKind: name, TestKind: name + "_test", BenchmarkKind: name + "_bench"}
 	sourcesGone := common.OwnsByName(args, "")
 	return func(r *rule.Rule) bool {
 		if r.Kind() == BinaryKind {
 			return lost(r)
 		}
-		return sourcesGone(r) || err == nil && r.Name() == conventional[r.Kind()] && !owners.Embedded(r.Name(), BinaryKind)
+		return sourcesGone(r)
+	}
+}
+
+func staleRules(args language.GenerateArgs, rep common.Reporter) func(*rule.Rule) bool {
+	gone := withoutSources(args, rep)
+	owners := common.FileOwners(args, goKinds)
+	name, err := common.PackageTargetName(args, goRootHint(args, rep))
+	conventional := map[string]string{LibraryKind: name, TestKind: name + "_test", BenchmarkKind: name + "_bench"}
+	return func(r *rule.Rule) bool {
+		return gone(r) || err == nil && r.Name() == conventional[r.Kind()] && !owners.Embedded(r.Name(), BinaryKind)
 	}
 }
 
@@ -420,6 +447,11 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 			l.Fail(common.InPackage(from.Pkg), "go: %s: %v", from, err)
 		}
 		return labels
+	}
+	locked := spec.External
+	spec.External = func(name string) ([]label.Label, string) {
+		found, hint := locked(name)
+		return common.WrittenGoPackage(c, r, spec.Attr, from, name, found), hint
 	}
 	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
 	if repo := rulesGoRepo(c); repo != "" {

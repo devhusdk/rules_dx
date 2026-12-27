@@ -111,6 +111,27 @@ fn an_import_maps_to_the_locked_package_whose_wheel_holds_it() {
 }
 
 #[test]
+fn a_mapping_uses_the_name_that_use_repo_gives_the_hub() {
+    let mut harness = Harness::new("wheel-imports-renamed");
+    write_hubs(&harness, &[""]);
+    let module = build(&harness, "MODULE.bazel")
+        .replace("hub_name = \"pypi\"", "hub_name = \"team_pypi\"")
+        .replace(
+            "use_repo(uv, \"pypi\")",
+            "use_repo(uv, pypi = \"team_pypi\")",
+        );
+    harness.write_source("MODULE.bazel", &module);
+    harness.bazel_code = 1i32;
+    harness.intended = Some(unresolved(&[("app", "markdown_it")]));
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        build(&harness, "BUILD.bazel"),
+        "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
+    );
+}
+
+#[test]
 fn a_check_maps_nothing() {
     let mut harness = Harness::new("wheel-imports-check");
     write_hubs(&harness, &[""]);

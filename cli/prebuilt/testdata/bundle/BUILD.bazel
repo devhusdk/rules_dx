@@ -1,23 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_library")
-
-# gazelle:exclude site
-
-filegroup(
-    name = "files",
-    srcs = glob(["site/*.py"]),
-    visibility = ["//cli/prebuilt:__pkg__"],
-)
 
 exports_files(
     ["message.txt"],
     visibility = ["//cli/prebuilt:__pkg__"],
-)
-
-python_library(
-    name = "python_files",
-    testonly = True,
-    srcs = glob(["site/*.py"]),
 )
 
 starlark_library(

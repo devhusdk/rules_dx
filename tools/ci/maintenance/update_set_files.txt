@@ -1,6 +1,8 @@
 *.opam
 *.opam.locked
 *.rockspec
+*.tf
+.terraform.lock.hcl
 /core/quality/tools/nixfmt/*.cabal
 /haskell/private/tools/hlint/*.cabal
 /haskell/private/tools/ormolu/*.cabal
@@ -55,5 +57,6 @@ pyproject.toml
 requirements.yml
 ruby.lock.json
 swiftpm.lock.json
+terraform.lock.json
 uv.lock
 zig.lock.json

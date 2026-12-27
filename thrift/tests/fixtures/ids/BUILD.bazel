@@ -13,7 +13,7 @@ thrift_rust_library(
     name = "ids_rs",
     crate_name = "identifiers",
     library = ":ids",
-    deps = ["@dx_crates//serde_json"],
+    deps = ["@dx_thrift_crates//byteorder"],
 )
 
 thrift_library(
@@ -29,7 +29,7 @@ thrift_rust_library(
     deps = [
         ":ids_rs",
         "//rust/tests/fixtures/proc_macro_exec:upstream_macro",
-        "@dx_crates//serde_json",
+        "@dx_thrift_crates//byteorder",
     ],
 )
 

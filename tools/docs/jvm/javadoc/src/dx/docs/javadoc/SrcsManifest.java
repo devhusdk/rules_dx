@@ -10,17 +10,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Reads the srcs manifest, whose lines start with the path the record should name. */
 final class SrcsManifest {
+  /** The path the record names, by the absolute path of the source. */
+  private final Map<Path, String> paths = new ConcurrentHashMap<>();
+
   private SrcsManifest() {}
 
-  static Map<Path, String> read(final Path manifest) throws IOException {
-    final Map<Path, String> map = new ConcurrentHashMap<>();
+  static SrcsManifest read(final Path manifest) throws IOException {
+    final SrcsManifest read = new SrcsManifest();
     for (final String line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {
         continue;
       }
       final String exec = line.split("\t", -1)[0];
-      map.put(Paths.get(exec).toAbsolutePath().normalize(), exec);
+      read.paths.put(Paths.get(exec).toAbsolutePath().normalize(), exec);
     }
-    return map;
+    return read;
+  }
+
+  /** Returns the path the record names for a source, or null when the manifest has none. */
+  String recorded(final Path source) {
+    return paths.get(source);
   }
 }

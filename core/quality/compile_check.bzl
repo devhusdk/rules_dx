@@ -5,7 +5,7 @@ load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -376,7 +376,7 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["checked_upstream", "upstream"]
 
-_cc_admits = quality_helper_admits("cc")
+_cc_admits = language_helper_admits("cc")
 
 def _admits(ctx):
     return real_in_main_repo(ctx) and _cc_admits(ctx)

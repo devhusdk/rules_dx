@@ -225,22 +225,6 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 			},
 		},
 		{
-			name: "the Rust corpus reads what an ignore or a second exclude names",
-			files: files{
-				"BUILD.bazel":           "# gazelle:dx_rust_corpus true\n# gazelle:exclude */testdata\n# gazelle:exclude app/testdata\n# gazelle:exclude gone\n",
-				"app/testdata/a.bzl":    "",
-				"build/BUILD.bazel":     "# gazelle:ignore\n",
-				"off/BUILD.bazel":       "# gazelle:dx_rust_corpus false\n# gazelle:exclude */data\n# gazelle:exclude sub/data\n",
-				"off/sub/data/a.bzl":    "",
-				"off/build/BUILD.bazel": "# gazelle:ignore\n",
-			},
-			want: []unused{
-				{Path: "BUILD.bazel", Line: 4, Directive: "# gazelle:exclude gone", DependsOnPath: "gone"},
-				{Path: "off/BUILD.bazel", Line: 3, Directive: "# gazelle:exclude sub/data", DependsOnPath: "off/sub/data"},
-				{Path: "off/build/BUILD.bazel", Line: 1, Directive: "# gazelle:ignore", DependsOnPath: "off/build"},
-			},
-		},
-		{
 			name: "dx_module_srcs adds a rule that an ignore stops",
 			files: files{
 				"on/BUILD.bazel":  "# gazelle:dx_module_srcs true\n# gazelle:ignore\n",

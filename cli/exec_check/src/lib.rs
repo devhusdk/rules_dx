@@ -8,6 +8,7 @@ mod test_support;
 mod tests;
 
 use core::{mem, slice};
+use dx_adopt::dependency_sets::load as load_sets;
 use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
@@ -19,6 +20,8 @@ use dx_exec_core::common::{
     print_phase, remove_scratch, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::{Failure, error_event_of, report_problems};
+use dx_exec_core::lock_files::LockFilesError;
+use dx_exec_core::mixed_sets::mixed_sets;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
@@ -1685,11 +1688,25 @@ fn finish_umbrella(
             }
         }
     }
+    let mut sets_mixed = false;
+    if request.tests.is_some() && run.stdout_exit.is_none() && run.stop_code.is_none() {
+        match flag_mixed_sets(base, out, err) {
+            Ok(flagged) => sets_mixed = flagged,
+            Err(exit) => run.stdout_exit = Some(exit),
+        }
+    }
     let code = match (run.stdout_exit, verify_forward_exit) {
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned && !base_unavailable => 0i32,
+            None if run.reports_ok
+                && !verification_failed
+                && !warned
+                && !base_unavailable
+                && !sets_mixed =>
+            {
+                0i32
+            }
             None => 1i32,
         },
     };
@@ -1712,6 +1729,37 @@ fn finish_umbrella(
         }
     }
     code
+}
+
+fn flag_mixed_sets(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Result<bool, i32> {
+    let mixed = load_sets(base.workspace)
+        .map_err(LockFilesError::from)
+        .and_then(|registry| {
+            registry.map_or_else(
+                || Ok(Vec::new()),
+                |sets| {
+                    mixed_sets(
+                        base.workspace,
+                        base.query_runner,
+                        &base.request.bazel_startup_options,
+                        &sets,
+                    )
+                },
+            )
+        });
+    let messages: Vec<String> = match mixed {
+        Ok(found) => found.iter().map(ToString::to_string).collect(),
+        Err(error) => vec![format!("cannot check for mixed dependency sets: {error}")],
+    };
+    if base.request.common.output == OutputMode::Json {
+        for message in &messages {
+            let failure = Failure::new(ErrorCode::MixedDependencySets, message, 1i32);
+            emit_event(out, &error_event_of(&failure)?)?;
+        }
+    } else {
+        report_problems(err, ErrorCode::MixedDependencySets, &messages);
+    }
+    Ok(!messages.is_empty())
 }
 
 fn flag_released_patches(

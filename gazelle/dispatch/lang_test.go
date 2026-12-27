@@ -100,14 +100,14 @@ func TestGenerateRulesFinishesPackagesOfLaterLanguages(t *testing.T) {
 		langs []string
 		want  []string
 	}{
-		{"all languages", nil, []string{"corpus_sources", "module_srcs"}},
+		{"all languages", nil, []string{"starlark_files", "module_srcs"}},
 		{"without the finishing language", []string{"swift", languageName}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(common.EnvIntendedManifest, filepath.Join(t.TempDir(), "intended.json"))
 			c := freshConfig(t.TempDir())
 			c.Langs = tc.langs
-			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_rust_corpus true\n# gazelle:dx_module_srcs true\n")
+			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_module_srcs true\n")
 			composedByName()["rust"]().Configure(c, "", root)
 			l := &dispatchLang{}
 			l.Before(context.Background())
@@ -814,7 +814,7 @@ func TestConfigureRejectsUnknownDxDirective(t *testing.T) {
 	l := &dispatchLang{}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
 	f.Directives = []rule.Directive{
-		{Key: "dx_rust_corpus", Value: "true"},
+		{Key: "dx_module_srcs", Value: "true"},
 		{Key: "dx_externl", Value: "go go.mod"},
 		{Key: "resolve", Value: "go x //y"},
 	}

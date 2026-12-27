@@ -275,10 +275,7 @@ impl Resolver for Zig<'_> {
         for package in &mut packages {
             package.deps.retain(|dep| !sourceless.contains(dep));
         }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

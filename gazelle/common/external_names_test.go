@@ -46,19 +46,6 @@ func TestNamedLockResolvesImports(t *testing.T) {
 			unknown:  "Ordered",
 			manifest: ManifestName("julia"),
 		},
-		{
-			name:     "nuget",
-			eco:      "nuget",
-			lockText: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}, {"name": "Azure.Core"}], "docs": [{"name": "Newtonsoft.Json"}, {"name": "Docfx.Common"}]}, "schema": 1}`,
-			imports: map[string]string{
-				"Newtonsoft.Json":      "@nuget//newtonsoft.json",
-				"Newtonsoft.Json.Linq": "@nuget//newtonsoft.json",
-				"Azure.Core":           "@nuget//azure.core",
-				"Docfx.Common":         "@nuget.docs//docfx.common",
-			},
-			unknown:  "Missing.Namespace",
-			manifest: ManifestName("nuget"),
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

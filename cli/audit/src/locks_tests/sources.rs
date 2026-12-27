@@ -109,17 +109,6 @@ const CASES: &[Case] = &[
     },
     Case {
         added: &[(
-            "",
-            "\nGITHUB\n  remote: o/forked\n    src/Forked.fs (COMMIT)\n",
-        )],
-        env: "PAKET_LOCK",
-        package: ("o/forked", ""),
-        parse: locks::parse_paket_lock,
-        reason: "comes from the Git repository https://github.com/o/forked",
-        revision: Some(COMMIT),
-    },
-    Case {
-        added: &[(
             "\npackages:\n",
             "\n  forked@https://codeload.github.com/o/forked/tar.gz/COMMIT:\n    resolution: {tarball: https://codeload.github.com/o/forked/tar.gz/COMMIT}\n    version: 0.1.0\n",
         )],

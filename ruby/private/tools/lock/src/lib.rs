@@ -373,7 +373,6 @@ impl Resolver for Ruby<'_> {
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: packages.into_values().collect(),
         })
     }

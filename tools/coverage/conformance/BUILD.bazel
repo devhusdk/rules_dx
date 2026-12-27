@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -73,10 +73,18 @@ check_results_tests(
     owner = "conformance",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+module_srcs(name = "module_srcs")
+
+shell_library(
+    name = "shell_files",
+    srcs = [
+        "clean.sh",
+        "extensionless_dirty",
+        "lint_dirty.sh",
+    ],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

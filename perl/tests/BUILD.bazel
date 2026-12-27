@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load(":defs_tests.bzl", "perl_wrapper_contract_tests")
@@ -35,18 +35,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "resolution_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -80,6 +68,15 @@ test_suite(
         "//perl/tests/fixtures/runtime:launcher_test",
         "//perl/tests/fixtures/runtime:probe_test",
         "//perl/tests/fixtures/signal:signal_fails_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "resolution_tests.bzl",
     ],
 )
 

@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "string_flag")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -471,8 +471,7 @@ module_srcs(
     srcs = ["BUILD.bazel"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

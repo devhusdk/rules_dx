@@ -161,7 +161,7 @@ func (l *leftovers) addLinkedFiles(merged language.GenerateArgs, entries *common
 		}
 	}
 	var files []string
-	if !l.corpus && !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
+	if !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
 		for _, file := range l.linkedFromElsewhere() {
 			if name, own := l.ownFile(file); own && !shadowed[name] {
 				files = append(files, name)

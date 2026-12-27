@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:defs.bzl", "shell_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -54,19 +54,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-        "shard.bzl",
-        "testing.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
@@ -81,4 +68,20 @@ shell_library(
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "defs.bzl",
+        "shard.bzl",
+        "testing.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

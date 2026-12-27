@@ -5,7 +5,6 @@ use dx_adopt::dependency_sets::{
     self, Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
-use dx_atomic_fs::path_io::if_exists;
 use dx_depcheck::{DeclaredDep, Origin, WorkspaceCrate};
 use dx_ecosystems::Language;
 use dx_error::notice::NoticeCode;
@@ -17,7 +16,6 @@ use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
 use dx_plan::resolve::QueryRunner;
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
@@ -217,37 +215,6 @@ fn uv_hub(modules: &[(String, ModuleFile)], manifest: &str) -> Result<Option<Str
     Ok(found)
 }
 
-fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxError> {
-    let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
-        return Ok(Vec::new());
-    };
-    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock))).map_err(|error| {
-        DxError::from_io(format!("read {lock}: {error}"), &error)
-            .with_location(Some(Location::new(lock.as_str())))
-    })?
-    else {
-        return Ok(Vec::new());
-    };
-    let root: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
-        DxError::failure(format!("read {lock}: {error}")).with_location(Some(
-            Location::new(lock.as_str()).with_line(Some(error.line())),
-        ))
-    })?;
-    let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
-        return Ok(Vec::new());
-    };
-    Ok(groups
-        .keys()
-        .map(|group| {
-            if group == "main" {
-                format!("@{}", set.name)
-            } else {
-                format!("@{}.{group}", set.name)
-            }
-        })
-        .collect())
-}
-
 fn label_key(label: &str) -> Option<String> {
     let Label {
         package,
@@ -265,7 +232,7 @@ fn label_key(label: &str) -> Option<String> {
 }
 
 pub(super) fn manifest_dir(manifest: &str) -> &str {
-    manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
+    dx_ecosystems::set_folder(manifest)
 }
 
 enum Hub {
@@ -298,21 +265,7 @@ fn hub_of(workspace: &Path, set: &ResolvedSet, manifest: &str) -> Result<Hub, Dx
             }),
         Ecosystem::Uv => Hub::whole(uv_hub(&named_module_files(workspace)?, manifest)?),
         Ecosystem::Npm => Hub::Links,
-        Ecosystem::Nuget => {
-            let hubs = nuget_hubs(workspace, set)?;
-            if hubs.is_empty() {
-                Hub::Absent
-            } else {
-                Hub::Labels {
-                    scope: hubs
-                        .iter()
-                        .map(|hub| format!("{hub}//..."))
-                        .collect::<Vec<_>>()
-                        .join(" + "),
-                    repo: <[String; 1]>::try_from(hubs).ok().map(|[hub]| hub),
-                }
-            }
-        }
+        Ecosystem::Nuget => Hub::whole(Some(set.name.clone())),
         Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -1009,10 +962,10 @@ mod tests {
     use super::*;
     use crate::test_env::{GraphRules, NoBazel, NoQuery};
     use dx_adopt::dependency_sets::{DependencySet, DependencySetsError, RepoHub};
-    use dx_adopt::lock_hubs;
     use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write_file;
+    use std::fs;
     use std::io;
     use std::sync::Mutex;
 
@@ -1905,74 +1858,40 @@ snapshots:
     }
 
     #[test]
-    fn nuget_set_asks_its_group_hubs() {
+    fn nuget_set_asks_its_own_hub() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
+        let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
         write_file(
             root,
-            &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
-            "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 13.0.1\nnuget Serilog 3.0.0\n",
+            &manifest,
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"13.0.1\" />\n    <PackageVersion Include=\"Serilog\" Version=\"3.0.0\" />\n  </ItemGroup>\n</Project>\n",
         );
-        let mut resolved = [target(
-            "nuget",
-            Ecosystem::Nuget,
-            &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
-        )];
-        write_file(
-            root,
-            &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
-            "{\"groups\": {\"main\": {}, \"docs\": {}}}\n",
-        );
-        resolved[0].set.locks = vec![
-            format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
-            format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
-        ];
+        let resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
         let query = Labels {
             idle: &at_hub("nuget", "@{hub}//serilog:serilog\n"),
             used: &at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n"),
         };
-        let found = find(root, &resolved, &query, &[]).expect("hubs");
+        let found = find(root, &resolved, &query, &[]).expect("hub");
         assert_eq!(names(&found), ["Serilog"]);
     }
 
-    type NugetCase<'input> = (&'input [u8], Option<&'input [u8]>, Option<&'input str>);
-
     #[test]
-    fn a_nuget_file_it_cannot_read_fails_and_an_absent_lock_does_not() {
+    fn a_nuget_manifest_it_cannot_read_fails() {
         let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
-        let lock = format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]);
-        let good_manifest = "source https://api.nuget.org/v3/index.json\nnuget Serilog 3.0.0\n";
-        let good_lock = "{\"groups\": {\"main\": {}}}\n";
-        let cases: [NugetCase<'_>; 4] = [
-            (good_manifest.as_bytes(), None, None),
-            (
-                good_manifest.as_bytes(),
-                Some(b"<<<<<<< ours\n"),
-                Some(&lock),
-            ),
-            (good_manifest.as_bytes(), Some(b"\xff"), Some(&lock)),
-            (b"\xff", Some(good_lock.as_bytes()), Some(&manifest)),
-        ];
-        for (manifest_bytes, lock_bytes, want) in cases {
+        for bytes in [
+            b"<<<<<<< ours\n".as_slice(),
+            b"<Project><ItemGroup></Project>\n",
+            b"\xff",
+        ] {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             let root = dir.path();
             write_file(root, &manifest, "");
-            fs::write(root.join(&manifest), manifest_bytes).expect("manifest");
-            if let Some(bytes) = lock_bytes {
-                fs::write(root.join(&lock), bytes).expect("lock");
-            }
-            let mut resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
-            resolved[0].set.locks = vec![lock.clone()];
-            let labels = at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n");
-            let query = Labels {
-                idle: "",
-                used: &labels,
-            };
+            fs::write(root.join(&manifest), bytes).expect("manifest");
+            let resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
+            let query = Labels { idle: "", used: "" };
             let found = find(root, &resolved, &query, &[]);
-            match want {
-                Some(path) => assert_unread(found, ErrorKind::Failure, path),
-                None => assert_eq!(found.expect("no lock").unused, []),
-            }
+            assert_unread(found, ErrorKind::Failure, &manifest);
         }
     }
 

@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import javax.lang.model.SourceVersion;
@@ -57,7 +56,7 @@ public final class IrDoclet implements Doclet {
       reporter.print(Diagnostic.Kind.ERROR, "--dx-out and --dx-manifest are required");
       return false;
     }
-    final Optional<Map<Path, String>> files = readManifest();
+    final Optional<SrcsManifest> files = readManifest();
     if (files.isEmpty()) {
       return false;
     }
@@ -65,7 +64,7 @@ public final class IrDoclet implements Doclet {
     return !sink.hasFailed() && write(sink.collected());
   }
 
-  private Optional<Map<Path, String>> readManifest() {
+  private Optional<SrcsManifest> readManifest() {
     try {
       return Optional.of(SrcsManifest.read(manifest));
     } catch (IOException error) {
@@ -74,7 +73,7 @@ public final class IrDoclet implements Doclet {
     }
   }
 
-  private SymbolSink walk(final DocletEnvironment environment, final Map<Path, String> files) {
+  private SymbolSink walk(final DocletEnvironment environment, final SrcsManifest files) {
     final Types types = EnvironmentFacts.typesOf(environment);
     final DocTrees trees = EnvironmentFacts.treesOf(environment);
     final Names names = new Names(types);

@@ -1,5 +1,5 @@
 load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
@@ -101,13 +101,14 @@ rust_test_srcs_split_tests(
     test_src = "cli/os_sys/src/lib_tests.rs",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

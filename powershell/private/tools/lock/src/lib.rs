@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::collections::BTreeMap;
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 
@@ -42,10 +39,7 @@ impl Resolver for Powershell {
                 ..Package::default()
             })
             .collect();
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

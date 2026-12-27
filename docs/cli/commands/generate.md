@@ -194,7 +194,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `Cargo.toml` | `Cargo.lock` | `@crates` |
 | `pyproject.toml` | `uv.lock` | `@pypi` |
 | `package.json` | `pnpm-lock.yaml` | `@npm` |
-| `libs.versions.toml` | `maven_install.json` | `@maven` |
+| `gradle/libs.versions.toml` | `maven_install.json` | `@maven` |
 | `composer.json` | `composer.lock.json` | `@composer` |
 | `dub.json` | `dub.lock.json` | `@dub` |
 | `mix.exs` with a `mix.lock` | `hex.lock.json` | `@hex` |
@@ -205,7 +205,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `PSGallery.requirements.psd1` | `powershell.lock.json` | `@psgallery` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
-- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that.
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that; [`dx init --apply`](init.md#npm-and-yarn-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock.
 - `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
@@ -342,7 +342,6 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_ignore_import <language> <import>` | Skip one import. Fails when nothing matches, the language is unknown, or the value is malformed. |
 | `resolve <language> <import> <label>` | Map one import to an exact label. |
 | `dx_external <ecosystem> <path\|off> [<repo>]` | Choose the manifest or lockfile that third-party imports resolve through, when `MODULE.bazel` leaves a choice. |
-| `dx_rust_corpus true\|false` | Turn the Rust corpus targets on or off. |
 | `dx_rust_crates_hub <repo>` | Choose the crate hub when several `from_cargo` tags in `MODULE.bazel` name the same Cargo workspace. With one tag, Gazelle finds the hub itself. `MODULE.bazel` must import the hub with `use_repo` when the package uses crates from it. |
 | `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library` or `cuda_binary`. Required for `.cu` and `.cuh` files. |
 | `dx_fixture_testonly true\|false` | Mark generated libraries, and C, C++, D and Java binaries, under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |

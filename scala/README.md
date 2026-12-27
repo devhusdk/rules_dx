@@ -23,7 +23,7 @@ Rename your target, or turn that check off with its tag.
 
 ## Dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]

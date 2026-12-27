@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":codegen.bzl", "codegen_plan_subject")
 load(":codegen_tests.bzl", "codegen_defs_unit_tests", "codegen_deps_fixture", "codegen_plan_analysis_tests")
@@ -32,21 +32,20 @@ codegen_plan_subject(
 
 codegen_plan_analysis_tests(name = "codegen_plan_analysis")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "codegen.bzl",
         "codegen_tests.bzl",
         "schema.bzl",
         "schema_rust.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-    ]) + ["BUILD.bazel"],
 )

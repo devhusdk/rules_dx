@@ -1,22 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//cuda:__subpackages__"])
 
 exports_files(["defs.bzl"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "checks.bzl",
-        "components.bzl",
-        "defs.bzl",
-        "license.bzl",
-        "toolchains.BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(
     name = "module_srcs",
@@ -24,4 +11,16 @@ module_srcs(
         "*.bzl",
         "*.BUILD.bazel",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks.bzl",
+        "components.bzl",
+        "defs.bzl",
+        "license.bzl",
+        "toolchains.BUILD.bazel",
+    ],
 )

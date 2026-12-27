@@ -389,14 +389,14 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         ),
         (
             "DX_SETS_EDIT_COMPOSER",
-            "package_edit_failed",
-            "failed to add vendor:acme/other: unsupported manifest shape in apps/php/composer.json: expected exact semver (nothing added)",
+            "update_failed",
+            "failed to refresh vendor:acme/other: failed to launch `bazel run @rules_dx//php/private/tools/lock`: No such file or directory (os error 2) (add kept in apps/php/composer.json; run `dx update --apply vendor:acme/other` to lock it)",
             1i32,
         ),
         (
             "DX_SETS_EDIT_OPAM",
-            "package_edit_failed",
-            "failed to add ocaml_app:lwt: unsupported manifest shape in apps/ml/ocaml_app.opam: expected exact semver (nothing added)",
+            "update_failed",
+            "no_cache_dir: cannot run opam for ocaml_app: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
             1i32,
         ),
         (

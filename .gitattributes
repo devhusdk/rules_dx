@@ -35,7 +35,6 @@ npm-shrinkwrap.json linguist-generated=true
 nuget.lock.json linguist-generated=true
 opam.lock.json linguist-generated=true
 package-lock.json linguist-generated=true
-paket.lock linguist-generated=true
 pdm.lock linguist-generated=true
 pnpm-lock.yaml linguist-generated=true
 poetry.lock linguist-generated=true

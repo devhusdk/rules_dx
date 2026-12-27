@@ -62,7 +62,7 @@ Other sets have no groups.
 | `julia` | An entry in the `[deps]` and `[compat]` of `Project.toml`. dx needs the network to look up the UUID of the package. |
 | `maven` | A coordinate in the `maven.install` of the set. Write it as `<set>:<group>:<artifact> <version>`. |
 | `npm` | An entry in `package.json`. |
-| `nuget` | A `nuget` line in `paket.dependencies`. |
+| `nuget` | A `PackageVersion` in `Directory.Packages.props`. |
 | `opam` | An entry in the `depends` of your `.opam` file. |
 | `pub` | An entry in `pubspec.yaml`. |
 | `ruby` | A `gem` line in the `Gemfile`. |
@@ -79,7 +79,7 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. For `nuget`, dx prints the two commands to run.
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build.
 
 ## Flags
 

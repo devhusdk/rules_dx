@@ -15,7 +15,7 @@ use dx_import::code::{self, Left, Listed, Package, Project};
 use dx_import::{Imported, Request, Unmoved};
 use dx_lock::{Error, Scratch};
 use dx_lockfiles::packages_props::{FILE as PROPS, is_package_version};
-use dx_manifest::PackagesProps;
+use dx_manifest::{Format as _, New, PackagesProps};
 use dx_version_order::NugetVersion;
 use evaluate::{Evaluation, Evaluator, Item};
 use serde::Deserialize;
@@ -427,7 +427,10 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
         found.project(&file, |project| project.unmoved.push(left));
     }
     let is_central = request.files.iter().any(|file| file == PROPS);
-    let (manifest, unmoved) = found.finished(framework, is_central)?;
+    let (mut manifest, unmoved) = found.finished(framework, is_central)?;
+    if is_central {
+        manifest = kept(&read(root, PROPS)?, manifest)?;
+    }
     Ok(Imported {
         attributes,
         extra,
@@ -435,6 +438,31 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
         unmoved,
         ..Imported::default()
     })
+}
+
+fn kept(written: &str, imported: String) -> Result<String, Error> {
+    let Ok(declared) = PackagesProps.read(written) else {
+        return Ok(imported);
+    };
+    let failed = |error: dx_manifest::Error| Error::new(format!("{PROPS}: {error}"));
+    let declared: BTreeSet<String> = declared
+        .dependencies
+        .iter()
+        .map(|package| key(&package.name))
+        .collect();
+    let mut text = written.to_owned();
+    for package in PackagesProps.read(&imported).map_err(failed)?.dependencies {
+        if !declared.contains(&key(&package.name)) {
+            let new = New {
+                group: &package.group,
+                id: "",
+                name: &package.name,
+                requirement: &package.requirement,
+            };
+            text = PackagesProps.add(&text, &new).map_err(failed)?;
+        }
+    }
+    Ok(text)
 }
 
 impl Found {

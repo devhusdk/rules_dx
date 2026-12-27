@@ -280,9 +280,6 @@ build --experimental_prevent_local_action_starvation
 # Stop an idle Bazel server when the host runs low on memory.
 startup --shutdown_on_low_sys_mem
 
-# Trust the files of fetched external repositories between commands, so a command does not stat all of them; a hand edit under the output base is seen after `bazel shutdown`.
-common --noexperimental_check_external_repository_files
-
 # Drop disk cache entries unused for 14 days.
 common --disk_cache_gc_max_age=14d
 

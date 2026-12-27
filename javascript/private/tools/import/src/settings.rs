@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use core::iter;
 use dx_import::Unmoved;
 use dx_lock::Error;
 use dx_lockfiles::npm_registries::npmrc;
@@ -481,10 +482,10 @@ impl Settings {
     }
     pub(crate) fn yaml(&self, packages: &[String]) -> Result<String, Error> {
         let failed = |error: yaml_serde::Error| Error::new(error.to_string());
-        let mut lines = vec!["---\npackages:\n".to_owned()];
+        let mut listed = vec!["packages:\n".to_owned()];
         for package in packages {
             let package = yaml_serde::to_string(package).map_err(failed)?;
-            lines.push(format!("  - {}\n", package.trim_end()));
+            listed.push(format!("  - {}\n", package.trim_end()));
         }
         let mut rest = Mapping::new();
         if packages.len() > 1 {
@@ -507,8 +508,16 @@ impl Settings {
         let _builds = rest
             .entry(Value::from(ALLOW_BUILDS))
             .or_insert_with(|| Value::Mapping(Mapping::new()));
-        lines.push(yaml_serde::to_string(&rest).map_err(failed)?);
-        Ok(lines.concat())
+        let mut sections = BTreeMap::from([("packages".to_owned(), listed.concat())]);
+        for (key, value) in rest {
+            let name = text_of(&key);
+            let section = Mapping::from_iter([(key, value)]);
+            let section = yaml_serde::to_string(&section).map_err(failed)?;
+            let _new = sections.insert(name, section);
+        }
+        Ok(iter::once("---\n".to_owned())
+            .chain(sections.into_values())
+            .collect())
     }
 }
 
@@ -566,11 +575,8 @@ mod tests {
         assert_eq!(
             yaml,
             "---
-packages:
-  - .
-  - web
+allowBuilds: {}
 linkWorkspacePackages: true
-preferWorkspacePackages: true
 overrides:
   '@s/p>@s/q': npm:real@5
   a: ^1.0.0
@@ -578,7 +584,10 @@ overrides:
   p: 3.0.0
   p>c: 4.0.0
   r@^1: 1.2.0
-allowBuilds: {}
+packages:
+  - .
+  - web
+preferWorkspacePackages: true
 "
         );
         assert_eq!(
@@ -624,11 +633,6 @@ four = "https://$HOST/"
         assert_eq!(
             yaml,
             "---
-packages:
-  - .
-  - web
-linkWorkspacePackages: true
-preferWorkspacePackages: true
 allowBuilds:
   e: true
 catalog:
@@ -636,11 +640,16 @@ catalog:
 catalogs:
   old:
     a: ^0.9
+linkWorkspacePackages: true
 overrides:
   b: '2'
   c: '3'
+packages:
+  - .
+  - web
 patchedDependencies:
   d@4.0.0: web/patches/d.patch
+preferWorkspacePackages: true
 registries:
   '@three': https://three.example/
   '@two': https://two.example/npm/
@@ -687,21 +696,21 @@ registries:
         assert_eq!(
             yaml,
             "---
-packages:
-  - .
-  - web
-linkWorkspacePackages: true
-preferWorkspacePackages: true
+allowBuilds: {}
 catalog:
   z: ^2
+linkWorkspacePackages: true
 packageExtensions:
   x@*:
     dependencies:
       y: ^1
+packages:
+  - .
+  - web
+preferWorkspacePackages: true
 registries:
   '@one': https://one.example/npm/
   '@two': https://two.example/npm/
-allowBuilds: {}
 "
         );
         assert_eq!(

@@ -51,3 +51,11 @@ def kotlin_test_entry_kwargs(name, srcs, package, kwargs):
     if test_class == None:
         return kwargs
     return dict(kwargs, test_class = test_class)
+
+def kotlin_test_entry_error(name, srcs, package, kwargs):
+    """Returns the error for a kotlin_test whose class is neither set nor inferred, or None. A main_class of its own needs no class, a runner does."""
+    if kotlin_test_entry_kwargs(name, srcs, package, kwargs).get("test_class") not in (None, ""):
+        return None
+    if kwargs.get("runner") == None and kwargs.get("main_class") not in (None, ""):
+        return None
+    return "kotlin_test //{}:{}: cannot infer test_class from srcs; set test_class.".format(package, name)

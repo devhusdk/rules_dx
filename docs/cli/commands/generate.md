@@ -350,9 +350,9 @@ When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds ever
 
 Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub name from the extension tags in `MODULE.bazel` and the files it includes, such as `lock_file` and `name` of `maven.install`. The lockfile can have any name and be in any directory.
 
-- An import comes from the lockfiles in the nearest directory at or above the package. When they do not have it, Gazelle searches the other hubs the tags name.
+- An import comes from the lockfiles in the nearest directory at or above the package. When they do not have it, the run fails and names a lockfile that does. Add the package with `dx add`. When no lockfile is at or above the package, Gazelle searches all the hubs the tags name.
 - A Scala import of a Java class goes to your own Java target that has the class, before the lockfile.
-- For Java, Kotlin and Scala, the default `rules_jvm_external` hub, `maven`, goes before the nearest lockfile. When that hub has no lockfile in your repository and another hub provides the import, the run fails. Set `lock_file` in its `maven.install` tag.
+- For Java, Kotlin and Scala, when no lockfile is at or above the package, the default `rules_jvm_external` hub, `maven`, goes before the other hubs. When that hub has no lockfile in your repository and another hub provides the import, the run fails. Set `lock_file` in its `maven.install` tag.
 - When two hubs provide an import and neither rule chooses one, the run fails, names both and shows the line to add.
 - The hub needs a `use_repo` entry. Gazelle writes the name you give it there.
 - The run also fails when a package has an import to look up and the nearest lockfile with a default name is one that no tag names. Name it in a tag, or choose a lockfile with `dx_external`. This does not apply to `go.mod`.
@@ -382,7 +382,7 @@ When no tag names a lockfile for an ecosystem, each file below applies to its ow
 
 A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
 
-Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file, and the run fails when the tags leave the hub name open. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the line to add: `dx_external` when the package uses no such file yet, otherwise `resolve` for that import.
+Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file, and the run fails when the tags leave the hub name open. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add. When the package already uses another file, the error names that file, so that you can add the dependency there.
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json

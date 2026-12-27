@@ -9,6 +9,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_check",
     srcs = [
+        "src/accept.rs",
         "src/lib.rs",
         "src/pass.rs",
         "src/relay.rs",
@@ -22,6 +23,7 @@ rust_library(
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/exec_workflow:dx_exec_workflow",
+        "//cli/ignore_insert:dx_ignore_insert",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -34,10 +36,12 @@ rust_library(
 rust_test(
     name = "dx_exec_check_test",
     srcs = [
+        "src/accept.rs",
         "src/lib.rs",
         "src/pass.rs",
         "src/relay.rs",
         "src/test_support.rs",
+        "src/tests/accept.rs",
         "src/tests/captures.rs",
         "src/tests/check_phases.rs",
         "src/tests/commits.rs",
@@ -62,6 +66,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/conventional:dx_conventional",
         "//cli/digest:dx_digest",
@@ -71,6 +76,7 @@ rust_test(
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/exec_workflow:dx_exec_workflow",
+        "//cli/ignore_insert:dx_ignore_insert",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -80,8 +86,26 @@ rust_test(
         "//cli/setup:dx_setup",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "accept_stop_test",
+    srcs = ["tests/accept_stop.rs"],
+    deps = [
+        ":dx_exec_check",
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/cli/testing:dx_cli_testing",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/exec_quality:dx_exec_quality",
+        "//cli/ignore_insert:dx_ignore_insert",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
     ],
 )
 

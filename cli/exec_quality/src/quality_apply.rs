@@ -17,7 +17,7 @@ pub(crate) struct ApplyOutcome {
     pub sources: BTreeMap<String, SourceRead>,
 }
 
-fn resolve_source(workspace: &Path, path: &str) -> Result<PathBuf, &'static str> {
+pub(crate) fn resolve_source(workspace: &Path, path: &str) -> Result<PathBuf, &'static str> {
     match workspace::resolve_target_in_workspace(workspace, path) {
         Ok(target) => Ok(target),
         Err(error) if error.kind() == ErrorKind::InvalidInput => Err(REASON_OUTSIDE_WORKSPACE),

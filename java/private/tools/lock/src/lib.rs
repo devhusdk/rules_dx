@@ -5,6 +5,10 @@ use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
+const CENTRAL: [&str; 2] = [
+    "https://maven-central.storage-download.googleapis.com/maven2/",
+    "https://repo1.maven.org/maven2/",
+];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -32,6 +36,27 @@ pub enum Outcome {
 
 fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
     table.get(key).and_then(toml::Value::as_str)
+}
+
+fn flag(table: &toml::Table, key: &str) -> bool {
+    text(table, key).is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
+        || table.get(key).and_then(toml::Value::as_bool) == Some(true)
+}
+
+fn exclusions(value: &toml::Value) -> Option<Vec<String>> {
+    let names: Vec<String> = if let Some(listed) = value.as_str() {
+        serde_json::from_str(&listed.replace('\'', "\"")).ok()?
+    } else {
+        value
+            .as_array()?
+            .iter()
+            .map(|name| name.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?
+    };
+    names
+        .iter()
+        .all(|name| name.split(':').count() == 2)
+        .then_some(names)
 }
 
 fn coordinates(
@@ -101,10 +126,22 @@ fn coordinates(
     {
         drop(object.insert("packaging".to_owned(), json!(packaging)));
     }
-    let bom = text(table, "is_bom").is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
-        || table.get("is_bom").and_then(toml::Value::as_bool) == Some(true);
-    if bom && let Some(object) = artifact_json.as_object_mut() {
-        drop(object.insert("bom".to_owned(), json!(true)));
+    if let Some(object) = artifact_json.as_object_mut() {
+        if flag(table, "is_bom") {
+            drop(object.insert("bom".to_owned(), json!(true)));
+        }
+        if flag(table, "force_version") {
+            drop(object.insert("force_version".to_owned(), json!(true)));
+        }
+        if let Some(classifier) = text(table, "classifier") {
+            drop(object.insert("classifier".to_owned(), json!(classifier)));
+        }
+        if let Some(listed) = table.get("exclusions") {
+            let exclusions = exclusions(listed).ok_or_else(|| {
+                format!("library {alias}: exclusions is not a list of group:artifact")
+            })?;
+            drop(object.insert("exclusions".to_owned(), json!(exclusions)));
+        }
     }
     Ok((format!("{group}:{artifact}"), artifact_json))
 }
@@ -157,7 +194,7 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         }
     }
     let urls = if repositories.is_empty() {
-        vec!["https://repo1.maven.org/maven2/".to_owned()]
+        CENTRAL.map(str::to_owned).to_vec()
     } else {
         repositories.to_vec()
     };

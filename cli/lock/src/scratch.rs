@@ -19,6 +19,20 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
+const NETWORK: [&str; 11] = [
+    "ALL_PROXY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "JAVA_TOOL_OPTIONS",
+    "NO_PROXY",
+    "SSL_CERT_DIR",
+    "SSL_CERT_FILE",
+    "all_proxy",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+];
+
 #[derive(Debug)]
 pub struct Scratch {
     root: OwnedDir,
@@ -37,6 +51,11 @@ impl Scratch {
         for (dir, variables) in DIRS {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));
+            }
+        }
+        for variable in NETWORK {
+            if let Some(value) = env::var_os(variable) {
+                configured = configured.env(variable, value);
             }
         }
         if cfg!(windows)

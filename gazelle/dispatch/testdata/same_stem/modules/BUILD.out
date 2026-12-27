@@ -42,7 +42,10 @@ svelte_library(
     name = "alias",
     srcs = ["alias.svelte"],
     visibility = ["//visibility:public"],
-    deps = [":other_js"],
+    deps = [
+        ":other_js",
+        "//:tsconfig",
+    ],
 )
 
 typescript_library(

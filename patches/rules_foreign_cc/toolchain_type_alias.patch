@@ -1,0 +1,14 @@
+Upstream: none (rules_dx only: aliases the toolchain type to rules_dx)
+--- a/foreign_cc/private/framework/BUILD.bazel
++++ b/foreign_cc/private/framework/BUILD.bazel
+@@ -9,8 +9,9 @@
+     visibility = ["//:__subpackages__"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "shell_toolchain",
++    actual = "@rules_dx//core/foreign_cc:shell_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

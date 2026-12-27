@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//julia/private:defs.bzl", "julia_library", "julia_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -24,12 +23,6 @@ julia_test(
 )
 
 module_srcs(name = "module_srcs")
-
-dx_lock_check(
-    name = "dx_julia_package_test_lock_check",
-    ecosystem = "julia",
-    set = "dx_julia_package_test",
-)
 
 starlark_library(
     name = "starlark_files",

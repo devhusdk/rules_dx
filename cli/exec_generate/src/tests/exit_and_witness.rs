@@ -646,7 +646,11 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
     let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let seen = harness.seen_env.borrow();
-    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(
+        seen[0], seen[1],
+        "the run that finds nothing left asks the same"
+    );
     let env: HashMap<&str, &str> = seen[0]
         .iter()
         .map(|pair| (pair.0.as_str(), pair.1.as_str()))
@@ -674,7 +678,7 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
     );
     assert_eq!(
         fs::read(intended).expect("witness bytes"),
-        harness.intended.expect("canned witness"),
+        settled_witness(&harness.intended.expect("canned witness")),
         "runner observes the dispatched witness path"
     );
 

@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: Shop
+  version: 1.0.0
+  description: Orders of the shop.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://shop.dev
+security: []
+tags:
+  - name: orders
+    description: Finds orders.
+paths:
+  /orders/{orderId}:
+    get:
+      operationId: findOrder
+      summary: Looks an order up.
+      tags: [orders]
+      parameters:
+        - $ref: parts/common.yaml#/components/parameters/OrderId
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "404":
+          description: No such order.
+components:
+  schemas:
+    Order:
+      type: object
+      description: A customer order.
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: The order id.
+        status:
+          $ref: "#/components/schemas/Status"
+    Status:
+      type: string
+      description: Where an order is in its life.
+      enum: [open, shipped]

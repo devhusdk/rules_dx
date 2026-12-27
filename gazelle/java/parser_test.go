@@ -172,3 +172,19 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 		t.Errorf("Parse duplicate package = %+v, want a package error", duplicate)
 	}
 }
+
+func TestParseFindsClassesNamedInFull(t *testing.T) {
+	src := `package demo;
+import a.b.Imported;
+import a.b.Wild.*;
+class App extends c.d.Base<e.Arg> {
+  Object made = new f.g.Made();
+  int n = h.i.Tool.run(this.field.Size, "j.k.Text");
+  // l.m.Comment
+}
+`
+	want := map[string]bool{"c.d.Base": true, "e.Arg": true, "f.g.Made": true, "h.i.Tool": true}
+	if got := Parse([]byte(src)).Conditional; !reflect.DeepEqual(got, want) {
+		t.Errorf("conditional = %v, want %v", got, want)
+	}
+}

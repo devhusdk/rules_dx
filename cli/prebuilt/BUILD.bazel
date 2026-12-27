@@ -19,7 +19,10 @@ exports_files(
 
 exports_files(
     ["prebuilt.json"],
-    visibility = ["//tools/prebuilt:__pkg__"],
+    visibility = [
+        "//fortran/private/toolchain:__pkg__",
+        "//tools/prebuilt:__pkg__",
+    ],
 )
 
 module_srcs(

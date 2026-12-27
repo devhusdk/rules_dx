@@ -301,6 +301,8 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		demo     = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    main = \"demo.zig\",\n    visibility = [\"//visibility:public\"],\n)\n"
 		tool     = "zig_binary(\n    name = \"tool\",\n    srcs = [\"sub/args.zig\"],\n    main = \"tool.zig\",\n)\n"
 		mine     = "zig_library(\n    name = \"mine\",\n    srcs = [\"sub/args.zig\"],\n    main = \"demo.zig\",\n)\n"
+		rooted   = "zig_library(\n    name = \"demo\",\n    main = \"tool.zig\",\n    visibility = [\"//visibility:public\"],\n)\n"
+		program  = "zig_binary(\n    name = \"demo_bin\",\n    main = \"demo.zig\",\n    deps = [\":demo\"],\n)\n"
 		embedded = "zig_library(\n    name = \"demo\",\n    srcs = [\"sub/args.zig\"],\n    extra_srcs = [\"sub/t.txt\"],\n    main = \"demo.zig\",\n    visibility = [\"//visibility:public\"],\n)\n"
 	)
 	flat := strings.ReplaceAll(demo, "sub/", "")
@@ -490,6 +492,29 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		{
 			name: "a binary of one folder stops importing", files: files{"BUILD.bazel": strings.ReplaceAll(tool, "sub/", ""), "tool.zig": mainSource, "args.zig": ""},
 			want: files{":demo": LibraryKind, ":demo main": "args.zig", ":tool": BinaryKind, ":tool main": "tool.zig"},
+		},
+		{
+			name: "the root of a library is deleted and its file joins a program",
+			files: files{
+				"BUILD.bazel": rooted + program,
+				"demo.zig":    "const u = @import(\"util.zig\");\n" + mainSource, "util.zig": "const d = @import(\"demo.zig\");\n",
+			},
+			want: files{":demo_bin": BinaryKind, ":demo_bin main": "demo.zig", ":demo_bin srcs": "util.zig"},
+		},
+		{
+			name: "a library changes its root and leaves out a file of the old one",
+			files: files{
+				"BUILD.bazel": strings.Replace(rooted, "tool.zig", "util.zig", 1) + program +
+					"zig_binary(\n    name = \"args\",\n    srcs = [\"sub/a.zig\", \"sub/b.zig\"],\n    main = \"args.zig\",\n    deps = [\":demo\"],\n)\n" +
+					"zig_binary(\n    name = \"tool\",\n    srcs = [\"args.zig\", \"sub/a.zig\", \"sub/b.zig\"],\n    main = \"tool.zig\",\n    deps = [\":demo\"],\n)\n",
+				"args.zig": "const d = @import(\"demo.zig\");\nconst u = @import(\"util.zig\");\n", "demo.zig": mainSource, "util.zig": "",
+				"tool.zig": "const d = @import(\"demo.zig\");\nconst a = @import(\"sub/a.zig\");\n", "sub/a.zig": "const u = @import(\"../util.zig\");\n", "sub/b.zig": "",
+			},
+			want: files{
+				":demo": LibraryKind, ":demo main": "demo.zig", ":demo_bin": BinaryKind, ":demo_bin main": "demo.zig",
+				":args": BinaryKind, ":args main": "args.zig", ":args srcs": "sub/a.zig sub/b.zig",
+				":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "args.zig sub/a.zig sub/b.zig",
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

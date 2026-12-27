@@ -129,8 +129,12 @@ def typescript_needs_typecheck_gate(ts_kwargs):
     return ts_kwargs.get("isolated_typecheck", False) != False or ts_kwargs["transpiler"] != "tsc"
 
 def typescript_project_defaults(kwargs):
-    """Returns kwargs with declarations on and the tsconfig of the root package, for those unset. With extends, an unset tsconfig is one that adds nothing to it."""
-    defaults = {
+    """Returns kwargs with declarations on and the tsconfig of the root package, for those unset. With extends, an unset tsconfig is one that adds nothing to it. Unless the target asks for declarations, a source whose declarations tsc cannot write stands in for them."""
+    tsconfig = kwargs.get("tsconfig", None)
+    own = tsconfig.get("compilerOptions", {}) if type(tsconfig) == "dict" else {}
+    is_asked = kwargs.get("declaration", None) != None or own.get("declaration", None) != None
+    defaults = {} if is_asked else {"tsc": Label("//javascript/private/quality/typescript:tsc_or_source")}
+    defaults |= {
         "declaration": True,
         "tsconfig": "//:tsconfig" if kwargs.get("extends", None) == None else {},
     }

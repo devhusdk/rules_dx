@@ -44,13 +44,13 @@ def _elixirc_impl(target, ctx):
     args.add("check")
     args.add(log)
     args.add(status)
-    elixirc_arguments(args, target.label, erl_libs, ctx.rule.files.erlang, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs)
+    elixirc_arguments(args, target.label, erl_libs, ctx.rule.files.erlang, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs, target[ElixirCompileInfo].config)
     ctx.actions.run(
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",
         executable = helper_target(ctx.attr._driver)[DefaultInfo].files_to_run,
         arguments = [args],
-        inputs = depset(ctx.rule.files.srcs + ctx.rule.files.erlang + ctx.rule.files.data, transitive = [erl_libs.files]),
+        inputs = depset(ctx.rule.files.srcs + ctx.rule.files.erlang + ctx.rule.files.data + target[ElixirCompileInfo].config_files, transitive = [erl_libs.files]),
         outputs = [log, status],
         execution_requirements = {"supports-path-mapping": ""},
         resource_set = dx_medium_resources,

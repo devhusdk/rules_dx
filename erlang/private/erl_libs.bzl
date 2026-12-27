@@ -51,9 +51,9 @@ def erl_libs_root_path(root):
     """Returns the execution path of one ERL_LIBS root, for Args.map_each."""
     return root.file.root.path + "/" + root.path
 
-def compile_erl_libs(ctx, app_file, priv, deps):
+def compile_erl_libs(ctx, app_file, priv, deps, name = None):
     """Returns erl_libs_roots of `deps` with a root of its own for the app being compiled, so its code finds its priv files, and the .app file in that root."""
-    root = "dx_erl_libs/" + ctx.label.name
+    root = "dx_erl_libs/" + (name or ctx.label.name)
     app_name = app_file.basename.removesuffix(".app")
     files = _link_app(ctx, ctx.label, app_name, [], [app_file], priv, path_join(root, app_name))
     apps = erl_libs_roots(flat_deps(deps))
@@ -67,9 +67,9 @@ def distinct(items):
     """Returns the items without repeats, in their first order."""
     return {item: None for item in items}.keys()
 
-def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = []):
+def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = [], name = None):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
-    root = "dx_erl_libs/" + ctx.label.name
+    root = "dx_erl_libs/" + (name or ctx.label.name)
     files = _link_app(ctx, ctx.label, app_name, include, beam, priv, path_join(root, app_name))
     short_root = path_join(ctx.label.workspace_root.replace("external/", "../", 1), ctx.label.package, root)
     return [

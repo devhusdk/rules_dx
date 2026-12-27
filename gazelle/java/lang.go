@@ -18,15 +18,20 @@ const BinaryKind = "java_binary"
 
 var SupportedExts = []string{".java"}
 
+var testSuffixes = []string{"Test", "Tests", "TestCase"}
+
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testSuffixes, Parse)
+
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
+		Projects:       sourceRoots,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
 		DefsPackage:    "java:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test", "Tests", "TestCase"},
+		TestSuffixes:   testSuffixes,
 		SourceSets:     common.MavenSourceSets(nil),
 		ClassIDs:       true,
 		PackageIDs:     true,
@@ -47,7 +52,9 @@ func NewLanguage() language.Language {
 	})
 }
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
 
 func IsTestImplicit(imp string) bool {
 	if strings.HasPrefix(imp, "org.junit.jupiter.") || strings.HasPrefix(imp, "org.junit.platform.") {
@@ -56,4 +63,7 @@ func IsTestImplicit(imp string) bool {
 	return imp == "org.junit" || strings.HasPrefix(imp, "org.junit.")
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

@@ -15,9 +15,11 @@ import (
 )
 
 type ProjectFolders struct {
-	FileExt string
 	Exts    []string
 	Outputs []string
+	IsRoot  func(c *config.Config, rel string) bool
+
+	circles *sourceCircles
 }
 
 type projectSources struct {
@@ -30,17 +32,19 @@ var projectFolders []*ProjectFolders
 
 func RegisterProjectFolders(p *ProjectFolders) { projectFolders = append(projectFolders, p) }
 
-func (p *ProjectFolders) hasProject(c *config.Config, rel string) bool {
-	entries, err := readDir(c, rel)
-	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return !e.IsDir() && strings.HasSuffix(e.Name(), p.FileExt)
-	})
+func HasFileExt(ext string) func(c *config.Config, rel string) bool {
+	return func(c *config.Config, rel string) bool {
+		entries, err := readDir(c, rel)
+		return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+			return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
+		})
+	}
 }
 
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 	for dir := range Ancestors(rel) {
-		if p.hasProject(c, dir) {
-			return dir, true
+		if p.IsRoot(c, dir) {
+			return dir, p.circles == nil || joinsCircles(c, dir)
 		}
 		if HasBuildFile(c, dir) {
 			break
@@ -50,7 +54,7 @@ func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 }
 
 func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
-	return Cached(c, "project"+p.FileExt, root, func() projectSources {
+	return Cached(c, "project"+p.Exts[0], root, func() projectSources {
 		found := projectSources{folders: make(map[string]bool)}
 		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
 			rel := path.Join(root, name)
@@ -61,7 +65,7 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 				return nil
 			}
 			if dir {
-				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.hasProject(c, rel) {
+				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) {
 					return fs.SkipDir
 				}
 				return nil
@@ -93,27 +97,27 @@ func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 	return fmt.Sprintf("//%s:%s", root, name), true
 }
 
-func (p *ProjectFolders) join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (language.GenerateArgs, bool) {
-	root, ok := p.root(args.Config, args.Rel)
-	if !ok {
-		return args, true
+func (p *ProjectFolders) join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
+	root, found := p.root(args.Config, args.Rel)
+	if !found {
+		return args, false, true
 	}
 	if root != args.Rel {
-		return args, false
+		return args, false, false
 	}
-	found := p.sources(args.Config, root)
-	if found.err != nil {
+	sources := p.sources(args.Config, root)
+	if sources.err != nil {
 		file := "."
-		if failed, isPath := errors.AsType[*fs.PathError](found.err); isPath {
+		if failed, isPath := errors.AsType[*fs.PathError](sources.err); isPath {
 			file = failed.Path
 		}
-		FailRead(rep.Fail, languageName, args.Rel, file, found.err)
-		return args, false
+		FailRead(rep.Fail, languageName, args.Rel, file, sources.err)
+		return args, false, false
 	}
-	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, found.files))
+	args.RegularFiles = slices.Concat(args.RegularFiles, Placeable(args, kinds, sources.files))
 	slices.Sort(args.RegularFiles)
 	args.RegularFiles = slices.Compact(args.RegularFiles)
-	return args, true
+	return args, len(sources.files) > 0, true
 }
 
 func projectOwner(c *config.Config, rel string) (string, bool) {

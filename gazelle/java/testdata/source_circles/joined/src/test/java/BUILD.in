@@ -1,0 +1,14 @@
+load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+
+java_library(
+    name = "java",
+    srcs = ["tool/Tool.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "tool_gone_test",
+    srcs = ["tool/GoneTest.java"],
+    test_class = "tool.GoneTest",
+    deps = [":java"],
+)

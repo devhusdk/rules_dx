@@ -42,13 +42,39 @@ func onlyAbstract(tree *treesitter.Tree) bool {
 	types := 0
 	for _, n := range tree.Root.Children() {
 		if kind := tree.Type(n); slices.Contains(typeKinds, kind) {
-			if kind == "class_declaration" && !hasModifier(tree, n, "abstract") {
+			if kind == "class_declaration" && !hasModifier(tree, n, "abstract") && !namedAbstractWithoutTests(tree, n) {
 				return false
 			}
 			types++
 		}
 	}
 	return types > 0
+}
+
+func namedAbstractWithoutTests(tree *treesitter.Tree, class *treesitter.Node) bool {
+	name := tree.FirstChild(class, "identifier")
+	if name == nil || !strings.HasPrefix(tree.Text(name), "Abstract") {
+		return false
+	}
+	body := tree.FirstChild(class, "class_body")
+	return body == nil || !slices.ContainsFunc(body.Children(), func(member *treesitter.Node) bool { return isTestMethod(tree, member) })
+}
+
+func isTestMethod(tree *treesitter.Tree, member *treesitter.Node) bool {
+	if tree.Type(member) != "method_declaration" {
+		return false
+	}
+	if name := tree.FirstChild(member, "identifier"); name != nil && strings.HasPrefix(tree.Text(name), "test") {
+		return true
+	}
+	modifiers := tree.FirstChild(member, "modifiers")
+	return modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
+		if kind := tree.Type(m); kind != "marker_annotation" && kind != "annotation" {
+			return false
+		}
+		name := tree.FirstChild(m, "identifier")
+		return name != nil && strings.Contains(tree.Text(name), "Test")
+	})
 }
 
 func treeImports(tree *treesitter.Tree) []string {

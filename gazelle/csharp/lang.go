@@ -20,7 +20,7 @@ const BinaryKind = "csharp_binary"
 
 const TestKind = "csharp_test"
 
-var projects = &common.ProjectFolders{FileExt: ".csproj", Exts: SupportedExts, Outputs: []string{"bin", "obj"}}
+var projects = &common.ProjectFolders{Exts: SupportedExts, Outputs: []string{"bin", "obj"}, IsRoot: common.HasFileExt(".csproj")}
 
 func TestTargetName(src string) (string, error) {
 	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)

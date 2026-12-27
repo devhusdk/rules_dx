@@ -18,10 +18,17 @@ var SupportedExts = []string{".scala"}
 
 const TestKind = "scala_test"
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
+
+var testSuffixes = []string{"Test", "Spec", "Suite"}
+
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testSuffixes, Parse)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
+		Projects:       sourceRoots,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
@@ -29,7 +36,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "scala:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test", "Spec", "Suite"},
+		TestSuffixes:   testSuffixes,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
@@ -47,4 +54,7 @@ func isTestImplicit(imp string) bool {
 	return imp == "org.scalatest" || strings.HasPrefix(imp, "org.scalatest.")
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

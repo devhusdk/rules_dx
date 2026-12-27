@@ -3,6 +3,8 @@ defmodule DxImport do
 
   @envs [:dev, :test, :prod]
   @functions [:application, :cli]
+  @git [:git, :github, :branch, :ref, :tag]
+  @github ~r{\A((https?|git|ssh)://(git@)?github\.com/|git@github\.com:)[^/]+/[^/]+/?\z}
 
   def main([source, out]) do
     Mix.start()
@@ -65,41 +67,67 @@ defmodule DxImport do
   defp dep(name) when is_atom(name), do: dep({name, nil, []})
 
   defp package([{_, first} | _] = asked) do
-    {only, options} = Keyword.pop(first.options, :only)
-    here = Enum.map(asked, fn {env, _} -> env end)
-    source = Enum.find([:path, :git, :github, :in_umbrella], &options[&1])
+    if Enum.any?(asked, fn {_, dep} -> dep != first end) do
+      left(
+        first.name,
+        "it asks for another version or other options in each `Mix.env()`"
+      )
+    else
+      package(first, Enum.map(asked, fn {env, _} -> env end))
+    end
+  end
 
-    cond do
-      Enum.any?(asked, fn {_, dep} -> dep != first end) ->
-        left(
-          first.name,
-          "it asks for another version or other options in each `Mix.env()`"
-        )
+  defp package(dep, here) do
+    {only, options} = Keyword.pop(dep.options, :only)
+    {git, plain} = Keyword.split(options, @git)
 
-      source in [:path, :in_umbrella] ->
-        left(
-          first.name,
-          "it is a folder, so list its target in the `deps` of your BUILD target"
-        )
-
-      source != nil ->
-        left(
-          first.name,
-          "it comes from git, and dx takes only packages from Hex"
-        )
-
-      not (is_nil(first.requirement) or is_binary(first.requirement)) or
-          not plain?(options) ->
-        left(first.name, "its version or its options are code")
-
-      true ->
+    case refusal(dep.requirement, options) do
+      nil ->
         %{
           groups: groups(only, here),
-          name: Atom.to_string(first.name),
-          options: Enum.map(options, &option/1),
-          requirement: first.requirement || ""
+          name: Atom.to_string(dep.name),
+          options: Enum.map(plain, &option/1),
+          requirement: requirement(git, dep.requirement)
         }
+
+      why ->
+        left(dep.name, why)
     end
+  end
+
+  defp refusal(requirement, options) do
+    source =
+      Enum.find([:path, :in_umbrella, :git, :github], &options[&1])
+
+    cond do
+      source in [:path, :in_umbrella] ->
+        "it is a folder, so list its target in the `deps` of your BUILD target"
+
+      source != nil and not github?(options) ->
+        "it comes from git, and dx takes only whole repositories from github.com"
+
+      is_binary(requirement || "") and plain?(options) ->
+        nil
+
+      true ->
+        "its version or its options are code"
+    end
+  end
+
+  defp requirement([], requirement), do: requirement || ""
+
+  defp requirement(git, _requirement) do
+    git
+    |> Enum.sort_by(&git_order/1)
+    |> Enum.map_join(", ", &option/1)
+  end
+
+  defp git_order({key, _}), do: Enum.find_index(@git, &(&1 == key))
+
+  defp github?(options) do
+    not Enum.any?([:sparse, :subdir, :submodules], &options[&1]) and
+      (options[:github] != nil or
+         (is_binary(options[:git]) and options[:git] =~ @github))
   end
 
   defp left(name, why), do: %{what: "the package #{name}", next: why}

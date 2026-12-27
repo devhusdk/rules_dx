@@ -13,6 +13,12 @@ and run `dx generate --apply`. It writes `Manifest.toml` and
 Bazel repository that holds one target per locked package. Depend on a package
 as `@julia//:<Name>`. `dx update --apply` moves the versions later.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply julia:JSON
+```
+
 For a `Project.toml` in another directory, declare the hub yourself, then run
 `dx generate --apply` to write its lock:
 

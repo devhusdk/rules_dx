@@ -6,8 +6,8 @@ use prebuilt_guard::{
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
     fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
     linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    unrecognized_linters, wrapper_build,
+    release_platform, repos_outside_exceptions, stale_exceptions, stale_repos, stub_bundle,
+    stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -405,6 +405,39 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 }
 
 #[inline]
+pub fn fetches_no_foreign_repo(var: &str) {
+    let Guarded {
+        case, guard, rules, ..
+    } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let off = settings_off(&langs);
+    plan(&case, "build", off.as_deref(), &["//..."]);
+    plan_checks(&case, &langs, "//...");
+    let all = fetched_repos(&external_dir(&case));
+    let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
+        .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
+    let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
+    let owners = repo_owners(&rules);
+    let mut problems = stale_exceptions(&all, &exceptions, lang);
+    problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
+    problems.extend(
+        manifest_langs(&rules)
+            .iter()
+            .filter(|other| !langs.contains(&other.as_str()))
+            .flat_map(|other| {
+                owners
+                    .owned_by(other, &fetched)
+                    .into_iter()
+                    .map(move |repo| format!("fetches @@{repo}, which {other} owns"))
+            }),
+    );
+    assert_none(&langs, &problems);
+}
+
+#[inline]
 pub fn commands_analyse_without_cc(var: &str) {
     let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
     let mut composed =
@@ -774,6 +807,14 @@ fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
 fn expunge(case: &Case) {
     let run = case.bazel(&["clean", "--expunge"]);
     assert!(run.status.success(), "bazel clean: {}", run.combined());
+}
+
+fn manifest_langs(rules: &Path) -> Vec<String> {
+    dir_entries(rules)
+        .into_iter()
+        .filter(|dir| dir.join("lang.json").is_file())
+        .filter_map(|dir| Some(dir.file_name()?.to_string_lossy().into_owned()))
+        .collect()
 }
 
 fn repo_owners(rules: &Path) -> RepoOwners {

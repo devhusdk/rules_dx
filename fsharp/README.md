@@ -60,27 +60,20 @@ versions:
 
 A plain version such as `3.37.1` is the lowest one you accept. A version in
 brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
-the exact version of every package. Then:
+the exact version of every package.
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+Then run `dx generate --apply`. It writes `nuget.lock.json`, adds the `@nuget`
+hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
+Bazel repository that holds a target for every locked package. Each package is
+the label `@nuget//<lowercase package id>`. An `open` of a namespace gets the
+package whose name, or whose assembly name, starts it, or else the package that
+declares the namespace.
 
-   ```starlark
-   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-   nuget.lock(
-       name = "nuget",
-       lock = "//:nuget.lock.json",
-   )
-   use_repo(nuget, "nuget")
-   ```
+To add another package and refresh the lock:
 
-   `@nuget` is a hub: one Bazel repository that holds a target for every
-   locked package.
-
-2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
-   `Directory.Packages.props`.
-3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
-   adds the package whose name, or whose assembly name, starts the namespace
-   of an `open`, or else the package that declares the namespace.
+```sh
+dx add --apply nuget:Serilog
+```
 
 A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that opens a
 `Microsoft.AspNetCore` namespace that no package provides, gets

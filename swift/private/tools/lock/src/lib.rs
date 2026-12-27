@@ -6,6 +6,7 @@ use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::package_resolved;
+use dx_semver::Version;
 use serde_json::{Map, Value, json};
 
 pub struct Swift<'a> {
@@ -162,11 +163,13 @@ impl<'a> Swift<'a> {
         if !path.exists() {
             self.write_state(scratch, &dumped)?;
         }
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        package_resolved::pins(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?
-            .into_iter()
+        let mut pins = self.read_state(&path)?;
+        if let Some(problem) = unmet_dependency(&dumped, &pins) {
+            self.write_state(scratch, &dumped)
+                .map_err(|error| Error::new(format!("{}: {problem}; {error}", self.state)))?;
+            pins = self.read_state(&path)?;
+        }
+        pins.into_iter()
             .map(|pin| {
                 let identity = pin.identity;
                 let location = pin.location;
@@ -189,6 +192,13 @@ impl<'a> Swift<'a> {
                 })
             })
             .collect()
+    }
+
+    fn read_state(&self, path: &std::path::Path) -> Result<Vec<package_resolved::Pin>, Error> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        package_resolved::pins(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
     }
 
     fn write_state(&self, scratch: &Scratch, dumped: &Value) -> Result<(), Error> {
@@ -254,6 +264,58 @@ impl<'a> Swift<'a> {
     }
 }
 
+fn unmet_dependency(dumped: &Value, pins: &[package_resolved::Pin]) -> Option<String> {
+    elements(dumped.get("dependencies"))
+        .iter()
+        .filter_map(|dependency| dependency.pointer("/sourceControl/0"))
+        .find_map(|source| {
+            let identity = source["identity"].as_str()?;
+            let Some(pin) = pins.iter().find(|pin| pin.identity == identity) else {
+                return Some(format!("{identity} has no pin"));
+            };
+            (!meets(&source["requirement"], pin)).then(|| {
+                let found = [&pin.version, &pin.branch, &pin.revision]
+                    .into_iter()
+                    .flatten()
+                    .next()
+                    .map_or("", String::as_str);
+                format!("{identity} {found} does not meet the requirement in Package.swift")
+            })
+        })
+}
+
+fn meets(requirement: &Value, pin: &package_resolved::Pin) -> bool {
+    let asked = |kind: &str| requirement.pointer(&format!("/{kind}/0"));
+    if let Some(exact) = asked("exact") {
+        return exact.as_str() == pin.version.as_deref();
+    }
+    if let Some(branch) = asked("branch") {
+        return branch.as_str() == pin.branch.as_deref();
+    }
+    if let Some(revision) = asked("revision") {
+        return revision.as_str() == pin.revision.as_deref();
+    }
+    let version = |text: Option<&str>| {
+        let text = text?;
+        Version::parse(text).ok()
+    };
+    let bound = |key: &str| {
+        version(
+            asked("range")
+                .and_then(|range| range.get(key))
+                .and_then(Value::as_str),
+        )
+    };
+    match (
+        bound("lowerBound"),
+        version(pin.version.as_deref()),
+        bound("upperBound"),
+    ) {
+        (Some(lower), Some(locked), Some(upper)) => lower <= locked && locked < upper,
+        _ => false,
+    }
+}
+
 #[derive(Debug)]
 pub struct Dependency<'d> {
     line: usize,
@@ -294,7 +356,7 @@ pub fn exact_dependencies<'d>(
             .and_then(Value::as_str)
             .ok_or_else(|| {
                 Error::new(format!(
-                    "{manifest}:{line}: {url} is not an exact version requirement"
+                    "{manifest}:{line}: {url} is not an exact version requirement; run `dx update --apply <set>` to pick its version, where <set> is the name of the swiftpm.lock tag in MODULE.bazel"
                 ))
             })?;
         let (owner, repo) = github_repository(url).ok_or_else(|| {

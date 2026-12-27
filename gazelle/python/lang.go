@@ -40,9 +40,9 @@ const (
 var clientImports = []string{"attrs", "httpx"}
 
 var pythonKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	libraryKind: common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	clientKind:  {},
-	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
+	testKind:    common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
 }
@@ -651,6 +651,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	conftestDeps := conftestLabels(args.Config, args.Rel, sources)
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "pytest")
 	imports := importsFor(depth)
+	data, dataErr := filesBesideSources(args, rep)
+	if dataErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, dataErr)
+		return language.GenerateResult{}
+	}
+	entries := common.NewEntries(args, pythonKinds)
+	conftestHere := slices.ContainsFunc(sources, IsConftest)
 	for i, p := range plans {
 		kind := libraryKind
 		p.plain = p.plain && len(conftestDeps) == 0
@@ -694,6 +701,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			common.MarkProgramLibrary(r)
 		}
 		keepIgnoredDeps(args, r, refs)
+		var read []string
+		if p.test && !conftestHere && inTestDirectory(args.Rel) || !p.test && slices.ContainsFunc(p.srcs, readsBeside) {
+			read = data
+		}
+		setData(entries, r, read)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
 		for _, prog := range binaries[i] {
@@ -722,6 +734,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	return mergeStale(args, result)
+}
+
+func readsBeside(src string) bool { return IsConftest(src) || path.Base(src) == "__init__.py" }
+
+func inTestDirectory(rel string) bool {
+	return slices.ContainsFunc(strings.Split(rel, "/"), func(part string) bool { return part == "test" || part == "tests" })
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {

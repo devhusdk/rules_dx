@@ -31,6 +31,12 @@ run it, so an `if` or a variable is an error that names the line. Run
 3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
    `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply cpan:Moo
+```
+
 A wrong digest fails the fetch.
 
 ## Generate
@@ -40,8 +46,8 @@ A wrong digest fails the fetch.
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
 - `use Runfiles` adds `@rules_dx//perl:runfiles` to `deps`.
-- The other files below `lib/` go in the `data` of the `perl_library`, so a
-  module can read a file that stands beside it. Entries you added to `data`
+- The other files below `lib/`, `public/` and `templates/` go in the `data` of
+  the `perl_library`, so a module or web app can read them. Entries you added to `data`
   stay. These files are left out:
   - hidden files, and files that git ignores or `# gazelle:exclude` names
   - files in a folder with its own `BUILD` file

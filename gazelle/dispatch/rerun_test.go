@@ -1801,7 +1801,7 @@ func TestDeletedSources(t *testing.T) {
 		{"ocaml", "gone", "ocaml_module", `src = "gone.ml", sig = "gone.mli"`, `src = "gone.ml", opts = ["-w"]`},
 		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml", size = "small"`, `main = "gone_test.ml", size = "large"`},
 		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml"`, `main = "gone_test.ml", tags = ["manual"]`},
-		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], data = ["a.txt"]`},
+		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], tags = ["manual"]`},
 		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
 		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"]`, `srcs = ["test/gone_test.jl"], tags = ["manual"]`},
 		{"python", "ruff_config", "dx_tool_config", `src = "ruff.toml", tool = "ruff", visibility = ["//pkg/demo:__subpackages__"]`, `src = "ruff.toml", tool = "ruff", visibility = ["//other:__pkg__"]`},

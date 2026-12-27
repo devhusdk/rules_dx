@@ -12,7 +12,7 @@ load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs",
 load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
 load("//tools/docs/kotlin:aspect.bzl", "KOTLIN_DOCS_ATTRS", "kotlin_library_docs")
 load(":javac_opts.bzl", "kotlin_javac_options")
-load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
+load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
 
@@ -53,14 +53,13 @@ def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps kt_jvm_test with the dx test runner and warnings as errors. runner junit_platform runs JUnit 5 and later."""
-    kwargs, rejection = junit_runner_kwargs("kotlin_test", name, kwargs)
-    if rejection:
-        fail(rejection)
-    _kotlin_declare_warnings_as_errors_opts(name, kwargs)
     package = native.package_name()
+    entry_error = kotlin_test_entry_error(name, srcs, package, kwargs)
+    kwargs, rejection = junit_runner_kwargs("kotlin_test", name, kwargs)
+    if rejection or entry_error:
+        fail(rejection or entry_error)
+    _kotlin_declare_warnings_as_errors_opts(name, kwargs)
     upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
-    if upstream_kwargs.get("test_class") in (None, "") and upstream_kwargs.get("main_class") in (None, ""):
-        fail("kotlin_test //{}:{}: cannot infer test_class from srcs; set test_class.".format(package, name))
     dx_wrap_test(
         name,
         _kt_jvm_test,

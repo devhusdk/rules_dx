@@ -209,7 +209,9 @@ discover and flycheck launchers that `dx sync` copies to
 
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
 - `.bazelrc`, `REPO.bazel`, `.gitignore`, `.gitattributes` and `.envrc`
-- every `BUILD.bazel`, and `.dx/bazelrc`
+- every `BUILD.bazel`
+- `.dx/bazelrc`, `.dx/.gitattributes` and, when dx wrote it, `.dx/schema/`
+- `third_party/rules_dx/`, when dx wrote it
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`
 - root tool configs such as `ruff.toml`, when you write or edit them

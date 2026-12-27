@@ -19,6 +19,18 @@ toml_library(
     tags = ["manual"],
 )
 
+toml_library(
+    name = "unformatted_bracket",
+    srcs = ["[unformatted].toml"],
+    tags = ["manual"],
+)
+
+toml_library(
+    name = "broken_bracket",
+    srcs = ["[broken].toml"],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,
@@ -29,6 +41,8 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        "[broken].toml",
+        "[unformatted].toml",
         "broken.toml",
         "unformatted.toml",
     ],

@@ -30,17 +30,6 @@ exports_files(
     visibility = ["//javascript/private/quality/bin/tests:__pkg__"],
 )
 
-filegroup(
-    name = "checked_in_tests",
-    srcs = glob(["*.mjs"]),
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
-
 js_library(
     name = "eslint_mjs",
     srcs = [

@@ -2,49 +2,75 @@
 #include <QtTest/private/qabstracttestlogger_p.h>
 #include <QtTest/private/qtestlog_p.h>
 #include <QtTest/private/qtestresult_p.h>
+#ifdef QT_QUICKTEST_LIB
+#include <QtQuickTest/private/qtestoptions_p.h>
+#endif
 
 #include <QObject>
 #include <QString>
-#include <QStringList>
 #include <atomic>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <iostream>
 #include <memory>
 #include <string_view>
 #include <thread>
 
-QT_BEGIN_NAMESPACE
-namespace QTest {
-extern Q_TESTLIB_EXPORT bool printAvailableFunctions;
-extern Q_TESTLIB_EXPORT QStringList testFunctions;
-}
-QT_END_NAMESPACE
-
 namespace {
 
-std::atomic<bool> logging = false;
-bool suite_started = false;
-std::atomic<bool> has_tests = false;
+static_assert(sizeof(QHooks::AddQObjectCallback) == sizeof(quintptr));
+
+struct State {
+  std::atomic<bool> logging = false;
+  std::atomic<bool> has_tests = false;
+  bool suite_started = false;
+  bool finish_registered = false;
+  bool finished = false;
+  std::thread::id main_thread = std::this_thread::get_id();
+  QHooks::AddQObjectCallback previous_hook = nullptr;
+};
+
+#ifdef QT_QUICKTEST_LIB
+constexpr bool loggers_start_suite = true;
+
+bool selectsFunctions() {
+  return QTest::printAvailableFunctions || !QTest::testFunctions.isEmpty();
+}
+#else
+constexpr bool loggers_start_suite = false;
+
+bool selectsFunctions() { return false; }
+#endif
+
+State &state() {
+  static State state;
+  return state;
+}
 
 class CountingLogger : public QAbstractTestLogger {
- public:
-  CountingLogger() : QAbstractTestLogger(nullptr) { logging = true; }
-  ~CountingLogger() override { logging = false; }
+public:
+  CountingLogger() : QAbstractTestLogger(nullptr) { state().logging = true; }
+  ~CountingLogger() override { state().logging = false; }
+  Q_DISABLE_COPY_MOVE(CountingLogger)
+
+  void startLogging() override { state().suite_started = true; }
+  void stopLogging() override { state().suite_started = true; }
 
   void enterTestFunction(const char *function) override {
+    state().suite_started = true;
     std::string_view name = function;
     if (const auto scope = name.rfind(':'); scope != std::string_view::npos) {
       name.remove_prefix(scope + 1);
     }
     if (name != "initTestCase" && name != "cleanupTestCase") {
-      has_tests = true;
+      state().has_tests = true;
     }
   }
 
   void addIncident(IncidentTypes type, const char * /*description*/,
                    const char * /*file*/, int /*line*/) override {
     if (type != Pass) {
-      has_tests = true;
+      state().has_tests = true;
     }
   }
 
@@ -54,59 +80,61 @@ class CountingLogger : public QAbstractTestLogger {
                   const char * /*file*/, int /*line*/) override {}
 };
 
-const std::thread::id main_thread = std::this_thread::get_id();
-const quintptr previous_hook = qtHookData[QHooks::AddQObject];
-bool finish_registered = false;
-bool finished = false;
-
 void finish() {
-  finished = true;
-  if (!suite_started || has_tests || QTest::printAvailableFunctions ||
-      !QTest::testFunctions.isEmpty()) {
+  state().finished = true;
+  if (!state().suite_started || state().has_tests || selectsFunctions()) {
     return;
   }
   const char *target = std::getenv("TEST_TARGET");
-  std::fflush(stdout);
-  std::fprintf(stderr,
-               "%s contains no tests. Add one, or remove the target.\n",
-               target != nullptr ? target : "This target");
-  std::fflush(stderr);
+  std::cout.flush();
+  std::cerr << (target != nullptr ? target : "This target")
+            << " contains no tests. Add one, or remove the target.\n"
+            << std::flush;
   std::_Exit(1);
 }
 
 void joinLoggers() {
-  if (finished || logging) {
+  if (state().finished || state().logging) {
     return;
   }
   const bool suite_running = QTestLog::hasLoggers();
-  if (!finish_registered) {
-    finish_registered = true;
-    std::atexit(finish);
+  if (!state().finish_registered) {
+    state().finish_registered = true;
+    if (std::atexit(finish) != 0) {
+      std::abort();
+    }
   }
   if (suite_running) {
-    suite_started = true;
+    if (loggers_start_suite) {
+      state().suite_started = true;
+    }
     if (QTestResult::currentTestFunction() != nullptr) {
-      has_tests = true;
+      state().suite_started = true;
+      state().has_tests = true;
     }
     QTestLog::addLogger(std::make_unique<CountingLogger>());
   }
 }
 
 void objectAdded(QObject *object) {
-  if (std::this_thread::get_id() == main_thread) {
+  if (std::this_thread::get_id() == state().main_thread) {
     joinLoggers();
   }
-  if (previous_hook != 0) {
-    reinterpret_cast<QHooks::AddQObjectCallback>(previous_hook)(object);
+  if (const auto previous = state().previous_hook; previous != nullptr) {
+    previous(object);
   }
 }
 
 struct Hook {
   Hook() {
-    qtHookData[QHooks::AddQObject] = reinterpret_cast<quintptr>(&objectAdded);
+    const QHooks::AddQObjectCallback added = &objectAdded;
+    std::memcpy(static_cast<void *>(&state().previous_hook),
+                &qtHookData[QHooks::AddQObject], sizeof(quintptr));
+    std::memcpy(&qtHookData[QHooks::AddQObject],
+                static_cast<const void *>(&added), sizeof(quintptr));
   }
 };
 
 const Hook hook;
 
-}  // namespace
+} // namespace

@@ -215,3 +215,45 @@ func TestAFileAnotherLanguagePlacesIsChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestAFileExportedToThePackageThatChecksItGetsNoTarget(t *testing.T) {
+	type files = map[string]string
+	const reader = "../reader/BUILD.bazel"
+	for _, tc := range []struct {
+		lang, module, file, content, target, kind string
+	}{
+		{"javascript", "javascript", "tool.mjs", "export const a = 1;\n", "tool", "javascript_library"},
+		{"ownership", "core", "a.json", "{}\n", "json_files", "json_library"},
+		{"python", "python", "a.py", "A = 1\n", "a", "python_library"},
+		{"rust", "rust", "src/lib.rs", "pub fn a() {}\n", "demo", "rust_library"},
+	} {
+		lists := func(load, label string) string {
+			return "load(\"" + load + "\", \"" + tc.kind + "\")\n\nFILES = [\"" + label + "\"]\n\n" + tc.kind + "(\n    name = \"checks\",\n    srcs = FILES,\n)\n"
+		}
+		ours, own := "@rules_dx//"+tc.module+":defs.bzl", "//pkg/demo:"+tc.file
+		exports := func(visibility string) string {
+			return "exports_files(\n    [\"" + tc.file + "\"],\n    visibility = [\"" + visibility + "\"],\n)\n"
+		}
+		srcs := files{tc.target + ".srcs": `["` + tc.file + `"]`}
+		for _, step := range []struct {
+			name, build, other string
+			want               files
+		}{
+			{"checked there", exports("//pkg/reader:__pkg__"), lists(ours, own), files{tc.target: ""}},
+			{"exported to everyone", exports("//visibility:public"), lists(ours, own), srcs},
+			{"another file checked there", exports("//pkg/reader:__pkg__"), lists(ours, own+".old"), srcs},
+			{"only a filegroup there", exports("//pkg/reader:__pkg__"), "filegroup(\n    name = \"group\",\n    srcs = [\"" + own + "\"],\n)\n", srcs},
+			{"no such package", exports("//pkg/gone:__pkg__"), lists(ours, own), srcs},
+		} {
+			t.Run(tc.file+" "+step.name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[tc.lang], step.build,
+					fixture.Step{Write: files{tc.file: tc.content, reader: step.other}, Want: step.want})
+			})
+		}
+		t.Run(tc.file+" in a target here", func(t *testing.T) {
+			fixture.Rerun(t, composedByName()[tc.lang], exports("//pkg/reader:__pkg__"),
+				fixture.Step{Write: files{tc.file: tc.content}, Want: srcs},
+				fixture.Step{Write: files{reader: lists(ours, own)}, Want: srcs})
+		})
+	}
+}

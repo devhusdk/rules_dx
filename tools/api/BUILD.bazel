@@ -40,6 +40,7 @@ _UPSTREAM_BZL = [
     "@rules_cuda//cuda:bzl_srcs",
     "@rules_d//d:defs",
     "@rules_dart//dart:defs",
+    "@rules_dart//dart:extensions",
     "@rules_dart//dart:providers",
     "@rules_dart//dart:utils",
     "@rules_dart//dart/ext:registry",

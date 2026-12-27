@@ -197,7 +197,7 @@ TOOLS = [
                 capability = "lint",
                 classes = ["starlark"],
                 family = "starlark",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "format",

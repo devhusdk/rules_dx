@@ -142,7 +142,7 @@ DATA_CASES = SCHEMA_CASES + [
         toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(
-        name = "matrix_toml_lint_fail",
+        name = "matrix_toml_lint_unformatted_pass",
         capability = "lint",
         tool = "taplo",
         binary = "//core/quality/tools/taplo:taplo",

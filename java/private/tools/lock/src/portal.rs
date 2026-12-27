@@ -9,28 +9,41 @@ const MISSING: [&str; 2] = ["Could not find artifact ", "Unable to download "];
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Module {
     artifact: String,
+    classifier: Option<String>,
     group: String,
+    kind: Option<String>,
     version: String,
 }
 
 impl Module {
     fn from_config(entry: &Value) -> Option<Self> {
         let field = |name: &str| entry.get(name).and_then(Value::as_str);
-        Self::new(field("group")?, field("artifact")?, field("version")?)
+        Self::new(
+            [field("group")?, field("artifact")?, field("version")?],
+            field("packaging"),
+            field("classifier"),
+        )
     }
 
     fn from_coordinates(text: &str) -> Option<Self> {
         let parts: Vec<&str> = text.split(':').collect();
-        let ([group, artifact, version]
-        | [group, artifact, _, version]
-        | [group, artifact, _, _, version]) = *parts.as_slice()
-        else {
-            return None;
-        };
-        Self::new(group, artifact, version)
+        match *parts.as_slice() {
+            [group, artifact, version] => Self::new([group, artifact, version], None, None),
+            [group, artifact, kind, version] => {
+                Self::new([group, artifact, version], Some(kind), None)
+            }
+            [group, artifact, kind, classifier, version] => {
+                Self::new([group, artifact, version], Some(kind), Some(classifier))
+            }
+            _ => None,
+        }
     }
 
-    fn new(group: &str, artifact: &str, version: &str) -> Option<Self> {
+    fn new(
+        [group, artifact, version]: [&str; 3],
+        kind: Option<&str>,
+        classifier: Option<&str>,
+    ) -> Option<Self> {
         let is_name = |part: &str| {
             part.starts_with(|first: char| first.is_ascii_alphanumeric() || first == '_')
                 && part
@@ -39,19 +52,33 @@ impl Module {
         };
         [group, artifact, version]
             .into_iter()
+            .chain(kind)
+            .chain(classifier)
             .all(is_name)
             .then(|| Self {
                 artifact: artifact.to_owned(),
+                classifier: classifier.map(str::to_owned),
                 group: group.to_owned(),
+                kind: kind
+                    .filter(|kind| !["jar", "pom"].contains(kind))
+                    .map(str::to_owned),
                 version: version.to_owned(),
             })
     }
 
-    fn file(&self, extension: &str) -> String {
+    fn file(&self, ending: &str) -> String {
         let Self {
             artifact, version, ..
         } = self;
-        format!("{}/{artifact}-{version}.{extension}", self.folder())
+        format!("{}/{artifact}-{version}{ending}", self.folder())
+    }
+
+    fn own_file(&self) -> Option<String> {
+        let kind = self.kind.as_deref().unwrap_or("jar");
+        match self.classifier.as_deref() {
+            Some(classifier) => Some(self.file(&format!("-{classifier}.{kind}"))),
+            None => self.kind.is_some().then(|| self.file(&format!(".{kind}"))),
+        }
     }
 
     fn folder(&self) -> String {
@@ -131,8 +158,9 @@ impl<'run> Portal<'run> {
     }
 
     fn is_elsewhere(&self, module: &Module) -> Result<bool, String> {
+        let file = module.own_file().unwrap_or_else(|| module.file(".pom"));
         for repository in &self.repositories {
-            if self.read(repository, &module.file("pom"))?.is_some() {
+            if self.read(repository, &file)?.is_some() {
                 return Ok(true);
             }
         }
@@ -140,18 +168,23 @@ impl<'run> Portal<'run> {
     }
 
     fn copy_module(&self, module: &Module) -> Result<bool, String> {
-        let Some(pom) = self.read(&self.url, &module.file("pom"))? else {
-            return Ok(false);
-        };
-        let jar = self.read(&self.url, &module.file("jar"))?;
+        let mut found = Vec::new();
+        for file in [
+            module.file(".pom"),
+            module.own_file().unwrap_or_else(|| module.file(".jar")),
+        ] {
+            match self.read(&self.url, &file)? {
+                Some(content) => found.push((file, content)),
+                None if found.is_empty() => return Ok(false),
+                None => {}
+            }
+        }
         let folder = self.copies.set().join(module.folder());
         fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-        for (extension, content) in [("pom", Some(pom)), ("jar", jar)] {
-            if let Some(content) = content {
-                let path = self.copies.set().join(module.file(extension));
-                dx_atomic_fs::write_scratch(&path, &content)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
-            }
+        for (file, content) in found {
+            let path = self.copies.set().join(file);
+            dx_atomic_fs::write_scratch(&path, &content)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
         }
         Ok(true)
     }

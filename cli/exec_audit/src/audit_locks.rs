@@ -13,7 +13,6 @@ use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
-use dx_families::Hub;
 use dx_lock::{Lock, Spec};
 use dx_lockfiles::cargo;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
@@ -99,7 +98,8 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => None,
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => None,
     })
 }
 
@@ -159,6 +159,7 @@ pub(crate) fn parse_one_lock(
         | Ecosystem::Ansible
         | Ecosystem::Bicep
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
+        Ecosystem::Terraform => locks::parse_terraform_lock(text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
         Ecosystem::Nuget => locks::parse_nuget_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
@@ -444,40 +445,23 @@ pub(crate) fn check_is_current(
         },
         state: state.iter().map(|entry| file_name(&entry.0)).collect(),
     };
-    current_lock(workspace, rel, text, &spec, &[]).map(|_| ())
-}
-
-fn current_lock(
-    workspace: &Path,
-    rel: &str,
-    text: &str,
-    spec: &Spec,
-    sources: &[String],
-) -> Result<Lock, AuditError> {
     let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
         rel: rel.to_owned(),
         detail: DxError::failure(error.to_string()),
     })?;
     let inputs = spec
-        .digests(sources, &workspace.join(lock_folder(rel)))
+        .digests(&[], &workspace.join(lock_folder(rel)))
         .map_err(|error| AuditError::LockUnchecked {
             rel: rel.to_owned(),
             detail: DxError::failure(error.to_string()),
         })?;
     if lock.is_fresh(&spec.ecosystem, &inputs) {
-        Ok(lock)
+        Ok(())
     } else {
         Err(AuditError::LockStale {
             rel: rel.to_owned(),
         })
     }
-}
-
-pub(crate) fn count_hub_lock(workspace: &Path, hub: &Hub, rel: &str) -> Result<usize, AuditError> {
-    let text = read_workspace_text(workspace, rel)?;
-    let mut spec = Spec::from(hub);
-    spec.manifest.extend(hub.sources.iter().cloned());
-    current_lock(workspace, rel, &text, &spec, &hub.sources).map(|lock| lock.packages.len())
 }
 
 pub(crate) fn bazel_inputs_for_configured(

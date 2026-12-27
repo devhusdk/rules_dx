@@ -519,7 +519,8 @@ pub fn host_env_refusal(
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => None,
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => None,
     }
 }
 

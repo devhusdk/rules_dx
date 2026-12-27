@@ -86,6 +86,20 @@ func (t ModuleTag) LocalFile(label string) (string, bool) {
 	return path.Join(pkg, name), repo == "" || repo == t.self
 }
 
+func (t ModuleTag) localLabels() []string {
+	var labels []string
+	for _, arg := range t.call.List {
+		if assign, ok := arg.(*build.AssignExpr); ok {
+			if value, read := stringValue(assign.RHS); read && strings.Contains(value, "//") {
+				if _, local := t.LocalFile(value); local {
+					labels = append(labels, value)
+				}
+			}
+		}
+	}
+	return labels
+}
+
 func (t ModuleTag) Position() string {
 	return fmt.Sprintf("%s:%d", t.File, t.Line)
 }

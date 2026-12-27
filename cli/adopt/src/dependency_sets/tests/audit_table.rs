@@ -38,7 +38,15 @@ fn dependency_sets_hub_table_matches_rules_dx_lock_sets() {
         let module = format!(
             "{ext} = use_extension(\"{bzl}\", \"{ext}\")\n{ext}.lock(name = \"s\", lock = \"//p:deps.lock.json\")\n"
         );
-        let registry = found(&module, &[("p/a.bicep", ""), ("p/a.rockspec", "")]);
+        let registry = found(
+            &module,
+            &[
+                ("p/a.bicep", ""),
+                ("p/a.rockspec", ""),
+                ("p/a.tf", ""),
+                ("p/a.tf.json", ""),
+            ],
+        );
         let set = registry.find("s").expect(tag);
         let manifests: BTreeSet<&str> = set.manifests.iter().map(|m| base_name(m)).collect();
         let cell = manifests_cell.replace('*', "a");

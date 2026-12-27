@@ -500,7 +500,8 @@ fn closure_for(set: &ResolvedSet, tools: &mut UvTools<'_>, rejected: bool) -> Uv
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => UvClosure::default(),
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => UvClosure::default(),
     }
 }
 
@@ -530,7 +531,8 @@ fn check_wrote_hint(set: &ResolvedSet) -> String {
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => String::new(),
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => String::new(),
     }
 }
 

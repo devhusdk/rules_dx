@@ -148,7 +148,7 @@ def gherkin_library(name, **kwargs):
     dx_declare_checked(_gherkin_library, name = name, checks = _checks(_gherkin_format_check, _gherkin_lint_check, _gherkin_typecheck_check), **kwargs)
 
 def go_module_library(name, **kwargs):
-    """Owns the go.mod files of one package for dx quality."""
+    """Owns the go.mod and go.work files of one package for dx quality."""
     dx_declare_checked(_go_module_library, name = name, checks = _checks(_go_module_format_check, _go_module_lint_check, _go_module_typecheck_check), **kwargs)
 
 def graphql_library(name, **kwargs):

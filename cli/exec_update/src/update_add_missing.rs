@@ -46,7 +46,8 @@ const fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => None,
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => None,
     }
 }
 
@@ -81,6 +82,7 @@ impl Registries<'_> {
             Ecosystem::Uv => pypi::latest_stable(name, pypi::DEFAULT_BASE, fetch),
             Ecosystem::Ansible
             | Ecosystem::Bicep
+            | Ecosystem::Terraform
             | Ecosystem::Dub
             | Ecosystem::Fpm
             | Ecosystem::LuaRocks

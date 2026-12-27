@@ -54,6 +54,9 @@ turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
 reads that one.
 
+For a Kotlin multiplatform library, such as `io.mockk:mockk`, dx also locks the
+artifact with the classes for the JVM, `@maven//:io_mockk_mockk_jvm`.
+
 ### Writing targets
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target

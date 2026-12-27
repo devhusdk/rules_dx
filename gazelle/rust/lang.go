@@ -465,8 +465,9 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	var result language.GenerateResult
 	if shape.LibTarget != "" {
 		tree := trees[roots.LibRoot]
+		kind := writtenLibraryKind(args, roots.LibRoot)
 		split := hasTestOnly(tree)
-		r := crateRule(libraryKind, shape.LibTarget, shape.Name, roots.LibRoot, tree, args.Rel, split)
+		r := crateRule(kind, shape.LibTarget, shape.Name, roots.LibRoot, tree, args.Rel, split)
 		setInitialAttrs(args, r, crateDefaults{edition: rulesDxEdition})
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(tree))
@@ -496,6 +497,25 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
 	return l.finish(args, walked, crateDefaults{edition: rulesDxEdition}, result)
+}
+
+func writtenLibraryKind(args language.GenerateArgs, root string) string {
+	if args.File == nil {
+		return libraryKind
+	}
+	kind := libraryKind
+	for _, r := range args.File.Rules {
+		if !isLibraryKind(r.Kind()) || !hasCrateRoot(args.Rel, r, packageRelative(args.Rel, root)) {
+			continue
+		}
+		if r.Kind() == libraryKind {
+			return libraryKind
+		}
+		if kind == libraryKind {
+			kind = r.Kind()
+		}
+	}
+	return kind
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {

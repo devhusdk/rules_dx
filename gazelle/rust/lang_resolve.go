@@ -882,6 +882,12 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 			keepWritten(name)
 		}
 	}
+	for _, dep := range imports.writtenDeps {
+		// Why: no Rust import names a C library or a build script, so the source cannot show that the crate stopped using it.
+		if slices.ContainsFunc(common.TargetKinds(c, from, dep), func(kind string) bool { return !strings.HasPrefix(kind, "rust_") }) {
+			deps[dep] = true
+		}
+	}
 	for _, dep := range imports.inheritedDeps {
 		if target := common.CanonicalLabel(from, dep); target.Repo == "" && target.Pkg == from.Pkg && !target.Relative {
 			addLocalDep(deps, from, target.Name)

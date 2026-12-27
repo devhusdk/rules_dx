@@ -119,7 +119,11 @@ func TestBindingImports(t *testing.T) {
 
 	binding := func(kind, attr string) *rule.Rule {
 		r := rule.NewRule(kind, "api_x_proto")
-		r.SetAttr(attr, []string{":api_proto"})
+		if attr == "proto" {
+			r.SetAttr("proto", ":api_proto")
+		} else {
+			r.SetAttr(attr, []string{":api_proto"})
+		}
 		if kind == goKind {
 			r.SetAttr("proto", ":api_proto")
 			r.SetAttr("importpath", "example.com/gen/api")
@@ -136,12 +140,14 @@ func TestBindingImports(t *testing.T) {
 		ccGRPCKind:   {"cc:api/user-name.grpc.pb.h"},
 	}
 	for kind, want := range cases {
-		var got []string
-		for _, spec := range common.MustAs[*protoLang](NewLanguage()).bindingImports(c, binding(kind, "deps"), f) {
-			got = append(got, spec.Imp)
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s imports = %v, want %v", kind, got, want)
+		for _, attr := range []string{"proto", "srcs", "deps"} {
+			var got []string
+			for _, spec := range common.MustAs[*protoLang](NewLanguage()).bindingImports(c, binding(kind, attr), f) {
+				got = append(got, spec.Imp)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s imports with %s = %v, want %v", kind, attr, got, want)
+			}
 		}
 	}
 }
@@ -350,43 +356,6 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 			fixture.WantRefusal(t, got, tc.want)
 			if r.Attr("deps") != nil {
 				t.Errorf("deps = %v, want none", r.AttrStrings("deps"))
-			}
-		})
-	}
-}
-
-func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
-	for _, written := range []string{
-		`"api_proto",`,
-		`"@//api:api_proto",`,
-		`"@repo//api:api_proto",`,
-		`"api_proto",  # keep`,
-		`"@@//api:api_proto",  # keep`,
-	} {
-		t.Run(written, func(t *testing.T) {
-			l := NewLanguage()
-			args := fixture.Args(t, "api", map[string]string{
-				"MODULE.bazel":   "bazel_dep(name = \"rules_python\")\n",
-				"api/user.proto": "package api;\n",
-			}, []string{"user.proto"})
-			args.Config.RepoName = "repo"
-			result := l.GenerateRules(args)
-			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == pyKind })
-			if i < 0 {
-				t.Fatalf("no %s generated", pyKind)
-			}
-			r := result.Gen[i]
-			text := pyKind + "(\n    name = \"" + r.Name() + "\",\n    visibility = [\"//visibility:public\"],\n    deps = [\n        " + written + "\n    ],\n)\n"
-			file, err := rule.LoadData("BUILD.bazel", "api", []byte(text))
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := string(file.Format())
-			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PreResolve, l.Kinds(), nil)
-			common.MustAs[resolve.Resolver](l).Resolve(args.Config, nil, nil, r, result.Imports[i], label.New("repo", "api", r.Name()))
-			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
-			if got := string(file.Format()); got != want {
-				t.Errorf("merged to\n%s\nwant\n%s", got, want)
 			}
 		})
 	}

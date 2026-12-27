@@ -8,6 +8,7 @@ exports_files([
     "defs.bzl",
     "extensions.bzl",
     "grpc.bzl",
+    "proto.bzl",
     "README.md",
     "lang.json",
     "pins.json",
@@ -80,6 +81,7 @@ starlark_library(
         "defs.bzl",
         "extensions.bzl",
         "grpc.bzl",
+        "proto.bzl",
     ],
     visibility = ["//visibility:public"],
 )

@@ -1,8 +1,8 @@
-load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
-load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -24,25 +24,25 @@ typescript_proto_library(
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
-py_proto_library(
+python_proto_library(
     name = "v1_py_proto",
     testonly = True,
+    proto = ":v1_proto",
     visibility = ["//visibility:public"],
-    deps = [":v1_proto"],
 )
 
 java_proto_library(
     name = "v1_java_proto",
     testonly = True,
+    proto = ":v1_proto",
     visibility = ["//visibility:public"],
-    deps = [":v1_proto"],
 )
 
 cc_proto_library(
     name = "v1_cc_proto",
     testonly = True,
+    proto = ":v1_proto",
     visibility = ["//visibility:public"],
-    deps = [":v1_proto"],
 )
 
 starlark_library(

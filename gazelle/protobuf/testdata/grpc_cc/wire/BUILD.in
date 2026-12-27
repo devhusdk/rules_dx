@@ -1,5 +1,5 @@
-load("@grpc//bazel:cc_grpc_library.bzl", "cc_grpc_library")
-load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
+load("@rules_dx//cc:grpc.bzl", "cc_grpc_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 protobuf_library(
@@ -10,12 +10,11 @@ protobuf_library(
 
 cc_proto_library(
     name = "wire_cc_proto",
-    deps = [":wire_proto"],
+    proto = ":wire_proto",
 )
 
 cc_grpc_library(
     name = "wire_cc_grpc",
-    srcs = [":wire_proto"],
-    grpc_only = True,
-    deps = [":wire_cc_proto"],
+    proto = ":wire_proto",
+    cc_proto = ":wire_cc_proto",
 )

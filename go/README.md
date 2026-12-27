@@ -23,6 +23,35 @@ An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
 
+## Protobuf and gRPC
+
+`dx generate` writes a `go_proto_library` for each `protobuf_library` whose
+`.proto` files set `go_package`. It sets `grpc = True` when they have a service:
+
+```starlark
+load("@rules_dx//go:proto.bzl", "go_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+go_proto_library(
+    name = "greeter_go_proto",
+    grpc = True,
+    importpath = "example.com/app/greeter",
+    proto = ":greeter_proto",
+    deps = [
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)
+```
+
+To run other protoc plugins, list their `go_proto_compiler` targets in `compilers`.
+
 ## Tests
 
 A `go_test` without a test, example, fuzz target or benchmark fails. A filter

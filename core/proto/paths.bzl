@@ -1,6 +1,6 @@
 """Paths shared by the rules that run protoc over one proto_library."""
 
-visibility(["//core/tests", "//csharp/private", "//python/private", "//typescript/private"])
+visibility(["//cc/private", "//core/tests", "//csharp/private", "//python/private", "//typescript/private"])
 
 def proto_import_paths(info):
     """Returns the import path of each direct source of a ProtoInfo."""

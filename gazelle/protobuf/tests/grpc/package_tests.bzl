@@ -1,7 +1,7 @@
 """Tests for protos outside the package of the generating rule."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//python:proto.bzl", "python_proto_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//python:defs.bzl", "python_test")
@@ -22,10 +22,10 @@ def proto_package_tests(name):
         testonly = True,
     )
     build_test(name = name + "_cs_test", targets = [":" + name + "_cs"])
-    py_proto_library(
+    python_proto_library(
         name = name + "_py_proto",
         testonly = True,
-        deps = [_ACCOUNT_PROTO],
+        proto = _ACCOUNT_PROTO,
     )
     stubs = []
     modules = []

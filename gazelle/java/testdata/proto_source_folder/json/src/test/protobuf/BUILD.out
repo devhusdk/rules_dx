@@ -1,5 +1,5 @@
-load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 protobuf_library(
@@ -15,8 +15,8 @@ protobuf_library(
 
 java_proto_library(
     name = "protobuf_java_proto",
+    proto = ":protobuf_proto",
     visibility = ["//visibility:public"],
-    deps = [":protobuf_proto"],
 )
 
 starlark_library(

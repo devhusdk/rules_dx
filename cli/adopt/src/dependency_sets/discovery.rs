@@ -5,7 +5,7 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
+use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK};
 use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
@@ -582,7 +582,6 @@ fn opam_cabal_ansible_bicep_sets(
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
     let hub = |error: ModuleError| module.problem(&error);
-    let list = |dir: &str| files(dir).map_err(read_failed(dir));
     for opam in module.file.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
@@ -599,10 +598,7 @@ fn opam_cabal_ansible_bicep_sets(
     for haskell in module.file.haskell_packages().map_err(hub)? {
         let deps = path(haskell.lock)?;
         let dir = manifest_dir(slice::from_ref(&deps));
-        let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
-        if list(&dir)?.iter().any(|name| name == STACK_LOCK) {
-            locks.push(in_dir(&dir, STACK_LOCK));
-        }
+        let locks = vec![in_dir(&dir, cabal_freeze()?), deps];
         sets.push(module.hub_set(
             haskell.line,
             haskell.name,

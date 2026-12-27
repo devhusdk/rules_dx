@@ -181,6 +181,28 @@ fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
 }
 
 #[test]
+fn a_cabal_project_is_unlocked_until_a_module_file_binds_the_extension() {
+    let manifest = manifest_of("cabal").expect("hub");
+    let nested = format!("{MODULE}{}", lock_stanza("cabal", "hackage", "nested"));
+    for (files, wanted) in [
+        (vec![(manifest, "packages: .\n")], vec![manifest]),
+        (
+            vec![
+                (manifest, "packages: .\n"),
+                (lock_of("cabal").expect("hub"), ""),
+            ],
+            vec![],
+        ),
+        (
+            vec![(manifest, "packages: .\n"), (MODULE_FILE, nested.as_str())],
+            vec![],
+        ),
+    ] {
+        assert_eq!(unlocked(&files), wanted, "{files:?}");
+    }
+}
+
+#[test]
 fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
     for (ecosystem, packages, none) in [
         (

@@ -3010,6 +3010,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
 name = "hcl-edit"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

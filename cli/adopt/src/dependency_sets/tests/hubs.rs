@@ -2,7 +2,7 @@ use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
-    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
+    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
     unbuilt_lock_packages,
 };
@@ -18,8 +18,6 @@ const MAVEN_EXT: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
 const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
-
-const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
 
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
@@ -691,31 +689,6 @@ fn an_opam_set_names_the_opam_locked_file_it_lacks() {
             check_opam_layout(&set).is_err(),
             expected.is_some(),
             "{names:?}"
-        );
-    }
-}
-
-#[test]
-fn a_stack_lock_joins_its_set_even_when_dx_cannot_read_it() {
-    let cases: [(&str, Option<&[u8]>); 3] = [
-        ("missing", None),
-        ("text", Some(b"packages: []\n")),
-        ("not UTF-8", Some(b"\xff\xfe")),
-    ];
-    for (case, bytes) in cases {
-        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-stack-");
-        let root = scratch.path();
-        fs::create_dir_all(root.join("hs")).expect(case);
-        if let Some(content) = bytes {
-            fs::write(root.join("hs").join(STACK_LOCK), content).expect(case);
-        }
-        fs::write(root.join(MODULE_BAZEL), CABAL_MODULE).expect(case);
-        let registry = load(root).expect(case).expect(case);
-        let locks = &registry.find("hackage").expect(case).locks;
-        assert_eq!(
-            locks.contains(&format!("hs/{STACK_LOCK}")),
-            bytes.is_some(),
-            "{case}: {locks:?}"
         );
     }
 }

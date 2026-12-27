@@ -595,14 +595,6 @@ expires = "2027-06-01"
 [[exception]]
 advisory = "HSEC-2023-0007"
 package = "base"
-set = "haskell_stack_hackage"
-versions = "==4.21.3.0"
-reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."
-expires = "2027-06-01"
-
-[[exception]]
-advisory = "HSEC-2023-0007"
-package = "base"
 set = "haskell_bench_hackage"
 versions = "==4.21.3.0"
 reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."

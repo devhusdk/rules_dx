@@ -21,6 +21,10 @@ locked too and become its deps. One of those that has no root module, such as a
 C library, is left out. Two packages that need the same name with another
 `.hash` stop the lock.
 
+Every package needs a `.hash`. `zig fetch --save <url>` writes the `.url` and the
+`.hash` for you. dx does not bring that command, so install Zig for it, or copy
+both from the page of the package.
+
 You can use these URLs:
 
 - `https` archives: `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.zst` and `.zip`.
@@ -101,6 +105,10 @@ of their own:
   tag `manual` gets none.
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
+- A library in another directory is named after that directory. In the layout of
+  `zig init`, `src/main.zig` imports `src/root.zig` by the name of the package,
+  so set `import_name = "<package>"` on the `zig_library` in `src/BUILD.bazel`.
+  `dx generate` keeps it.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
 - `.zon` imports and `@embedFile` files in a directory of the module go to

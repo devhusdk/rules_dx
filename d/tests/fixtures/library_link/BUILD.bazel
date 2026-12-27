@@ -1,0 +1,51 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//d:defs.bzl", "d_library", "d_test")
+load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+d_library(
+    name = "area",
+    srcs = [
+        "area.d",
+        "demo.d",
+        "imperial/units.d",
+        "metric/units.d",
+    ],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_library(
+    name = "units",
+    srcs = [
+        "imperial/units.d",
+        "store.d",
+    ],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_test(
+    name = "own_module_test",
+    size = "small",
+    srcs = ["area.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":area"],
+)
+
+d_test(
+    name = "unused_module_test",
+    size = "small",
+    srcs = ["units_test.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":units"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

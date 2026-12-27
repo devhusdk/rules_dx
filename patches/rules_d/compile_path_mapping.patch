@@ -1,0 +1,79 @@
+Upstream: held (bazel-contrib/rules_d)
+Why: `Dcompile` is path mapped, so configurations that differ only in their output directory share one compile. The compiler got every make variable as an environment variable, among them `BINDIR` and `GENDIR`, and reads none of them. A target that imports generated sources, such as one with a `d_proto_library`, stays unmapped, because its import directory is a string in the output tree. `//d/tests:d_library_path_mapping_test` and `d_binary_path_mapping_test` check the command line and the environment
+--- a/d/private/rules/binary.bzl
++++ b/d/private/rules/binary.bzl
+@@ -14,7 +14,6 @@
+         label = ctx.label,
+         toolchain = ctx.toolchains["//d:toolchain_type"].d_toolchain_info,
+         compilation_mode = ctx.var["COMPILATION_MODE"],
+-        env = ctx.var,
+         srcs = ctx.files.srcs,
+         deps = ctx.attr.deps,
+         dopts = ctx.attr.dopts,
+--- a/d/private/rules/compile.bzl
++++ b/d/private/rules/compile.bzl
+@@ -62,7 +62,6 @@
+         label,
+         toolchain,
+         compilation_mode,
+-        env,
+         srcs,
+         deps,
+         dopts,
+@@ -81,7 +80,6 @@
+         label: The label of the target being compiled.
+         toolchain: The D toolchain provider.
+         compilation_mode: The Bazel compilation mode.
+-        env: Environment variables for the compile action.
+         srcs: D source files to compile.
+         deps: Dependency targets providing CcInfo or DInfo.
+         dopts: Compiler flags.
+@@ -143,13 +141,17 @@
+                      [d.interface_srcs for d in d_deps],
+     )
+ 
++    # Import directories are strings, which Bazel does not map. Those of generated
++    # sources name the output directory of the configuration.
++    generated_imports = [i for i in imports.to_list() if i.startswith("bazel-out/")]
++
+     actions.run(
+         inputs = inputs,
+         outputs = [output],
+         executable = toolchain.d_compiler[DefaultInfo].files_to_run,
+         arguments = [args],
+-        env = env,
+         use_default_shell_env = False,
++        execution_requirements = {} if generated_imports else {"supports-path-mapping": "1"},
+         mnemonic = "Dcompile",
+         progress_message = "Compiling D %s %s" % (target_type, label.name),
+         toolchain = "@rules_d//d:toolchain_type",
+--- a/d/private/rules/library.bzl
++++ b/d/private/rules/library.bzl
+@@ -12,7 +12,6 @@
+         label = ctx.label,
+         toolchain = ctx.toolchains["//d:toolchain_type"].d_toolchain_info,
+         compilation_mode = ctx.var["COMPILATION_MODE"],
+-        env = ctx.var,
+         srcs = ctx.files.srcs,
+         deps = ctx.attr.deps,
+         dopts = ctx.attr.dopts,
+--- a/d/private/rules/proto.bzl
++++ b/d/private/rules/proto.bzl
+@@ -111,7 +111,6 @@
+         label = ctx.label,
+         toolchain = ctx.toolchains["//d:toolchain_type"].d_toolchain_info,
+         compilation_mode = ctx.var["COMPILATION_MODE"],
+-        env = ctx.var,
+         srcs = generated_srcs,
+         deps = d_deps,
+         dopts = [],
+--- a/d/private/rules/test.bzl
++++ b/d/private/rules/test.bzl
+@@ -14,7 +14,6 @@
+         label = ctx.label,
+         toolchain = ctx.toolchains["//d:toolchain_type"].d_toolchain_info,
+         compilation_mode = ctx.var["COMPILATION_MODE"],
+-        env = ctx.var,
+         srcs = ctx.files.srcs,
+         deps = ctx.attr.deps,
+         dopts = ctx.attr.dopts,

@@ -30,9 +30,21 @@ JavacCheckInfo = provider(
 
 _JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
+_LEVEL_FLAGS = ["-source", "--source", "-target", "--target"]
+
+def _last_index(tokens, flags):
+    return max([-1] + [i for i, t in enumerate(tokens) if t in flags])
+
+def _without(tokens, flags):
+    return [t for i, t in enumerate(tokens) if t not in flags and (i == 0 or tokens[i - 1] not in flags)]
+
 def javac_options(tokens):
-    """Drops the toolchain flags that plain javac cannot take."""
-    return [t for t in tokens if not any([t.startswith(p) for p in _JAVABUILDER_ONLY_PREFIXES])]
+    """Drops the toolchain flags that plain javac cannot take, keeping the last of --release and -source."""
+    kept = [t for t in tokens if not any([t.startswith(p) for p in _JAVABUILDER_ONLY_PREFIXES])]
+    release = _last_index(kept, ["--release"])
+    if release < 0:
+        return kept
+    return _without(kept, ["--release"] if _last_index(kept, _LEVEL_FLAGS) > release else _LEVEL_FLAGS)
 
 def _config_free_path(jar):
     """Returns the jar path with the bazel-out configuration segment path mapping would strip."""
@@ -143,8 +155,8 @@ def _jvm_check_impl(target, ctx):
     info = target[JavaInfo].compilation_info
     (classes, processor_jars, processor_data) = _plugin_data(target, attrs)
     classpath = _depset(info.compilation_classpath)
-    boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
+    boot_classpath = _depset([] if "--release" in options else info.boot_classpath)
     options += JAVAC_STRICT_FLAGS
     error_prone_flags = ctx.file._error_prone_config
     error_prone_jars = depset(transitive = [helper_target(dep)[JavaInfo].transitive_runtime_jars for dep in [ctx.attr._error_prone, ctx.attr._error_prone_dataflow]])

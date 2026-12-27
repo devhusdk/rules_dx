@@ -1182,6 +1182,7 @@ mod tests {
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],
                 "fpm_include_dirs": ["include", "extra/include"],
+                "fpm_libs": ["blas"],
                 "fpm_preprocess": true,
                 "fpm_source_dir": "src",
             }),

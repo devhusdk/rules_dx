@@ -55,6 +55,9 @@ the files a target can read at run time its runfiles.
 - Files: list them in `data`. They appear under the test's runfiles
   directory. Read them through the runfiles library or a path relative to the
   test's working directory.
+- dx fills in `data` for Python tests in a `test` or `tests` directory, for
+  `conftest.py` and `__init__.py` packages, and for Perl. Add only what it does
+  not find.
 - A path such as `../fixtures/x.json` fails. Put `x.json` in `data` (or in a
   target listed in `data`) and open it by its path inside the runfiles.
 - Environment variables are not passed through. Set fixed ones with `env`

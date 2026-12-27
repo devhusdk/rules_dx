@@ -201,12 +201,11 @@ mod tests {
         assert_eq!(packages, ["a@1.0.0", "b@1.5.0", "native@1.0.0"]);
         assert_eq!(links, [". lib packages/lib"]);
         assert_eq!(unmoved(&imported), Vec::<String>::new());
-        for moved in [
-            "native: true",
-            "a: ^1.0.0",
-            "b@1.5.0: patches/b.patch",
-        ] {
-            assert!(imported.extra["pnpm-workspace.yaml"].contains(moved), "{moved}");
+        for moved in ["native: true", "a: ^1.0.0", "b@1.5.0: patches/b.patch"] {
+            assert!(
+                imported.extra["pnpm-workspace.yaml"].contains(moved),
+                "{moved}"
+            );
         }
     }
 
@@ -226,10 +225,7 @@ mod tests {
             &["package.json"],
         )
         .unwrap();
-        assert_eq!(
-            locked(&imported).0,
-            ["a@1.2.0", "b@1.5.0", "native@1.1.0"]
-        );
+        assert_eq!(locked(&imported).0, ["a@1.2.0", "b@1.5.0", "native@1.1.0"]);
         assert_eq!(unmoved(&imported), Vec::<String>::new());
     }
 

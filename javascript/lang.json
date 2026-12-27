@@ -38,7 +38,10 @@
 					],
 					"locks": true,
 					"tool": "@rules_dx//javascript/private/tools/import",
-					"unlocked": { "key": "workspaces", "not_beside": "pnpm-workspace.yaml" }
+					"unlocked": {
+						"key": "workspaces",
+						"not_beside": "pnpm-workspace.yaml"
+					}
 				}
 			},
 			{

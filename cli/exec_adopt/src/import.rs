@@ -91,11 +91,7 @@ fn folder(path: &str) -> &str {
 }
 
 fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool, DxError> {
-    if root
-        .join(folder(file))
-        .join(&unlocked.not_beside)
-        .is_file()
-    {
+    if root.join(folder(file)).join(&unlocked.not_beside).is_file() {
         return Ok(false);
     }
     let text = fs::read(root.join(file))
@@ -744,7 +740,10 @@ mod tests {
                 None,
             ),
             (&[("package.json", LISTS), ("pnpm-lock.yaml", "")], None),
-            (&[("package.json", "{}"), ("web/package.json", "{{x}}")], None),
+            (
+                &[("package.json", "{}"), ("web/package.json", "{{x}}")],
+                None,
+            ),
         ] {
             let dir = tempdir("dx-import-unlocked-");
             for (rel, text) in files {

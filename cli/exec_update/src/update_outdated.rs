@@ -3295,9 +3295,18 @@ pub(crate) mod tests {
                 files: &[
                     ("mix.lock", "%{}\n"),
                     ("hex.lock.json", "{\"packages\": []}"),
-                    ("mix.exs", ""),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :a, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    []\n  end\nend\n",
+                    ),
                 ],
-                broken: &[("hex.lock.json", "{\n  \"packages\": [\n")],
+                broken: &[
+                    ("hex.lock.json", "{\n  \"packages\": [\n"),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  defp deps do\n    [\n",
+                    ),
+                ],
             }),
             Ecosystem::Julia => Some(BrokenCase {
                 unread: &[],
@@ -3404,9 +3413,18 @@ pub(crate) mod tests {
                 files: &[
                     ("swiftpm.lock.json", "{\"packages\": []}"),
                     ("Package.resolved", "{\"pins\": [], \"version\": 3}"),
-                    ("Package.swift", ""),
+                    (
+                        "Package.swift",
+                        "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"a\",\n    dependencies: []\n)\n",
+                    ),
                 ],
-                broken: &[("Package.resolved", "{\n  \"packages\": [\n")],
+                broken: &[
+                    ("Package.resolved", "{\n  \"packages\": [\n"),
+                    (
+                        "Package.swift",
+                        "let package = Package(\n    dependencies: [\n",
+                    ),
+                ],
             }),
             Ecosystem::Uv => Some(BrokenCase {
                 unread: &[],
@@ -3460,7 +3478,10 @@ pub(crate) mod tests {
                     ("powershell.lock.json", "{\"packages\": []}"),
                     ("PSGallery.requirements.psd1", "@{}\n"),
                 ],
-                broken: &[("powershell.lock.json", "{\n")],
+                broken: &[
+                    ("powershell.lock.json", "{\n"),
+                    ("PSGallery.requirements.psd1", "@{\n"),
+                ],
             }),
             Ecosystem::Zig => Some(BrokenCase {
                 unread: &[],

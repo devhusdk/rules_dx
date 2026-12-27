@@ -1,5 +1,7 @@
 use alloc::collections::BTreeMap;
+use core::iter;
 use dx_lockfiles::dub::{self, Selection};
+use dx_sdlang::Tag;
 use serde_json::Value;
 use std::path::Path;
 
@@ -16,21 +18,18 @@ pub fn parse_d_manifest(
     if path.extension().is_some_and(|ext| ext == "sdl") {
         let tags = dx_sdlang::parse(text)
             .map_err(|error| DepcheckError::ManifestParse(error.to_string()))?;
-        for tag in tags.iter().filter(|tag| tag.name == "dependency") {
-            let Some(name) = tag.values.first() else {
-                continue;
-            };
-            let attribute = |key| tag.attributes.get(key).map(String::as_str);
-            let optional = matches!(attribute("optional"), Some("true" | "on"));
-            add_dep(&mut deps, name, attribute("version"), optional);
-        }
+        add_tags(&mut deps, &tags);
         return Ok(deps);
     }
     let data: Value = serde_json::from_str(text).map_err(DepcheckError::ManifestJson)?;
-    for (name, value) in data
-        .get("dependencies")
-        .and_then(|found| found.as_object())
+    let configurations = data
+        .get("configurations")
+        .and_then(Value::as_array)
         .into_iter()
+        .flatten();
+    for (name, value) in iter::once(&data)
+        .chain(configurations)
+        .filter_map(|block| block.get("dependencies")?.as_object())
         .flatten()
     {
         let version = value.as_str().or_else(|| value.get("version")?.as_str());
@@ -38,6 +37,20 @@ pub fn parse_d_manifest(
         add_dep(&mut deps, name, version, optional);
     }
     Ok(deps)
+}
+
+fn add_tags(deps: &mut BTreeMap<String, DepInfo>, tags: &[Tag]) {
+    for tag in tags {
+        match (tag.name.as_str(), tag.values.first()) {
+            ("configuration", _) => add_tags(deps, &tag.children),
+            ("dependency", Some(name)) => {
+                let attribute = |key| tag.attributes.get(key).map(String::as_str);
+                let optional = matches!(attribute("optional"), Some("true" | "on"));
+                add_dep(deps, name, attribute("version"), optional);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn add_dep(

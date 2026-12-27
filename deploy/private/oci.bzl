@@ -6,6 +6,7 @@ load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
+load(":sbom.bzl", "deploy_sbom")
 load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_scan_severity_error", "oci_tag_error")
 
 visibility(["//deploy/private/image_demo", "//deploy/private/sbom_demo"])
@@ -85,7 +86,7 @@ _oci_config = rule(
             mandatory = True,
         ),
         "sbom": attr.label(
-            doc = "Optional sbom target kept with the deployment for the cosign attestation.",
+            doc = "SBOM kept with the deployment for the cosign attestation.",
             allow_single_file = True,
         ),
         "cosign": attr.label(
@@ -127,7 +128,7 @@ def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_
         scan_severity = scan_severity,
         image_tag = image_tag,
         platforms = [str(label) for label in platform_labels(platforms)],
-        sbom = sbom,
+        sbom = deploy_sbom(name, [image_tar], tags),
         cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
         **attrs,

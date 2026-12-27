@@ -391,7 +391,7 @@ mod tests {
         let image = "core/quality:families/oci_image.bzl%real_oci_image_lint_aspect";
         assert!(!labels.contains(&image), "{labels:?}");
         let mut with_image = java.clone();
-        let _new = with_image.insert(dx_families::rule_kind_mark("oci_image_quality"));
+        let _new = with_image.insert(dx_families::rule_kind_mark("oci_image"));
         let lint = aspects_for(Command::Lint, consumer(&with_image));
         assert!(lint.contains(&image), "{lint:?}");
     }

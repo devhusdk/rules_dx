@@ -49,6 +49,8 @@ pub enum SymbolsError {
     Io(#[from] PathIoError),
     #[error("arch mismatch: binary machine {binary:#x} pdb machine {pdb:#x}")]
     MachineMismatch { binary: u16, pdb: u16 },
+    #[error("{what} has no debug info: compile with debug info on and do not strip the binary")]
+    NoDebugInfo { what: &'static str },
     #[error("{what} has no build-id")]
     NoBuildId { what: &'static str },
     #[error("binary has no CodeView record")]
@@ -183,6 +185,16 @@ pub fn check_pair(binary: &[u8], debug: &[u8]) -> Result<Pair, SymbolsError> {
     })
 }
 
+#[inline]
+pub fn check_debug_info(symbols: &[u8], what: &'static str) -> Result<(), SymbolsError> {
+    let file =
+        object::File::parse(symbols).map_err(|source| SymbolsError::Corrupt { source, what })?;
+    if file.section_by_name(".debug_info").is_none() {
+        return Err(SymbolsError::NoDebugInfo { what });
+    }
+    Ok(())
+}
+
 fn macho_uuid(bytes: &[u8], what: &'static str) -> Result<([u8; 16], String), SymbolsError> {
     let format = "Mach-O";
     let file = object::File::parse(bytes).map_err(|source| SymbolsError::Unreadable {
@@ -248,6 +260,7 @@ pub(crate) fn dsym_manifest(
     let dwarf = dwarf_file(bundle)?;
     let dbg = path_io::read(&dwarf)?;
     let pair = check_dsym(&bin, &dbg)?;
+    check_debug_info(&dbg, "dSYM")?;
     let rel = dwarf
         .strip_prefix(bundle)
         .map_err(|source| SymbolsError::DwarfOutsideBundle {

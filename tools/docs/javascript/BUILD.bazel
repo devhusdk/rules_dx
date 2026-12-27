@@ -14,7 +14,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
         "tsconfig.bzl",
     ],
 )

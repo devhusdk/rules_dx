@@ -1,14 +1,15 @@
 """The TypeScript compiler repository at the rules_dx pin."""
 
 load("@aspect_rules_ts//ts/private:npm_repositories.bzl", "npm_dependencies")
-load("//core/modules:versions.bzl", "TYPESCRIPT_INTEGRITY", "TYPESCRIPT_VERSION")
+load("//core/modules:versions.bzl", "TYPESCRIPT_VERSION")
+load("//core/pins:dx_playwright.bzl", "DATA")
 
 visibility(["//typescript"])
 
 def _typescript_impl(module_ctx):
     npm_dependencies(
         ts_version = TYPESCRIPT_VERSION,
-        ts_integrity = TYPESCRIPT_INTEGRITY,
+        ts_integrity = DATA["typescript"]["integrity"],
     )
     return module_ctx.extension_metadata(reproducible = True)
 

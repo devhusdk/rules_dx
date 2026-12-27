@@ -85,7 +85,6 @@ def homebrew_tap_deploy(
         desc = None,
         homepage = None,
         build_mode = "release",
-        sbom = None,
         tags = None,
         visibility = None,
         testonly = False,
@@ -118,4 +117,4 @@ def homebrew_tap_deploy(
         **attrs,
     )
 
-    tool_deployment(name, [], build_mode, sbom, "", attrs)
+    tool_deployment(name, [], build_mode, None, "", attrs)

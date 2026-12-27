@@ -139,6 +139,7 @@ impl Checks {
             .collect();
         let sources = dx_adopt::placeable_files(tree, &|path| held.contains(path))
             .map_err(|error| ResolveError::adopt(&error))?;
+        let sources = [sources.generated, sources.programs].concat();
         self.unchecked
             .retain(|_, target| sources.iter().any(|file| target.files.contains(file)));
         Ok(())

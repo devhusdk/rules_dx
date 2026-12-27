@@ -195,12 +195,12 @@ rust_browser_cell_tests(
 
 rust_wasm_bindgen_toolchain(
     name = "wasm_hello_custom_toolchain",
-    browser = "@firefox//:firefox",
+    browser = "@dx_firefox//:firefox",
     browser_type = "firefox",
     wasm_bindgen_cli = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
     wasm_bindgen_test = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
     wasm_bindgen_test_runner = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
-    webdriver = "@geckodriver//:geckodriver",
+    webdriver = "@dx_geckodriver//:geckodriver",
     webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
 )
 

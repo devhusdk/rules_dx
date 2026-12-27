@@ -14,4 +14,8 @@ LOCK_TOOLS = {
     for name, lang in LANGS.items()
     for hub in lang.get("setup", {}).get("hubs", [])
     if "import" in hub
+} | {
+    name + "_import": lang["setup"]["import"]["tool"]
+    for name, lang in LANGS.items()
+    if "import" in lang.get("setup", {})
 }

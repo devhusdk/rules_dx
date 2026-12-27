@@ -1328,8 +1328,8 @@ dx_pins.data(
     pins = "//tools/docs/cc:pins.json",
 )
 dx_pins.data(
-    name = "dx_firefox",
-    pins = "//tools/docs/site/browser:pins.json",
+    name = "dx_rust",
+    pins = "//rust:pins.json",
 )
 dx_pins.data(
     name = "dx_playwright",
@@ -1431,6 +1431,14 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "dx_error_prone_dataflow",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_gradle",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_gradle_wrapper",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1562,6 +1570,10 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "dx_junit_platform_launcher",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_sbt_launch",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1992,7 +2004,6 @@ dx_pins.archive(
 dx_pins.archive(
     name = "rules_julia",
     patches = [
-        "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:link_runfiles.patch",
         "//patches/rules_julia:locate_installed_package.patch",
         "//patches/rules_julia:rules_dx_aliases.patch",
@@ -2565,6 +2576,8 @@ use_repo(
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
     "dx_gcc_toolchain",
+    "dx_gradle",
+    "dx_gradle_wrapper",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -2611,6 +2624,7 @@ use_repo(
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
     "dx_rebar3",
+    "dx_sbt_launch",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",
@@ -2739,7 +2753,11 @@ use_repo(
 )
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
-use_repo(ruby, "dx_ruby_toolchains", "ruby")
+ruby.lock(
+    name = "dx_rubocop",
+    lock = "//ruby/private/quality/rubocop:ruby.lock.json",
+)
+use_repo(ruby, "dx_rubocop", "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
 ruby_dev.lock(
@@ -3869,8 +3887,8 @@ use_repo(
     wasm_bindgen_browsers,
     "chrome",
     "chromedriver",
-    "firefox",
-    "geckodriver",
+    "dx_firefox",
+    "dx_geckodriver",
     "safaridriver",
 )
 
@@ -4715,18 +4733,6 @@ use_repo(
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
     "dx_playwright_chromium_windows_x86_64",
-)
-
-firefox = use_extension("//tools/docs/site/browser:extensions.bzl", "firefox", dev_dependency = True)
-use_repo(
-    firefox,
-    "dx_firefox",
-    "dx_firefox_linux_arm64",
-    "dx_firefox_linux_x86_64",
-    "dx_firefox_macos_arm64",
-    "dx_firefox_macos_x86_64",
-    "dx_firefox_windows_arm64",
-    "dx_firefox_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

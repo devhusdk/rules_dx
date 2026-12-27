@@ -155,6 +155,13 @@ name, compute capability and memory, and every check.
 When the status is not `pass`, the first stderr line is
 `<status>: <reason>`.
 
+## Debug symbols
+
+`bazel build //pkg:app.debug_symbols` gives you the `cuda_binary` to ship and its
+debug symbols in separate files. Compile with `copts = ["-g"]` and set
+`features = ["-strip_debug_symbols"]`. See what each file holds and how to use
+it in [Debug symbols](../cc/README.md#debug-symbols).
+
 ## Toolchain
 
 rules_dx brings the CUDA toolkit and nvcc, with the hermetic clang as the host

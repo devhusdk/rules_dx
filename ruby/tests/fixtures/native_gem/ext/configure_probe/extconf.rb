@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "mkmf"
 
 append_cppflags("-DPROBE_FLAG=1")

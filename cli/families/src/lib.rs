@@ -312,6 +312,7 @@ struct Setup {
     build_settings: bool,
     flags: Vec<String>,
     hubs: Vec<Hub>,
+    import: Option<Import>,
     licenses: Vec<License>,
 }
 
@@ -434,6 +435,17 @@ pub fn hubs() -> &'static [Hub] {
             .collect();
         all.sort_by(|left, right| left.ecosystem.cmp(&right.ecosystem));
         all
+    })
+}
+
+#[inline]
+pub fn module_imports() -> &'static [Import] {
+    static ALL: OnceLock<Vec<Import>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        shipped()
+            .into_iter()
+            .filter_map(|manifest| manifest.setup?.import)
+            .collect()
     })
 }
 

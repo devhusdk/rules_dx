@@ -1,6 +1,6 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
-load("//tools/docs/cc:defs.bzl", "cc_docs")
 load("//tools/docs/cc:unsupported_host_tests.bzl", "cc_docs_unsupported_host_tests")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -13,9 +13,10 @@ cc_library(
     includes = ["include"],
 )
 
-cc_docs(
-    name = "shapes_docs",
-    library = ":shapes",
+build_test(
+    name = "docs_build_test",
+    size = "small",
+    targets = [":shapes.docs"],
 )
 
 cc_docs_unsupported_host_tests(

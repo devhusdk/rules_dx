@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

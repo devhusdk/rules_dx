@@ -5,12 +5,13 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK};
+use super::{MODULE_BAZEL, REBAR_LOCK};
 use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
 use core::slice;
 use dx_atomic_fs::path_io::if_exists;
+use dx_depcheck::REBAR_CONFIG;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
 use dx_families::Hub;

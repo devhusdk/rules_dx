@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 
 dx_lock_check(
     name = "old_lock_check",

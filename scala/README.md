@@ -132,8 +132,8 @@ constructor, not as an `object`.
 ## API docs
 
 `dx docs` documents Scala 2.13 libraries only. On any other Scala version,
-`dx docs` skips your Scala libraries, and `scala_docs` fails with
-`only Scala 2.13 is supported`.
+`dx docs` skips your Scala libraries, and `bazel build //path:name.docs` builds
+nothing.
 
 ## Toolchain
 

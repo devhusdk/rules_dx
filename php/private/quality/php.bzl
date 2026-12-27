@@ -1,7 +1,7 @@
 """PHP real quality aspects."""
 
 load("//core:rlocation.bzl", "external_path")
-load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
+load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:providers.bzl", "PhpInfo")
@@ -20,6 +20,8 @@ TOOLS = {
         "resources": "medium",
     },
 }
+
+_LIBRARIES_AND_BINARIES = "PHPStan checks the sources of a php_library or php_binary, not of a php_test or php_bench"
 
 _PHPSTAN_ATTRS = {
     "_phpstan_autoload": helper_attr("phpstan_autoload"),
@@ -43,7 +45,7 @@ def _phpstan_pkg_line(f):
 
 def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     if PhpInfo not in target:
-        return without(resolved, "phpstan", LISTED_ONLY)
+        return without(resolved, "phpstan", _LIBRARIES_AND_BINARIES)
 
     info = target[PhpInfo]
     tool_files = []

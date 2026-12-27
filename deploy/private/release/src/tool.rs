@@ -282,7 +282,7 @@ const KINDS: &[KindSpec<Kind>] = &[
     KindSpec {
         kind: Kind::Spdx,
         name: "spdx",
-        usage: "<artifact> <out> <package> <supplier> [inventory] [--runtimes=<runtimes.json>] [--lock=<npm|go|maven|pip>:<lockfile> ...]",
+        usage: "<artifact|@file-list> <out> <package> <supplier> [inventory] [--runtimes=<runtimes.json>] [--lock=<npm|go|maven|pip>:<lockfile> ...]",
         min: 4,
         max: None,
     },

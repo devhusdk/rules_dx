@@ -160,12 +160,22 @@ fuzz harness.
 installed.
 
 - `haddock --hoogle` from the pinned GHC writes the declarations and their
-  comments as Hoogle text.
-- `haskell_docs` from `@rules_dx//haskell:defs.bzl` turns
-  that text into the API reference.
+  comments as Hoogle text. The API reference is made from that text.
 - Test and binary targets are skipped.
 - A library that needs GHCi libraries, such as Template Haskell with C
   dependencies, fails in haddock with haddock's own error.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `haskell_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Toolchain
 

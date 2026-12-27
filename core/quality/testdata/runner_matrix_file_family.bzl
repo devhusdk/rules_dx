@@ -1770,7 +1770,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_profile_strict.rb": "puts 1 + 2\n",
@@ -1786,7 +1786,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_clean",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_clean_strict.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n    'hello'\n  end\nend\n",
@@ -1802,7 +1802,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_leaves_layout_to_format",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
@@ -1818,7 +1818,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_metrics",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
@@ -1834,7 +1834,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_guard_debugger.rb": "# frozen_string_literal: true\n# typed: strict\n\nbinding.pry\n",

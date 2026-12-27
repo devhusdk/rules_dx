@@ -374,6 +374,7 @@ pub fn import(tools: &Tools<'_>, request: &Request) -> Result<Imported, Error> {
         extra,
         manifest: manifest(&packages, &projects, &flags, folders.dev, tools.index_state)?,
         unmoved,
+        ..Imported::default()
     })
 }
 

@@ -271,14 +271,24 @@ ocaml_fuzz_test(
 
 ## API docs
 
-`ocaml_docs` from `@rules_dx//ocaml:defs.bzl` documents an
-`ocaml_module`, `ocaml_signature` or `ocaml_library` with
-the pinned odoc 3.2.2.
+`dx docs` documents every `ocaml_module`, `ocaml_signature` and
+`ocaml_library` with the pinned odoc.
 
 - It runs on linux_x86_64, linux_arm64 and macos_arm64. Other platforms
   skip OCaml in `dx docs`.
-- `config` is recorded on every symbol as `ocaml.config`. It defaults to
-  `odoc=3.2.2`.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set these options on the `library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is recorded on every symbol as `ocaml.config`. It defaults to
+  the odoc version.
 
 ## Toolchain
 

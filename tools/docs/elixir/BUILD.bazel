@@ -7,8 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-# gazelle:exclude elixir_dump.exs
-
 elixir_driver(
     name = "elixir_dump",
     driver = "elixir_dump.exs",
@@ -17,7 +15,7 @@ elixir_driver(
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    srcs = ["BUILD.bazel"],
 )
 
 elixir_library(
@@ -29,6 +27,5 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
-        "defs.bzl",
     ],
 )

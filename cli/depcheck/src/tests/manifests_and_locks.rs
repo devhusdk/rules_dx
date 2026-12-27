@@ -52,22 +52,24 @@ fn d_manifest_reads_json_and_sdl() {
     let json = dir.path().join("dub.json");
     dx_testing::write(
         &json,
-        r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}}"#,
+        r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}, "configurations": [{"name": "app", "dependencies": {"d": "1.0.0"}}]}"#,
     );
     let deps = load_manifest(Language::Dlang, &json).expect("json");
     assert_eq!(deps["vibe-d"].spec, "~>0.9.4");
     assert_eq!(deps["a"].spec, ">=1.0.0,<2.0.0");
     assert!(deps["a"].optional);
     assert_eq!(deps["b"].spec, "*");
+    assert_eq!(deps["d"].spec, "1.0.0");
     let sdl = dir.path().join("dub.sdl");
     dx_testing::write(
         &sdl,
-        "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\n",
+        "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\nconfiguration \"app\" {\n  dependency \"d\" version=\"1.0.0\"\n}\n",
     );
     let sdl_deps = load_manifest(Language::Dlang, &sdl).expect("sdl");
     assert_eq!(sdl_deps["vibe-d"].spec, "~>0.9.4");
     assert!(sdl_deps["c"].optional);
     assert_eq!(sdl_deps["c"].spec, "*");
+    assert_eq!(sdl_deps["d"].spec, "1.0.0");
     let lock = dir.path().join("dub.selections.json");
     dx_testing::write(
         &lock,
@@ -138,10 +140,12 @@ fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
     let config = dir.path().join("rebar.config");
     dx_testing::write(
         &config,
-        "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n",
+        "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n{profiles, [{test, [{deps, [a, meck]}]}]}.\n",
     );
     let deps = load_manifest(Language::Erlang, &config).expect("parse");
-    assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
+    assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c", "meck"]);
+    assert_eq!(deps["a"].category, "prod");
+    assert_eq!(deps["meck"].category, "dev");
     assert_eq!(deps["b"].spec, "1.0.0");
     assert_eq!(deps["a"].spec, "*");
 }

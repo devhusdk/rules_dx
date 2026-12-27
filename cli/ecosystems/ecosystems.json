@@ -159,8 +159,8 @@
 		{
 			"name": "julia",
 			"alt_manifests": [],
-			"plan_backend": "julia",
-			"check_backend": "julia",
+			"plan_backend": "resolver",
+			"check_backend": "resolver",
 			"graph_only": false,
 			"check": true,
 			"update": true,

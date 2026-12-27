@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//deploy:defs.bzl", "oci_image_quality")
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
+load("@rules_dx//deploy:defs.bzl", "oci_image")
+load("@rules_oci//oci:defs.bzl", "oci_image_index")
 load("//rust:defs.bzl", "rust_test")
 load(":script_command_tests.bzl", "windows_script_command_test")
 load(":windows_exec_copy_tests.bzl", "windows_exec_copy_tests")
@@ -62,12 +62,6 @@ windows_script_command_test(
     size = "small",
     mnemonic = "OCIIndex",
     target_under_test = ":scratch_index",
-)
-
-oci_image_quality(
-    name = "scratch_image_quality",
-    build_files = [":BUILD.bazel"],
-    image = ":scratch_image",
 )
 
 starlark_library(

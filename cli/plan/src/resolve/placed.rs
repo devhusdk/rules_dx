@@ -9,7 +9,7 @@ use crate::plan::QUALITY_COMMANDS;
 use super::checks::{OWNER_TAG, Unchecked, opt_out_tag, opt_outs};
 use super::config_scope::EVERYTHING;
 use super::exclude::covered;
-use super::inert::{query_inert, rule_file};
+use super::inert::{query_inert, query_listed, rule_file};
 use super::{QueryRunner, ResolveError, ResolvedScope};
 
 const TREE_WILDCARD: &str = "/...";
@@ -82,15 +82,23 @@ impl Holder<'_> {
             .is_some_and(|file| file.starts_with("//"))
     }
 
-    fn places(&self) -> bool {
+    fn lists(&self) -> bool {
         if self.class == FILEGROUP {
             return QUALITY_COMMANDS
                 .into_iter()
                 .all(|command| self.tags.contains(opt_out_tag(command).as_str()));
         }
-        !self.inert
-            && !self.tags.contains(MANUAL_TAG)
-            && !NEVER_PLACING_CLASSES.contains(&self.class)
+        !NEVER_PLACING_CLASSES.contains(&self.class)
+    }
+
+    fn places(&self) -> bool {
+        self.lists()
+            && self.carries()
+            && (self.class == FILEGROUP || !self.tags.contains(MANUAL_TAG))
+    }
+
+    fn carries(&self) -> bool {
+        self.class == FILEGROUP || !self.inert
     }
 }
 
@@ -125,7 +133,7 @@ pub fn unplaced_files(
     if trees.is_empty() {
         return Ok(Unplaced::default());
     }
-    let mut files = dx_adopt::placeable_files(tree, &|path| {
+    let found = dx_adopt::placeable_files(tree, &|path| {
         let label = path.rsplit_once('/').map_or_else(
             || format!("//:{path}"),
             |(dir, name)| format!("//{dir}:{name}"),
@@ -135,23 +143,43 @@ pub fn unplaced_files(
             && !covered(&resolved.excluded, &label)
     })
     .map_err(|error| ResolveError::adopt(&error))?;
+    let everything = trees.iter().any(|scope| scope == EVERYTHING);
+    let generated = if everything {
+        Unplaced {
+            is_uncertain: !found.generated.is_empty() && !placed.complete,
+            files: found.generated,
+        }
+    } else {
+        let near = |package: &str| !covered(&trees, package);
+        without_owners(tree, found.generated, &near, &|patterns| {
+            Ok(query_inert(patterns, tree.root(), runner, startup_options)?.placed)
+        })?
+    };
+    let programs = without_owners(tree, found.programs, &|_| true, &|patterns| {
+        query_listed(patterns, tree.root(), runner, startup_options)
+    })?;
+    let mut files = [generated.files, programs.files].concat();
+    files.sort_unstable();
+    Ok(Unplaced {
+        files,
+        is_uncertain: generated.is_uncertain || programs.is_uncertain,
+    })
+}
+
+fn without_owners(
+    tree: &SourceTree,
+    mut files: Vec<String>,
+    is_asked: &dyn Fn(&str) -> bool,
+    ask: &dyn Fn(&[String]) -> Result<Placed, ResolveError>,
+) -> Result<Unplaced, ResolveError> {
     if files.is_empty() {
         return Ok(Unplaced::default());
     }
-    if trees.iter().any(|scope| scope == EVERYTHING) {
-        return Ok(Unplaced {
-            files,
-            is_uncertain: !placed.complete,
-        });
-    }
-    let ask = |patterns: &[String]| -> Result<Placed, ResolveError> {
-        Ok(query_inert(patterns, tree.root(), runner, startup_options)?.placed)
-    };
     let near: Vec<String> = dx_adopt::holder_packages(tree, &files)
         .map_err(|error| ResolveError::adopt(&error))?
         .into_iter()
         .map(|package| format!("//{package}:all"))
-        .filter(|package| !covered(&trees, package))
+        .filter(|package| is_asked(package))
         .collect();
     let nearby = ask(&near)?;
     files.retain(|file| !nearby.files.contains(file));
@@ -161,14 +189,24 @@ pub fn unplaced_files(
     let everywhere = ask(&[EVERYTHING.to_owned()])?;
     files.retain(|file| !everywhere.files.contains(file));
     Ok(Unplaced {
+        is_uncertain: !files.is_empty() && !everywhere.complete,
         files,
-        is_uncertain: !everywhere.complete,
     })
+}
+
+fn file_paths<'label>(
+    labels: impl IntoIterator<Item = &'label String>,
+) -> impl Iterator<Item = String> {
+    labels
+        .into_iter()
+        .filter_map(|label| Label::parse(label))
+        .map(|label| label.file_path())
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Holders {
     checked: BTreeSet<String>,
+    listed: BTreeSet<String>,
     passing: BTreeMap<String, BTreeSet<String>>,
     placing: BTreeSet<String>,
     unchecked: BTreeMap<String, Unchecked>,
@@ -177,6 +215,7 @@ pub(super) struct Holders {
 impl Holders {
     pub(super) fn add(&mut self, other: Self) {
         self.checked.extend(other.checked);
+        self.listed.extend(other.listed);
         self.passing.extend(other.passing);
         self.placing.extend(other.placing);
         self.unchecked.extend(other.unchecked);
@@ -189,7 +228,11 @@ impl Holders {
     pub(super) fn placed(&self, complete: bool) -> Placed {
         Placed {
             complete,
-            files: self.files(&self.placing),
+            files: self
+                .files(&self.placing)
+                .into_iter()
+                .chain(file_paths(&self.listed))
+                .collect(),
         }
     }
 
@@ -214,11 +257,7 @@ impl Holders {
                 pending.extend(self.passing.get(label).into_iter().flatten());
             }
         }
-        reached
-            .into_iter()
-            .filter_map(|label| Label::parse(label))
-            .map(|label| label.file_path())
-            .collect()
+        file_paths(reached).collect()
     }
 
     pub(super) fn note<'held>(
@@ -226,11 +265,32 @@ impl Holders {
         holder: &Holder<'_>,
         held: impl Iterator<Item = &'held str>,
     ) {
+        self.hold(holder, holder.places(), held);
+    }
+
+    pub(super) fn note_listed<'held>(
+        &mut self,
+        holder: &Holder<'_>,
+        held: impl Iterator<Item = &'held str>,
+        inputs: impl Iterator<Item = &'held str>,
+    ) {
+        if holder.lists() {
+            self.listed.extend(inputs.map(str::to_owned));
+        }
+        self.hold(holder, holder.lists() && holder.carries(), held);
+    }
+
+    fn hold<'held>(
+        &mut self,
+        holder: &Holder<'_>,
+        places: bool,
+        held: impl Iterator<Item = &'held str>,
+    ) {
         let held: BTreeSet<String> = held
             .filter(|label| label.starts_with("//"))
             .map(str::to_owned)
             .collect();
-        if holder.places() {
+        if places {
             self.placing.extend(held.iter().cloned());
         }
         if holder.tags.contains(OWNER_TAG) {

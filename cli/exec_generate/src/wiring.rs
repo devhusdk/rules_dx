@@ -465,9 +465,8 @@ pub(super) fn lock_for(manifest: &str) -> &'static str {
 }
 
 pub(super) fn resolver_hub(manifest: &str) -> Option<&'static dx_families::Hub> {
-    dx_adopt::RESOLVER_LOCKS
+    dx_families::hubs()
         .iter()
-        .filter_map(|ecosystem| dx_families::hub(ecosystem))
         .find(|hub| hub.manifest == manifest && hub.resolver.is_some())
 }
 

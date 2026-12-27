@@ -1,6 +1,6 @@
 """The generation test every Gazelle language package declares, and the file targets of its testdata."""
 
-load("@dx_langs//:langs.bzl", "LOCK_FILES")
+load("@dx_langs//:langs.bzl", "LANGS", "LOCK_FILES")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load(
     "//core:defs.bzl",
@@ -56,7 +56,7 @@ _LIBRARIES = {
 
 _SCHEMA_KINDS = ["json", "yaml"]
 
-_BROKEN_TAGS = ["negative-fixture", "no-format", "no-lint", "no-typecheck"]
+_UNCHECKED_TAGS = ["negative-fixture", "no-format", "no-lint", "no-typecheck"]
 
 def _suffixes(extensions):
     return {"names": [], "suffixes": ["." + extension for extension in extensions]}
@@ -70,20 +70,31 @@ _KINDS = LEFTOVER_NAMES | {
     "yaml": _suffixes(SOURCE_EXTENSIONS["yaml"]),
 }
 
+_LANGUAGES = [lang["quality"] for lang in LANGS.values() if lang.get("quality")]
+
+_PROGRAMS = {
+    "names": [name for quality in _LANGUAGES for name in quality.get("file_names") or []],
+    "suffixes": [suffix for quality in _LANGUAGES for suffix in quality.get("file_extensions") or []],
+}
+
 def _has_kind(file, names):
     basename = file.rpartition("/")[2]
     return basename in names["names"] or basename not in names["suffixes"] and basename.endswith(tuple(names["suffixes"]))
 
 def testdata_files(name, dir, broken = [], by_content = {}, schemas = []):
-    """Declares a file library, name + "_" + kind, for each kind of file below dir, except lock files. broken lists the files whose fault a test needs, which no check reads; by_content maps a kind to the files that only their content shows to be of that kind; schemas lists the JSON Schemas that JSON and YAML files name."""
+    """Declares a file library, name + "_" + kind, for each kind of file below dir, except lock files. broken lists the files whose fault a test needs, which no check reads; by_content maps a kind to the files that only their content shows to be of that kind; schemas lists the JSON Schemas that JSON and YAML files name. A filegroup, name + "_programs", holds the source files of the other languages: they are input for Gazelle that names packages and modules the repository does not have, so no check reads them."""
     listed = {file: True for files in [broken] + by_content.values() for file in files}
     files = native.glob([dir + "/**"], exclude = [dir + "/**/" + lock for lock in LOCK_FILES] + listed.keys())
     for kind, names in _KINDS.items():
         srcs = sorted([file for file in files if _has_kind(file, names)] + by_content.get(kind, []))
         if srcs:
             _LIBRARIES[kind](name = name + "_" + kind, srcs = srcs, **({"schemas": schemas} if schemas and kind in _SCHEMA_KINDS else {}))
+    kinds = _KINDS.values()
+    programs = [file for file in files if _has_kind(file, _PROGRAMS) and not any([_has_kind(file, names) for names in kinds])]
+    if programs:
+        native.filegroup(name = name + "_programs", srcs = programs, tags = _UNCHECKED_TAGS)
     if broken:
-        native.filegroup(name = name + "_broken", srcs = broken, tags = _BROKEN_TAGS)
+        native.filegroup(name = name + "_broken", srcs = broken, tags = _UNCHECKED_TAGS)
 
 def language_generation_test(name, size = "small", testdata_visibility = None, broken = [], by_content = {}, schemas = []):
     """Declares the generation_testdata filegroup with the file libraries of testdata, and the test that runs the repository's Gazelle binary on it."""

@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:platform_key.bzl", "only_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

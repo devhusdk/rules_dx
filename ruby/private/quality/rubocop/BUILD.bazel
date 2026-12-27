@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files(["ruby.lock.json"])
+
+module_srcs(name = "module_srcs")
+
+dx_lock_check(
+    name = "dx_rubocop_lock_check",
+    ecosystem = "ruby",
+    set = "dx_rubocop",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

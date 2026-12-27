@@ -18,6 +18,10 @@
 				"tag": "lock",
 				"hub": "psgallery",
 				"resolver": "@rules_dx//powershell/private/tools/lock",
+				"import": {
+					"files": ["*.psd1"],
+					"tool": "@rules_dx//powershell/private/tools/import"
+				},
 				"imports": "provides"
 			}
 		]

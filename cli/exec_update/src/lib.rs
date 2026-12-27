@@ -3,7 +3,6 @@ mod chosen;
 mod dep_edit;
 mod github;
 mod guard;
-mod julia_targets;
 mod package_edit;
 mod patch_drop;
 mod staged;

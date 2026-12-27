@@ -17,6 +17,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
+	"github.com/pelletier/go-toml/v2"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
@@ -28,6 +29,13 @@ const (
 	markdownKind = "markdown_library"
 	markdownName = "markdown_files"
 
+	htmlKind = "html_library"
+	htmlName = "html_files"
+
+	siteRootAttr  = "site_root"
+	lycheeConfig  = "lychee.toml"
+	directoryPage = "index.html"
+
 	linkedFilesKind = "filegroup"
 	linkedFilesName = "markdown_linked_files"
 
@@ -35,6 +43,10 @@ const (
 )
 
 var isMarkdown = isLeftover("markdown")
+
+func isPage(name string) bool { return isMarkdown(name) || isHTML(name) }
+
+var pageTargets = map[string]string{htmlKind: htmlName, markdownKind: markdownName}
 
 func linkedGroups(c *config.Config) map[string][]string {
 	return common.Cached(c, "markdown linked files", "", func() map[string][]string { return make(map[string][]string) })
@@ -215,7 +227,8 @@ func (l *leftovers) listedByHand(page string) bool {
 		}
 		name := strings.TrimPrefix(strings.TrimPrefix(page, pkg), "/")
 		return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-			return r.Kind() == markdownKind && r.Name() != markdownName && slices.Contains(common.LocalSources(file, r, "srcs"), name)
+			target := pageTargets[r.Kind()]
+			return target != "" && r.Name() != target && slices.Contains(common.LocalSources(file, r, "srcs"), name)
 		})
 	})
 }
@@ -250,7 +263,7 @@ func (l *leftovers) repositoryLinks() map[string][]string {
 				if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
 					return fs.SkipDir
 				}
-			case d.Type().IsRegular() && isMarkdown(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
+			case d.Type().IsRegular() && isPage(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
 				for _, file := range l.linksOf(rel) {
 					pages[file] = append(pages[file], rel)
 				}
@@ -269,7 +282,7 @@ func (l *leftovers) gitIgnored(rel string, dir bool) bool {
 }
 
 func (l *leftovers) linksOf(page string) []string {
-	if !isMarkdown(path.Base(page)) {
+	if !isPage(path.Base(page)) {
 		return nil
 	}
 	c := l.args.Config
@@ -279,9 +292,20 @@ func (l *leftovers) linksOf(page string) []string {
 			common.NoteSkipped(languageName, page, err)
 			return nil
 		}
+		var links []string
+		switch {
+		case isMarkdown(path.Base(page)):
+			links = markdownLinks(data)
+		case !hasTemplateTag(data):
+			links = htmlLinks(data)
+		}
 		var files []string
-		for _, link := range markdownLinks(data) {
-			file, inside := linkedPath(page, link)
+		root := siteRoot(c, page)
+		for _, link := range links {
+			file, inside := linkedPath(page, link, root)
+			if index := path.Join(file, directoryPage); inside && isHTML(path.Base(page)) && common.IsFile(c, index) {
+				file = index
+			}
 			if inside && !slices.Contains(files, file) && common.IsFile(c, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file) {
 				files = append(files, file)
 			}
@@ -299,14 +323,72 @@ func (l *leftovers) bazelIgnored(file string) bool {
 	return false
 }
 
-func linkedPath(page, link string) (string, bool) {
+const noSiteRoot = ".."
+
+func siteRoot(c *config.Config, page string) string {
+	declared := declaredSiteRoot(c, page)
+	if declared == "" && isHTML(path.Base(page)) {
+		if declared = configuredSiteRoot(c, page); declared == "" {
+			return noSiteRoot
+		}
+	}
+	if path.IsAbs(declared) {
+		return noSiteRoot
+	}
+	return path.Clean(declared)
+}
+
+func declaredSiteRoot(c *config.Config, page string) string {
+	pkg, found := packageHolding(c, page)
+	file := common.BuildFile(c, pkg)
+	if !found || file == nil {
+		return ""
+	}
+	name := strings.TrimPrefix(strings.TrimPrefix(page, pkg), "/")
+	var declared string
+	for _, r := range file.Rules {
+		target := pageTargets[r.Kind()]
+		switch {
+		case target == "":
+		case slices.Contains(common.LocalSources(file, r, "srcs"), name):
+			return r.AttrString(siteRootAttr)
+		case r.Name() == target && isLeftover(strings.TrimSuffix(r.Kind(), "_library"))(path.Base(page)):
+			declared = r.AttrString(siteRootAttr)
+		}
+	}
+	return declared
+}
+
+func configuredSiteRoot(c *config.Config, page string) string {
+	for dir := range common.Parents(page) {
+		name := path.Join(dir, lycheeConfig)
+		if !common.IsFile(c, name) {
+			continue
+		}
+		data, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+		if err != nil {
+			common.NoteSkipped(languageName, name, err)
+			return ""
+		}
+		var settings struct {
+			RootDir string `toml:"root_dir"`
+		}
+		if err = toml.Unmarshal(data, &settings); err != nil {
+			common.NoteSkipped(languageName, name, err)
+		}
+		return settings.RootDir
+	}
+	return ""
+}
+
+func linkedPath(page, link, root string) (string, bool) {
 	target, err := url.Parse(link)
 	if err != nil || target.Scheme != "" || target.Host != "" || target.Path == "" || strings.ContainsAny(target.Path, ":\\") {
 		return "", false
 	}
 	file := path.Join(path.Dir(page), target.Path)
 	if path.IsAbs(target.Path) {
-		file = strings.TrimPrefix(path.Clean(target.Path), "/")
+		file = path.Join(root, path.Clean(target.Path))
 	}
 	return file, file != "" && file != ".." && !strings.HasPrefix(file, "../")
 }
@@ -368,7 +450,7 @@ func htmlLinks(markup []byte) []string {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			for _, attr := range tokens.Token().Attr {
 				switch attr.Key {
-				case "href", "src":
+				case "action", "data", "href", "poster", "src":
 					links = append(links, strings.TrimSpace(attr.Val))
 				case "srcset":
 					for candidate := range strings.SplitSeq(attr.Val, ",") {

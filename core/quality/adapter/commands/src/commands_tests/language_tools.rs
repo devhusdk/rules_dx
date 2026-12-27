@@ -120,18 +120,18 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "lychee offline",
-            lychee_check(bin, &[file], Path::new("/scratch"), false, None),
+            lychee_check(bin, &[file], Some(Path::new("/scratch")), false, None),
         ),
         (
             "lychee online",
-            lychee_check(bin, &[file], Path::new("/scratch"), true, None),
+            lychee_check(bin, &[file], Some(Path::new("/scratch")), true, None),
         ),
         (
-            "lychee with a config",
+            "lychee with a config and no root",
             lychee_check(
                 bin,
                 &[file],
-                Path::new("/scratch"),
+                None,
                 false,
                 Some(Path::new("/scratch/lychee.toml")),
             ),
@@ -619,7 +619,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
-            "lychee with a config",
+            "lychee with a config and no root",
             vec![
                 BIN,
                 "--config",
@@ -630,8 +630,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "--no-progress",
                 "--include-fragments",
                 "--no-ignore",
-                "--root-dir",
-                "/scratch",
                 FILE,
             ],
             "",

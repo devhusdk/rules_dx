@@ -94,12 +94,17 @@ go_library(
 language_generation_test(
     name = "generation_test",
     broken = [
+        "testdata/html_links/configured/index.html",
+        "testdata/html_links/no_root/index.html",
+        "testdata/html_links/site/guide/index.html",
+        "testdata/html_links/site/index.html",
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
     ],
     by_content = {
         "html_template": [
+            "testdata/html_links/no_root/mail.html",
             "testdata/web_files/became_page/mail.html",
             "testdata/web_files/became_template/index.html",
             "testdata/web_files/plain/legacy.html",
@@ -117,6 +122,12 @@ language_generation_test(
 
 real_source_target(
     name = "linked_files_pages",
+    html_srcs = [
+        "testdata/html_links/configured/index.html",
+        "testdata/html_links/no_root/index.html",
+        "testdata/html_links/site/guide/index.html",
+        "testdata/html_links/site/index.html",
+    ],
     markdown_srcs = [
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",

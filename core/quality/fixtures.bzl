@@ -116,8 +116,8 @@ def _real_source_target_impl(ctx):
     link_error = links_error(
         "real_source_target " + str(ctx.label),
         ctx.files.links,
-        ctx.files.markdown_srcs,
-        "markdown_srcs",
+        ctx.files.markdown_srcs + ctx.files.html_srcs,
+        "markdown_srcs or html_srcs",
     )
     if link_error != "":
         fail(link_error)

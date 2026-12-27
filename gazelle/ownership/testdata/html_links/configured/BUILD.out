@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "html_library", "starlark_library", "toml_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["lychee.toml"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = ["terms.txt"],
+    visibility = ["//visibility:public"],
+)

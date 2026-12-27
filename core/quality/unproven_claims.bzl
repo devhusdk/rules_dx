@@ -68,8 +68,7 @@ UNPROVEN_CLAIMS = {
         (["kotlin"], _NOT_LINUX_X86_64),
     ],
     "lychee:lint": [
-        (["asciidoc", "rst"], _NOT_LINUX_X86_64),
-        (["html"], _EVERY_PLATFORM),
+        (["asciidoc", "html", "rst"], _NOT_LINUX_X86_64),
     ],
     "roslyn:lint": [
         (["csharp"], _NOT_LINUX_X86_64),

@@ -198,7 +198,7 @@ pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str)
 pub fn lychee_check(
     binary: &Path,
     files: &[&Path],
-    root: &Path,
+    root: Option<&Path>,
     online: bool,
     config: Option<&Path>,
 ) -> Invocation {
@@ -219,7 +219,9 @@ pub fn lychee_check(
             head.push(OsString::from(scheme));
         }
     }
-    head.push(OsString::from("--root-dir"));
-    head.push(root.as_os_str().to_owned());
+    if let Some(root) = root {
+        head.push(OsString::from("--root-dir"));
+        head.push(root.as_os_str().to_owned());
+    }
     assemble(binary, head, files, "")
 }

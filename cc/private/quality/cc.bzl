@@ -3,12 +3,12 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
-load("//core/quality:family_hooks.bzl", "skip_note", "stage", "without")
+load("//core/quality:family_hooks.bzl", "runs", "stage", "without", "without_attributes")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "//zig/private/quality"])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//swift/private/quality", "//tools/testing/conformance", "//zig/private/quality"])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -98,6 +98,10 @@ _INCLUDED_ATTRS = ["textual_hdrs", "additional_compiler_inputs"]
 
 _INCLUDED = "a file in " + " or ".join(_INCLUDED_ATTRS) + " does not compile by itself; it is checked in the sources that include it"
 
+_COMPILED_ATTRS = ["srcs", "hdrs", "moc_hdrs", "non_arc_srcs"]
+
+_LINKSTAMP = "a linkstamp compiles only when a binary is linked"
+
 _ONLY_TEXTUAL = "the target has only files that other files include as text; they are checked in the targets that include them"
 
 def _unchecked_reason(target, resolved, tool, what):
@@ -110,28 +114,15 @@ def _unchecked_reason(target, resolved, tool, what):
         return _ONLY_TEXTUAL
     fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
 
-def _without_included(rule_files, resolved, tool):
-    """Returns the stages with the files that only _INCLUDED_ATTRS list left out of the tool's stage, and the note that names them."""
-    compiled = {f.short_path: True for name in ["srcs", "hdrs", "moc_hdrs", "non_arc_srcs"] for f in getattr(rule_files, name, [])}
-    included = {f.short_path: True for name in _INCLUDED_ATTRS for f in getattr(rule_files, name, []) if f.short_path not in compiled}
-    kept = []
-    left_out = []
-    for planned in resolved:
-        paths = planned["sources"]
-        if planned["tool"] == tool:
-            left_out += [path for path in paths if path in included]
-            paths = [path for path in paths if path not in included]
-        if paths:
-            kept.append(planned | {"sources": paths})
-    notes = [skip_note(tool, left_out, _INCLUDED)] if left_out else []
-    return kept, notes
-
-def _runs(resolved, tool):
-    return any([stage["tool"] == tool for stage in resolved])
+def _without_uncompiled(rule_files, resolved, tool):
+    """Returns the stages without the files that the target does not compile by themselves, and the notes that name them."""
+    resolved, included = without_attributes(rule_files, resolved, tool, _INCLUDED_ATTRS, _COMPILED_ATTRS, _INCLUDED)
+    resolved, stamps = without_attributes(rule_files, resolved, tool, ["linkstamp"], _COMPILED_ATTRS, _LINKSTAMP)
+    return resolved, included + stamps
 
 def _clang_tidy_hook(target, ctx, resolved, _capability, what, shared):
-    resolved, notes = _without_included(ctx.rule.files, resolved, "clang_tidy")
-    if not _runs(resolved, "clang_tidy"):
+    resolved, notes = _without_uncompiled(ctx.rule.files, resolved, "clang_tidy")
+    if not runs(resolved, "clang_tidy"):
         return real_context(resolved = resolved, notes = notes)
     unchecked = _unchecked_reason(target, resolved, "clang_tidy", what)
     if unchecked:
@@ -146,8 +137,8 @@ def _clang_tidy_hook(target, ctx, resolved, _capability, what, shared):
     return real_context(resolved = resolved, notes = notes, upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, ctx, resolved, _capability, what, _shared):
-    resolved, notes = _without_included(ctx.rule.files, resolved, "clang_syntax")
-    if not _runs(resolved, "clang_syntax"):
+    resolved, notes = _without_uncompiled(ctx.rule.files, resolved, "clang_syntax")
+    if not runs(resolved, "clang_syntax"):
         return real_context(resolved = resolved, notes = notes)
     unchecked = _unchecked_reason(target, resolved, "clang_syntax", what)
     if unchecked:
@@ -206,7 +197,7 @@ def _cc_sources(target, ctx):
             return struct(files = windows_resource_files(ctx.rule.files), error = "")
         return struct(files = [], error = "upstream cc target has no readable srcs, hdrs or non_arc_srcs; unsupported ownership is unchecked, not clean")
     files = []
-    for group in [srcs, hdrs, non_arc_srcs] + [getattr(ctx.rule.files, name, None) for name in _INCLUDED_ATTRS]:
+    for group in [srcs, hdrs, non_arc_srcs] + [getattr(ctx.rule.files, name, None) for name in _INCLUDED_ATTRS + ["linkstamp"]]:
         if group != None:
             files.extend(group)
     return struct(files = files, error = "")

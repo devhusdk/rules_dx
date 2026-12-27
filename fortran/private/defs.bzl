@@ -19,13 +19,22 @@ _SOURCE_EXTS = ["." + ext for ext in FORTRAN_EXTENSIONS]
 
 _FORTRAN_LANGUAGE = dx_language_spec(what = "fortran_*", quality_specs = FORTRAN_SOURCE_SPECS, allow_files = _SOURCE_EXTS)
 
+_HDRS = {"hdrs": attr.label_list(
+    doc = "Files the sources include.",
+    allow_files = True,
+)}
+
+def _hdrs(kwargs):
+    return {"hdrs": kwargs.get("hdrs")}
+
 _library_forward = dx_library_forward_rule(
     _FORTRAN_LANGUAGE,
     dx_forward_spec(
         provides = [FortranInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(FortranInfo, "FortranInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[FortranInfo]],
-        extra_attrs = FORTRAN_DOCS_ATTRS,
+        extra_attrs = FORTRAN_DOCS_ATTRS | _HDRS,
+        extra_quality_attrs = _HDRS.keys(),
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -34,7 +43,7 @@ _library_forward = dx_library_forward_rule(
 _binary_forward = dx_executable_forward_rule(
     _FORTRAN_LANGUAGE,
     "executable",
-    dx_forward_spec(),
+    dx_forward_spec(extra_attrs = _HDRS, extra_quality_attrs = _HDRS.keys()),
 )
 
 def _kcov_upstream_impl(settings, _attr):
@@ -59,7 +68,8 @@ _fortran_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         extra_attrs = dx_lcov_merger_attr() | dx_kcov_attrs() | {
             "deps": attr.label_list(doc = "Dependencies of the wrapped test, whose sources count for coverage."),
-        },
+        } | _HDRS,
+        extra_quality_attrs = _HDRS.keys(),
         upstream_cfg = _kcov_upstream,
         coverage_providers = _fortran_test_coverage,
         coverage_tools = dx_kcov_tools(),
@@ -84,16 +94,16 @@ _fortran_cc_test = _linked(_cc_test)
 
 def fortran_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_fortran fortran_library rule."""
-    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, outputs = {"docs": fortran_library_docs}, **fortran_with_defaults(kwargs))
+    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = _hdrs(kwargs), outputs = {"docs": fortran_library_docs}, **fortran_with_defaults(kwargs))
 
 def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_binary."""
-    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, **fortran_with_defaults(kwargs))
+    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = _hdrs(kwargs), **fortran_with_defaults(kwargs))
     dx_debug_symbols(name, kwargs, visibility = visibility)
 
 def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
-    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
+    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])} | _hdrs(kwargs), **fortran_with_defaults(kwargs))
 
 def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""

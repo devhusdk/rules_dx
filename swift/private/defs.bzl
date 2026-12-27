@@ -19,10 +19,10 @@ load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//swift/private:source_specs.bzl", "SWIFT_SOURCE_SPECS")
+load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
-load("//swift/private/quality:checks.bzl", "SWIFT_CHECKS")
+load("//swift/private/quality:checks.bzl", "SWIFT_CHECKS", "swift_library_checks")
 load("//tools/docs/swift:aspect.bzl", "SWIFT_DOCS_ATTRS", "swift_library_docs")
 
 visibility(["//swift", "//swift/private/lock", "//swift/tests"])
@@ -72,14 +72,20 @@ def _swift_library_providers(ctx, upstream):
 _SWIFT = dx_language_spec(what = "swift_*", quality_specs = SWIFT_SOURCE_SPECS, allow_files = True)
 
 _swift_library_forward = dx_library_forward_rule(
-    _SWIFT,
+    dx_language_spec(what = "swift_*", quality_specs = SWIFT_AND_C_SOURCE_SPECS, allow_files = True),
     dx_forward_spec(
         provides = [SwiftInfo, CcInfo, DefaultInfo, QualitySourcesInfo, SwiftDocsInfo],
         extra_providers = _swift_library_providers,
         upstream_aspects = [swift_modules_aspect, swift_symbol_graph_aspect],
         required_providers = [(SwiftInfo, "SwiftInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[SwiftInfo]],
-        extra_attrs = SWIFT_PLATFORM_ATTRS | SWIFT_DOCS_ATTRS,
+        extra_attrs = SWIFT_PLATFORM_ATTRS | SWIFT_DOCS_ATTRS | {
+            "hdrs": attr.label_list(
+                doc = "C and Objective-C headers of the module.",
+                allow_files = True,
+            ),
+        },
+        extra_quality_attrs = ["hdrs"],
         runtime = "besteffort",
         upstream_cfg = swift_platforms_transition,
     ),
@@ -166,7 +172,7 @@ def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
-    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs, checks = SWIFT_CHECKS, outputs = {"docs": swift_library_docs})
+    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs, checks = swift_library_checks(kwargs.get("hdrs")), outputs = {"docs": swift_library_docs})
 
 _LANGUAGE_MODES = {
     "4": struct(copts = ["-swift-version", "4"], features = []),
@@ -207,7 +213,7 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
 
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"hdrs": kwargs.get("hdrs"), "swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""

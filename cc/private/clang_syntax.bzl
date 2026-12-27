@@ -355,7 +355,9 @@ _CPP_STD_PREFIXES = ("-std=c++", "-std=gnu++", "--std=c++", "--std=gnu++", "/std
 def _literal_copts(rule):
     """Returns the copts of a rule that need no make variable expansion."""
     copts = getattr(rule.attr, "copts", [])
-    if type(copts) != "list":
+
+    # Why: the copts of a Swift library are flags of swiftc.
+    if rule.kind == "swift_library" or type(copts) != "list":
         return []
     return [opt for opt in copts if type(opt) == "string" and "$" not in opt]
 
@@ -412,7 +414,10 @@ TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
 _HEADER_LANGUAGES = {
     "c": struct(action = ACTION_NAMES.c_compile, gnu = "-xc-header", msvc = "/TC"),
     "cpp": struct(action = ACTION_NAMES.cpp_compile, gnu = "-xc++-header", msvc = "/TP"),
+    "objc": struct(action = ACTION_NAMES.c_compile, gnu = "-xobjective-c-header", msvc = "/TC"),
 }
+
+_OBJC_KINDS = ["objc_library", "swift_library"]
 
 def windows_resource_files(rule_files):
     """Returns the files the .rc sources of a windows_resources target include, or an empty list for another rule."""
@@ -489,7 +494,10 @@ def _header_parse_actions(target, ctx, identity):
     cpp = CcHeaderLanguageInfo in target and target[CcHeaderLanguageInfo].cpp
     actions = []
     for hdr in hdrs:
-        language = _HEADER_LANGUAGES["cpp" if cpp else upstream_source_class(hdr.extension)]
+        class_id = "cpp" if cpp else upstream_source_class(hdr.extension)
+
+        # Why: a header of these rules can declare Objective-C, which is an error in C. Every C header is also an Objective-C header.
+        language = _HEADER_LANGUAGES["objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id]
         user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
         actions.append(_compile_action(compiler, language.action, hdr, user_flags + [language.msvc if identity.driver == "msvc" else language.gnu], defines))
     return actions

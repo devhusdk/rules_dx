@@ -61,12 +61,16 @@ _cc_library_forward = dx_library_forward_rule(
                 doc = "Header files exported to dependent targets.",
                 allow_files = True,
             ),
+            "linkstamp": attr.label(
+                doc = "The C++ source that compiles when a binary with this library is linked.",
+                allow_single_file = True,
+            ),
             "textual_hdrs": attr.label_list(
                 doc = "Files that other sources include as text and that do not compile by themselves.",
                 allow_files = True,
             ),
         },
-        extra_quality_attrs = ["additional_compiler_inputs", "hdrs", "textual_hdrs"],
+        extra_quality_attrs = ["additional_compiler_inputs", "hdrs", "linkstamp", "textual_hdrs"],
         extra_providers = _exported_upstream,
     ),
 )
@@ -325,7 +329,7 @@ def declare_cc_library(name, srcs = None, hdrs = None, textual_hdrs = None, visi
         "hdrs": hdrs if hdrs != None else [],
         "textual_hdrs": textual_hdrs if textual_hdrs != None else [],
     }
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, upstream_kwargs = kwargs | headers, extra_forward_kwargs = headers | _compiler_inputs(kwargs), checks = checks, outputs = outputs, **kwargs)
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, upstream_kwargs = kwargs | headers, extra_forward_kwargs = headers | _compiler_inputs(kwargs) | {"linkstamp": kwargs.get("linkstamp")}, checks = checks, outputs = outputs, **kwargs)
 
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_library."""

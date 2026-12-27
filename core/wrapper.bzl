@@ -327,7 +327,7 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
         if InstrumentedFilesInfo in upstream and not instrument_srcs:
             out.append(upstream[InstrumentedFilesInfo])
         else:
-            src_attrs = ["srcs"] + (list(extra_quality_attrs) if extra_quality_attrs else [])
+            src_attrs = ["srcs"] + ([] if instrument_srcs else list(extra_quality_attrs or []))
             out.append(coverage_common.instrumented_files_info(
                 ctx,
                 source_attributes = src_attrs if getattr(ctx.attr, "instrument_coverage", True) else [],

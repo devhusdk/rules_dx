@@ -1,0 +1,6 @@
+#ifndef CORE_QUALITY_TESTDATA_SOURCE_ATTRS_COUNTER_H_
+#define CORE_QUALITY_TESTDATA_SOURCE_ATTRS_COUNTER_H_
+
+int counter_start(void);
+
+#endif

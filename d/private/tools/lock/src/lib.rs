@@ -104,6 +104,14 @@ impl fmt::Debug for Dub<'_> {
     }
 }
 
+struct Release {
+    recipe: Value,
+    text: String,
+    version: Version,
+}
+
+type Releases = BTreeMap<String, Vec<Release>>;
+
 #[derive(Clone)]
 struct Described {
     kept: bool,
@@ -112,7 +120,12 @@ struct Described {
 }
 
 impl<'input> Dub<'input> {
-    fn describe(&self, name: &str, version: &str) -> Result<Described, Error> {
+    fn describe(
+        &self,
+        name: &str,
+        version: &str,
+        listed: &mut Releases,
+    ) -> Result<Described, Error> {
         let failed = |message: String| Error::new(format!("package {name} {version}: {message}"));
         let url = archive_url(name, version);
         let bytes = self
@@ -148,10 +161,11 @@ impl<'input> Dub<'input> {
         {
             parse_manifest(&self.manifest, manifest_bytes).map_err(failed)?
         } else if relative.iter().any(|member| member == "dub.sdl") {
-            return Err(failed(format!(
-                "uses dub.sdl, which is not supported yet; only {} packages can be locked",
-                self.manifest
-            )));
+            self.releases(name, listed)?
+                .iter()
+                .find(|release| release.text == version)
+                .map(|release| release.recipe.clone())
+                .ok_or_else(|| failed("the registry has no recipe for its dub.sdl".to_owned()))?
         } else {
             return Err(failed(format!("has no {}", self.manifest)));
         };
@@ -221,7 +235,7 @@ impl<'input> Dub<'input> {
         name: &str,
         ranges: &[Range],
         selected: Option<&str>,
-        listed: &mut BTreeMap<String, Vec<(Version, String)>>,
+        listed: &mut Releases,
     ) -> Result<String, Error> {
         let allowed = |version: &Version| ranges.iter().all(|range| range.allows(version));
         if let Some(text) = selected
@@ -229,15 +243,11 @@ impl<'input> Dub<'input> {
         {
             return Ok(text.to_owned());
         }
-        let candidates = match listed.entry(name.to_owned()) {
-            Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(slot) => slot.insert(self.versions(name)?),
-        };
-        candidates
+        self.releases(name, listed)?
             .iter()
-            .filter(|entry| allowed(&entry.0))
-            .max_by_key(|entry| (!entry.0.is_prerelease(), &entry.0))
-            .map(|entry| entry.1.clone())
+            .filter(|release| allowed(&release.version))
+            .max_by_key(|release| (!release.version.is_prerelease(), &release.version))
+            .map(|release| release.text.clone())
             .ok_or_else(|| {
                 let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
                 Error::new(format!(
@@ -247,18 +257,38 @@ impl<'input> Dub<'input> {
             })
     }
 
-    fn versions(&self, name: &str) -> Result<Vec<(Version, String)>, Error> {
-        let url = versions_url(name);
+    fn releases<'listed>(
+        &self,
+        name: &str,
+        listed: &'listed mut Releases,
+    ) -> Result<&'listed [Release], Error> {
+        let slot = match listed.entry(name.to_owned()) {
+            Entry::Occupied(known) => return Ok(known.into_mut()),
+            Entry::Vacant(slot) => slot,
+        };
+        let url = info_url(name);
+        let failed = |message: String| Error::new(format!("{url}: {message}"));
         let body = self
             .download
             .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        let list: Vec<String> =
-            serde_json::from_slice(&body).map_err(|error| Error::new(format!("{url}: {error}")))?;
-        Ok(list
+            .map_err(|error| failed(error.to_string()))?;
+        let mut info: Value =
+            serde_json::from_slice(&body).map_err(|error| failed(error.to_string()))?;
+        let Some(Value::Array(recipes)) = info.get_mut("versions").map(Value::take) else {
+            return Err(failed("it lists no versions".to_owned()));
+        };
+        let releases = recipes
             .into_iter()
-            .filter_map(|text| Some((Version::parse(&text).ok()?, text)))
-            .collect())
+            .filter_map(|recipe| {
+                let text = recipe.get("version")?.as_str()?.to_owned();
+                Some(Release {
+                    version: Version::parse(&text).ok()?,
+                    recipe,
+                    text,
+                })
+            })
+            .collect();
+        Ok(slot.insert(releases))
     }
 }
 
@@ -330,7 +360,7 @@ impl Resolver for Dub<'_> {
                                 .collect(),
                             package: package.clone(),
                         },
-                        None => self.describe(name, &version)?,
+                        None => self.describe(name, &version, &mut listed)?,
                     };
                     let _unused11 = err.insert(entry);
                 }
@@ -343,7 +373,7 @@ impl Resolver for Dub<'_> {
                         && next.get(&key.0) == Some(&key.1)
                         && old.is_some_and(|lock| dependency_moved(lock, &entry.package, &next))
                     {
-                        entry.nested = self.describe(&key.0, &key.1)?.nested;
+                        entry.nested = self.describe(&key.0, &key.1, &mut listed)?.nested;
                         entry.kept = false;
                         settled = false;
                     }
@@ -380,8 +410,8 @@ impl Resolver for Dub<'_> {
 
 #[must_use]
 #[inline]
-pub fn versions_url(name: &str) -> String {
-    format!("{BASE}/api/packages/{name}/versions")
+pub fn info_url(name: &str) -> String {
+    format!("{BASE}/api/packages/{name}/info")
 }
 
 #[must_use]

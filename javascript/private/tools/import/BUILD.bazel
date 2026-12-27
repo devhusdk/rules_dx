@@ -1,0 +1,88 @@
+load("@dx_crates//npm_import:data.bzl", "all_crate_deps")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "javascript_import_lib",
+    srcs = [
+        "src/lib.rs",
+        "src/locks.rs",
+        "src/pnpm.rs",
+        "src/settings.rs",
+        "src/workspace.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "javascript_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
+)
+
+rust_test(
+    name = "javascript_import_test",
+    size = "small",
+    crate = ":javascript_import_lib",
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "javascript_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":javascript_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {
+        "--node": "//core/env:node",
+        "--pnpm": "@pnpm//:pkg",
+    },
+    subcommand = "javascript_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "medium",
+    srcs = ["import_test.rs"],
+    data = [
+        "//core/env:node",
+        "@pnpm//:pkg",
+    ],
+    env = {
+        "NODE": "$(rootpath //core/env:node)",
+        "PNPM": "$(rootpath @pnpm//:pkg)",
+    },
+    tags = ["block-network"],
+    deps = [
+        ":javascript_import_lib",
+        "//cli/import:dx_import",
+        "//cli/lockfiles:dx_lockfiles",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

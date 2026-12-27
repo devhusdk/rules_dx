@@ -13,6 +13,7 @@ mod tests {
     const OFF: &str = "tools/ci/ci_workflow/off.json";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:dx",
+        ".github/workflows/ci.yml:windows-without-symlinks",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt-pins.yml:attested",
     ];
@@ -744,9 +745,9 @@ mod tests {
             .iter()
             .filter_map(Value::as_str)
             .filter(|job| {
-                document
-                    .pointer(&format!("/jobs/{job}/strategy/matrix/platform"))
-                    .is_some()
+                ["strategy/matrix/platform", "concurrency/group"]
+                    .iter()
+                    .all(|key| document.pointer(&format!("/jobs/{job}/{key}")).is_some())
             })
             .map(str::to_owned)
             .collect()

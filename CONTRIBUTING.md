@@ -64,7 +64,7 @@ dx worktree release
 
 The `ci` and `docs` workflows are switched off, so a push to `main` starts no check. Run the checks yourself, and [test on other platforms](#run-tests-on-another-platform) with `/evidence`.
 
-When they are on, a push to `main` runs `ci.yml`, which calls the workflow we give users, [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), on every platform. [GitHub CI](docs/github-ci.md) says what it runs. Coverage below `coverage_min` in `MODULE.bazel` fails the `checks` job. The `e2e` consumer checks are tests in `//tools/ci`. CI does not run Windows without symlinks. A pull request starts no check. The docs publish also runs on a push to `main`.
+When they are on, a push to `main` runs `ci.yml`, which calls the workflow we give users, [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), on every platform. [GitHub CI](docs/github-ci.md) says what it runs. Coverage below `coverage_min` in `MODULE.bazel` fails the `coverage` job, and the run still passes. The `e2e` consumer checks are tests in `//tools/ci`. `ci.yml` also runs `dx check` on Windows without symlinks, which needs no Developer Mode. A pull request starts no check. The docs publish also runs on a push to `main`.
 
 When `ci` is on, you can dispatch it to run the same jobs on a branch:
 

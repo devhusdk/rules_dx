@@ -16,6 +16,16 @@ rust_binary(
     ],
 )
 
+rust_binary(
+    name = "coverage_gate",
+    srcs = ["src/gate.rs"],
+    deps = [
+        ":dx_coverage_summary",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "@dx_crates//clap",
+    ],
+)
+
 rust_library(
     name = "dx_coverage_summary",
     srcs = ["src/lib.rs"],
@@ -45,6 +55,22 @@ rust_test(
     ],
     crate_name = "coverage_summary",
     crate_root = "src/main.rs",
+    deps = [
+        ":dx_coverage_summary",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//clap",
+    ],
+)
+
+rust_test(
+    name = "coverage_gate_bin_test",
+    srcs = [
+        "src/gate.rs",
+        "src/gate_tests.rs",
+    ],
+    crate_name = "coverage_gate",
+    crate_root = "src/gate.rs",
     deps = [
         ":dx_coverage_summary",
         "//cli/atomic_fs:dx_atomic_fs",

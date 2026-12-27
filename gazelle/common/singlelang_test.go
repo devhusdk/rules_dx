@@ -1275,6 +1275,10 @@ dot_library(name = "handwritten", srcs = `+tc.srcs+`)
 			if stale := len(result.Empty) == 1; stale != tc.stale {
 				t.Errorf("stale = %v, want %v", stale, tc.stale)
 			}
+			named := NewEntries(args, kinds).onlyExcludedSources(file.Rules[1])
+			if named != strings.HasPrefix(name, "excluded ") {
+				t.Errorf("only excluded sources = %v", named)
+			}
 		})
 	}
 }

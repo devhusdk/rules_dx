@@ -48,6 +48,9 @@ packages when several do. A group you wrote stays, unless no project has it any
 more. When no group fits, dx prints which packages are missing. Bazel skips
 such a target in `//...`. Put the packages in one group, then run dx again.
 
+A library has no `dep_group`. `dx check` checks it with each package from the
+first group, by name, that has the package.
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project

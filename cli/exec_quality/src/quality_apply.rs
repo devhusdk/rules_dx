@@ -102,9 +102,23 @@ impl ApplyOutcome {
         self.applied.values().any(|written| *written)
     }
 
-    pub(crate) fn put_back(&mut self, fs: &WriteAtomic, workspace: &Path, changes: &[FileChange]) {
+    pub(crate) fn broke_build(&self) -> Vec<&str> {
+        self.not_applied
+            .iter()
+            .filter(|(_, reason)| *reason == REASON_BREAKS_BUILD)
+            .map(|(path, _)| path.as_str())
+            .collect()
+    }
+
+    pub(crate) fn put_back<'changes>(
+        &mut self,
+        fs: &WriteAtomic,
+        workspace: &Path,
+        changes: impl IntoIterator<Item = &'changes FileChange>,
+    ) -> bool {
+        let before = self.not_applied.len();
         for change in changes {
-            if self.applied.get(&change.path) != Some(&true) {
+            if self.applied.get(&change.path) != Some(&true) || self.kept.contains(&change.path) {
                 continue;
             }
             if self.restore(fs, workspace, change) {
@@ -115,6 +129,7 @@ impl ApplyOutcome {
                 self.kept.push(change.path.clone());
             }
         }
+        self.kept.is_empty() && self.not_applied.len() > before
     }
 
     fn restore(&self, fs: &WriteAtomic, workspace: &Path, change: &FileChange) -> bool {

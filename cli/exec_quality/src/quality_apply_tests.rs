@@ -262,7 +262,7 @@ fn put_back_restores_what_dx_wrote_and_leaves_newer_text() {
     let mut outcome = apply_collected_changes(fs, workspace.path(), true, true, &changes);
     assert!(outcome.wrote());
     fs::write(workspace.path().join("src/b.rs"), "NEWER\n").expect("edit");
-    outcome.put_back(fs, workspace.path(), &changes);
+    assert!(!outcome.put_back(fs, workspace.path(), &changes));
     let read = |path: &str| fs::read_to_string(workspace.path().join(path)).expect("read back");
     assert_eq!(read("src/a.rs"), "BAD\n");
     assert_eq!(read("src/b.rs"), "NEWER\n");

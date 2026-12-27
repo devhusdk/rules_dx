@@ -223,14 +223,6 @@ dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx
 
 With `--output json`, this is a `notice` with code `init_next_step`.
 
-## Swift packages
-
-When a tree without a `MODULE.bazel` has a `Package.swift`, init names the line that turns off the strict Swift rules. It does not add the line:
-
-```text
-your Swift targets compile with stricter rules than Package.swift asks for; if your code does not build with them, add `common --@rules_dx//swift:strict=false` to .bazelrc
-```
-
 ## Licenses
 
 `--accept-license <id>` appends `dx_licenses.accept(ids = [...], terms_sha256 = {...})` to `MODULE.bazel` with each given id that no `dx_licenses.accept` tag lists yet. When no name binds the extension, it first adds `dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")`.

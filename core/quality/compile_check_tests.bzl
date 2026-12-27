@@ -81,7 +81,7 @@ def compile_check_unit_tests(name):
                 ghc_check_argv([_GHC, "flags", "extra"], "tmp").options,
                 ["--append", "2", "tmp/extra_args", "--line", "-fno-code", "--line", "-fdiagnostics-as-json", "--line", "-fwrite-ide-info"] +
                 ["--line", "-odir", "--line", "tmp", "--line", "-hidir", "--line", "tmp", "--line", "-stubdir", "--line", "tmp"] +
-                ["--line", "-hiedir", "--line", "tmp", "--line", "-dumpdir", "--line", "tmp"],
+                ["--line", "-hiedir", "--line", "tmp", "--line", "-hpcdir", "--line", "tmp", "--line", "-dumpdir", "--line", "tmp"],
             ),
             expect_equal(
                 "ghc leaves the argv unchanged",

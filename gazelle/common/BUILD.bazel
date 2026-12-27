@@ -96,6 +96,7 @@ go_library(
         "joinedroots.go",
         "jsadopt.go",
         "jscycles.go",
+        "jsdata.go",
         "jsgen.go",
         "jsprograms.go",
         "jsresolve.go",

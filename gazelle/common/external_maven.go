@@ -158,7 +158,11 @@ func mavenEscape(s string) string {
 }
 
 func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
-	for _, key := range append([]string{name}, JVMCandidates(name)...) {
+	keys := append([]string{name}, JVMCandidates(name)...)
+	if top, member, ok := strings.Cut(name, "."); ok && member != "*" && !strings.Contains(member, ".") {
+		keys = append(keys, top)
+	}
+	for _, key := range keys {
 		targets := m.packages[key]
 		if len(targets) == 0 {
 			continue

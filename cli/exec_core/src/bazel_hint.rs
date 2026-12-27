@@ -26,7 +26,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
-        .or_else(|| swift_strict(stderr, rules_dx_repo()))
+        .or_else(|| swift_strict(stderr))
         .or_else(|| warnings_as_errors(stderr, rules_dx_repo()))
         .or_else(|| fetch_failed(stderr))
 }
@@ -257,7 +257,7 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn swift_strict(stderr: &str, repo: &str) -> Option<Hint> {
+fn swift_strict(stderr: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "[#DeprecatedDeclaration]: <",
         "[#ExistentialAny]: <",
@@ -267,18 +267,14 @@ fn swift_strict(stderr: &str, repo: &str) -> Option<Hint> {
         "[#SendingClosureRisksDataRace]: <",
         "[#SendingRisksDataRace]: <",
         "[#StrictMemorySafety]: <",
+        "[#VariableNeverMutated]: <",
         "because its parameter uses an internal type",
         "due to missing import of defining module",
     ];
     let stderr = strip_ansi(stderr);
-    if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
-        return None;
-    }
-    Some(Hint {
+    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
         code: ErrorCode::WarningsAsErrors,
-        next: format!(
-            "next: fix the Swift errors above; or relax the Swift rules for the whole repository with the line `common --@{repo}//swift:strict=false` in .bazelrc; then run the command again."
-        ),
+        next: "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.".to_owned(),
     })
 }
 
@@ -480,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swift_strictness_error_names_the_swift_switch() {
+    fn a_swift_strictness_error_names_the_narrow_ignore() {
         for output in [
             "[#StrictMemorySafety]: <https://docs.swift.org/compiler/documentation/diagnostics/strict-memory-safety>",
             "[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>",
@@ -493,7 +489,7 @@ mod tests {
                 classify(&stderr),
                 hint(
                     ErrorCode::WarningsAsErrors,
-                    "next: fix the Swift errors above; or relax the Swift rules for the whole repository with the line `common --@rules_dx//swift:strict=false` in .bazelrc; then run the command again.",
+                    "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.",
                 ),
                 "{output}"
             );

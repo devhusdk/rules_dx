@@ -137,16 +137,14 @@ _cc_coverage_transition = transition(
     outputs = ["//command_line_option:features"],
 )
 
-def cc_coverage_unsupported(compiler):
-    """Returns why native coverage cannot run on a known non-LLVM compiler, or an empty string."""
+def cc_collects_coverage(compiler):
+    """Returns whether a compiler can build for coverage; MSVC cannot, so its tests run without it."""
     if not compiler:
-        return ""
+        return True
     identity = cc_compiler_identity(compiler, "")
-    if identity.family == "unknown" or identity.coverage in ("llvm", "gcov"):
-        return ""
-    return "cc_test coverage needs an LLVM compiler (clang or clang-cl); the toolchain compiler is '%s'. Run without --collect_code_coverage or select an LLVM toolchain." % compiler
+    return identity.family == "unknown" or identity.coverage != ""
 
-def cc_coverage_mismatch(compiler, llvm_maps):
+def cc_coverage_mismatch(compiler, llvm_maps, rule = "cc_test"):
     """Returns why a known non-LLVM compiler cannot use the LLVM coverage features the transition added."""
     if not llvm_maps or not compiler:
         return ""
@@ -156,7 +154,7 @@ def cc_coverage_mismatch(compiler, llvm_maps):
     hint = "Pass --compiler=%s" % compiler
     if compiler == "gcc":
         hint += " or --@rules_dx//cc:compiler=gcc"
-    return "cc_test coverage under the '%s' toolchain needs %s coverage maps, but LLVM coverage features were added. %s." % (compiler, identity.coverage, hint)
+    return "%s coverage under the '%s' toolchain needs %s coverage maps, but LLVM coverage features were added. %s." % (rule, compiler, identity.coverage, hint)
 
 CcCoverageProbeInfo = provider(doc = "Whether LLVM coverage maps are enabled in the cc_test configuration.", fields = {"llvm": "True when llvm_coverage_map_format is a feature."})
 
@@ -167,13 +165,13 @@ cc_coverage_probe = rule(implementation = _cc_coverage_probe_impl, doc = "Report
 
 def _cc_test_coverage(ctx, upstream):
     toolchain = dx_optional_cc_toolchain(ctx)
-    reason = cc_coverage_unsupported(toolchain.compiler if toolchain else "")
-    if reason:
-        fail(reason)
-    mismatch = cc_coverage_mismatch(toolchain.compiler if toolchain else "", ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
+    compiler = toolchain.compiler if toolchain else ""
+    if not cc_collects_coverage(compiler):
+        return None
+    mismatch = cc_coverage_mismatch(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
     if mismatch:
         fail(mismatch)
-    gcov = bool(toolchain) and cc_compiler_identity(toolchain.compiler, "").coverage == "gcov"
+    gcov = bool(toolchain) and cc_compiler_identity(compiler, "").coverage == "gcov"
     return dx_native_test_coverage(ctx, upstream, gcov = gcov)
 
 CC_COVERAGE_TRANSITION = _cc_coverage_transition

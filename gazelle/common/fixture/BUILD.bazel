@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_dx//go:defs.bzl", "go_library")
 
 package(default_visibility = ["//gazelle:__subpackages__"])
 

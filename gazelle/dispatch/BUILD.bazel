@@ -1,6 +1,6 @@
 load("@gazelle//:def.bzl", "gazelle_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES", "gazelle_languages_test_source")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

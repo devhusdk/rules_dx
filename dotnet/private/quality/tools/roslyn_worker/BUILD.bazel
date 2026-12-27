@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -15,7 +15,7 @@ csharp_binary(
 
 framework_pinned(
     name = "roslyn_worker_pinned",
-    actual = ":roslyn_worker",
+    actual = ":roslyn_worker_upstream",
 )
 
 module_srcs(name = "module_srcs")

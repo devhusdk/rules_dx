@@ -1,5 +1,5 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
@@ -14,7 +14,7 @@ _DEPS = [
     "//:node_modules/preact-render-to-string",
 ]
 
-js_library(
+javascript_library(
     name = "counter",
     srcs = ["src/components/Counter.jsx"],
     deps = ["//:node_modules/preact"],

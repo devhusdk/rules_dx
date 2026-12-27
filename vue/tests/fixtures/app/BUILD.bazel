@@ -1,6 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
+load("//typescript:defs.bzl", "typescript_library")
 load("//vue:defs.bzl", "vue_build", "vue_library")
 
 package(
@@ -13,6 +14,20 @@ js_library(
     srcs = [
         "src/stores/count.ts",
     ],
+    deps = [
+        "//:node_modules/pinia",
+        "//:node_modules/vue",
+    ],
+)
+
+typescript_library(
+    name = "typescript_files",
+    srcs = ["src/stores/count.ts"],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {
+        "declaration": True,
+        "skipLibCheck": True,
+    }},
     deps = [
         "//:node_modules/pinia",
         "//:node_modules/vue",

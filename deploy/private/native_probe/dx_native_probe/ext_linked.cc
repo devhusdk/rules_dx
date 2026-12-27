@@ -61,8 +61,15 @@ PyMODINIT_FUNC PyInit_ext_linked() {
       },
   };
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "ext_linked",   nullptr,
-      kNoModuleState,        methods.data(),
+      PyModuleDef_HEAD_INIT,
+      "ext_linked",
+      nullptr,
+      kNoModuleState,
+      methods.data(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
   };
   return PyModule_Create(&module);
 }

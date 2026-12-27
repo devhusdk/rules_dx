@@ -54,8 +54,15 @@ PyMODINIT_FUNC PyInit_ext_core() {
       },
   };
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "ext_core",     nullptr,
-      kNoModuleState,        methods.data(),
+      PyModuleDef_HEAD_INIT,
+      "ext_core",
+      nullptr,
+      kNoModuleState,
+      methods.data(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
   };
   return PyModule_Create(&module);
 }

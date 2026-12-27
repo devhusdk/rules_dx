@@ -1,6 +1,6 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("//core:defs.bzl", "starlark_library")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
 
 package(
     default_testonly = True,
@@ -14,11 +14,10 @@ _APPS = [
     "undeclared_input",
 ]
 
-js_binary(
+javascript_binary(
     name = "record_build",
+    srcs = ["record_build.mjs"],
     data = ["//javascript/private:vite_tool_entry"],
-    entry_point = "record_build.mjs",
-    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
 )
 
 [
@@ -27,7 +26,10 @@ js_binary(
         srcs = glob([
             app + "/**",
             "shared/**",
-        ]) + ["//:node_modules/astro"],
+        ]) + [
+            "//:node_modules/astro",
+            "//javascript/private:vite_tool_entry",
+        ],
         outs = [app + ".json"],
         args = [
             package_name() + "/" + app,
@@ -41,6 +43,7 @@ js_binary(
                 exclude = ["**/undeclared.js"],
             )
         ],
+        env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
         mnemonic = "AstroFailingBuild",
         resource_set = "mem_2g",
         tool = ":record_build",

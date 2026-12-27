@@ -1,5 +1,4 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_aarch64")
@@ -12,7 +11,7 @@ load("//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
 load("//powershell:defs.bzl", "powershell_test")
-load("//rust:defs.bzl", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_subject")
 load("//vue:defs.bzl", "vue_library")
 load("//zig:defs.bzl", "zig_library", "zig_test")
@@ -166,7 +165,7 @@ erlang_bytecode(
     outs = ["erlang_beam_probe.beam"],
 )
 
-dx_rust_test(
+rust_test(
     name = "data_test",
     size = "small",
     srcs = ["data_probe.rs"],
@@ -192,14 +191,14 @@ vue_library(
     srcs = ["VueProbe.vue"],
 )
 
-dx_rust_library(
+rust_library(
     name = "self_contained",
     srcs = ["self_contained.rs"],
     crate_root = "self_contained.rs",
     visibility = ["//core/quality/tests:__pkg__"],
 )
 
-dx_rust_test(
+rust_test(
     name = "self_contained_test",
     size = "small",
     srcs = [

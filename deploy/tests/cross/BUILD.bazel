@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_dx//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
@@ -22,7 +22,7 @@ cc_binary(
 aarch64_link_test(
     name = "cross_app_link_test",
     size = "small",
-    target_under_test = ":cross_app",
+    target_under_test = ":cross_app_upstream",
 )
 
 archive_deploy(

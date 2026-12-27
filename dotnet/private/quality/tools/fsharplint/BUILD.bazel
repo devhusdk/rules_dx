@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "fsharp_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:defs.bzl", "shell_library")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
@@ -21,7 +21,7 @@ fsharp_binary(
 
 framework_pinned(
     name = "runner_pinned",
-    actual = ":runner",
+    actual = ":runner_upstream",
 )
 
 sh_binary(

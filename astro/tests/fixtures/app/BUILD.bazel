@@ -3,6 +3,7 @@ load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
 load("//astro:defs.bzl", "astro_build", "astro_library")
 load("//core:defs.bzl", "css_library", "json_library", "starlark_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -19,6 +20,18 @@ js_library(
         "//:node_modules/astro",
         "//:node_modules/preact",
     ],
+)
+
+typescript_library(
+    name = "typescript_files",
+    srcs = ["src/components/Counter.tsx"],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {
+        "declaration": True,
+        "jsx": "react-jsx",
+        "jsxImportSource": "preact",
+    }},
+    deps = ["//:node_modules/preact"],
 )
 
 npm_link_package(
@@ -76,5 +89,8 @@ starlark_library(
 
 json_library(
     name = "json_files",
-    srcs = ["package.json"],
+    srcs = [
+        "package.json",
+        "tsconfig.json",
+    ],
 )

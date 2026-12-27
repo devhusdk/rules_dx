@@ -1,13 +1,12 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_py//py:defs.bzl", "py_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_binary", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -95,7 +94,7 @@ python_test(
     runner = "plain",
 )
 
-py_binary(
+python_binary(
     name = "stdlib_bytecode_digest",
     srcs = ["stdlib_bytecode_digest.py"],
     main = "stdlib_bytecode_digest.py",

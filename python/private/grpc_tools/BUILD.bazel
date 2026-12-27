@@ -9,7 +9,6 @@ python_binary(
     name = "grpc_protoc",
     srcs = ["grpc_protoc.py"],
     dep_group = "dx-grpc-tools",
-    tags = ["manual"],
     x86_64_on_windows_arm64 = True,
     deps = ["@dx_grpc_pypi//grpcio_tools"],
 )

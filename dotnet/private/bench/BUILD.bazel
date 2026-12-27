@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET_CLOSURE")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

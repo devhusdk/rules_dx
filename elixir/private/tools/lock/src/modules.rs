@@ -6,6 +6,7 @@ use std::io::{self, Cursor, Read};
 
 const APP_IMPORT: &str = "app:";
 const CONTENTS: &str = "contents.tar.gz";
+const CREATE: &str = "Module.create";
 const DEFINITIONS: &[&str] = &["defmodule", "defprotocol"];
 const HEREDOCS: &[&str] = &["\"\"\"", "'''"];
 const METADATA: &str = "metadata.config";
@@ -45,8 +46,8 @@ fn is_elixir_source(path: &str) -> bool {
             .is_some_and(|(_, extension)| extension == "ex")
 }
 
-fn defined(line: &str) -> Option<&str> {
-    let rest = DEFINITIONS
+fn defined<'line>(line: &'line str, keywords: &[&str]) -> Option<&'line str> {
+    let rest = keywords
         .iter()
         .find_map(|keyword| line.strip_prefix(keyword))?;
     let name = rest.strip_prefix([' ', '('])?.trim_start();
@@ -81,9 +82,11 @@ fn elixir_modules(source: &str) -> BTreeSet<String> {
         if open.is_some_and(|outer| indent > outer) {
             continue;
         }
-        if let Some(name) = defined(text) {
+        if let Some(name) = defined(text, DEFINITIONS) {
             let _new: bool = modules.insert(name.to_owned());
             open = (!text.contains(" do:")).then_some(indent);
+        } else if let Some(name) = defined(text, &[CREATE]) {
+            let _new: bool = modules.insert(name.to_owned());
         } else if text == "end" {
             open = None;
         }
@@ -171,6 +174,10 @@ mod tests {
                 vec!["Demo"],
             ),
             ("defmodule unquote(name) do\nend\n", vec![]),
+            (
+                "Module.create(Demo.Types, quoted, __ENV__)\n\ndefmodule Demo do\n  def make(name), do: Module.create(name, nil, __ENV__)\n  Module.create(Demo.Inner, nil, __ENV__)\nend\n",
+                vec!["Demo", "Demo.Types"],
+            ),
         ] {
             let found: Vec<String> = elixir_modules(source).into_iter().collect();
             assert_eq!(found, want, "{source}");

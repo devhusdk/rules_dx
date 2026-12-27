@@ -1,360 +1,235 @@
 {
-  "attr_aspects": {
-    "bundle": [
-      "aspect_hints"
-    ],
-    "follows_crate": [
-      "crate"
-    ]
-  },
-  "inert": {
-    "kinds": [
-      "config_setting",
-      "constraint_setting",
-      "constraint_value",
-      "filegroup",
-      "genquery",
-      "genrule",
-      "platform",
-      "starlark_doc_extract",
-      "test_suite",
-      "toolchain",
-      "toolchain_type"
-    ],
-    "rule_files": [
-      "//cc/private/toolchain:select.bzl",
-      "//cc/tests:identity_subject.bzl",
-      "//core:failure_test.bzl",
-      "//core:native_test.bzl",
-      "//core/quality:policy.bzl",
-      "//core/quality:policy_subject.bzl",
-      "//core/quality:quality_tool.bzl",
-      "//core/quality/testdata:runner_matrix_tests.bzl",
-      "//core/testing:config_subject.bzl",
-      "//core/testing:defs.bzl",
-      "//deploy/private:deployment.bzl",
-      "//deploy/private:github.bzl",
-      "//erlang/tests:escript_tool_tests.bzl",
-      "//julia/private/runtime:defs.bzl",
-      "//platforms/tests:subject.bzl",
-      "//rust/private/quality:lint_test.bzl",
-      "//tools/api:bzl_srcs.bzl",
-      "//tools/ci:foreign_repos.bzl",
-      "//tools/testing:analysis_srcs.bzl",
-      "//tools/testing/conformance:defs.bzl",
-      "@aspect_rules_js//js/private:js_info_files.bzl",
-      "@aspect_rules_js//npm/private:npm_link_package_store.bzl",
-      "@aspect_rules_js//npm/private:npm_package_store_internal.bzl",
-      "@aspect_rules_ts//ts/private:build_test.bzl",
-      "@bazel_lib//lib:transitions.bzl",
-      "@bazel_lib//lib/private:copy_file.bzl",
-      "@bazel_lib//lib/private:copy_to_bin.bzl",
-      "@bazel_lib//lib/private:diff_test.bzl",
-      "@bazel_lib//lib/private:directory_path.bzl",
-      "@bazel_lib//lib/private:run_binary.bzl",
-      "@bazel_lib//lib/private:write_source_file.bzl",
-      "@bazel_skylib//rules:build_test.bzl",
-      "@bazel_skylib//rules:common_settings.bzl",
-      "@bazel_skylib//rules:diff_test.bzl",
-      "@bazel_skylib//rules:native_binary.bzl",
-      "@bazel_skylib//rules/private:copy_file_private.bzl",
-      "@bazel_skylib//rules/private:write_file_private.bzl",
-      "@rules_cc//cc/toolchains:args.bzl",
-      "@rules_cc//cc/toolchains:args_list.bzl",
-      "@rules_cc//cc/toolchains:feature_set.bzl",
-      "@rules_cc//cc/toolchains:tool.bzl",
-      "@rules_cc//cc/toolchains:tool_map.bzl",
-      "@rules_py//py/private:py_pytest_main.bzl"
-    ]
-  },
-  "quality": [
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "core",
-      "classes": [
-        "github_workflow"
-      ],
-      "file_extensions": [
-        ".yaml",
-        ".yml"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/cue.bzl",
-      "family": "cue",
-      "classes": [
-        "cue"
-      ],
-      "no_linter": "cue vet reports what CUE itself can find, and runs as the typecheck. There is no separate linter for CUE.",
-      "file_extensions": [
-        ".cue"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/html_template.bzl",
-      "family": "html_template",
-      "classes": [
-        "html_template"
-      ],
-      "file_extensions": [
-        ".gohtml",
-        ".hbs",
-        ".htm",
-        ".html",
-        ".j2",
-        ".jinja",
-        ".jinja2",
-        ".njk",
-        ".tmpl"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/jsonnet.bzl",
-      "family": "jsonnet",
-      "classes": [
-        "jsonnet"
-      ],
-      "file_extensions": [
-        ".jsonnet",
-        ".libsonnet"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/latex.bzl",
-      "family": "latex",
-      "classes": [
-        "latex"
-      ],
-      "file_extensions": [
-        ".cls",
-        ".sty",
-        ".tex"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/nix.bzl",
-      "family": "nix",
-      "classes": [
-        "nix"
-      ],
-      "file_extensions": [
-        ".nix"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/oci_image.bzl",
-      "family": "oci_image",
-      "classes": [
-        "oci_image"
-      ],
-      "rules": [
-        "oci_image",
-        "oci_image_from_binary"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/pkl.bzl",
-      "family": "pkl",
-      "classes": [
-        "pkl"
-      ],
-      "file_extensions": [
-        ".pkl"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/shell.bzl",
-      "family": "shell",
-      "classes": [
-        "shell"
-      ],
-      "file_extensions": [
-        ".bash",
-        ".sh"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/text.bzl",
-      "family": "text",
-      "classes": [
-        "text"
-      ],
-      "file_extensions": [
-        ".txt"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/typst.bzl",
-      "family": "typst",
-      "classes": [
-        "typst"
-      ],
-      "file_extensions": [
-        ".typ"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/xml.bzl",
-      "family": "xml",
-      "classes": [
-        "xml"
-      ],
-      "file_extensions": [
-        ".wsdl",
-        ".xml",
-        ".xsd",
-        ".xsl",
-        ".xslt"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/yaml.bzl",
-      "family": "yaml",
-      "classes": [
-        "yaml"
-      ],
-      "file_extensions": [
-        ".yaml",
-        ".yml"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "css",
-      "classes": [
-        "css",
-        "less",
-        "scss"
-      ],
-      "file_extensions": [
-        ".css",
-        ".less",
-        ".scss"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/web.bzl",
-      "family": "gherkin",
-      "classes": [
-        "gherkin"
-      ],
-      "file_extensions": [
-        ".feature"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/go_module.bzl",
-      "family": "go_module",
-      "classes": [
-        "go_module"
-      ],
-      "no_linter": "modfmt reports a go.mod that does not parse. go mod tidy and go mod verify need the downloaded modules, so they cannot run as an offline check."
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "graphql",
-      "classes": [
-        "graphql"
-      ],
-      "file_extensions": [
-        ".gql",
-        ".graphql"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "html",
-      "classes": [
-        "html"
-      ],
-      "file_extensions": [
-        ".htm",
-        ".html"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "json",
-      "classes": [
-        "json",
-        "json5",
-        "jsonc"
-      ],
-      "file_extensions": [
-        ".json"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/jupyter.bzl",
-      "family": "jupyter",
-      "classes": [
-        "jupyter"
-      ],
-      "file_extensions": [
-        ".ipynb"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "markdown",
-      "classes": [
-        "markdown"
-      ],
-      "file_extensions": [
-        ".md"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "objc",
-      "classes": [
-        "objc",
-        "objcpp"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "rst",
-      "classes": [
-        "rst"
-      ],
-      "file_extensions": [
-        ".rst"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "starlark",
-      "classes": [
-        "starlark"
-      ],
-      "file_extensions": [
-        ".bazel",
-        ".bzl",
-        ".star"
-      ],
-      "file_names": [
-        "BUILD",
-        "WORKSPACE"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "toml",
-      "classes": [
-        "toml"
-      ],
-      "file_extensions": [
-        ".toml"
-      ]
-    }
-  ],
-  "docs": [
-    {
-      "bzl": "tools/docs:aspect.bzl",
-      "aspects": [
-        "real_docs_aspect"
-      ]
-    }
-  ]
+	"attr_aspects": {
+		"bundle": ["aspect_hints"],
+		"follows_crate": ["crate"]
+	},
+	"inert": {
+		"kinds": [
+			"config_setting",
+			"constraint_setting",
+			"constraint_value",
+			"filegroup",
+			"genquery",
+			"genrule",
+			"platform",
+			"starlark_doc_extract",
+			"test_suite",
+			"toolchain",
+			"toolchain_type"
+		],
+		"rule_files": [
+			"//cc/private/toolchain:select.bzl",
+			"//cc/tests:identity_subject.bzl",
+			"//core:failure_test.bzl",
+			"//core:native_test.bzl",
+			"//core/quality:policy.bzl",
+			"//core/quality:policy_subject.bzl",
+			"//core/quality:quality_tool.bzl",
+			"//core/quality/testdata:runner_matrix_tests.bzl",
+			"//core/testing:config_subject.bzl",
+			"//core/testing:defs.bzl",
+			"//deploy/private:deployment.bzl",
+			"//deploy/private:github.bzl",
+			"//erlang/tests:escript_tool_tests.bzl",
+			"//julia/private/runtime:defs.bzl",
+			"//platforms/tests:subject.bzl",
+			"//rust/private/quality:lint_test.bzl",
+			"//tools/api:bzl_srcs.bzl",
+			"//tools/ci:foreign_repos.bzl",
+			"//tools/testing:analysis_srcs.bzl",
+			"//tools/testing/conformance:defs.bzl",
+			"@aspect_rules_js//js/private:js_info_files.bzl",
+			"@aspect_rules_js//npm/private:npm_link_package_store.bzl",
+			"@aspect_rules_js//npm/private:npm_package_store_internal.bzl",
+			"@aspect_rules_ts//ts/private:build_test.bzl",
+			"@bazel_lib//lib:transitions.bzl",
+			"@bazel_lib//lib/private:copy_file.bzl",
+			"@bazel_lib//lib/private:copy_to_bin.bzl",
+			"@bazel_lib//lib/private:diff_test.bzl",
+			"@bazel_lib//lib/private:directory_path.bzl",
+			"@bazel_lib//lib/private:run_binary.bzl",
+			"@bazel_lib//lib/private:write_source_file.bzl",
+			"@bazel_skylib//rules:build_test.bzl",
+			"@bazel_skylib//rules:common_settings.bzl",
+			"@bazel_skylib//rules:diff_test.bzl",
+			"@bazel_skylib//rules:native_binary.bzl",
+			"@bazel_skylib//rules/private:copy_file_private.bzl",
+			"@bazel_skylib//rules/private:write_file_private.bzl",
+			"@rules_cc//cc/toolchains:args.bzl",
+			"@rules_cc//cc/toolchains:args_list.bzl",
+			"@rules_cc//cc/toolchains:feature_set.bzl",
+			"@rules_cc//cc/toolchains:tool.bzl",
+			"@rules_cc//cc/toolchains:tool_map.bzl",
+			"@rules_py//py/private:py_pytest_main.bzl"
+		]
+	},
+	"quality": [
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "core",
+			"classes": ["github_workflow"],
+			"file_extensions": [".yaml", ".yml"]
+		},
+		{
+			"bzl": "core/quality:families/cue.bzl",
+			"family": "cue",
+			"classes": ["cue"],
+			"no_linter": "cue vet reports what CUE itself can find, and runs as the typecheck. There is no separate linter for CUE.",
+			"file_extensions": [".cue"]
+		},
+		{
+			"bzl": "core/quality:families/html_template.bzl",
+			"family": "html_template",
+			"classes": ["html_template"],
+			"file_extensions": [
+				".gohtml",
+				".hbs",
+				".htm",
+				".html",
+				".j2",
+				".jinja",
+				".jinja2",
+				".njk",
+				".tmpl"
+			]
+		},
+		{
+			"bzl": "core/quality:families/jsonnet.bzl",
+			"family": "jsonnet",
+			"classes": ["jsonnet"],
+			"file_extensions": [".jsonnet", ".libsonnet"]
+		},
+		{
+			"bzl": "core/quality:families/latex.bzl",
+			"family": "latex",
+			"classes": ["latex"],
+			"file_extensions": [".cls", ".sty", ".tex"]
+		},
+		{
+			"bzl": "core/quality:families/nix.bzl",
+			"family": "nix",
+			"classes": ["nix"],
+			"file_extensions": [".nix"]
+		},
+		{
+			"bzl": "core/quality:families/oci_image.bzl",
+			"family": "oci_image",
+			"classes": ["oci_image"],
+			"rules": ["oci_image", "oci_image_from_binary"]
+		},
+		{
+			"bzl": "core/quality:families/pkl.bzl",
+			"family": "pkl",
+			"classes": ["pkl"],
+			"file_extensions": [".pkl"]
+		},
+		{
+			"bzl": "core/quality:families/shell.bzl",
+			"family": "shell",
+			"classes": ["shell"],
+			"file_extensions": [".bash", ".sh"]
+		},
+		{
+			"bzl": "core/quality:families/text.bzl",
+			"family": "text",
+			"classes": ["text"],
+			"file_extensions": [".txt"]
+		},
+		{
+			"bzl": "core/quality:families/typst.bzl",
+			"family": "typst",
+			"classes": ["typst"],
+			"file_extensions": [".typ"]
+		},
+		{
+			"bzl": "core/quality:families/xml.bzl",
+			"family": "xml",
+			"classes": ["xml"],
+			"file_extensions": [".wsdl", ".xml", ".xsd", ".xsl", ".xslt"]
+		},
+		{
+			"bzl": "core/quality:families/yaml.bzl",
+			"family": "yaml",
+			"classes": ["yaml"],
+			"file_extensions": [".yaml", ".yml"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "css",
+			"classes": ["css", "less", "scss"],
+			"file_extensions": [".css", ".less", ".scss"]
+		},
+		{
+			"bzl": "core/quality:families/web.bzl",
+			"family": "gherkin",
+			"classes": ["gherkin"],
+			"file_extensions": [".feature"]
+		},
+		{
+			"bzl": "core/quality:families/go_module.bzl",
+			"family": "go_module",
+			"classes": ["go_module"],
+			"no_linter": "modfmt reports a go.mod that does not parse. go mod tidy and go mod verify need the downloaded modules, so they cannot run as an offline check."
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "graphql",
+			"classes": ["graphql"],
+			"file_extensions": [".gql", ".graphql"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "html",
+			"classes": ["html"],
+			"file_extensions": [".htm", ".html"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "json",
+			"classes": ["json", "json5", "jsonc"],
+			"file_extensions": [".json"]
+		},
+		{
+			"bzl": "core/quality:families/jupyter.bzl",
+			"family": "jupyter",
+			"classes": ["jupyter"],
+			"file_extensions": [".ipynb"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "markdown",
+			"classes": ["markdown"],
+			"file_extensions": [".md"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "objc",
+			"classes": ["objc", "objcpp"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "rst",
+			"classes": ["rst"],
+			"file_extensions": [".rst"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "starlark",
+			"classes": ["starlark"],
+			"file_extensions": [".bazel", ".bzl", ".star"],
+			"file_names": ["BUILD", "WORKSPACE"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "toml",
+			"classes": ["toml"],
+			"file_extensions": [".toml"]
+		}
+	],
+	"docs": [
+		{
+			"bzl": "tools/docs:aspect.bzl",
+			"aspects": ["real_docs_aspect"]
+		}
+	]
 }

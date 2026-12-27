@@ -261,7 +261,7 @@ impl Evidence for InHub<'_> {
                 name: dep.name.clone(),
             }));
         };
-        if self.hub.is_local(package) || self.hub.uses(package) {
+        if self.ecosystem.bundles(package) || self.hub.is_local(package) || self.hub.uses(package) {
             return Ok(Use::Used);
         }
         Ok(Use::Idle(self.hub.label_of(package)))

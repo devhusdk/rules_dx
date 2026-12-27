@@ -210,6 +210,7 @@ discover and flycheck launchers that `dx sync` copies to
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
 - `.bazelrc`, `REPO.bazel`, `.gitignore`, `.gitattributes` and `.envrc`
 - every `BUILD.bazel`
+- every lock file that dx wrote or changed, such as `pnpm-lock.yaml`
 - `.dx/bazelrc`, `.dx/.gitattributes` and, when dx wrote it, `.dx/schema/`
 - `third_party/rules_dx/`, when dx wrote it
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`

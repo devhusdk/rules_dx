@@ -272,12 +272,15 @@ own_flutter = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
 own_flutter.from_lock(name = "y", lock = "//y:pubspec.lock")
 wrong = use_extension("@rules_flutter//flutter:extensions.bzl", "pub")
 wrong.from_lock(name = "no", lock = "//no:pubspec.lock")
+tools = use_extension("//dart/private/tools:extensions.bzl", "tool_pub")
+tools.from_lock(name = "z", lock = "//z:pubspec.lock")
 "#,
             &[
                 ("deps", "//dart:pubspec.lock"),
                 ("ui", "//ui:pubspec.lock"),
                 ("x", "//x:pubspec.lock"),
                 ("y", "//y:pubspec.lock"),
+                ("z", "//z:pubspec.lock"),
             ],
         ),
         (

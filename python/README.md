@@ -136,7 +136,9 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
-Each folder with an `__init__.py` gets one `python_library` with its files. When
+Each folder with an `__init__.py` gets one `python_library` with its files. Add
+the file to a folder that other code imports: `from tools.hosts import load`
+needs `tools/__init__.py`. When
 folders of a package import each other in a circle, the top folder of the
 package gets one library with all their files. A test beside such files is named
 after its folder too, such as `json_test_tag`. These folders keep their own

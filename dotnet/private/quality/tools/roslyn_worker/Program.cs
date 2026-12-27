@@ -47,7 +47,7 @@ internal static class Program
             return Serve(Console.In, protocol, csc);
         }
         var files = args[1..];
-        if (!files.All(file => file.StartsWith('@')))
+        if (!files.All(file => file.StartsWith('@', StringComparison.Ordinal)))
         {
             Console.Error.WriteLine(Usage);
             return 2;
@@ -79,7 +79,7 @@ internal static class Program
             {
                 continue;
             }
-            var request = JsonDocument.Parse(line).RootElement;
+            var request = JsonElement.Parse(line);
             var lines = new List<string>();
             if (request.TryGetProperty("arguments", out var arguments))
             {
@@ -260,12 +260,13 @@ internal static class Program
 
     private static class Sarif
     {
-        private static readonly HashSet<string> TimingKeys = new(StringComparer.Ordinal)
-        {
+        private static readonly HashSet<string> TimingKeys =
+        [
+            with(StringComparer.Ordinal),
             "analyzerExecutionTime",
             "executionTimeInSeconds",
             "executionTimeInPercentage",
-        };
+        ];
 
         public static string Normalize(string json, string cwd)
         {

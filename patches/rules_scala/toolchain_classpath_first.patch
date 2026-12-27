@@ -1,0 +1,23 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: A dependency that brings the Maven scala-library put it ahead of the toolchain one on the compile classpath, so strict deps asked for it
+--- a/scala/private/phases/phase_collect_jars.bzl
++++ b/scala/private/phases/phase_collect_jars.bzl
+@@ -13,7 +13,8 @@
+ 
+ def phase_collect_jars_scalatest(ctx, p):
+     args = struct(
+-        base_classpath = p.scalac_provider.default_classpath + [ctx.attr._scalatest],
++        base_classpath = p.scalac_provider.default_classpath,
++        extra_deps = [ctx.attr._scalatest],
+         extra_runtime_deps = [
+             ctx.attr._scalatest_reporter,
+             ctx.attr._scalatest_runner,
+@@ -64,7 +65,7 @@
+         extra_deps,
+         extra_runtime_deps):
+     deps_jars = collect_jars(
+-        ctx.attr.deps + extra_deps + base_classpath,
++        base_classpath + ctx.attr.deps + extra_deps,
+         p.dependency.dependency_mode,
+         p.dependency.need_direct_info,
+         p.dependency.need_indirect_info,

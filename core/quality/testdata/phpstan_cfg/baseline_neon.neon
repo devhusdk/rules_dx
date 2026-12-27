@@ -1,0 +1,3 @@
+includes:
+    - .cache/dx/config/phpstan/base.neon
+    - baseline.neon

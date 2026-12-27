@@ -1,0 +1,52 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_library(
+    name = "svelte_config",
+    srcs = ["svelte.config.js"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "jsconfig.json",
+        "package.json",
+        "svelte.config.js",
+        "//src/content:types_srcs",
+        "//src/lib:types_srcs",
+        "//src/routes/[slug]:types_srcs",
+    ],
+    framework = "@sveltejs/kit",
+    node_modules = "//:node_modules",
+    packages = ["svelte"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "jsconfig.json",
+    generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/@sveltejs/kit",
+        ":node_modules/@types/node",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

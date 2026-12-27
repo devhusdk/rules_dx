@@ -55,8 +55,9 @@ How each package builds:
   fails.
 - A package that builds another way, such as with `configure` and `make`,
   needs `opam.annotation(package, build_file)`.
-- A package with C stubs links only into native programs. Build with
-  [`emitter=sys`](#native-code).
+- A package with C stubs, such as `alcotest`, links only into native programs.
+  Without [`emitter=sys`](#native-code), the link fails with an error such as
+  `dllalcotest_stubs.so: No such file or directory`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
@@ -74,6 +75,14 @@ writes the lock.
   their lock yourself.
 - A `dune-project` without a `(package ...)` lists no packages, so dx has
   nothing to import.
+- dx does not read `dune` files, so it doesn't know the name of a library. If
+  your code uses `Inventory.Stock` or `open Inventory`, and the library
+  `inventory` has no `inventory.ml`, add that file with one line for each
+  module. Dune accepts it too:
+
+  ```ocaml
+  module Stock = Stock
+  ```
 
 ### Compiler libraries
 
@@ -123,6 +132,10 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
+
+Generate does not write an `ocaml_binary`. To run a program, change the
+`ocaml_module` of its main file into an `ocaml_binary`, and its `src` into
+`main`. From then on, write its `deps` yourself.
 
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
@@ -336,6 +349,12 @@ the pinned `ocamlopt`, pass:
 
 ```sh
 bazel build //app/... --@rules_dx//ocaml:emitter=sys
+```
+
+To always build native code, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//ocaml:emitter=sys
 ```
 
 `ocaml_binary` and `ocaml_test` then run the native executable directly.

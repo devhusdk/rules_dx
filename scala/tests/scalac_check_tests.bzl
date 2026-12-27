@@ -31,12 +31,29 @@ def scalac_check_scalatest_test(name, target, size = "small"):
     )
 
 def scalac_check_version_test(name, clean, size = "small"):
-    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test` and reports a wart."""
+    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test` and a defaulted generic argument, and reports a wart."""
     write_file(
         name = name + "_null_source",
         testonly = True,
         out = name + "_sources/Null.scala",
         content = ["object Holder { val held: String = null }", ""],
+    )
+    write_file(
+        name = name + "_defaulting_source",
+        testonly = True,
+        out = name + "_sources/Defaulting.scala",
+        content = [
+            "object Defaulting {",
+            "  def first[A, B](a: A, b: B, repeats: Int = 1): A = if (repeats > b.hashCode) a else a",
+            "}",
+            "",
+        ],
+    )
+    write_file(
+        name = name + "_defaulted_source",
+        testonly = True,
+        out = name + "_sources/Defaulted.scala",
+        content = ["object Defaulted { val both: Int = Defaulting.first(1, 2) }", ""],
     )
     file_checks = {}
     for version in SCALA_RELEASES:
@@ -49,6 +66,23 @@ def scalac_check_version_test(name, clean, size = "small"):
             tags = ["manual"],
         )
         _log(name = prefix + "_null_log", target = ":" + prefix + "_null", testonly = True)
+        scala_library(
+            name = prefix + "_defaulting",
+            testonly = True,
+            srcs = [":" + name + "_defaulting_source"],
+            scala_version = version,
+            tags = ["manual"],
+        )
+        scala_library(
+            name = prefix + "_defaulted",
+            testonly = True,
+            srcs = [":" + name + "_defaulted_source"],
+            scala_version = version,
+            deps = [":" + prefix + "_defaulting"],
+            tags = ["manual"],
+        )
+        _log(name = prefix + "_defaulted_log", target = ":" + prefix + "_defaulted", testonly = True)
+        file_checks[":" + prefix + "_defaulted_log"] = _CLEAN
         _log(name = prefix + "_clean_log", target = clean + version_suffix(version) + "_test", testonly = True)
         file_checks[":" + prefix + "_null_log"] = "[wartremover:Null]"
         file_checks[":" + prefix + "_clean_log"] = _CLEAN

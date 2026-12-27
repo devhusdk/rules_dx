@@ -19,7 +19,7 @@ var luaKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	TestKind: {
 		MatchAttrs:    []string{"main"},
-		NonEmptyAttrs: map[string]bool{"main": true},
+		NonEmptyAttrs: map[string]bool{"main": true, "srcs": true},
 		MergeableAttrs: map[string]bool{
 			"deps": true,
 			"main": true,
@@ -44,6 +44,12 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
 		External:       "luarocks",
+		MissingExternalHint: func(_ *config.Config, _, name string) string {
+			if name != specRunner {
+				return ""
+			}
+			return "spec files run through busted; add \"busted\" to test_dependencies in your *.rockspec and run dx update --apply"
+		},
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}
@@ -118,8 +124,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if err != nil {
 				return common.PlannedRule{}, err
 			}
+			written := common.ExistingRule(args.File, TestKind, test.Rule.Name())
+			if isSpec(src) {
+				return specTest(test, written), nil
+			}
 			test.Rule.SetAttr("main", src)
-			if written := common.ExistingRule(args.File, TestKind, test.Rule.Name()); written != nil {
+			if written != nil {
 				for _, attr := range []string{"main", "srcs"} {
 					if written.Attr(attr) == nil {
 						test.Rule.DelAttr(attr)
@@ -129,6 +139,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return test, nil
 		},
 	})
+}
+
+func specTest(test common.PlannedRule, written *rule.Rule) common.PlannedRule {
+	if written != nil && written.Attr("main") != nil {
+		test.Rule.SetAttr("main", written.Attr("main"))
+		return test
+	}
+	parse := test.Parse
+	test.Parse = func(content []byte) []string {
+		names := parse(content)
+		if !slices.Contains(names, specRunner) {
+			names = append(names, specRunner)
+		}
+		sort.Strings(names)
+		return names
+	}
+	return test
 }
 
 func packageSources(args language.GenerateArgs, owners *common.Owners) (srcs, tests []string) {

@@ -6,6 +6,7 @@ use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_re
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_exec_core::common;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_module_bazel::workspace_label;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
@@ -13,6 +14,7 @@ use dx_path::pattern::pattern_covers;
 use dx_plan::plan;
 use dx_plan::resolve;
 use dx_plan::resolve::exclude;
+use dx_process::ChildStatus;
 use dx_tool_resolve::Bazel as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -196,6 +198,20 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
 
 const UNSCORED: &str = "UNKNOWN";
 
+fn run_trivy(inputs: &ImagesInputs<'_>, argv: &[String]) -> Result<ChildStatus, DxError> {
+    let host = common::windows_env();
+    let network = common::network_env();
+    let env: Vec<(&str, &str)> = network
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .chain(host.iter().map(|pair| (pair.0, pair.1.as_str())))
+        .collect();
+    inputs
+        .runner
+        .run_hermetic(argv, inputs.workspace, &env)
+        .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))
+}
+
 struct Scanner<'trivy> {
     cache: Option<PathBuf>,
     root: PathBuf,
@@ -216,10 +232,7 @@ impl<'trivy> Scanner<'trivy> {
                     .iter()
                     .map(|arg| arg.to_string_lossy().into_owned()),
             );
-            let status = inputs
-                .runner
-                .run_hermetic(&argv, inputs.workspace, &[])
-                .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
+            let status = run_trivy(inputs, &argv)?;
             if status.code == Some(0i32) {
                 Ok(())
             } else {
@@ -288,10 +301,7 @@ impl<'trivy> Scanner<'trivy> {
                 .iter()
                 .map(|arg| arg.to_string_lossy().into_owned()),
         );
-        let status = inputs
-            .runner
-            .run_hermetic(&argv, inputs.workspace, &[])
-            .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
+        let status = run_trivy(inputs, &argv)?;
         let text = fs::read_to_string(report);
         dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {

@@ -36,9 +36,9 @@ def pinned_patches(
         labels = source.get("patches", [])
         assert isinstance(labels, list)
         found += [
-            label.removeprefix("//patches/").replace(":", "/")
+            label[len("//patches:") :].replace(":", "/")
             for label in labels
-            if label.startswith("//patches/")
+            if label.startswith(("//patches:", "//patches/"))
         ]
     return found
 
@@ -107,7 +107,7 @@ class TestAppliedPatches:
             "patches/ directories no MODULE.bazel or pins.json label applies"
         )
         assert sorted(used - directories) == [], (
-            "labels into patches/ directories without a BUILD.bazel"
+            "labels into patches/ directories that hold no patch"
         )
 
     def test_every_module_patch_has_a_reason(self) -> None:
@@ -135,9 +135,9 @@ class TestAppliedPatches:
 
     def test_pinned_patches(self) -> None:
         """Check only the patches in patches/ of a pinned source are found."""
-        labels = ["//patches/x:a.patch", "//java/private:b.patch"]
+        labels = ["//patches:x/a.patch", "//patches/y:b.patch", "//java/private:c.patch"]
         pins = {"sources": {"x": {"patches": labels}, "y": {"kind": "archive"}}}
-        assert pinned_patches(pins) == ["x/a.patch"]
+        assert pinned_patches(pins) == ["x/a.patch", "y/b.patch"]
 
     def test_no_patch_edits_a_dropped_file(self) -> None:
         """Check no patch edits a file its archive drops."""

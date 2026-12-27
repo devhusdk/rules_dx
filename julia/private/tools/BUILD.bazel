@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
@@ -75,4 +76,10 @@ rust_test(
     name = "julia_src_gen_bin_test",
     crate = ":julia_src_gen",
     deps = [],
+)
+
+dx_lock_check(
+    name = "dx_julia_tools_lock_check",
+    ecosystem = "julia",
+    set = "dx_julia_tools",
 )

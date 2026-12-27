@@ -232,12 +232,6 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
             "SKIP",
             "SKIP",
         ),
-        (
-            "nuget:Demo",
-            "source https://example.com\n",
-            "nuget Demo 1.0.0\nnuget Demo 1.1.0\n",
-            "nuget Demo\n",
-        ),
     ] {
         let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
         let (duplicate_owned, malformed_owned) = if duplicate == "SKIP" {
@@ -277,6 +271,11 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         update.plan_edit("{\"other\": \"demo\"}"),
         Err(EditError::NotFound { .. })
     ));
+    let nuget = UpdateRequest::parse_grammar("nuget:Demo", "2.0.0").expect("nuget");
+    assert!(matches!(
+        nuget.plan_edit("<Project></Project>\n"),
+        Err(EditError::NotFound { .. })
+    ));
     let update_2 = UpdateRequest::parse("bazel:.bazelversion", "2.0.0").expect("bazel");
     assert!(matches!(
         update_2.plan_edit(" \n"),
@@ -294,10 +293,9 @@ fn widen_preserves_comments_crlf_and_package_boundaries() {
         ),
         (
             "nuget:Demo",
-            "# nuget Demo 9.0.0\r\n// keep\r\nnuget Demo.Other 1.0.0\r\n  nuget Demo 1.2.3  # pinned\r\n",
-            "# nuget Demo 9.0.0\r\n// keep\r\nnuget Demo.Other 1.0.0\r\n  nuget Demo 2.0.0  # pinned\r\n",
+            "<Project>\r\n  <!-- Demo 9.0.0 -->\r\n  <ItemGroup>\r\n    <PackageVersion Include=\"Demo.Other\" Version=\"1.0.0\" />\r\n    <PackageVersion Include=\"Demo\" Version=\"1.2.3\" /> <!-- pinned -->\r\n  </ItemGroup>\r\n</Project>",
+            "<Project>\r\n  <!-- Demo 9.0.0 -->\r\n  <ItemGroup>\r\n    <PackageVersion Include=\"Demo.Other\" Version=\"1.0.0\" />\r\n    <PackageVersion Include=\"Demo\" Version=\"2.0.0\" /> <!-- pinned -->\r\n  </ItemGroup>\r\n</Project>",
         ),
-        ("nuget:Demo", "nuget Demo 1.2.3", "nuget Demo 2.0.0"),
     ] {
         let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
         assert_eq!(update.plan_edit(input).expect("edit"), expected);

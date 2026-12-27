@@ -1,6 +1,3 @@
-#[path = "add_plans.rs"]
-mod plans;
-
 use super::request::{DepTarget, EditError, UpdateRequest};
 use super::version::WidenVersion;
 use dx_ecosystems::UpdateSet;
@@ -135,12 +132,11 @@ impl AddRequest {
             | UpdateSet::Hex
             | UpdateSet::Julia
             | UpdateSet::Npm
+            | UpdateSet::NuGet
             | UpdateSet::Opam
             | UpdateSet::Pub
             | UpdateSet::Ruby
             | UpdateSet::SwiftPm => Err(self.unsupported("dx has no editor for it".to_owned())),
-            UpdateSet::NuGet => plans::insert_paket_dependency(content, package, version)
-                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
                 hint: GITHUB_ACTIONS_HINT,
                 selector: self.selector.clone(),

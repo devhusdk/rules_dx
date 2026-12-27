@@ -1,7 +1,8 @@
 load("@rules_dotnet//dotnet:defs.bzl", "fsharp_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//dotnet/private/deps:framework.bzl", "DOTNET_TOOL_FRAMEWORK", "framework_pinned")
+load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -10,13 +11,13 @@ package(default_visibility = VIS_TOOLS)
 fsharp_binary(
     name = "fsharp_api_upstream",
     srcs = ["Program.fs"],
-    target_frameworks = [DOTNET_TOOL_FRAMEWORK],
+    target_frameworks = [DOTNET_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
         "//tools/docs/dotnet/csharp:reference_sdk",
-        "@nuget.docs_fsharp//fsharp.compiler.service",
-        "@nuget.docs_fsharp//fsharp.core",
-        "@nuget.docs_fsharp//fsharp.formatting",
+        "@dx_nuget_docs_fsharp//fsharp.compiler.service",
+        "@dx_nuget_docs_fsharp//fsharp.core",
+        "@dx_nuget_docs_fsharp//fsharp.formatting",
     ],
 )
 

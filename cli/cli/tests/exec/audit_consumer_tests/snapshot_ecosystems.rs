@@ -5,7 +5,6 @@ use super::{
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::{Ecosystem, STACK_LOCK};
-use dx_adopt::lock_hubs;
 use dx_audit::advisory_fetch;
 use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
@@ -269,20 +268,19 @@ fn nuget_module() -> String {
 
 fn nuget_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, &nuget_module(), false);
-    harness.write_source(&format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]), "{}\n");
     harness.write_source(
-        &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
-        "source https://api.nuget.org/v3/index.json\nnuget Example.Lib\n",
+        &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
+        r#"{"packages": [{"archives": [{"sha256": "00", "type": "zip", "urls": ["https://api.nuget.org/v3-flatcontainer/example.lib/1.1.0/example.lib.1.1.0.nupkg"]}], "name": "Example.Lib", "version": "1.1.0"}]}"#,
     );
     harness.write_source(
-        &format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
-        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Example.Lib (1.1)\n",
+        &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
+        "<Project><ItemGroup><PackageVersion Include=\"Example.Lib\" Version=\"1.1.0\" /></ItemGroup></Project>\n",
     );
     harness
 }
 
 #[test]
-fn consumer_nuget_set_reads_its_paket_lock_and_the_nuget_snapshot() {
+fn consumer_nuget_set_reads_its_lock_and_the_nuget_snapshot() {
     let harness = nuget_harness("nuget-vuln");
     write_advisory(&harness, "nuget", NUGET_ADVISORY);
     let runner = clean_runner();
@@ -292,7 +290,7 @@ fn consumer_nuget_set_reads_its_paket_lock_and_the_nuget_snapshot() {
         findings(&out),
         [(
             "vuln/GHSA-nuget-0001".to_owned(),
-            format!("dn/{}", lock_hubs::state_of("nuget").expect("hub"))
+            format!("dn/{}", Ecosystem::Nuget.lockfiles()[0])
         )],
         "{out}"
     );

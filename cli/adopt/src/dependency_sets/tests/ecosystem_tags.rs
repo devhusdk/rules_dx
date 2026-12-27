@@ -146,11 +146,8 @@ const HUB_TAGS: &[HubTag] = &[
     HubTag {
         ecosystem: Ecosystem::Nuget,
         files: &[],
-        locks: &[
-            "third_party/dotnet/nuget.lock.json",
-            "third_party/dotnet/paket.lock",
-        ],
-        manifests: &["third_party/dotnet/paket.dependencies"],
+        locks: &["third_party/dotnet/nuget.lock.json"],
+        manifests: &["third_party/dotnet/Directory.Packages.props"],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")"#,

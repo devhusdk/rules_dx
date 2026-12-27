@@ -1,0 +1,231 @@
+{
+  "ecosystem": "nuget",
+  "inputs": {
+    "Directory.Packages.props": "52ef58b2ef30a01a89dc238a89502de13718f0d301fc2e78aa3e37834291aacc",
+    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "eecc648f57b0d9da5e9bbabefd94866e8e94ca11f47c661b146f583fd7282815",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fsharp.compiler.service/43.12.204/fsharp.compiler.service.43.12.204.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "FSharp.Core",
+        "System.Buffers",
+        "System.Collections.Immutable",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Memory",
+        "System.Reflection.Emit",
+        "System.Reflection.Metadata",
+        "System.Runtime.CompilerServices.Unsafe"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-xVbzkHsIkvG9017PGgAJCbjnodWQ9yhQqpXcJcl/Fci8tR+2wJHPsZ8OFTSljBiO+JQudaYnM1N7bHeBituiFw=="
+      },
+      "name": "FSharp.Compiler.Service",
+      "provides": [
+        "FSharp.Compiler.Service",
+        "FSharp.Compiler.Service.resources",
+        "FSharp.DependencyManager.Nuget",
+        "FSharp.DependencyManager.Nuget.resources"
+      ],
+      "version": "43.12.204"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "c2bd968bc37ddbffe2aeff1c3f4f3d49fe58d10d81621304fd897aeae435bef4",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fsharp.core/10.1.204/fsharp.core.10.1.204.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-2pWScTUNae9yIjiLvMLaUSeVpNMrn5/eLEpwd5jahpGxKdmBp7f48odiuNbcsNVUaiWSuKd+xllcqCr2MVKaNg=="
+      },
+      "name": "FSharp.Core",
+      "provides": [
+        "FSharp.Core",
+        "FSharp.Core.resources"
+      ],
+      "version": "10.1.204"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "be1b8d06b7935e4aefd2f6313cd8831843daca25d1d16d245ffd91c5fbf0883f",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fsharp.formatting/22.2.0/fsharp.formatting.22.2.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "FSharp.Compiler.Service"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-uwYyhznhbk9DN86ypmK+hqkiv0De69mUCl/YI67I0DTPdYfNtrcA08rIEXH+YdTE4/VYE2hKcLIHGmKWHkCWZA=="
+      },
+      "name": "FSharp.Formatting",
+      "provides": [
+        "FSharp.Formatting",
+        "FSharp.Formatting.ApiDocs",
+        "FSharp.Formatting.CSharpFormat",
+        "FSharp.Formatting.CodeFormat",
+        "FSharp.Formatting.Common",
+        "FSharp.Formatting.Literate",
+        "FSharp.Formatting.Markdown"
+      ],
+      "version": "22.2.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "736425805075e8895f066b3960bb1308543f41e2a84baa61d5af6675192afc97",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.buffers/4.6.0/system.buffers.4.6.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-iRbJyTSX9bJVpURLGLiW8Fgk5Vfm5iGCztw4IG4IJYcxJy+BXTCEgEWFeJtO6c+kPnUmQu87KK5m188+qbErcQ=="
+      },
+      "name": "System.Buffers",
+      "provides": [
+        "System.Buffers"
+      ],
+      "version": "4.6.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "fbaab954c7a87396e6e1616ca15ea705703d755e696bf3b8c96fa039d8bcc9a7",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.collections.immutable/9.0.0/system.collections.immutable.9.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-z/Oo7nxWmZ0Y578vj8EUVrFJZ3DX6OMuUGlgeYgeeUZOFGT89XfaM8fDFMvJy6+mOIqW6ux5NdNzEnlTnQGJ7A=="
+      },
+      "name": "System.Collections.Immutable",
+      "provides": [
+        "System.Collections.Immutable"
+      ],
+      "version": "9.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "d55ccef62f14ab62a54f0d709c20ab11d0013d9b81d89043e6006c3131534af1",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.diagnostics.diagnosticsource/9.0.0/system.diagnostics.diagnosticsource.9.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-TSnmYujcGQMs77cBevdUhiO/1ZOa92+ttUQWKOz9c6Ij6+JmjVgMRBWGgZ8XlxTlyjCBmq6om8/RMaet2p7Yeg=="
+      },
+      "name": "System.Diagnostics.DiagnosticSource",
+      "provides": [
+        "System.Diagnostics.DiagnosticSource"
+      ],
+      "version": "9.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3a10042b350ce9e11a1fdf4370668ccf6a452c6feafcde0a556aaa881614385a",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.memory/4.6.0/system.memory.4.6.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-TY7NpV4Vv0vwanZ6J8vrLGfybbPKhAvL3oTx7EndsZ/J/71sm01JPCHImtvYtwh1vmFat/GPS/id9htqIPK+6g=="
+      },
+      "name": "System.Memory",
+      "provides": [
+        "System.Memory"
+      ],
+      "version": "4.6.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "170fc24910fec1a8c7d4ca9f292dd0fec22b507ec63782be17e0f1ebc50f3488",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.reflection.emit/4.7.0/system.reflection.emit.4.7.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-EMAyW5k6MdmTxYre7l8cb9f/Zhc78ivw0pXSm/sw8OAewwQqzqxeJFu2LY+/7WPOAq33TgTPVYEeDPPVQbiXqQ=="
+      },
+      "name": "System.Reflection.Emit",
+      "provides": [
+        "System.Reflection.Emit"
+      ],
+      "version": "4.7.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "6af1166dc0a1ed7829b127ac9d1dff4a0c568bfe82e4ec6347cf497ff49f4634",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.reflection.metadata/9.0.0/system.reflection.metadata.9.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-jz+Y2m/CpdPvdjCNRigiWJYKFusdkfJlxDx4V5cWX2TubAMaz5CZpODBD/P2+20SpWvmZG6J3UYjl+R2Yg7yFw=="
+      },
+      "name": "System.Reflection.Metadata",
+      "provides": [
+        "System.Reflection.Metadata"
+      ],
+      "version": "9.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "372aaaa51707ba6cd2c69b2044382e0f9486c1d50d1c16e8d0e39dccb4c8cc25",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.runtime.compilerservices.unsafe/6.1.0/system.runtime.compilerservices.unsafe.6.1.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-iY0upfdQeiaCfoxT+m4XJyb0IJNk4B9TLQFanOCOrU9X5x1x2TjKx0OFbLmg1VG2dOyL5nHMn198SBQ91Yy1kQ=="
+      },
+      "name": "System.Runtime.CompilerServices.Unsafe",
+      "provides": [
+        "System.Runtime.CompilerServices.Unsafe"
+      ],
+      "version": "6.1.0"
+    }
+  ],
+  "schema": 1
+}

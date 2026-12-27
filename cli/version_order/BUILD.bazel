@@ -12,6 +12,7 @@ rust_library(
         "src/composer_constraint.rs",
         "src/cpan.rs",
         "src/lib.rs",
+        "src/nuget.rs",
         "src/numbers.rs",
         "src/opam.rs",
     ],

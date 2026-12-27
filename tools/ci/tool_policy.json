@@ -268,7 +268,11 @@
 			"archives/gmp_ghc_source",
 			"archives/gmp_source",
 			"archives/gmp_source_patch",
-			"archives/rules_haskell"
+			"archives/rules_haskell",
+			"archives/stack_linux_arm64",
+			"archives/stack_linux_x86_64",
+			"archives/stack_macos_arm64",
+			"archives/stack_windows_x86_64"
 		],
 		"java/pins.json": [
 			"archives/dx_error_prone",

@@ -23,6 +23,12 @@ To add another package and refresh the lock:
 dx add --apply npm:zod
 ```
 
+### Files that import each other
+
+Files in one folder that import each other, directly or through other files,
+share one `typescript_library`. It takes the name of the first file.
+`dx generate` only reports a cycle that crosses folders.
+
 ### JSON files
 
 `dx generate` does not add an imported JSON file to a target. It reports the

@@ -1681,6 +1681,7 @@ dx_pins.archive(
         "//patches/rules_zig:wasm32_single_threaded.patch",
         "//patches/rules_zig:cache_in_execution_root.patch",
         "//patches/rules_zig:cc_toolchain_when_needed.patch",
+        "//patches/rules_zig:module_as_test_root.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",

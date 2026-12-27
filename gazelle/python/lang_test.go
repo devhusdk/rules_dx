@@ -345,6 +345,26 @@ func TestResolveOptionalImport(t *testing.T) {
 	}
 }
 
+func TestUnresolvedImportNamesItsModules(t *testing.T) {
+	l := newLang()
+	cfg := fixture.ResolverConfig(t, nil)
+	refs, err := importRefs(ParseModule([]byte("import plain\nimport google.auth\nfrom google.cloud import storage, log\n")).Imports, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	common.Errors.Reset()
+	l.Resolve(cfg, resolverIndex(l), nil, rule.NewRule(libraryKind, "app"), common.WrapRefImportSet(mergeRefs(refs)), label.New("", "app", "app"))
+	l.AfterResolvingDeps(t.Context())
+	got := map[string]string{}
+	for _, failure := range common.Errors.Take() {
+		got[failure.Import] = strings.Join(failure.Modules, " ")
+	}
+	want := map[string]string{"plain": "", "google": "google.auth google.cloud.log google.cloud.storage"}
+	if !maps.Equal(got, want) {
+		t.Errorf("modules = %v, want %v", got, want)
+	}
+}
+
 func TestGenerateEntryThinBinary(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/main.py":        "import helper\n",
